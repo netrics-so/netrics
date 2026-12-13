@@ -1,9 +1,10 @@
 "use client";
 import { Button } from "@netrics/ui/components/button";
+import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { Modal } from "@netrics/ui/components/modal";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** What a confirmation asks: a title, the question, and its two answers. */
 export interface Question {
@@ -23,6 +24,17 @@ export interface Question {
    * something that cannot be brought back). `label` says what to type.
    */
   typeToConfirm?: { expected: string; label: string };
+  /**
+   * What the answer is about, shown under the text (the exact request a
+   * read-only confirmation sends). Read-only content: no control in it
+   * answers the question.
+   */
+  details?: ReactNode;
+  /**
+   * Confirm stays disabled until this statement is ticked ("This request
+   * only reads data."); the dialog then opens on Cancel.
+   */
+  acknowledge?: string;
 }
 
 /**
@@ -118,7 +130,9 @@ export function answerSlot() {
  * widget paste rest while it is open). A destructive question is an alert
  * dialog that starts on Cancel, so Enter or Space right after it opens
  * never confirms; with a name to type it starts in the name field, and
- * confirm stays disabled until the name matches.
+ * confirm stays disabled until the name matches. With a statement to
+ * acknowledge it starts on Cancel, and confirm stays disabled until the
+ * statement is ticked.
  */
 export function ConfirmDialog({
   question,
@@ -154,9 +168,11 @@ function ConfirmModal({
   const confirm = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const [typed, setTyped] = useState("");
-  const { destructive, typeToConfirm } = question;
+  const [acknowledged, setAcknowledged] = useState(false);
+  const { destructive, typeToConfirm, details, acknowledge } = question;
   const allowed =
-    !typeToConfirm || typedNameMatches(typed, typeToConfirm.expected);
+    (!typeToConfirm || typedNameMatches(typed, typeToConfirm.expected)) &&
+    (!acknowledge || acknowledged);
   return (
     <Modal
       open={open}
@@ -169,7 +185,9 @@ function ConfirmModal({
       icon={destructive ? "warning" : undefined}
       // Where the focus starts: the name field, else cancel for a
       // destructive answer, else confirm.
-      initialFocus={typeToConfirm ? input : destructive ? cancel : confirm}
+      initialFocus={
+        typeToConfirm ? input : destructive || acknowledge ? cancel : confirm
+      }
       footer={
         <>
           <Button ref={cancel} variant="secondary" onClick={onCancel}>
@@ -186,6 +204,14 @@ function ConfirmModal({
         </>
       }
     >
+      {details}
+      {acknowledge ? (
+        <Checkbox
+          label={acknowledge}
+          checked={acknowledged}
+          onCheckedChange={setAcknowledged}
+        />
+      ) : null}
       {typeToConfirm ? (
         <Field label={typeToConfirm.label}>
           <Input

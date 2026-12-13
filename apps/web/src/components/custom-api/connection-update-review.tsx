@@ -24,6 +24,7 @@ import type {
 } from "@netrics/contracts";
 
 import { apiErrorMessage } from "@/lib/api";
+import { PLAIN_CREDENTIALS } from "@/lib/custom-api-builder";
 import {
   applyConnectionUpdate,
   CustomApiUpdateError,
@@ -34,7 +35,7 @@ import { useLeaveGuard } from "@/lib/leave-guard";
 
 import { SecretInput } from "@/components/secret-input";
 
-import { PLAIN, isOAuthMethod, loginEntries } from "./connection-login";
+import { isOAuthMethod, loginEntries } from "./connection-login";
 
 export interface UpdateClient {
   getConnectionUpdate: typeof getConnectionUpdate;
@@ -400,7 +401,7 @@ export function ConnectionUpdateReview({
               </p>
               {loginInputs.map(({ name: key, label: text }) => (
                 <Field key={key} label={text}>
-                  {PLAIN.has(key) ? (
+                  {PLAIN_CREDENTIALS.has(key) ? (
                     <Input
                       id={`custom-api-update-secret-${key}`}
                       type="text"

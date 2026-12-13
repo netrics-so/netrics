@@ -68,6 +68,8 @@ import {
 
 type SavedDefinition = CustomApiDefinitionResponse["definition"];
 type Pending = "draft" | "secrets" | "test" | "save" | "discard" | null;
+/** What a refused request was for: a step change, the login, the sign-in, a save. */
+type FailureKind = "draft" | "secrets" | "signIn" | "save";
 
 /** A test waiting for "this request only reads data" (ADR 0030 §2). */
 export interface PendingChallenge {
@@ -186,6 +188,33 @@ export function secretInputsAfterTest(
   return next;
 }
 
+/**
+ * What a builder state holds that the user edits, for comparing it with
+ * where it started: the facts the server answers with (the stored secret
+ * names, the last test) are not edits.
+ */
+export function editedPart(state: BuilderState): string {
+  const { lastTest: _test, secretsSet: _secrets, ...rest } = state;
+  return JSON.stringify(rest);
+}
+
+/**
+ * Whether the builder holds work that leaving would lose (plan Task 22):
+ * its state differs from where it started (the saved definition, or an
+ * empty new builder), or a secret is typed and not sent. Typing a value
+ * and putting the old one back is no work.
+ */
+export function unsavedWork(
+  state: BuilderState,
+  baseline: BuilderState,
+  secretInputs: Readonly<Record<string, string>>,
+): boolean {
+  return (
+    Object.values(secretInputs).some((value) => value) ||
+    editedPart(state) !== editedPart(baseline)
+  );
+}
+
 export interface CustomApiBuilderProps {
   workspaceId: string;
   /** Editing a saved definition (its current version). */
@@ -267,8 +296,10 @@ const clientUrl = () => window.location.pathname + window.location.search;
  * step shown for a URL stays what it was resolved to, so an edit (or a
  * test's answer) never moves the page off the step it is on.
  *
- * Unsaved work: from the first edit (or once a draft exists) until it is
- * saved or discarded, leaving by a link (the menu, a tab of the
+ * Unsaved work: while the state differs from where the builder started
+ * (the saved definition, or an empty new builder; unsavedWork) or a
+ * secret is typed and not sent, until it is saved or discarded, leaving
+ * by a link (the menu, a tab of the
  * definition's page, the back link), the palette, the header's Archive
  * or a reload asks once. Browser Back asks only where it would leave the
  * builder (the entry below is not the builder's: useBackLeavesPage);
@@ -294,11 +325,27 @@ export function useBuilder({
     }
     return emptyBuilderState(locale, "UTC");
   });
+  /**
+   * Where the builder started, for "unsaved": the saved definition, or a
+   * new builder as it opened (in the viewer's time zone). A restored
+   * session copy is compared with that start too, so the work from
+   * before a reload still counts.
+   */
+  const [baseline, setBaseline] = useState<BuilderState>(state);
   const [draftId, setDraftId] = useState<string | null>(initialDraftId);
   const [pending, setPending] = useState<Pending>(null);
   /** A request runs: a second click while it does is ignored. */
   const busyRef = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorText] = useState<string | null>(null);
+  /** What failed last and why (a refusal's cause), with `error`. */
+  const [failure, setFailure] = useState<{
+    kind: FailureKind;
+    cause: unknown;
+  } | null>(null);
+  const setError = (text: string | null) => {
+    setErrorText(text);
+    if (text === null) setFailure(null);
+  };
   const [testError, setTestError] = useState<string | null>(null);
   /**
    * A JSON-body POST test waiting for its read-only confirmation (ADR
@@ -326,16 +373,12 @@ export function useBuilder({
   );
   // Secrets typed but not saved yet: only here, never stored.
   const [secretInputs, setSecretInputs] = useState<Record<string, string>>({});
-  /** Something was edited since the page loaded. */
-  const [touched, setTouched] = useState(false);
   /** Saved, discarded or off to the provider's sign-in: nothing to keep. */
   const [finished, setFinished] = useState(false);
   /** The mount's restore ran (the session copy, if any, is in the state). */
   const [ready, setReady] = useState(false);
   /** The step the session copy was on, while the URL names none yet. */
   const [restoredStep, setRestoredStep] = useState<BuilderStep | null>(null);
-  /** The mount restored a session copy: work from before the reload. */
-  const [restoredCopy, setRestoredCopy] = useState(false);
   /** While a test runs: whether an edit shaped the request (#887). */
   const testWatch = useRef<TestWatch | null>(null);
   useEffect(() => {
@@ -433,15 +476,16 @@ export function useBuilder({
     const stored = initialDraftId
       ? readStoredBuilder(workspaceId, initialDraftId, definitionId)
       : null;
+    const zoned = (current: BuilderState): BuilderState => ({
+      ...current,
+      defaults: { ...current.defaults, timeZone: viewerTimeZone() },
+    });
+    // A new builder starts in the viewer's time zone: that is no edit.
+    if (!definition) setBaseline(zoned);
     if (stored) {
-      setRestoredCopy(true);
       setState(stored.state);
       if (stored.baseVersion !== null) setBaseVersion(stored.baseVersion);
-    } else if (!definition)
-      setState((current) => ({
-        ...current,
-        defaults: { ...current.defaults, timeZone: viewerTimeZone() },
-      }));
+    } else if (!definition) setState(zoned);
     // The sign-in outcome was shown by the page: a reload must not show it
     // again. `?draft=` stays, so a reload keeps the test login; the step
     // the copy was on goes into the URL, so Back and Forward know it.
@@ -482,11 +526,13 @@ export function useBuilder({
   ]);
 
   // Unsaved work asks before it is lost: one question, whatever leaves.
-  // Unsaved work: an edit, a secret typed but not sent, or a session copy
-  // restored from before a reload; not a draft id alone (a test login on
-  // the server is not lost by leaving, and a stale link holds nothing).
-  const typedSecret = Object.values(secretInputs).some((value) => value);
-  const dirty = !finished && (touched || typedSecret || restoredCopy);
+  // Unsaved work: a state that differs from where the builder started
+  // (an edit not undone, or a session copy restored from before a
+  // reload), or a secret typed but not sent; not a draft id alone (a test
+  // login on the server is not lost by leaving, and a stale link holds
+  // nothing).
+  const dirty =
+    !finished && ready && unsavedWork(state, baseline, secretInputs);
   // With a test login given (secrets stored on the draft), the question
   // says what happens to it; otherwise it is about unsaved changes.
   const leaveMessage =
@@ -544,13 +590,17 @@ export function useBuilder({
 
   // Every edit drops the read-only confirmations whose request it changed.
   const update = (change: (current: BuilderState) => BuilderState) => {
-    setTouched(true);
     setState((current) =>
       withReadOnlyChecked(change(current), definition?.document),
     );
   };
 
   const message = (cause: unknown) => builderErrorMessage(cause, locale);
+  /** A refused request: its words for `error`, its cause for the page. */
+  const fail = (kind: FailureKind, cause: unknown) => {
+    setErrorText(message(cause));
+    setFailure({ kind, cause });
+  };
 
   /** A refused draft request: an expired draft starts the login again. */
   const refused = (cause: unknown, current: BuilderState): BuilderState => {
@@ -636,7 +686,7 @@ export function useBuilder({
           );
       } catch (cause) {
         setState(refused(cause, state));
-        setError(message(cause));
+        fail("draft", cause);
       }
     });
   }
@@ -658,7 +708,7 @@ export function useBuilder({
       return true;
     } catch (cause) {
       setState((current) => refused(cause, current));
-      setError(message(cause));
+      fail("secrets", cause);
       return false;
     } finally {
       setPending(null);
@@ -759,7 +809,7 @@ export function useBuilder({
     } catch (cause) {
       setFinished(false);
       setState((current) => refused(cause, current));
-      setError(message(cause));
+      fail("signIn", cause);
       setPending(null);
     }
   }
@@ -808,7 +858,7 @@ export function useBuilder({
           cause.code === "custom_api_definition_stale"
         )
           setStale(true);
-        setError(message(cause));
+        fail("save", cause);
       }
     });
   }
@@ -867,6 +917,7 @@ export function useBuilder({
     pending,
     busy: pending !== null,
     error,
+    failure,
     testError,
     stale,
     saved,
@@ -877,6 +928,8 @@ export function useBuilder({
     issues,
     hints,
     dirty,
+    /** A test login is stored on the draft (Discard deletes it). */
+    testLogin: draftId !== null && state.secretsSet.length > 0,
     fieldsChanged,
     pagingTest,
     challenge: challenge && challengeHolds ? challenge : null,

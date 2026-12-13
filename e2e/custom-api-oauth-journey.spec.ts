@@ -51,7 +51,7 @@ async function oauthLogin(
   await page.locator("#custom-api-name").fill("Items API");
   await page.locator("#custom-api-base-url-0").fill(CUSTOM_API_ORIGIN);
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
-  await page.getByLabel(c.login.methods[method]).check();
+  await page.getByRole("radio", { name: c.login.methods[method] }).check();
   if (method === "oauth_authorization_code")
     await page
       .locator("#custom-api-authorize-url")
@@ -101,9 +101,9 @@ test("a member signs in a custom API with OAuth (authorization code)", async ({
     "oauth_authorization_code",
   );
   // The redirect URL to register at the provider.
-  await expect(page.locator(".custom-api-copy code")).toHaveText(
-    /\/oauth\/custom\/callback$/,
-  );
+  await expect(
+    page.getByRole("textbox", { name: c.login.redirectUrl }),
+  ).toHaveValue(/\/oauth\/custom\/callback$/);
   // Without a grant, a test asks to sign in first.
   await page.getByRole("button", { name: c.nav.continue, exact: true }).click();
   await page.locator("#custom-api-path").fill("/oauth/api/items");

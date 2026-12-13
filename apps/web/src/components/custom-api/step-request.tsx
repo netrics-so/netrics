@@ -1,21 +1,43 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+
+import { Actions } from "@netrics/ui/components/actions";
+import { Button } from "@netrics/ui/components/button";
+import { Checkbox } from "@netrics/ui/components/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@netrics/ui/components/dropdown-menu";
+import { Field } from "@netrics/ui/components/field";
+import { FieldGroup } from "@netrics/ui/components/field-group";
+import { Input } from "@netrics/ui/components/input";
+import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 
 import {
   availablePlaceholders,
   bodyPlaceholders,
+  setMethod,
   variableIdFromLabel,
   withBody,
   withRequest,
   type BuilderState,
+  type BuilderVariable,
   type KeyValue,
+  type RequestMethod,
 } from "@/lib/custom-api-builder";
+import { FIELD_IDS } from "@/lib/custom-api-field-issues";
 import { useT } from "@/lib/i18n/client";
 
+import { issueProps, useFieldIssue } from "./field-issues";
+import { KeyValueRows, type Track } from "./key-value-rows";
 import { RequestBody } from "./request-body";
 import { enteredSecrets, SecretInputs } from "./step-login";
 import type { StepProps } from "./step-props";
+
+const METHODS: readonly RequestMethod[] = ["GET", "POST"];
 
 /** Where "Insert value" puts a placeholder: the last focused template input. */
 type Target =
@@ -77,7 +99,12 @@ function insertAt(text: string, value: string, start: number, end: number) {
   return text.slice(0, start) + value + text.slice(end);
 }
 
-/** Step 3: path, query parameters, headers, connection values, test. */
+/**
+ * Step 3 (built on @netrics/ui, plan Task 22): the method beside the
+ * path, query parameters and headers as rows, the POST body, "Insert
+ * value", the connection values (a secret one masked and sent once) and
+ * the test request.
+ */
 export function StepRequest({
   state,
   update,
@@ -99,6 +126,9 @@ export function StepRequest({
 }) {
   const t = useT("customApi.request");
   const login = useT("customApi.login");
+  const methodHelpId = useId();
+  const insertHelpId = useId();
+  const path = useFieldIssue(FIELD_IDS.path);
   const cursor = useRef<{ target: Target; start: number; end: number }>({
     target: { kind: "path" },
     start: state.stream.path.length,
@@ -108,8 +138,8 @@ export function StepRequest({
   const [focused, setFocused] = useState<Target>(cursor.current.target);
   const placeholders = placeholdersFor(focused, state);
   const track =
-    (target: Target) =>
-    (event: { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => {
+    (target: Target): Track =>
+    (event) => {
       const input = event.currentTarget;
       cursor.current = {
         target,
@@ -177,61 +207,20 @@ export function StepRequest({
     };
   };
 
-  const rowsEditor = (kind: "query" | "headers") => {
-    const rows: KeyValue[] = state.stream[kind];
-    const set = (next: KeyValue[]) => setRequest({ [kind]: next });
-    return (
-      <fieldset className="field">
-        <legend>{t(kind)}</legend>
-        {rows.map((row, index) => (
-          <div className="custom-api-kv" key={index}>
-            <input
-              aria-label={`${t(kind)} ${index + 1}: ${t("name")}`}
-              placeholder={t("name")}
-              value={row.key}
-              spellCheck={false}
-              onChange={(event) =>
-                set(
-                  rows.map((r, i) =>
-                    i === index ? { ...r, key: event.target.value } : r,
-                  ),
-                )
-              }
-            />
-            <input
-              aria-label={`${t(kind)} ${index + 1}: ${t("value")}`}
-              placeholder={t("value")}
-              value={row.value}
-              spellCheck={false}
-              onFocus={track({ kind, index })}
-              onSelect={track({ kind, index })}
-              onKeyUp={track({ kind, index })}
-              onChange={(event) =>
-                set(
-                  rows.map((r, i) =>
-                    i === index ? { ...r, value: event.target.value } : r,
-                  ),
-                )
-              }
-            />
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => set(rows.filter((_, i) => i !== index))}
-            >
-              {t("remove")}
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={() => set([...rows, { key: "", value: "" }])}
-        >
-          {t("addRow")}
-        </button>
-      </fieldset>
-    );
-  };
+  const rows = (kind: "query" | "headers") => (
+    <KeyValueRows
+      label={t(kind)}
+      rows={state.stream[kind]}
+      onChange={(next: KeyValue[]) => setRequest({ [kind]: next })}
+      nameLabel={t("name")}
+      valueLabel={t("value")}
+      addLabel={t("addRow")}
+      removeLabel={t("remove")}
+      nameId={(index) => FIELD_IDS.rowName(kind, index)}
+      valueId={(index) => FIELD_IDS.rowValue(kind, index)}
+      onTrackValue={(index) => track({ kind, index })}
+    />
+  );
 
   const secretEntries = state.variables
     .filter((v) => v.secret && v.id)
@@ -243,174 +232,267 @@ export function StepRequest({
         .map((e) => [e.name, secretValues[e.name]!]),
     ),
   );
+  const pathTracking = {
+    onFocus: track({ kind: "path" }),
+    onSelect: track({ kind: "path" }),
+    onKeyUp: track({ kind: "path" }),
+  };
 
   return (
-    <div className="custom-api-form">
-      <div className="field">
-        <label htmlFor="custom-api-path">{t("path")}</label>
-        <input
-          id="custom-api-path"
-          value={state.stream.path}
-          spellCheck={false}
-          onFocus={track({ kind: "path" })}
-          onSelect={track({ kind: "path" })}
-          onKeyUp={track({ kind: "path" })}
-          onChange={(event) => setRequest({ path: event.target.value })}
-        />
+    <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-2">
+        {/* The method beside the path, as the request line reads. */}
+        <div className="grid min-w-0 items-start gap-3 phone:grid-cols-[auto_minmax(0,1fr)]">
+          <SegmentedControl
+            label={t("method")}
+            value={state.stream.method}
+            onValueChange={(method) =>
+              update((current) => setMethod(current, method as RequestMethod))
+            }
+            options={METHODS.map((method) => ({
+              value: method,
+              label: method,
+            }))}
+            aria-describedby={methodHelpId}
+          />
+          <Field label={t("path")} {...issueProps(path)}>
+            <Input
+              id={FIELD_IDS.path}
+              value={state.stream.path}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="/"
+              {...pathTracking}
+              onBlur={path.onBlur}
+              onChange={(event) => setRequest({ path: event.target.value })}
+            />
+          </Field>
+        </div>
+        <p
+          id={methodHelpId}
+          className="m-0 text-[13px] leading-5 break-words text-ink-muted"
+        >
+          {t(state.stream.method === "POST" ? "postHelp" : "getHelp")}
+        </p>
       </div>
-      {rowsEditor("query")}
-      {rowsEditor("headers")}
+      {rows("query")}
+      {rows("headers")}
       <RequestBody
         state={state}
         update={update}
         onTrack={(kind) => track({ kind })}
       />
-      <div className="field custom-api-insert">
-        <label htmlFor="custom-api-insert">{t("insert")}</label>
-        <select
-          id="custom-api-insert"
-          value=""
-          onChange={(event) => {
-            if (event.target.value) insert(event.target.value);
-          }}
+      <div className="flex min-w-0 flex-col gap-2">
+        <Actions>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="secondary"
+                  size="small"
+                  icon="plus"
+                  aria-describedby={insertHelpId}
+                />
+              }
+            >
+              {t("insert")}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {placeholders.map((name) => (
+                <DropdownMenuItem key={name} onClick={() => insert(name)}>
+                  {`{{${name}}}`}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </Actions>
+        <p
+          id={insertHelpId}
+          className="m-0 text-[13px] leading-5 break-words text-ink-muted"
         >
-          <option value="">…</option>
-          {placeholders.map((name) => (
-            <option key={name} value={name}>{`{{${name}}}`}</option>
-          ))}
-        </select>
-        <p className="help">{t(placeholderHelpKey(focused, state))}</p>
+          {t(placeholderHelpKey(focused, state))}
+        </p>
       </div>
 
-      <fieldset className="field">
-        <legend>{t("variables")}</legend>
-        <p className="help">{t("variablesHelp")}</p>
-        {state.variables.map((variable, index) => (
-          <div className="custom-api-variable" key={index}>
-            <input
-              aria-label={`${t("variables")} ${index + 1}: ${t("label")}`}
-              placeholder={t("label")}
-              value={variable.label}
-              onChange={(event) => {
-                const label = event.target.value;
-                update((current) => {
-                  const taken = new Set(
-                    current.variables
-                      .filter((_, i) => i !== index)
-                      .map((v) => v.id),
-                  );
-                  return {
-                    ...current,
-                    variables: current.variables.map((v, i) =>
-                      i === index
-                        ? {
-                            ...v,
-                            label,
-                            // A saved variable keeps its id: connections
-                            // hold their values under it.
-                            id: savedVariableIds.has(v.id)
-                              ? v.id
-                              : variableIdFromLabel(label, taken),
-                          }
-                        : v,
-                    ),
-                  };
-                });
-              }}
-            />
-            <code>{variable.id ? `{{${variable.id}}}` : ""}</code>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={variable.secret}
-                onChange={(event) =>
-                  update((current) => ({
-                    ...current,
-                    variables: current.variables.map((v, i) =>
-                      i === index
-                        ? { ...v, secret: event.target.checked, value: "" }
-                        : v,
-                    ),
-                  }))
-                }
-              />
-              {t("secret")}
-            </label>
-            {variable.secret ? null : (
-              <input
-                aria-label={`${variable.label || t("variables")}: ${t("testValue")}`}
-                placeholder={t("testValue")}
-                value={variable.value}
-                onChange={(event) =>
-                  update((current) => ({
-                    ...current,
-                    variables: current.variables.map((v, i) =>
-                      i === index ? { ...v, value: event.target.value } : v,
-                    ),
-                  }))
-                }
-              />
-            )}
-            <button
-              type="button"
-              className="link-button"
+      <FieldGroup label={t("variables")} description={t("variablesHelp")}>
+        <div className="flex min-w-0 flex-col gap-3">
+          {state.variables.length ? (
+            <ol className="m-0 flex min-w-0 list-none flex-col gap-3 p-0">
+              {state.variables.map((variable, index) => (
+                <VariableRow
+                  key={index}
+                  index={index}
+                  variable={variable}
+                  savedVariableIds={savedVariableIds}
+                  update={update}
+                />
+              ))}
+            </ol>
+          ) : null}
+          <Actions>
+            <Button
+              variant="secondary"
+              size="small"
+              icon="plus"
               onClick={() =>
                 update((current) => ({
                   ...current,
-                  variables: current.variables.filter((_, i) => i !== index),
+                  variables: [
+                    ...current.variables,
+                    { id: "", label: "", secret: false, value: "" },
+                  ],
                 }))
               }
             >
-              {t("remove")}
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={() =>
-            update((current) => ({
-              ...current,
-              variables: [
-                ...current.variables,
-                { id: "", label: "", secret: false, value: "" },
-              ],
-            }))
-          }
-        >
-          {t("addRow")}
-        </button>
-        {secretEntries.length ? (
-          <>
-            <SecretInputs
-              entries={secretEntries}
-              stored={state.secretsSet}
-              values={secretValues}
-              idPrefix="custom-api-secret-variable"
-              onChange={onValueChange}
-            />
-            <button
-              type="button"
-              disabled={pending || !entered}
-              onClick={async () => {
-                if (entered) await onSaveSecrets(entered);
-              }}
-            >
-              {login("save")}
-            </button>
-          </>
-        ) : null}
-      </fieldset>
+              {t("addVariable")}
+            </Button>
+          </Actions>
+          {secretEntries.length ? (
+            <div className="flex min-w-0 flex-col gap-4">
+              <SecretInputs
+                entries={secretEntries}
+                stored={state.secretsSet}
+                values={secretValues}
+                idPrefix="custom-api-secret-variable"
+                onChange={onValueChange}
+              />
+              <Actions>
+                <Button
+                  variant="secondary"
+                  disabled={pending || !entered}
+                  {...(!entered
+                    ? { disabledReason: login("saveNothing") }
+                    : {})}
+                  onClick={async () => {
+                    if (entered) await onSaveSecrets(entered);
+                  }}
+                >
+                  {login("save")}
+                </Button>
+              </Actions>
+            </div>
+          ) : null}
+        </div>
+      </FieldGroup>
 
-      <div className="custom-api-actions">
-        <button
-          type="button"
-          className="primary"
+      <Actions>
+        <Button
+          variant="secondary"
+          icon="api"
           disabled={pending}
           onClick={onTest}
         >
           {t("send")}
-        </button>
-      </div>
+        </Button>
+      </Actions>
     </div>
+  );
+}
+
+/** One connection value: its label (and placeholder), secret mark, test value. */
+function VariableRow({
+  index,
+  variable,
+  savedVariableIds,
+  update,
+}: {
+  index: number;
+  variable: BuilderVariable;
+  savedVariableIds: ReadonlySet<string>;
+  update: StepProps["update"];
+}) {
+  const t = useT("customApi.request");
+  const labelIssue = useFieldIssue(FIELD_IDS.variableLabel(index));
+  const valueIssue = useFieldIssue(FIELD_IDS.variableValue(index));
+  const rowLabel = `${t("variables")} ${index + 1}`;
+  const change = (patch: (v: BuilderVariable) => BuilderVariable) =>
+    update((current) => ({
+      ...current,
+      variables: current.variables.map((v, i) => (i === index ? patch(v) : v)),
+    }));
+  return (
+    <li className="flex min-w-0 flex-col gap-2 rounded-card border border-line-soft p-4">
+      <div className="grid min-w-0 items-start gap-x-3 gap-y-2 phone:grid-cols-2">
+        <Field
+          label={t("label")}
+          {...(variable.id ? { description: `{{${variable.id}}}` } : {})}
+          {...issueProps(labelIssue)}
+        >
+          <Input
+            id={FIELD_IDS.variableLabel(index)}
+            aria-label={`${rowLabel}: ${t("label")}`}
+            value={variable.label}
+            autoComplete="off"
+            onBlur={labelIssue.onBlur}
+            onChange={(event) => {
+              const label = event.target.value;
+              update((current) => {
+                const taken = new Set(
+                  current.variables
+                    .filter((_, i) => i !== index)
+                    .map((v) => v.id),
+                );
+                return {
+                  ...current,
+                  variables: current.variables.map((v, i) =>
+                    i === index
+                      ? {
+                          ...v,
+                          label,
+                          // A saved variable keeps its id: connections
+                          // hold their values under it.
+                          id: savedVariableIds.has(v.id)
+                            ? v.id
+                            : variableIdFromLabel(label, taken),
+                        }
+                      : v,
+                  ),
+                };
+              });
+            }}
+          />
+        </Field>
+        {variable.secret ? null : (
+          <Field label={t("testValue")} {...issueProps(valueIssue)}>
+            <Input
+              id={FIELD_IDS.variableValue(index)}
+              aria-label={`${variable.label || rowLabel}: ${t("testValue")}`}
+              value={variable.value}
+              autoComplete="off"
+              onBlur={valueIssue.onBlur}
+              onChange={(event) => {
+                const value = event.target.value;
+                change((v) => ({ ...v, value }));
+              }}
+            />
+          </Field>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4">
+        <Checkbox
+          label={t("secret")}
+          description={t("secretHelp")}
+          checked={variable.secret}
+          onCheckedChange={(secret) =>
+            change((v) => ({ ...v, secret, value: "" }))
+          }
+        />
+        <Actions>
+          <Button
+            variant="ghost"
+            icon="trash"
+            aria-label={`${rowLabel}: ${t("remove")}`}
+            onClick={() =>
+              update((current) => ({
+                ...current,
+                variables: current.variables.filter((_, i) => i !== index),
+              }))
+            }
+          >
+            {t("remove")}
+          </Button>
+        </Actions>
+      </div>
+    </li>
   );
 }

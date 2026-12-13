@@ -226,6 +226,26 @@ container and how baselines are made.
   `combobox-content` (as wide as the trigger, at least 20 rem, never
   wider than the window), `combobox-search`, `combobox-item`
   (`combobox-item-label`, `combobox-item-description`).
+- `Textarea` with `code` is an editor for JSON, a query or other code:
+  monospace, never wrapped (`wrap="off"`), no spelling marks; a long
+  line scrolls sideways inside the box and many lines scroll in it from
+  24 rem on, so typed code never widens the form. Its height is `rows`
+  and the resize handle, not its content.
+- `Heading` names a form or a wizard step under the page's title
+  (`level` 2, the default) or a part of it (`level` 3); `tabIndex={-1}`
+  makes it the focus target a wizard moves to on a step change, without
+  a ring. Section's small uppercase heading stays for groups of a page.
+- `IssueList` is "Before you continue" under a form: a named group
+  (`title`) with one line per open item (`items`: `id`, `label`,
+  `target`). An item with a `target` (a control's id) is a link: a click
+  or Enter calls `onReveal(target)`, where the caller opens what hides
+  the field (a collapsed part), then moves the focus to it (on the next
+  frame when it shows only then). It never changes the URL or the
+  history, also when the field cannot take the focus; a click with a
+  modifier key is the browser's. 44 px high on phones. With no items it
+  renders nothing, so it goes as the last item is fixed. Put each item's
+  issue at its field too (Field's `error`): the list is the overview.
+  The gallery's "form-steps" section shows a field in a closed part.
 - `Actions` is the row of buttons under a form or part of one: it wraps,
   `align="end"` puts the buttons at the end, and below 720 px its
   buttons are 44 px high.

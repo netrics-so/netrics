@@ -296,6 +296,12 @@ describe("tokens only, outside the legacy parts", () => {
       // (Task 21).
       "apps/web/src/components/custom-api/builder.tsx",
       "apps/web/src/app/workspaces/[workspaceId]/custom-apis/new/page.tsx",
+      // Its Basics, Login and Request steps (Task 22).
+      "apps/web/src/components/custom-api/step-basics.tsx",
+      "apps/web/src/components/custom-api/step-login.tsx",
+      "apps/web/src/components/custom-api/step-request.tsx",
+      "apps/web/src/components/custom-api/request-body.tsx",
+      "apps/web/src/components/custom-api/read-only-confirm.tsx",
       // Add source (Task 19): the wizard, its page and the connector grid.
       "apps/web/src/app/workspaces/[workspaceId]/connections/new/page.tsx",
       "apps/web/src/app/workspaces/[workspaceId]/connections/new/new-connection-wizard.tsx",
@@ -426,7 +432,7 @@ describe("tokens only, outside the legacy parts", () => {
   });
 
   it.each([
-    "apps/web/src/components/custom-api/step-basics.tsx",
+    "apps/web/src/components/custom-api/step-paging.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/connections/oauth-outcome.tsx",
     "apps/web/src/components/sources/connector-icon.tsx",
     "apps/web/src/app/workspaces/[workspaceId]/device-controls.tsx",

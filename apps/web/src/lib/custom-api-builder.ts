@@ -1131,6 +1131,15 @@ export function credentialNames(auth: Pick<CustomApiAuth, "type">): string[] {
   }
 }
 
+/**
+ * Credentials that are names, not secrets (a username, a client ID):
+ * typed in plain text; every other credential is masked (SecretInput).
+ */
+export const PLAIN_CREDENTIALS: ReadonlySet<string> = new Set([
+  "username",
+  "clientId",
+]);
+
 /** Every secret the draft needs before a test: credentials and secret variables. */
 export function requiredSecrets(state: BuilderState): string[] {
   return [
@@ -1580,6 +1589,55 @@ const FORBIDDEN_HEADERS = new Set<string>(CUSTOM_API_FORBIDDEN_HEADERS);
 const HEADER_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const CREDENTIAL_NAMES = new Set<string>(CUSTOM_API_CREDENTIAL_NAMES);
 
+/**
+ * The indexes of environments whose name another one before it already
+ * has (ignoring case and space around it): the second "Staging". A rule
+ * of the builder only: the server checks duplicate environment ids, not
+ * names, so the API and an import still accept such a definition.
+ */
+export function duplicateEnvironmentNames(state: BuilderState): Set<number> {
+  const seen = new Set<string>();
+  const duplicates = new Set<number>();
+  state.environments.forEach((environment, index) => {
+    const name = environment.name.trim().toLowerCase();
+    if (!name) return;
+    if (seen.has(name)) duplicates.add(index);
+    seen.add(name);
+  });
+  return duplicates;
+}
+
+/** A header name the request can't set (not a token, or forbidden). */
+export function headerNameInvalid(name: string): boolean {
+  return !HEADER_TOKEN.test(name) || FORBIDDEN_HEADERS.has(name.toLowerCase());
+}
+
+/**
+ * What is wrong with the values in braces of one request template (the
+ * path, a query parameter's or a header's value), as issue keys.
+ */
+export function templateIssues(
+  template: string,
+  state: BuilderState,
+): string[] {
+  const names = placeholderNames(template);
+  if (names === null) return ["issues.placeholderSyntax"];
+  const issues = new Set<string>();
+  const variables = new Map(state.variables.map((v) => [v.id, v]));
+  const pages = customApiPagePlaceholders(state.stream.pagination);
+  for (const name of names) {
+    if (WINDOW_NAMES.has(name)) continue;
+    if (PAGE_NAMES.has(name)) {
+      if (!pages.has(name as never)) issues.add("issues.pagePlaceholder");
+      continue;
+    }
+    const variable = variables.get(name);
+    if (!variable) issues.add("issues.unknownPlaceholder");
+    else if (variable.secret) issues.add("issues.secretOutsideAuth");
+  }
+  return [...issues];
+}
+
 function basicsIssues(state: BuilderState): string[] {
   const issues: string[] = [];
   if (!state.name.trim()) issues.push("issues.nameRequired");
@@ -1594,6 +1652,9 @@ function basicsIssues(state: BuilderState): string[] {
     if (ids.has(environment.id)) issues.push("issues.environmentDuplicate");
     ids.add(environment.id);
   }
+  // Two environments a connection could not tell apart by name.
+  if (duplicateEnvironmentNames(state).size > 0)
+    issues.push("issues.environmentDuplicate");
   return [...new Set(issues)];
 }
 
@@ -1617,25 +1678,8 @@ function requestIssues(state: BuilderState): string[] {
   )
     issues.add("issues.pathInvalid");
 
-  const variables = new Map(state.variables.map((v) => [v.id, v]));
-  const pages = customApiPagePlaceholders(state.stream.pagination);
-  for (const template of templatesOf(state)) {
-    const names = placeholderNames(template);
-    if (names === null) {
-      issues.add("issues.placeholderSyntax");
-      continue;
-    }
-    for (const name of names) {
-      if (WINDOW_NAMES.has(name)) continue;
-      if (PAGE_NAMES.has(name)) {
-        if (!pages.has(name as never)) issues.add("issues.pagePlaceholder");
-        continue;
-      }
-      const variable = variables.get(name);
-      if (!variable) issues.add("issues.unknownPlaceholder");
-      else if (variable.secret) issues.add("issues.secretOutsideAuth");
-    }
-  }
+  for (const template of templatesOf(state))
+    for (const key of templateIssues(template, state)) issues.add(key);
 
   for (const { key } of state.stream.query)
     if (!key.trim()) issues.add("issues.rowName");
@@ -1644,11 +1688,7 @@ function requestIssues(state: BuilderState): string[] {
     if (!name) issues.add("issues.rowName");
     else if (name.toLowerCase() === "authorization")
       issues.add("issues.authHeader");
-    else if (
-      !HEADER_TOKEN.test(name) ||
-      FORBIDDEN_HEADERS.has(name.toLowerCase())
-    )
-      issues.add("issues.headerInvalid");
+    else if (headerNameInvalid(name)) issues.add("issues.headerInvalid");
   }
 
   const ids = new Set<string>();

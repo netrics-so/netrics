@@ -512,6 +512,29 @@ forEachPageVariant((v) => {
   });
 });
 
+// The custom API builder's Request step on a saved custom API's Builder
+// tab (plan Task 22): the Stepper across the frame, the step's heading,
+// the method beside the path, the query parameter and header rows, the
+// connection values and the test action in the 720 px column, and the
+// footer after the step.
+forEachPageVariant((v) => {
+  test(`custom-api-builder-request ${v.id}`, async ({ page, context }) => {
+    await openDataPage(
+      page,
+      context,
+      v,
+      (seed) => `/custom-apis/${seed.customApis!.shopId}?step=request`,
+      { sources: false, customApis: true },
+    );
+    const path = page.locator(`${CONTENT} #custom-api-path`);
+    await expect(path).toHaveValue("/stats");
+    await hydrated(path);
+    await checkDataPage(page, "custom-api-builder-request", v, {
+      wizard: true,
+    });
+  });
+});
+
 /**
  * No layout shift after load (#1109), in every engine: the cut tables of
  * Sync health and the Connected list decide their layout by CSS, so the

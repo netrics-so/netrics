@@ -29,20 +29,58 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       continue: "Weiter",
       discard: "Verwerfen",
       discarding: "Wird verworfen …",
-      before: "Bevor du weitermachst:",
+      before: "Bevor du weitermachst",
       backToList: "Eigene APIs",
-      completeFirst: "Schließe zuerst diesen Schritt ab: siehe die Liste oben.",
+      openCount:
+        "{count, plural, one {Noch # Punkt offen} other {Noch # Punkte offen}}: siehe „Bevor du weitermachst“ unter dem Schritt.",
       restoring: "Der Entwurf wird geladen …",
+    },
+    discard: {
+      title: "Diese neue eigene API verwerfen?",
+      text: "Sie ist noch nicht gespeichert: Alles, was du eingegeben hast, wird verworfen.",
+      textLogin:
+        "Sie ist noch nicht gespeichert: Alles, was du eingegeben hast, wird verworfen, und die Test-Anmeldung wird gelöscht.",
+      confirm: "Verwerfen",
+      titleSaved: "Deine Änderungen verwerfen?",
+      textSaved:
+        "Deine nicht gespeicherten Änderungen gehen verloren. Die gespeicherte eigene API bleibt, wie sie ist.",
+      textSavedLogin:
+        "Deine nicht gespeicherten Änderungen gehen verloren, und die Test-Anmeldung wird gelöscht. Die gespeicherte eigene API bleibt, wie sie ist.",
+      confirmSaved: "Änderungen verwerfen",
+      cancel: "Weiter bearbeiten",
+    },
+    failures: {
+      draft: "Dieser Schritt konnte nicht gespeichert werden",
+      draftHelp: "Prüfe, was der Schritt sagt, und mach dann erneut weiter.",
+      secrets: "Die Anmeldung wurde nicht gespeichert",
+      secretsHelp: "Prüfe die Anmeldung und speichere sie erneut.",
+      signIn: "Die Anmeldung wurde nicht gestartet",
+      signInHelp:
+        "Prüfe die OAuth-Einstellungen und den gespeicherten Client und melde dich dann erneut an.",
+    },
+    fieldErrors: {
+      required: "Gib einen Wert ein.",
+      httpsUrl:
+        "Gib eine Adresse ein, die mit https:// beginnt und einen Host nennt.",
+      secretMissing: "Gib es hier ein; Weiter speichert es.",
+      environmentDuplicate: "Eine andere Umgebung hat diesen Namen.",
     },
     basics: {
       name: "Name",
       baseUrl: "Basis-URL",
       baseUrlHelp:
         "Beginnt mit https://. netrics sendet Anfragen nur an die Adressen, die du hier einträgst.",
+      environments: "Umgebungen",
       addEnvironment: "Umgebung hinzufügen",
+      stagingName: "Staging",
+      default: "Standard",
+      unnamed: "Umgebung {n}",
       environmentName: "Name der Umgebung",
-      removeEnvironment: "Umgebung entfernen",
+      removeEnvironment: "Entfernen",
+      removeEnvironmentNamed: "Umgebung {name} entfernen",
       testEnvironment: "Testen mit",
+      testEnvironmentHelp:
+        "Testanfragen gehen an diese Umgebung. Verbindungen wählen ihre eigene.",
       environmentWarning:
         "Wenn du mit einer anderen Umgebung testest oder diese entfernst, wird die gespeicherte Anmeldung gelöscht.",
       hostWarning:
@@ -86,7 +124,7 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       clientId: "Client-ID",
       clientSecret: "Client-Secret",
       save: "Anmeldung speichern",
-      saving: "Wird gespeichert …",
+      saveNothing: "Gib zuerst die Anmeldung ein.",
       secretSaved:
         "Gespeichert. netrics bewahrt es verschlüsselt auf und zeigt es nie wieder an.",
       replace: "Ersetzen",
@@ -100,6 +138,8 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       copyFailed:
         "Kopieren hat nicht geklappt. Markier die URL und kopier sie selbst.",
       signIn: "Anmelden",
+      signInTitle: "Mit deinem Konto anmelden",
+      redirectUrl: "Weiterleitungs-URL",
       signInFirst:
         "Speichere Client-ID und Client-Secret und melde dich dann an.",
       oauthChangeWarning:
@@ -157,6 +197,8 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       value: "Wert",
       label: "Bezeichnung",
       secret: "Geheim",
+      secretHelp: "Verdeckt, einmal gespeichert, nie wieder angezeigt.",
+      addVariable: "Verbindungswert hinzufügen",
       testValue: "Wert für den Test",
       remove: "Entfernen",
       placeholderHelp:
@@ -166,12 +208,6 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       placeholderPostPathHelp:
         "Füge einen Wert mit '{'Klammern'}' in den Pfad ein: Verbindungswerte, Start und Ende des Zeitraums. Eine POST-Anfrage bleibt auf ihrem Endpunkt: Seitenwerte kommen in die URL-Parameter oder über den Schritt Seiten in den Body.",
       insert: "Wert einfügen",
-      insertInto: "Einfügen in",
-      targets: {
-        path: "Pfad",
-        query: "Query-Parameter {name}",
-        header: "Header {name}",
-      },
       send: "Sende eine Testanfrage",
     },
     response: {
@@ -362,6 +398,8 @@ export const customApiDe: Catalog<typeof customApiEn> = {
         confirm: "Diese Anfrage liest nur Daten.",
         send: "Test senden",
         cancel: "Abbrechen",
+        request: "Anfrage",
+        body: "Body",
         changed:
           "Die Anfrage hat sich geändert, nachdem du sie bestätigen solltest. Sende den Test erneut, um die neue Anfrage zu bestätigen.",
         query: "Query-Parameter",
