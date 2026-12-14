@@ -29,6 +29,23 @@ const UnsavedWork = createContext<
 >(null);
 
 /**
+ * How many layers (flyouts) lie between a guard and its page: a guard of
+ * a deeper layer is asked about first at browser Back (see the Back
+ * guards below).
+ */
+const GuardLayer = createContext(0);
+
+/**
+ * Puts the guards inside it one layer above the guards around it (a
+ * GuardedFlyout over a page's editor): at browser Back with both dirty,
+ * the inner one is asked about first, and its Leave closes it in place.
+ */
+export function LeaveGuardLayer({ children }: { children: ReactNode }) {
+  const depth = useContext(GuardLayer);
+  return createElement(GuardLayer, { value: depth + 1 }, children);
+}
+
+/**
  * Tells `onChange` whether any leave guard inside it (useLeaveGuard, a
  * GuardedFlyout) has unsaved work: true while one is dirty, false once
  * none is, a guard that unmounts counting as clean. For a page whose
@@ -150,6 +167,13 @@ let baseToken = "";
 let baseIndex: number | null = null;
 /** The base is itself an entry the page put above another of its own. */
 let baseIsStep = false;
+/**
+ * The base is a state of the page pushed while its guard was dirty (a
+ * flyout opened over a dirty editor, pushPageState): Back from it only
+ * returns to the state below, which loses nothing, so it steps there
+ * without a question unless a layer above the page is dirty.
+ */
+let baseOverPageState = false;
 /** Back presses this module makes itself, with what waits for them. */
 let ownPops: (() => void)[] = [];
 let releasing: Promise<void> | null = null;
@@ -228,9 +252,10 @@ function onSentinel(): boolean {
 }
 
 /** Marks the current entry as the base and puts the sentinel above it. */
-function armSentinel() {
+function armSentinel(overPageState = false) {
   if (sentinel) return;
   const href = window.location.href;
+  baseOverPageState = overPageState;
   armed += 1;
   baseToken = `${DOCUMENT}:${armed}`;
   baseIndex = currentIndex();
@@ -282,14 +307,25 @@ export function releaseHistoryGuard(): Promise<void> {
  * and the guard forgets it), so walking back never meets a twin of the
  * page; the guard arms again wherever the new state needs it.
  */
-export function pushPageState(href: string): void {
+export function pushPageState(
+  href: string,
+  /** The page's own marks for the new entry (Data & measures' opener). */
+  marks: Record<string, unknown> = {},
+): void {
   // Marked as an entry above another entry of the page (see STEP); the
   // router adds its own state.
+  const state = { ...marks, [STEP]: true };
   if (sentinel && onSentinel()) {
     sentinel = null;
-    window.history.replaceState({ [STEP]: true }, "", href);
+    window.history.replaceState(state, "", href);
+    // A guard that does not follow the page's entries (no entryKey: an
+    // editor under a flyout that opens) still holds its work here: it is
+    // guarded again on the new entry. Keyed guards arm themselves.
+    queueMicrotask(() => {
+      if (needsSentinel((guard) => !guard.keyed)) armSentinel(true);
+    });
   } else {
-    window.history.pushState({ [STEP]: true }, "", href);
+    window.history.pushState(state, "", href);
   }
   for (const moved of [...positionListeners]) moved();
 }
@@ -322,6 +358,26 @@ export function replacePageState(href: string): void {
     href,
   );
   for (const moved of [...positionListeners]) moved();
+}
+
+/**
+ * Back to the entry below, in place of `history.back()`, for a page that
+ * closes a state it pushed itself (a flyout opened by useFlyoutParam).
+ * Standing on the guard's extra entry, it goes past it and the entry it
+ * stands for, so the Back is not taken for a Back to ask about; a guard
+ * still dirty is guarded again where the page lands.
+ */
+export function backPageState(): void {
+  if (sentinel && onSentinel()) {
+    sentinel = null;
+    steppingOff = true;
+    ownPops.push(() => {
+      if (needsSentinel()) armSentinel();
+    });
+    window.history.go(-2);
+    return;
+  }
+  window.history.back();
 }
 
 /**
@@ -447,6 +503,196 @@ function resetHistoryGuard() {
   for (const done of waiting) done();
 }
 
+/*
+ * The page's history guards (useLeaveGuard with `{ history: true }`), any
+ * number of them: an editor and a GuardedFlyout over it, each with its
+ * own unsaved work. They share the one sentinel, which stands while any
+ * of them is dirty, and one popstate listener (the module's), which at a
+ * Back onto the base asks the innermost dirty guard: the deepest layer
+ * (LeaveGuardLayer), and of one layer the one dirty last. Its Leave
+ * closes that layer: a guard of a layer above the page closes in place
+ * (onLeaveInPlace), the sentinel staying for the guards still dirty; the
+ * page's own guard goes back past the base as it always did. The next
+ * Back asks about the next dirty layer.
+ */
+type HistoryGuard = {
+  depth: number;
+  /** When it last became dirty: of one layer, the later is inner. */
+  since: number;
+  /** Follows the page's entries itself (entryKey): it arms on its own. */
+  keyed: boolean;
+  dirty: () => boolean;
+  leaving: { current: boolean };
+  ask: () => Promise<boolean>;
+  leaveInPlace: () => (() => void) | undefined;
+  alive: boolean;
+};
+const historyGuards = new Set<HistoryGuard>();
+let dirtiedLast = 0;
+/** The guard being asked about browser Back (one question at a time). */
+let askingBack: HistoryGuard | null = null;
+/** The last popstate was one of the guards' own steps (see below). */
+let guardsOwnPop = false;
+
+/**
+ * Whether the last popstate was the leave guards' own step: their extra
+ * entry taken back or put back at a Back they ask about, or a step past
+ * a page state they hold. The page did not move for the reader then, so
+ * what reacts to Back and Forward (HashFocus) lets it be.
+ */
+export function lastPopWasLeaveGuards(): boolean {
+  return guardsOwnPop;
+}
+
+/** Some guard (of those `which` takes) holds unsaved work to guard. */
+function needsSentinel(which: (guard: HistoryGuard) => boolean = () => true) {
+  for (const guard of historyGuards)
+    if (guard.dirty() && !guard.leaving.current && which(guard)) return true;
+  return false;
+}
+
+/** The innermost dirty guard: deepest layer, then dirty last. */
+function innermostDirty(): HistoryGuard | null {
+  let inner: HistoryGuard | null = null;
+  let innerLeaving: HistoryGuard | null = null;
+  const deeper = (a: HistoryGuard, b: HistoryGuard | null) =>
+    !b || a.depth > b.depth || (a.depth === b.depth && a.since > b.since);
+  for (const guard of historyGuards) {
+    if (!guard.dirty()) continue;
+    if (guard.leaving.current) {
+      if (deeper(guard, innerLeaving)) innerLeaving = guard;
+    } else if (deeper(guard, inner)) inner = guard;
+  }
+  return inner ?? innerLeaving;
+}
+
+function registerHistoryGuard(guard: HistoryGuard): () => void {
+  if (historyGuards.size === 0)
+    window.addEventListener("popstate", onHistoryPop);
+  historyGuards.add(guard);
+  return () => {
+    guard.alive = false;
+    historyGuards.delete(guard);
+    // Its question went with it: the next Back may ask again.
+    if (askingBack === guard) askingBack = null;
+    if (historyGuards.size > 0) return;
+    window.removeEventListener("popstate", onHistoryPop);
+    guardsOwnPop = false;
+    // The last one gone (another page): its sentinel, if any, is history
+    // now, and nothing may wait on it.
+    resetHistoryGuard();
+  };
+}
+
+function onHistoryPop() {
+  // The history has moved: a step off the extra entry has landed.
+  steppingOff = false;
+  guardsOwnPop = false;
+  const own = ownPops.shift();
+  if (own) {
+    guardsOwnPop = true;
+    own();
+    return;
+  }
+  if (!sentinel) return;
+  if (!onBase()) {
+    // Left otherwise (a jump through the history list): it is history.
+    if (!onSentinel()) sentinel = null;
+    return;
+  }
+  // Back from the sentinel onto the base: the same URL. The sentinel
+  // goes back at once, so a further Back while the question is open
+  // only steps off it again.
+  const href = sentinel.href;
+  sentinel = null;
+  const target = innermostDirty();
+  if (!target) return;
+  guardsOwnPop = true;
+  if (baseOverPageState && target.depth === 0) {
+    // Back from a state the page pushed over its dirty editor (a clean
+    // flyout): on to the state below, guarded again there.
+    ownPops.push(() => {
+      if (needsSentinel()) armSentinel();
+    });
+    window.history.back();
+    return;
+  }
+  pushSentinel(href);
+  if (askingBack) return;
+  askingBack = target;
+  void target.ask().then((leave) => {
+    if (askingBack === target) askingBack = null;
+    if (!target.alive || !leave) return;
+    const close = target.depth > 0 ? target.leaveInPlace() : undefined;
+    if (close) {
+      closeLayer(target, close);
+      return;
+    }
+    leaveAtBack(target, href);
+  });
+}
+
+/**
+ * Leave chosen for a layer above the page (a flyout): it closes in place.
+ * The sentinel stays while another guard is still dirty; else it is taken
+ * back first, so the history keeps no dead entry.
+ */
+function closeLayer(target: HistoryGuard, close: () => void) {
+  target.leaving.current = true;
+  const others = needsSentinel((guard) => guard !== target);
+  if (others) {
+    close();
+    return;
+  }
+  void releaseHistoryGuard().then(() => {
+    if (target.alive) close();
+  });
+}
+
+/** Leave chosen for the page's own guard: past the base. */
+function leaveAtBack(target: HistoryGuard, href: string) {
+  target.leaving.current = true;
+  // Past the base: from the sentinel, two entries back.
+  const index = currentIndex();
+  if (index !== null && baseIndex !== null) {
+    if (baseIndex === 0) {
+      stayInPlace(target, href);
+      return;
+    }
+    sentinel = null;
+    steppingOff = true;
+    window.history.go(baseIndex - 1 - index);
+    return;
+  }
+  // Without the Navigation API: a traversal that goes nowhere within a
+  // moment means there was no entry below.
+  const step = onSentinel() ? -2 : -1;
+  sentinel = null;
+  steppingOff = true;
+  let moved = false;
+  const onMove = () => (moved = true);
+  window.addEventListener("popstate", onMove, { once: true });
+  window.history.go(step);
+  setTimeout(() => {
+    window.removeEventListener("popstate", onMove);
+    if (!moved && target.alive) stayInPlace(target, href);
+  }, 500);
+}
+
+/** Leave with nothing below: close in place, or keep guarding. */
+function stayInPlace(target: HistoryGuard, href: string) {
+  sentinel = { href, token: baseToken };
+  steppingOff = false;
+  const close = target.leaveInPlace();
+  if (!close) {
+    target.leaving.current = false;
+    return;
+  }
+  void releaseHistoryGuard().then(() => {
+    if (target.alive) close();
+  });
+}
+
 /**
  * Asks before unsaved changes are lost (ADR 0015: explicit Save, no
  * autosave). The contract: every dirty editor registers one while it has
@@ -485,12 +731,15 @@ export function useLeaveGuard(
   const history = options.history === true;
   const leaveInPlace = useRef(options.onLeaveInPlace);
   leaveInPlace.current = options.onLeaveInPlace;
+  const keyed = options.entryKey !== undefined;
   const t = useT("studio.editor");
   const common = useT("common");
   const { ask, dialog } = useConfirmation();
   const dirtyRef = useRef(dirty);
   // Inside an UnsavedWorkScope: say whether this guard holds unsaved work.
   const report = useContext(UnsavedWork);
+  // Inside a LeaveGuardLayer (a flyout): asked about before the page.
+  const depth = useContext(GuardLayer);
   const self = useRef({});
   useEffect(() => {
     report?.(self.current, dirty);
@@ -501,12 +750,33 @@ export function useLeaveGuard(
   }, [report]);
   /** A leave was confirmed: the sentinel is not put back meanwhile. */
   const leaving = useRef(false);
-  /** Browser Back is being asked about (one question at a time). */
-  const asking = useRef(false);
   dirtyRef.current = dirty;
   const askRef = useRef<() => Promise<boolean>>(null);
   askRef.current = () =>
     ask(leaveQuestion(overrideMessage ?? t("leaveConfirm"), common));
+
+  // With `history`: one of the page's history guards (see above), for
+  // the module's one popstate listener.
+  const record = useRef<HistoryGuard | null>(null);
+  useEffect(() => {
+    if (!history) return;
+    const guard: HistoryGuard = {
+      depth,
+      since: 0,
+      keyed,
+      dirty: () => dirtyRef.current,
+      leaving,
+      ask: async () => (await askRef.current?.()) ?? false,
+      leaveInPlace: () => leaveInPlace.current,
+      alive: true,
+    };
+    record.current = guard;
+    const unregister = registerHistoryGuard(guard);
+    return () => {
+      record.current = null;
+      unregister();
+    };
+  }, [history, depth, keyed]);
 
   useEffect(() => {
     function onBeforeUnload(event: BeforeUnloadEvent) {
@@ -515,75 +785,6 @@ export function useLeaveGuard(
         event.preventDefault();
         event.returnValue = "";
       }
-    }
-    /** Unmounted, a cancelled question changes no history. */
-    let alive = true;
-    function onPopState() {
-      // The history has moved: a step off the extra entry has landed.
-      steppingOff = false;
-      const own = ownPops.shift();
-      if (own) {
-        own();
-        return;
-      }
-      if (!sentinel) return;
-      if (!onBase()) {
-        // Left otherwise (a jump through the history list): it is history.
-        if (!onSentinel()) sentinel = null;
-        return;
-      }
-      // Back from the sentinel onto the base: the same URL. The sentinel
-      // goes back at once, so a further Back while the question is open
-      // only steps off it again.
-      const href = sentinel.href;
-      sentinel = null;
-      if (!dirtyRef.current) return;
-      pushSentinel(href);
-      if (asking.current) return;
-      asking.current = true;
-      void askRef.current?.().then((leave) => {
-        asking.current = false;
-        if (!alive || !leave) return;
-        leaving.current = true;
-        // Past the base: from the sentinel, two entries back.
-        const index = currentIndex();
-        if (index !== null && baseIndex !== null) {
-          if (baseIndex === 0) {
-            stayInPlace(href);
-            return;
-          }
-          sentinel = null;
-          steppingOff = true;
-          window.history.go(baseIndex - 1 - index);
-          return;
-        }
-        // Without the Navigation API: a traversal that goes nowhere
-        // within a moment means there was no entry below.
-        const step = onSentinel() ? -2 : -1;
-        sentinel = null;
-        steppingOff = true;
-        let moved = false;
-        const onMove = () => (moved = true);
-        window.addEventListener("popstate", onMove, { once: true });
-        window.history.go(step);
-        setTimeout(() => {
-          window.removeEventListener("popstate", onMove);
-          if (!moved && alive) stayInPlace(href);
-        }, 500);
-      });
-    }
-    /** Leave with nothing below: close in place, or keep guarding. */
-    function stayInPlace(href: string) {
-      sentinel = { href, token: baseToken };
-      steppingOff = false;
-      const close = leaveInPlace.current;
-      if (!close) {
-        leaving.current = false;
-        return;
-      }
-      void releaseHistoryGuard().then(() => {
-        if (alive) close();
-      });
     }
     function onClick(event: MouseEvent) {
       if (!dirtyRef.current || event.defaultPrevented) return;
@@ -617,8 +818,6 @@ export function useLeaveGuard(
       });
     }
     window.addEventListener("beforeunload", onBeforeUnload);
-    // One page at a time guards Back (it owns the sentinel's pops).
-    if (history) window.addEventListener("popstate", onPopState);
     // Capture: runs before Next's Link handler navigates client-side.
     document.addEventListener("click", onClick, true);
     // Leaving from code: the same question, unless nothing would be lost.
@@ -632,24 +831,24 @@ export function useLeaveGuard(
       },
     });
     return () => {
-      alive = false;
-      asking.current = false;
       window.removeEventListener("beforeunload", onBeforeUnload);
-      window.removeEventListener("popstate", onPopState);
       document.removeEventListener("click", onClick, true);
       unregister();
     };
   }, [history]);
-  // While dirty the page stands on its sentinel; clean again, it is taken
-  // back. After a confirmed leave nothing is armed again until the page is
-  // clean once more (for every caller: a page that stays after a leave
-  // asks again at its next unsaved change).
+  // While any history guard is dirty the page stands on the sentinel;
+  // once none is, it is taken back. After a confirmed leave nothing is
+  // armed again for this guard until it is clean once more (for every
+  // caller: a page that stays after a leave asks again at its next
+  // unsaved change).
   const entryKey = options.entryKey;
   const guardedEntry = useRef(entryKey);
   useEffect(() => {
     const moved = !Object.is(guardedEntry.current, entryKey);
     guardedEntry.current = entryKey;
+    const guard = record.current;
     if (dirty) {
+      if (guard && guard.since === 0) guard.since = ++dirtiedLast;
       if (history && moved) {
         // Another entry to guard: what was left behind is not this one.
         leaving.current = false;
@@ -657,8 +856,10 @@ export function useLeaveGuard(
       }
       if (history && !leaving.current) armSentinel();
     } else {
+      if (guard) guard.since = 0;
       leaving.current = false;
-      if (history) void releaseHistoryGuard();
+      // Taken back only once no other guard of the page needs it.
+      if (history && !needsSentinel()) void releaseHistoryGuard();
     }
   }, [dirty, history, entryKey]);
   // A router refresh may have rewritten the sentinel's state: mark it again.
@@ -672,13 +873,5 @@ export function useLeaveGuard(
         sentinel.href,
       );
   });
-  useEffect(
-    () => () => {
-      // Gone (another page): its sentinel, if any, is history now, and
-      // nothing may wait on it.
-      if (history) resetHistoryGuard();
-    },
-    [history],
-  );
   return dialog;
 }

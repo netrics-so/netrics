@@ -78,7 +78,11 @@ export function KeyFlyout({
     <>
       <GuardedFlyout
         open={open}
-        onOpenChange={(next) => (next ? undefined : close())}
+        // The Flyout closes this way only when nothing is unsaved, or
+        // after Leave at browser Back (GuardedFlyout): no second question.
+        onOpenChange={(next) =>
+          next ? undefined : pending ? undefined : onClose()
+        }
         title={title}
         {...(description ? { description } : {})}
         closeLabel={common("close")}

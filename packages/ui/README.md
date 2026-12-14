@@ -601,6 +601,15 @@ as they are.
   list is the table's `empty` (an `EmptyState` with the primary
   action); a filter that matches nothing says so and offers "Clear
   filters".
+- **URL state: replace or push.** What narrows or orders a list (a
+  filter, the search, the sort) replaces the history entry, so typing
+  leaves no trail and Back leaves the page. A list's page, and opening
+  a named thing (a flyout such as `?goal=`, a tab that is a place)
+  push one, so Back returns to it. In the app: a list's query through
+  `useListQuery` (a waiting search is written before any click or focus
+  move), paging through the one `PageLink`, a flyout through
+  `useFlyoutParam`, and every in-place write through
+  `useUrlState().shallow`, which keeps the leave guard's marks.
 
 ## Tables
 

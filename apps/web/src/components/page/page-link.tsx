@@ -6,20 +6,27 @@ import type { MouseEvent } from "react";
 import { useUrlState } from "./use-url-state";
 
 /**
- * A Pagination link of a server-paged table (`link(page, props)`): a real
- * link (Cmd/Ctrl and middle clicks open it elsewhere), whose plain click
- * changes only `?page=` (the URL's other parameters stay, `?tab=sync`
- * among them) in the page's useUrlState transition, so the current page
- * stays, with its pending state, while the next loads. A history entry
- * per page, so Back returns to the previous page. `href` without a page
- * parameter is the first page.
+ * A Pagination link (`link(page, props)`), the one every table uses: a
+ * real link (Cmd/Ctrl and middle clicks open it elsewhere) whose plain
+ * click changes the page in place. A page is its own history entry (the
+ * rule in packages/ui README, "Page patterns"), so Back returns to the
+ * previous page.
+ *
+ * - A list whole on the client passes `onFollow`, which shows the page
+ *   and writes it (useListQuery's `change(…, "push")`): no navigation.
+ * - A server-paged table passes none: the click changes only `?page=`
+ *   (the URL's other parameters stay, `?tab=sync` among them) in the
+ *   page's useUrlState transition, so the current page stays, with its
+ *   pending state, while the next loads.
+ *
+ * `href` without a page parameter is the first page.
  */
 export function PageLink({
   href,
+  onFollow,
   ...props
-}: { href: string } & Record<string, unknown>) {
+}: { href: string; onFollow?: () => void } & Record<string, unknown>) {
   const url = useUrlState();
-  const page = new URL(href, "http://local").searchParams.get("page");
   return (
     <Link
       href={href}
@@ -36,7 +43,12 @@ export function PageLink({
         )
           return;
         event.preventDefault();
-        url.set({ page });
+        if (onFollow) onFollow();
+        else
+          url.set(
+            { page: new URL(href, "http://local").searchParams.get("page") },
+            "push",
+          );
       }}
     />
   );

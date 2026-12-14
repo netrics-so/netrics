@@ -522,6 +522,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       rowMoveReason: "Nur Workspace-Inhaber können Quellen verschieben",
       lastAction: "Letzte Aktion: {action}",
       noAction: "Noch keine Aktion",
+      editorNotes: "Notizen (ein Editor: fragt, bevor Zurück sie verwirft)",
+      editorFilter: "Liste filtern",
     },
     notifications: {
       heading: "Benachrichtigungen",

@@ -509,6 +509,8 @@ export const galleryEn = {
       rowMoveReason: "Only workspace owners can move sources",
       lastAction: "Last action: {action}",
       noAction: "No action yet",
+      editorNotes: "Notes (an editor: asks before Back drops them)",
+      editorFilter: "Filter the list",
     },
     notifications: {
       heading: "Notifications",

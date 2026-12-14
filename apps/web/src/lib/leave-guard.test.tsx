@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
 import { confirmLeave } from "@/lib/leave-check";
@@ -10,6 +10,8 @@ import {
   LEAVE_GUARD_SELF,
   backLeavesFrom,
   backLeavesPage,
+  backPageState,
+  LeaveGuardLayer,
   pushPageState,
   releaseHistoryGuard,
   replacePageState,
@@ -858,5 +860,260 @@ describe("useBackLeavesPage", () => {
     expect(shown()).toBe("true");
     // Only changes render: once per answer.
     expect(renders).toEqual([true, false, true]);
+  });
+});
+
+describe("two history guards on one page (a dirty flyout over a dirty editor, #1152 / I4)", () => {
+  const closedInner = vi.fn();
+  let setOuter: (dirty: boolean) => void = () => {};
+  let setInner: (dirty: boolean) => void = () => {};
+  function Inner({ dirty }: { dirty: boolean }) {
+    return (
+      <>
+        {useLeaveGuard(dirty, "Leave the flyout?", {
+          history: true,
+          onLeaveInPlace: () => {
+            closedInner();
+            setInner(false);
+          },
+        })}
+      </>
+    );
+  }
+  function TwoLayers() {
+    const [outer, setO] = useState(false);
+    const [inner, setI] = useState(false);
+    setOuter = setO;
+    setInner = setI;
+    const outerDialog = useLeaveGuard(outer, "Leave the editor?", {
+      history: true,
+    });
+    return (
+      <>
+        {outerDialog}
+        {/* The flyout is a layer above the page: asked about first. */}
+        <LeaveGuardLayer>
+          <Inner dirty={inner} />
+        </LeaveGuardLayer>
+      </>
+    );
+  }
+  const pause = (ms = 30) =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  const path = () => window.location.pathname + window.location.search;
+  const still = async () => {
+    for (let i = 0, last = ""; i < 40; i++) {
+      await pause(25);
+      if (path() === last) return;
+      last = path();
+    }
+  };
+  const dialogs = () => document.querySelectorAll('[data-slot="modal"]').length;
+
+  async function start(outer: boolean, inner: boolean) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    closedInner.mockClear();
+    window.history.replaceState(null, "", "/list");
+    window.history.pushState(null, "", "/editor?model=m");
+    ({ unmount } = await mountI18n(<TwoLayers />));
+    await act(async () => {
+      setOuter(outer);
+      setInner(inner);
+    });
+    await still();
+  }
+  afterEach(async () => {
+    await releaseHistoryGuard();
+  });
+
+  it("one popstate listener for any number of history guards", async () => {
+    const added = vi.spyOn(window, "addEventListener");
+    await start(true, true);
+    const popstate = added.mock.calls.filter(([type]) => type === "popstate");
+    expect(popstate).toHaveLength(1);
+    added.mockRestore();
+  });
+
+  it("neither dirty: Back leaves without a question", async () => {
+    await start(false, false);
+    window.history.back();
+    await still();
+    expect(dialogs()).toBe(0);
+    expect(path()).toBe("/list");
+  });
+
+  it("only the editor dirty: Back asks about the editor; Leave goes back past the page", async () => {
+    await start(true, false);
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the editor?");
+    await answer("Leave");
+    await still();
+    expect(path()).toBe("/list");
+  });
+
+  it("only the flyout dirty: Back asks about it; Leave closes it in place, on the page", async () => {
+    await start(false, true);
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the flyout?");
+    await answer("Leave");
+    await still();
+    expect(closedInner).toHaveBeenCalledOnce();
+    expect(path()).toBe("/editor?model=m");
+    // Nothing is guarded any more: the next Back leaves.
+    window.history.back();
+    await still();
+    expect(dialogs()).toBe(0);
+    expect(path()).toBe("/list");
+  });
+
+  it("both dirty: the flyout is asked about and closed first, then the editor", async () => {
+    await start(true, true);
+    window.history.back();
+    await still();
+    expect(dialogs()).toBe(1);
+    expect(question()).toContain("Leave the flyout?");
+    await answer("Leave");
+    await still();
+    expect(closedInner).toHaveBeenCalledOnce();
+    expect(path()).toBe("/editor?model=m");
+    // The editor is still dirty: the next Back asks about it.
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the editor?");
+    await answer("Stay");
+    await still();
+    expect(path()).toBe("/editor?model=m");
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the editor?");
+  });
+
+  it("both dirty: Stay keeps both, and the next Back asks about the flyout again", async () => {
+    await start(true, true);
+    window.history.back();
+    await still();
+    await answer("Stay");
+    await still();
+    expect(closedInner).not.toHaveBeenCalled();
+    expect(path()).toBe("/editor?model=m");
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the flyout?");
+  });
+
+  it("the flyout saved, the editor still dirty: the editor stays guarded", async () => {
+    await start(true, true);
+    await act(async () => setInner(false));
+    await still();
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the editor?");
+  });
+
+  it("the editor saved, the flyout still dirty: the flyout stays guarded", async () => {
+    await start(true, true);
+    await act(async () => setOuter(false));
+    await still();
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the flyout?");
+  });
+});
+
+describe("a flyout pushed as a page state over a dirty editor (useFlyoutParam)", () => {
+  let setOuter: (dirty: boolean) => void = () => {};
+  let setInner: (dirty: boolean) => void = () => {};
+  const open = () => new URLSearchParams(window.location.search).has("flyout");
+  function Inner({ dirty }: { dirty: boolean }) {
+    return (
+      <>
+        {useLeaveGuard(dirty, "Leave the flyout?", {
+          history: true,
+          onLeaveInPlace: () => {
+            setInner(false);
+            backPageState();
+          },
+        })}
+      </>
+    );
+  }
+  function Page() {
+    const [outer, setO] = useState(false);
+    const [inner, setI] = useState(false);
+    setOuter = setO;
+    setInner = setI;
+    const dialog = useLeaveGuard(outer, "Leave the editor?", {
+      history: true,
+    });
+    return (
+      <>
+        {dialog}
+        <LeaveGuardLayer>
+          <Inner dirty={inner} />
+        </LeaveGuardLayer>
+      </>
+    );
+  }
+  const pause = (ms = 30) =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  const path = () => window.location.pathname + window.location.search;
+  const still = async () => {
+    for (let i = 0, last = ""; i < 40; i++) {
+      await pause(25);
+      if (path() === last) return;
+      last = path();
+    }
+  };
+  const dialogs = () => document.querySelectorAll('[data-slot="modal"]').length;
+
+  async function start() {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    window.history.replaceState(null, "", "/list");
+    window.history.pushState(null, "", "/editor?model=m");
+    ({ unmount } = await mountI18n(<Page />));
+    await act(async () => setOuter(true));
+    await still();
+    // The flyout opens: a page state pushed from the guard's extra entry.
+    await act(async () => pushPageState("/editor?model=m&flyout=new"));
+    await still();
+  }
+  afterEach(async () => {
+    await releaseHistoryGuard();
+  });
+
+  it("clean, Back closes it without a question; the editor stays guarded", async () => {
+    await start();
+    window.history.back();
+    await still();
+    expect(dialogs()).toBe(0);
+    expect(path()).toBe("/editor?model=m");
+    expect(open()).toBe(false);
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the editor?");
+  });
+
+  it("dirty, Back asks about it; Leave closes it, and the editor stays guarded", async () => {
+    await start();
+    await act(async () => setInner(true));
+    await still();
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the flyout?");
+    await answer("Leave");
+    await still();
+    expect(path()).toBe("/editor?model=m");
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the editor?");
+    await answer("Stay");
+    await still();
+    expect(path()).toBe("/editor?model=m");
   });
 });

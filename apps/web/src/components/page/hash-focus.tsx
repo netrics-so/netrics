@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 
+import { lastPopWasLeaveGuards } from "@/lib/leave-guard";
+
 /**
  * Moves the focus to the part of the page a link's `#anchor` names, so a
  * keyboard or screen reader user lands there too (the browser only
@@ -10,7 +12,9 @@ import { useEffect } from "react";
  * into view. It acts when the page opens on such a URL, on Back or
  * Forward to one, and when an in-page link to one is followed (a hash
  * change through the router fires no `hashchange`). Only the given ids:
- * other anchors keep the browser's own behaviour.
+ * other anchors keep the browser's own behaviour. A leave guard's own
+ * history step (its extra entry, lib/leave-guard) is no Back: the focus
+ * stays where it is.
  */
 export function HashFocus({ ids }: { ids: readonly string[] }) {
   // By value: a re-render (a router refresh) must not move the focus.
@@ -47,13 +51,20 @@ export function HashFocus({ ids }: { ids: readonly string[] }) {
       const id = idOf(url.hash);
       if (id !== null && wanted.has(id)) soon();
     }
+    // The leave guard's listener runs in the same popstate, before land.
+    const onPop = () =>
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          if (!lastPopWasLeaveGuards()) land();
+        }, 0),
+      );
     soon();
     window.addEventListener("hashchange", soon);
-    window.addEventListener("popstate", soon);
+    window.addEventListener("popstate", onPop);
     document.addEventListener("click", onClick);
     return () => {
       window.removeEventListener("hashchange", soon);
-      window.removeEventListener("popstate", soon);
+      window.removeEventListener("popstate", onPop);
       document.removeEventListener("click", onClick);
     };
   }, [key]);

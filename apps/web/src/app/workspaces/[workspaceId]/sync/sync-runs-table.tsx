@@ -91,10 +91,12 @@ export function SyncTiles({
   const url = useUrlState();
   const number = new Intl.NumberFormat(locale);
   const period = t(`ranges.${filters.range}`);
-  // All pressed again changes nothing: no second history entry.
+  // A filter replaces the entry (packages/ui README, "Page patterns"):
+  // Back leaves the page, not the last filter. All pressed again changes
+  // nothing.
   const choose = (next: SyncResultFilter) => {
     if (next !== filters.result)
-      url.set({ result: next === "all" ? null : next, page: null });
+      url.set({ result: next === "all" ? null : next, page: null }, "replace");
   };
   return (
     <StatTileGroup label={t("tilesLabel")}>
@@ -148,10 +150,13 @@ export function SyncToolbar({
               aria-label={t("rangeFilter")}
               value={filters.range}
               onValueChange={(value) =>
-                url.set({
-                  range: value === DEFAULT_SYNC_FILTERS.range ? null : value,
-                  page: null,
-                })
+                url.set(
+                  {
+                    range: value === DEFAULT_SYNC_FILTERS.range ? null : value,
+                    page: null,
+                  },
+                  "replace",
+                )
               }
               options={SYNC_RANGES.map((range) => ({
                 value: range,
@@ -164,7 +169,10 @@ export function SyncToolbar({
               aria-label={t("sourceFilter")}
               value={filters.source ?? "all"}
               onValueChange={(value) =>
-                url.set({ source: value === "all" ? null : value, page: null })
+                url.set(
+                  { source: value === "all" ? null : value, page: null },
+                  "replace",
+                )
               }
               options={[
                 { value: "all", label: t("allSources") },

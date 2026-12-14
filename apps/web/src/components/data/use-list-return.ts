@@ -7,6 +7,8 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { pushPageState, replacePageState } from "@/lib/leave-guard";
+
 import type { EditorSession, Opener } from "./editor/use-data-editor";
 import { OPENED_HERE, type DataNav } from "./in-page-link";
 
@@ -52,10 +54,12 @@ export function useListReturn() {
           ...neighbours(anchor.current, rowId),
           scroll: scrolled.current,
         };
-        window.history.pushState({ [OPENED_HERE]: true }, "", href);
+        // Through the leave guard's writes, as every shallow write of
+        // the page (useUrlState().shallow): its marks stay.
+        pushPageState(href, { [OPENED_HERE]: true });
       },
       show(href) {
-        window.history.replaceState(null, "", href);
+        replacePageState(href);
       },
     }),
     [],

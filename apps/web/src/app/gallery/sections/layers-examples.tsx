@@ -8,8 +8,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@netrics/ui/components/dropdown-menu";
+import { Field } from "@netrics/ui/components/field";
 import { Icon } from "@netrics/ui/components/icon";
 import { IconButton } from "@netrics/ui/components/icon-button";
+import { Input } from "@netrics/ui/components/input";
 import { Modal } from "@netrics/ui/components/modal";
 import {
   Popover,
@@ -22,12 +24,16 @@ import {
   PopoverSeparator,
 } from "@netrics/ui/components/popover-list";
 import { StatusChip } from "@netrics/ui/components/status-chip";
+import { Textarea } from "@netrics/ui/components/textarea";
 import { Truncate } from "@netrics/ui/components/truncate";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { GuardedFlyout } from "@/components/guarded-flyout";
+import { useFlyoutParam } from "@/components/page/use-flyout-param";
+import { useUrlState } from "@/components/page/use-url-state";
 import { useT } from "@/lib/i18n/client";
+import { useLeaveGuard } from "@/lib/leave-guard";
 
 import { GalleryRow } from "../section";
 import { SourceForm } from "./form-examples";
@@ -46,15 +52,29 @@ import { SourceForm } from "./form-examples";
  * an item disabled with a reason. When the flyout or the modal closes,
  * the focus is back on the row's more button (the menu hands its trigger
  * to the layer; no ref is wired here).
+ *
+ * The flyouts are URL state, as on a page (useFlyoutParam):
+ * `?galleryFlyout=create|edit` opens one, a direct load included; Back
+ * closes it, and asks first while it holds unsaved input. With
+ * `?galleryEditor=1`, below the row, an editor beside a filter of its
+ * list (EditorWithFilter): a dirty editor's Back guard holds after the
+ * filter was typed (#1152, e2e/back-guard-shallow.spec.ts).
  */
 
 type FlyoutKind = "create" | "edit";
 
+const isFlyoutKind = (value: string): value is FlyoutKind =>
+  value === "create" || value === "edit";
+
 export function LayersExamples() {
   const t = useT("gallery.layers");
-  const [flyout, setFlyout] = useState<FlyoutKind | null>(null);
+  const param = useFlyoutParam("galleryFlyout", { valid: isFlyoutKind });
+  const editorShown = useUrlState().get("galleryEditor") === "1";
+  const flyout =
+    param.value !== null && isFlyoutKind(param.value) ? param.value : null;
   // Which flyout was open last: its content stays while it slides out.
-  const [shown, setShown] = useState<FlyoutKind>("create");
+  const [shown, setShown] = useState<FlyoutKind>(flyout ?? "create");
+  if (flyout !== null && flyout !== shown) setShown(flyout);
   const [dirty, setDirty] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -69,10 +89,10 @@ export function LayersExamples() {
   const open = (kind: FlyoutKind) => {
     setShown(kind);
     setDirty(false);
-    setFlyout(kind);
+    param.open(kind);
   };
   const close = () => {
-    setFlyout(null);
+    param.close();
     setDirty(false);
   };
   const requestClose = () => (dirty ? setDiscarding(true) : close());
@@ -225,6 +245,10 @@ export function LayersExamples() {
           {last ? t("lastAction", { action: last }) : t("noAction")}
         </p>
       </div>
+
+      {/* Only on request (?galleryEditor=1): the journeys' page, not
+          part of the gallery's pictures. */}
+      {editorShown ? <EditorWithFilter /> : null}
 
       <GuardedFlyout
         open={flyout !== null}
@@ -386,5 +410,45 @@ export function LayersExamples() {
         }
       />
     </>
+  );
+}
+
+/**
+ * An editor beside a filter of its list, as on a page whose editor and
+ * list share the route: typing a note makes the editor dirty (its leave
+ * guard with browser Back), the filter is written into the URL in place
+ * (`?galleryFilter=`, useUrlState().shallow). Back after both asks, and
+ * Stay keeps the filter in the URL and the note in the field.
+ */
+function EditorWithFilter() {
+  const t = useT("gallery.layers");
+  const common = useT("common");
+  const url = useUrlState();
+  const [notes, setNotes] = useState("");
+  const [filter, setFilter] = useState(() => url.get("galleryFilter") ?? "");
+  const leaveDialog = useLeaveGuard(notes !== "", common("leaveUnsaved"), {
+    history: true,
+  });
+  return (
+    <div className="flex max-w-xl min-w-0 flex-col gap-3">
+      <Field label={t("editorNotes")}>
+        <Textarea
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+          rows={2}
+        />
+      </Field>
+      <Field label={t("editorFilter")}>
+        <Input
+          type="search"
+          value={filter}
+          onChange={(event) => {
+            setFilter(event.target.value);
+            url.shallow({ galleryFilter: event.target.value || null });
+          }}
+        />
+      </Field>
+      {leaveDialog}
+    </div>
   );
 }

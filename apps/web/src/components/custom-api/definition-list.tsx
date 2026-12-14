@@ -16,11 +16,9 @@ import { StatusChip } from "@netrics/ui/components/status-chip";
 import { Switch } from "@netrics/ui/components/switch";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useDeferredValue,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -31,7 +29,7 @@ import {
   RelativeTime,
 } from "@/components/page/relative-time";
 import { searchKey } from "@/components/page/search-key";
-import { useUrlState } from "@/components/page/use-url-state";
+import { useListQuery } from "@/components/page/use-list-query";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import {
@@ -56,7 +54,9 @@ import { ImportDefinition } from "./import-definition";
  * draft. Archived drafts do not exist, so "Show archived" leaves them be.
  *
  * Search and "Show archived" are URL state (`?q=&archived=1`), written in
- * place (useUrlState().shallow), like the Connected list's filters.
+ * place by the shared list query (useListQuery), like the Connected
+ * list's filters: a search still waiting is written as soon as the focus
+ * moves (a row opened at once keeps it for Back).
  * Archived definitions are hidden until "Show archived" is on.
  *
  * Updated says the same words on the server and in the browser (#1140,
@@ -263,50 +263,11 @@ export function CustomApiList({
 }: CustomApiListProps) {
   const t = useT("customApi.list");
   const locale = useLocale();
-  const params = useSearchParams();
-  const { shallow } = useUrlState();
-  const inUrl = parseQuery(params);
-  const urlKey = JSON.stringify(inUrl);
-  const [query, setQuery] = useState<Query>(inUrl);
-  // The URL as far as this list knows: its own writes are not news.
-  const known = useRef(urlKey);
-  useEffect(() => {
-    if (urlKey === known.current) return;
-    known.current = urlKey;
-    setQuery(JSON.parse(urlKey) as Query);
-  }, [urlKey]);
-  const write = useCallback(
-    (next: Query) => {
-      known.current = JSON.stringify(next);
-      shallow({
-        q: next.search.trim() ? next.search : null,
-        archived: next.archived ? "1" : null,
-      });
-    },
-    [shallow],
-  );
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (pending.current !== null) clearTimeout(pending.current);
-    },
-    [],
-  );
-  const change = (next: Query) => {
-    if (pending.current !== null) clearTimeout(pending.current);
-    pending.current = null;
-    setQuery(next);
-    write(next);
-  };
-  const typeSearch = (search: string) => {
-    const next = { ...query, search };
-    setQuery(next);
-    if (pending.current !== null) clearTimeout(pending.current);
-    pending.current = setTimeout(() => {
-      pending.current = null;
-      write(next);
-    }, 250);
-  };
+  const { query, change, type } = useListQuery(parseQuery, (next: Query) => ({
+    q: next.search.trim() ? next.search : null,
+    archived: next.archived ? "1" : null,
+  }));
+  const typeSearch = (search: string) => type({ ...query, search });
 
   const [importing, setImporting] = useState(false);
   const importOpener = useRef<HTMLElement | null>(null);
