@@ -92,6 +92,9 @@ describe("a base URL with a user name and password (#1197)", () => {
     "https://me:sk_live@api.example.test",
     "me:sk_live@api.example.test",
     "me:sk_live@api.example.test/v1",
+    "https://me:sk_live@api.example.test:99999/v1",
+    "https://me:sk_live@api example.test",
+    "https://me:sk_live@",
   ])("%s: the summary and the field name the login, nothing else", (url) => {
     const state = basics(url);
     expect(stepIssues(state, "basics")).toEqual(["issues.baseUrlCredentials"]);
