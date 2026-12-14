@@ -418,9 +418,32 @@ test.describe("layers in the gallery", () => {
 
     // Typing: the search runs on the "server" (400 ms): Loading first,
     // the listbox busy, then the matches; the focus stays in the search.
+    // Recorded as it happens: on a slow runner the 400 ms can pass
+    // between two polls of an assertion.
+    await popup.evaluate((element, loading) => {
+      (window as { busySeen?: boolean }).busySeen = false;
+      const check = () => {
+        const status = element.querySelector('[role="status"]');
+        const list = element.querySelector('[role="listbox"]');
+        if (
+          status?.textContent?.replace(/\u2060/g, "") === loading &&
+          list?.getAttribute("aria-busy") === "true"
+        )
+          (window as { busySeen?: boolean }).busySeen = true;
+      };
+      new MutationObserver(check).observe(element, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
+    }, t.loading);
     await page.keyboard.type("1");
-    await expect(status).toHaveText(t.loading);
-    await expect(listbox).toHaveAttribute("aria-busy", "true");
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as { busySeen?: boolean }).busySeen),
+      )
+      .toBe(true);
     await expect(status).toHaveText(/^100 (of|von) /);
     await expect(listbox).not.toHaveAttribute("aria-busy", "true");
     await expect(search).toBeFocused();
