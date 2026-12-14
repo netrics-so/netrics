@@ -2,8 +2,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   DataProcessingError,
-  parseDataFormula,
-  formatDataFormula,
   type DataField,
   type PreparationNode,
   type PreparationGraph,
@@ -17,14 +15,12 @@ import type { DataSource } from "@/lib/data-api";
 import { dataErrorKey, newDataId } from "@/lib/data-editing";
 import {
   preparationInputNodes,
-  buildAppendStep,
   PreparationStepFailureShown,
   stepDraft,
   preparationKey,
 } from "@/lib/preparation-editing";
-import { resolveExpressionDraft } from "@/lib/expression-draft";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { detectedCasts, detectTypeSteps } from "@/lib/type-detection";
+import { detectedCasts } from "@/lib/type-detection";
 import { ColumnChecks, ColumnSelect } from "../fields/columns";
 import {
   AppendStep,
@@ -42,7 +38,8 @@ import { RenameStep } from "./steps/rename-step";
 import { ReplaceStep } from "./steps/replace-step";
 import { SourceStep } from "./steps/source-step";
 import type { StepKind } from "./step-kinds";
-import { failedField, replaceValue, stepFieldErrors } from "./step-validation";
+import { buildStep } from "./build-step";
+import { failedField, stepFieldErrors } from "./step-validation";
 import { operations, useStepFormState } from "./steps/step-state";
 
 export function StepForm({
@@ -91,12 +88,9 @@ export function StepForm({
     setKeys,
     renames,
     name,
-    expressionDraft,
     setExpressionDraft,
     setExpressionProblem,
     toType,
-    onError,
-    castRead,
     detected,
     detectChoices,
     loadingDetect,
@@ -104,19 +98,13 @@ export function StepForm({
     to,
     fromNull,
     toNull,
-    format,
     setFormat,
-    keep,
     sourceId,
     other,
     joinKeys,
     appendInputs,
     matchColumns,
     loadingAppend,
-    mode,
-    cardinality,
-    namePrefix,
-    aggregates,
     aggregateFilters,
     error,
     setError,
@@ -157,154 +145,21 @@ export function StepForm({
     prefix: newDataId() + ".",
   }));
   /** The nodes the form describes; throws when they cannot be built. */
-  function buildStep(): PreparationNode[] {
-    const id = initial?.id ?? newIds.step;
-    const added: PreparationNode[] = [];
-    // A dataset chosen as an input becomes a source step, named after its
-    // slot so the draft stays the same step while the form is open.
-    const resolveInput = (choice: string, slot: string) => {
-      if (
-        choice.startsWith("step:") &&
-        inputNodes.some((node) => node.id === choice.slice(5))
-      )
-        return choice.slice(5);
-      if (
-        !choice.startsWith("dataset:") ||
-        !sources.some((source) => source.id === choice.slice(8))
-      )
-        throw new DataProcessingError("preparation_input_invalid");
-      const source: PreparationNode = {
-        id: `${newIds.step}.${slot}`,
-        type: "source",
-        datasetId: choice.slice(8),
-      };
-      added.push(source);
-      return source.id;
-    };
-    if (operation === "detect") {
-      const nodes = detectTypeSteps(id, input, detectCasts, onError);
-      if (!nodes.length)
-        throw new DataProcessingError("preparation_detect_empty");
-      return nodes;
-    }
-    let node: PreparationNode;
-    if (operation === "source")
-      node = { id, type: "source", datasetId: sourceId };
-    else if (operation === "select")
-      node = { id, type: "select", input, fields: keys };
-    else if (operation === "rename") {
-      if (
-        new Set(renames.map((rename) => rename.fieldId)).size !== renames.length
-      )
-        throw new DataProcessingError("preparation_rename_invalid");
-      node = {
-        id,
-        type: "rename",
-        input,
-        names: Object.fromEntries(
-          renames.map(({ fieldId, name }) => [fieldId, name.trim()]),
-        ),
-      };
-    } else if (operation === "cast")
-      node = {
-        id,
-        type: "cast",
-        input,
-        fieldId,
-        to: toType,
-        onError,
-        ...(castRead && castReadable ? { read: castRead } : {}),
-      };
-    else if (operation === "replace") {
-      const field = fields.find((field) => field.id === fieldId)!;
-      node = {
-        id,
-        type: "replace",
-        input,
-        fieldId,
-        from: fromNull ? null : replaceValue(field.type, from, locale),
-        to: toNull ? null : replaceValue(field.type, to, locale),
-      };
-    } else if (operation === "filter" || operation === "calculate") {
-      const expression = resolveExpressionDraft(
-        expressionDraft,
-        initialExpression,
-        operation === "filter" ? "condition" : "calculation",
-        fields,
-      );
-      // Applied unchanged, the step stays the stored object (same key
-      // order), so the editor sees no change.
-      const unchanged =
-        expression === initialExpression &&
-        (initial?.type === "filter" ||
-          (initial?.type === "calculate" && initial.name === name.trim())) &&
-        initial.input === input;
-      node = unchanged
-        ? initial
-        : operation === "filter"
-          ? { id, type: "filter", input, expression }
-          : {
-              id,
-              type: "calculate",
-              input,
-              fieldId:
-                initial?.type === "calculate" ? initial.fieldId : newIds.field,
-              name: name.trim(),
-              expression,
-            };
-    } else if (operation === "deduplicate")
-      node = { id, type: "deduplicate", input, keys, keep };
-    else if (operation === "format")
-      node = { id, type: "format", input, fieldId, format };
-    else if (operation === "group")
-      node = {
-        id,
-        type: "group",
-        input,
-        keys,
-        aggregates: aggregates.map((aggregate) => {
-          const text = aggregateFilters[aggregate.id] ?? "";
-          const original =
-            initial?.type === "group"
-              ? initial.aggregates.find((item) => item.id === aggregate.id)
-              : undefined;
-          const originalText = original?.filter
-            ? formatDataFormula(original.filter, fields)
-            : "";
-          return {
-            ...aggregate,
-            filter:
-              text === originalText
-                ? original?.filter
-                : text.trim()
-                  ? parseDataFormula(text, fields)
-                  : undefined,
-          };
-        }),
-      };
-    else if (operation === "append") {
-      node = buildAppendStep(
-        id,
-        appendInputs.map((choice, index) => ({
-          id: resolveInput(choice, `in${index}`),
-          ...(matchColumns ? { mapping: mappingFor(choice) } : {}),
-        })),
-      );
-    } else
-      node = {
-        id,
-        type: "join",
-        left: input,
-        right: resolveInput(other, "right"),
-        keys: joinKeys,
-        mode,
-        cardinality,
-        rightPrefix:
-          initial?.type === "join" ? initial.rightPrefix : newIds.prefix,
-        ...(namePrefix ? { rightNamePrefix: namePrefix } : {}),
-      };
-    return [...added, node];
-  }
+  const build = () =>
+    buildStep({
+      state,
+      input,
+      fields,
+      sources,
+      initial,
+      inputNodes,
+      newIds,
+      detectCasts,
+      castReadable,
+      initialExpression,
+      locale,
+      mappingFor,
+    });
   // The draft for the automatic preview: built like the applied step and
   // checked against the step contract, so a half-typed formula or an empty
   // name previews nothing instead of failing on the server.
@@ -313,7 +168,7 @@ export function StepForm({
     !loadingOther &&
     !(operation === "detect" && loadingDetect) &&
     !(operation === "append" && matchColumns && loadingAppend)
-      ? stepDraft(buildStep)
+      ? stepDraft(build)
       : null;
   // The nodes go out as built: an append's column mappings keep their
   // order, which is the order of its columns (#950).
@@ -382,7 +237,7 @@ export function StepForm({
       return;
     }
     try {
-      await onApply(buildStep());
+      await onApply(build());
     } catch (failure) {
       if (failure instanceof PreparationStepFailureShown) {
         // The step list shows it on the failed step; mark the column here.
