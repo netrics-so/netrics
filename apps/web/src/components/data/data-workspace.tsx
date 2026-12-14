@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@netrics/ui/components/dropdown-menu";
 import { Page } from "@netrics/ui/components/page";
-import { PageAction, PageHeader } from "@netrics/ui/components/page-header";
+import { PageHeader } from "@netrics/ui/components/page-header";
 import { Spinner } from "@netrics/ui/components/spinner";
 import { LinkTab, LinkTabs } from "@netrics/ui/components/tabs";
 import { useSearchParams } from "next/navigation";
@@ -28,9 +28,6 @@ import { UrlStateProvider, useUrlState } from "@/components/page/use-url-state";
 import {
   setDataProject,
   type DataSource,
-  type ModelDraft,
-  type PreparationDraft,
-  type ReferenceTable,
   type DataWorkspace as WorkspaceData,
 } from "@/lib/data-api";
 import { dataErrorKey } from "@/lib/data-editing";
@@ -53,16 +50,14 @@ import {
   sectionFromQuery,
   type DataSection,
 } from "./editor-param";
-import { ModelEditor } from "./model/model-editor";
 import { DatasetOriginsContext } from "./fields/dataset-select";
-import { PreparationEditor } from "./preparation/preparation-editor";
-import { ReferenceEditor } from "./reference/reference-editor";
 import { DataNavContext, InPageLink, openedHere } from "./in-page-link";
 import { useKindLabel } from "./list-frame";
 import { useMoveToProject } from "./move-to-project";
 import { neighbours, useFocusReturn, useListReturn } from "./use-list-return";
 import { UpdateBanners, useDataUpdates } from "./update-banners";
 import { useTabFocus } from "./use-tab-focus";
+import { EditorHost } from "./editor-host";
 import { TablePreview } from "./table-preview";
 import {
   useDataEditor,
@@ -522,122 +517,32 @@ function Workspace({
         onBack={() => void toList()}
       />
     );
-  } else if (
-    session.param.kind === "preparation" ||
-    session.param.kind === "model"
-  ) {
-    // The rebuilt editors are the page (EditorFrame, `<Page fill>`):
-    // straight in the shell's <main>, without the list's header and tabs.
-    const { param, initial: record, key } = session;
-    const saved = editor.record;
-    const kind = param.kind;
-    // Move to project and Delete, once the item is saved.
-    const menuActions = saved ? (
-      <>
-        {projects.length > 0 || saved.projectId ? (
-          <PageAction icon="folder" onClick={moveTo.open}>
-            {t("moveToProject.action")}
-          </PageAction>
-        ) : null}
-        <PageAction
-          icon="trash"
-          tone="danger"
-          disabled={deleteBlocked !== null || deleter.deleting !== null}
-          disabledReason={deleteBlocked ?? undefined}
-          onClick={() => void deleter.ask(kind, saved.id, savedName)}
-        >
-          {t("delete.action")}
-        </PageAction>
-      </>
-    ) : null;
+  } else
     return (
       <DataNavContext.Provider value={nav}>
-        {kind === "model" ? (
-          <ModelEditor
-            key={key}
-            workspaceId={workspaceId}
-            backHref={listHref}
-            initialSplit={split?.model}
-            sources={editor.sources}
-            projectId={scope.active}
-            initial={record as ModelDraft | null}
-            notice={deleter.notice}
-            menuActions={menuActions}
-            onSaved={(model) => {
-              editor.saved(model.id, model.projectId);
-              setData((value) => ({
-                ...value,
-                models: [
-                  ...value.models.filter((m) => m.id !== model.id),
-                  model,
-                ],
-              }));
-            }}
-            onClose={() => void close()}
-            onDirty={setDirty}
-          />
-        ) : (
-          <PreparationEditor
-            key={key}
-            workspaceId={workspaceId}
-            backHref={listHref}
-            initialSplit={split?.preparation}
-            sources={editor.sources}
-            projectId={scope.active}
-            initial={record as PreparationDraft | null}
-            sourceId={param.sourceId}
-            notice={deleter.notice}
-            menuActions={menuActions}
-            onSaved={(draft) => {
-              editor.saved(draft.id, draft.projectId);
-              setData((value) => ({
-                ...value,
-                preparations: [
-                  ...value.preparations.filter((p) => p.id !== draft.id),
-                  draft,
-                ],
-              }));
-              if (draft.publishedVersion) void refresh();
-            }}
-            onClose={() => void close()}
-            onDirty={setDirty}
-          />
-        )}
-        {/* Finds the scroll container; takes no room. */}
-        <span ref={anchor} hidden />
-        <Fragment key="move">{moveTo.dialog}</Fragment>
-        <Fragment key="delete">{deleter.dialog}</Fragment>
-        <Fragment key="close">{confirmation.dialog}</Fragment>
-        <Fragment key="leave">{leaveDialog}</Fragment>
-      </DataNavContext.Provider>
-    );
-  } else {
-    // The reference editor is the page too (EditorFrame).
-    const { initial: record, key } = session;
-    return (
-      <DataNavContext.Provider value={nav}>
-        <ReferenceEditor
-          key={key}
+        <EditorHost
+          session={session}
           workspaceId={workspaceId}
-          backHref={listHref}
-          initialSplit={split?.reference}
-          initial={(record as ReferenceTable | null) ?? undefined}
-          notice={deleter.notice}
-          onDirty={setDirty}
-          onClose={() => void close()}
-          onSaved={() => {
-            setDirty(false);
-            void toList();
-            void refresh();
-          }}
+          listHref={listHref}
+          split={split}
+          editor={editor}
+          scope={scope}
+          projects={projects}
+          deleter={deleter}
+          deleteBlocked={deleteBlocked}
+          moveTo={moveTo}
+          savedName={savedName}
+          anchor={anchor}
+          confirmation={confirmation}
+          leaveDialog={leaveDialog}
+          setData={setData}
+          setDirty={setDirty}
+          refresh={refresh}
+          close={close}
+          toList={toList}
         />
-        {/* Finds the scroll container; takes no room. */}
-        <span ref={anchor} hidden />
-        <Fragment key="close">{confirmation.dialog}</Fragment>
-        <Fragment key="leave">{leaveDialog}</Fragment>
       </DataNavContext.Provider>
     );
-  }
 
   return (
     <DataNavContext.Provider value={nav}>
