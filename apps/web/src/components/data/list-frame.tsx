@@ -25,7 +25,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { useUrlState } from "@/components/data-area/use-url-state";
+import { useUrlState } from "@/components/page/use-url-state";
 import type {
   DataSource,
   ModelDraft,

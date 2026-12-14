@@ -12,18 +12,18 @@ import { EmptyState } from "@netrics/ui/components/empty-state";
 import { Pagination } from "@netrics/ui/components/pagination";
 import { Spinner } from "@netrics/ui/components/spinner";
 
-import { PageLink } from "@/components/data-area/page-link";
+import { PageLink } from "@/components/page/page-link";
 import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
-} from "@/components/data-area/relative-time";
+} from "@/components/page/relative-time";
 import {
   errorContent,
   SyncRunResultChip,
   useDuration,
   useErrorParts,
 } from "@/components/data-area/sync-run-parts";
-import { useUrlState } from "@/components/data-area/use-url-state";
+import { useUrlState } from "@/components/page/use-url-state";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import { connectionRunsHref } from "./runs-page";

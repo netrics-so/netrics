@@ -91,18 +91,22 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
   // paths with the workspace, so no snapshot is renamed or moved)
   // e2e/visual/build-seed.ts
   export type BuildSeedOptions = { locale?: Locale; project?: "filled" | "empty"; screens?: boolean; goals?: boolean;
-    theme?: boolean; installs?: readonly ("stores" | "developer" | "update")[];   // empty or missing: none
+    theme?: boolean; installs?: readonly ("stores" | "developer" | "update" | "updated")[];   // empty or missing: none
+    // "update": an App Portfolio install that OFFERS an update (open, not started);
+    // "updated": one whose update was carried through to the swap (its original dashboard archived)
     role?: "owner" | "viewer" };
   export type BuildWorkspace = AreaSeed & { projectId: string;
-    dashboards: { lobby: string; sales: string; brand: string; archived: string | null };   // lobby is on two screens
+    dashboards: { lobby: string; sales: string; brand: string; archived: string | null };   // lobby is on two screens; archived only with "updated"
     screens: { online: string; offline: string; handheld: string; scoped: string; revoked: string } | null;
     goals: { reached: string; running: string; noData: string } | null; themeId: string | null;
-    installs: { stores: string | null; developer: string | null }; names: Record<string, string> };
+    installs: { stores: string | null; developer: string | null;   // install request ids, not dashboard ids
+      update: { installId: string; requestId: string } | null; updated: string | null }; names: Record<string, string> };
   export async function seedBuildWorkspace(page: Page, options?: BuildSeedOptions): Promise<BuildWorkspace>;
   // e2e/visual/build-page.ts
   export function openBuildPage(page: Page, context: BrowserContext, v: Variant, path: (seed: BuildWorkspace) => string,   // from the origin, as openAreaPage
     seed?: Omit<BuildSeedOptions, "locale">): Promise<BuildWorkspace>;
   export const checkBuildPage: typeof checkAreaPage;
+  export function maskArchivedName(page: Page): Locator[];   // the archived original's name carries the swap's real date and cannot be renamed (409 dashboard_archived): mask it
   // e2e/visual/suite.ts — pure, read by playwright.visual.config.ts
   export type VisualSuite = "gallery" | "pages" | "build";
   export function suiteSpecs(suite: string | undefined): { testMatch: string; testIgnore: string[] };   // unset: every spec; unknown: throws
@@ -112,7 +116,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 - The seed uses fixed names and timestamps before the paused clock, pairs its screens through the API (as `e2e/support/store-template.ts` does), and takes template installs from that helper.
 
 - [ ] **Step 1:** Record the baseline: run every journey the spec's "Testing" lists for the Build area, in both projects, and `pnpm visual` once. Note the result in the PR. All PASS.
-- [ ] **Step 2:** Failing tests. `W/components/page/route-states.test.tsx` imports `RouteError`; `e2e/visual/build.visual.spec.ts` has one test without a snapshot, `the build seed is the same twice`: two `seedBuildWorkspace` calls give equal `names` and the same counts of dashboards, screens and goals; `e2e/visual/suite.test.ts`: `"build" matches only build.visual.spec.ts`, `"pages" ignores gallery and build`, `unset matches every spec`, `an unknown suite throws`. Expected: FAIL, modules missing.
+- [ ] **Step 2:** Failing tests. `W/components/page/route-states.test.tsx` imports `RouteError`; `e2e/visual/build.visual.spec.ts` has one test without a snapshot, `the build seed is the same twice`: two `seedBuildWorkspace` calls, each read back through the API (dashboards with archived ones, devices, goals with progress, themes, installs with their update state; ids normalised), compare equal; `e2e/visual/suite.test.ts`: `"build" matches only build.visual.spec.ts`, `"pages" ignores gallery and build`, `unset matches every spec`, `an unknown suite throws`. Expected: FAIL, modules missing.
 - [ ] **Step 3:** Move, rename, rewrite the imports. `git diff --stat -M` shows renames; `grep -r "components/data-area/\(use-url-state\|route-states\|shallow-link\)" apps/web/src` prints nothing.
 - [ ] **Step 4:** Harness, seed, suite, CI rows, the lint list. `pnpm lint` passes with no new disable comment and no new entry.
 - [ ] **Step 5:** `pnpm test`, the journeys of Step 1, `pnpm build && pnpm visual`. Expected: PASS, no baseline changed or added (`git status --porcelain e2e/visual/__screenshots__` prints nothing). Commit, PR. Allowance: 0 baselines.
@@ -550,7 +554,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 - [ ] **Step 1:** Failing unit tests. `dashboard-filters.test.ts`: `{}`, `show=nope`, `sort=nope`, arrays (Review Focus 4); `onscreens` and `notshown` split by `screenCount`; `archived` shows only archived originals and every other filter hides them; sort by change, name (`"Board 10"` after `"Board 9"`, umlauts with `de`) and screens; `200 items filter and sort in one pass` (Review Focus 5); the counts. `dashboard-card.test.tsx`: the link's name is the dashboard's name; chips for 0, 1 and 2 screens; a 200-character name keeps one anchor and a title. `dashboards-grid.test.tsx`: cards from fixtures; empty; filtered-empty with Clear filters; the viewer's disabled New dashboard and a menu without Duplicate and Delete.
 - [ ] **Step 2:** Journeys. `dashboard-delete-journey.spec.ts` gains `Delete in a card's menu asks, naming the two screens that will show nothing; the card leaves the grid`. New `e2e/dashboards-list-journey.spec.ts` (en, de): `the On screens tile, a search and a sort are in the URL and survive a reload`; `a search with no match offers Clear filters`; `Duplicate tells "Duplicated" with Open and the grid has one more card`; `an active project without dashboards names the project and offers New dashboard, while All projects lists the others` (Review Focus 3); `a viewer sees New dashboard disabled with its reason and a menu without Duplicate and Delete` (Review Focus 3); `Tab reaches a card's link, then its menu`; `an empty workspace shows the empty state with New dashboard`; `at 320 px nothing overflows`.
-- [ ] **Step 3:** Implement. States `dashboards` and `dashboards-archived` (`?show=archived`, seed with an update).
+- [ ] **Step 3:** Implement. States `dashboards` and `dashboards-archived` (`?show=archived`, seed `installs: ["updated"]`, its archived name masked with `maskArchivedName`).
 - [ ] **Step 4:** `pnpm test`, the journeys above plus `store-header shell-palette smoke`, `pnpm visual:update build -g dashboards`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines.
 
 ---
@@ -805,7 +809,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 - [ ] **Step 1:** Failing unit tests. `api-template-installs.test.ts`: `one list failing gives the other's installs and names the failed one; both failing gives [] and both names` (Review Focus 5). `install-rows.test.ts`: each stage's status; a Developer Portfolio row links to its products, an App Portfolio row to `?install=`. `app-nav.test.ts`: `templates`, `dashboards/stores`, `dashboards/developer/products/x` → templates active; `dashboards/x` → dashboards; the spec-table test reads route `templates`. `installs-table.test.tsx`: rows from fixtures; empty (the one line); the row menu per template kind; a viewer's menu without Review update.
 - [ ] **Step 2:** `templates-journey.spec.ts` (en, de): `the menu item opens …/templates and is marked current, also on dashboards/stores`; `App Portfolio opens its wizard; Blank opens the create flyout`; `an installed row opens its page; its menu's Review update opens the update`; `with the developer list failing (route stubbed to 500) the banner says so and "Nothing installed yet" is not shown` (Review Focus 5); `a viewer sees the install cards disabled with the reason`; `a workspace without a store source: the App Portfolio card says it needs one`; `Tab reaches each card, then each row link and its menu`.
-- [ ] **Step 3:** Implement. State `templates` (one install of each kind, one with an update).
+- [ ] **Step 3:** Implement. State `templates` (seed `installs: ["stores", "developer", "update"]`: one install of each kind, one offering an update; add `"updated"` for a finished row and mask its archived name).
 - [ ] **Step 4:** `pnpm test`, the journey plus `shell-navigation shell-menus store-header developer-portfolio-journey`, `pnpm visual:update build -g templates`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
 
 ---
@@ -975,7 +979,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 - [ ] **Step 1:** Failing tests: `updateSteps(2, …)` gives done, done, current, upcoming, upcoming and no link; `the frame's URL has no step parameter after Apply as drafts`; Review cases: `Apply as drafts is disabled with its reason while a decision is missing and the issue list links to each missing item`; `Keep all answers every suggested removal`; `a record without decisions shows no radio group`.
 - [ ] **Step 2:** `store-update-journey.spec.ts`: the Review part on roles (`details.store-update-details` → the Disclosure's button by name); `the Stepper marks Review current and has no links`; `a reload shows the same step, with no ?step=`; `a missing decision's link moves the focus to its radio group`; `the German Stepper spans the frame at 1280 px without cut labels`.
-- [ ] **Step 3:** Implement. State `update-review` (three records, two open decisions; `wizard: true`).
+- [ ] **Step 3:** Implement. State `update-review` (seed `installs: ["update"]`, opened at `installs.update.requestId`'s update page; three records, two open decisions; `wizard: true`).
 - [ ] **Step 4:** `pnpm test`, `pnpm e2e store-update-journey store-quick-setup-journey developer-products-journey`, `pnpm visual:update build -g update-review`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
 
 ---
@@ -995,7 +999,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 - [ ] **Step 1:** Failing tests: `the drafts table lists them in publish order and marks the one publishing stopped at with its error as detail`; `Publish all asks through the impact dialog and does not publish when the impact cannot be loaded` (`requireImpact`); `Switch 2 screens names both screens in the question`; `a failed copy shows the card's banner and keeps the other dashboards' actions`; `a finished update offers Switch back and Close update`.
 - [ ] **Step 2:** `store-update-journey.spec.ts` on roles for the four steps (`.store-update-progress`, `details.dashboards-archived`, `details.store-update-previous`, `summary` are gone): `publish, create the copy, open both, switch the screens: the Stepper advances at each and the screens show the copy`; `Switch back returns the screens to the original`; `the archived original is under the Dashboards list's Archived tile with only Switch back in its menu`; `Publish clicked twice publishes once`.
-- [ ] **Step 3:** Implement. States `update-publish` (stopped at a draft) and `update-switch`.
+- [ ] **Step 3:** Implement. States `update-publish` (stopped at a draft) and `update-switch`, both from seed `installs: ["update"]`, carried through the API to their step (as `finishUpdate` in `e2e/support/store-template.ts` does, stopping before the step shown).
 - [ ] **Step 4:** `pnpm test`, `pnpm e2e store-update-journey dashboards-list-journey templates-journey`, `pnpm visual:update build -g "update-publish|update-switch"`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines.
 
 ---

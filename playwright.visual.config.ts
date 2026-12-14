@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 import e2e from "./playwright.config.ts";
 import { ORIGIN } from "./e2e/support/origin.ts";
+import { suiteSpecs } from "./e2e/visual/suite.ts";
 
 /**
  * Visual checks (ADR 0033, spec "Testing"): screenshots compared with
@@ -26,29 +27,18 @@ if (!wsEndpoint) {
 }
 
 /**
- * CI splits the checks in two suites that each get their own shards
- * (NETRICS_VISUAL_SUITE): `gallery` is the gallery spec, the long pole
- * (three whole-page tests per variant, 48 per engine), `pages` is every
- * other spec, so a new spec is run without a change in CI. Unset (a local
- * run) is everything.
+ * CI splits the checks in suites that each get their own shards
+ * (NETRICS_VISUAL_SUITE: `gallery`, `build` or `pages`; e2e/visual/suite.ts).
+ * Unset (a local run) is everything.
  */
-const GALLERY_SPEC = "**/gallery.visual.spec.ts";
-const suite = process.env.NETRICS_VISUAL_SUITE;
-if (suite && suite !== "gallery" && suite !== "pages") {
-  throw new Error(
-    `NETRICS_VISUAL_SUITE is "gallery" or "pages", not "${suite}".`,
-  );
-}
-const ignored = (...specs: string[]) => [
-  ...(suite === "pages" ? [GALLERY_SPEC] : []),
-  ...specs,
-];
+const suite = suiteSpecs(process.env.NETRICS_VISUAL_SUITE);
+const ignored = (...specs: string[]) => [...suite.testIgnore, ...specs];
 
 const servers = [e2e.webServer ?? []].flat();
 
 export default defineConfig({
   testDir: "e2e/visual",
-  testMatch: suite === "gallery" ? GALLERY_SPEC : "**/*.visual.spec.ts",
+  testMatch: suite.testMatch,
   // Refuses a browser outside the pinned container (global-setup.ts).
   globalSetup: "./e2e/visual/global-setup.ts",
   workers: Number(process.env.NETRICS_VISUAL_WORKERS ?? 4),

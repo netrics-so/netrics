@@ -9,8 +9,8 @@ import {
 } from "@netrics/ui/components/key-value-list";
 
 import { CustomApiConnectionRequests } from "@/components/custom-api/connection-requests";
-import { RelativeTime } from "@/components/data-area/relative-time";
-import { UrlStateProvider } from "@/components/data-area/use-url-state";
+import { RelativeTime } from "@/components/page/relative-time";
+import { UrlStateProvider } from "@/components/page/use-url-state";
 import { listNames } from "@/lib/apple-ads";
 import { listWorkspaceSyncRuns } from "@/lib/api";
 import { getT } from "@/lib/i18n/server";

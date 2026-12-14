@@ -48,6 +48,8 @@ export default defineConfig({
       // @netrics/ui components (ADR 0033).
       "packages/*/src/**/*.test.tsx",
       "*.test.ts",
+      // The visual checks' suites (e2e/visual/suite.ts).
+      "e2e/visual/*.test.ts",
     ],
   },
 });

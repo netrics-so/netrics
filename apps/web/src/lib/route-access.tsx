@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 
 import { can, type WorkspaceAction } from "@netrics/domain";
 
-import { DataRouteNoAccess } from "@/components/data-area/route-states";
+import { RouteNoAccess } from "@/components/page/route-states";
 
 import { requireMembership, type MemberSession } from "./membership";
 
@@ -29,7 +29,7 @@ export async function requireRouteAccess(
     return {
       allowed: false,
       noAccess: (
-        <DataRouteNoAccess backHref={backHref} role={member.membership.role} />
+        <RouteNoAccess backHref={backHref} role={member.membership.role} />
       ),
     };
   return { allowed: true, ...member };

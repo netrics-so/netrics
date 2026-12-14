@@ -49,7 +49,7 @@ import {
   LoadErrorBanner,
   errorDetail,
   type ErrorDetail,
-} from "@/components/data-area/load-error-banner";
+} from "@/components/page/load-error-banner";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import { KeyFlyout } from "./key-flyout";

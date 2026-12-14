@@ -8,7 +8,7 @@ import {
 } from "@netrics/ui/components/tabs";
 import Link from "next/link";
 
-import { tabFromParam } from "@/components/data-area/tab-param";
+import { tabFromParam } from "@/components/page/tab-param";
 import { getT } from "@/lib/i18n/server";
 
 import { GalleryGroup, GallerySection } from "../section";

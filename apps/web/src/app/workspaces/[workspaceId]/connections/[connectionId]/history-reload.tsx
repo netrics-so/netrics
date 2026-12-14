@@ -5,7 +5,7 @@ import { Button } from "@netrics/ui/components/button";
 import { useRef, useState } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
-import { TextWithTime } from "@/components/data-area/text-with-time";
+import { TextWithTime } from "@/components/page/text-with-time";
 import { apiErrorMessage, requestHistoryReload } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";

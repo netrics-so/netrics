@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { tabFromParam, tabHref } from "@/components/data-area/tab-param";
+import { tabFromParam, tabHref } from "@/components/page/tab-param";
 
 import {
   ANCHOR_TABS,

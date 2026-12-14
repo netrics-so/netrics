@@ -11,7 +11,7 @@ import { StatTile, StatTileGroup } from "@netrics/ui/components/stat-tile";
 import { cn } from "@netrics/ui/lib/cn";
 import Link from "next/link";
 
-import { RelativeTime } from "@/components/data-area/relative-time";
+import { RelativeTime } from "@/components/page/relative-time";
 import { listObservations } from "@/lib/api";
 import { formatReportingDay } from "@/lib/app-store-analytics";
 import { appleAdsConnectionAccount } from "@/lib/apple-ads";

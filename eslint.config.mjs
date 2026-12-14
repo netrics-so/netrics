@@ -235,7 +235,20 @@ const noNavigatorClipboard = {
 export const LEGACY_WEB = [
   "apps/web/src/app/(auth)/**",
   "apps/web/src/app/(onboarding)/**",
-  "apps/web/src/app/(site)/**",
+  // The pages outside the workspace, file by file: the pairing page is
+  // the Build area's (stage 3); the kiosk, the account settings and the
+  // status page go with stage 4.
+  ...[
+    "devices/approve/approve-form.tsx", // stage 3
+    "devices/approve/page.tsx", // stage 3
+    "kiosk/kiosk-view.tsx", // stage 4
+    "kiosk/page.tsx", // stage 4
+    "layout.tsx", // stage 4
+    "settings/account/account-forms.tsx", // stage 4
+    "settings/account/page.tsx", // stage 4
+    "status/page.tsx", // stage 4
+    "status/rendered-at.tsx", // stage 4
+  ].map((path) => `apps/web/src/app/(site)/${path}`),
   "apps/web/src/app/oauth/**",
   // The legacy parts of a workspace, so that its layout, its Overview and
   // every new folder under it are covered. A glob reads `[workspaceId]` as
@@ -244,10 +257,53 @@ export const LEGACY_WEB = [
     // The Data area is rebuilt (stage 2). Still legacy, file by file: the
     // OAuth outcome banner of the workspace's Overview (stage 3).
     "connections/oauth-outcome.tsx",
-    "dashboards/**",
-    "goals/**",
-    "screens/**",
-    "settings/**",
+    // The Build area (stage 3), file by file, so that a new file in its
+    // folders is linted from its first line; each task removes the files
+    // it replaces. The Studio's page stays for stage 5, TV mode is a
+    // dashboard surface (it moves to DASHBOARD_SURFACES_WEB in stage 3).
+    "dashboards/\\[dashboardId\\]/dashboard-view.tsx", // stage 3
+    "dashboards/\\[dashboardId\\]/display-mode-switch.tsx", // stage 3
+    "dashboards/\\[dashboardId\\]/error.tsx", // stage 3
+    "dashboards/\\[dashboardId\\]/loading.tsx", // stage 3
+    "dashboards/\\[dashboardId\\]/metric-tile.tsx", // stage 3
+    "dashboards/\\[dashboardId\\]/page.tsx", // stage 3
+    "dashboards/\\[dashboardId\\]/slide-viewer.tsx", // stage 3
+    "dashboards/\\[dashboardId\\]/studio/page.tsx", // stage 5
+    "dashboards/\\[dashboardId\\]/tv/page.tsx", // stage 3
+    "dashboards/\\[dashboardId\\]/tv/tv-dashboard.tsx", // stage 3
+    "dashboards/\\[dashboardId\\]/use-server-refresh.ts", // stage 3
+    "dashboards/dashboard-thumbnail.tsx", // stage 3
+    "dashboards/dashboards-browser.tsx", // stage 3
+    "dashboards/developer/developer-template-form.tsx", // stage 3
+    "dashboards/developer/page.tsx", // stage 3
+    "dashboards/developer/products/\\[requestId\\]/developer-products.tsx", // stage 3
+    "dashboards/developer/products/\\[requestId\\]/page.tsx", // stage 3
+    "dashboards/developer/updates/\\[requestId\\]/page.tsx", // stage 3
+    "dashboards/page.tsx", // stage 3
+    "dashboards/stores/page.tsx", // stage 3
+    "dashboards/stores/store-install-editor.tsx", // stage 3
+    "dashboards/stores/store-product-identity.tsx", // stage 3
+    "dashboards/stores/store-product-links.tsx", // stage 3
+    "dashboards/stores/store-template-form.tsx", // stage 3
+    "dashboards/stores/updates/\\[requestId\\]/page.tsx", // stage 3
+    "dashboards/stores/updates/\\[requestId\\]/store-update-review.tsx", // stage 3
+    "goals/goals-view.tsx", // stage 3
+    "goals/page.tsx", // stage 3
+    "screens/page.tsx", // stage 3
+    "screens/screens-view.tsx", // stage 3
+    "settings/themes/\\[themeId\\]/page.tsx", // stage 3
+    "settings/themes/\\[themeId\\]/theme-editor.tsx", // stage 3
+    "settings/themes/copy-builtin-button.tsx", // stage 3
+    "settings/themes/page.tsx", // stage 3
+    // The workspace's settings (stage 4).
+    "settings/delete-workspace.tsx", // stage 4
+    "settings/display-currency-form.tsx", // stage 4
+    "settings/page.tsx", // stage 4
+    "settings/projects/page.tsx", // stage 4
+    "settings/projects/project-list.tsx", // stage 4
+    "settings/rename-workspace-form.tsx", // stage 4
+    "settings/screen-language-form.tsx", // stage 4
+    "settings/time-zone-form.tsx", // stage 4
     "team/**",
     "create-dashboard-form.tsx",
     "create-project-form.tsx",
@@ -269,7 +325,9 @@ export const LEGACY_WEB = [
     "literal-field.tsx", // stage 5
     "publish-impact-dialog.tsx", // stage 3
   ].map((file) => `apps/web/src/components/data/${file}`),
-  "apps/web/src/components/goals/**",
+  // The goal form the Studio's gauge picker opens (stage 5); the Goals
+  // page gets its own flyout.
+  "apps/web/src/components/goals/goal-form.tsx", // stage 5
   "apps/web/src/components/onboarding/**",
   // The Studio's measure fields' connector icon (stage 5).
   "apps/web/src/components/sources/connector-icon.tsx",

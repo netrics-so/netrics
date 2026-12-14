@@ -9,9 +9,10 @@ import { useId, useLayoutEffect } from "react";
 import { useT } from "@/lib/i18n/client";
 
 /*
- * The whole-page states of the Data routes (spec "Whole-page states"):
- * error.tsx renders DataRouteError, not-found.tsx DataRouteNotFound, and
- * a page whose role may not open it DataRouteNoAccess. Each is the page's
+ * The whole-page states of the workspace routes (Data, Build; spec
+ * "Whole-page states"):
+ * error.tsx renders RouteError, not-found.tsx RouteNotFound, and
+ * a page whose role may not open it RouteNoAccess. Each is the page's
  * one <h1> when it replaces the whole page; a route under a PageHeader's
  * <h1> (a tab of a detail page) passes `headingLevel={2}`.
  */
@@ -33,7 +34,7 @@ let retrying = false;
  * from error.tsx: it fetches the route's server components again, where
  * `reset` would only re-render the failed result.
  */
-export function DataRouteError({
+export function RouteError({
   retry,
   digest,
   headingLevel = 1,
@@ -85,7 +86,7 @@ export function DataRouteError({
 }
 
 /** Nothing at this URL (a deleted item, an id typed by hand). */
-export function DataRouteNotFound({
+export function RouteNotFound({
   backHref,
   headingLevel = 1,
 }: {
@@ -112,7 +113,7 @@ const isRole = (role: string): role is WorkspaceRole =>
   (WORKSPACE_ROLES as readonly string[]).includes(role);
 
 /** The member's role may not open this page; who can change that. */
-export function DataRouteNoAccess({
+export function RouteNoAccess({
   backHref,
   role,
   headingLevel = 1,

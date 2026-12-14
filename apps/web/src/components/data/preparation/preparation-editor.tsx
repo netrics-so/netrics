@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
-import { useUrlState } from "@/components/data-area/use-url-state";
+import { useUrlState } from "@/components/page/use-url-state";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { dataErrorKey } from "@/lib/data-editing";
 import { useNotify } from "@/lib/notify/notify-provider";

@@ -110,6 +110,7 @@ jobs:
   # The visual checks, one job per engine, suite and shard: the gallery
   # spec (the long pole: three whole-page tests per variant) in its own
   # shards, WebKit (the slowest) in four, Chromium and Firefox in two;
+  # the Build area's page states ("build", stage 3) in one job per engine;
   # every other spec ("pages") in one job per engine. They run side by
   # side, three workers each on the runner's cores. Playwright shards by
   # consecutive tests of equal count and cannot balance, so the gallery
@@ -141,6 +142,9 @@ jobs:
           - { project: chromium, suite: pages, shard: 1, shards: 1 }
           - { project: firefox, suite: pages, shard: 1, shards: 1 }
           - { project: webkit, suite: pages, shard: 1, shards: 1 }
+          - { project: chromium, suite: build, shard: 1, shards: 1 }
+          - { project: firefox, suite: build, shard: 1, shards: 1 }
+          - { project: webkit, suite: build, shard: 1, shards: 1 }
     services:
       postgres:
         image: postgres:17-alpine

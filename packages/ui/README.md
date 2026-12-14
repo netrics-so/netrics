@@ -767,8 +767,8 @@ its content.
   Next's `retry` (not `reset`) to its "Try again" button: `retry`
   fetches the route's server components again, while `reset` only
   re-renders what already failed, so a page whose data comes from the
-  server would show the same error. In the web app the Data routes'
-  `DataRouteError` does this. A retry that fails again swaps the state
+  server would show the same error. In the web app the workspace routes'
+  `RouteError` does this. A retry that fails again swaps the state
   in anew, so the focused button is gone and the focus falls to the
   page's body: after `retry()`, move the focus to the state's title once it shows again
   (`[data-slot="page-state-title"]`, focusable by script with

@@ -1,6 +1,6 @@
 "use client";
 
-import { DataRouteError } from "@/components/data-area/route-states";
+import { RouteError } from "@/components/page/route-states";
 
 /**
  * Add source could not load (its connectors, or the connection it was
@@ -16,5 +16,5 @@ export default function AddSourceError({
   reset: () => void;
   retry: () => void;
 }) {
-  return <DataRouteError retry={retry} digest={error.digest} />;
+  return <RouteError retry={retry} digest={error.digest} />;
 }

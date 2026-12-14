@@ -1,0 +1,189 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  seedBuildWorkspace,
+  type BuildSeedOptions,
+  type BuildWorkspace,
+} from "./build-seed.ts";
+
+/**
+ * The Build area's page states (spec "Testing", Visual): Overview,
+ * Dashboards, a dashboard, Templates, Goals, Themes, Screens and
+ * `/devices/approve`, each in the reduced set of variants, opened on the
+ * seed of build-seed.ts through openBuildPage (build-page.ts). CI runs this
+ * spec in its own suite (NETRICS_VISUAL_SUITE=build, e2e/visual/suite.ts).
+ *
+ * Each task of the stage adds its states as its own top-level
+ * `test.describe` at the end of this file.
+ */
+
+const MINUTE = 60_000;
+
+/** A JSON GET through the web app, answered 200. */
+async function read<T>(page: Page, path: string): Promise<T> {
+  const response = await page.request.get(path);
+  expect(response.status(), `${path}: ${await response.text()}`).toBe(200);
+  return (await response.json()) as T;
+}
+
+/** "Games (archived 2026-12-14)": the day of the swap is not the seed's. */
+const undated = (name: string) =>
+  name.replace(/\d{4}-\d{2}-\d{2}\)$/, "<date>)");
+
+/**
+ * What the pages of a seeded workspace show, read back through the API
+ * the pages use, with ids replaced by names and times by minutes before
+ * the seed's clock, so two seeds compare equal only when they wrote the
+ * same things.
+ */
+async function readBack(page: Page, seed: BuildWorkspace) {
+  const ws = `/v1/workspaces/${seed.workspaceId}`;
+  const before = (at: string | null) =>
+    at === null ? null : (seed.clock.getTime() - Date.parse(at)) / MINUTE;
+  type Dashboard = {
+    id: string;
+    name: string;
+    projectId: string | null;
+    slideCount: number;
+    widgetCount: number;
+    screenCount: number;
+    archivedAt: string | null;
+    updatedAt: string;
+    theme: { name: string };
+    accent: string;
+  };
+  const { dashboards } = await read<{ dashboards: Dashboard[] }>(
+    page,
+    `${ws}/dashboards?archived=include`,
+  );
+  const dashboardName = new Map(dashboards.map((d) => [d.id, undated(d.name)]));
+  type Device = {
+    name: string;
+    dashboardId: string | null;
+    platform: string | null;
+    scope: { values: unknown } | null;
+    lastSeenAt: string | null;
+    revokedAt: string | null;
+  };
+  const { devices } = await read<{ devices: Device[] }>(page, `${ws}/devices`);
+  type Goal = {
+    name: string;
+    metricKey: string;
+    target: number;
+    current: { value: number | null; progress: number | null } | null;
+  };
+  const { goals } = await read<{ goals: Goal[] }>(page, `${ws}/goals`);
+  const { themes } = await read<{ themes: { name: string }[] }>(
+    page,
+    `${ws}/themes`,
+  );
+  type Install = {
+    name: string;
+    updateAvailable: boolean;
+    openUpdate: unknown;
+    lastUpdate: { dashboards: { swappedAt: string | null }[] } | null;
+    dashboardIds: string[];
+  };
+  const installs = async (template: "stores" | "developer") =>
+    (
+      await read<{ installs: Install[] }>(
+        page,
+        `${ws}/dashboard-templates/${template}/installs`,
+      )
+    ).installs.map((install) => ({
+      template,
+      name: install.name,
+      updateAvailable: install.updateAvailable,
+      open: install.openUpdate !== null,
+      swapped:
+        install.lastUpdate?.dashboards.some((d) => d.swappedAt !== null) ??
+        false,
+      dashboards: install.dashboardIds.map((id) => dashboardName.get(id)),
+    }));
+  const byName = <T extends { name: string }>(items: T[]) =>
+    items.sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    names: seed.names,
+    dashboards: byName(
+      dashboards.map((d) => ({
+        name: undated(d.name),
+        inProject: d.projectId === seed.projectId,
+        slides: d.slideCount,
+        widgets: d.widgetCount,
+        screens: d.screenCount,
+        archived: d.archivedAt !== null,
+        changed: before(d.updatedAt),
+        theme: d.theme.name,
+        accent: d.accent,
+      })),
+    ),
+    devices: byName(
+      devices.map((d) => ({
+        name: d.name,
+        dashboard: d.dashboardId ? dashboardName.get(d.dashboardId) : null,
+        platform: d.platform,
+        scope: d.scope?.values ?? null,
+        seen: before(d.lastSeenAt),
+        revoked: d.revokedAt !== null,
+      })),
+    ),
+    goals: byName(
+      goals.map((g) => ({
+        name: g.name,
+        metric: g.metricKey,
+        target: g.target,
+        value: g.current?.value ?? null,
+        progress: g.current?.progress ?? null,
+      })),
+    ),
+    themes: themes.map((t) => t.name).sort(),
+    installs: byName([
+      ...(await installs("stores")),
+      ...(await installs("developer")),
+    ]),
+  };
+}
+
+test("the build seed is the same twice", async ({ page }) => {
+  test.setTimeout(240_000);
+  const options: BuildSeedOptions = {
+    screens: true,
+    goals: true,
+    theme: true,
+    installs: ["stores", "developer", "update", "updated"],
+  };
+  // Each read straight after its seed: the second seed signs another
+  // account in on the page.
+  const first = await seedBuildWorkspace(page, options);
+  const firstRead = await readBack(page, first);
+  const second = await seedBuildWorkspace(page, options);
+  const secondRead = await readBack(page, second);
+
+  expect(second.workspaceId).not.toBe(first.workspaceId);
+  expect(secondRead).toEqual(firstRead);
+  // What the states count on, read back, not taken from the seed's ids.
+  expect(firstRead.dashboards.filter((d) => d.archived)).toHaveLength(1);
+  // Lobby, Sales, Brand, and one per install (the updated one twice: its
+  // copy and the archived original).
+  expect(firstRead.dashboards).toHaveLength(3 + 5);
+  expect(firstRead.devices).toHaveLength(5);
+  expect(firstRead.devices.filter((d) => d.revoked)).toHaveLength(1);
+  expect(
+    firstRead.devices.filter((d) => d.dashboard === first.names.lobby),
+  ).toHaveLength(2);
+  expect(firstRead.goals.map((g) => g.progress)).toEqual(
+    expect.arrayContaining([null, 1.2, 0.4]),
+  );
+  expect(firstRead.themes).toEqual([first.names.theme]);
+  expect(
+    firstRead.installs.map((i) => [i.name, i.updateAvailable, i.swapped]),
+  ).toEqual(
+    expect.arrayContaining([
+      [first.names.installUpdate, true, false],
+      [first.names.installUpdated, false, true],
+    ]),
+  );
+  expect(first.installs.update).not.toBeNull();
+  expect(first.installs.updated).not.toBeNull();
+  expect(first.dashboards.archived).not.toBeNull();
+});

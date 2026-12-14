@@ -10,8 +10,8 @@ import { Icon } from "@netrics/ui/components/icon";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 
 import { ConnectorMark } from "@/components/data-area/connector-mark";
-import { searchKey } from "@/components/data-area/search-key";
-import { ShallowLink } from "@/components/data-area/shallow-link";
+import { searchKey } from "@/components/page/search-key";
+import { ShallowLink } from "@/components/page/shallow-link";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { unavailableCopy } from "@/lib/oauth-connection";
 import type { ConnectorStanding } from "@/lib/sources";

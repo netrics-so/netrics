@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 
-import { DataRouteNotFound } from "@/components/data-area/route-states";
+import { RouteNotFound } from "@/components/page/route-states";
 import { workspacePath } from "@/lib/app-nav";
 
 /**
@@ -11,5 +11,5 @@ import { workspacePath } from "@/lib/app-nav";
  */
 export default function ConnectionNotFound() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
-  return <DataRouteNotFound backHref={workspacePath(workspaceId, "sources")} />;
+  return <RouteNotFound backHref={workspacePath(workspaceId, "sources")} />;
 }

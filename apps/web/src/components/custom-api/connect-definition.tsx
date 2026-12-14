@@ -20,7 +20,7 @@ import {
   errorDetail,
   LoadErrorBanner,
   type ErrorDetail,
-} from "@/components/data-area/load-error-banner";
+} from "@/components/page/load-error-banner";
 import { SecretInput } from "@/components/secret-input";
 // The sync interval's rules: presets, custom minutes, bounds.
 import {
