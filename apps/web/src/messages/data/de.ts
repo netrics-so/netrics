@@ -563,6 +563,7 @@ export const dataDe: Catalog<typeof dataEn> = {
     republish: "Aktualisierte Eingaben veröffentlichen",
     previewBeforePublish:
       "Veröffentlicht wird nur, was eine Vorschau geprüft hat: Zeige zuerst die Vorschau des aktuellen Entwurfs.",
+    inputsWaiting: "Verfügbar, sobald die Eingabeversionen geladen sind.",
     unit: "Einheit",
     unitHint:
       "Optionale Einheit, zum Beispiel visits oder currency. Verwende für Geldbeträge eine Währungsspalte.",
@@ -697,8 +698,6 @@ export const dataDe: Catalog<typeof dataEn> = {
       measureFirst: "Füge zuerst eine Kennzahl hinzu.",
       nothingToPublish: "Dieser Entwurf ist die veröffentlichte Version.",
       publishFixTab: "Behebe zuerst, was im Tab {tab} markiert ist.",
-      publishAfterError: "Zeige nach dem Fehler oben erneut die Vorschau.",
-      waiting: "Verfügbar, sobald die Eingabeversionen geladen sind.",
       addTable: "Tabelle hinzufügen",
       noTableMatch: "Keine Tabelle passt.",
       noTables: "Noch keine Tabellen",
@@ -781,6 +780,7 @@ export const dataDe: Catalog<typeof dataEn> = {
         "Nicht feststellbar, welche Dashboards diese Kennzahl lesen. Sie können nach dem nächsten Veröffentlichen einen Fehler zeigen.",
       removeMeasure: "Kennzahl entfernen",
       removeChecking: "Prüfe, welche Dashboards diese Kennzahl lesen …",
+      removeWaits: "Warte, bis die Prüfung von {name} fertig ist.",
       problems: {
         name: "Gib einen Namen ein.",
         tableNotInModel:
@@ -894,6 +894,10 @@ export const dataDe: Catalog<typeof dataEn> = {
       jsonKeyOption: "Strukturierte Daten (nicht als Schlüssel)",
       jsonKeyProblem:
         "{field}: Strukturierte Daten können kein Schlüssel sein.",
+      sharedFieldId:
+        "{field} und {other} haben dieselbe interne ID, ihre Werte lassen sich nicht auseinanderhalten. Nichts wurde gespeichert: Entferne eines der beiden Felder oder lade die Tabelle neu.",
+      cellsDisagree:
+        "Zeile {row} hat bei {field} nicht für jedes Feld einen Wert. Nichts wurde gespeichert: Lade die Tabelle neu, um von vorn zu beginnen.",
       pastedUnread:
         "{count, plural, one {# eingefügter Wert lässt} other {# eingefügte Werte lassen}} sich nicht als Typ {count, plural, one {seines Felds} other {ihrer Felder}} lesen: im Raster markiert.",
       blankRowsSkipped:

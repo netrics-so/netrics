@@ -559,6 +559,7 @@ export const dataEn = {
     republish: "Publish updated inputs",
     previewBeforePublish:
       "Publish uses a checked preview: preview the current draft first.",
+    inputsWaiting: "Available once the input versions are loaded.",
     unit: "Unit",
     unitHint:
       "Optional unit, such as visits or currency. Use a currency column for monetary amounts.",
@@ -688,8 +689,6 @@ export const dataEn = {
       measureFirst: "Add a measure first.",
       nothingToPublish: "This draft is the live release.",
       publishFixTab: "Fix what is marked on the {tab} tab first.",
-      publishAfterError: "Preview again after the error above.",
-      waiting: "Available once the input versions are loaded.",
       addTable: "Add table",
       noTableMatch: "No table matches.",
       noTables: "No tables yet",
@@ -769,6 +768,7 @@ export const dataEn = {
         "Could not check which dashboards read this measure. They may show an error after the next publish.",
       removeMeasure: "Remove measure",
       removeChecking: "Checking which dashboards read this measure…",
+      removeWaits: "Wait until the check for {name} is done.",
       problems: {
         name: "Enter a name.",
         tableNotInModel:
@@ -877,6 +877,10 @@ export const dataEn = {
       },
       jsonKeyOption: "Structured data (not for a key)",
       jsonKeyProblem: "{field}: Structured data cannot be a key.",
+      sharedFieldId:
+        "{field} and {other} share one internal id, so their values cannot be told apart. Nothing was saved: remove one of them, or reload the table.",
+      cellsDisagree:
+        "Row {row} does not have one value for each field at {field}. Nothing was saved: reload the table to start again.",
       pastedUnread:
         "{count, plural, one {# pasted value does} other {# pasted values do}} not read as {count, plural, one {its field's type} other {their fields' types}}: marked in the grid.",
       blankRowsSkipped:

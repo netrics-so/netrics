@@ -7,7 +7,10 @@
  * commits as typing), add and remove rows, answer a field's question
  * either way, flip the "in use" switch, change a field's type, remove a
  * field (another takes its place), import a table over the rows, and
- * save then reload.
+ * save then reload. An imported table's columns are the fields' names,
+ * names seen before and new ones, in any order, so a table is pasted
+ * over a table pasted (and saved) before, and a field removed after an
+ * import (#1206).
  *
  * After every step the oracle checks two things, from the cells'
  * original text, what the fields show and the step itself, sharing no
@@ -24,20 +27,20 @@
  *   answer, the switch, a type change). A mark exempts it only while it
  *   lasts.
  *
+ * - Integrity (#1206): no two fields share an id, every row has one cell
+ *   per field, and an imported column that matches no saved field by
+ *   name gets an id the table never had.
+ *
  * Seeded and bounded; a failure prints the sequence that led to it.
  * PROPERTY_SEEDS=n runs n seeds per case (default 4).
  */
 import { describe, expect, it } from "vitest";
 import type { DataField, DataType, Locale, TextReading } from "@netrics/domain";
 import { newDataId, referenceCellValue } from "@/lib/data-editing";
-import {
-  dropPastedColumn,
-  importPasted,
-  NO_PASTE,
-  type Pasted,
-} from "./reference-import";
+import { importPasted, NO_PASTE, type Pasted } from "./reference-import";
 import {
   pasteBlock,
+  removeColumn,
   removeRows,
   retypeColumn,
   typeCell,
@@ -48,13 +51,9 @@ import {
   random,
   savedNumber,
 } from "./reference-property-kit";
+import { tableIntegrity } from "./reference-logic";
 import { answerReading, readingQuestion } from "./reference-question";
-import {
-  loadedRow,
-  newRow,
-  withoutColumn,
-  type ReferenceRow,
-} from "./reference-reading";
+import { loadedRow, newRow, type ReferenceRow } from "./reference-reading";
 
 type Kind = "number" | "date";
 type Notation = "de" | "en" | "dmy" | "mdy";
@@ -123,6 +122,12 @@ function run(kind: Kind, locale: Locale, seed: number, options: Options) {
     loadedRow(fields, { id: `r${index}`, a: null, b: null }),
   );
   let pasted: Pasted = NO_PASTE;
+  /** The fields as last saved, and every id the table has had. */
+  let savedFields = fields;
+  const had = new Set(fields.map((f) => f.id));
+  /** Names of value columns seen so far, for later imports. */
+  const seenNames = new Set(["A", "B"]);
+  let imported = false;
   /**
    * The model, by row key and field id: each cell's original text (or
    * that it holds a stored value, after a reload), its undo history, the
@@ -187,6 +192,13 @@ function run(kind: Kind, locale: Locale, seed: number, options: Options) {
     throw new Error(
       `${kind}, page ${locale}, seed ${seed}: ${message}\n  ${log.join("\n  ")}`,
     );
+  };
+
+  /** No two fields share an id; every row has one cell per field. */
+  const checkIntegrity = () => {
+    const problem = tableIntegrity(fields, rows);
+    if (problem) fail(`fields and cells disagree: ${JSON.stringify(problem)}`);
+    for (const f of fields) had.add(f.id);
   };
 
   const checkState = () => {
@@ -297,31 +309,59 @@ function run(kind: Kind, locale: Locale, seed: number, options: Options) {
       log.push(`type of ${field.name} → ${to.join(" → ")}`);
       acted.add(field.id);
       count("typeChanges");
-    } else if (extra < 0.07) {
-      // Remove a field; a new, empty one takes its place at the end.
+    } else if (extra < 0.08) {
+      // Remove a field (as the editor does); a new, empty one takes its
+      // place at the end.
       const field = fields[column]!;
-      rows = rows.map((r) => withoutColumn(r, column));
-      pasted = dropPastedColumn(pasted, column);
-      fields = fields.filter((f) => f.id !== field.id);
+      ({ fields, rows, pasted } = removeColumn(
+        { fields, rows, pasted, keyFields: [] },
+        column,
+      ));
+      let fresh = newDataId();
+      while (had.has(fresh)) fresh = newDataId();
       const added: DataField = {
-        id: newDataId(),
+        id: fresh,
         name: `C${++names}`,
         type: kind,
         nullable: true,
       };
       fields = [...fields, added];
       rows = rows.map((r) => ({ ...r, cells: [...r.cells, ""] }));
+      seenNames.add(added.name);
       log.push(`remove field ${field.name}, add ${added.name}`);
       count("fieldRemovals");
-    } else if (extra < 0.1) {
-      // Import a table over the rows: everything is new.
+      if (imported) count("removalsAfterImport");
+    } else if (extra < 0.15) {
+      // Import a table over the rows: everything is new. Its two value
+      // columns are named like a field, like a column seen before, or
+      // new, in any order (a column added in front, one replaced).
+      const pool = [
+        ...new Set([...valueFields().map((f) => f.name), ...seenNames]),
+      ];
+      const pick = (): string =>
+        next() < 0.3 ? `N${++names}` : pool[Math.floor(next() * pool.length)]!;
+      const first = pick();
+      let second = pick();
+      while (second === first) second = `N${++names}`;
+      seenNames.add(first).add(second);
       const lines = Array.from({ length: 1 + Math.floor(next() * 3) }, (_, i) =>
         [`r${i}`, text(), text()].join("\t"),
       );
-      const table = [fields.map((f) => f.name).join("\t"), ...lines].join("\n");
-      const result = importPasted(table, locale, fields);
+      const header = ["ID", first, second].join("\t");
+      const table = [header, ...lines].join("\n");
+      const before = new Set(had);
+      const result = importPasted(table, locale, {
+        saved: savedFields,
+        taken: had,
+      });
       if (!result) continue;
-      log.push(`import ${JSON.stringify(lines)}`);
+      log.push(`import ${header} ${JSON.stringify(lines)}`);
+      // A column named like no saved field has an id the table never had.
+      for (const f of result.fields)
+        if (!savedFields.some((old) => old.name === f.name) && before.has(f.id))
+          fail(`imported column ${f.name} got the id ${f.id} the table had`);
+      if (savedFields.some((f) => !["id", "a", "b"].includes(f.id)))
+        count("importsOverImported");
       fields = result.fields;
       rows = result.rows;
       pasted = result.pasted;
@@ -337,9 +377,11 @@ function run(kind: Kind, locale: Locale, seed: number, options: Options) {
           .forEach((value, j) => write(r.key, fields[j + 1]!.id, value)),
       );
       count("imports");
+      imported = true;
+      checkIntegrity();
       checkState();
       continue;
-    } else if (extra < 0.13) {
+    } else if (extra < 0.23) {
       // Save, then reload: only when nothing is marked (Save refuses).
       if (rows.some((r) => r.unread?.length)) continue;
       log.push("save and reload");
@@ -369,6 +411,7 @@ function run(kind: Kind, locale: Locale, seed: number, options: Options) {
         if (to) lastSeen.set(id(to, f), value);
       }
       rows = reloaded;
+      savedFields = fields;
       pasted = NO_PASTE;
       history.clear();
       settled.clear();
@@ -451,6 +494,7 @@ function run(kind: Kind, locale: Locale, seed: number, options: Options) {
         count("switches");
       }
     }
+    checkIntegrity();
     if (options.transitions) checkTransition(written, acted);
     checkState();
   }
@@ -490,6 +534,10 @@ describe("the reference editor's reading, as a model (#1181 review)", () => {
       expect(total.fieldRemovals).toBeGreaterThan(30 * SEEDS);
       expect(total.imports).toBeGreaterThan(30 * SEEDS);
       expect(total.reloads).toBeGreaterThan(10 * SEEDS);
+      // #1206: tables pasted over a table saved from a paste, and fields
+      // removed after an import.
+      expect(total.importsOverImported).toBeGreaterThan(5 * SEEDS);
+      expect(total.removalsAfterImport).toBeGreaterThan(10 * SEEDS);
     },
     // Generous: a seed takes about a tenth of a second per case.
     5_000 + SEEDS * 1_000,

@@ -251,7 +251,13 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
                     ? t("modelEditor.inUseBy", {
                         names: uses.map((m) => measureName(m.id)).join(", "),
                       })
-                    : undefined
+                    : removing === measure.id
+                      ? t("modelEditor.removeChecking")
+                      : removing !== null
+                        ? t("modelEditor.removeWaits", {
+                            name: measureName(removing),
+                          })
+                        : undefined
                 }
                 onClick={() => void remove(row)}
               >

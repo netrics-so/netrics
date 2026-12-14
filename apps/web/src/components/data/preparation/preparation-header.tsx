@@ -27,7 +27,6 @@ export function preparationHeader(
     publish,
     previewState,
     graphSignature,
-    error,
     shownStepError,
   }: PreparationEditorController,
   {
@@ -48,8 +47,12 @@ export function preparationHeader(
   ) : (
     <StatusChip tone="neutral">{t("draft")}</StatusChip>
   );
-  const waiting = !!busy || inputMetadata.loading || !!inputMetadata.error;
-  // Why Save or Publish cannot run now, in words (not for a short wait).
+  // While the input versions load (or failed to), nothing can run; their
+  // banner says so, and so does each action, as in the model's header. A
+  // running action shows on its own button.
+  const waiting = inputMetadata.loading || !!inputMetadata.error;
+  const locked = !!busy || waiting;
+  // Why Save or Publish cannot run now, in words.
   const blocked = formOpen
     ? t("finishStep")
     : !graph.nodes.length
@@ -59,6 +62,8 @@ export function preparationHeader(
         : undefined;
   const saveBlocked =
     blocked ?? (!dirty ? t("preparationEditor.nothingToSave") : undefined);
+  // An error of the last action (in the banner) never blocks Publish:
+  // Publish retries it, as the model's does (#1213).
   const publishBlocked =
     blocked ??
     (shownStepError
@@ -66,6 +71,8 @@ export function preparationHeader(
       : previewState !== graphSignature
         ? t("previewBeforePublish")
         : undefined);
+  const reason = (because: string | undefined) =>
+    busy ? undefined : waiting ? t("inputsWaiting") : because;
   return {
     title: name.trim() || t("defaultPreparation"),
     status,
@@ -78,9 +85,8 @@ export function preparationHeader(
       <Button
         icon="check"
         loading={busy === "publish"}
-        // An error of the last action stays in the banner above.
-        disabled={waiting || !!publishBlocked || !!error}
-        disabledReason={waiting ? undefined : publishBlocked}
+        disabled={locked || !!publishBlocked}
+        disabledReason={reason(publishBlocked)}
         onClick={() => void publish()}
       >
         {t(busy === "publish" ? "publishing" : "publish")}
@@ -88,8 +94,8 @@ export function preparationHeader(
     ),
     actions: (
       <PageAction
-        disabled={waiting || !!saveBlocked}
-        disabledReason={waiting ? undefined : saveBlocked}
+        disabled={locked || !!saveBlocked}
+        disabledReason={reason(saveBlocked)}
         onClick={() => void save()}
       >
         {t(busy === "save" ? "saving" : "save")}

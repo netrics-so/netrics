@@ -150,7 +150,11 @@ export function enteredValue(
   }
   return text;
 }
-/** CSV/TSV parser preserving text and exact decimal representations. */
+/**
+ * CSV/TSV parser preserving text and exact decimal representations. The
+ * fields' `column_N` ids are the columns' positions, not ids to store: the
+ * reference editor gives a pasted table's fields their ids (#1206).
+ */
 export function parseEnteredTable(text: string): {
   fields: DataField[];
   rows: string[][];

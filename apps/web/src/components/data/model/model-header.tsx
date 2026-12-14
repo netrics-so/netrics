@@ -25,7 +25,6 @@ export function modelHeader(
     busy,
     locked,
     inputMetadata,
-    error,
     dirty,
     fresh,
     publishKind,
@@ -44,7 +43,6 @@ export function modelHeader(
     | "busy"
     | "locked"
     | "inputMetadata"
-    | "error"
     | "dirty"
     | "fresh"
     | "publishKind"
@@ -104,13 +102,13 @@ export function modelHeader(
         ? t("modelEditor.publishFixTab", {
             tab: t(`modelEditor.tabs.${problemTab}`),
           })
-        : error
-          ? t("modelEditor.publishAfterError")
-          : !fresh
-            ? t("previewBeforePublish")
-            : undefined);
+        : !fresh
+          ? t("previewBeforePublish")
+          : undefined);
+  // An error of the last action (in the banner) never blocks Publish:
+  // Publish retries it (#1213).
   const reason = (blocked: string | undefined) =>
-    busy ? undefined : waiting ? t("modelEditor.waiting") : blocked;
+    busy ? undefined : waiting ? t("inputsWaiting") : blocked;
   return {
     title,
     status,

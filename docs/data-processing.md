@@ -737,6 +737,17 @@ column is read as a column, and the reading its values settle is shown on the
 field. A value the editor itself turned into text (Number to Text) is read
 back as that value in every language.
 
+"Paste a table" replaces the fields and rows. A pasted column named like a
+saved field of the table keeps that field and its id, so preparations and
+models go on reading it; every other column gets a new id that no field of the
+table has or had in the editing session, so no two fields share an id and no
+saved id moves to another column
+([#1206](https://github.com/netrics-so/netrics/issues/1206)). Removing a field
+removes the field at its column with its cells, in one step. Save refuses a
+table whose fields and cells disagree (two fields with one id, a row with
+another number of cells), naming the field, rather than store a value under
+another field.
+
 Preparations get the same reader in two places. A **type change** step on a
 text column can **read values as people write them**: the cast node's
 optional `read` (`decimalSeparator` `.`/`,`, `dateOrder` `dmy`/`mdy`) reads

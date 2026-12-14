@@ -5,12 +5,15 @@
  * values that read in two ways (the named cases of the reviews).
  */
 import { describe, expect, it } from "vitest";
+import type { ReferenceTable } from "@/lib/data-api";
 import { choose, click, settle, typeInto } from "@/test/interact";
 import { byLabel, byRole, queryByRole } from "@/test/roles";
 import { headerButton } from "../model/model-test-kit";
 import {
   cell,
   editCell,
+  headers,
+  kit,
   marked,
   open,
   referenceEditorHooks,
@@ -301,5 +304,111 @@ describe("ReferenceEditor: Paste a table with values that read in two ways", () 
       "2026-02-01",
       "2026-04-03",
     ]);
+  });
+});
+
+describe("ReferenceEditor: Paste a table over a table pasted before (#1206)", () => {
+  /** A table saved from an earlier paste: positional field ids. */
+  function rates(): ReferenceTable {
+    const stored = table(2, 2);
+    stored.definition.fields = [
+      {
+        id: "column_0",
+        name: "Country",
+        type: "string",
+        nullable: false,
+        classification: "internal",
+      },
+      {
+        id: "column_1",
+        name: "Rate",
+        type: "string",
+        nullable: true,
+        classification: "internal",
+      },
+    ];
+    stored.definition.keyFields = ["column_0"];
+    stored.records = [
+      { values: { column_0: "Germany", column_1: "19" } },
+      { values: { column_0: "France", column_1: "20" } },
+    ];
+    return stored;
+  }
+  /** Each record the first save sent, by field name. */
+  function byName(calls: ReturnType<typeof stubApi>) {
+    const body = writes(calls)[0]!.body as {
+      definition: { fields: { id: string; name: string }[] };
+      records: { values: Record<string, unknown> }[];
+    };
+    return body.records.map((record) =>
+      Object.fromEntries(
+        body.definition.fields.map((field) => [
+          field.name,
+          record.values[field.id],
+        ]),
+      ),
+    );
+  }
+  async function pasteOver(text: string) {
+    await click(headerButton(/^Paste a table$/));
+    await typeInto(byLabel(/CSV/), text);
+    await click(byRole("button", "Use pasted table"));
+  }
+
+  it("a column added in front saves every value under its own field", async () => {
+    const calls = stubApi();
+    await open(rates());
+    await pasteOver("Code;Country;Rate\nDE;Germany;19\nFR;France;20");
+    await click(save());
+    await settle(50);
+    expect(kit.saved).toBe(1);
+    expect(byName(calls)).toEqual([
+      { Code: "DE", Country: "Germany", Rate: "19" },
+      { Code: "FR", Country: "France", Rate: "20" },
+    ]);
+    const ids = (
+      writes(calls)[0]!.body as { definition: { fields: { id: string }[] } }
+    ).definition.fields.map((field) => field.id);
+    // The saved fields keep their ids; the new one has its own.
+    expect(ids.slice(1)).toEqual(["column_0", "column_1"]);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it("the new field removed after the paste takes exactly its own cells", async () => {
+    const calls = stubApi();
+    await open(rates());
+    // A row more than saved, so there is something to save.
+    await pasteOver(
+      "Code;Country;Rate\nDE;Germany;19\nFR;France;20\nIT;Italy;22",
+    );
+    await click(byRole("tab", "Fields"));
+    await click(byRole("button", "Actions for Code"));
+    await click(byRole("menuitem", "Remove field"));
+    await click(byRole("button", "Remove field", byRole("alertdialog")));
+    expect(headers()).toEqual(["CountryText", "RateText"]);
+    await click(save());
+    await settle(50);
+    expect(byName(calls)).toEqual([
+      { Country: "Germany", Rate: "19" },
+      { Country: "France", Rate: "20" },
+      { Country: "Italy", Rate: "22" },
+    ]);
+  });
+
+  it("a column replaced gets its own id, not the replaced field's", async () => {
+    const calls = stubApi();
+    await open(rates());
+    await pasteOver("Country;Region\nGermany;Bavaria");
+    await click(save());
+    await settle(50);
+    const fields = (
+      writes(calls)[0]!.body as {
+        definition: { fields: { id: string; name: string }[] };
+      }
+    ).definition.fields;
+    expect(fields.find((field) => field.name === "Region")!.id).not.toBe(
+      "column_1",
+    );
+    expect(byName(calls)).toEqual([{ Country: "Germany", Region: "Bavaria" }]);
   });
 });

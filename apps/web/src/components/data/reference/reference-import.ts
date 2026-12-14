@@ -140,15 +140,39 @@ export function columnReading(
 }
 
 /**
+ * The fields of a pasted table, with their ids (#1206); the one place a
+ * pasted column's id is decided. A column named like a saved field keeps
+ * that field and its id, which the server, preparations and models know.
+ * Any other column gets a new id that no field of the table has or had in
+ * this editing session (`taken`), no saved field has and no other column
+ * of the paste has, so no two fields share an id and no saved id moves to
+ * another column. (The parser's `column_N` are positions, not ids.)
+ */
+function pastedFields(
+  parsed: readonly DataField[],
+  table: { saved: readonly DataField[]; taken: Iterable<string> },
+): DataField[] {
+  const used = new Set([...table.taken, ...table.saved.map((f) => f.id)]);
+  return parsed.map((field) => {
+    const kept = table.saved.find((old) => old.name === field.name);
+    if (kept) return kept;
+    let id = newDataId();
+    while (used.has(id)) id = newDataId();
+    used.add(id);
+    return { ...field, id };
+  });
+}
+
+/**
  * A pasted table (column names on the first line) as fields, rows and
  * what was read; null when the text is not a table. Types are inferred
- * from the values; a column of the table being edited (same name) keeps
- * its field.
+ * from the values; a column named like a saved field of the table keeps
+ * that field; ids as `pastedFields` decides them.
  */
 export function importPasted(
   text: string,
   locale: Locale,
-  known: readonly DataField[],
+  table: { saved: readonly DataField[]; taken: Iterable<string> },
 ): { fields: DataField[]; rows: ReferenceRow[]; pasted: Pasted } | null {
   let imported: ReturnType<typeof parseEnteredTable>;
   try {
@@ -157,9 +181,7 @@ export function importPasted(
     return null;
   }
   const inferred = inferEnteredTable(imported, locale);
-  const fields = inferred.fields.map(
-    (field) => known.find((old) => old.name === field.name) ?? field,
-  );
+  const fields = pastedFields(inferred.fields, table);
   const columns = fields.map((field, index) =>
     columnReading(
       imported.rows.map((row) => row[index] ?? ""),

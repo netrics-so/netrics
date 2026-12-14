@@ -49,7 +49,7 @@ function enter(
     const table = importPasted(
       ["ID\tV", ...texts.map((text, index) => `r${index}\t${text}`)].join("\n"),
       locale,
-      fields,
+      { saved: fields, taken: [] },
     )!;
     return table;
   }

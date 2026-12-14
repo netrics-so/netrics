@@ -233,7 +233,7 @@ function act(state: State, action: Action, run: Run): State {
           ),
         ].join("\n"),
         run.locale,
-        state.fields,
+        { saved: state.fields, taken: [] },
       )!;
       return { ...state, ...result, entered: data, notation: run.notation };
     }

@@ -454,6 +454,35 @@ describe("ModelEditor on the editor frame", () => {
     );
   });
 
+  it("after a failed publish, Publish retries it; Save says there is nothing to save (#1213)", async () => {
+    let failures = 1;
+    const calls = stubApi({
+      impact: impact([]),
+      publish: () =>
+        failures-- > 0
+          ? json(503, { error: "unavailable" })
+          : json(200, { model: draft({ version: 2, publishedVersion: 2 }) }),
+    });
+    await open(draft());
+    await previewNow();
+    await click(headerButton(/^Publish/));
+    await settle(30);
+    await click(byRole("button", "Publish", byRole("dialog")));
+    await settle(30);
+    expect(allByRole("alert")).toHaveLength(1);
+    const publish = headerButton(/^Publish/);
+    expect(unavailable(publish)).toBe(false);
+    const save = headerButton(/^Save draft$/);
+    expect(unavailable(save)).toBe(true);
+    expect(accessibleDescription(save)).toBe("No unsaved changes.");
+    await click(publish);
+    await settle(30);
+    await click(byRole("button", "Publish", byRole("dialog")));
+    await settle(30);
+    expect(writes(calls, "/publish")).toHaveLength(2);
+    expect(queryByRole("alert")).toBeNull();
+  });
+
   it("sends one save for two clicks before the busy state renders", async () => {
     const calls = stubApi();
     await open(draft());

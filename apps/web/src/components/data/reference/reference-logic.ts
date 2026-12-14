@@ -337,6 +337,39 @@ export function markedIn(
   }).length;
 }
 
+/**
+ * Why a table's fields and cells disagree (#1206), naming the field: two
+ * fields share an id (their values could not be told apart), or a row
+ * has another number of cells than there are fields (`field`: the first
+ * field without its cell, or the last one when a row has too many).
+ * Undefined: they agree. Nothing that does not agree is saved.
+ */
+export type TableProblem =
+  | { kind: "sharedId"; field: string; other: string }
+  | { kind: "cells"; row: number; field: string };
+
+export function tableIntegrity(
+  fields: readonly DataField[],
+  rows: readonly ReferenceRow[],
+): TableProblem | undefined {
+  for (const [at, field] of fields.entries()) {
+    const other = fields.findIndex(
+      (item, index) => index > at && item.id === field.id,
+    );
+    if (other >= 0)
+      return {
+        kind: "sharedId",
+        field: field.name,
+        other: fields[other]!.name,
+      };
+  }
+  const row = rows.findIndex((item) => item.cells.length !== fields.length);
+  if (row < 0) return undefined;
+  const width = rows[row]!.cells.length;
+  const field = fields[Math.min(width, fields.length - 1)];
+  return { kind: "cells", row, field: field?.name ?? "" };
+}
+
 /** The definition and records a save sends, built as the old editor did. */
 export function referencePayload(input: {
   initial:
@@ -353,6 +386,13 @@ export function referencePayload(input: {
   fields: DataField[];
   rows: readonly ReferenceRow[];
 }) {
+  // Never a table whose fields and cells disagree: `valid()` stops a save
+  // at it, and this refuses it again should a caller forget.
+  const broken = tableIntegrity(input.fields, input.rows);
+  if (broken)
+    throw new Error(
+      `Fields and cells disagree at ${broken.field}: ${broken.kind}.`,
+    );
   const definition = sourceDatasetSchema.parse({
     ...input.initial,
     key: input.key,

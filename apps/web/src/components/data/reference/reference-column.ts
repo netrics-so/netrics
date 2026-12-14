@@ -42,6 +42,7 @@
 import type { DataField, DataType, Locale, TextReading } from "@netrics/domain";
 import {
   columnReading,
+  dropPastedColumn,
   forgetPasted,
   otherReading,
   TWO_WAYS,
@@ -59,6 +60,7 @@ import {
   type CellRead,
   type CellSource,
   type ReferenceRow,
+  withoutColumn,
 } from "./reference-reading";
 
 /** `pasted` with a field's texts kept for some rows. */
@@ -625,4 +627,36 @@ export function pasteBlock(
     0,
   );
   return { ...next, dropped: typed.dropped, unread };
+}
+
+/**
+ * A field removed (#1206): the field at `column`, its cells and its kept
+ * text, all by position in one step, so fields and cells cannot fall out
+ * of step even beside a field that shares its id. It leaves the key
+ * unless another field still has its id.
+ */
+export function removeColumn(
+  table: {
+    fields: readonly DataField[];
+    rows: readonly ReferenceRow[];
+    pasted: Pasted;
+    keyFields: readonly string[];
+  },
+  column: number,
+): {
+  fields: DataField[];
+  rows: ReferenceRow[];
+  pasted: Pasted;
+  keyFields: string[];
+} {
+  const id = table.fields[column]?.id;
+  const fields = table.fields.filter((_, at) => at !== column);
+  return {
+    fields,
+    rows: table.rows.map((row) => withoutColumn(row, column)),
+    pasted: dropPastedColumn(table.pasted, column),
+    keyFields: table.keyFields.filter(
+      (key) => key !== id || fields.some((field) => field.id === key),
+    ),
+  };
 }

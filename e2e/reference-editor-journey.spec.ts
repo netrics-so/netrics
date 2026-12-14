@@ -10,6 +10,7 @@ import {
   referenceGrid,
 } from "./support/data-page.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
+import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
 /*
@@ -468,4 +469,112 @@ test("a mark stays until the user acts on it: contradicting values pasted, then 
     .click();
   await expect(revenue(0)).toHaveText(shown);
   await expect(revenue(0)).not.toHaveAttribute("aria-invalid");
+});
+
+test("Paste a table over a table pasted before (#1206): a column added in front and then removed, every value saved under its own field", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { workspaceId } = await startWorkspace(page, locale);
+  // A table saved from an earlier paste: the old positional ids.
+  const rates = {
+    name: "Rates",
+    key: "reference_rates",
+    fields: [
+      { id: "column_0", name: "Country", type: "string", nullable: false },
+      { id: "column_1", name: "Rate", type: "string", nullable: true },
+    ] as const,
+    rows: [
+      { column_0: "Germany", column_1: "19" },
+      { column_0: "France", column_1: "20" },
+    ],
+  };
+  const id = await seedReferenceTable(page, workspaceId, {
+    ...rates,
+    fields: [...rates.fields],
+  });
+  /** The saved table's records, by field name, in the key's (Country) order. */
+  async function stored() {
+    const response = await page.request.post(
+      `/v1/workspaces/${workspaceId}/data/manual/${id}/read`,
+      { headers: { origin: ORIGIN }, data: { offset: 0 } },
+    );
+    const body = (await response.json()) as {
+      definition: { fields: { id: string; name: string }[] };
+      records: { values: Record<string, unknown> }[];
+    };
+    return {
+      ids: body.definition.fields.map((field) => field.id),
+      records: body.records
+        .map((record) =>
+          Object.fromEntries(
+            body.definition.fields.map((field) => [
+              field.name,
+              record.values[field.id],
+            ]),
+          ),
+        )
+        .sort((a, b) => String(a.Country).localeCompare(String(b.Country))),
+    };
+  }
+  async function openRates() {
+    await page.goto(
+      `/workspaces/${workspaceId}/data?reference=${encodeURIComponent(id)}`,
+    );
+    await expect(
+      page.getByRole("heading", { level: 1, name: rates.name }),
+    ).toBeVisible();
+    await hydrated(page.getByRole("textbox", { name: t.referenceName }));
+  }
+  const saved = page.getByRole("heading", { level: 1, name: rates.name });
+
+  // A column added in front in the spreadsheet, pasted again: it saves,
+  // each value under its own field, and the saved fields keep their ids.
+  await openRates();
+  await pasteReferenceTable(
+    page,
+    t,
+    "Code;Country;Rate\nDE;Germany;19\nFR;France;20\nIT;Italy;22",
+  );
+  await page.getByRole("button", { name: t.saveReference }).click();
+  await expect(saved).toBeHidden();
+  const first = await stored();
+  expect(first.ids.slice(1)).toEqual(["column_0", "column_1"]);
+  expect(new Set(first.ids).size).toBe(3);
+  expect(first.records).toEqual([
+    { Code: "FR", Country: "France", Rate: "20" },
+    { Code: "DE", Country: "Germany", Rate: "19" },
+    { Code: "IT", Country: "Italy", Rate: "22" },
+  ]);
+
+  // Pasted once more with another column in front, which is then removed:
+  // it takes exactly its own cells.
+  await openRates();
+  await pasteReferenceTable(
+    page,
+    t,
+    "Region;Code;Country;Rate\nWest;DE;Germany;19\nWest;FR;France;21",
+  );
+  await page
+    .getByRole("button", {
+      name: fill(t.referenceEditor.fieldActions, { name: "Region" }),
+    })
+    .click();
+  await page
+    .getByRole("menuitem", { name: t.referenceEditor.removeField })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: t.referenceEditor.removeField })
+    .click();
+  await page.getByRole("button", { name: t.saveReference }).click();
+  await expect(saved).toBeHidden();
+  const second = await stored();
+  expect(second.ids).toEqual(first.ids);
+  expect(second.records).toEqual([
+    { Code: "FR", Country: "France", Rate: "21" },
+    { Code: "DE", Country: "Germany", Rate: "19" },
+  ]);
 });
