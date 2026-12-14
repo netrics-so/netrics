@@ -1,13 +1,8 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
-import { Banner } from "@netrics/ui/components/banner";
-import { Button } from "@netrics/ui/components/button";
-import { useUrlState } from "@/components/page/use-url-state";
-import { GuardedFlyout } from "@/components/guarded-flyout";
-import { dataErrorKey } from "@/lib/data-editing";
-import { useNotify } from "@/lib/notify/notify-provider";
-import { DefinitionHistory } from "../editor/definition-history";
+import type { ReactNode } from "react";
+import { draftBanner, editorBanner } from "../editor/editor-banner";
 import { EditorFrame } from "../editor/editor-frame";
+import { HistoryFlyout, useHistoryParam } from "../editor/history-flyout";
 import { modelHeader } from "./model-header";
 import { ModelPane } from "./model-pane";
 import { ModelPreview } from "./model-preview";
@@ -48,63 +43,25 @@ export function ModelEditor({
     busy,
     dirty,
     error,
-    notice,
     inputMetadata,
     restore,
     onClose,
   } = editor;
-  const notify = useNotify();
-  useEffect(() => {
-    if (notice) notify({ kind: "success", title: notice });
-  }, [notice, notify]);
   // Opened by the list's History item (`&history=1`), or from the menu.
-  // The parameter is taken once, as the editor opens (before anything is
-  // unsaved): out of the URL at once, so closing the flyout and reloading
-  // never opens it again.
-  const url = useUrlState();
-  const asked = url.get("history") === "1";
-  const [historyOpen, setHistoryOpen] = useState(asked && !!record);
-  const { shallow } = url;
-  useEffect(() => {
-    if (asked) shallow({ history: null });
-  }, [asked, shallow]);
+  const [historyOpen, setHistoryOpen] = useHistoryParam(!!record);
   const header = modelHeader(editor, {
     onHistory: () => setHistoryOpen(true),
     menuActions,
   });
   // One banner: what failed last, else the input versions (failed, with
   // Try again, or loading). The preview's own failure stays in its pane.
-  const banner = inputMetadata.error ? (
-    <Banner
-      tone="error"
-      role="alert"
-      title={t(`errors.${dataErrorKey(inputMetadata.error)}`)}
-      action={
-        <Button variant="secondary" size="small" onClick={inputMetadata.retry}>
-          {t("retry")}
-        </Button>
-      }
-    />
-  ) : error ? (
-    <Banner tone="error" role="alert" title={error} />
-  ) : inputMetadata.loading ? (
-    <Banner tone="info" role="status" title={t("loadingInputVersions")} />
-  ) : null;
+  const banner = draftBanner({ t, inputs: inputMetadata, error });
   return (
     <>
       <EditorFrame
         {...header}
         back={{ href: backHref, label: t("back"), onFollow: onClose }}
-        banner={
-          hostNotice && banner ? (
-            <>
-              {hostNotice}
-              {banner}
-            </>
-          ) : (
-            (hostNotice ?? banner)
-          )
-        }
+        banner={editorBanner(hostNotice, banner)}
         edit={<ModelPane editor={editor} />}
         preview={<ModelPreview editor={editor} />}
         splitKey="model"
@@ -120,34 +77,18 @@ export function ModelEditor({
       />
       {confirmation.dialog}
       {record ? (
-        <GuardedFlyout
+        <HistoryFlyout
           open={historyOpen}
           onOpenChange={setHistoryOpen}
           title={t("modelEditor.history")}
           description={title}
-          closeLabel={t("close")}
-          footer={
-            <Button variant="secondary" onClick={() => setHistoryOpen(false)}>
-              {t("close")}
-            </Button>
-          }
-        >
-          <DefinitionHistory
-            embedded
-            workspaceId={workspaceId}
-            kind="models"
-            id={record.id}
-            publishedVersion={record.publishedVersion}
-            restoredFromVersion={record.restoredFromVersion}
-            disabled={!!busy}
-            unsaved={dirty}
-            onRestore={async (version) => {
-              await restore(version);
-              setHistoryOpen(false);
-            }}
-            onAdoptLatest={() => restore()}
-          />
-        </GuardedFlyout>
+          workspaceId={workspaceId}
+          kind="models"
+          record={record}
+          disabled={!!busy}
+          unsaved={dirty}
+          restore={restore}
+        />
       ) : null}
     </>
   );

@@ -1,0 +1,295 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { dataErrorKey, hasUnpublishedChanges } from "@/lib/data-editing";
+import { useT } from "@/lib/i18n/client";
+import { useNotify } from "@/lib/notify/notify-provider";
+import {
+  publishAfterConfirmation,
+  usePublishImpact,
+  type ImpactCheck,
+} from "./publish-impact";
+
+/**
+ * A saved draft as the server returns it (a preparation, a model, later
+ * the Studio's dashboard): an id, the version a save or publish must name
+ * (a stale one is refused as a conflict), and its release state.
+ */
+export interface DraftRecord {
+  id: string;
+  version: number;
+  /** The live release; null while never published. */
+  publishedVersion: number | null;
+  /** The server's word: the draft differs from the release by content. */
+  hasUnpublishedChanges: boolean;
+  /** The server's word: its inputs differ from the release's. */
+  inputsDiffer: boolean;
+}
+
+/** What runs: one thing at a time; a running action shows on its button. */
+export type EditorBusy = "preview" | "save" | "publish" | "history";
+
+/** The action that starts (`onStart`). */
+export type DraftAction = "save" | "publish" | "history";
+
+/** How a draft reaches the server; each editor passes its own API calls. */
+export interface DraftApi<R extends DraftRecord> {
+  /**
+   * Saves what is shown: a new draft when `record` is null, else a new
+   * version of `record` (naming `record.version`).
+   */
+  save(record: R | null): Promise<R>;
+  /** What a publish of the saved draft would change, for the question. */
+  impact(record: R): Promise<ImpactCheck>;
+  /** Publishes the saved draft at `record.version`. */
+  publish(record: R): Promise<R>;
+  /** Makes a published version the draft again. */
+  restore(record: R, version: number): Promise<R>;
+  /** Saves what is shown with the latest published inputs. */
+  adoptLatestInputs(record: R): Promise<R>;
+}
+
+/**
+ * The state machine both draft editors share (preparation, model):
+ * the saved record, what is unsaved, save, publish (save first, then ask
+ * with the impact, then publish), restore, and the one notice and one
+ * error they show. Everything an editor shows or edits is a signature
+ * string here (`canonicalJson` of it); the hook never reads the editor's
+ * own data.
+ */
+export interface DraftRecordOptions<R extends DraftRecord> {
+  /** The draft the editor opened with; null for a new one. */
+  initial: R | null;
+  /** The draft's name as shown (the default name while it is empty). */
+  title: string;
+  /**
+   * What is shown now (name and definition). What is saved starts as the
+   * first render's value; "dirty" means the two differ.
+   */
+  signature: string;
+  /** The saved signature of a record a restore returned. */
+  signatureOf: (record: R) => string;
+  /**
+   * The release's part of the definition (without the name), shown now
+   * and of a record: undoing back to the published one clears
+   * "Unpublished changes".
+   */
+  release: { current: string; of: (record: R) => string };
+  /** The inputs the definition reads, shown now and of a record. */
+  inputs: { current: string; of: (record: R) => string };
+  /** A new draft counts as unsaved at once (a preparation with a source). */
+  unsavedWhenNew?: boolean;
+  /** What runs as the editor mounts (a preparation's first check). */
+  initialBusy?: EditorBusy | null;
+  /**
+   * Whether a save (`publish` false) or a publish may start now: the
+   * input versions are there, the definition is complete. Nothing is sent
+   * and nothing changes when it says no.
+   */
+  ready?: (publish: boolean) => boolean;
+  /**
+   * Publish saves a clean draft again first (a model whose draft is the
+   * release: "Publish updated inputs"). Without it a clean draft is
+   * published as it is saved.
+   */
+  saveAgainBeforePublish?: (record: R) => boolean;
+  /** An action starts: clear what the editor shows of its own. */
+  onStart?: (action: DraftAction) => void;
+  /** A save returned `record`, before the host hears of it. */
+  afterSave?: (record: R) => void;
+  /** A restore returned `record`: reset the editor's own state to it. */
+  onRestored?: (record: R) => void;
+  /** After a restore, once nothing runs (a preparation checks it again). */
+  afterRestore?: (record: R) => void;
+  /**
+   * A save or publish failed (a conflict, HTTP 409, among others). By
+   * default its text is the one error banner; an editor can place it
+   * elsewhere (a preparation marks the step that failed). The draft stays
+   * as typed and unsaved, and Save and Publish stay enabled: each retries.
+   */
+  onPersistError?: (failure: unknown) => void;
+  api: DraftApi<R>;
+  /** The host: what was saved, published or restored. */
+  onSaved: (record: R) => void;
+}
+
+/**
+ * Tells the host's leave guard whether anything would be lost: unsaved
+ * changes (useDraftRecord's `dirty`) or input the editor holds outside
+ * the draft (an open step form, a flyout's unapplied input). Back, reload
+ * and links then ask once.
+ */
+export function useUnsavedReport(
+  unsaved: boolean,
+  onDirty: (dirty: boolean) => void,
+) {
+  useEffect(() => {
+    onDirty(unsaved);
+    return () => onDirty(false);
+  }, [unsaved, onDirty]);
+}
+
+/** The draft's state and actions (see DraftRecordOptions). */
+export function useDraftRecord<R extends DraftRecord>(
+  options: DraftRecordOptions<R>,
+) {
+  const { initial, signature, release, inputs, api, onSaved } = options;
+  const t = useT("data");
+  // A failed request's text, as every data editor shows it.
+  const errorText = (failure: unknown) => t(`errors.${dataErrorKey(failure)}`);
+  const [record, setRecord] = useState(initial);
+  const [savedSignature, setSavedSignature] = useState(signature);
+  const [busy, setBusy] = useState<EditorBusy | null>(
+    options.initialBusy ?? null,
+  );
+  const [error, setError] = useState<string | null>(null),
+    [notice, setNotice] = useState<string | null>(null);
+  const confirmation = usePublishImpact(options.title);
+  const dirty =
+    signature !== savedSignature ||
+    (!record && (options.unsavedWhenNew ?? false));
+  // The published definition, when known: undoing back to it clears the
+  // "Unpublished changes" mark (the server reports differing inputs
+  // separately). The name is not part of a release.
+  const [publishedRelease, setPublishedRelease] = useState(() =>
+    // The server says whether a saved draft equals the release (#697).
+    initial?.publishedVersion &&
+    (initial.publishedVersion === initial.version ||
+      initial.hasUnpublishedChanges === false)
+      ? release.of(initial)
+      : undefined,
+  );
+  // The saved draft's definition, in the published one's form.
+  const savedRelease = useMemo(
+    () => (record ? release.of(record) : undefined),
+    // `release.of` is the editor's pure serialiser: the record decides.
+    [record],
+  );
+  const unpublishedChanges = hasUnpublishedChanges({
+    version: record?.version,
+    publishedVersion: record?.publishedVersion,
+    savedDiffers: record?.hasUnpublishedChanges,
+    inputsDiffer: record?.inputsDiffer,
+    saved: savedRelease,
+    savedSources: record ? inputs.of(record) : undefined,
+    currentSources: inputs.current,
+    published: publishedRelease,
+    current: release.current,
+    dirty,
+  });
+  // The result of save, publish and restore is a notice.
+  const notify = useNotify();
+  useEffect(() => {
+    if (notice) notify({ kind: "success", title: notice });
+  }, [notice, notify]);
+  // A save or publish under way: a second click (before the busy state
+  // renders the buttons disabled) sends nothing.
+  const persisting = useRef(false);
+  /** Saves the draft, or saves and publishes it (after its impact check). */
+  async function persist(publish: boolean) {
+    if (persisting.current) return;
+    if (options.ready && !options.ready(publish)) return;
+    persisting.current = true;
+    const action = publish ? "publish" : "save";
+    setBusy(action);
+    setError(null);
+    setNotice(null);
+    options.onStart?.(action);
+    let saved = false;
+    const save = async () => {
+      const result =
+        record &&
+        !dirty &&
+        !(publish && options.saveAgainBeforePublish?.(record))
+          ? record
+          : await api.save(record);
+      saved = result !== record;
+      setRecord(result);
+      setSavedSignature(signature);
+      options.afterSave?.(result);
+      onSaved(result);
+      return result;
+    };
+    try {
+      if (!publish) {
+        await save();
+        setNotice(t("saved"));
+        return;
+      }
+      const outcome = await publishAfterConfirmation({
+        save,
+        // Every publish asks (#632): what reads the draft, or that
+        // nothing does yet.
+        confirm: (draft) => confirmation.ask(() => api.impact(draft)),
+        publish: async (draft) => {
+          const published = await api.publish(draft);
+          setRecord(published);
+          setPublishedRelease(release.of(published));
+          onSaved(published);
+        },
+      });
+      if (outcome === "published") setNotice(t("publishedNotice"));
+      else if (saved) setNotice(t("saved"));
+    } catch (failure) {
+      if (options.onPersistError) options.onPersistError(failure);
+      else setError(errorText(failure));
+    } finally {
+      persisting.current = false;
+      setBusy(null);
+    }
+  }
+  /**
+   * Restores a published `version` as the draft, or, without one, saves
+   * the shown draft with the latest published inputs.
+   */
+  async function restore(version?: number) {
+    if (!record) return;
+    setBusy("history");
+    setError(null);
+    setNotice(null);
+    options.onStart?.("history");
+    let restored: R | null = null;
+    try {
+      const next =
+        version === undefined
+          ? await api.adoptLatestInputs(record)
+          : await api.restore(record, version);
+      setRecord(next);
+      // Restoring the live release shows the published definition.
+      if (version !== undefined && version === record.publishedVersion)
+        setPublishedRelease(release.of(next));
+      setSavedSignature(options.signatureOf(next));
+      options.onRestored?.(next);
+      onSaved(next);
+      restored = next;
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(null);
+    }
+    if (!restored) return;
+    options.afterRestore?.(restored);
+    // After afterRestore, which may clear notices as it starts a check.
+    setNotice(
+      t(version === undefined ? "latestInputsNotice" : "restoredNotice"),
+    );
+  }
+  return {
+    record,
+    busy,
+    setBusy,
+    error,
+    setError,
+    notice,
+    setNotice,
+    dirty,
+    unpublishedChanges,
+    confirmation,
+    save: () => persist(false),
+    publish: () => persist(true),
+    restore,
+  };
+}
+
+export type DraftRecordController<R extends DraftRecord> = ReturnType<
+  typeof useDraftRecord<R>
+>;

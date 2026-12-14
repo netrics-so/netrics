@@ -1,16 +1,14 @@
 "use client";
 import type { ReactNode } from "react";
-import { Button } from "@netrics/ui/components/button";
-import { PageAction } from "@netrics/ui/components/page-header";
-import { StatusChip } from "@netrics/ui/components/status-chip";
+import { draftHeader } from "../editor/draft-header";
 import type { PreparationEditorController } from "./use-preparation-editor";
 
 /**
- * The editor's header, as EditorFrame's props: the name as the title, its
- * release state as a chip (draft, published, unpublished changes) with the
- * published version under it, Publish as the one primary action, Save
- * beside it, and History with the host's actions (Move to project,
- * Delete) in the overflow menu.
+ * The editor's header, as EditorFrame's props (draftHeader): the name,
+ * its release state, Publish, Save, and History with the host's actions
+ * (Move to project, Delete) in the overflow menu. A disabled Save or
+ * Publish says why: a step form is open, no source, no name, nothing to
+ * save, a failed step, or no check of the current steps yet.
  */
 export function preparationHeader(
   {
@@ -39,19 +37,9 @@ export function preparationHeader(
     menuActions?: ReactNode;
   },
 ) {
-  const published = record?.publishedVersion;
-  const status = unpublishedChanges ? (
-    <StatusChip tone="warning">{t("changed")}</StatusChip>
-  ) : published ? (
-    <StatusChip tone="ok">{t("published", { version: published })}</StatusChip>
-  ) : (
-    <StatusChip tone="neutral">{t("draft")}</StatusChip>
-  );
   // While the input versions load (or failed to), nothing can run; their
-  // banner says so, and so does each action, as in the model's header. A
-  // running action shows on its own button.
+  // banner says so, and so does each action.
   const waiting = inputMetadata.loading || !!inputMetadata.error;
-  const locked = !!busy || waiting;
   // Why Save or Publish cannot run now, in words.
   const blocked = formOpen
     ? t("finishStep")
@@ -62,8 +50,6 @@ export function preparationHeader(
         : undefined;
   const saveBlocked =
     blocked ?? (!dirty ? t("preparationEditor.nothingToSave") : undefined);
-  // An error of the last action (in the banner) never blocks Publish:
-  // Publish retries it, as the model's does (#1213).
   const publishBlocked =
     blocked ??
     (shownStepError
@@ -71,50 +57,24 @@ export function preparationHeader(
       : previewState !== graphSignature
         ? t("previewBeforePublish")
         : undefined);
-  const reason = (because: string | undefined) =>
-    busy ? undefined : waiting ? t("inputsWaiting") : because;
-  return {
+  return draftHeader({
+    t,
     title: name.trim() || t("defaultPreparation"),
-    status,
-    // The release the dashboards read, while the draft differs from it.
-    description:
-      unpublishedChanges && published
-        ? t("published", { version: published })
-        : undefined,
-    primaryAction: (
-      <Button
-        icon="check"
-        loading={busy === "publish"}
-        disabled={locked || !!publishBlocked}
-        disabledReason={reason(publishBlocked)}
-        onClick={() => void publish()}
-      >
-        {t(busy === "publish" ? "publishing" : "publish")}
-      </Button>
-    ),
-    actions: (
-      <PageAction
-        disabled={locked || !!saveBlocked}
-        disabledReason={reason(saveBlocked)}
-        onClick={() => void save()}
-      >
-        {t(busy === "save" ? "saving" : "save")}
-      </PageAction>
-    ),
-    menuActions: (
-      <>
-        <PageAction
-          disabled={!record}
-          disabledReason={
-            record ? undefined : t("preparationEditor.historyNeedsSave")
-          }
-          onClick={onHistory}
-        >
-          {t("preparationEditor.history")}
-        </PageAction>
-        {menuActions}
-      </>
-    ),
+    changed: unpublishedChanges,
+    publishedVersion: record?.publishedVersion,
+    busy,
+    waiting,
+    saveBlocked,
+    publishBlocked,
+    onSave: () => void save(),
+    onPublish: () => void publish(),
+    history: {
+      label: t("preparationEditor.history"),
+      available: !!record,
+      needsSave: t("preparationEditor.historyNeedsSave"),
+      onOpen: onHistory,
+    },
+    menuActions,
     moreLabel: t("preparationEditor.more"),
-  };
+  });
 }
