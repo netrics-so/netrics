@@ -7,6 +7,7 @@ import { cleanup, click, expectDisabledWithReason, mount } from "../test/dom";
 
 import { Page } from "./page";
 import { Breadcrumb, PageAction, PageHeader } from "./page-header";
+import { SegmentedControl } from "./segmented-control";
 
 /*
  * IntersectionObserver is not in jsdom: a stand-in that records what it
@@ -410,5 +411,79 @@ describe("PageHeader with an icon, a status and menu actions", () => {
   it("without menu actions keeps one overflow button, for phones only", () => {
     const html = renderToStaticMarkup(<Example />);
     expect(html.match(/aria-label="More actions"/g)).toHaveLength(1);
+  });
+});
+
+describe("PageHeader's actions", () => {
+  // React logs the error a render throws; keep the output quiet.
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("PageHeader throws in development for a SegmentedControl in actions and accepts a fragment of PageActions", () => {
+    expect(() =>
+      renderToStaticMarkup(
+        <PageHeader
+          title="Sources"
+          actions={
+            <SegmentedControl
+              label="View"
+              options={[{ value: "a", label: "A" }]}
+              defaultValue="a"
+            />
+          }
+          moreLabel="More actions"
+        />,
+      ),
+    ).toThrow(/actions.*SegmentedControl/);
+    const html = renderToStaticMarkup(
+      <PageHeader
+        title="Sources"
+        actions={
+          <>
+            <PageAction>Sync all</PageAction>
+            <>
+              {[
+                <PageAction key="a">Export</PageAction>,
+                false,
+                null,
+                undefined,
+              ]}
+            </>
+          </>
+        }
+        moreLabel="More actions"
+      />,
+    );
+    expect(html).toContain("Sync all");
+    expect(html).toContain("Export");
+  });
+
+  it("a component element in menuActions throws, naming it", () => {
+    function ArchiveAction() {
+      return <PageAction>Archive</PageAction>;
+    }
+    expect(() =>
+      renderToStaticMarkup(
+        <PageHeader
+          title="Sources"
+          menuActions={<ArchiveAction />}
+          moreLabel="More actions"
+        />,
+      ),
+    ).toThrow(/menuActions.*ArchiveAction/);
+    // Text is no PageAction either.
+    expect(() =>
+      renderToStaticMarkup(
+        <PageHeader
+          title="Sources"
+          menuActions={"Archive" as never}
+          moreLabel="More actions"
+        />,
+      ),
+    ).toThrow(/menuActions/);
   });
 });

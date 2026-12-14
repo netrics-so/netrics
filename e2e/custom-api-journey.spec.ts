@@ -1291,11 +1291,17 @@ async function smallTargets(scope: ReturnType<Page["locator"]>) {
           role === "radio" || role === "checkbox"
             ? (element.closest("label") ?? element)
             : element;
+        // A dense row's button keeps its box and takes taps on a 44 px
+        // area around it (phoneTarget "area", #1185): that area counts.
+        const area =
+          element.dataset.phoneTarget === "area"
+            ? parseFloat(getComputedStyle(element, "::after").height) || 0
+            : 0;
         return {
           name:
             element.getAttribute("aria-label") ??
             (row.textContent?.trim() || element.id),
-          height: row.getBoundingClientRect().height,
+          height: Math.max(row.getBoundingClientRect().height, area),
         };
       });
     return {

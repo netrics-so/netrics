@@ -4,7 +4,10 @@ import { useState, type ReactNode } from "react";
 import { Actions } from "@netrics/ui/components/actions";
 import { Button } from "@netrics/ui/components/button";
 import { Page } from "@netrics/ui/components/page";
-import { PageHeader } from "@netrics/ui/components/page-header";
+import {
+  PageHeader,
+  type PageActions,
+} from "@netrics/ui/components/page-header";
 import { SplitPane } from "@netrics/ui/components/split-pane";
 import { clampRatio } from "@netrics/ui/lib/split-ratio";
 import { LEAVE_GUARD_SELF } from "@/lib/leave-guard";
@@ -31,9 +34,9 @@ export type EditorFrameProps = {
   /** Save or Publish: rendered twice by PageHeader, so stateless. */
   primaryAction: ReactNode;
   /** PageActions beside it (the overflow menu on phones). */
-  actions?: ReactNode;
+  actions?: PageActions;
   /** PageActions that always live in the overflow menu. */
-  menuActions?: ReactNode;
+  menuActions?: PageActions;
   /** The overflow menu button's name. */
   moreLabel: string;
   /** One Banner: a save or publish error. */
@@ -156,7 +159,7 @@ export function EditorFrame({
         status={status}
         description={description}
         primaryAction={primaryAction}
-        {...(more as { actions: ReactNode; moreLabel: string })}
+        {...(more as { actions: PageActions; moreLabel: string })}
       />
       {banner}
       {/* The page's last child takes the height left; at least 15 rem,

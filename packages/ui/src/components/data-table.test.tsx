@@ -280,6 +280,25 @@ describe("DataTable", () => {
     ]);
   });
 
+  it("the row menu button of a DataTable uses the area target", async () => {
+    await mount(<Table />);
+    const menuButton = (row: HTMLTableRowElement) =>
+      row.querySelector<HTMLButtonElement>(
+        '[data-slot="data-table-menu"] button',
+      )!;
+    const check = (button: HTMLButtonElement) => {
+      expect(button.dataset.phoneTarget).toBe("area");
+      const classes = button.className.split(/\s+/);
+      expect(classes).toContain("size-10");
+      expect(classes).not.toContain("max-phone:size-11");
+    };
+    // The stand-in, and the real button once the row wakes.
+    check(menuButton(bodyRows()[0]!));
+    await act(async () => menuButton(bodyRows()[0]!).focus());
+    await settle();
+    check(menuButton(bodyRows()[0]!));
+  });
+
   it("loading renders loadingRows skeleton rows with aria-busy", async () => {
     await mount(<Table loading loadingRows={3} rows={[]} />);
     expect(table().getAttribute("aria-busy")).toBe("true");

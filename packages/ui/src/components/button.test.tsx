@@ -39,6 +39,37 @@ describe("Button", () => {
     );
   });
 
+  it("a small Button outside Actions has the phone min-height", () => {
+    const classes = (html: string) =>
+      html.match(/^<button[^>]* class="([^"]*)"/)![1]!.split(" ");
+    for (const size of ["default", "small"] as const) {
+      const list = classes(render(<Button size={size}>x</Button>));
+      expect(list).toContain("max-phone:min-h-11");
+      expect(list).toContain("max-phone:min-w-11");
+    }
+    // A link with the button's look too.
+    expect(
+      render(
+        <Button size="small" asChild>
+          <a href="/x">x</a>
+        </Button>,
+      ),
+    ).toContain("max-phone:min-h-11");
+  });
+
+  it('phoneTarget="area" keeps the visible height and grows the tap area', () => {
+    const html = render(
+      <Button size="small" phoneTarget="area">
+        x
+      </Button>,
+    );
+    const list = html.match(/^<button[^>]* class="([^"]*)"/)![1]!.split(" ");
+    expect(html).toContain('data-phone-target="area"');
+    expect(list).toContain("h-8");
+    expect(list).not.toContain("max-phone:min-h-11");
+    expect(list).toContain("max-phone:after:min-h-11");
+  });
+
   it("uses the accent on primary buttons only under [data-accent-buttons]", () => {
     expect(render(<Button>x</Button>)).toContain(
       "in-data-accent-buttons:bg-accent",

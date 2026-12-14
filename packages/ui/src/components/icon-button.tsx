@@ -5,6 +5,11 @@ import { useId, type ComponentProps } from "react";
 import { cn } from "#lib/cn";
 import { describedBy, withoutHandlers } from "#lib/disabled-reason";
 import { DisabledReason } from "#lib/disabled-reason-tooltip";
+import {
+  phoneTargetAttribute,
+  TAP_AREA,
+  type PhoneTarget,
+} from "#lib/phone-target";
 
 import { Icon, type IconName } from "./icon";
 import { Tooltip } from "./tooltip";
@@ -33,15 +38,24 @@ export type IconButtonProps = Omit<
    * label and the reason, which also describes it (lib/disabled-reason).
    */
   disabledReason?: string;
+  /**
+   * Its touch target below 720 px (lib/phone-target): "size" (default)
+   * makes it 44 × 44; "area" keeps it 40 px and grows only its tap area
+   * to 44 px (a dense row's button).
+   */
+  phoneTarget?: PhoneTarget;
 };
 
 /** The classes of an IconButton (for a stand-in with the same look). */
 export function iconButtonClasses(
   variant: IconButtonVariant = "surface",
   className?: string,
+  phoneTarget: PhoneTarget = "size",
 ): string {
   return cn(
     "grid size-10 shrink-0 cursor-pointer place-items-center rounded-full",
+    TAP_AREA,
+    phoneTarget === "size" && "max-phone:size-11",
     "transition-[background-color,color,scale] duration-fast ease-standard",
     "outline-none focus-visible:focus-ring motion-safe:not-aria-disabled:active:scale-[0.94]",
     "disabled:pointer-events-none disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
@@ -50,11 +64,15 @@ export function iconButtonClasses(
   );
 }
 
-/** A round 40 px button with only an icon, named by its label. */
+/**
+ * A round button with only an icon, named by its label: 40 px, 44 px
+ * below 720 px (or its tap area only, with phoneTarget="area").
+ */
 export function IconButton({
   icon,
   label,
   variant = "surface",
+  phoneTarget = "size",
   className,
   type = "button",
   disabled,
@@ -65,7 +83,7 @@ export function IconButton({
 }: IconButtonProps) {
   const reasonId = useId();
   const reason = disabled && disabledReason ? disabledReason : undefined;
-  const classes = iconButtonClasses(variant, className);
+  const classes = iconButtonClasses(variant, className, phoneTarget);
   if (reason)
     return (
       <DisabledReason
@@ -83,6 +101,7 @@ export function IconButton({
           aria-label={label}
           data-slot="icon-button"
           data-variant={variant}
+          data-phone-target={phoneTargetAttribute(phoneTarget)}
           className={classes}
           {...withoutHandlers(props)}
           aria-disabled={true}
@@ -99,6 +118,7 @@ export function IconButton({
         aria-label={label}
         data-slot="icon-button"
         data-variant={variant}
+        data-phone-target={phoneTargetAttribute(phoneTarget)}
         className={classes}
         {...props}
         disabled={disabled}

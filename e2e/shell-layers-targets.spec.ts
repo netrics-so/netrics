@@ -203,6 +203,149 @@ test.describe("layers in the gallery", () => {
   });
 });
 
+/**
+ * Whether a tap at each corner of the 44 × 44 px box centred on a control
+ * reaches it (#1185): a hit test at the point, as a tap does it, on the
+ * control or its tap area (its ::after, which hits as the control).
+ * Scrolled to the middle of the viewport first, clear of the shell's bars.
+ */
+const TAP_CORNERS = (controls: Element[]) =>
+  controls
+    .filter(
+      (control) =>
+        !(control as HTMLButtonElement).disabled &&
+        control.getBoundingClientRect().width > 0,
+    )
+    .map((control) => {
+      control.scrollIntoView({ block: "center", inline: "center" });
+      const box = control.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      // Half of 44 px, a hair inside the box's edge.
+      const reach = 21.5;
+      const missed = [
+        [x - reach, y - reach],
+        [x + reach, y - reach],
+        [x - reach, y + reach],
+        [x + reach, y + reach],
+      ]
+        .map(([px, py]) => {
+          const hit = document.elementFromPoint(px!, py!);
+          return hit && control.contains(hit)
+            ? null
+            : `(${Math.round(px! - box.left)}, ${Math.round(py! - box.top)}) hit ${hit?.outerHTML.slice(0, 80)}`;
+        })
+        .filter(Boolean);
+      return {
+        name:
+          control.getAttribute("aria-label") ??
+          control.textContent?.trim() ??
+          "",
+        width: box.width,
+        height: box.height,
+        missed,
+      };
+    });
+
+test.describe("touch targets on a phone (#1185)", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("every button and icon button of the gallery's buttons, icon-buttons and layers sections is hit at 44 × 44", async ({
+    page,
+  }, testInfo) => {
+    await openGallery(page, testInfo.project.name as Locale);
+    for (const section of ["buttons", "icon-buttons", "layers"]) {
+      const controls = await page
+        .getByTestId(`gallery-${section}`)
+        .locator('[data-slot="button"], [data-slot="icon-button"]')
+        .evaluateAll(TAP_CORNERS);
+      expect(controls.length, section).toBeGreaterThanOrEqual(3);
+      for (const control of controls) {
+        expect(control.missed, `${section}: ${control.name}`).toEqual([]);
+        // The control itself is at least 44 px high (the "size" target).
+        expect(control.height, control.name).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
+  test("a table row's menu is hit 44 px wide while its icon box keeps its size", async ({
+    page,
+  }, testInfo) => {
+    await openGallery(page, testInfo.project.name as Locale);
+    const menus = await page
+      .getByTestId("gallery-table-sources")
+      .locator('[data-slot="data-table-menu"] [data-slot="icon-button"]')
+      .evaluateAll(TAP_CORNERS);
+    expect(menus.length).toBeGreaterThanOrEqual(3);
+    for (const menu of menus) {
+      expect(menu.missed, menu.name).toEqual([]);
+      expect({ width: menu.width, height: menu.height }, menu.name).toEqual({
+        width: 40,
+        height: 40,
+      });
+    }
+  });
+
+  test("two neighbouring tap areas in a dense row do not overlap", async ({
+    page,
+  }, testInfo) => {
+    await openGallery(page, testInfo.project.name as Locale);
+    // An EditableGrid's rows, 44 px on phones: each row's menu button
+    // keeps 40 px, and its tap area fills its row without reaching into
+    // the next one's.
+    const grid = page
+      .getByTestId("gallery-editable-grid")
+      .locator('[role="grid"]')
+      .first();
+    const buttons = grid.locator('[role="row"] [data-slot="icon-button"]');
+    expect(await buttons.count()).toBeGreaterThanOrEqual(2);
+    const areas = await buttons.evaluateAll((controls) => {
+      // Both measured in one scroll position.
+      controls[0]!.scrollIntoView({ block: "center" });
+      return controls.slice(0, 2).map((control) => {
+        const box = control.getBoundingClientRect();
+        const after = getComputedStyle(control, "::after");
+        return {
+          box: { width: box.width, height: box.height },
+          area: {
+            top: box.top + box.height / 2 - parseFloat(after.height) / 2,
+            bottom: box.top + box.height / 2 + parseFloat(after.height) / 2,
+            width: parseFloat(after.width),
+            height: parseFloat(after.height),
+          },
+        };
+      });
+    });
+    const [first, second] = areas as [
+      (typeof areas)[number],
+      (typeof areas)[number],
+    ];
+    for (const { box, area } of [first, second]) {
+      expect(box).toEqual({ width: 40, height: 40 });
+      expect({ width: area.width, height: area.height }).toEqual({
+        width: 44,
+        height: 44,
+      });
+    }
+    expect(first.area.bottom).toBeLessThanOrEqual(second.area.top + 0.5);
+    // A tap on the line between the rows: just above it reaches the
+    // first row's button, just below it the second's.
+    const hits = await buttons.evaluateAll(
+      (controls, line) => {
+        const [one, two] = controls as [HTMLElement, HTMLElement];
+        const box = one.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        return [
+          one.contains(document.elementFromPoint(x, line - 1)),
+          two.contains(document.elementFromPoint(x, line + 1)),
+        ];
+      },
+      (first.area.bottom + second.area.top) / 2,
+    );
+    expect(hits).toEqual([true, true]);
+  });
+});
+
 test.describe("on a phone, by touch", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
@@ -226,7 +369,11 @@ test.describe("on a phone, by touch", () => {
 
     // A button: the tap shows the reason and runs nothing.
     const button = page.getByTestId("gallery-disabled-reason-button");
-    await button.scrollIntoViewIfNeeded();
+    // To the middle: at the viewport's foot the gallery's floating look
+    // switcher would cover it, and a forced tap does not check that.
+    await button.evaluate((element) =>
+      element.scrollIntoView({ block: "center" }),
+    );
     // force: Playwright waits for an aria-disabled control to be enabled;
     // a person can tap it all the same.
     await button.tap({ force: true });

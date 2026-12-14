@@ -13,7 +13,8 @@ describe("Actions", () => {
       </Actions>,
     );
     expect(html).toMatch(/^<div data-slot="actions" class="[^"]*\bflex-wrap\b/);
-    expect(html).toContain("max-phone:[&amp;_[data-slot=button]]:min-h-11");
+    // The buttons' own phone height (Button), nothing the row adds.
+    expect(html.match(/max-phone:min-h-11/g)).toHaveLength(2);
     expect(html).not.toContain("justify-end");
     expect(html.match(/data-slot="button"/g)).toHaveLength(2);
   });
@@ -54,8 +55,8 @@ describe("Actions", () => {
     expect(space).toContain("leading-5");
     expect(space).toContain("invisible");
     expect(space).toContain("max-phone:hidden");
-    // The buttons keep the row's 44 px on phones.
-    expect(html).toContain("max-phone:[&amp;_[data-slot=button]]:min-h-11");
+    // The button keeps its own 44 px on phones.
+    expect(html.match(/max-phone:min-h-11/g)).toHaveLength(1);
     expect(
       renderToStaticMarkup(
         <Actions>

@@ -12,6 +12,11 @@ import {
 import { cn } from "#lib/cn";
 import { describedBy, withoutHandlers } from "#lib/disabled-reason";
 import { DisabledReason } from "#lib/disabled-reason-tooltip";
+import {
+  phoneTargetAttribute,
+  TAP_AREA,
+  type PhoneTarget,
+} from "#lib/phone-target";
 
 import { Icon, type IconName } from "./icon";
 import { SpinnerMark } from "./spinner";
@@ -61,9 +66,12 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "default" | "small";
 
 /*
- * Pills (spec "Visual language"): 40 px high, 32 px small. Primary is ink
- * on light and light on dark, or the accent when the look asks for accent
- * buttons (<html data-accent-buttons>, the gallery's look switcher).
+ * Pills (spec "Visual language"): 40 px high, 32 px small; below 720 px
+ * at least 44 px, a finger's target (#1185), unless phoneTarget="area"
+ * keeps the visible size and grows only the tap area (lib/phone-target).
+ * Primary is ink on light and light on dark, or the accent when the look
+ * asks for accent buttons (<html data-accent-buttons>, the gallery's look
+ * switcher).
  * Hover darkens toward the surface with color-mix, so it works for every
  * token value; the press scale is motion and stays off under reduced
  * motion. Disabled (the attribute) it takes no pointer events; disabled
@@ -86,6 +94,12 @@ const VARIANTS: Record<ButtonVariant, string> = {
   ghost: "bg-transparent text-ink not-aria-disabled:hover:bg-fill",
   danger:
     "bg-bad text-on-ink not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--bad)_86%,var(--ink))]",
+};
+
+/** The phone target's classes. */
+const PHONE: Record<PhoneTarget, string> = {
+  size: cn(TAP_AREA, "max-phone:min-h-11 max-phone:min-w-11"),
+  area: TAP_AREA,
 };
 
 const SIZES: Record<ButtonSize, string> = {
@@ -115,23 +129,38 @@ export type ButtonProps = ComponentProps<"button"> & {
    * (lib/disabled-reason). Without disabled, ignored.
    */
   disabledReason?: string;
+  /**
+   * Its touch target below 720 px (lib/phone-target): "size" (default)
+   * makes it at least 44 px high, the small size too; "area" keeps its
+   * height and grows only its tap area to 44 px.
+   */
+  phoneTarget?: PhoneTarget;
 };
 
 export function buttonClassName({
   variant = "primary",
   size = "default",
+  phoneTarget = "size",
   className,
 }: {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  phoneTarget?: PhoneTarget;
   className?: string;
 } = {}): string {
-  return cn(BASE, VARIANTS[variant], SIZES[size], className);
+  return cn(
+    BASE,
+    VARIANTS[variant],
+    SIZES[size],
+    PHONE[phoneTarget],
+    className,
+  );
 }
 
 export function Button({
   variant = "primary",
   size = "default",
+  phoneTarget = "size",
   icon,
   loading = false,
   asChild = false,
@@ -154,6 +183,7 @@ export function Button({
     "data-slot": "button",
     "data-variant": variant,
     "data-size": size,
+    "data-phone-target": phoneTargetAttribute(phoneTarget),
     "aria-busy": loading || undefined,
   };
 
@@ -163,7 +193,7 @@ export function Button({
       throw new Error("Button asChild needs a single element child.");
     const element = child as ReactElement<ChildProps>;
     const classes = cn(
-      buttonClassName({ variant, size, className }),
+      buttonClassName({ variant, size, phoneTarget, className }),
       element.props.className,
     );
     if (disabled || loading) {
@@ -219,7 +249,7 @@ export function Button({
           // the reason. aria-disabled, and DisabledReason neutralises it.
           aria-disabled="true"
           aria-describedby={describedBy(props["aria-describedby"], reasonId)}
-          className={buttonClassName({ variant, size, className })}
+          className={buttonClassName({ variant, size, phoneTarget, className })}
         >
           {glyph}
           {label(children)}
@@ -232,7 +262,7 @@ export function Button({
       {...props}
       {...shared}
       disabled={disabled || loading}
-      className={buttonClassName({ variant, size, className })}
+      className={buttonClassName({ variant, size, phoneTarget, className })}
     >
       {glyph}
       {label(children)}

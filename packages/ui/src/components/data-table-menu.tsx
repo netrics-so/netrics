@@ -10,12 +10,12 @@ import {
 import { Icon } from "./icon";
 import { IconButton, iconButtonClasses } from "./icon-button";
 
-/** 40 px, 44 px on phones (touch target). */
-const SIZE = "max-phone:size-11";
-
 /**
- * A row's menu button. A long table would mount a menu and a tooltip per
- * row up front; instead each row starts with a plain button of the same
+ * A row's menu button (DataTable's and EditableGrid's rows): 40 px at
+ * every width, so a dense row keeps its height; below 720 px its tap area
+ * grows to 44 px (phoneTarget "area", #1185).
+ *
+ * A long table would mount a menu and a tooltip per row up front; instead each row starts with a plain button of the same
  * look, name and menu role, and the real menu mounts on first use: when
  * the pointer enters the row or the focus moves into it (DataRow sets
  * `live`), or when the stand-in itself takes the focus or a click. The
@@ -67,7 +67,8 @@ export function RowMenu({
         tabIndex={tabIndex}
         data-slot="icon-button"
         data-variant="ghost"
-        className={iconButtonClasses("ghost", SIZE)}
+        data-phone-target="area"
+        className={iconButtonClasses("ghost", undefined, "area")}
         onFocus={() => {
           refocus.current = true;
           onLive();
@@ -105,7 +106,7 @@ export function RowMenu({
             icon="more"
             variant="ghost"
             label={label}
-            className={SIZE}
+            phoneTarget="area"
             tabIndex={tabIndex}
           />
         }

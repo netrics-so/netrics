@@ -3,6 +3,8 @@
 import {
   cloneElement,
   createContext,
+  Fragment,
+  isValidElement,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -132,6 +134,49 @@ export function PageAction({
   );
 }
 
+/**
+ * What PageHeader's `actions` and `menuActions` take: PageAction
+ * elements, in fragments or arrays as a list renders them, and nothing
+ * for a condition that does not hold. In development anything else (a
+ * SegmentedControl, a component that renders PageActions, text) throws,
+ * naming it: it would land in the overflow menu as it is. A list of
+ * actions built elsewhere is a function returning PageActions, called in
+ * place, not a component.
+ */
+export type PageActions =
+  | ReactElement<PageActionProps>
+  | Iterable<PageActions>
+  | false
+  | null
+  | undefined;
+
+function elementName(node: unknown): string {
+  if (!isValidElement(node)) return JSON.stringify(String(node));
+  const type = node.type as
+    string | { displayName?: string; name?: string } | undefined;
+  if (typeof type === "string") return `<${type}>`;
+  return `<${type?.displayName || type?.name || "anonymous component"}>`;
+}
+
+/** Throws (in development) on anything in `node` that is no PageAction. */
+function checkPageActions(prop: string, node: unknown): void {
+  if (node === null || node === undefined || node === false) return;
+  if (isValidElement<{ children?: unknown }>(node)) {
+    if (node.type === PageAction) return;
+    if (node.type === Fragment) {
+      checkPageActions(prop, node.props.children);
+      return;
+    }
+  } else if (typeof node === "object" && Symbol.iterator in node) {
+    for (const child of node as Iterable<unknown>)
+      checkPageActions(prop, child);
+    return;
+  }
+  throw new Error(
+    `PageHeader ${prop}: ${elementName(node)} is not a PageAction. Pass PageAction elements only (in fragments or arrays); a list built elsewhere is a function returning them, not a component.`,
+  );
+}
+
 /** An overflow menu of PageActions, behind a "more" icon button. */
 function MoreMenu({
   label,
@@ -220,21 +265,20 @@ export type PageHeaderProps = NativeAttributes & {
     | {
         /**
          * The other actions, as buttons; on phones items of the overflow
-         * menu. PageActions only: anything else would be rendered inside
-         * the menu as it is.
+         * menu. PageActions only (development throws on anything else).
          */
-        actions: ReactNode;
+        actions: PageActions;
         /**
          * Actions that live in the overflow menu at every size (rarely
          * used, or many): PageActions only.
          */
-        menuActions?: ReactNode;
+        menuActions?: PageActions;
         /** The name of the overflow menu button ("More actions"). */
         moreLabel: string;
       }
     | {
-        actions?: ReactNode;
-        menuActions: ReactNode;
+        actions?: PageActions;
+        menuActions: PageActions;
         moreLabel: string;
       }
   );
@@ -264,6 +308,10 @@ export function PageHeader({
   primaryAction,
   ...native
 }: PageHeaderProps) {
+  if (process.env.NODE_ENV !== "production") {
+    checkPageActions("actions", actions);
+    checkPageActions("menuActions", menuActions);
+  }
   const [pinned, setPinned] = useState(false);
   const pinnedRef = useRef(false);
   const titleRef = useRef<HTMLHeadingElement>(null);

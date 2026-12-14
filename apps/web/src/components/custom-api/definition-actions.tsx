@@ -389,26 +389,21 @@ export function DefinitionMenuItems({
   );
 }
 
-/** The actions as a page header's PageActions (its menu). */
-export function DefinitionPageActions({
-  actions,
-}: {
-  actions: DefinitionAction[];
-}) {
-  return (
-    <>
-      {actions.map((action) => (
-        <PageAction
-          key={action.id}
-          icon={action.icon}
-          disabled={action.disabledReason !== undefined}
-          disabledReason={action.disabledReason}
-          {...(action.href ? { render: <Link href={action.href} /> } : {})}
-          {...(action.onClick ? { onClick: action.onClick } : {})}
-        >
-          {action.label}
-        </PageAction>
-      ))}
-    </>
-  );
+/**
+ * The actions as a page header's PageActions (its menu). A function, not
+ * a component: PageHeader takes PageAction elements only.
+ */
+export function definitionPageActions(actions: DefinitionAction[]) {
+  return actions.map((action) => (
+    <PageAction
+      key={action.id}
+      icon={action.icon}
+      disabled={action.disabledReason !== undefined}
+      disabledReason={action.disabledReason}
+      {...(action.href ? { render: <Link href={action.href} /> } : {})}
+      {...(action.onClick ? { onClick: action.onClick } : {})}
+    >
+      {action.label}
+    </PageAction>
+  ));
 }

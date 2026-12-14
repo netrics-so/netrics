@@ -69,6 +69,13 @@ canvas do not use this package.
   <Flyout open={editing} returnFocusTo={more} …>
   ```
 
+- Touch targets (#1185): below 720 px every Button is at least 44 px
+  high (the small size too) and every IconButton 44 × 44, so no page
+  has to remember it; a square tap area of at least 44 × 44 px around
+  the control (its `::after`, `lib/phone-target.ts`) takes the taps, the
+  corners of a round button included. In a dense row (a table's row
+  menu) `phoneTarget="area"` keeps the visible size and grows only the
+  tap area. Callers never set a phone size of their own.
 - A control a user may not use stays visible and says why:
   `disabled` with `disabledReason` (Button, IconButton, PageAction,
   DropdownMenuItem) keeps it focusable, shows the reason as a tooltip on
@@ -118,7 +125,8 @@ fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
 | Open or closed                                            | `open` + `onOpenChange`, or `defaultOpen`                | `boolean`, never both                                                        | Modal, Flyout, Drawer (controlled only: the caller renders the button), Tooltip (`open` optional), Disclosure (either)                                                                                                                                     |
 | Cannot be used, and why                                   | `disabled` + `disabledReason`                            | `boolean`, `string`                                                          | Button, IconButton, PageAction, DropdownMenuItem (the reason as a tooltip), CardLink (the reason inside the card): with a reason it stays in the tab order, without one it leaves it; a reason without `disabled` is ignored. Also MediaCard (as CardLink) |
 | A glyph                                                   | `icon`                                                   | `IconName`, or a `ReactNode` where the slot may hold a provider's logo       | `IconName`: Button, IconButton, DropdownMenuItem, PageAction, Modal, EmptyState (the package draws the glyph at its size); `ReactNode`: Flyout, PageHeader, CardLink, CardOption, DataTableName                                                            |
-| Controls at the end of a head or label row                | `actions`                                                | `ReactNode`                                                                  | Card, Section, Field (and PageHeader's and Toolbar's action slots)                                                                                                                                                                                         |
+| Controls at the end of a head or label row                | `actions`                                                | `ReactNode`; PageHeader's `actions` and `menuActions` are `PageActions`      | Card, Section, Field, Toolbar; PageHeader takes PageAction elements only (in fragments or arrays; development throws on anything else, naming it)                                                                                                          |
+| How a control reaches 44 px below 720 px (#1185)          | `phoneTarget`                                            | `"size"` (default) or `"area"`                                               | Button (`"size"`: at least 44 px high, the small size too), IconButton (`"size"`: 44 × 44); `"area"` keeps the visible size and grows only the tap area (DataTable's and EditableGrid's row menu buttons)                                                  |
 | How long text is shown                                    | `wrapDescription`, `clampDescription`                    | `boolean`                                                                    | DataTableName (wraps instead of cutting), CardLink (two lines)                                                                                                                                                                                             |
 | The link element a part is                                | `render`                                                 | `ReactElement`, without children (`<Link href="…" />`)                       | CardLink, MediaCard (its title), Stepper's steps                                                                                                                                                                                                           |
 | A heading's level                                         | `headingLevel`                                           | `2 \| 3 \| 4` (default 3)                                                    | Card, MediaCard                                                                                                                                                                                                                                            |
@@ -313,9 +321,9 @@ container and how baselines are made.
   renders nothing, so it goes as the last item is fixed. Put each item's
   issue at its field too (Field's `error`): the list is the overview.
   The gallery's "form-steps" section shows a field in a closed part.
-- `Actions` is the row of buttons under a form or part of one: it wraps,
-  `align="end"` puts the buttons at the end, and below 720 px its
-  buttons are 44 px high. `besideFields` is for buttons in one row with
+- `Actions` is the row of buttons under a form or part of one: it wraps
+  and `align="end"` puts the buttons at the end (below 720 px they are
+  44 px high, as every Button is there). `besideFields` is for buttons in one row with
   Fields (a list entry's Remove after its inputs): from 720 px they
   start a label's line lower, so they line up with the Fields' controls.
 
@@ -576,7 +584,9 @@ the page, which turns serialisable rows and catalog text into columns.
   with nothing to offer, which then has no button) with
   `rowMenuLabel` ("Actions for …"): a separate tab stop above the link,
   quiet until the row is hovered or focused where a pointer can hover,
-  always shown on touch screens. Each row's menu mounts on first use
+  always shown on touch screens. The menu button keeps its 40 px box on
+  phones and grows only its tap area to 44 px (`phoneTarget="area"`), so
+  dense rows keep their height. Each row's menu mounts on first use
   (pointer or focus in the row), so long tables stay cheap.
 - Sorting: a column with `sortValue` gets a sort button in its header
   (`aria-sort` on the `th`). Without `sort` the table sorts by itself
