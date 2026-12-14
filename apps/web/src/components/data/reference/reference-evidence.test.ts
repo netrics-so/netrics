@@ -232,3 +232,67 @@ describe("#1181 a single value obeys a standing answer as a block does", () => {
     expect(saves(type(empty, 0, "1,234", "de"))).toEqual(["1.234"]);
   });
 });
+
+describe("#1181 review C1: a typed value keeps its text until a visible reading settles it", () => {
+  /** German page: a block 2.5 / 1,234 (the dot is decimal, by 2.5), then 5,678 typed. */
+  function typedBeside(): State {
+    const start = block(["2.5", "1,234"], "de", 4);
+    expect(question(start, "de")).toMatchObject({ byValues: true });
+    const typed = type(start, 2, "5,678", "de");
+    expect(saves(typed)).toEqual(["2.5", "1234", null, ""]);
+    return typed;
+  }
+  const switched = (state: State, reading: TextReading) => ({
+    ...state,
+    ...answer(state, reading, "de"),
+  });
+
+  it("the evidence row removed, then “the dot is decimal”: 5,678 is 5678, never 5.678", () => {
+    const state = typedBeside();
+    const removed = removeRows(state.rows, FIELDS, [0], "de", state.pasted);
+    // Nothing settles it now: the question is open, and 5,678 stays marked.
+    expect(saves(removed)).toEqual([null, null, ""]);
+    const said = switched(removed, { decimalSeparator: "." });
+    expect(saves(said)).toEqual(["1234", "5678", ""]);
+  });
+
+  it("no removal, the line switched to comma and back: each reading reads 5,678, never a silent 5.678 beside the dot", () => {
+    const state = typedBeside();
+    const comma = switched(state, { decimalSeparator: "," });
+    expect(saves(comma)).toEqual([null, "1.234", "5.678", ""]);
+    const dot = switched(comma, { decimalSeparator: "." });
+    expect(saves(dot)).toEqual(["2.5", "1234", "5678", ""]);
+  });
+
+  it("the evidence cell cleared: 5,678 stays marked, the question is open", () => {
+    const cleared = type(typedBeside(), 0, "", "de");
+    expect(saves(cleared)).toEqual(["", null, null, ""]);
+    expect(question(cleared, "de")).toMatchObject({ answered: false });
+  });
+
+  it("a later block with contradicting evidence: the typed 1,234 stays marked", () => {
+    const start = block(["2.5", "7"], "de", 5);
+    const typed = type(start, 2, "1,234", "de");
+    expect(saves(typed)[2]).toBeNull();
+    const later = pasteBlock(
+      typed.rows,
+      FIELDS,
+      { row: 3, column: 1 },
+      [["3,5"], ["4"]],
+      "de",
+      typed.pasted,
+    );
+    expect(saves(later)).toEqual([null, "7", null, "3.5", "4"]);
+  });
+
+  it("review Minor 1: a typed 12,5 (only the comma reads it) is 12.5, before and after the answer", () => {
+    const start = block(["1,234", "1,234"], "en", 3);
+    const typed = type(start, 2, "12,5", "en");
+    expect(saves(typed)).toEqual([null, null, "12.5"]);
+    const said = {
+      ...typed,
+      ...answer(typed, { decimalSeparator: "," }, "en"),
+    };
+    expect(saves(said)).toEqual(["1.234", "1.234", "12.5"]);
+  });
+});

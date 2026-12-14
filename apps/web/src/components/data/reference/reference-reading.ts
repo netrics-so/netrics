@@ -327,15 +327,12 @@ export function retypeCells(
   column: number,
   to: DataType,
   locale: Locale,
-  pasted?: {
-    cells: ReadonlyMap<string, readonly (string | null)[]>;
-    reading: TextReading;
-    others: readonly TextReading[];
-  },
+  pasted?: ColumnTexts,
 ): ReferenceRow[] {
   const against = pasted && againstPage(to, pasted, locale);
   return rows.map((row) => {
     const raw = pasted?.cells.get(row.key)?.[column];
+    const typed = pasted?.typed?.get(row.key)?.[column];
     return writeCell(
       row,
       column,
@@ -345,12 +342,72 @@ export function retypeCells(
             others: pasted!.others,
             raw: true,
           })
-        : readCell(to, row.cells[column] ?? "", locale, {
-            stored: !!row.stored?.includes(column),
-            ...(against ? { others: [against] } : {}),
-          }),
+        : typeof typed === "string" && TYPED.includes(to)
+          ? readTyped(to, typed, locale, pasted!)
+          : readCell(to, row.cells[column] ?? "", locale, {
+              stored: !!row.stored?.includes(column),
+              ...(against ? { others: [against] } : {}),
+            }),
     );
   });
+}
+
+/** A column's kept text and how it reads now (`retypeCells`). */
+export type ColumnTexts = {
+  /** Data text: it decides the column's reading. */
+  cells: ReadonlyMap<string, readonly (string | null)[]>;
+  /** Typed text: read again with the column, never deciding it. */
+  typed?: ReadonlyMap<string, readonly (string | null)[]>;
+  reading: TextReading;
+  others: readonly TextReading[];
+  /** `reading` is the user's answer (shown, and switchable). */
+  answered?: boolean;
+};
+
+/** The types whose typed text is kept and read again (two notations). */
+const TYPED: readonly DataType[] = [...NUMERIC, "date"];
+
+/**
+ * A typed text read against its column (#1181 review): with the user's
+ * answer when there is one; else in the page's notation where no other
+ * reading is possible in the column; else as the value every reading
+ * that reads it agrees on, and marked where two readings disagree. The
+ * column's data never decides typed text, only the user's answer does.
+ */
+export function readTyped(
+  type: DataType,
+  text: string,
+  locale: Locale,
+  column: Pick<ColumnTexts, "reading" | "others" | "answered">,
+): CellRead {
+  if (column.answered)
+    return readCell(type, text, locale, {
+      reading: column.reading,
+      raw: true,
+    });
+  const page = pageReading(type, locale);
+  const kind = (reading: TextReading) =>
+    NUMERIC.includes(type) ? reading.decimalSeparator : reading.dateOrder;
+  const others = [column.reading, ...column.others].filter(
+    (reading) => kind(reading) && kind(reading) !== kind(page),
+  );
+  if (!others.length || !text.trim()) return readCell(type, text, locale);
+  // Two readings that both read it (as a number of any kind) and give
+  // different values: only the user's answer may decide.
+  if (
+    others.some(
+      (other) =>
+        readsDifferently(type, text.trim(), page, other) &&
+        readsDifferently(type, text.trim(), other, page),
+    )
+  )
+    return { text, read: false, stored: false };
+  const reads = [page, ...others]
+    .map((reading) => readCell(type, text, locale, { reading, raw: true }))
+    .filter((cell) => cell.read);
+  return reads.length && reads.every((cell) => cell.text === reads[0]!.text)
+    ? reads[0]!
+    : { text, read: false, stored: false };
 }
 
 /**

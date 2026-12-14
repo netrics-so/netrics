@@ -40,12 +40,18 @@ export type ColumnReading = { reading: TextReading; others: TextReading[] };
  * changed type or answer reads exactly that text again. Per field: how
  * its type now reads the text, the reading its user chose (kept for every
  * later type), and, for a pasted table's column, the inferred type.
+ *
+ * `typed`: one value typed (or pasted alone) into a number or date field
+ * that holds data, kept as written (#1181 review). It never decides the
+ * column's reading; every time that reading changes it is read again
+ * from this text (reference-column.ts).
  */
 export type Pasted = {
   inferences: Record<string, ColumnInference>;
   readings: Record<string, ColumnReading>;
   chosen: Record<string, TextReading>;
   cells: ReadonlyMap<string, readonly (string | null)[]>;
+  typed: ReadonlyMap<string, readonly (string | null)[]>;
 };
 
 /** Nothing pasted. */
@@ -54,6 +60,7 @@ export const NO_PASTE: Pasted = {
   readings: {},
   chosen: {},
   cells: new Map(),
+  typed: new Map(),
 };
 
 /**
@@ -190,6 +197,7 @@ export function importPasted(
       cells: new Map(
         imported.rows.map((row, index) => [rows[index]!.key, [...row]]),
       ),
+      typed: new Map(),
     },
   };
 }
@@ -213,40 +221,47 @@ export function pastedFailure(
     : refused;
 }
 
-/** Cells written by hand: no longer the text that came as data. */
+type CellTexts = ReadonlyMap<string, readonly (string | null)[]>;
+
+const without = (
+  texts: CellTexts,
+  touched: ReadonlyMap<string, readonly number[]>,
+): CellTexts =>
+  new Map(
+    [...texts].map(([row, cells]) => {
+      const columns = touched.get(row);
+      return [
+        row,
+        columns
+          ? cells.map((cell, at) => (columns.includes(at) ? null : cell))
+          : cells,
+      ];
+    }),
+  );
+
+/**
+ * Cells written over: their kept text (data or typed) is no longer the
+ * cells' text.
+ */
 export function forgetPasted(
   state: Pasted,
   touched: ReadonlyMap<string, readonly number[]>,
 ): Pasted {
-  return (
-    state && {
-      ...state,
-      cells: new Map(
-        [...state.cells].map(([row, cells]) => {
-          const columns = touched.get(row);
-          return [
-            row,
-            columns
-              ? cells.map((cell, at) => (columns.includes(at) ? null : cell))
-              : cells,
-          ];
-        }),
-      ),
-    }
-  );
+  return {
+    ...state,
+    cells: without(state.cells, touched),
+    typed: without(state.typed, touched),
+  };
 }
 
-/** The pasted text without a removed column. */
+/** The kept text without a removed column. */
 export function dropPastedColumn(state: Pasted, column: number): Pasted {
-  return (
-    state && {
-      ...state,
-      cells: new Map(
-        [...state.cells].map(([row, cells]) => [
-          row,
-          cells.filter((_, at) => at !== column),
-        ]),
-      ),
-    }
-  );
+  const drop = (texts: CellTexts): CellTexts =>
+    new Map(
+      [...texts].map(([row, cells]) => [
+        row,
+        cells.filter((_, at) => at !== column),
+      ]),
+    );
+  return { ...state, cells: drop(state.cells), typed: drop(state.typed) };
 }

@@ -718,11 +718,16 @@ says which reading is in use and offers the other. A reading rests on the text
 the column holds now: when a cell of it is typed over, cleared or pasted over,
 or its row is removed, the column is read again from what is left, so
 correcting the `12,5` marks the `1,234`s and the field asks again. One value
-typed or pasted alone obeys a standing answer as a block does; in a column
-whose values settled a reading against the page's, it is marked where the two
-readings differ; otherwise it is read in the page's notation. A value the
-editor itself turned into text (Number to Text) is read back as that value in
-every language.
+typed or pasted alone obeys a standing answer as a block does. Otherwise it
+keeps its text and never decides the column's reading: it is read in the
+page's notation while the column allows no other reading, and marked where the
+column's possible readings give it different values. It is read again whenever
+the column's reading changes (its values, an answer, the switch), so it is
+never fixed silently. Hence a single pasted `1,234` is marked beside a column
+read the other way, while a block of `1,234` and `8` pasted into the same
+column is read as a column, and the reading its values settle is shown on the
+field. A value the editor itself turned into text (Number to Text) is read
+back as that value in every language.
 
 Preparations get the same reader in two places. A **type change** step on a
 text column can **read values as people write them**: the cast node's

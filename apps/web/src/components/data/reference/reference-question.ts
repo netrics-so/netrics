@@ -91,7 +91,10 @@ export function readingQuestion(
   const found = new Set<string>();
   let first: { value: string; meanings: [string, string] } | undefined;
   for (const row of rows) {
-    const raw = pasted.cells.get(row.key)?.[column];
+    // Data text, and typed text the answer will read too.
+    const raw =
+      pasted.cells.get(row.key)?.[column] ??
+      pasted.typed.get(row.key)?.[column];
     if (typeof raw !== "string") continue;
     const here = meaning(field.type, raw, state.reading, locale);
     const there = meaning(field.type, raw, other, locale);
@@ -132,7 +135,9 @@ export function answerReading(
   return {
     rows: retypeCells(rows, column, field.type, locale, {
       cells: pasted.cells,
+      typed: pasted.typed,
       ...state,
+      answered: true,
     }),
     pasted: {
       ...pasted,

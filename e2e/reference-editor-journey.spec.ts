@@ -374,3 +374,45 @@ test("a single value typed into a column answered the other way is marked, not r
   );
   expect(writes).toBe(0);
 });
+
+test("a value typed beside a reading the values chose stays marked until the field is answered, then reads by the answer (#1181 review)", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSales(page, locale);
+  const { revenue, answerTo } = revenueKit(page, t);
+  // The other language's sheet: 2.5 (2,5) says how 1,234 (1.234) is read.
+  const [evidence, grouped, typed] =
+    locale === "de" ? ["2.5", "1,234", "5,678"] : ["2,5", "1.234", "5.678"];
+  await revenue(0).click();
+  await pasteText(page, `${evidence}\n${grouped}`);
+  await expect(revenue(1)).toHaveText("1234");
+  // Typed in the page's notation, it means another number than the
+  // column's reading gives it: marked.
+  await revenue(2).click();
+  await page.keyboard.press("Enter");
+  await referenceGrid(page, t).getByRole("textbox").fill(typed);
+  await page.keyboard.press("Enter");
+  await expect(revenue(2)).toHaveAttribute("aria-invalid", "true");
+  // The row of 2.5 removed: nothing settles either value; both marked.
+  await page
+    .getByRole("checkbox", {
+      name: fill(t.referenceEditor.selectRow, { row: 1 }),
+    })
+    .check();
+  await page
+    .getByRole("button", {
+      name: locale === "de" ? "1 Zeile entfernen" : "Remove 1 row",
+      exact: true,
+    })
+    .click();
+  await expect(revenue(0)).toHaveAttribute("aria-invalid", "true");
+  await expect(revenue(1)).toHaveAttribute("aria-invalid", "true");
+  // The answer the other sheet's way reads both: 1234 and 5678.
+  await answerTo(/1234/).click();
+  await expect(revenue(0)).toHaveText("1234");
+  await expect(revenue(1)).toHaveText("5678");
+  await expect(revenue(1)).not.toHaveAttribute("aria-invalid");
+});

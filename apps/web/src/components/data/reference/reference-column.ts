@@ -3,12 +3,27 @@
  * pasted, a cell typed, rows removed, a field given another type. The
  * rule that reads a column (`columnReading`) is in reference-import.ts.
  *
- * A column's reading rests on the text it holds now (#1181): every path
- * that takes text away (a cell typed over or cleared, a value pasted over
- * it, its row removed) reads the column again from what is left
- * (`settleColumn`), and a column that holds none forgets its reading and
- * its answer. Typing and a one-value paste go through the same rule as a
- * block (`enterOne`). Pure, beside the hook.
+ * The model (#1181 and its review), for number and date fields:
+ * - Kept per cell: the text it came from, as data (`Pasted.cells`: a
+ *   pasted table, a block of more than one value in the column, a Text
+ *   column given a type) or as typed text (`Pasted.typed`: one value
+ *   typed or pasted alone). Data decides the column's reading; typed
+ *   text never does.
+ * - What settles a cell: data by the column rule (a value only one
+ *   reading reads) or the user's answer; typed text by the answer, or in
+ *   the page's notation while no other reading is possible in the column,
+ *   or by a value every possible reading agrees on. Anything else is
+ *   marked and asked about.
+ * - What unsettles a column: text joining or leaving it (typed over,
+ *   cleared, pasted over, its row removed: `settleColumn`), an answer
+ *   given, switched or ended. Each re-reads every kept text of the
+ *   column, so a value is never fixed or changed silently, and a mark
+ *   goes only when a reading the user sees reads the cell.
+ * - So one value pasted alone (`1,234`) is typed text and stays marked
+ *   until answered, while a block (`1,234` and `8`) is data, read by the
+ *   column rule, with the reading it settles shown on the field.
+ * - When an answer ends (new text it would decide), the data it read
+ *   keeps its values as stored ones: the user saw them settled.
  */
 import type { DataField, DataType, Locale, TextReading } from "@netrics/domain";
 import {
@@ -20,11 +35,12 @@ import {
 } from "./reference-import";
 import { pasteIntoRows } from "./reference-logic";
 import {
-  againstPage,
   readCell,
   readsDifferently,
+  readTyped,
   retypeCells,
   writeCell,
+  type CellRead,
   type CellSource,
   type ReferenceRow,
 } from "./reference-reading";
@@ -48,6 +64,26 @@ function withTexts(
 const held = (pasted: Pasted, row: ReferenceRow, column: number) =>
   typeof pasted.cells.get(row.key)?.[column] === "string";
 
+/** `pasted` with one cell's typed text kept. */
+function keepTyped(
+  pasted: Pasted,
+  key: string,
+  column: number,
+  text: string,
+): Pasted {
+  const typed = new Map(pasted.typed);
+  const next = [...(typed.get(key) ?? [])];
+  while (next.length <= column) next.push(null);
+  next[column] = text;
+  typed.set(key, next);
+  return { ...pasted, typed };
+}
+
+/** Whether a field's answer is for its type's kind (separator or order). */
+const answerFor = (type: DataType, said: TextReading | undefined) =>
+  TWO_WAYS.includes(type) &&
+  !!(type === "date" ? said?.dateOrder : said?.decimalSeparator);
+
 /**
  * Whether the column still holds text an answer was given for: text the
  * answer and the other reading both read, as different values. Without
@@ -63,7 +99,9 @@ function asked(
   const answer = columnReading([], type, "en", said).reading;
   const other = otherReading(answer);
   return rows.some((row) => {
-    const raw = pasted.cells.get(row.key)?.[column];
+    const raw =
+      pasted.cells.get(row.key)?.[column] ??
+      pasted.typed.get(row.key)?.[column];
     // Both read it, as different values: what the question asked about.
     return (
       typeof raw === "string" &&
@@ -136,7 +174,9 @@ function readHeld(
   return {
     rows: retypeCells(rows, column, type, locale, {
       cells: pasted.cells,
+      typed: pasted.typed,
       ...state,
+      answered: answerFor(type, pasted.chosen[field.id]),
     }),
     pasted: { ...pasted, readings: { ...pasted.readings, [field.id]: state } },
   };
@@ -157,8 +197,22 @@ function settleColumn(
 ): { rows: ReferenceRow[]; pasted: Pasted } {
   const { [field.id]: _reading, ...readings } = pasted.readings;
   const { [field.id]: said, ...chosen } = pasted.chosen;
-  if (!rows.some((row) => held(pasted, row, column)))
-    return { rows: [...rows], pasted: { ...pasted, readings, chosen } };
+  if (!rows.some((row) => held(pasted, row, column))) {
+    // No data left: no reading, no answer; typed text in the page's
+    // notation again.
+    const none = { ...pasted, readings, chosen };
+    return {
+      rows: TWO_WAYS.includes(field.type)
+        ? retypeCells(rows, column, field.type, locale, {
+            cells: none.cells,
+            typed: none.typed,
+            reading: {},
+            others: [],
+          })
+        : [...rows],
+      pasted: none,
+    };
+  }
   if (!TWO_WAYS.includes(field.type)) return { rows: [...rows], pasted };
   // An answer with none of its text left ends; what is left reads the
   // same either way, so no value changes.
@@ -195,11 +249,13 @@ const readTexts = (
  * One value typed or pasted into a cell whose earlier text the column no
  * longer holds (`pasted` has forgotten it). The column is read again from
  * what is left; then the value:
- * - beside an answer, joins the column's text as a block's values do:
- *   the answer reads it, or ends for it and the field asks again;
- * - beside a reading the values chose against the page's notation, joins
- *   when the two readings agree on it, and is marked when they do not;
- * - else is read as typed, in the page's notation.
+ * - beside an answer, joins the column's data as a block's values do: the
+ *   answer reads it, or ends for it and the field asks again;
+ * - else, in a number or date field, is kept as typed text
+ *   (`Pasted.typed`), read now and on every later change of the column's
+ *   reading by `readTyped`: in the page's notation while no other reading
+ *   is possible, never decided by the data;
+ * - in any other field, is read as typed, in the page's notation.
  */
 function enterOne(
   rows: readonly ReferenceRow[],
@@ -212,38 +268,30 @@ function enterOne(
   source: CellSource,
 ): { rows: ReferenceRow[]; pasted: Pasted } {
   const next = settleColumn(rows, column, field, locale, pasted);
-  const state = next.pasted.readings[field.id];
-  const against = state && againstPage(field.type, state, locale);
-  const typed = readCell(field.type, text, locale, {
-    ...source,
-    ...(against ? { others: [against] } : {}),
-  });
-  next.rows = next.rows.map((row) =>
-    row.key === key ? writeCell(row, column, typed) : row,
-  );
-  if (
-    !TWO_WAYS.includes(field.type) ||
-    !text.trim() ||
-    !next.rows.some((row) => held(next.pasted, row, column))
-  )
-    return next;
-  return next.pasted.chosen[field.id] ||
-    (against &&
-      !readsDifferently(
-        field.type,
-        text.trim(),
-        against,
-        otherReading(against),
-      ))
-    ? readTexts(
-        next.rows,
-        column,
-        field,
-        new Map([[key, text]]),
-        locale,
-        next.pasted,
-      )
-    : next;
+  const write = (cell: CellRead) =>
+    next.rows.map((row) =>
+      row.key === key ? writeCell(row, column, cell) : row,
+    );
+  const holds = next.rows.some((row) => held(next.pasted, row, column));
+  if (!TWO_WAYS.includes(field.type) || !text.trim())
+    return {
+      rows: write(readCell(field.type, text, locale, source)),
+      pasted: next.pasted,
+    };
+  if (holds && answerFor(field.type, next.pasted.chosen[field.id]))
+    return readTexts(
+      next.rows,
+      column,
+      field,
+      new Map([[key, text]]),
+      locale,
+      next.pasted,
+    );
+  const state = next.pasted.readings[field.id] ?? { reading: {}, others: [] };
+  return {
+    rows: write(readTyped(field.type, text, locale, state)),
+    pasted: keepTyped(next.pasted, key, column, text),
+  };
 }
 
 /** A cell typed: no longer the text that came as data (`enterOne`). */
@@ -286,6 +334,7 @@ export function removeRows(
     pasted: {
       ...pasted,
       cells: new Map([...pasted.cells].filter(([key]) => !gone.has(key))),
+      typed: new Map([...pasted.typed].filter(([key]) => !gone.has(key))),
     },
   };
   fields.forEach((field, column) => {
