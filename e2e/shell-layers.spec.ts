@@ -501,4 +501,49 @@ test.describe("layers in the gallery", () => {
       locale === "de" ? "1 Filiale gewählt" : "1 store chosen",
     );
   });
+
+  for (const width of [320, 375])
+    test(`the open async combobox fits a ${width} px phone: popup, "Show 100 more" and the retry, rows 44 px`, async ({
+      page,
+    }, testInfo) => {
+      const locale = testInfo.project.name as Locale;
+      const t = (locale === "de" ? galleryDe : galleryEn).gallery.form.remote;
+      await page.setViewportSize({ width, height: 760 });
+      await openGallery(page, locale);
+      const section = page.getByTestId("gallery-combobox-async-open");
+      const trigger = section.getByRole("combobox", { name: t.stores });
+      await trigger.scrollIntoViewIfNeeded();
+      await trigger.click();
+      const popup = page.locator('[data-slot="combobox-content"][data-open]');
+      await expect(popup).toBeVisible();
+      const status = popup.getByRole("status");
+      await expect(status).toHaveText(/^100 (of|von) /);
+      const inside = async (locator: typeof popup) => {
+        const box = (await locator.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+      };
+      await inside(popup);
+      const more = popup.getByRole("button", { name: t.more });
+      await inside(more);
+      expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      const heights = await popup
+        .getByRole("option")
+        .evaluateAll((rows) =>
+          rows.slice(0, 5).map((row) => row.getBoundingClientRect().height),
+        );
+      for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+      // A search that fails once: the retry fits as well.
+      await popup.getByRole("combobox", { name: t.search }).fill("fail");
+      const retry = popup.getByRole("button", { name: t.retry });
+      await expect(retry).toBeVisible();
+      await inside(retry);
+      expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await inside(status);
+    });
 });

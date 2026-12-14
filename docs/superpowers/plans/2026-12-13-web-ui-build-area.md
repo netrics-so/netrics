@@ -354,26 +354,54 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Interfaces:**
 
-- A gallery section added here goes into `WITHOUT_WIDE` in `gallery.visual.spec.ts` (Task 5) as well as `SECTIONS`; the layer state `combobox-async-open` is laptop-only by its own step.
-- Consumes: Tasks 1 and 3; `loadDimensionValues`, `FilterValuesFrom` (`W/lib/dashboard-data-api.ts`; the mapping it reads through is `filter.mappings[0]`), `enteredValue` (`W/lib/data-editing.ts`), `filterValueText`, `hasValueLabels` (read-only imports from `components/studio/shared-filters.tsx`).
-- Produces:
+- As built (PR #1226): the gallery entry is a layer, not a section: `combobox-async-open` is in `LAYERS` of `gallery.visual.spec.ts` (Chromium, laptop, 4 images), its section sits last on the gallery page, so it needs no `WITHOUT_WIDE` entry; `shell-layers.spec.ts` checks it at 320 and 375 px.
+- Consumes: Tasks 1 and 3; `loadDimensionValues`, `FilterValuesFrom` (`W/lib/dashboard-data-api.ts`; the mapping it reads through is `filter.mappings[0]`), `enteredValue` (`W/lib/data-editing.ts`), `filterValueText`, `hasValueLabels` (`W/lib/filter-values.ts`, copies of the Studio's two helpers; the Studio keeps its own until stage 5).
+- Produces (as built after review round 1):
   <!-- prettier-ignore -->
   ```ts
   ComboboxProps adds:
     search?: { value: string; onValueChange: (value: string) => void };   // the caller filters; options are shown as given
-    loading?: boolean; loadingLabel?: string;                              // a status row; loadingLabel required with loading
-    more?: { label: string; onLoad: () => void; loading?: boolean };       // a last row, a button: "Show 100 more"
-    createOption?: (search: string) => ComboboxOption | null;              // offered last when no option's value equals it
+    loading?: boolean; loadingLabel?: string;                              // a NEW SEARCH is read (its answer replaces the list); loadingLabel required with loading.
+                                                                           // Until it is in, the old rows are shown but not offered: listbox empty and aria-busy,
+                                                                           // Enter takes nothing, "Select all shown"/"Clear shown" aria-disabled; on the answer nothing is highlighted
+    statusLabel?: string;                                                  // the status row when not loading ("100 of 5,000 values"); a polite live region
+    more?: { label: string; onLoad: () => void; loading?: boolean };       // a last row, a button: "Show 100 more"; loading = a PAGE is read (appends; highlight stays on its value)
+    loadError?: { label: string; retryLabel: string; onRetry: () => void } // the status row says label; the last row retries
+              | { label: string; retryLabel?: undefined; onRetry?: undefined }; // no retry (a 403)
+    createOption?: (search: string) => ComboboxOption | null;              // the typed text as an option with the VALUE'S OWN label; offered last when no option's value equals it
+    createLabel?: (label: string) => string;                               // required with createOption: the row's text as an action, `Use “${label}”`; the trigger shows the label
+    labelOf?: (value: string) => string | null;                            // any mode: a chosen value the options do not hold; null = it no longer exists (single: unavailableLabel)
   // without `search` nothing changes. Chosen values that are not among the options are kept (as today).
   // W/components/build/use-filter-values.ts
+  export const FILTER_VALUES_PAGE = 100;
+  export function filterValueKey(value: unknown): string;                  // JSON.stringify: an option's value
+  export function filterValueOfKey(key: string): unknown;                  // JSON.parse: back to the raw value
   export type FilterValues = { options: ComboboxOption[]; total: number; search: string; setSearch(text: string): void;
-    loading: boolean; error: string | null; hasMore: boolean; loadMore(): void; retry(): void;
-    labelOf(value: string): string;                                        // a chosen value's label, from every page seen
-    typed(search: string): ComboboxOption | null };                        // enteredValue(filter.type, search, false) as an option; null when it throws
+    loading: boolean;                                                      // a new search is read
+    loadingMore: boolean;                                                  // a page is read
+    error: string | null; canRetry: boolean;                               // a 403 (no data:query): "Your role can’t load these values.", canRetry false
+    hasMore: boolean; loadMore(): void; retry(): void;
+    labelOf(value: string): string | null;                                 // from pages seen and looked up; the value as it reads while unknown (never JSON); null = gone
+    typed(search: string): ComboboxOption | null };                        // enteredValue(filter.type, search, false) as an option, plain label; null when blank or it throws
   export function useFilterValues(workspaceId: string, filter: DashboardDataFilter, from: Omit<FilterValuesFrom, "filterId">,
-    options?: { enabled?: boolean }): FilterValues;
-  // 150 ms debounce, pages of 100, an answer for an older search or offset is dropped
+    options?: { enabled?: boolean; chosen?: readonly string[] }): FilterValues;
+  // 150 ms debounce, pages of 100, an answer for an older search or offset is dropped (not aborted: loadDimensionValues takes no signal).
+  // `chosen` (option values) not seen on the first page are looked up by their text after it, four at a time (the Studio's way).
+  // enabled false reads nothing, lookups included. It needs a DashboardDataFilter with mode "values" and mappings[0]; else options is [].
   ```
+- Wire-up (a values filter, multiple):
+  <!-- prettier-ignore -->
+  ```tsx
+  const v = useFilterValues(workspaceId, filter, { dashboardId }, { enabled, chosen: keys });   // keys = saved values.map(filterValueKey)
+  <Combobox multiple value={keys} onValueChange={(next) => save(next.map(filterValueOfKey))}
+    search={{ value: v.search, onValueChange: v.setSearch }} loading={v.loading} loadingLabel={t("loading")}
+    statusLabel={t("shown", { shown: v.options.length, total: v.total })}   // the consumer's catalog: the hook gives no count text
+    more={v.hasMore ? { label: t("more"), onLoad: v.loadMore, loading: v.loadingMore } : undefined}
+    loadError={v.error ? (v.canRetry ? { label: v.error, retryLabel: t("retry"), onRetry: v.retry } : { label: v.error }) : undefined}
+    createOption={v.typed} createLabel={(label) => t("use", { value: label })}
+    labelOf={v.labelOf} summary={(chosen) => chosen.map((key) => v.labelOf(key) ?? t("gone")).join(", ")} … />
+  ```
+- Keyboard order in the open popup: the search (focus starts here; arrows move through the options, the created option last), Tab → "Select all shown", "Clear shown" (multiple), then "Show 100 more" or the retry; Tab past the popup closes it. Escape closes and returns the focus to the trigger.
 
 - [ ] **Step 1:** Failing unit tests. `combobox`: `with search the options are not filtered by the component and typing calls onValueChange`; `loading shows the status row with loadingLabel`; `more renders a button after the options and Enter on it calls onLoad without closing`; `createOption's option is offered last and not when an option has that value`; `a chosen value missing from the current options stays chosen in multiple`; the stage 2 cases unchanged. `use-filter-values` (fake timers, a stubbed loader): `one request per 150 ms of typing`; `an answer that arrives after a newer search is dropped` (Review Focus 5); `loadMore appends offset 100 and hasMore ends at total`; `labels of chosen values survive a search that no longer lists them`; `a failed read sets error and retry reads again`; `enabled false reads nothing`.
 - [ ] **Step 2:** Implement. Gallery: an "on the server" list of 5,000 invented values (a timer stands in for the request).
@@ -466,6 +494,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 8 (`Combobox` search, `useFilterValues`), 10 (`ScreenRow`, `ScreenStatusChip`, `slideStubs`), `GuardedFlyout`, `KeyValueList`, `updateDevice`, `revokeDevice`.
+- From Task 8 as built (see its Produces and wire-up): option values are JSON keys: convert the saved scope's values in with `filterValueKey` and back with `filterValueOfKey` before saving. Pass the saved keys as `chosen` so their labels are looked up before any search; `labelOf` gives null for a value the server no longer has (say so in the summary). The hook has two flags: `loading` (a new search; pass to `loading`) and `loadingMore` (pass to `more.loading`). A role without `data:query` gets `error` "Your role can’t load these values." with `canRetry` false: pass `loadError` without a retry; typed values (`createOption={v.typed}` with `createLabel`) still work. `statusLabel` is built in this task's catalog from `v.options.length` and `v.total`. The hook needs the filter in `mode: "values"`; a range filter uses the two Inputs. Keyboard order and the 44 px rows come with the Combobox.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -714,6 +743,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Interfaces:**
 
+- Dimension filter values (from Task 8's review): a goal's dimension filter is `dimensions: Record<string, string>` on the binding (`packages/contracts/src/goals.ts`), a metric breakdown group key, not a `DashboardDataFilter`; `useFilterValues` does not apply (no adapter: its routes read dashboard filters and table fields). Use `useDimensionValues` (the top 10 groups of `queryMetricBreakdown`, `{ key, label }`) with the stage 2 `Combobox` (no `search`; it filters the ten itself), option values the raw group keys (not JSON). A saved value not among the ten: pass `labelOf={(key) => key}` so it reads as itself instead of `unavailableLabel`. To let a value outside the ten be typed, use `search` with the caller filtering the ten, `createOption={(text) => text.trim() ? { value: text.trim(), label: text.trim() } : null}` and `createLabel`.
 - Consumes: Tasks 2 (`useFlyoutParam`, `goalHref`), 4, 6 (`ProgressBar`); `listGoals`, `createGoal`, `updateGoal`, `deleteGoal`; `goalMetrics`, `targetUnit`, `targetToDisplay`, `targetFromDisplay`, `progressPercent`, `goalNumbers` (`W/lib/goals.ts`); `bindMetricPatch`, `metricsForType`, `connectionsForType`, `resourcePatch`, `currencyPatch`, `dimensionPatch`, `filterDimensions`, `findMetric` (`W/lib/studio-inspector.ts`); `useResources`, `useCurrencies`, `useDimensionValues` (`W/components/studio-editor/use-metric-choices.ts`, imported in place); `GOAL_PERIODS`, `isGoalAggregation` (`@netrics/domain`).
 - Produces:
   <!-- prettier-ignore -->
