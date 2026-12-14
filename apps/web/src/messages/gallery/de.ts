@@ -392,6 +392,25 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       },
       selectOpen: "Auswahlliste, geöffnet",
       comboboxOpen: "Suchbare Auswahl, durchsucht",
+      comboboxAsyncOpen: "Suchbare Auswahl, auf dem Server durchsucht",
+      remote: {
+        stores: "Filialen",
+        search: "Filialen durchsuchen",
+        none: "Keine Filiale passt zur Suche.",
+        loading: "Filialen werden gesucht…",
+        store: "Filiale {number}",
+        shown:
+          "{shown} von {total, plural, one {# Filiale} other {# Filialen}}",
+        chosen:
+          "{count, plural, =0 {Alle Filialen} one {# Filiale gewählt} other {# Filialen gewählt}}",
+        selectShown: "Alle angezeigten wählen",
+        clearShown: "Angezeigte abwählen",
+        more: "100 weitere anzeigen",
+        use: "„{value}“ übernehmen",
+        failed: "Die Filialen konnten nicht geladen werden.",
+        retry: "Erneut versuchen",
+        help: "5.000 erfundene Filialen, auf einem gespielten Server durchsucht. Eine Suche mit „fail“ schlägt einmal fehl.",
+      },
       searchable: {
         dataset: "Datensatz",
         keyColumns: "Schlüsselspalten",

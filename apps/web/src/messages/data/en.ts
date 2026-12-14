@@ -1,5 +1,9 @@
 export const dataEn = {
   data: {
+    /** A shared filter's values in the Build area (useFilterValues). */
+    filterValues: {
+      forbidden: "Your role can’t load these values.",
+    },
     impact: {
       title: "Publish {name}?",
       loading: "Checking what uses this…",
