@@ -37,4 +37,31 @@ describe("Actions", () => {
       /^<div data-testid="row" aria-label="Form actions" id="a" data-slot="actions"/,
     );
   });
+
+  it("besideFields: from 720 px an empty label line stands above the buttons", () => {
+    const html = renderToStaticMarkup(
+      <Actions besideFields data-testid="remove">
+        <Button>Remove</Button>
+      </Actions>,
+    );
+    expect(html).toMatch(
+      /^<div data-testid="remove" data-slot="actions" class="[^"]*\bflex-col\b/,
+    );
+    const space =
+      html.match(/<span[^>]*data-slot="actions-label-space"[^>]*>/)?.[0] ?? "";
+    // Hidden from assistive technology, the label's height, phones none.
+    expect(space).toContain('aria-hidden="true"');
+    expect(space).toContain("leading-5");
+    expect(space).toContain("invisible");
+    expect(space).toContain("max-phone:hidden");
+    // The buttons keep the row's 44 px on phones.
+    expect(html).toContain("max-phone:[&amp;_[data-slot=button]]:min-h-11");
+    expect(
+      renderToStaticMarkup(
+        <Actions>
+          <Button>Save</Button>
+        </Actions>,
+      ),
+    ).not.toContain("actions-label-space");
+  });
 });

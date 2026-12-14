@@ -89,7 +89,8 @@ export type SortState = { columnId: string; direction: SortDirection };
 
 export type DataTableColumn<Row> = {
   id: string;
-  header: string;
+  /** The column's name: its header, and the name of its cells. */
+  label: string;
   /** A quieter second line under the header (a column's type). */
   description?: string;
   cell: (row: Row) => ReactNode;
@@ -186,7 +187,7 @@ export type DataTableProps<Row> = RowMenuProps<Row> & {
    * the two directions ("Last success, ascending"). Without it, such a
    * column cannot be sorted while it has given way.
    */
-  sortBy?: { label: string; ascending: string; descending: string };
+  sortByLabels?: { label: string; ascending: string; descending: string };
   onSortChange?: (sort: SortState) => void;
   /** Collation of string sort values. */
   locale?: string;
@@ -227,7 +228,7 @@ export function DataTable<Row>({
   rowDetail,
   sort,
   defaultSort,
-  sortBy,
+  sortByLabels,
   onSortChange,
   locale,
   loading = false,
@@ -272,7 +273,7 @@ export function DataTable<Row>({
   const sortable = columns.filter((column) => column.sortValue);
   // Not while loading: nothing to sort yet (a skeleton has no dead control).
   const sortGives =
-    cut && sortBy && !loading ? sortable.filter((c) => !c.role) : [];
+    cut && sortByLabels && !loading ? sortable.filter((c) => !c.role) : [];
   if (process.env.NODE_ENV !== "production" && cut && widths.need > 120)
     console.error(
       `DataTable "${label}": its columns need ${widths.need} rem, more than a cut table can lay out (120 rem); it stacks its rows below that. Use overflow="scroll" for a grid this wide.`,
@@ -307,7 +308,7 @@ export function DataTable<Row>({
         data-name-first={cut && nameFirst(columns) ? "" : undefined}
         className="contents"
       >
-        {sortGives.length > 0 && sortBy ? (
+        {sortGives.length > 0 && sortByLabels ? (
           <div
             data-slot="data-table-sort-by"
             data-normal={sortGives.some((c) => !dropsFirst(c)) || undefined}
@@ -316,11 +317,11 @@ export function DataTable<Row>({
           >
             <div className="w-64 max-w-full">
               <Select
-                aria-label={sortBy.label}
+                aria-label={sortByLabels.label}
                 value={
                   current ? `${current.columnId}:${current.direction}` : null
                 }
-                placeholder={sortBy.label}
+                placeholder={sortByLabels.label}
                 onValueChange={(value) => {
                   const [columnId, direction] = value.split(":");
                   choose({
@@ -331,11 +332,11 @@ export function DataTable<Row>({
                 options={sortable.flatMap((column) => [
                   {
                     value: `${column.id}:asc`,
-                    label: `${column.header}, ${sortBy.ascending}`,
+                    label: `${column.label}, ${sortByLabels.ascending}`,
                   },
                   {
                     value: `${column.id}:desc`,
-                    label: `${column.header}, ${sortBy.descending}`,
+                    label: `${column.label}, ${sortByLabels.descending}`,
                   },
                 ])}
               />
@@ -671,7 +672,7 @@ function DataRow<Row>({
                       data-give={dropsFirst(line) ? "low" : "normal"}
                       className="min-w-0 [overflow-wrap:anywhere]"
                     >
-                      <span className="font-medium">{line.header}:</span>{" "}
+                      <span className="font-medium">{line.label}:</span>{" "}
                       {line.cell(row)}
                     </span>
                   ))}

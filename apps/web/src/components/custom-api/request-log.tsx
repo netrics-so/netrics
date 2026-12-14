@@ -33,15 +33,15 @@ export function RequestLog({
     return [
       {
         id: "page",
-        header: t("columns.page"),
+        label: t("columns.page"),
         role: "primary",
         align: "end",
         cell: (entry) => entry.page,
       },
-      { id: "method", header: t("columns.method"), cell: (e) => e.method },
+      { id: "method", label: t("columns.method"), cell: (e) => e.method },
       {
         id: "status",
-        header: t("columns.status"),
+        label: t("columns.status"),
         role: "status",
         cell: (entry) =>
           entry.status !== null && entry.status < 400 ? (
@@ -56,19 +56,19 @@ export function RequestLog({
       },
       {
         id: "time",
-        header: t("columns.time"),
+        label: t("columns.time"),
         align: "end",
         cell: (entry) => t("ms", { ms: entry.durationMs }),
       },
       {
         id: "size",
-        header: t("columns.size"),
+        label: t("columns.size"),
         align: "end",
         cell: (entry) => t("kb", { kb: kb.format(entry.bytes / 1024) }),
       },
       {
         id: "url",
-        header: t("columns.url"),
+        label: t("columns.url"),
         truncate: (entry) => entry.url,
         cell: (entry) => entry.url,
       },

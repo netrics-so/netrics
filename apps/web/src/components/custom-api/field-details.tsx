@@ -6,7 +6,6 @@ import { Button } from "@netrics/ui/components/button";
 import { Card } from "@netrics/ui/components/card";
 import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Field } from "@netrics/ui/components/field";
-import { useFieldMessages } from "@netrics/ui/components/field-message";
 import { Input } from "@netrics/ui/components/input";
 import { Select } from "@netrics/ui/components/select";
 
@@ -186,9 +185,9 @@ export function FieldDetails({
 }
 
 /**
- * A field's type: the package Select, described by what the test
- * suggested in the package's description line (useFieldMessages), as a
- * Field's description is.
+ * A field's type: the package Select in a Field whose label is hidden
+ * (the column's header says what it is; the name still says which
+ * field), with what the test suggested as the description line.
  */
 export function TypeSelect({
   label,
@@ -203,19 +202,9 @@ export function TypeSelect({
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
 }) {
-  const { describedBy, messages } = useFieldMessages(
-    description ? { description } : {},
-  );
   return (
-    <div className="flex min-w-0 flex-col gap-1.5" data-slot="type-select">
-      <Select
-        aria-label={label}
-        {...(describedBy ? { "aria-describedby": describedBy } : {})}
-        value={value}
-        onValueChange={onChange}
-        options={options}
-      />
-      {messages}
-    </div>
+    <Field label={label} labelHidden {...(description ? { description } : {})}>
+      <Select value={value} onValueChange={onChange} options={options} />
+    </Field>
   );
 }

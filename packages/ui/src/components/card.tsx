@@ -4,10 +4,12 @@ import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 import { cloneElement, useId, type ReactElement, type ReactNode } from "react";
 
+import type { ChoiceValueProps } from "#lib/choice";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
 import { mergeChildProps } from "./button";
+import { FIELD_LABEL, useFieldMessages } from "./field-message";
 import { Icon } from "./icon";
 
 /*
@@ -183,12 +185,12 @@ export type CardLinkProps = {
   title: string;
   description?: string;
   /**
-   * Cuts the description to this many lines (a grid of cards whose
+   * Cuts the description to two lines (a grid of cards whose
    * descriptions differ in length). Cut by CSS only: the whole text stays
    * the link's content for assistive technology, and its title shows it
    * on hover.
    */
-  descriptionLines?: 2;
+  clampDescription?: boolean;
   /**
    * StatusChips on a line of their own under the title, the same place on
    * every card of a grid whatever the title's length (a state, "Preview").
@@ -201,9 +203,15 @@ export type CardLinkProps = {
    */
   trailing?: ReactNode;
   /**
-   * Why the card cannot be followed. Set, the card cannot be followed or
-   * tabbed to: a dimmed link (role="link", aria-disabled) without href
-   * that shows this text inside itself and is described by it.
+   * The card cannot be followed: a dimmed link (role="link",
+   * aria-disabled) without href. As on Button: with `disabledReason` it
+   * stays in the tab order, alone it leaves it.
+   */
+  disabled?: boolean;
+  /**
+   * Why it is disabled, with `disabled`: shown inside the card (no
+   * tooltip: the card has room for it) and its description. Without
+   * `disabled`, ignored.
    */
   disabledReason?: string;
   /** Layout only (grid placement), never the look. */
@@ -217,16 +225,17 @@ export function CardLink({
   title,
   description,
   trailing,
-  descriptionLines,
+  clampDescription = false,
   badges,
+  disabled = false,
   disabledReason,
   className,
   "aria-describedby": ownDescribedBy,
   ...native
 }: CardLinkProps) {
   const base = useId();
-  const reasonId = `${base}reason`;
-  const disabled = !!disabledReason;
+  const reason = disabled ? disabledReason : undefined;
+  const reasonId = reason ? `${base}reason` : undefined;
   const content = (
     <>
       {icon ? <IconTile>{icon}</IconTile> : null}
@@ -260,18 +269,18 @@ export function CardLink({
           <span
             className={cn(
               "text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted",
-              descriptionLines === 2 && "line-clamp-2",
+              clampDescription && "line-clamp-2",
             )}
-            {...(descriptionLines ? { title: description } : {})}
+            {...(clampDescription ? { title: description } : {})}
           >
             {description}
           </span>
         ) : null}
-        {disabled ? (
+        {reason ? (
           <span className="mt-1.5 flex items-start gap-1.5 text-[13px] leading-[18px] break-words hyphens-auto text-ink">
             <Icon name="info" size={14} className="mt-0.5 text-ink-muted" />
             <span id={reasonId} className="min-w-0">
-              {disabledReason}
+              {reason}
             </span>
           </span>
         ) : null}
@@ -287,11 +296,14 @@ export function CardLink({
         data-slot="card-link"
         role="link"
         aria-disabled="true"
+        // With its reason it stays in the tab order, as a Button does: a
+        // keyboard user reaches it and hears why.
+        tabIndex={reason ? 0 : undefined}
         aria-describedby={joinIds(ownDescribedBy, reasonId)}
         className={cn(
           SURFACE,
           classes,
-          "cursor-not-allowed bg-subtle",
+          "cursor-not-allowed bg-subtle outline-none focus-visible:focus-ring",
           className,
         )}
       >
@@ -329,12 +341,21 @@ const COLUMNS = {
   3: "grid-cols-1 phone:grid-cols-2 narrow:grid-cols-3",
 } as const;
 
-export type CardOptionGroupProps = {
+export type CardOptionGroupProps = ChoiceValueProps & {
   /** The visible label above the cards; it names the radiogroup. */
   label: string;
-  /** The chosen value; null while nothing is chosen. */
-  value: string | null;
-  onValueChange: (value: string) => void;
+  /** One line under the cards saying what the choice is for. */
+  description?: string;
+  /** What is wrong; replaces the description while set. */
+  error?: string;
+  /** The error's language when it is not the page's (`lang` on its text). */
+  errorLang?: string;
+  /** Every card disabled, the label dimmed. */
+  disabled?: boolean;
+  /** The choice shows but cannot be changed; still focusable. */
+  readOnly?: boolean;
+  /** For form submission (one hidden radio input per card). */
+  name?: string;
   /** CardOptions. */
   children: ReactNode;
   /** Columns from the phone breakpoint up (3: from narrow); one on phones. */
@@ -347,40 +368,61 @@ export type CardOptionGroupProps = {
  * A choice among a few options that each need a title, a line and maybe
  * an icon: a radiogroup of cards. Base UI gives the keyboard: Tab enters
  * at the chosen card, the arrow keys move and choose, skipping disabled
- * ones.
+ * ones. Value, description, error, disabled, readOnly and name work as
+ * on RadioGroup (README "Prop contracts").
  */
 export function CardOptionGroup({
   label,
   value,
+  defaultValue,
   onValueChange,
+  description,
+  error,
+  errorLang,
+  disabled,
+  readOnly,
+  name,
   children,
   columns = 2,
   className,
+  "aria-describedby": ownDescribedBy,
   ...native
 }: CardOptionGroupProps) {
   const base = useId();
   const labelId = `${base}label`;
+  const { describedBy, invalid, messages } = useFieldMessages(
+    {
+      ...(description ? { description } : {}),
+      ...(error ? { error } : {}),
+      ...(errorLang ? { errorLang } : {}),
+    },
+    ownDescribedBy,
+  );
   return (
     <div
       data-slot="card-option-field"
       className={cn("flex min-w-0 flex-col gap-1.5", className)}
     >
-      <div
-        id={labelId}
-        className="text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink"
-      >
+      <div id={labelId} className={cn(FIELD_LABEL, disabled && "opacity-45")}>
         {label}
       </div>
       <RadioGroupPrimitive
         aria-labelledby={labelId}
         {...native}
         value={value}
-        onValueChange={(next) => onValueChange(next as string)}
+        defaultValue={defaultValue}
+        onValueChange={(next) => onValueChange?.(next as string)}
+        disabled={disabled}
+        readOnly={readOnly}
+        name={name}
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
         data-slot="card-option-group"
         className={cn("grid gap-3", COLUMNS[columns])}
       >
         {children}
       </RadioGroupPrimitive>
+      {messages}
     </div>
   );
 }
@@ -424,6 +466,8 @@ export function CardOption({
         "hover:bg-subtle hover:ring-line-strong motion-safe:active:scale-[0.99]",
         "data-checked:bg-surface data-checked:ring-[1.5px] data-checked:ring-accent data-checked:hover:bg-surface data-checked:hover:ring-accent",
         "data-disabled:cursor-not-allowed data-disabled:opacity-45 data-disabled:hover:bg-surface data-disabled:hover:ring-line data-disabled:active:scale-100",
+        // Read-only: legible, on the quieter read-only ground, no hover.
+        "data-readonly:cursor-default data-readonly:bg-subtle data-readonly:hover:bg-subtle data-readonly:hover:ring-line data-readonly:active:scale-100 data-readonly:data-checked:hover:ring-accent",
         "outline-none focus-visible:focus-ring",
       )}
     >
@@ -451,6 +495,8 @@ export function CardOption({
           "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-surface shadow-[inset_0_0_0_1.5px_var(--ink-faint)]",
           "transition-[background-color,box-shadow] duration-fast ease-standard",
           "group-data-checked:bg-accent group-data-checked:shadow-none",
+          // A group with an error rings the open circles, as RadioGroup.
+          "[[data-slot=card-option-group][aria-invalid=true]_[data-slot=card-option]:not([data-checked])_&]:shadow-[inset_0_0_0_1.5px_var(--bad)]",
         )}
       >
         <span className="size-2 scale-0 rounded-full bg-on-accent transition-[scale] duration-fast ease-standard group-data-checked:scale-100" />

@@ -134,7 +134,7 @@ function useColumns(): DataTableColumn<CustomApiDefinitionSummary>[] {
     return [
       {
         id: "name",
-        header: t("columns.name"),
+        label: t("columns.name"),
         role: "primary",
         priority: "always",
         cell: (row) => <DataTableName title={row.name} />,
@@ -142,7 +142,7 @@ function useColumns(): DataTableColumn<CustomApiDefinitionSummary>[] {
       },
       {
         id: "version",
-        header: t("columns.version"),
+        label: t("columns.version"),
         align: "end",
         priority: "low",
         cell: (row) =>
@@ -153,7 +153,7 @@ function useColumns(): DataTableColumn<CustomApiDefinitionSummary>[] {
       },
       {
         id: "connections",
-        header: t("columns.connections"),
+        label: t("columns.connections"),
         align: "end",
         // Stacked rows say it in their phoneDetail.
         omittable: true,
@@ -162,7 +162,7 @@ function useColumns(): DataTableColumn<CustomApiDefinitionSummary>[] {
       },
       {
         id: "updated",
-        header: t("columns.updated"),
+        label: t("columns.updated"),
         minWidth: RELATIVE_TIME_LEAST_WIDTH,
         priority: "low",
         cell: (row) => <RelativeTime value={row.updatedAt} locale={locale} />,
@@ -170,7 +170,7 @@ function useColumns(): DataTableColumn<CustomApiDefinitionSummary>[] {
       },
       {
         id: "status",
-        header: t("columns.status"),
+        label: t("columns.status"),
         role: "status",
         minWidth: chipLeastWidth([
           t("status.archived"),
@@ -398,7 +398,7 @@ export function CustomApiList({
       ) : null}
       <DataTable<CustomApiDefinitionSummary>
         label={t("tableLabel")}
-        sortBy={{
+        sortByLabels={{
           label: t("sortBy.label"),
           ascending: t("sortBy.ascending"),
           descending: t("sortBy.descending"),

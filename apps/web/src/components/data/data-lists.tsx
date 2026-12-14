@@ -50,7 +50,7 @@ export function DataListsSkeleton() {
   const columns: DataTableColumn<{ id: string }>[] = [
     {
       id: "name",
-      header: t("columns.name"),
+      label: t("columns.name"),
       role: "primary",
       priority: "always",
       cell: () => null,
@@ -58,7 +58,7 @@ export function DataListsSkeleton() {
     },
     {
       id: "source",
-      header: t("columns.source"),
+      label: t("columns.source"),
       minWidth: 7,
       omittable: true,
       cell: () => null,
@@ -66,7 +66,7 @@ export function DataListsSkeleton() {
     },
     {
       id: "rows",
-      header: t("columns.rows"),
+      label: t("columns.rows"),
       minWidth: 5,
       omittable: true,
       align: "end",

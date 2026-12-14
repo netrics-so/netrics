@@ -182,7 +182,7 @@ export function FieldMapping({
   const columns: DataTableColumn<CustomApiField>[] = [
     {
       id: "name",
-      header: t("columns.field"),
+      label: t("columns.field"),
       role: "primary",
       truncate: (field) => field.name,
       cell: (field) => field.name,
@@ -191,7 +191,7 @@ export function FieldMapping({
       id: "path",
       // Gives way first in a narrow column: then on the row's line.
       priority: "low",
-      header: t("columns.path"),
+      label: t("columns.path"),
       truncate: (field) => field.path,
       cell: (field) => <code className="font-mono">{field.path}</code>,
     },
@@ -199,7 +199,7 @@ export function FieldMapping({
       id: "type",
       // A control: never on the row's line, its own line when stacked.
       priority: "always",
-      header: t("columns.type"),
+      label: t("columns.type"),
       minWidth: 12,
       cell: (field) => {
         const suggestion = suggestions.find((s) => s.path === field.path);
@@ -230,7 +230,7 @@ export function FieldMapping({
     },
     {
       id: "marks",
-      header: t("columns.marks"),
+      label: t("columns.marks"),
       // Stacked, the marks show under the name (phoneDetail), so a
       // field without one has no empty line.
       omittable: true,

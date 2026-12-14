@@ -43,7 +43,7 @@ export function ModelList(props: DataListsProps) {
     () => [
       {
         id: "name",
-        header: t("columns.name"),
+        label: t("columns.name"),
         role: "primary",
         priority: "always",
         cell: (row) => (
@@ -56,7 +56,7 @@ export function ModelList(props: DataListsProps) {
       },
       {
         id: "tables",
-        header: t("columns.tables"),
+        label: t("columns.tables"),
         align: "end",
         priority: "low",
         cell: (row) => number.format(row.definition.datasets.length),
@@ -64,7 +64,7 @@ export function ModelList(props: DataListsProps) {
       },
       {
         id: "measures",
-        header: t("columns.measures"),
+        label: t("columns.measures"),
         align: "end",
         // Stacked rows say it in their phoneDetail.
         omittable: true,
@@ -73,7 +73,7 @@ export function ModelList(props: DataListsProps) {
       },
       {
         id: "status",
-        header: t("columns.status"),
+        label: t("columns.status"),
         role: "status",
         // Its longest chip: the table stacks before a chip is cut.
         minWidth: chipLeastWidth(data.models.map((row) => status(row).label)),
@@ -85,7 +85,7 @@ export function ModelList(props: DataListsProps) {
       },
       {
         id: "updated",
-        header: t("columns.updated"),
+        label: t("columns.updated"),
         minWidth: RELATIVE_TIME_LEAST_WIDTH,
         priority: "low",
         cell: (row) => <RelativeTime value={row.updatedAt} locale={locale} />,

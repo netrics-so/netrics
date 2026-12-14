@@ -65,7 +65,7 @@ export function PreparationList(props: DataListsProps) {
     () => [
       {
         id: "name",
-        header: t("columns.name"),
+        label: t("columns.name"),
         role: "primary",
         priority: "always",
         cell: (row) => (
@@ -78,7 +78,7 @@ export function PreparationList(props: DataListsProps) {
       },
       {
         id: "source",
-        header: t("columns.source"),
+        label: t("columns.source"),
         minWidth: 7,
         // A fill column: the name comes first (it grows to its widest
         // name before this one gets spare width). Stacked rows say it in
@@ -89,7 +89,7 @@ export function PreparationList(props: DataListsProps) {
       },
       {
         id: "status",
-        header: t("columns.status"),
+        label: t("columns.status"),
         role: "status",
         // Its longest chip: the table stacks before a chip is cut.
         minWidth: chipLeastWidth(
@@ -103,7 +103,7 @@ export function PreparationList(props: DataListsProps) {
       },
       {
         id: "updated",
-        header: t("columns.updated"),
+        label: t("columns.updated"),
         minWidth: RELATIVE_TIME_LEAST_WIDTH,
         priority: "low",
         cell: (row) => <RelativeTime value={row.updatedAt} locale={locale} />,

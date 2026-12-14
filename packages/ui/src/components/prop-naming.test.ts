@@ -17,6 +17,13 @@ const BANNED = [
   "subtitle",
   "caption",
   "hint",
+  // README "Prop contracts": a column's name is its `label`; a bundle of
+  // words for one part is `<part>Labels`; a clamped description is
+  // `clampDescription`.
+  "header",
+  "stacked",
+  "sortBy",
+  "descriptionLines",
 ];
 
 /** Props that keep a banned name on purpose. */
@@ -56,6 +63,18 @@ describe("prop naming", () => {
       [],
     );
     expect(bannedProps("type P = { description?: string }")).toEqual([]);
+  });
+
+  it("catches the names the prop contracts replaced", () => {
+    expect(bannedProps("type C = { id: string; header: string };")).toEqual([
+      "header",
+    ]);
+    expect(
+      bannedProps("type P = {\n  sortBy?: { label: string };\n};"),
+    ).toEqual(["sortBy"]);
+    expect(bannedProps("type P = { label: string; sortByLabels: L }")).toEqual(
+      [],
+    );
   });
 
   it("uses no older name for title, label or description", () => {

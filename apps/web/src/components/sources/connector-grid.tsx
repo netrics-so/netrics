@@ -130,17 +130,18 @@ export function ConnectorGrid({
               }
               title={connector.name}
               description={connector.description}
-              descriptionLines={2}
+              clampDescription
               {...(badges ? { badges } : {})}
               {...(connector.unavailable
                 ? {
+                    disabled: true,
                     disabledReason: unavailableCopy(
                       connector.unavailable,
                       locale,
                     ).summary,
                   }
                 : !connector.available
-                  ? { disabledReason: t("unavailable") }
+                  ? { disabled: true, disabledReason: t("unavailable") }
                   : {})}
             />
           </li>

@@ -160,7 +160,7 @@ export async function CardsSection() {
               icon={<Icon name="table" size={20} />}
               title={t("long")}
               description={t("longDescription")}
-              descriptionLines={2}
+              clampDescription
             />
           </li>
           <li className="min-w-0">
@@ -169,6 +169,7 @@ export async function CardsSection() {
               icon={<Icon name="goal" size={20} />}
               title={t("locked")}
               description={t("lockedDescription")}
+              disabled
               disabledReason={t("lockedReason")}
             />
           </li>

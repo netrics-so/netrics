@@ -5,9 +5,10 @@ import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 import { useId } from "react";
 
 import { cn } from "#lib/cn";
+import type { ChoiceValueProps } from "#lib/choice";
 import type { NativeAttributes } from "#lib/native";
 
-import { useFieldMessages } from "./field-message";
+import { FIELD_LABEL, useFieldMessages } from "./field-message";
 
 /*
  * Hand-built on Base UI's RadioGroup (the registry has no segmented
@@ -36,21 +37,7 @@ export type SegmentedOption = {
   disabled?: boolean;
 };
 
-type ValueProps =
-  | {
-      /** The chosen value (controlled). */
-      value: string;
-      onValueChange: (value: string) => void;
-      defaultValue?: never;
-    }
-  | {
-      /** The initially chosen value (uncontrolled, e.g. in a server form). */
-      defaultValue?: string;
-      value?: never;
-      onValueChange?: (value: string) => void;
-    };
-
-export type SegmentedControlProps = ValueProps &
+export type SegmentedControlProps = ChoiceValueProps &
   NativeAttributes & {
     options: SegmentedOption[];
     /** The visible label above the control; it names the radiogroup. */
@@ -65,6 +52,8 @@ export type SegmentedControlProps = ValueProps &
     description?: string;
     /** What is wrong; replaces the description while set. */
     error?: string;
+    /** The error's language when it is not the page's (`lang` on its text). */
+    errorLang?: string;
     disabled?: boolean;
     readOnly?: boolean;
     /** For form submission (one hidden radio input per option). */
@@ -81,6 +70,7 @@ export function SegmentedControl({
   labelHidden = false,
   description,
   error,
+  errorLang,
   disabled,
   readOnly,
   name,
@@ -91,7 +81,11 @@ export function SegmentedControl({
   const base = useId();
   const labelId = `${base}label`;
   const { describedBy, invalid, messages } = useFieldMessages(
-    { description, error },
+    {
+      ...(description ? { description } : {}),
+      ...(error ? { error } : {}),
+      ...(errorLang ? { errorLang } : {}),
+    },
     ownDescribedBy,
   );
   return (
@@ -102,7 +96,7 @@ export function SegmentedControl({
       <div
         id={labelId}
         className={cn(
-          "text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink",
+          FIELD_LABEL,
           disabled && "opacity-45",
           labelHidden && "sr-only",
         )}

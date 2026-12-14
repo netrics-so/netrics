@@ -497,6 +497,7 @@ describe("cards, lists and code pass native attributes on", () => {
         <CardLink
           render={<a href="/x" />}
           title="Stripe"
+          disabled
           disabledReason="Ask an admin."
           data-testid="card-link-off"
           aria-describedby="why"

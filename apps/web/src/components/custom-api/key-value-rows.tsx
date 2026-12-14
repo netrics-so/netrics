@@ -4,10 +4,9 @@ import type { FocusEvent, KeyboardEvent, SyntheticEvent } from "react";
 
 import { Actions } from "@netrics/ui/components/actions";
 import { Button } from "@netrics/ui/components/button";
-import { Field, FIELD_LABEL } from "@netrics/ui/components/field";
+import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
-import { cn } from "@netrics/ui/lib/cn";
 
 import type { KeyValue } from "@/lib/custom-api-builder";
 
@@ -157,27 +156,18 @@ function Row({
           onChange={(event) => onSet({ value: event.target.value })}
         />
       </Field>
-      {/* In line with the inputs: from 720 px an empty line of a label's
-          height (its look, the Field's gap) stands above Remove. */}
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <span
-          aria-hidden="true"
-          data-slot="key-value-row-spacer"
-          className={cn(FIELD_LABEL, "invisible max-phone:hidden")}
+      {/* In line with the inputs: from 720 px Remove starts a label's
+          line lower, as the Fields' controls do. */}
+      <Actions besideFields>
+        <Button
+          variant="ghost"
+          icon="trash"
+          aria-label={`${rowLabel}: ${removeLabel}`}
+          onClick={onRemove}
         >
-          {nameLabel}
-        </span>
-        <Actions>
-          <Button
-            variant="ghost"
-            icon="trash"
-            aria-label={`${rowLabel}: ${removeLabel}`}
-            onClick={onRemove}
-          >
-            {removeLabel}
-          </Button>
-        </Actions>
-      </div>
+          {removeLabel}
+        </Button>
+      </Actions>
     </li>
   );
 }

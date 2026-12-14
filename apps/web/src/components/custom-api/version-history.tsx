@@ -203,7 +203,7 @@ export function VersionHistory({
     () => [
       {
         id: "version",
-        header: t("columns.version"),
+        label: t("columns.version"),
         role: "primary",
         priority: "always",
         cell: (entry) => (
@@ -217,7 +217,7 @@ export function VersionHistory({
       },
       {
         id: "status",
-        header: t("columns.status"),
+        label: t("columns.status"),
         role: "status",
         minWidth: chipLeastWidth([t("current")]),
         cell: (entry) =>
@@ -227,7 +227,7 @@ export function VersionHistory({
       },
       {
         id: "when",
-        header: t("columns.when"),
+        label: t("columns.when"),
         // A <time> in a table never wraps (#1140): the column holds the
         // longest date and time whole. Over every day of a year, hour and
         // minute, in a cell's 14 px type: "May 26, 2026, 10:00 AM"
@@ -239,7 +239,7 @@ export function VersionHistory({
       },
       {
         id: "author",
-        header: t("columns.author"),
+        label: t("columns.author"),
         priority: "low",
         width: "fill",
         minWidth: 8,
@@ -248,7 +248,7 @@ export function VersionHistory({
       },
       {
         id: "changes",
-        header: t("columns.changes"),
+        label: t("columns.changes"),
         priority: "low",
         cell: (entry) =>
           t("summary", {

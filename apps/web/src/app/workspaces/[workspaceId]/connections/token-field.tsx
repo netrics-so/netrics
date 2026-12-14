@@ -2,6 +2,7 @@
 
 import { Disclosure } from "@netrics/ui/components/disclosure";
 import { Field } from "@netrics/ui/components/field";
+import { useState } from "react";
 
 import type { ConnectorAuthStrategy } from "@netrics/contracts";
 
@@ -39,6 +40,14 @@ export function TokenField({
   error,
 }: TokenFieldProps) {
   const t = useT("connections.token");
+  // The setup steps: open at first when asked, and opened again whenever
+  // guideOpen turns true (a refused token); the user opens and closes them.
+  const [howToOpen, setHowToOpen] = useState(Boolean(guideOpen));
+  const [askedOpen, setAskedOpen] = useState(guideOpen);
+  if (askedOpen !== guideOpen) {
+    setAskedOpen(guideOpen);
+    if (guideOpen) setHowToOpen(true);
+  }
   const label = strategy?.tokenLabel ?? t("accessToken");
   const setup = strategy?.setup;
   const description =
@@ -48,7 +57,11 @@ export function TokenField({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {setup ? (
-        <Disclosure label={t("howTo")} open={guideOpen}>
+        <Disclosure
+          label={t("howTo")}
+          open={howToOpen}
+          onOpenChange={setHowToOpen}
+        >
           <ol>
             {setup.steps.map((step) => (
               <li key={step}>{step}</li>

@@ -90,7 +90,7 @@ export function ReferenceFields({
   const columns: DataTableColumn<Row>[] = [
     {
       id: "name",
-      header: t("referenceEditor.fieldColumn"),
+      label: t("referenceEditor.fieldColumn"),
       role: "primary",
       cell: ({ field }) => (
         <DataTableName title={field.name} description={field.unit} />
@@ -98,7 +98,7 @@ export function ReferenceFields({
     },
     {
       id: "key",
-      header: t("referenceEditor.key"),
+      label: t("referenceEditor.key"),
       role: "status",
       cell: ({ field }) =>
         isKey(field.id) ? (
@@ -107,7 +107,7 @@ export function ReferenceFields({
     },
     {
       id: "type",
-      header: t("referenceEditor.typeColumn"),
+      label: t("referenceEditor.typeColumn"),
       priority: "always",
       minWidth: 11,
       cell: ({ field }) => (

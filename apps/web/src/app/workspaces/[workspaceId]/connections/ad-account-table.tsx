@@ -82,7 +82,7 @@ export function AdAccountTable({
   const columns: DataTableColumn<AppleAdsAccount>[] = [
     {
       id: "account",
-      header: t("adAccount"),
+      label: t("adAccount"),
       role: "primary",
       cell: (account) => {
         const why = reason(account);
@@ -100,7 +100,7 @@ export function AdAccountTable({
     },
     {
       id: "state",
-      header: t("stateHeader"),
+      label: t("stateHeader"),
       role: "status",
       cell: (account) =>
         connected(account) !== null ? (
@@ -113,14 +113,14 @@ export function AdAccountTable({
     },
     {
       id: "currency",
-      header: t("currency"),
+      label: t("currency"),
       // "Currency" / "Währung" on one line.
       minWidth: 6,
       cell: (account) => account.currency ?? "—",
     },
     {
       id: "timeZone",
-      header: t("timeZone"),
+      label: t("timeZone"),
       priority: "low",
       minWidth: 8,
       cell: (account) => account.timeZone ?? "—",
