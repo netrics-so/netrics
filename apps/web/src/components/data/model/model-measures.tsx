@@ -16,7 +16,7 @@ import { StatusChip } from "@netrics/ui/components/status-chip";
 import { readDataImpact } from "@/lib/data-api";
 import { useLocale } from "@/lib/i18n/client";
 import { formatChoice } from "../fields/format-field";
-import { ImpactList } from "../fields/publish-impact";
+import { ImpactList } from "../editor/publish-impact";
 import { measureComputes, problemText } from "./item-text";
 import { MeasureFlyout } from "./measure-flyout";
 import { itemActions } from "./model-item-actions";

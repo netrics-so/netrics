@@ -11,7 +11,7 @@ import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Modal } from "@netrics/ui/components/modal";
 
-import { ImpactList } from "@/components/data/fields/publish-impact";
+import { ImpactList } from "@/components/data/editor/publish-impact";
 import {
   apiErrorMessage,
   connectionDatasetImpact,

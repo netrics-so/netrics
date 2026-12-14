@@ -7,7 +7,7 @@ import { Select } from "@netrics/ui/components/select";
 import { newDataId } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
 import { setReferenceCurrency } from "@/lib/reference-fields";
-import { ItemFlyout } from "../model/item-flyout";
+import { ItemFlyout } from "../editor/item-flyout";
 import { ReferenceFieldOptions } from "./reference-field-options";
 
 /**

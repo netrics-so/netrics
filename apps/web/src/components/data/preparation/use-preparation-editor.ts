@@ -50,7 +50,7 @@ import type { SamplePage } from "../sample-pager";
 import {
   publishAfterConfirmation,
   usePublishImpact,
-} from "../fields/publish-impact";
+} from "../editor/publish-impact";
 import {
   useDraftPreview,
   useDraftReset,

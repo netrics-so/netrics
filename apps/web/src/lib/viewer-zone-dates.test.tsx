@@ -19,7 +19,7 @@ import {
   ScreensView,
   type ScreenItem,
 } from "@/app/workspaces/[workspaceId]/screens/screens-view";
-import { PublicationTime } from "@/components/data/definition-history";
+import { PublicationTime } from "@/components/data/editor/definition-history";
 import { ScrollStatusCard } from "@/components/scroll/scroll-widgets";
 import { MeasureWidgetView } from "@/components/studio/measure-widget";
 import { MetricWidgetView } from "@/components/studio/metric-widget";

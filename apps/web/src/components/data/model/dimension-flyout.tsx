@@ -13,7 +13,7 @@ import { Input } from "@netrics/ui/components/input";
 import { newDataId } from "@/lib/data-editing";
 import { ColumnPicker, ColumnSelect } from "../fields";
 import { DatasetSelect } from "../fields/dataset-select";
-import { ItemFlyout } from "./item-flyout";
+import { ItemFlyout } from "../editor/item-flyout";
 import { itemActions } from "./model-item-actions";
 import { dimensionProblems, dimensionUses } from "./model-items";
 import { newDimension } from "./model-logic";

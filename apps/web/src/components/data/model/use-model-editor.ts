@@ -24,7 +24,7 @@ import type { ModelPreviewQuery } from "../model-preview-table";
 import {
   publishAfterConfirmation,
   usePublishImpact,
-} from "../fields/publish-impact";
+} from "../editor/publish-impact";
 import { useDraftSources } from "@/lib/data-source-metadata";
 import {
   changeModelDefinition,

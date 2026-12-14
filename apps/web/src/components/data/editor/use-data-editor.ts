@@ -27,7 +27,7 @@ import {
   editorIdentity,
   isUuid,
   type EditorParam,
-} from "./editor-param";
+} from "../editor-param";
 
 /*
  * What the URL opens on the Data & measures page (`?model=`,
