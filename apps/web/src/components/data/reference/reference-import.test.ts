@@ -3,11 +3,14 @@
  * readings still possible read differently is never read by a guess.
  */
 import { describe, expect, it } from "vitest";
-import type { DataType, Locale } from "@netrics/domain";
-import { columnReading, importPasted } from "./reference-import";
-import { pasteBlock } from "./reference-column";
+import type { DataField, DataType, Locale } from "@netrics/domain";
+import { columnReading, importPasted, NO_PASTE } from "./reference-import";
+import { pasteBlock, removeColumn } from "./reference-column";
+import { referencePayload, tableIntegrity } from "./reference-logic";
 import { answerReading } from "./reference-question";
 import { readCell } from "./reference-reading";
+
+const NO_TABLE = { saved: [], taken: [] };
 
 /** Each value read as its column is: the stored text, or null when marked. */
 function read(values: string[], type: DataType, locale: Locale) {
@@ -116,7 +119,7 @@ describe("a pasted column's reading", () => {
   });
 
   it("a pasted table marks what reads in two ways and keeps its text", () => {
-    const table = importPasted("Code;Menge\nA;1.234\nB;5", "de", [])!;
+    const table = importPasted("Code;Menge\nA;1.234\nB;5", "de", NO_TABLE)!;
     expect(table.fields[1]!.type).toBe("integer");
     expect(table.rows.map((row) => row.cells[1])).toEqual(["1.234", "5"]);
     expect(table.rows.map((row) => row.unread)).toEqual([[1], undefined]);
@@ -126,7 +129,11 @@ describe("a pasted column's reading", () => {
   });
 
   it("an answer is for the text it was given for: later text it would decide is asked about again", () => {
-    const table = importPasted("Code;Menge\nA;1.234\nB;5.678\nC;12", "de", [])!;
+    const table = importPasted(
+      "Code;Menge\nA;1.234\nB;5.678\nC;12",
+      "de",
+      NO_TABLE,
+    )!;
     const field = table.fields[1]!;
     const said = answerReading(
       table.rows,
@@ -178,5 +185,165 @@ describe("a pasted column's reading", () => {
       answer: undefined,
       open: false,
     });
+  });
+});
+
+/**
+ * "Paste a table" over a table pasted before (#1206): saved fields
+ * named like a pasted column keep their ids; every other column gets an
+ * id the table does not have and never had in the session, so no two
+ * fields share one and no saved id moves to another column.
+ */
+describe("a pasted table's field ids (#1206)", () => {
+  // A table saved from an earlier paste: positional ids, as the old
+  // parser gave them.
+  const saved: DataField[] = [
+    { id: "column_0", name: "Country", type: "string", nullable: false },
+    { id: "column_1", name: "Rate", type: "string", nullable: true },
+  ];
+  /** Each record a save would send, by field name. */
+  function stored(table: NonNullable<ReturnType<typeof importPasted>>) {
+    const { definition, records } = referencePayload({
+      initial: undefined,
+      key: "reference_rates",
+      name: "Rates",
+      version: 2,
+      keyFields: [table.fields[0]!.id],
+      retentionDays: null,
+      fields: table.fields,
+      rows: table.rows,
+    });
+    return records.map((record) =>
+      Object.fromEntries(
+        definition.fields.map((field) => [field.name, record.values[field.id]]),
+      ),
+    );
+  }
+
+  it("a column added in front: unique ids, saved ids stay with their names, every value under its own field", () => {
+    const table = importPasted(
+      "Code;Country;Rate\nDE;Germany;19\nFR;France;20",
+      "en",
+      { saved, taken: saved.map((field) => field.id) },
+    )!;
+    const ids = table.fields.map((field) => field.id);
+    expect(new Set(ids).size).toBe(3);
+    expect(ids.slice(1)).toEqual(["column_0", "column_1"]);
+    expect(ids[0]).not.toMatch(/^column_/);
+    expect(stored(table)).toEqual([
+      { Code: "DE", Country: "Germany", Rate: "19" },
+      { Code: "FR", Country: "France", Rate: "20" },
+    ]);
+  });
+
+  it("a column replaced: the new column does not get the id of the one it replaced", () => {
+    const table = importPasted("Country;Region\nGermany;Bavaria", "en", {
+      saved,
+      taken: saved.map((field) => field.id),
+    })!;
+    expect(table.fields[0]!.id).toBe("column_0");
+    expect(table.fields[1]!.id).not.toBe("column_1");
+    expect(stored(table)).toEqual([{ Country: "Germany", Region: "Bavaria" }]);
+  });
+
+  it("an id the table has or had in the session is never given again", () => {
+    const taken = ["column_0", "column_1", "f_gone"];
+    for (let run = 0; run < 20; run++) {
+      const table = importPasted("A;B;C\n1;2;3", "en", { saved: [], taken })!;
+      for (const field of table.fields) expect(taken).not.toContain(field.id);
+      expect(new Set(table.fields.map((field) => field.id)).size).toBe(3);
+    }
+  });
+
+  it("pasted twice over a saved table: no two fields share an id", () => {
+    const first = importPasted("Code;Country\nDE;Germany", "en", {
+      saved,
+      taken: saved.map((field) => field.id),
+    })!;
+    const second = importPasted(
+      "Region;Code;Country;Rate\nNorth;DE;Germany;19",
+      "en",
+      {
+        saved,
+        taken: [...saved, ...first.fields].map((field) => field.id),
+      },
+    )!;
+    const ids = second.fields.map((field) => field.id);
+    expect(new Set(ids).size).toBe(4);
+    expect(stored(second)).toEqual([
+      { Region: "North", Code: "DE", Country: "Germany", Rate: "19" },
+    ]);
+  });
+});
+
+/**
+ * Removing a field removes exactly that field's cells (#1206), and a
+ * table whose fields and cells disagree is never saved.
+ */
+describe("removing a field, and a table's integrity (#1206)", () => {
+  const fields: DataField[] = [
+    { id: "code", name: "Code", type: "string", nullable: false },
+    { id: "country", name: "Country", type: "string", nullable: true },
+    { id: "rate", name: "Rate", type: "decimal", nullable: true },
+  ];
+  const rows = [
+    { key: "r1", cells: ["DE", "Germany", "19"] },
+    { key: "r2", cells: ["FR", "France", "20.5"] },
+  ];
+
+  it("removes the field at its column, its cells and nothing else, even beside a field that shares its id", () => {
+    const shared = fields.map((field, at) =>
+      at === 0 ? { ...field, id: "country" } : field,
+    );
+    const next = removeColumn(
+      { fields: shared, rows, pasted: NO_PASTE, keyFields: ["country"] },
+      0,
+    );
+    expect(next.fields.map((field) => field.name)).toEqual(["Country", "Rate"]);
+    expect(next.rows.map((row) => row.cells)).toEqual([
+      ["Germany", "19"],
+      ["France", "20.5"],
+    ]);
+    // The other field with that id is still the key.
+    expect(next.keyFields).toEqual(["country"]);
+    expect(tableIntegrity(next.fields, next.rows)).toBeUndefined();
+  });
+
+  it("names the fields that share an id, and the field whose cells are missing", () => {
+    expect(tableIntegrity(fields, rows)).toBeUndefined();
+    expect(
+      tableIntegrity(
+        fields.map((field, at) =>
+          at === 0 ? { ...field, id: "country" } : field,
+        ),
+        rows,
+      ),
+    ).toEqual({ kind: "sharedId", field: "Code", other: "Country" });
+    expect(
+      tableIntegrity(fields, [
+        rows[0]!,
+        { key: "r2", cells: ["FR", "France"] },
+      ]),
+    ).toEqual({ kind: "cells", row: 1, field: "Rate" });
+    expect(
+      tableIntegrity(fields, [
+        { key: "r1", cells: ["DE", "Germany", "19", "extra"] },
+      ]),
+    ).toEqual({ kind: "cells", row: 0, field: "Rate" });
+  });
+
+  it("the save payload refuses a table whose fields and cells disagree", () => {
+    expect(() =>
+      referencePayload({
+        initial: undefined,
+        key: "reference_rates",
+        name: "Rates",
+        version: 1,
+        keyFields: ["code"],
+        retentionDays: null,
+        fields,
+        rows: [{ key: "r1", cells: ["DE", "Germany"] }],
+      }),
+    ).toThrow(/Rate/);
   });
 });

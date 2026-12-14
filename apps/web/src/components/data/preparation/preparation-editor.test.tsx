@@ -124,13 +124,16 @@ const json = (status: number, body: unknown) =>
 /** The API as the editor sees it: every preview answers `preview`. */
 function stubApi(
   preview: (graph: PreparationGraph) => Response | Promise<Response>,
+  /** Any other request; undefined: 404. */
+  other: (url: string, init?: RequestInit) => Response | undefined = () =>
+    undefined,
 ) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (String(url).endsWith("/preparations/preview"))
       return preview(
         (JSON.parse(String(init?.body)) as { graph: PreparationGraph }).graph,
       );
-    return json(404, { error: "not_found" });
+    return other(String(url), init) ?? json(404, { error: "not_found" });
   });
   vi.stubGlobal("fetch", fetch);
   return fetch;
@@ -309,6 +312,94 @@ describe("PreparationEditor", () => {
     )!;
     expect(save.dataset.variant).toBe("secondary");
   });
+
+  it("after a failed publish, Publish retries it; Save says there is nothing to save, as the model's header does (#1213)", async () => {
+    let failures = 1;
+    const fetch = stubApi(answers, (url) =>
+      url.includes("/impact")
+        ? json(200, {
+            target: { kind: "preparation", id: draft().id },
+            preparations: [],
+            models: [],
+            measures: [],
+            dashboards: [],
+            screens: [],
+            hidden: { preparations: 0, models: 0, dashboards: 0, screens: 0 },
+            changedMeasureIds: null,
+          })
+        : url.endsWith("/publish")
+          ? failures-- > 0
+            ? json(503, { error: "unavailable" })
+            : json(200, {
+                preparation: draft({ publishedVersion: 4 }),
+              })
+          : undefined,
+    );
+    await open(draft());
+    const header = () => document.querySelector('[data-slot="page-header"]')!;
+    const button = (text: string) =>
+      [...header().querySelectorAll("button")].find(
+        (item) => item.textContent === text,
+      )!;
+    const publishes = () =>
+      fetch.mock.calls.filter(([url]) => String(url).endsWith("/publish"))
+        .length;
+    const confirm = async () => {
+      await act(async () => button("Publish").click());
+      await settle(30);
+      const dialog = byRole("dialog");
+      await act(async () =>
+        [...dialog.querySelectorAll("button")]
+          .find((item) => item.textContent === "Publish")!
+          .click(),
+      );
+      await settle(30);
+    };
+    await confirm();
+    expect(publishes()).toBe(1);
+    expect(allByRole("alert")).toHaveLength(1);
+    const unavailable = (control: HTMLElement) =>
+      control.hasAttribute("disabled") ||
+      control.getAttribute("aria-disabled") === "true";
+    expect(unavailable(button("Publish"))).toBe(false);
+    expect(unavailable(button("Save draft"))).toBe(true);
+    expect(accessibleDescription(button("Save draft"))).toBe(
+      "No unsaved changes.",
+    );
+    await confirm();
+    expect(publishes()).toBe(2);
+    expect(queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    [
+      "en",
+      "Save draft",
+      "Publish",
+      "Available once the input versions are loaded.",
+    ],
+    [
+      "de",
+      "Entwurf speichern",
+      "Veröffentlichen",
+      "Verfügbar, sobald die Eingabeversionen geladen sind.",
+    ],
+  ] as const)(
+    "while the input versions failed to load, Save and Publish say why, as the model's do (%s) (#1213)",
+    async (locale, save, publish, reason) => {
+      stubApi(answers, (url) =>
+        url.includes("/inputs") ? json(500, { error: "internal" }) : undefined,
+      );
+      await open(draft({ restoredFromVersion: 2 }), locale);
+      const header = document.querySelector('[data-slot="page-header"]')!;
+      for (const text of [save, publish]) {
+        const control = [...header.querySelectorAll("button")].find(
+          (item) => item.textContent === text,
+        )!;
+        expect(accessibleDescription(control)).toBe(reason);
+      }
+    },
+  );
 
   it("a step with an error shows it at the step and in one banner, not twice in the preview", async () => {
     stubApi(() =>

@@ -463,6 +463,10 @@ describe("removing a measure", () => {
     // A second Remove while it reads does nothing.
     const again = await menu("Revenue", "Remove");
     expect(unavailable(again)).toBe(true);
+    // And says why (#1213).
+    expect(accessibleDescription(again)).toBe(
+      "Wait until the check for Orders is done.",
+    );
     await press("Escape");
     release();
     await settle(60);

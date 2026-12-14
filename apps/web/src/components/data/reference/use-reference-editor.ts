@@ -14,7 +14,6 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import {
-  dropPastedColumn,
   importPasted,
   NO_PASTE,
   pastedFailure,
@@ -22,6 +21,7 @@ import {
 } from "./reference-import";
 import {
   pasteBlock as pasteInto,
+  removeColumn,
   removeRows as removeFrom,
   retypeColumn,
   typeCell,
@@ -32,15 +32,11 @@ import {
   markedIn,
   referencePayload,
   scaleMarks,
+  tableIntegrity,
 } from "./reference-logic";
 import { problemText as describe } from "./reference-problems";
 import { answerReading, readingQuestion } from "./reference-question";
-import {
-  loadedRow,
-  newRow,
-  withoutColumn,
-  type ReferenceRow,
-} from "./reference-reading";
+import { loadedRow, newRow, type ReferenceRow } from "./reference-reading";
 
 export type ReferenceEditorProps = {
   workspaceId: string;
@@ -95,6 +91,9 @@ export function useReferenceEditor({
   const [keyFields, setKeyFields] = useState<string[]>(
     initial?.definition.keyFields ?? ["id"],
   );
+  // Every field id the table had in this session and no longer has: a
+  // pasted table never gives one of them to another column (#1206).
+  const gone = useRef(new Set<string>());
   const [retention, setRetention] = useState<"days" | "forever">(
     initial?.definition.retentionDays === null || !initial ? "forever" : "days",
   );
@@ -347,10 +346,14 @@ export function useReferenceEditor({
       }))
     )
       return;
-    setFields((list) => list.filter((item) => item.id !== id));
-    setRows((list) => list.map((row) => withoutColumn(row, column)));
-    setKeyFields((list) => list.filter((item) => item !== id));
-    setPasted((state) => dropPastedColumn(state, column));
+    // The field at its column, its cells and kept text in one step: they
+    // cannot fall out of step (#1206).
+    const next = removeColumn({ fields, rows, pasted, keyFields }, column);
+    gone.current.add(id);
+    setFields(next.fields);
+    setRows(next.rows);
+    setKeyFields(next.keyFields);
+    setPasted(next.pasted);
     edited();
   }
 
@@ -368,8 +371,13 @@ export function useReferenceEditor({
 
   /** The pasted table replaces fields and rows; false when it does not read. */
   function importTable(text: string): boolean {
-    const result = importPasted(text, locale, initial?.definition.fields ?? []);
+    const saved = initial?.definition.fields ?? [];
+    const result = importPasted(text, locale, {
+      saved,
+      taken: [...fields.map((field) => field.id), ...gone.current],
+    });
     if (!result) return false;
+    for (const field of fields) gone.current.add(field.id);
     setFields(result.fields);
     setRows(result.rows);
     setPasted(result.pasted);
@@ -390,6 +398,24 @@ export function useReferenceEditor({
    * question in the fields pane, focused, with the problem in the banner.
    */
   function valid(): boolean {
+    // Fields and cells that disagree are never saved (#1206): said with
+    // the field, in the fields pane.
+    const broken = tableIntegrity(fields, rows);
+    if (broken) {
+      setError(
+        broken.kind === "sharedId"
+          ? t("referenceEditor.sharedFieldId", {
+              field: broken.field,
+              other: broken.other,
+            })
+          : t("referenceEditor.cellsDisagree", {
+              field: broken.field,
+              row: broken.row + 1,
+            }),
+      );
+      setPane("edit");
+      return false;
+    }
     if (!name.trim()) {
       setNameError(t("referenceEditor.nameRequired"));
       setPane("edit");
