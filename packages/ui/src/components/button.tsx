@@ -1,14 +1,12 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import {
-  Children,
   cloneElement,
-  isValidElement,
   useId,
   type ComponentProps,
-  type ReactElement,
   type ReactNode,
 } from "react";
 
+import { oneCallerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import { describedBy, withoutHandlers } from "#lib/disabled-reason";
 import { DisabledReason } from "#lib/disabled-reason-tooltip";
@@ -188,10 +186,7 @@ export function Button({
   };
 
   if (asChild) {
-    const child = Children.only(children);
-    if (!isValidElement<ChildProps>(child))
-      throw new Error("Button asChild needs a single element child.");
-    const element = child as ReactElement<ChildProps>;
+    const element = oneCallerElement<ChildProps>(children, "Button asChild");
     const classes = cn(
       buttonClassName({ variant, size, phoneTarget, className }),
       element.props.className,

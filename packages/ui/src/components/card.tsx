@@ -4,6 +4,7 @@ import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 import { cloneElement, useId, type ReactElement, type ReactNode } from "react";
 
+import { oneCallerElement } from "#lib/caller-element";
 import type { ChoiceValueProps } from "#lib/choice";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -312,7 +313,7 @@ export function CardLink({
     );
   }
 
-  const element = render as ReactElement<Record<string, unknown>>;
+  const element = oneCallerElement(render, "CardLink's render");
   const merged = mergeChildProps(
     {
       ...native,

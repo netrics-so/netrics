@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { oneCallerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
@@ -276,7 +277,7 @@ export function LinkTab({
   children,
   ...native
 }: LinkTabProps) {
-  const element = render as ReactElement<Record<string, unknown>>;
+  const element = oneCallerElement(render, "LinkTab's render");
   const merged = mergeChildProps(
     {
       ...native,

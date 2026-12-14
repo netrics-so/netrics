@@ -2,6 +2,7 @@
 
 import { cloneElement, type ReactElement, type ReactNode } from "react";
 
+import { oneCallerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
@@ -129,9 +130,7 @@ export function Stepper({
             "flex max-w-full min-w-0 flex-col items-start gap-2 py-1";
           let body: ReactNode;
           if (step.state === "done" && step.render) {
-            const element = step.render as ReactElement<
-              Record<string, unknown>
-            >;
+            const element = oneCallerElement(step.render, "A step's render");
             const merged = mergeChildProps(
               { "data-slot": "stepper-link" },
               element.props,

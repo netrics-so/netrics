@@ -11,6 +11,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
+import { oneCallerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import { describedBy } from "#lib/disabled-reason";
 import { FOCUSABLE } from "#lib/focusable";
@@ -161,7 +162,7 @@ export function MediaCard({
   );
   let heading: ReactNode = text;
   if (linked) {
-    const element = render as ReactElement<Record<string, unknown>>;
+    const element = oneCallerElement(render, "MediaCard's render");
     const merged = mergeChildProps(
       { "data-slot": "media-card-link", title: cut ? title : undefined },
       element.props,

@@ -100,6 +100,16 @@ canvas do not use this package.
   these do not move. `animate-shimmer` (1.3 s, endless) and any other
   animation are not on the tokens: use them only with `motion-safe:`
   (`motion-safe:animate-shimmer`, as Skeleton does).
+- An element a caller gives a component (a `render` link, an `asChild`
+  child, a Field's control, a DataTable `rowLink`'s, a Pagination
+  `link`'s) is read only through `callerElement` / `oneCallerElement`
+  (`lib/caller-element.ts`), never by its `.props` or with
+  `Children.only` / `isValidElement` directly: in `next dev` an element
+  a Server Component built reaches a client component as a lazy
+  reference without `props` (#1227). Element types are never compared
+  either. `lib/server-boundary.test.ts` enforces both; tests render such
+  an element with `fromServer` (`src/test/server-element.ts`), and CI
+  renders the gallery in `next dev` (`pnpm web:dev-smoke`).
 
 ## Prop contracts
 
