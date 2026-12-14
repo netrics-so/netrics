@@ -9,7 +9,7 @@ import Link from "next/link";
 import { getT } from "@/lib/i18n/server";
 
 import { GalleryGroup, GallerySection } from "../section";
-import { SignInOptions } from "./cards-examples";
+import { FormatOptions, SignInOptions } from "./cards-examples";
 
 /** Sample data, not text: the same in every language. */
 const SECRET = `whsec_${"9fQ2xL7mVb4KpR8tZc1N".repeat(10)}`;
@@ -177,6 +177,9 @@ export async function CardsSection() {
       </GalleryGroup>
       <GalleryGroup label={t("options")}>
         <SignInOptions />
+      </GalleryGroup>
+      <GalleryGroup label={t("formats")}>
+        <FormatOptions />
       </GalleryGroup>
       <GalleryGroup label={t("facts")}>
         <div className="grid min-w-0 gap-4">

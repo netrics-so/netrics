@@ -50,6 +50,8 @@ const SECTIONS = [
   "page-state",
   "editable-grid",
   "media-cards",
+  "progress",
+  "color-field",
 ] as const;
 
 /**
@@ -59,6 +61,8 @@ const SECTIONS = [
  */
 const WITHOUT_WIDE: ReadonlySet<(typeof SECTIONS)[number]> = new Set([
   "media-cards",
+  "progress",
+  "color-field",
 ]);
 const SECTION_VARIANTS = (() => {
   const ids = new Set<string>();

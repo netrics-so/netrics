@@ -2,10 +2,12 @@ import { getT } from "@/lib/i18n/server";
 
 import { GalleryGroup, GallerySection } from "../section";
 import {
+  CheckboxRows,
   ChoiceStates,
   FieldStates,
   FormParts,
   LongText,
+  PairingCodes,
   ReadOnlyStates,
   RemoteChoices,
   SearchableChoices,
@@ -17,7 +19,8 @@ import {
 /**
  * The form components in one section, as a create flyout would use them:
  * the same form empty and filled in side by side, then the field states,
- * the choice controls, the secret fields, the form parts, and long text in
+ * the choice controls, the secret fields, the form parts, the pairing
+ * code, checkbox rows, and long text in
  * a narrow box.
  */
 export async function FormSection() {
@@ -46,6 +49,12 @@ export async function FormSection() {
       </GalleryGroup>
       <GalleryGroup label={t("readOnly")}>
         <ReadOnlyStates />
+      </GalleryGroup>
+      <GalleryGroup label={t("pairing")}>
+        <PairingCodes />
+      </GalleryGroup>
+      <GalleryGroup label={t("checkboxRows")}>
+        <CheckboxRows />
       </GalleryGroup>
       <LongText />
     </GallerySection>

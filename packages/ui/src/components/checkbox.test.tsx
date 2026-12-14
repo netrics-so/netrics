@@ -107,4 +107,65 @@ describe("Checkbox", () => {
     expect(onCheckedChange).not.toHaveBeenCalled();
     expect(box.getAttribute("aria-checked")).toBe("false");
   });
+
+  describe("disabled with a reason (a checkbox row that cannot be ticked)", () => {
+    it("stays in the tab order, is described by the reason and changes nothing", async () => {
+      const onCheckedChange = vi.fn();
+      await mount(
+        <Checkbox
+          checked={false}
+          onCheckedChange={onCheckedChange}
+          label="Stripe production"
+          description="3 apps · Mobile"
+          disabled
+          disabledReason="Already in another App Portfolio."
+          name="source"
+        />,
+      );
+      const box = document.querySelector<HTMLElement>('[role="checkbox"]')!;
+      expect(box.getAttribute("aria-disabled")).toBe("true");
+      expect(box.tabIndex).toBe(0);
+      const described = box.getAttribute("aria-describedby")!.split(" ");
+      expect(described).toHaveLength(2);
+      expect(document.getElementById(described[1]!)!.textContent).toBe(
+        "Already in another App Portfolio.",
+      );
+      await click(document.querySelector("label")!);
+      expect(onCheckedChange).not.toHaveBeenCalled();
+      expect(box.getAttribute("aria-checked")).toBe("false");
+      // Nothing is submitted for a row that cannot be used.
+      expect(document.querySelector('input[name="source"]')).toBeNull();
+    });
+
+    it("dims the box only: the label, description and reason stay legible", () => {
+      const html = renderToStaticMarkup(
+        <Checkbox
+          label="Stripe production"
+          disabled
+          disabledReason="Already in another App Portfolio."
+        />,
+      );
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const reason = doc.querySelector('[data-slot="checkbox-reason"]')!;
+      expect(reason.textContent).toBe("Already in another App Portfolio.");
+      for (const text of doc.querySelectorAll(
+        '[data-slot="checkbox-field"] span span',
+      ))
+        expect(text.className).not.toContain("opacity");
+      expect(doc.querySelector('[data-slot="checkbox"]')!.className).toContain(
+        "opacity-45",
+      );
+      const row = doc.querySelector('[data-slot="checkbox-field"]')!;
+      expect(row.getAttribute("data-disabled")).toBe("");
+      expect(row.className).not.toMatch(/(^|\s)has-data-disabled:opacity-45/);
+    });
+
+    it("a reason without disabled is ignored", () => {
+      const html = renderToStaticMarkup(
+        <Checkbox label="Stripe" disabledReason="Not shown." />,
+      );
+      expect(html).not.toContain("Not shown.");
+      expect(html).not.toContain("aria-disabled");
+    });
+  });
 });
