@@ -1,8 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { galleryDe } from "../apps/web/src/messages/gallery/de.ts";
 import { galleryEn } from "../apps/web/src/messages/gallery/en.ts";
+import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
+import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
+import { clientRendered } from "./support/client-rendered.ts";
 import type { Locale } from "./support/labels.ts";
 import { gotoReady } from "./support/ready.ts";
+import { seedDataWorkspace } from "./visual/data-seed.ts";
 
 /**
  * DataTable, Toolbar and Pagination of @netrics/ui in the gallery (spec
@@ -529,5 +533,55 @@ test.describe("pagination focus (#1110)", () => {
     await expect(
       pages.getByRole("link", { name: t.page.replace("{page}", "1") }),
     ).toBeFocused();
+  });
+});
+
+/**
+ * Filter tiles on a phone (#1187): compact, two per row, one line each
+ * of at least 44 px, so the toolbar and the list under them start on
+ * the first screen. Sync health has the most tiles (five).
+ */
+test.describe("filter tiles on a phone (#1187)", () => {
+  test("at 375 px five filter tiles and the toolbar are in the first 600 px", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = (
+      (locale === "de" ? sourcesDe : sourcesEn)
+        .sources as typeof sourcesEn.sources
+    ).syncHealth;
+    const seed = await seedDataWorkspace(page, { locale });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await gotoReady(page, `/workspaces/${seed.workspaceId}/sync`);
+    const tiles = page.getByRole("group", { name: t.tilesLabel });
+    const toolbar = page.getByRole("search", { name: t.toolbarLabel });
+    await clientRendered(page.getByRole("table", { name: t.tableLabel }));
+    await page.evaluate(() => document.fonts.ready);
+    const shape = await tiles.evaluate((group) => {
+      const boxes = [...group.children].map((tile) =>
+        tile.getBoundingClientRect(),
+      );
+      return {
+        count: boxes.length,
+        rows: new Set(boxes.map((box) => Math.round(box.top))).size,
+        least: Math.min(...boxes.map((box) => box.height)),
+        widest: Math.max(...boxes.map((box) => box.width)),
+        width: group.getBoundingClientRect().width,
+      };
+    });
+    expect(shape.count).toBe(5);
+    // Two per row, each at least 44 px high (a tile is a button).
+    expect(shape.rows).toBe(3);
+    expect(shape.least).toBeGreaterThanOrEqual(44);
+    expect(shape.widest).toBeLessThan(shape.width / 2);
+    // Each count is shown whole beside its label.
+    for (const tile of await tiles.locator('[data-slot="truncate"]').all())
+      expect(
+        await tile.evaluate((el) => el.scrollWidth <= el.clientWidth + 0.5),
+      ).toBe(true);
+    const bottom = await toolbar.evaluate(
+      (el) => el.getBoundingClientRect().bottom + window.scrollY,
+    );
+    expect(bottom).toBeLessThanOrEqual(600);
   });
 });

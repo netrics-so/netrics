@@ -144,6 +144,7 @@ fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
 | Cannot be used, and why                                   | `disabled` + `disabledReason`                                                                           | `boolean`, `string`                                                                                                                                                                                                                                                                                                                              | Button, IconButton, a page action (PageActionProps), DropdownMenuItem (the reason as a tooltip), CardLink (the reason inside the card): with a reason it stays in the tab order, without one it leaves it; a reason without `disabled` is ignored. Also MediaCard (as CardLink), Checkbox (the reason as the row's last line, after a lock; `aria-disabled`, not announced as read-only). Not (yet) Switch, RadioGroup options, SegmentedControl options or CardOption: they only leave the tab order |
 | A glyph                                                   | `icon`                                                                                                  | `IconName`, or a `ReactNode` where the slot may hold a provider's logo                                                                                                                                                                                                                                                                           | `IconName`: Button, IconButton, DropdownMenuItem, a page action, Modal, EmptyState (the package draws the glyph at its size); `ReactNode`: Flyout, PageHeader, CardLink, CardOption, DataTableName                                                                                                                                                                                                                                                                                                    |
 | Controls at the end of a head or label row                | `actions`                                                                                               | `ReactNode`; PageHeader's `actions` and `menuActions` are `PageActions`                                                                                                                                                                                                                                                                          | Card, Section, Field, Toolbar; PageHeader takes actions as data (`PageActionProps[]`: `label`, `icon`, `tone`, `onClick`, `disabled` + `disabledReason`, a `render` link element; `false`/`null`/`undefined` for one that does not apply), so a Server Component can pass them (everything but `onClick`: a handler needs a Client Component); anything else is a type error                                                                                                                          |
+| How a group of tiles lays out below 720 px (#1187)        | `phoneLayout`                                                                                           | `"auto"` (default), `"compact"` or `"stacked"`                                                                                                                                                                                                                                                                                                   | StatTileGroup (`"auto"`: compact when every tile is a filter tile; compact tiles are 44 px high)                                                                                                                                                                                                                                                                                                                                                                                                      |
 | How a control reaches 44 px below 720 px (#1185)          | `phoneTarget`                                                                                           | `"size"` (default) or `"area"`                                                                                                                                                                                                                                                                                                                   | Button (`"size"`: at least 44 px high, the small size too), IconButton (`"size"`: 44 × 44); `"area"` keeps the visible size and grows only the tap area (DataTable's and EditableGrid's row menu buttons)                                                                                                                                                                                                                                                                                             |
 | How long text is shown                                    | `wrapDescription`, `clampDescription`                                                                   | `boolean`                                                                                                                                                                                                                                                                                                                                        | DataTableName (wraps instead of cutting), CardLink (two lines)                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | The link element a part is                                | `render`                                                                                                | `ReactElement`, without children (`<Link href="…" />`)                                                                                                                                                                                                                                                                                           | CardLink, MediaCard (its title), Stepper's steps                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -174,6 +175,7 @@ accent is chosen), and the gallery's look switcher may set `--accent`,
 | Surfaces    | `--background`, `--surface`, `--subtle`, `--fill`                                                                                                                                                                                                                                              |
 | Text        | `--ink`, `--ink-muted`, `--ink-faint` (decoration only: 3:1; placeholders use `--ink-muted`), `--on-ink`                                                                                                                                                                                       |
 | Lines       | `--line`, `--line-soft`, `--line-strong`                                                                                                                                                                                                                                                       |
+| Selected    | `--selected` (a pressed toggle's surface: 1.25:1 or more against `--surface` and the hover `--subtle`, text 4.5:1 on it), `--selected-line` (its 1.5 px line; the ink) (`bg-selected`, `ring-selected-line`)                                                                                   |
 | Accent      | `--accent`, `--on-accent` (the accent equals ink until it is chosen)                                                                                                                                                                                                                           |
 | Status      | `--ok`, `--ok-tint`, `--warn`, `--warn-tint`, `--warn-ink`, `--bad`, `--bad-tint`, `--ok-on-ink`, `--bad-on-ink`                                                                                                                                                                               |
 | Layers      | `--scrim` (`bg-scrim`), `--shadow-layer`, `--shadow-menu`, `--shadow-pill`, `--shadow-raised` (`shadow-layer`, `shadow-menu`, `shadow-pill`, `shadow-raised`), `--z-layer` (`z-(--z-layer)`: every layer and popup, the later-opened above), `--z-notice` (the phone's notice bar, under them) |
@@ -188,8 +190,9 @@ Every colour token is a Tailwind colour: `bg-surface`, `text-ink-muted`,
 `--focus-ring-width` wide), `focus-visible:focus-ring-inset` (the same
 ring inside a box that must not paint beyond itself),
 `field-focus` and `field-invalid` (form control borders), `eyebrow` (small
-uppercase group headings), and the `dark:` variant, which follows
-`data-theme`.
+uppercase group headings), the `dark:` variant, which follows
+`data-theme`, and the `tile-compact:` variant (a StatTile's parts in a
+compact StatTileGroup, below 720 px).
 
 Text contrast is at least 4.5:1 in both themes; `tokens.test.ts` checks
 the pairs. A token change is a change to every screen: run the visual
@@ -878,9 +881,19 @@ the page, which turns serialisable rows and catalog text into columns.
   chip wrap, and the second line has all the width the chip leaves.
   The cap is the frame less 14.75 rem (the row's padding, the menu,
   the gaps and 8.5 rem for a chip's longest word), less 2.75 rem more
-  where the name's icon shows (from 720 px). In a frame under 21 rem (a
-  320 px phone; a 375 px one is 21.4 rem) the chip goes under the name
-  instead, so the name has the whole line. A primary column with
+  where the name's icon shows (from 720 px). In a frame under the
+  table's own narrow width the chip goes under the name instead, so the
+  name has the whole line, and the Status header goes under the name's
+  header, over the chips (#1180). The narrow width is what the name and
+  the widest chip need side by side: the primary column's least width
+  (12 rem for a name) plus the status column's (set it with
+  `chipLeastWidth`), less 1.25 rem (the two cells' padding is 4 rem, a
+  stacked row needs 2.75 for its padding and the gap), plus 3.5 rem with
+  a row menu, rounded up to a rem (16 to 40; the frame's container name
+  `dt-n-<rem>`). So a run table of "Failed" chips in a card keeps them
+  beside the time on a 375 px phone, while the Connected list, whose
+  widest chip is "Needs reconnect" or "Anmeldung fehlgeschlagen", puts
+  them below. A primary column with
   `truncate` grows to its row's width there (a stacked row's cut texts
   take no width of their own).
   In a stacked row the name and its second line wrap instead of
@@ -1182,14 +1195,27 @@ its content.
   before the label; the label says what it counts, the colour repeats
   it. With `onPressedChange` it is a filter tile instead: a toggle
   button (`aria-pressed` from `pressed`, called with the opposite), the
-  same look. Pressed shows as the fill surface with a hairline, the
-  label in ink and a check mark, never by colour alone and never as the
-  2 px focus ring. `trend` must then hold nothing interactive. A filter
+  same look; its line (`description`, `trend`) is the button's
+  description (`aria-describedby`), not part of its name. Pressed shows
+  as the selected surface (`--selected`) with a 1.5 px line in the ink
+  (`--selected-line`) inside the tile, the label in ink and semibold and
+  a check mark: never by colour alone, and never as the 2 px focus ring,
+  which sits outside the tile with a gap (#1192). Hover is the faint
+  `--subtle`. `trend` must then hold nothing interactive. A filter
   that is a single choice keeps one tile pressed ("All" while no other
   filter is on).
-- `StatTileGroup` (`label`) is the row of tiles: a named group, one
-  column on phones, two from 720 px, one row of equal columns from
-  1280 px (two to five tiles).
+- `StatTileGroup` (`label`) is the row of tiles: a named group, two
+  columns from 720 px, one row of equal columns from 1280 px (two to
+  five tiles). Below 720 px `phoneLayout` decides (#1187): `"compact"`
+  is two tiles per row, each one line of at least 44 px (label, figure,
+  the check mark when pressed), the description and trend out of sight
+  but still read (a filter tile's description, a figure's own text), so
+  the list under a row of filters is on the first screen; `"stacked"`
+  is one full tile per row (figures whose description or trend matters).
+  The default `"auto"` is compact when every tile is a filter tile, else
+  stacked. Set `"compact"` for filters beside a plain figure (Sync
+  health's "Sources failing") and for a loading skeleton of filter tiles
+  (plain tiles, the loaded group's shape).
 - `LinkTabs` (`label`) with `LinkTab`s are tabs that are links, for a
   page whose tab is in its URL (`?tab=`): a `<nav>` around a list of
   links, the current one `current` (`aria-current="page"`), no

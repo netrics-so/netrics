@@ -67,6 +67,8 @@
   --color-bad-tint: var(--bad-tint);
   --color-ok-on-ink: var(--ok-on-ink);
   --color-bad-on-ink: var(--bad-on-ink);
+  --color-selected: var(--selected);
+  --color-selected-line: var(--selected-line);
   --color-scrim: var(--scrim);
 
   --shadow-layer: var(--shadow-layer);
@@ -253,6 +255,19 @@
 }
 
 /*
+ * tile-compact: a StatTile (and its parts) in a StatTileGroup laid out
+ * compact on phones (data-phone-layout="compact"), below 720 px: one
+ * line per tile, two tiles per row (#1187).
+ */
+@custom-variant tile-compact {
+  @media (width < theme(--breakpoint-phone)) {
+    &:where([data-phone-layout="compact"] *) {
+      @slot;
+    }
+  }
+}
+
+/*
  * A time in a DataTable cell is one unit, never two lines (#1140): a
  * relative time ("2 hours ago") or a date keeps its row one line high.
  * (Before the layouts' block: not one of its switches.)
@@ -308,10 +323,134 @@
     --dt-drop: initial;
     --dt-narrow: initial;
   }
-  /* A third switch: a frame under 21 rem (a 320 px phone; a 375 px
-     one is 21.4 rem) puts a stacked row's chip under its name, so the
-     name has the whole line (#1160). */
-  @container (width < 21rem) {
+  /* A third switch, narrow: a frame under the table's own narrow width
+     (dt-n-<rem>, from layoutWidths: its name beside its widest chip and
+     the menu) puts a stacked row's chip, and the Status header, under
+     the name, so the name has the whole line (#1160, #1180). A table of
+     short chips keeps them beside the name in a card on a phone; one
+     with "Anmeldung fehlgeschlagen" moves them below. One rule per step
+     (NARROW_WIDTH_STEPS). */
+  @container dt-n-16 (width < 16rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-17 (width < 17rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-18 (width < 18rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-19 (width < 19rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-20 (width < 20rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-21 (width < 21rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-22 (width < 22rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-23 (width < 23rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-24 (width < 24rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-25 (width < 25rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-26 (width < 26rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-27 (width < 27rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-28 (width < 28rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-29 (width < 29rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-30 (width < 30rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-31 (width < 31rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-32 (width < 32rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-33 (width < 33rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-34 (width < 34rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-35 (width < 35rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-36 (width < 36rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-37 (width < 37rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-38 (width < 38rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-39 (width < 39rem) {
+    [data-dt] {
+      --dt-narrow: ;
+    }
+  }
+  @container dt-n-40 (width < 40rem) {
     [data-dt] {
       --dt-narrow: ;
     }
@@ -1565,8 +1704,9 @@
     justify-self: var(--dt-narrow-justify, var(--dt-stack-justify, auto));
     margin-top: var(--dt-narrow-gap, 0);
   }
-  /* Narrow: a row's chip under its name (the header keeps its place). */
-  [data-dt] > table > tbody > tr > [data-place="status"] {
+  /* Narrow: a row's chip under its name, and the Status header under
+     the name's header, so the header stays over its chips. */
+  [data-dt] > table > * > tr > [data-place="status"] {
     --dt-narrow-column: var(--dt-stack) var(--dt-narrow) 1;
     --dt-narrow-row: var(--dt-stack) var(--dt-narrow) 2;
     --dt-narrow-justify: var(--dt-stack) var(--dt-narrow) start;

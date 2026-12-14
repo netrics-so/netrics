@@ -288,7 +288,15 @@ export function DataTable<Row>({
       // the row lines' width is measured against (100cqi).
       style={
         cut
-          ? { containerName: `dt-s-${widths.stack} dt-d-${widths.drop}` }
+          ? {
+              containerName: [
+                `dt-s-${widths.stack}`,
+                `dt-d-${widths.drop}`,
+                widths.narrow ? `dt-n-${widths.narrow}` : null,
+              ]
+                .filter(Boolean)
+                .join(" "),
+            }
           : undefined
       }
       className={cn(

@@ -25,3 +25,28 @@ export function tableWidthStep(rem: number): number {
     Math.max(TABLE_WIDTH_MIN, Math.ceil(rem - 1e-9)),
   );
 }
+
+/**
+ * The widths (rem) under which a stacked row puts its status chip below
+ * the name instead of beside it (#1180): every rem from 16 to 40. A table
+ * with a status column names one of them on its frame (`dt-n-<n>`, from
+ * layoutWidths: what its name and its widest chip need side by side);
+ * styles.css has one rule per step. Under 16 rem (a 256 px frame) every
+ * chip goes below; a table that needs more than 40 rem side by side puts
+ * its chips below on every frame under 40 rem.
+ */
+export const NARROW_WIDTH_MIN = 16;
+export const NARROW_WIDTH_MAX = 40;
+
+export const NARROW_WIDTH_STEPS: readonly number[] = Array.from(
+  { length: NARROW_WIDTH_MAX - NARROW_WIDTH_MIN + 1 },
+  (_, index) => NARROW_WIDTH_MIN + index,
+);
+
+/** The first step at or above `rem`, within 16 to 40. */
+export function narrowWidthStep(rem: number): number {
+  return Math.min(
+    NARROW_WIDTH_MAX,
+    Math.max(NARROW_WIDTH_MIN, Math.ceil(rem - 1e-9)),
+  );
+}

@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 import type { SortDirection } from "#lib/sort-rows";
-import { tableWidthStep } from "#lib/table-widths";
+import { narrowWidthStep, tableWidthStep } from "#lib/table-widths";
 
 import { Icon } from "./icon";
 import { Skeleton } from "./skeleton";
@@ -159,16 +159,27 @@ const MENU_REM = 3.5;
 const EDGE_REM = 0.5;
 
 /**
+ * A stacked row's padding (1 rem each side) and the gap between the name
+ * and the chip (0.75 rem): 2.75 rem, where the two cells' least widths
+ * count 4 (their padding as columns, 2 rem each).
+ */
+const STACKED_SAVING_REM = 4 - 2.75;
+/** The stacked menu: its 2.75 rem button and the gap before it. */
+const STACKED_MENU_REM = 2.75 + 0.75;
+
+/**
  * The widths (rem, steps of TABLE_WIDTH_STEPS) below which a cut table
  * stacks its rows (`stack`: its non-low columns no longer fit at their
  * least widths) and below which its low priority columns give way
  * (`drop`: all columns no longer fit). A primary fill column also keeps a
  * quarter of the table. `need` is the unrounded width of all columns.
+ * `narrow` (a step of NARROW_WIDTH_STEPS, null without a primary and a
+ * status column): below it a stacked row's chip goes under the name.
  */
 export function layoutWidths(
   columns: Column[],
   menu: boolean,
-): { stack: number; drop: number; need: number } {
+): { stack: number; drop: number; need: number; narrow: number | null } {
   const need = (shown: Column[]) => {
     const primary = shown.find(
       (column) => column.role === "primary" && columnWidth(column) === "fill",
@@ -183,7 +194,24 @@ export function layoutWidths(
     return Math.max(leastWidth(primary) + others, others / 0.75);
   };
   const all = need(columns);
+  // Under `narrow` a stacked row puts its chip below the name (#1180):
+  // the name's least width beside the widest chip (the status column's
+  // least width, its minWidth) and the menu, per table, so short chips
+  // ("Failed") stay beside the name in a card on a phone while long ones
+  // ("Anmeldung fehlgeschlagen") go below.
+  const primary = columns.find((column) => column.role === "primary");
+  const status = columns.find((column) => column.role === "status");
+  const narrow =
+    primary && status
+      ? narrowWidthStep(
+          leastWidth(primary) +
+            leastWidth(status) -
+            STACKED_SAVING_REM +
+            (menu ? STACKED_MENU_REM : 0),
+        )
+      : null;
   return {
+    narrow,
     stack: tableWidthStep(
       need(columns.filter((column) => !dropsFirst(column))),
     ),

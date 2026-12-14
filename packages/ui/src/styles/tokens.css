@@ -51,6 +51,14 @@
   --ok-on-ink: #2f9a62;
   --bad-on-ink: #e0564e;
 
+  /* A pressed toggle (a filter tile): a surface a clear step darker than
+     the page's surface and the hover fill (at least 1.25:1 against both,
+     where --fill is a faint 1.19:1), muted text still 4.5:1 on it, and
+     a line in the ink. Neutral like the greys around it: never the
+     accent (the focus ring's colour) nor a status colour. */
+  --selected: #dfdfda;
+  --selected-line: var(--ink);
+
   /* Layers (flyout, modal, menus): the dimmed page behind a flyout or a
      modal, and the shadows of things that float. */
   --scrim: rgb(20 20 22 / 0.28);
@@ -126,6 +134,8 @@
   --bad-tint: #3a1a18;
   --ok-on-ink: #2f8f5b;
   --bad-on-ink: #d0453d;
+  --selected: #2e3034;
+  --selected-line: var(--ink);
   --scrim: rgb(0 0 0 / 0.55);
   --shadow-layer: 0 30px 80px -20px rgb(0 0 0 / 0.8), 0 0 0 1px var(--line);
   --shadow-menu: 0 16px 40px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line);
@@ -157,6 +167,8 @@
     --bad-tint: #3a1a18;
     --ok-on-ink: #2f8f5b;
     --bad-on-ink: #d0453d;
+    --selected: #2e3034;
+    --selected-line: var(--ink);
     --scrim: rgb(0 0 0 / 0.55);
     --shadow-layer: 0 30px 80px -20px rgb(0 0 0 / 0.8), 0 0 0 1px var(--line);
     --shadow-menu: 0 16px 40px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line);

@@ -9,11 +9,16 @@ import { StatTile, StatTileGroup } from "./stat-tile";
 
 afterEach(cleanup);
 
-/** The markup of StatTile before it could be a toggle (Task 9). */
+const noop = () => {};
+
+/**
+ * The markup of StatTile before it could be a toggle (Task 9), with the
+ * compact classes a group on a phone switches on (#1187).
+ */
 const BEFORE_FULL =
-  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4" data-testid="tile" aria-describedby="why" id="rev"><dt class="text-[13px] break-words text-ink-muted">Revenue</dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">€12,480</span></dd><dd class="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted"><span>+12%</span><span>last 30 days</span></dd></dl>';
+  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4 tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-3 tile-compact:py-1.5" data-testid="tile" aria-describedby="why" id="rev"><dt class="text-[13px] break-words text-ink-muted tile-compact:min-w-0 tile-compact:flex-1 tile-compact:leading-4 tile-compact:hyphens-auto">Revenue</dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums tile-compact:mt-0 tile-compact:max-w-[40%] tile-compact:shrink-0 tile-compact:text-base tile-compact:leading-5 tile-compact:tracking-normal"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">€12,480</span></dd><dd class="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted tile-compact:sr-only"><span>+12%</span><span>last 30 days</span></dd></dl>';
 const BEFORE_BARE =
-  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4"><dt class="text-[13px] break-words text-ink-muted">Sources</dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">12</span></dd></dl>';
+  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4 tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-3 tile-compact:py-1.5"><dt class="text-[13px] break-words text-ink-muted tile-compact:min-w-0 tile-compact:flex-1 tile-compact:leading-4 tile-compact:hyphens-auto">Sources</dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums tile-compact:mt-0 tile-compact:max-w-[40%] tile-compact:shrink-0 tile-compact:text-base tile-compact:leading-5 tile-compact:tracking-normal"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">12</span></dd></dl>';
 
 describe("StatTile", () => {
   it("pairs its label with the value, in tabular numerals", () => {
@@ -123,8 +128,10 @@ describe("StatTile as a filter toggle", () => {
     expect(button.getAttribute("data-slot")).toBe("stat-tile");
     expect(button.getAttribute("aria-pressed")).toBe("false");
     expect(button.getAttribute("data-testid")).toBe("failing");
-    expect(button.getAttribute("aria-describedby")).toBe("why");
-    // Its name is the label, the value and the line under them.
+    // The caller's description, then the tile's line (#1187).
+    expect(button.getAttribute("aria-describedby")).toMatch(/^why \S+$/);
+    // Its text is the label, the value and the line under them; the line
+    // is its description, not part of its name.
     expect(button.textContent).toBe("Failing2since yesterday");
     // Label and value are spans, nothing a button may not hold.
     expect(button.querySelector("dt, dd, div, p")).toBeNull();
@@ -174,16 +181,16 @@ describe("StatTile pressed look (fix round 1)", () => {
     return html.match(/^<button[^>]*class="([^"]*)"/)![1]!.split(" ");
   };
 
-  it("pressed is a fill, a 1 px ring, ink text and a check, never a 2 px ring like focus", () => {
+  it("pressed is the selected surface, a 1.5 px ink line, ink text and a check, never a 2 px ring like focus", () => {
     const on = classes(true);
-    expect(on).toContain("bg-fill");
-    expect(on).toContain("ring-1");
+    expect(on).toContain("bg-selected");
+    expect(on).toContain("ring-[1.5px]");
     expect(on.filter((c) => /^ring-2$|^ring-accent$/.test(c))).toEqual([]);
     // Focus stays the only 2 px outline, pressed or not.
     expect(on).toContain("focus-visible:focus-ring");
     const off = classes(false);
-    expect(off).not.toContain("bg-fill");
-    expect(off.filter((c) => /^ring-[12]$/.test(c))).toEqual([]);
+    expect(off).not.toContain("bg-selected");
+    expect(off.filter((c) => /^ring-/.test(c))).toEqual([]);
     const html = renderToStaticMarkup(
       <StatTile label="Failing" value="2" pressed onPressedChange={() => {}} />,
     );
@@ -212,6 +219,137 @@ describe("StatTile pressed look (fix round 1)", () => {
     expect(html).not.toContain('data-slot="mine"');
     expect(html).toMatch(/^<button[^>]*type="button"/);
     expect(html).toContain('data-testid="failing"');
+  });
+});
+
+describe("StatTile pressed look (#1192)", () => {
+  it("a pressed tile has the selected surface and aria-pressed, an unpressed one neither", () => {
+    const tile = (pressed: boolean) =>
+      renderToStaticMarkup(
+        <StatTile
+          label="Failing"
+          value="2"
+          pressed={pressed}
+          onPressedChange={() => {}}
+        />,
+      );
+    const on = tile(true);
+    const onClasses = on.match(/^<button[^>]*class="([^"]*)"/)![1]!.split(" ");
+    expect(on).toMatch(/^<button[^>]*aria-pressed="true"/);
+    expect(onClasses).toEqual(
+      expect.arrayContaining([
+        "bg-selected",
+        "ring-[1.5px]",
+        "ring-selected-line",
+        "ring-inset",
+      ]),
+    );
+    // The label in ink and semibold; the check mark beside it.
+    expect(on).toMatch(
+      /<span class="(?=[^"]*\btext-ink\b)(?=[^"]*\bfont-semibold\b)[^"]*">Failing/,
+    );
+    expect(on).toContain('data-slot="stat-tile-check"');
+    const off = tile(false);
+    const offClasses = off
+      .match(/^<button[^>]*class="([^"]*)"/)![1]!
+      .split(" ");
+    expect(off).toMatch(/^<button[^>]*aria-pressed="false"/);
+    expect(offClasses).not.toContain("bg-selected");
+    expect(offClasses.filter((c) => /^ring-/.test(c))).toEqual([]);
+    expect(off).not.toMatch(
+      /<span class="[^"]*\bfont-semibold\b[^"]*">Failing/,
+    );
+    expect(off).not.toContain('data-slot="stat-tile-check"');
+  });
+});
+
+describe("StatTileGroup on phones (#1187)", () => {
+  const group = (html: string) =>
+    new DOMParser()
+      .parseFromString(html, "text/html")
+      .querySelector<HTMLElement>('[data-slot="stat-tile-group"]')!;
+
+  it("a group of filter tiles is compact on phones by default, a group with one plain tile is not", () => {
+    const filters = group(
+      renderToStaticMarkup(
+        <StatTileGroup label="Filter sources">
+          <StatTile label="All" value="12" pressed onPressedChange={noop} />
+          <StatTile label="Failing" value="2" onPressedChange={noop} />
+        </StatTileGroup>,
+      ),
+    );
+    expect(filters.dataset.phoneLayout).toBe("compact");
+    // Two tiles per row below 720 px.
+    expect(filters.className.split(" ")).toContain("grid-cols-2");
+    const mixed = group(
+      renderToStaticMarkup(
+        <StatTileGroup label="Filter runs">
+          <StatTile label="Runs" value="12" pressed onPressedChange={noop} />
+          <StatTile label="Sources failing" value="1" />
+        </StatTileGroup>,
+      ),
+    );
+    expect(mixed.dataset.phoneLayout).toBe("stacked");
+    expect(mixed.className.split(" ")).toContain("grid-cols-1");
+  });
+
+  it('phoneLayout="stacked" never is', () => {
+    const stacked = group(
+      renderToStaticMarkup(
+        <StatTileGroup label="Filter sources" phoneLayout="stacked">
+          <StatTile label="All" value="12" pressed onPressedChange={noop} />
+          <StatTile label="Failing" value="2" onPressedChange={noop} />
+        </StatTileGroup>,
+      ),
+    );
+    expect(stacked.dataset.phoneLayout).toBe("stacked");
+    expect(stacked.className.split(" ")).not.toContain("grid-cols-2");
+  });
+
+  it('phoneLayout="compact" makes a group with a plain tile compact (a figure beside filters, a skeleton)', () => {
+    const compact = group(
+      renderToStaticMarkup(
+        <StatTileGroup label="Filter runs" phoneLayout="compact">
+          <StatTile label="Runs" value="–" description="Loading" />
+          <StatTile label="Sources failing" value="–" />
+        </StatTileGroup>,
+      ),
+    );
+    expect(compact.dataset.phoneLayout).toBe("compact");
+    expect(compact.className.split(" ")).toContain("grid-cols-2");
+    // A plain tile there is one line too, its description out of sight
+    // but still read with the figure.
+    const description = compact.querySelector("dd:last-child")!;
+    expect(description.textContent).toBe("Loading");
+    expect(description.className).toContain("tile-compact:sr-only");
+  });
+
+  it("a compact tile keeps its description as aria-describedby text", async () => {
+    const { container } = await mount(
+      <StatTileGroup label="Filter sources">
+        <StatTile
+          label="Failing"
+          value="2"
+          description="since yesterday"
+          trend={<span>+1</span>}
+          onPressedChange={noop}
+          aria-describedby="why"
+        />
+      </StatTileGroup>,
+    );
+    const button = container.querySelector("button")!;
+    const ids = button.getAttribute("aria-describedby")!.split(" ");
+    // The caller's description first, then the tile's own line.
+    expect(ids[0]).toBe("why");
+    const line = document.getElementById(ids[1]!)!;
+    expect(line.textContent).toBe("+1since yesterday");
+    expect(button.contains(line)).toBe(true);
+    // Out of the name (read once, as the description), out of sight on
+    // a phone, laid out one line: label, figure, check.
+    expect(line.getAttribute("aria-hidden")).toBe("true");
+    expect(line.className).toContain("tile-compact:sr-only");
+    expect(button.className).toContain("tile-compact:min-h-11");
+    expect(button.className).toContain("tile-compact:flex-row");
   });
 });
 

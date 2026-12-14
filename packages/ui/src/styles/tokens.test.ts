@@ -31,6 +31,8 @@ const COLOR_TOKENS = [
   "--bad-tint",
   "--ok-on-ink",
   "--bad-on-ink",
+  "--selected",
+  "--selected-line",
 ] as const;
 
 /** Layer tokens that differ per theme: the scrim and the floating shadows. */
@@ -285,6 +287,18 @@ describe("tokens.css", () => {
       ),
       ["--on-ink", "--ink-muted", 3],
     ];
+
+    // A pressed toggle (a filter tile, #1192): its text reads on its
+    // surface, and the surface is a clear step from the page's surface
+    // and from the hover fill (--subtle), not a faint one.
+    pairs.push(
+      ["--ink", "--selected", 4.5],
+      ["--ink-muted", "--selected", 4.5],
+      ["--selected", "--surface", 1.25],
+      ["--selected", "--subtle", 1.25],
+      // Its line is the ink: a non-text mark, 3:1 on its own surface.
+      ["--selected-line", "--selected", 3],
+    );
 
     it.each(pairs)("%s on %s reaches %s:1", (foreground, background, min) => {
       expect(

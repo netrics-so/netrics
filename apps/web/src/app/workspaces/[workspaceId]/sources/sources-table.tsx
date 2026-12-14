@@ -471,7 +471,12 @@ export function ConnectedListSkeleton() {
   const columns = useColumns(NO_LOGOS);
   return (
     <>
-      <StatTileGroup label={t("tilesLabel")} aria-busy="true">
+      <StatTileGroup
+        label={t("tilesLabel")}
+        // The loaded group's shape on a phone (its tiles are filters).
+        phoneLayout="compact"
+        aria-busy="true"
+      >
         {(["all", ...SOURCE_FILTERS] as const).map((filter) => (
           <StatTile
             key={filter}
