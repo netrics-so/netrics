@@ -11,7 +11,7 @@ import { canonicalJson, type ModelDimension } from "@netrics/domain";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { newDataId } from "@/lib/data-editing";
-import { ColumnPicker, ColumnSelect } from "../fields";
+import { ColumnPicker, ColumnSelect } from "../fields/columns";
 import { DatasetSelect } from "../fields/dataset-select";
 import { ItemFlyout } from "../editor/item-flyout";
 import { itemActions } from "./model-item-actions";

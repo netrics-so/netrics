@@ -4,7 +4,7 @@ import { Field } from "@netrics/ui/components/field";
 import { Textarea } from "@netrics/ui/components/textarea";
 import { newDataId } from "@/lib/data-editing";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
-import { AggregateFields } from "../../fields";
+import { AggregateFields } from "../../fields/aggregate-fields";
 import { AddRowButton, RepeatRow, useRepeatRows } from "./repeat-row";
 import type { StepFormState } from "./step-state";
 

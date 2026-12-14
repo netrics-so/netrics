@@ -13,7 +13,7 @@ import { suggestAppendColumnMapping } from "@/lib/preparation-editing";
 import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
-import { ColumnPicker } from "../../fields";
+import { ColumnPicker } from "../../fields/columns";
 import { InputSelect } from "../../fields/dataset-select";
 import { AddRowButton, RepeatRow, useRepeatRows } from "./repeat-row";
 import type { StepFormState } from "./step-state";

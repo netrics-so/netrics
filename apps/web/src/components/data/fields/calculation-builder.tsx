@@ -34,7 +34,7 @@ import {
   fieldOptions,
   type BuilderNoun,
 } from "./condition-builder";
-import { ColumnPicker } from "../fields";
+import { ColumnPicker } from "./columns";
 import { useShowIncomplete } from "./incomplete";
 import { LiteralField } from "./literal-field";
 

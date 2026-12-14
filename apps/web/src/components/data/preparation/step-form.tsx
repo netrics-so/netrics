@@ -25,7 +25,7 @@ import {
 import { resolveExpressionDraft } from "@/lib/expression-draft";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { detectedCasts, detectTypeSteps } from "@/lib/type-detection";
-import { ColumnChecks, ColumnSelect } from "../fields";
+import { ColumnChecks, ColumnSelect } from "../fields/columns";
 import {
   AppendStep,
   appendMapping,

@@ -5,7 +5,8 @@ import { optionsOf } from "@/test/interact";
 import { byRole } from "@/test/roles";
 import type { DataSource } from "./data-api";
 import { overlayDraftSources } from "./data-source-metadata";
-import { AggregateFields, ColumnSelect } from "@/components/data/fields";
+import { ColumnSelect } from "@/components/data/fields/columns";
+import { AggregateFields } from "@/components/data/fields/aggregate-fields";
 
 const source = (id: string, prefix: string): DataSource => ({
   id,

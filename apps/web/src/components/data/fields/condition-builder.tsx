@@ -23,7 +23,7 @@ import {
   type BuilderNoun,
   type RowDisplay,
 } from "../lib/builder-logic";
-import { ColumnPicker } from "../fields";
+import { ColumnPicker } from "./columns";
 import { useShowIncomplete } from "./incomplete";
 import { ListField, LiteralField } from "./literal-field";
 import { useListKeys, useRemoveFocus } from "./removable";

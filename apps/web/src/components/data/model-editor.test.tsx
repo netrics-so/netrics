@@ -22,7 +22,10 @@ import {
 } from "./model/model-logic";
 import { ModelEditor } from "./model/model-editor";
 import { PreviewScopeHint } from "./model/model-preview";
-import { changeAggregateOperation, unfitAggregateField } from "./fields";
+import {
+  changeAggregateOperation,
+  unfitAggregateField,
+} from "./fields/aggregate-fields";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,

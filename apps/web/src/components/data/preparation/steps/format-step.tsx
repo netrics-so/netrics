@@ -1,7 +1,7 @@
 "use client";
 import type { DataField, DataType } from "@netrics/domain";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
-import { ColumnSelect } from "../../fields";
+import { ColumnSelect } from "../../fields/columns";
 import { FormatField } from "../../fields/format-field";
 import type { StepFormState } from "./step-state";
 
