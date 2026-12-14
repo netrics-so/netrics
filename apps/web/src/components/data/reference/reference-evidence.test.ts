@@ -296,3 +296,122 @@ describe("#1181 review C1: a typed value keeps its text until a visible reading 
     expect(saves(said)).toEqual(["1.234", "1.234", "12.5"]);
   });
 });
+
+describe("#1181 re-review: no value changes silently", () => {
+  /**
+   * A block of 1,234 / 8 (the question opens), a value typed in the
+   * page's notation that the question also asks about, then the answer
+   * the other notation's way: 1.234 and 5678 on an English page.
+   */
+  function answeredTyped(locale: Locale): State {
+    const [grouped, typed, said] =
+      locale === "en" ? ["1,234", "5.678", ","] : ["1.234", "5,678", "."];
+    const start = block([grouped, "8"], locale, 4);
+    const withTyped = type(start, 2, typed, locale);
+    expect(saves(withTyped)).toEqual([null, "8", null, ""]);
+    const answered = {
+      ...withTyped,
+      ...answer(withTyped, { decimalSeparator: said as "," | "." }, locale),
+    };
+    expect(saves(answered)).toEqual(["1.234", "8", "5678", ""]);
+    return answered;
+  }
+
+  it.each(["en", "de"] as const)(
+    "%s: a later value typed into an empty row: 5678 the answer gave stays 5678",
+    (locale) => {
+      const later = type(
+        answeredTyped(locale),
+        3,
+        locale === "en" ? "5.5" : "5,5",
+        locale,
+      );
+      expect(saves(later)).toEqual(["1.234", "8", "5678", "5.5"]);
+    },
+  );
+
+  it.each(["en", "de"] as const)(
+    "%s: the answer's data rows removed: 5678 stays",
+    (locale) => {
+      const state = answeredTyped(locale);
+      const removed = removeRows(
+        state.rows,
+        FIELDS,
+        [0, 1],
+        locale,
+        state.pasted,
+      );
+      expect(saves(removed)).toEqual(["5678", ""]);
+    },
+  );
+
+  it.each(["en", "de"] as const)(
+    "%s: the answer's data rows cleared: 5678 stays",
+    (locale) => {
+      const state = answeredTyped(locale);
+      const cleared = type(type(state, 0, "", locale), 1, "", locale);
+      expect(saves(cleared)).toEqual(["", "", "5678", ""]);
+    },
+  );
+
+  it.each(["en", "de"] as const)(
+    "%s: a block pasted over the answer's data: 5678 stays",
+    (locale) => {
+      const state = answeredTyped(locale);
+      const over = pasteBlock(
+        state.rows,
+        FIELDS,
+        { row: 0, column: 1 },
+        [[locale === "en" ? "3.5" : "3,5"], ["9"]],
+        locale,
+        state.pasted,
+      );
+      expect(saves(over)).toEqual(["3.5", "9", "5678", ""]);
+    },
+  );
+
+  it.each<[Locale, string[], string[], string[], string]>([
+    [
+      "en",
+      ["874,702", "225,904", "221,869"],
+      ["620,791", "17.470,5"],
+      ["114,163", "278.5"],
+      "874.702",
+    ],
+    [
+      "de",
+      ["574.999", "225.904", "221.869"],
+      ["620.791", "17,470.5"],
+      ["114.163", "278,5"],
+      "574.999",
+    ],
+  ])(
+    "%s: evidence replaced by contradicting evidence: the values it read are kept and marked, not flipped; the answer decides",
+    (locale, first, evidence, replacement, kept) => {
+      const start = block([...first, ...evidence], locale, 5);
+      expect(saves(start)[0]).toBe(kept);
+      expect(question(start, locale)).toMatchObject({ byValues: true });
+      const replaced = pasteBlock(
+        start.rows,
+        FIELDS,
+        { row: 3, column: 1 },
+        replacement.map((text) => [text]),
+        locale,
+        start.pasted,
+      );
+      // Never the other reading's value, unmarked.
+      expect(saves(replaced).slice(0, 3)).toEqual([null, null, null]);
+      expect(question(replaced, locale)).toMatchObject({ answered: false });
+      // Answered the way they were read: their values again.
+      const said = {
+        ...replaced,
+        ...answer(
+          replaced,
+          { decimalSeparator: locale === "en" ? "," : "." },
+          locale,
+        ),
+      };
+      expect(saves(said)[0]).toBe(kept);
+    },
+  );
+});

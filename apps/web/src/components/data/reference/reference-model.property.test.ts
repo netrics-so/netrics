@@ -1,30 +1,45 @@
 /**
  * The reference editor's reading as a model-based property (#1181
- * review): random sequences of what a user does to two number (or date)
- * columns, in any order, with ambiguous text arriving at any point:
- * type a value, paste a block of 1–3 rows over 1–2 columns, clear a cell,
- * undo and redo a cell's text (the grid's in-cell undo commits as
- * typing), add and remove rows, answer a field's question either way and
- * flip the "in use" switch.
+ * review and re-review): random sequences of what a user does to two
+ * number (or date) fields, in any order, with ambiguous text arriving at
+ * any point: type a value, paste a block of 1–3 rows over 1–2 columns,
+ * clear a cell, undo and redo a cell's text (the grid's in-cell undo
+ * commits as typing), add and remove rows, answer a field's question
+ * either way, flip the "in use" switch, change a field's type, remove a
+ * field (another takes its place), import a table over the rows, and
+ * save then reload.
  *
- * After every step the oracle checks the invariant itself, from the
- * cells' original text and what the field shows, sharing no code with
- * the reader (`meant`, `meantDate`):
+ * After every step the oracle checks two things, from the cells'
+ * original text, what the fields show and the step itself, sharing no
+ * code with the reader (`meant`, `meantDate`):
  *
- *   every unmarked cell holds the value its original text means under
- *   the reading the field shows (its answer or the reading its values
- *   chose, else the page's notation), or the value its text has under
- *   every reading, or the value the user's last answer for the field
- *   gave it. Anything else must be marked.
+ * - State: every unmarked cell holds the value its original text means
+ *   under the reading its field shows (its answer or the reading its
+ *   values chose, else the page's notation), or the value its text has
+ *   under every reading, or the value an answer the field no longer
+ *   shows gave it.
+ * - Transition (R1): a cell the step did not write keeps its value or is
+ *   marked, unless the step was the user's own act on its field's
+ *   reading (an answer, the switch, a type change).
  *
  * Seeded and bounded; a failure prints the sequence that led to it.
  * PROPERTY_SEEDS=n runs n seeds per case (default 4).
  */
 import { describe, expect, it } from "vitest";
-import type { DataField, Locale, TextReading } from "@netrics/domain";
-import { referenceCellValue } from "@/lib/data-editing";
-import { NO_PASTE, type Pasted } from "./reference-import";
-import { pasteBlock, removeRows, typeCell } from "./reference-column";
+import type { DataField, DataType, Locale, TextReading } from "@netrics/domain";
+import { newDataId, referenceCellValue } from "@/lib/data-editing";
+import {
+  dropPastedColumn,
+  importPasted,
+  NO_PASTE,
+  type Pasted,
+} from "./reference-import";
+import {
+  pasteBlock,
+  removeRows,
+  retypeColumn,
+  typeCell,
+} from "./reference-column";
 import {
   meant,
   meantDate,
@@ -32,14 +47,18 @@ import {
   savedNumber,
 } from "./reference-property-kit";
 import { answerReading, readingQuestion } from "./reference-question";
-import { loadedRow, newRow, type ReferenceRow } from "./reference-reading";
+import {
+  loadedRow,
+  newRow,
+  withoutColumn,
+  type ReferenceRow,
+} from "./reference-reading";
 
 type Kind = "number" | "date";
 type Notation = "de" | "en" | "dmy" | "mdy";
-type State = { rows: ReferenceRow[]; pasted: Pasted };
 
 const SEEDS = Number(process.env.PROPERTY_SEEDS ?? 4);
-const RUNS = 250;
+const RUNS = Number(process.env.PROPERTY_RUNS ?? 250);
 const STEPS = 16;
 
 const READINGS: Record<Kind, readonly [Notation, Notation]> = {
@@ -87,181 +106,314 @@ function writer(kind: Kind, next: () => number) {
   };
 }
 
-function run(kind: Kind, locale: Locale, seed: number) {
+/** Which actions a run may take (the transition check alone, or all). */
+type Options = { actions: "basic" | "all"; transitions: boolean };
+
+function run(kind: Kind, locale: Locale, seed: number, options: Options) {
   const next = random(seed);
   const text = writer(kind, next);
-  const fields: DataField[] = [
+  let fields: DataField[] = [
     { id: "id", name: "ID", type: "string", nullable: false },
     { id: "a", name: "A", type: kind, nullable: true },
     { id: "b", name: "B", type: kind, nullable: true },
   ];
-  let state: State = {
-    rows: Array.from({ length: 4 }, (_, index) =>
-      loadedRow(fields, { id: `r${index}`, a: null, b: null }),
-    ),
-    pasted: NO_PASTE,
-  };
+  let rows: ReferenceRow[] = Array.from({ length: 4 }, (_, index) =>
+    loadedRow(fields, { id: `r${index}`, a: null, b: null }),
+  );
+  let pasted: Pasted = NO_PASTE;
   /**
-   * The model: each cell's original text and its undo history; per field
-   * the answer it shows; per cell the value an answer gave it that has
-   * since visibly ended (the field no longer shows it), which stays the
-   * user's until the cell is edited.
+   * The model, by row key and field id: each cell's original text (or
+   * that it holds a stored value, after a reload), its undo history, the
+   * values an answer the field showed gave its cells, and the value an
+   * answer that has since ended gave a cell (the user's until edited).
    */
   const texts = new Map<string, string>();
+  const stored = new Set<string>();
   const history = new Map<string, { list: string[]; at: number }>();
   const settled = new Map<string, string>();
-  const standing = new Map<number, Notation>();
-  const id = (key: string, column: number) => `${key}:${column}`;
+  const standing = new Map<
+    string,
+    { notation: Notation; values: Map<string, string> }
+  >();
+  const id = (key: string, field: string) => `${key}:${field}`;
   const log: string[] = [];
+  let names = 2;
 
-  const write = (key: string, column: number, value: string) => {
-    texts.set(id(key, column), value);
-    settled.delete(id(key, column));
+  const valueFields = () => fields.slice(1);
+  const columnOf = (fieldId: string) =>
+    fields.findIndex((f) => f.id === fieldId);
+  const write = (key: string, fieldId: string, value: string) => {
+    texts.set(id(key, fieldId), value);
+    stored.delete(id(key, fieldId));
+    settled.delete(id(key, fieldId));
   };
-  const typeAt = (row: number, column: number, value: string) => {
-    const key = state.rows[row]!.key;
-    state = typeCell(
-      state.rows,
-      fields,
-      { row, column },
-      value,
-      locale,
-      state.pasted,
-    );
-    write(key, column, value);
-  };
-  const remember = (key: string, column: number, value: string) => {
-    const entry = history.get(id(key, column)) ?? { list: [""], at: 0 };
+  const remember = (key: string, fieldId: string, value: string) => {
+    const entry = history.get(id(key, fieldId)) ?? { list: [""], at: 0 };
     entry.list = [...entry.list.slice(0, entry.at + 1), value];
     entry.at = entry.list.length - 1;
-    history.set(id(key, column), entry);
+    history.set(id(key, fieldId), entry);
   };
-  const saved = (row: ReferenceRow, column: number) => {
+  /** The value a cell saves, or null when it is marked or empty. */
+  const saved = (row: ReferenceRow, column: number): string | null => {
     const cell = row.cells[column] ?? "";
+    if (!cell || row.unread?.includes(column)) return null;
+    const type = fields[column]!.type;
+    if (type === "string") return `text:${cell}`;
     return kind === "number"
-      ? savedNumber(referenceCellValue("number", cell, true))
+      ? savedNumber(referenceCellValue(type, cell, true))
       : cell;
   };
+  const snapshot = () =>
+    new Map(
+      rows.flatMap((row) =>
+        valueFields().map((field) => [
+          id(row.key, field.id),
+          saved(row, columnOf(field.id)),
+        ]),
+      ),
+    );
 
   const answer = (column: number, which: 0 | 1, flip: boolean) => {
     const field = fields[column]!;
-    const question = readingQuestion(
-      field,
-      column,
-      state.rows,
-      state.pasted,
-      locale,
-    );
+    if (field.type !== kind) return false;
+    const question = readingQuestion(field, column, rows, pasted, locale);
     if (!question || question.answered !== flip) return false;
     const reading = question.answers[flip ? 1 : which].reading;
-    state = {
-      ...state,
-      ...answerReading(
-        state.rows,
-        column,
-        field,
-        reading,
-        locale,
-        state.pasted,
-      ),
-    };
+    ({ rows, pasted } = answerReading(
+      rows,
+      column,
+      field,
+      reading,
+      locale,
+      pasted,
+    ));
     return true;
   };
 
-  const check = () => {
-    for (const column of [1, 2]) {
-      const field = fields[column]!;
-      const question = readingQuestion(
-        field,
-        column,
-        state.rows,
-        state.pasted,
-        locale,
-      );
+  const fail = (message: string) => {
+    throw new Error(
+      `${kind}, page ${locale}, seed ${seed}: ${message}\n  ${log.join("\n  ")}`,
+    );
+  };
+
+  const checkState = () => {
+    for (const field of valueFields()) {
+      const column = columnOf(field.id);
+      if (field.type !== kind) continue;
+      const question = readingQuestion(field, column, rows, pasted, locale);
       const shown = question?.answered
         ? notationOf(question.answers[0].reading)!
         : page(kind, locale);
-      // An answer the field showed and no longer shows has ended: what it
-      // gave each cell stays, visibly so.
+      // An answer the field showed and no longer shows has ended: the
+      // values it gave the cells it read (as they were while it stood)
+      // stay, visibly so.
       const answer =
         question?.answered && !question.byValues ? shown : undefined;
-      const ended = standing.get(column);
-      if (ended && !answer)
-        for (const row of state.rows) {
-          const original = texts.get(id(row.key, column)) ?? "";
-          if (!original.trim() || row.unread?.includes(column)) continue;
-          const value = saved(row, column);
-          if (value !== null && value === means(kind, original, ended))
-            settled.set(id(row.key, column), value);
-        }
-      if (answer) standing.set(column, answer);
-      else standing.delete(column);
-      for (const row of state.rows) {
-        const original = texts.get(id(row.key, column)) ?? "";
-        if (!original.trim() || row.unread?.includes(column)) continue;
+      const ended = standing.get(field.id);
+      if (ended && answer !== ended.notation)
+        for (const [cell, value] of ended.values) settled.set(cell, value);
+      const values = new Map<string, string>();
+      for (const row of rows) {
+        const cell = id(row.key, field.id);
+        const original = texts.get(cell) ?? "";
         const value = saved(row, column);
+        if (!original.trim() || value === null) continue;
+        if (stored.has(cell)) continue;
         const [one, two] = READINGS[kind].map((n) => means(kind, original, n));
         const allowed =
           one === two || one === null || two === null
             ? [one ?? two]
-            : [
-                means(kind, original, shown),
-                settled.get(id(row.key, column)) ?? null,
-              ];
-        if (value === null || !allowed.includes(value))
-          throw new Error(
-            `${kind}, page ${locale}, seed ${seed}: “${original}” in ${field.name} saves ${value}, unmarked; ` +
-              `the field shows ${question?.answered ? shown : "no reading"}, allowed ${JSON.stringify(allowed)}\n  ` +
-              log.join("\n  "),
+            : [means(kind, original, shown), settled.get(cell) ?? null];
+        if (!allowed.includes(value))
+          fail(
+            `“${original}” in ${field.name} saves ${value}, unmarked; the field shows ${question?.answered ? shown : "no reading"}, allowed ${JSON.stringify(allowed)}`,
           );
+        if (answer && value === means(kind, original, answer))
+          values.set(cell, value);
       }
+      if (answer) standing.set(field.id, { notation: answer, values });
+      else standing.delete(field.id);
     }
   };
 
-  const counts = { answers: 0, switches: 0, removals: 0, pastes: 0 };
+  const checkTransition = (
+    before: Map<string, string | null>,
+    written: Set<string>,
+    acted: Set<string>,
+  ) => {
+    for (const row of rows)
+      for (const field of valueFields()) {
+        const cell = id(row.key, field.id);
+        if (!before.has(cell) || written.has(cell) || acted.has(field.id))
+          continue;
+        const was = before.get(cell)!;
+        const now = saved(row, columnOf(field.id));
+        if (was !== null && now !== null && now !== was)
+          fail(
+            `“${texts.get(cell) ?? ""}” in ${field.name} changed from ${was} to ${now}, unmarked, without being edited or answered`,
+          );
+      }
+  };
+
+  const counts: Record<string, number> = {};
+  const count = (name: string) => (counts[name] = (counts[name] ?? 0) + 1);
   for (let step = 0; step < STEPS; step++) {
+    const before = snapshot();
+    const written = new Set<string>();
+    const acted = new Set<string>();
     const action = next();
-    const rows = state.rows.length;
-    const row = Math.floor(next() * rows);
+    const row = Math.floor(next() * rows.length);
     const column = next() < 0.5 ? 1 : 2;
-    if (action < 0.25) {
+    const fieldId = fields[column]!.id;
+    const extra = options.actions === "all" ? next() : 1;
+    const typeAt = (at: number, value: string) => {
+      const key = rows[at]!.key;
+      ({ rows, pasted } = typeCell(
+        rows,
+        fields,
+        { row: at, column },
+        value,
+        locale,
+        pasted,
+      ));
+      write(key, fieldId, value);
+      written.add(id(key, fieldId));
+    };
+    if (extra < 0.04) {
+      // Change a field's type: to its sibling, or to Text and back.
+      const field = fields[column]!;
+      const round = kind === "date" || next() < 0.5;
+      const to: DataType[] = round
+        ? ["string", kind]
+        : [field.type === "number" ? "decimal" : "number"];
+      for (const type of to) {
+        const current = fields[column]!;
+        ({ rows, pasted } = retypeColumn(
+          rows,
+          column,
+          current,
+          type,
+          locale,
+          pasted,
+        ));
+        fields = fields.map((f) => (f.id === current.id ? { ...f, type } : f));
+      }
+      log.push(`type of ${field.name} → ${to.join(" → ")}`);
+      acted.add(field.id);
+      count("typeChanges");
+    } else if (extra < 0.07) {
+      // Remove a field; a new, empty one takes its place at the end.
+      const field = fields[column]!;
+      rows = rows.map((r) => withoutColumn(r, column));
+      pasted = dropPastedColumn(pasted, column);
+      fields = fields.filter((f) => f.id !== field.id);
+      const added: DataField = {
+        id: newDataId(),
+        name: `C${++names}`,
+        type: kind,
+        nullable: true,
+      };
+      fields = [...fields, added];
+      rows = rows.map((r) => ({ ...r, cells: [...r.cells, ""] }));
+      log.push(`remove field ${field.name}, add ${added.name}`);
+      count("fieldRemovals");
+    } else if (extra < 0.1) {
+      // Import a table over the rows: everything is new.
+      const lines = Array.from({ length: 1 + Math.floor(next() * 3) }, (_, i) =>
+        [`r${i}`, text(), text()].join("\t"),
+      );
+      const table = [fields.map((f) => f.name).join("\t"), ...lines].join("\n");
+      const result = importPasted(table, locale, fields);
+      if (!result) continue;
+      log.push(`import ${JSON.stringify(lines)}`);
+      fields = result.fields;
+      rows = result.rows;
+      pasted = result.pasted;
+      texts.clear();
+      stored.clear();
+      history.clear();
+      settled.clear();
+      standing.clear();
+      rows.forEach((r, i) =>
+        lines[i]!.split("\t")
+          .slice(1)
+          .forEach((value, j) => write(r.key, fields[j + 1]!.id, value)),
+      );
+      count("imports");
+      checkState();
+      continue;
+    } else if (extra < 0.13) {
+      // Save, then reload: only when nothing is marked (Save refuses).
+      if (rows.some((r) => r.unread?.length)) continue;
+      log.push("save and reload");
+      const reloaded = rows.map((r) =>
+        loadedRow(
+          fields,
+          Object.fromEntries(
+            fields.map((f, at) => [
+              f.id,
+              referenceCellValue(f.type, r.cells[at] ?? "", true),
+            ]),
+          ),
+        ),
+      );
+      const moved = new Map(rows.map((r, i) => [r.key, reloaded[i]!.key]));
+      const previous = [...before];
+      before.clear();
+      for (const [cell, value] of previous) {
+        const [key, f] = cell.split(":") as [string, string];
+        const now = id(moved.get(key)!, f);
+        before.set(now, value);
+        texts.set(now, texts.get(cell) ?? "");
+        stored.add(now);
+      }
+      rows = reloaded;
+      pasted = NO_PASTE;
+      history.clear();
+      settled.clear();
+      standing.clear();
+      count("reloads");
+    } else if (action < 0.25) {
       const value = text();
-      log.push(`type “${value}” at ${row},${column}`);
-      const key = state.rows[row]!.key;
-      typeAt(row, column, value);
-      remember(key, column, value);
+      log.push(`type “${value}” at ${row},${fields[column]!.name}`);
+      typeAt(row, value);
+      remember(rows[row]!.key, fieldId, value);
     } else if (action < 0.5) {
       const height = 1 + Math.floor(next() * 3);
       const width = column === 1 && next() < 0.4 ? 2 : 1;
       const block = Array.from({ length: height }, () =>
         Array.from({ length: width }, () => text()),
       );
-      log.push(`paste ${JSON.stringify(block)} at ${row},${column}`);
+      log.push(
+        `paste ${JSON.stringify(block)} at ${row},${fields[column]!.name}`,
+      );
       const result = pasteBlock(
-        state.rows,
+        rows,
         fields,
         { row, column },
         block,
         locale,
-        state.pasted,
+        pasted,
       );
-      state = { rows: result.rows, pasted: result.pasted };
+      rows = result.rows;
+      pasted = result.pasted;
       block.forEach((values, offset) =>
         values.forEach((value, j) => {
-          const key = state.rows[row + offset]!.key;
-          write(key, column + j, value);
-          remember(key, column + j, value);
+          const key = rows[row + offset]!.key;
+          const target = fields[column + j]!.id;
+          write(key, target, value);
+          written.add(id(key, target));
+          remember(key, target, value);
         }),
       );
-      counts.pastes++;
+      count("pastes");
     } else if (action < 0.58) {
-      log.push(`clear ${row},${column}`);
-      const key = state.rows[row]!.key;
-      typeAt(row, column, "");
-      remember(key, column, "");
+      log.push(`clear ${row},${fields[column]!.name}`);
+      typeAt(row, "");
+      remember(rows[row]!.key, fieldId, "");
     } else if (action < 0.66) {
-      const key = state.rows[row]!.key;
-      const entry = history.get(id(key, column));
+      const key = rows[row]!.key;
+      const entry = history.get(id(key, fieldId));
       const back = next() < 0.6;
       if (
         !entry ||
@@ -270,62 +422,75 @@ function run(kind: Kind, locale: Locale, seed: number) {
         continue;
       entry.at += back ? -1 : 1;
       const value = entry.list[entry.at]!;
-      log.push(`${back ? "undo" : "redo"} at ${row},${column} → “${value}”`);
-      typeAt(row, column, value);
+      log.push(
+        `${back ? "undo" : "redo"} at ${row},${fields[column]!.name} → “${value}”`,
+      );
+      typeAt(row, value);
     } else if (action < 0.74) {
-      if (rows <= 1) continue;
+      if (rows.length <= 1) continue;
       log.push(`remove row ${row}`);
-      state = removeRows(state.rows, fields, [row], locale, state.pasted);
-      counts.removals++;
+      ({ rows, pasted } = removeRows(rows, fields, [row], locale, pasted));
+      count("removals");
     } else if (action < 0.78) {
       log.push("add a row");
-      state = { ...state, rows: [...state.rows, newRow(fields.length)] };
+      rows = [...rows, newRow(fields.length)];
     } else if (action < 0.9) {
-      // The field that asks (either, if both do).
       const which = next() < 0.5 ? 0 : 1;
       const asked = [column, 3 - column].find((at) => answer(at, which, false));
       if (asked) {
-        log.push(`answer ${asked} with answer ${which}`);
-        counts.answers++;
+        log.push(`answer ${fields[asked]!.name} with answer ${which}`);
+        acted.add(fields[asked]!.id);
+        count("answers");
       }
     } else {
       const flipped = [column, 3 - column].find((at) => answer(at, 0, true));
       if (flipped) {
-        log.push(`switch ${flipped}`);
-        counts.switches++;
+        log.push(`switch ${fields[flipped]!.name}`);
+        acted.add(fields[flipped]!.id);
+        count("switches");
       }
     }
-    check();
+    if (options.transitions) checkTransition(before, written, acted);
+    checkState();
   }
   return counts;
 }
 
+const CASES = (["number", "date"] as const).flatMap((kind) =>
+  (["en", "de"] as const).map((locale) => [kind, locale] as const),
+);
+const seedOf = (kind: Kind, locale: Locale, seed: number, index: number) =>
+  seed * 10_000 +
+  index +
+  (kind === "date" ? 500 : 0) +
+  (locale === "de" ? 1_000_000 : 0);
+
+function many(kind: Kind, locale: Locale, options: Options) {
+  const total: Record<string, number> = {};
+  for (let seed = 1; seed <= SEEDS; seed++)
+    for (let index = 0; index < RUNS; index++)
+      for (const [name, n] of Object.entries(
+        run(kind, locale, seedOf(kind, locale, seed, index), options),
+      ))
+        total[name] = (total[name] ?? 0) + n;
+  return total;
+}
+
 describe("the reference editor's reading, as a model (#1181 review)", () => {
-  it.each(
-    (["number", "date"] as const).flatMap((kind) =>
-      (["en", "de"] as const).map((locale) => [kind, locale] as const),
-    ),
-  )(
-    "%s fields on a page in %s: no unmarked cell holds a value its text does not mean under the shown reading",
+  it.each(CASES)(
+    "%s fields on a page in %s: no unmarked cell holds a value its text does not mean under the shown reading, and none changes silently",
     (kind, locale) => {
-      const total = { answers: 0, switches: 0, removals: 0, pastes: 0 };
-      for (let seed = 1; seed <= SEEDS; seed++)
-        for (let index = 0; index < RUNS; index++) {
-          const counts = run(
-            kind,
-            locale,
-            seed * 10_000 +
-              index +
-              (kind === "date" ? 500 : 0) +
-              (locale === "de" ? 1_000_000 : 0),
-          );
-          for (const key of Object.keys(total) as (keyof typeof total)[])
-            total[key] += counts[key];
-        }
-      // The sequences reach answers, switches and removals often.
-      expect(total.answers).toBeGreaterThan(60 * SEEDS);
-      expect(total.switches).toBeGreaterThan(20 * SEEDS);
-      expect(total.removals).toBeGreaterThan(160 * SEEDS);
+      const total = many(kind, locale, { actions: "all", transitions: true });
+      // The sequences reach every kind of step often.
+      expect(total.answers).toBeGreaterThan(40 * SEEDS);
+      expect(total.switches).toBeGreaterThan(10 * SEEDS);
+      expect(total.removals).toBeGreaterThan(100 * SEEDS);
+      expect(total.typeChanges).toBeGreaterThan(30 * SEEDS);
+      expect(total.fieldRemovals).toBeGreaterThan(30 * SEEDS);
+      expect(total.imports).toBeGreaterThan(30 * SEEDS);
+      expect(total.reloads).toBeGreaterThan(10 * SEEDS);
     },
+    // Generous: a seed takes about a tenth of a second per case.
+    5_000 + SEEDS * 1_000,
   );
 });

@@ -17,13 +17,21 @@
  * - What unsettles a column: text joining or leaving it (typed over,
  *   cleared, pasted over, its row removed: `settleColumn`), an answer
  *   given, switched or ended. Each re-reads every kept text of the
- *   column, so a value is never fixed or changed silently, and a mark
- *   goes only when a reading the user sees reads the cell.
+ *   column, and a mark goes only when a reading the user sees reads the
+ *   cell.
+ * - No value changes silently (R1): only the user's own act on a field's
+ *   reading (an answer, the switch, a type change) may give a cell it did
+ *   not write another value. Any other re-reading that would (evidence
+ *   added, removed, replaced or contradicted) asks instead: the field's
+ *   question opens, such cells are marked, and the answer decides (R3,
+ *   `readHeld`).
+ * - When an answer ends (new text it would decide, or none of its text
+ *   left), every cell it read, data or typed, keeps the value it gave as
+ *   a stored one until that cell is edited (R2, `settled`): the user saw
+ *   them settled.
  * - So one value pasted alone (`1,234`) is typed text and stays marked
  *   until answered, while a block (`1,234` and `8`) is data, read by the
  *   column rule, with the reading it settles shown on the field.
- * - When an answer ends (new text it would decide), the data it read
- *   keeps its values as stored ones: the user saw them settled.
  */
 import type { DataField, DataType, Locale, TextReading } from "@netrics/domain";
 import {
@@ -31,10 +39,12 @@ import {
   forgetPasted,
   otherReading,
   TWO_WAYS,
+  type ColumnReading,
   type Pasted,
 } from "./reference-import";
 import { pasteIntoRows } from "./reference-logic";
 import {
+  pageReading,
   readCell,
   readsDifferently,
   readTyped,
@@ -141,22 +151,69 @@ function beforeTexts(
     );
   if (stands) return pasted;
   const { [field.id]: _answer, ...chosen } = pasted.chosen;
-  return {
-    ...forgetPasted(
-      pasted,
-      new Map(
-        rows.flatMap((row) =>
-          held(pasted, row, column) && !row.unread?.includes(column)
-            ? [[row.key, [column]] as const]
-            : [],
-        ),
-      ),
-    ),
-    chosen,
-  };
+  return { ...settled(rows, column, pasted, "all"), chosen };
 }
 
-/** A column read again from the text it holds, as `type`. */
+/**
+ * An answer ends: the cells it read keep the values it gave them (#1181
+ * re-review, R2), as stored values, until they are edited. `which`: its
+ * data and typed text, or its typed text only (data that is left reads
+ * the same either way and stays the column's evidence).
+ */
+function settled(
+  rows: readonly ReferenceRow[],
+  column: number,
+  pasted: Pasted,
+  which: "all" | "typed",
+): Pasted {
+  const typed = (row: ReferenceRow) =>
+    typeof pasted.typed.get(row.key)?.[column] === "string";
+  return forgetPasted(
+    pasted,
+    new Map(
+      rows.flatMap((row) =>
+        !row.unread?.includes(column) &&
+        (typed(row) || (which === "all" && held(pasted, row, column)))
+          ? [[row.key, [column]] as const]
+          : [],
+      ),
+    ),
+  );
+}
+
+/**
+ * Cells a re-read gives another value than before, unmarked, other than
+ * those the step wrote (`fresh`): a value must never change silently.
+ */
+function flipped(
+  before: readonly ReferenceRow[],
+  after: readonly ReferenceRow[],
+  column: number,
+  fresh: ReadonlySet<string> | "all",
+): boolean {
+  if (fresh === "all") return false;
+  const old = new Map(before.map((row) => [row.key, row]));
+  return after.some((row) => {
+    const was = old.get(row.key);
+    if (!was || fresh.has(row.key)) return false;
+    const text = was.cells[column] ?? "";
+    return (
+      text !== "" &&
+      !was.unread?.includes(column) &&
+      !row.unread?.includes(column) &&
+      (row.cells[column] ?? "") !== text
+    );
+  });
+}
+
+/**
+ * A column read again from the text it holds, as `type` (with no data:
+ * its typed text, in the page's notation). Unless the user's answer
+ * reads it, a reading that would give a cell the step did not write
+ * (`fresh`) another value than it had is not taken silently (#1181
+ * re-review, R1 and R3): the column is asked about instead, so such a
+ * cell is marked and the answer decides it.
+ */
 function readHeld(
   rows: readonly ReferenceRow[],
   column: number,
@@ -164,21 +221,44 @@ function readHeld(
   type: DataType,
   locale: Locale,
   pasted: Pasted,
+  fresh: ReadonlySet<string> | "all",
 ): { rows: ReferenceRow[]; pasted: Pasted } {
-  const state = columnReading(
-    rows.map((row) => pasted.cells.get(row.key)?.[column] ?? null),
-    type,
-    locale,
-    pasted.chosen[field.id],
-  );
-  return {
-    rows: retypeCells(rows, column, type, locale, {
+  const data = rows.some((row) => held(pasted, row, column));
+  const answered = answerFor(type, pasted.chosen[field.id]);
+  const read = (state: ColumnReading) =>
+    retypeCells(rows, column, type, locale, {
       cells: pasted.cells,
       typed: pasted.typed,
       ...state,
-      answered: answerFor(type, pasted.chosen[field.id]),
-    }),
-    pasted: { ...pasted, readings: { ...pasted.readings, [field.id]: state } },
+      answered,
+    });
+  let state: ColumnReading = data
+    ? columnReading(
+        rows.map((row) => pasted.cells.get(row.key)?.[column] ?? null),
+        type,
+        locale,
+        pasted.chosen[field.id],
+      )
+    : { reading: {}, others: [] };
+  let next = read(state);
+  if (!answered && flipped(rows, next, column, fresh)) {
+    const shown =
+      state.reading.decimalSeparator || state.reading.dateOrder
+        ? state.reading
+        : pageReading(type, locale);
+    state = { reading: shown, others: [otherReading(shown)] };
+    next = read(state);
+  }
+  const { [field.id]: _none, ...readings } = pasted.readings;
+  return {
+    rows: next,
+    pasted: {
+      ...pasted,
+      readings:
+        data || state.others.length
+          ? { ...pasted.readings, [field.id]: state }
+          : readings,
+    },
   };
 }
 
@@ -194,33 +274,34 @@ function settleColumn(
   field: DataField,
   locale: Locale,
   pasted: Pasted,
+  fresh: ReadonlySet<string> | "all" = new Set(),
 ): { rows: ReferenceRow[]; pasted: Pasted } {
   const { [field.id]: _reading, ...readings } = pasted.readings;
   const { [field.id]: said, ...chosen } = pasted.chosen;
-  if (!rows.some((row) => held(pasted, row, column))) {
-    // No data left: no reading, no answer; typed text in the page's
-    // notation again.
-    const none = { ...pasted, readings, chosen };
+  const data = rows.some((row) => held(pasted, row, column));
+  if (!TWO_WAYS.includes(field.type))
     return {
-      rows: TWO_WAYS.includes(field.type)
-        ? retypeCells(rows, column, field.type, locale, {
-            cells: none.cells,
-            typed: none.typed,
-            reading: {},
-            others: [],
-          })
-        : [...rows],
-      pasted: none,
+      rows: [...rows],
+      pasted: data ? pasted : { ...pasted, readings, chosen },
     };
-  }
-  if (!TWO_WAYS.includes(field.type)) return { rows: [...rows], pasted };
-  // An answer with none of its text left ends; what is left reads the
-  // same either way, so no value changes.
-  const kept =
-    said && !asked(rows, column, field.type, said, pasted)
-      ? { ...pasted, chosen }
-      : pasted;
-  return readHeld(rows, column, field, field.type, locale, kept);
+  // An answer with none of its text left ends (with no data left, it
+  // ends too): the typed text it read keeps the values it gave (R2).
+  const ends =
+    !!said && (!data || !asked(rows, column, field.type, said, pasted));
+  const kept = ends
+    ? { ...settled(rows, column, pasted, "typed"), chosen }
+    : pasted;
+  // No data left: no reading; typed text in the page's notation again,
+  // never flipped silently (`readHeld`).
+  return readHeld(
+    rows,
+    column,
+    field,
+    field.type,
+    locale,
+    data ? kept : { ...kept, readings },
+    fresh,
+  );
 }
 
 /** New text joins a column's text (an answer stands or ends first). */
@@ -231,6 +312,7 @@ const readTexts = (
   texts: ReadonlyMap<string, string>,
   locale: Locale,
   pasted: Pasted,
+  fresh: ReadonlySet<string> = new Set(texts.keys()),
 ) =>
   readHeld(
     rows,
@@ -243,6 +325,7 @@ const readTexts = (
       texts,
       column,
     ),
+    fresh,
   );
 
 /**
@@ -267,7 +350,14 @@ function enterOne(
   pasted: Pasted,
   source: CellSource,
 ): { rows: ReferenceRow[]; pasted: Pasted } {
-  const next = settleColumn(rows, column, field, locale, pasted);
+  const next = settleColumn(
+    rows,
+    column,
+    field,
+    locale,
+    pasted,
+    new Set([key]),
+  );
   const write = (cell: CellRead) =>
     next.rows.map((row) =>
       row.key === key ? writeCell(row, column, cell) : row,
@@ -386,7 +476,7 @@ export function retypeColumn(
       // The text an answer was given for is read with it first, as
       // `type`, and keeps that value should the answer end here.
       const read = count(pasted)
-        ? readHeld(rows, column, field, type, locale, pasted)
+        ? readHeld(rows, column, field, type, locale, pasted, "all")
         : { rows: [...rows], pasted };
       return readHeld(
         read.rows,
@@ -399,6 +489,7 @@ export function retypeColumn(
           texts,
           column,
         ),
+        "all",
       );
     }
   } else if (
@@ -413,7 +504,7 @@ export function retypeColumn(
       new Map(rows.map((row) => [row.key, [column]])),
     );
   return count(next)
-    ? readHeld(rows, column, field, type, locale, next)
+    ? readHeld(rows, column, field, type, locale, next, "all")
     : { rows: retypeCells(rows, column, type, locale), pasted: next };
 }
 
@@ -440,6 +531,9 @@ export function pasteBlock(
     (column) => column < fields.length,
   );
   const keyAt = (offset: number) => typed.rows[at.row + offset]!.key;
+  // The cells the block writes: theirs is new text, the rest may not
+  // change silently.
+  const written = new Set(block.map((_, offset) => keyAt(offset)));
   let next = {
     rows: typed.rows,
     pasted: forgetPasted(
@@ -458,7 +552,15 @@ export function pasteBlock(
     const [one] = texts;
     next =
       texts.size > 1 && TWO_WAYS.includes(field.type)
-        ? readTexts(next.rows, column, field, texts, locale, next.pasted)
+        ? readTexts(
+            next.rows,
+            column,
+            field,
+            texts,
+            locale,
+            next.pasted,
+            written,
+          )
         : texts.size === 1
           ? enterOne(
               next.rows,
@@ -472,7 +574,14 @@ export function pasteBlock(
                 raw: true,
               },
             )
-          : settleColumn(next.rows, column, field, locale, next.pasted);
+          : settleColumn(
+              next.rows,
+              column,
+              field,
+              locale,
+              next.pasted,
+              written,
+            );
   }
   const unread = block.reduce(
     (sum, _, offset) =>

@@ -723,7 +723,12 @@ keeps its text and never decides the column's reading: it is read in the
 page's notation while the column allows no other reading, and marked where the
 column's possible readings give it different values. It is read again whenever
 the column's reading changes (its values, an answer, the switch), so it is
-never fixed silently. Hence a single pasted `1,234` is marked beside a column
+never fixed silently. No value changes without the user's say: only an answer,
+the switch or a type change gives a cell nobody edited another value. When the
+column's values would read such a cell otherwise (evidence removed, replaced
+or contradicted), the field asks again and the cell is marked until answered.
+When an answer ends, every value it gave, pasted or typed, stays until its
+cell is edited. Hence a single pasted `1,234` is marked beside a column
 read the other way, while a block of `1,234` and `8` pasted into the same
 column is read as a column, and the reading its values settle is shown on the
 field. A value the editor itself turned into text (Number to Text) is read
