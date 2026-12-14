@@ -154,6 +154,18 @@ async function pair(
     data: { pairingId: pairing.pairingId, pollSecret: pairing.pollSecret },
   });
   expect(polled.status(), await polled.text()).toBe(200);
+  // The server allows 10 pairings per address in 10 minutes
+  // (PAIRING_RATE_LIMIT), and every state and journey pairs from the same
+  // one: the finished pairing is dated back out of that window, so a run
+  // of many seeds is never refused.
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    await sql`update device_pairings
+      set created_at = created_at - interval '1 day'
+      where id = ${pairing.pairingId}`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
   return ((await polled.json()) as { device: { id: string } }).device.id;
 }
 
