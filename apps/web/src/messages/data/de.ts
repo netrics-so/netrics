@@ -2,6 +2,10 @@ import type { Catalog } from "@netrics/domain";
 import type { dataEn } from "./en";
 export const dataDe: Catalog<typeof dataEn> = {
   data: {
+    /** A shared filter's values in the Build area (useFilterValues). */
+    filterValues: {
+      forbidden: "Deine Rolle kann diese Werte nicht laden.",
+    },
     impact: {
       title: "{name} veröffentlichen?",
       loading: "Prüfe, was das verwendet …",

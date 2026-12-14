@@ -5,15 +5,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DashboardDataFilter } from "@netrics/domain";
 import type { ComboboxOption } from "@netrics/ui/components/combobox";
 
-import {
-  filterValueText,
-  hasValueLabels,
-} from "@/components/studio/shared-filters";
+import { ApiError } from "@/lib/api";
 import {
   loadDimensionValues,
   type FilterValuesFrom,
 } from "@/lib/dashboard-data-api";
 import { enteredValue } from "@/lib/data-editing";
+import { filterValueText, hasValueLabels } from "@/lib/filter-values";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 
@@ -23,17 +21,26 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
  * Studio's filter input does (components/studio/shared-filters.tsx, which
  * keeps its own loading until stage 5).
  *
- * - A search is read 150 ms after the last keystroke; a page ("Show 100
- *   more") at once, appended.
+ * - A search is read 150 ms after the last keystroke (`loading`); a page
+ *   ("Show 100 more") at once, appended (`loadingMore`).
  * - Every read is numbered; an answer that is not the newest read's (an
  *   older search, a page asked for before a new search) is dropped, so a
  *   slow answer never replaces a newer one. A pending search's timer is
- *   cleared by the next keystroke, so only the last one is sent.
- * - While a new search is read, the last answer's options stay (the list
- *   does not collapse under the keyboard); `loading` says it is reading.
- * - Labels (a model dimension's display names) are kept from every page
- *   seen, so a chosen value keeps its name after a search that no longer
- *   lists it.
+ *   cleared by the next keystroke, so only the last one is sent. Requests
+ *   are not aborted (loadDimensionValues takes no signal): their answers
+ *   are ignored.
+ * - While a new search is read, the last answer's options stay; the
+ *   Combobox shows them but offers none until the answer is in.
+ * - Labels: from every page seen, and for the `chosen` values (saved
+ *   ones, not on a page) looked up once the first page is in, by
+ *   searching each value's text as the Studio's input does (same route,
+ *   same permission, four at a time). `labelOf` gives the label, the
+ *   value as it reads while it is unknown (never its JSON), and null for
+ *   a value the server no longer has.
+ * - A failed read is `error`; a role that may not read the values (403)
+ *   says so and `canRetry` is false (a retry cannot mend it). Typing a
+ *   value by hand (`typed`) still works.
+ * - `enabled: false` reads nothing, not even the lookups.
  *
  * An option's value is the raw value as JSON (`filterValueKey`), so
  * strings, numbers, booleans and null (unmatched) are told apart; read it
@@ -42,6 +49,8 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 
 export const FILTER_VALUES_PAGE = 100;
 const DEBOUNCE_MS = 150;
+/** Saved values looked up at a time. */
+const LOOKUPS_AT_ONCE = 4;
 
 /** A filter value as a Combobox option's value. */
 export function filterValueKey(value: unknown): string {
@@ -59,14 +68,22 @@ export type FilterValues = {
   total: number;
   search: string;
   setSearch(text: string): void;
+  /** A new search is being read; its answer replaces `options`. */
   loading: boolean;
+  /** A page of more is being read; it is appended to `options`. */
+  loadingMore: boolean;
   /** Why the last read failed, as a sentence; null when it did not. */
   error: string | null;
+  /** Whether `retry` can mend the failure (not for a 403). */
+  canRetry: boolean;
   hasMore: boolean;
   loadMore(): void;
   retry(): void;
-  /** A chosen value's label, from every page seen. */
-  labelOf(value: string): string;
+  /**
+   * A chosen value's label: from every page seen or looked up; the value
+   * as it reads while unknown; null when the server no longer has it.
+   */
+  labelOf(value: string): string | null;
   /** The typed text as an option (`enteredValue`); null when it is none. */
   typed(search: string): ComboboxOption | null;
 };
@@ -76,14 +93,26 @@ type Page = {
   labels: (string | undefined)[];
   total: number;
 };
+type Failure = { what: "search" | "page"; forbidden: boolean };
+
+/** A 403: the role lacks `data:query`; a retry cannot mend it. */
+const failure = (what: Failure["what"], error: unknown): Failure => ({
+  what,
+  forbidden: error instanceof ApiError && error.status === 403,
+});
 
 export function useFilterValues(
   workspaceId: string,
   filter: DashboardDataFilter,
   from: Omit<FilterValuesFrom, "filterId">,
-  options?: { enabled?: boolean },
+  options?: {
+    enabled?: boolean;
+    /** The chosen (saved) values, as option values: their labels are looked up. */
+    chosen?: readonly string[];
+  },
 ): FilterValues {
   const t = useT("data.dashboard");
+  const tValues = useT("data.filterValues");
   const locale = useLocale();
   const timeZone = useViewerTimeZone();
   const mapping = filter.mappings[0];
@@ -93,13 +122,19 @@ export function useFilterValues(
     (options?.enabled ?? true) &&
     mapping !== undefined &&
     filter.mode === "values";
+  const chosenKey = JSON.stringify(options?.chosen ?? []);
 
   const [search, setSearchText] = useState("");
   const [page, setPage] = useState<Page | null>(null);
   const [loading, setLoading] = useState(readable);
-  /** What failed: the search (read again) or a page (asked again). */
-  const [failed, setFailed] = useState<"search" | "page" | null>(null);
-  const [labels, setLabels] = useState<Record<string, string>>({});
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [failed, setFailed] = useState<Failure | null>(null);
+  /** Every value seen on a page or looked up: its label ("" for none). */
+  const [seen, setSeen] = useState<Record<string, string>>({});
+  /** Saved values the server no longer has. */
+  const [gone, setGone] = useState<Record<string, true>>({});
+  /** The first answer (or failure) is in: lookups may start. */
+  const [started, setStarted] = useState(false);
   const [revision, setRevision] = useState(0);
   /** The newest read's number; any other read's answer is dropped. */
   const latest = useRef(0);
@@ -112,21 +147,28 @@ export function useFilterValues(
 
   const remember = useCallback(
     (values: unknown[], names: string[] | undefined) => {
-      if (!names || !mapping || !hasValueLabels(mapping)) return;
-      setLabels((known) => {
+      setSeen((known) => {
         const next = { ...known };
         values.forEach((value, index) => {
-          if (names[index]) next[filterValueKey(value)] = names[index];
+          const key = filterValueKey(value);
+          // A table field's values are their own labels.
+          const { mapping } = current.current;
+          const name =
+            mapping && hasValueLabels(mapping) ? (names?.[index] ?? "") : "";
+          if (name || !(key in next)) next[key] = name;
         });
         return next;
       });
     },
-    // By the mapping's content: callers may rebuild the filter.
-    [mappingKey],
+    [],
   );
 
-  // A new mapping is another list: its labels start afresh.
-  useEffect(() => setLabels({}), [mappingKey]);
+  // A new mapping is another list: what was seen starts afresh.
+  useEffect(() => {
+    setSeen({});
+    setGone({});
+    setStarted(false);
+  }, [mappingKey]);
 
   const read = useCallback((text: string, offset: number) => {
     const { workspaceId, mapping, from, filterId } = current.current;
@@ -140,6 +182,7 @@ export function useFilterValues(
   // A search (and the first read): debounced, replaces the list.
   useEffect(() => {
     const id = ++latest.current;
+    setLoadingMore(false);
     if (!readable) {
       setLoading(false);
       return;
@@ -157,11 +200,13 @@ export function useFilterValues(
           });
           remember(answer.values, answer.labels);
           setLoading(false);
+          setStarted(true);
         },
-        () => {
+        (error: unknown) => {
           if (id !== latest.current) return;
-          setFailed("search");
+          setFailed(failure("search", error));
           setLoading(false);
+          setStarted(true);
         },
       );
     }, DEBOUNCE_MS);
@@ -182,16 +227,67 @@ export function useFilterValues(
     remember,
   ]);
 
+  // The chosen values no page showed: looked up by their text, four at a
+  // time, once the first page is in (most are on it).
+  const seenRef = useRef(seen);
+  useEffect(() => {
+    seenRef.current = seen;
+  });
+  useEffect(() => {
+    if (!readable || !started) return;
+    const wanted = (JSON.parse(chosenKey) as string[]).filter(
+      (key) => key !== "null" && !(key in seenRef.current),
+    );
+    if (wanted.length === 0) return;
+    let alive = true;
+    const lookUp = async () => {
+      for (let at = 0; at < wanted.length && alive; at += LOOKUPS_AT_ONCE) {
+        const results = await Promise.allSettled(
+          wanted.slice(at, at + LOOKUPS_AT_ONCE).map(async (key) => {
+            const raw = filterValueOfKey(key);
+            const answer = await read(String(raw), 0);
+            const index = answer.values.findIndex(
+              (candidate) => filterValueKey(candidate) === key,
+            );
+            return { key, index, label: answer.labels?.[index] ?? "" };
+          }),
+        );
+        if (!alive) return;
+        // A failed lookup leaves the value as it reads (not "gone").
+        const found: Record<string, string> = {};
+        const missing: Record<string, true> = {};
+        for (const result of results) {
+          if (result.status !== "fulfilled") continue;
+          const { key, index, label } = result.value;
+          if (index >= 0) found[key] = label;
+          else missing[key] = true;
+        }
+        setSeen((known) => ({ ...known, ...found }));
+        setGone((known) => ({ ...known, ...missing }));
+      }
+    };
+    void lookUp();
+    return () => {
+      alive = false;
+    };
+  }, [readable, started, chosenKey, read]);
+
   const shownCount = page?.values.length ?? 0;
   const total = page?.total ?? 0;
   const hasMore = page !== null && shownCount < total;
 
   const loadMore = useCallback(() => {
-    if (!readable || loading || !page || page.values.length >= page.total)
+    if (
+      !readable ||
+      loading ||
+      loadingMore ||
+      !page ||
+      page.values.length >= page.total
+    )
       return;
     const id = ++latest.current;
     const offset = page.values.length;
-    setLoading(true);
+    setLoadingMore(true);
     setFailed(null);
     read(search, offset).then(
       (answer) => {
@@ -200,29 +296,31 @@ export function useFilterValues(
           if (!before) return before;
           // A value already listed (the data changed between pages) is
           // not listed twice.
-          const seen = new Set(before.values.map(filterValueKey));
+          const listed = new Set(before.values.map(filterValueKey));
           const values = [...before.values];
           const names = [...before.labels];
           answer.values.forEach((value, index) => {
-            if (seen.has(filterValueKey(value))) return;
+            if (listed.has(filterValueKey(value))) return;
             values.push(value);
             names.push(answer.labels?.[index]);
           });
           return { values, labels: names, total: answer.total };
         });
         remember(answer.values, answer.labels);
-        setLoading(false);
+        setLoadingMore(false);
       },
-      () => {
+      (error: unknown) => {
         if (id !== latest.current) return;
-        setFailed("page");
-        setLoading(false);
+        setFailed(failure("page", error));
+        setLoadingMore(false);
       },
     );
-  }, [readable, loading, page, read, search, remember]);
+  }, [readable, loading, loadingMore, page, read, search, remember]);
 
+  const canRetry = failed !== null && !failed.forbidden;
   const retry = useCallback(() => {
-    if (failed === "page") loadMore();
+    if (!failed || failed.forbidden) return;
+    if (failed.what === "page") loadMore();
     else setRevision((value) => value + 1);
   }, [failed, loadMore]);
 
@@ -249,15 +347,16 @@ export function useFilterValues(
   );
 
   const labelOf = useCallback(
-    (key: string): string => {
-      if (labels[key]) return labels[key];
+    (key: string): string | null => {
+      if (seen[key]) return seen[key];
+      if (!(key in seen) && gone[key]) return null;
       try {
         return display(filterValueOfKey(key));
       } catch {
         return key;
       }
     },
-    [labels, display],
+    [seen, gone, display],
   );
 
   const typed = useCallback(
@@ -279,7 +378,13 @@ export function useFilterValues(
     search,
     setSearch,
     loading: readable && loading,
-    error: failed ? t("choicesFailed") : null,
+    loadingMore: readable && loadingMore,
+    error: failed
+      ? failed.forbidden
+        ? tValues("forbidden")
+        : t("choicesFailed")
+      : null,
+    canRetry,
     hasMore,
     loadMore,
     retry,

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardDataFilter } from "@netrics/domain";
 
+import { ApiError } from "@/lib/api";
 import { WEB_CATALOGS } from "@/lib/i18n/catalogs";
 import { I18nProvider } from "@/lib/i18n/client";
 
@@ -65,24 +66,28 @@ const AMOUNT: DashboardDataFilter = {
 let result: FilterValues;
 let root: Root | null = null;
 
-function Probe(props: { filter: DashboardDataFilter; enabled?: boolean }) {
+function Probe(props: {
+  filter: DashboardDataFilter;
+  enabled?: boolean;
+  chosen?: string[];
+}) {
   result = useFilterValues(
     "w",
     props.filter,
     { dashboardId: "d" },
-    { enabled: props.enabled },
+    { enabled: props.enabled, chosen: props.chosen },
   );
   return null;
 }
 
-async function mount(filter = COUNTRY, enabled?: boolean) {
+async function mount(filter = COUNTRY, enabled?: boolean, chosen?: string[]) {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
   await act(async () =>
     root!.render(
       <I18nProvider locale="en" messages={WEB_CATALOGS.en}>
-        <Probe filter={filter} enabled={enabled} />
+        <Probe filter={filter} enabled={enabled} chosen={chosen} />
       </I18nProvider>,
     ),
   );
@@ -168,9 +173,10 @@ describe("useFilterValues", () => {
     expect(result.total).toBe(150);
     expect(result.hasMore).toBe(true);
     await act(async () => result.loadMore());
-    // No debounce for a page.
+    // No debounce for a page; a page is not a new search: loadingMore.
     expect(calls[1]).toMatchObject({ search: "", offset: 100 });
-    expect(result.loading).toBe(true);
+    expect(result.loadingMore).toBe(true);
+    expect(result.loading).toBe(false);
     await answer(calls[1]!, { values: page(100, 50), total: 150, offset: 100 });
     expect(result.options).toHaveLength(150);
     expect(result.options[100]).toEqual({
@@ -227,7 +233,7 @@ describe("useFilterValues", () => {
     });
     expect(result.options.map((option) => option.label)).toEqual(["France"]);
     expect(result.labelOf(filterValueKey("de"))).toBe("Germany");
-    // Never seen: the value as it reads.
+    // Never seen nor looked up: the value as it reads, never its JSON.
     expect(result.labelOf(filterValueKey("it"))).toBe("it");
     expect(result.labelOf(filterValueKey(null))).toBe("Unmatched / missing");
   });
@@ -240,6 +246,7 @@ describe("useFilterValues", () => {
       await Promise.resolve();
     });
     expect(result.error).toBe("Available values could not be loaded.");
+    expect(result.canRetry).toBe(true);
     expect(result.loading).toBe(false);
     await act(async () => result.retry());
     expect(result.error).toBeNull();
@@ -281,5 +288,79 @@ describe("useFilterValues", () => {
     });
     expect(result.typed("forty-two")).toBeNull();
     expect(result.typed("")).toBeNull();
+  });
+
+  it("a role that may not read the values: said so, and no retry is offered", async () => {
+    await mount();
+    await wait(150);
+    await act(async () => {
+      calls[0]!.reject(new ApiError(403, "forbidden"));
+      await Promise.resolve();
+    });
+    expect(result.error).toBe("Your role can’t load these values.");
+    expect(result.canRetry).toBe(false);
+    await act(async () => result.retry());
+    await wait(500);
+    expect(calls).toHaveLength(1);
+    // A value typed by hand still works.
+    expect(result.typed("Berlin")).toEqual({
+      value: filterValueKey("Berlin"),
+      label: "Berlin",
+    });
+  });
+
+  it("saved values are looked up after the first page: their labels, before any search", async () => {
+    await mount(COUNTRY, true, [
+      filterValueKey("de"),
+      filterValueKey("fr"),
+      filterValueKey("gone"),
+      filterValueKey(null),
+    ]);
+    // Before anything is known: neutral, never JSON.
+    expect(result.labelOf(filterValueKey("de"))).toBe("de");
+    await wait(150);
+    await answer(calls[0]!, {
+      values: ["fr", "it"],
+      labels: ["France", "Italy"],
+      total: 2,
+      offset: 0,
+    });
+    // fr was on the page; de and gone are looked up by name (null never).
+    const lookups = calls.slice(1);
+    expect(lookups.map((call) => call.search).sort()).toEqual(["de", "gone"]);
+    expect(lookups.every((call) => call.offset === 0)).toBe(true);
+    expect(result.labelOf(filterValueKey("de"))).toBe("de");
+    const bySearch = (text: string) =>
+      lookups.find((call) => call.search === text)!;
+    await answer(bySearch("de"), {
+      values: ["de", "dk"],
+      labels: ["Germany", "Denmark"],
+      total: 2,
+      offset: 0,
+    });
+    await answer(bySearch("gone"), { values: [], total: 0, offset: 0 });
+    expect(result.labelOf(filterValueKey("de"))).toBe("Germany");
+    expect(result.labelOf(filterValueKey("fr"))).toBe("France");
+    expect(result.labelOf(filterValueKey("gone"))).toBeNull();
+    expect(result.labelOf(filterValueKey(null))).toBe("Unmatched / missing");
+  });
+
+  it("a table field's saved value that no longer exists is null; one that does reads as itself", async () => {
+    await mount(AMOUNT, true, [filterValueKey(42), filterValueKey(7)]);
+    await wait(150);
+    await answer(calls[0]!, { values: [1, 2], total: 2, offset: 0 });
+    const bySearch = (text: string) =>
+      calls.find((call) => call.offset === 0 && call.search === text)!;
+    await answer(bySearch("42"), { values: [42, 420], total: 2, offset: 0 });
+    await answer(bySearch("7"), { values: [17], total: 1, offset: 0 });
+    expect(result.labelOf(filterValueKey(42))).toBe("42");
+    expect(result.labelOf(filterValueKey(7))).toBeNull();
+  });
+
+  it("enabled false looks nothing up either", async () => {
+    await mount(COUNTRY, false, [filterValueKey("de")]);
+    await wait(1000);
+    expect(calls).toHaveLength(0);
+    expect(result.labelOf(filterValueKey("de"))).toBe("de");
   });
 });
