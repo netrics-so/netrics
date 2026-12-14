@@ -415,3 +415,113 @@ describe("#1181 re-review: no value changes silently", () => {
     },
   );
 });
+
+describe("#1181 re-review 2 (R5): a mark stays until the user acts on it", () => {
+  /** Rows 0–4 of the R3 sequence, with three empty rows after them. */
+  function contested(locale: Locale): State {
+    const [first, evidence, replacement] =
+      locale === "en"
+        ? [
+            ["874,702", "225,904", "221,869"],
+            ["620,791", "17.470,5"],
+            ["114,163", "278.5"],
+          ]
+        : [
+            ["574.999", "225.904", "221.869"],
+            ["620.791", "17,470.5"],
+            ["114.163", "278,5"],
+          ];
+    const start = block([...first, ...evidence], locale, 8);
+    const replaced = pasteBlock(
+      start.rows,
+      FIELDS,
+      { row: 3, column: 1 },
+      replacement.map((text) => [text]),
+      locale,
+      start.pasted,
+    );
+    expect(saves(replaced).slice(0, 4)).toEqual([null, null, null, null]);
+    return replaced;
+  }
+  const marks = (state: State) => saves(state).slice(0, 3);
+
+  it.each<[string, (state: State, locale: Locale) => State]>([
+    [
+      "a value typed into an empty row",
+      (state, locale) => type(state, 6, "7", locale),
+    ],
+    ["an empty cell cleared", (state, locale) => type(state, 7, "", locale)],
+    [
+      "a clean block pasted into empty rows",
+      (state, locale) =>
+        pasteBlock(
+          state.rows,
+          FIELDS,
+          { row: 6, column: 1 },
+          [["4"], ["5"]],
+          locale,
+          state.pasted,
+        ),
+    ],
+    [
+      "the cell of row 3 typed over",
+      (state, locale) => type(state, 3, "9", locale),
+    ],
+  ])("%s: the marks and the question stay (en and de)", (_name, step) => {
+    for (const locale of ["en", "de"] as const) {
+      const after = step(contested(locale), locale);
+      expect(marks(after)).toEqual([null, null, null]);
+      expect(question(after, locale)).toMatchObject({ answered: false });
+      // The answer still decides: the way they were read gives them back.
+      const said = {
+        ...after,
+        ...answer(
+          after,
+          { decimalSeparator: locale === "en" ? "," : "." },
+          locale,
+        ),
+      };
+      expect(saves(said)[0]).toBe(locale === "en" ? "874.702" : "574.999");
+    }
+  });
+
+  it("dates on an English page: 03/04/2026 read as 3 April stays marked after an unrelated clear", () => {
+    const DATES: DataField[] = [
+      FIELDS[0]!,
+      { id: "v", name: "V", type: "date", nullable: true },
+    ];
+    const rows = Array.from({ length: 6 }, (_, index) =>
+      loadedRow(DATES, { id: `r${index}`, v: null }),
+    );
+    const paste = (state: State, row: number, texts: string[]) =>
+      pasteBlock(
+        state.rows,
+        DATES,
+        { row, column: 1 },
+        texts.map((text) => [text]),
+        "en",
+        state.pasted,
+      );
+    let state: State = paste({ rows, pasted: NO_PASTE }, 0, [
+      "25/12/2026",
+      "01/02/2026",
+      "03/04/2026",
+    ]);
+    expect(state.rows[2]!.cells[1]).toBe("2026-04-03");
+    state = paste(state, 0, ["12/25/2026", "07/08/2026"]);
+    expect(state.rows[2]!.unread).toEqual([1]);
+    state = typeCell(
+      state.rows,
+      DATES,
+      { row: 5, column: 1 },
+      "",
+      "en",
+      state.pasted,
+    );
+    expect(state.rows[2]!.unread).toEqual([1]);
+    expect(state.rows[2]!.cells[1]).toBe("03/04/2026");
+    expect(
+      readingQuestion(DATES[1]!, 1, state.rows, state.pasted, "en"),
+    ).toMatchObject({ answered: false });
+  });
+});

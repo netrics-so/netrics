@@ -18,9 +18,11 @@
  *   values chose, else the page's notation), or the value its text has
  *   under every reading, or the value an answer the field no longer
  *   shows gave it.
- * - Transition (R1): a cell the step did not write keeps its value or is
- *   marked, unless the step was the user's own act on its field's
- *   reading (an answer, the switch, a type change).
+ * - Transition (R1, R6): a cell the step did not write holds the value
+ *   it last had while unmarked (what the user last saw) or is marked,
+ *   unless the step was the user's own act on its field's reading (an
+ *   answer, the switch, a type change). A mark exempts it only while it
+ *   lasts.
  *
  * Seeded and bounded; a failure prints the sequence that led to it.
  * PROPERTY_SEEDS=n runs n seeds per case (default 4).
@@ -163,15 +165,6 @@ function run(kind: Kind, locale: Locale, seed: number, options: Options) {
       ? savedNumber(referenceCellValue(type, cell, true))
       : cell;
   };
-  const snapshot = () =>
-    new Map(
-      rows.flatMap((row) =>
-        valueFields().map((field) => [
-          id(row.key, field.id),
-          saved(row, columnOf(field.id)),
-        ]),
-      ),
-    );
 
   const answer = (column: number, which: 0 | 1, flip: boolean) => {
     const field = fields[column]!;
@@ -236,29 +229,32 @@ function run(kind: Kind, locale: Locale, seed: number, options: Options) {
     }
   };
 
-  const checkTransition = (
-    before: Map<string, string | null>,
-    written: Set<string>,
-    acted: Set<string>,
-  ) => {
+  /**
+   * R6: the value each cell last had while unmarked, what the user last
+   * saw. A cell the step did not write, on a field the user did not act
+   * on (answer, switch, type change), may be marked, or hold that value;
+   * never another one. A mark exempts it only while it lasts.
+   */
+  const lastSeen = new Map<string, string>();
+  const checkTransition = (written: Set<string>, acted: Set<string>) => {
     for (const row of rows)
       for (const field of valueFields()) {
         const cell = id(row.key, field.id);
-        if (!before.has(cell) || written.has(cell) || acted.has(field.id))
-          continue;
-        const was = before.get(cell)!;
         const now = saved(row, columnOf(field.id));
-        if (was !== null && now !== null && now !== was)
+        const own = written.has(cell) || acted.has(field.id);
+        const seen = lastSeen.get(cell);
+        if (!own && now !== null && seen !== undefined && now !== seen)
           fail(
-            `“${texts.get(cell) ?? ""}” in ${field.name} changed from ${was} to ${now}, unmarked, without being edited or answered`,
+            `“${texts.get(cell) ?? ""}” in ${field.name} last seen as ${seen} is now ${now}, unmarked, without being edited or answered`,
           );
+        if (now !== null) lastSeen.set(cell, now);
+        else if (own) lastSeen.delete(cell);
       }
   };
 
   const counts: Record<string, number> = {};
   const count = (name: string) => (counts[name] = (counts[name] ?? 0) + 1);
   for (let step = 0; step < STEPS; step++) {
-    const before = snapshot();
     const written = new Set<string>();
     const acted = new Set<string>();
     const action = next();
@@ -334,6 +330,7 @@ function run(kind: Kind, locale: Locale, seed: number, options: Options) {
       history.clear();
       settled.clear();
       standing.clear();
+      lastSeen.clear();
       rows.forEach((r, i) =>
         lines[i]!.split("\t")
           .slice(1)
@@ -358,14 +355,18 @@ function run(kind: Kind, locale: Locale, seed: number, options: Options) {
         ),
       );
       const moved = new Map(rows.map((r, i) => [r.key, reloaded[i]!.key]));
-      const previous = [...before];
-      before.clear();
+      for (const r of rows)
+        for (const f of valueFields()) {
+          const now = id(moved.get(r.key)!, f.id);
+          texts.set(now, texts.get(id(r.key, f.id)) ?? "");
+          stored.add(now);
+        }
+      const previous = [...lastSeen];
+      lastSeen.clear();
       for (const [cell, value] of previous) {
         const [key, f] = cell.split(":") as [string, string];
-        const now = id(moved.get(key)!, f);
-        before.set(now, value);
-        texts.set(now, texts.get(cell) ?? "");
-        stored.add(now);
+        const to = moved.get(key);
+        if (to) lastSeen.set(id(to, f), value);
       }
       rows = reloaded;
       pasted = NO_PASTE;
@@ -450,7 +451,7 @@ function run(kind: Kind, locale: Locale, seed: number, options: Options) {
         count("switches");
       }
     }
-    if (options.transitions) checkTransition(before, written, acted);
+    if (options.transitions) checkTransition(written, acted);
     checkState();
   }
   return counts;

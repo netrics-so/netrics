@@ -416,3 +416,56 @@ test("a value typed beside a reading the values chose stays marked until the fie
   await expect(revenue(1)).toHaveText("5678");
   await expect(revenue(1)).not.toHaveAttribute("aria-invalid");
 });
+
+test("a mark stays until the user acts on it: contradicting values pasted, then an unrelated value typed (#1181 re-review 2)", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSales(page, locale);
+  const { revenue } = revenueKit(page, t);
+  // The other language's sheet: 17.470,5 says how 874,702 is read; then
+  // 278.5 (the page's notation) replaces that evidence and the field asks.
+  const [first, evidence, replacement, shown] =
+    locale === "en"
+      ? [
+          ["874,702", "225,904", "221,869"],
+          ["620,791", "17.470,5"],
+          ["114,163", "278.5"],
+          "874.702",
+        ]
+      : [
+          ["574.999", "225.904", "221.869"],
+          ["620.791", "17,470.5"],
+          ["114.163", "278,5"],
+          "574,999",
+        ];
+  // One block: its 17.470,5 decides how its 874,702 is read.
+  await revenue(0).click();
+  await pasteText(page, [...first, ...evidence].join("\n"));
+  await expect(revenue(0)).toHaveText(shown);
+  await revenue(3).click();
+  await pasteText(page, replacement.join("\n"));
+  await expect(revenue(0)).toHaveAttribute("aria-invalid", "true");
+  // An unrelated value typed into a new row: the marks and the question
+  // stay; nothing is read the other way silently.
+  await page.getByRole("button", { name: t.addRow, exact: true }).click();
+  await revenue(5).click();
+  await page.keyboard.press("Enter");
+  await referenceGrid(page, t).getByRole("textbox").fill("7");
+  await page.keyboard.press("Enter");
+  await expect(revenue(5)).toHaveText("7");
+  for (const row of [0, 1, 2])
+    await expect(revenue(row)).toHaveAttribute("aria-invalid", "true");
+  // The answer the way they were read gives them back.
+  await page
+    .getByRole("button", {
+      name: new RegExp(
+        `^Revenue: .${first[0]!.replace(".", "\\.")}. \\S+ ${shown.replace(".", "\\.")}$`,
+      ),
+    })
+    .click();
+  await expect(revenue(0)).toHaveText(shown);
+  await expect(revenue(0)).not.toHaveAttribute("aria-invalid");
+});

@@ -25,6 +25,12 @@
  *   added, removed, replaced or contradicted) asks instead: the field's
  *   question opens, such cells are marked, and the answer decides (R3,
  *   `readHeld`).
+ * - A mark is state (R5): once a cell is marked, it stays marked, and its
+ *   field asks, until the user answers, flips the switch, edits that
+ *   cell, changes the field's type or removes the field. No edit
+ *   elsewhere and no evidence added or removed lifts it (`readHeld`). An
+ *   answer or the switch gives it the value they visibly give; an edit is
+ *   read fresh.
  * - When an answer ends (new text it would decide, or none of its text
  *   left), every cell it read, data or typed, keeps the value it gave as
  *   a stored one until that cell is edited (R2, `settled`): the user saw
@@ -210,9 +216,10 @@ function flipped(
  * A column read again from the text it holds, as `type` (with no data:
  * its typed text, in the page's notation). Unless the user's answer
  * reads it, a reading that would give a cell the step did not write
- * (`fresh`) another value than it had is not taken silently (#1181
- * re-review, R1 and R3): the column is asked about instead, so such a
- * cell is marked and the answer decides it.
+ * (`fresh`) another value than it had, or lift a mark the user has not
+ * acted on, is not taken silently (#1181 re-reviews, R1, R3 and R5): the
+ * column is asked about instead, such cells stay or become marked, and
+ * the answer decides them.
  */
 function readHeld(
   rows: readonly ReferenceRow[],
@@ -240,14 +247,40 @@ function readHeld(
         pasted.chosen[field.id],
       )
     : { reading: {}, others: [] };
+  // Marks the user has not acted on yet (R5): cells marked before this
+  // step that it did not write. Only the user's answer or switch, an edit
+  // of the cell, a type change or the field's removal lifts them.
+  const stuck = new Set(
+    answered || fresh === "all"
+      ? []
+      : rows
+          .filter((row) => row.unread?.includes(column) && !fresh.has(row.key))
+          .map((row) => row.key),
+  );
+  const lifted = (after: readonly ReferenceRow[]) =>
+    after.some((row) => stuck.has(row.key) && !row.unread?.includes(column));
   let next = read(state);
-  if (!answered && flipped(rows, next, column, fresh)) {
+  if (!answered && (flipped(rows, next, column, fresh) || lifted(next))) {
     const shown =
       state.reading.decimalSeparator || state.reading.dateOrder
         ? state.reading
         : pageReading(type, locale);
     state = { reading: shown, others: [otherReading(shown)] };
     next = read(state);
+  }
+  if (lifted(next)) {
+    // Text every reading now reads one way stays marked too: it is the
+    // user's to settle, by an answer, the switch or an edit.
+    const before = new Map(rows.map((row) => [row.key, row]));
+    next = next.map((row) =>
+      stuck.has(row.key) && !row.unread?.includes(column)
+        ? writeCell(row, column, {
+            text: before.get(row.key)!.cells[column] ?? "",
+            read: false,
+            stored: false,
+          })
+        : row,
+    );
   }
   const { [field.id]: _none, ...readings } = pasted.readings;
   return {

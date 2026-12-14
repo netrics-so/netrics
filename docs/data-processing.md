@@ -728,7 +728,10 @@ the switch or a type change gives a cell nobody edited another value. When the
 column's values would read such a cell otherwise (evidence removed, replaced
 or contradicted), the field asks again and the cell is marked until answered.
 When an answer ends, every value it gave, pasted or typed, stays until its
-cell is edited. Hence a single pasted `1,234` is marked beside a column
+cell is edited. A marked cell stays marked, and its field keeps asking,
+until the user answers, switches the reading, edits that cell, changes the
+field's type or removes the field: no edit elsewhere and no value added or
+removed lifts a mark. Hence a single pasted `1,234` is marked beside a column
 read the other way, while a block of `1,234` and `8` pasted into the same
 column is read as a column, and the reading its values settle is shown on the
 field. A value the editor itself turned into text (Number to Text) is read
