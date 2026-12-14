@@ -708,6 +708,45 @@ test("Settings: Delete asks in a modal that names the source; the typed name ena
   await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
 });
 
+test("Settings: deleting a failing source takes it off Sync health's badge on the way to the Connected list, without a reload", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const c = common(locale);
+  const seed = await seedDataWorkspace(page, { locale });
+  await openSettings(page, seed.workspaceId, seed.connectionIds!.failing);
+  // The badge is the workspace layout's: a client navigation alone would
+  // keep it as it was.
+  const link = page.getByTestId("nav-syncHealth");
+  // The badge's figure (its spoken label is a sentence beside it).
+  const figure = link.locator('[aria-hidden="true"]').filter({
+    hasText: /^\d+$/,
+  });
+  const before = Number(await figure.textContent());
+  expect(before).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    (window as unknown as { sameDocument: boolean }).sameDocument = true;
+  });
+  const zone = page.getByRole("region", { name: t.settings.dangerTitle });
+  await zone.getByRole("button", { name: t.settings.delete }).click();
+  const name = seed.names.failing;
+  const dialog = page.getByRole("alertdialog", {
+    name: connections(locale).actions.confirmDelete.replace("{name}", name),
+  });
+  await dialog.getByRole("textbox").fill(name);
+  await dialog.getByRole("button", { name: c.delete, exact: true }).click();
+  await expect(page).toHaveURL(/\/sources\?|\/sources$/);
+  await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
+  if (before > 1) await expect(figure).toHaveText(String(before - 1));
+  else await expect(figure).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { sameDocument?: boolean }).sameDocument,
+    ),
+  ).toBe(true);
+});
+
 test("Settings: a viewer sees stored-credential facts and no form, no danger zone", async ({
   page,
 }, testInfo) => {
