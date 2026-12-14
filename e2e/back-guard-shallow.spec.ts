@@ -346,3 +346,87 @@ test("Data & measures: a dirty flyout over a dirty editor is asked about first, 
   await expect(page).toHaveURL(new RegExp(`model=${modelId}`));
   await expect(page.getByText("All orders").first()).toBeVisible();
 });
+
+/**
+ * What Next's `router.refresh()` writes to the current entry: its own
+ * router state only (`__NA` and its tree), same URL. Issued from the
+ * test, so the case does not depend on a page that refreshes.
+ */
+async function routerRefreshWrite(page: Page) {
+  await page.evaluate(() => {
+    const state = window.history.state as Record<string, unknown>;
+    window.history.replaceState(
+      {
+        __NA: true,
+        __PRIVATE_NEXTJS_INTERNALS_TREE: state.__PRIVATE_NEXTJS_INTERNALS_TREE,
+      },
+      "",
+      window.location.href,
+    );
+  });
+}
+
+test.describe("fix round 2: marks outlive the router's writes; a tab before typing", () => {
+  test("O1: a part chosen before typing, then Back: back to the first state quietly; the next Back asks; Leave leaves", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.goto(`/gallery/page-frame?theme=light&locale=${locale}`);
+    await openGallery(page, locale, "&galleryEditor=1");
+    await page.getByRole("button", { name: t.editorPartA }).click();
+    await expect(page).toHaveURL(/galleryPart=a/);
+    const notes = page.getByRole("textbox", { name: t.editorNotes });
+    await notes.fill("A note");
+
+    await page.goBack();
+    await expect(page).not.toHaveURL(/galleryPart/);
+    await expect(questions(page)).toHaveCount(0);
+    await expect(notes).toHaveValue("A note");
+
+    await page.goBack();
+    await expect(questions(page)).toHaveCount(1);
+    await questions(page)
+      .getByRole("button", { name: common(locale).leave })
+      .click();
+    await expect(page).toHaveURL(/\/gallery\/page-frame/);
+  });
+
+  test("N1: saved work, the list refreshed by the router, then Back: no dead press", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.goto(`/gallery/page-frame?theme=light&locale=${locale}`);
+    await openGallery(page, locale, "&galleryEditor=1");
+    const notes = page.getByRole("textbox", { name: t.editorNotes });
+    for (let i = 0; i < 3; i++) {
+      // Dirty, then saved (clean again), then the router's refresh.
+      await notes.fill("A note");
+      await notes.fill("");
+      await routerRefreshWrite(page);
+    }
+    // One Back leaves the gallery: no press that shows nothing.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/gallery\/page-frame/);
+  });
+
+  test("N1: a URL flyout open across the router's refresh closes by going back", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    await page.goto(`/gallery/page-frame?theme=light&locale=${locale}`);
+    await openGallery(page, locale);
+    await page.getByTestId("gallery-layers-create").click();
+    const sheet = flyout(page);
+    await opened(sheet);
+    await routerRefreshWrite(page);
+    await page
+      .getByRole("button", { name: text(locale).close, exact: true })
+      .click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page).not.toHaveURL(/galleryFlyout/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/gallery\/page-frame/);
+  });
+});

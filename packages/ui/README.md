@@ -611,6 +611,16 @@ as they are.
   `useFlyoutParam`, and every in-place write through lib/leave-guard's
   `pushPageState` / `replacePageState` (`useUrlState().shallow`,
   `ShallowLink`), which keep the leave guard's marks.
+- **Unsaved work and Back.** A page needs nothing for Back beyond its
+  leave guard (`useLeaveGuard` with `{ history: true }`, or
+  `GuardedFlyout`). Back between states of the same page (tabs,
+  a filter, a flyout opened and closed) never asks; Back from the
+  page's first state asks while work is unsaved, and Leave leaves the
+  page. A dirty flyout is asked about first and closes in place. A
+  save may navigate right away (`router.push`, `refresh`). Only a
+  component that shows different things by URL on one route (Data &
+  measures' workspace, its `?model=`) passes `entryKey`, so its first
+  state is where that thing opened.
 
 ## Tables
 

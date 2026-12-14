@@ -260,6 +260,9 @@ function Workspace({
   // the natural way to close it.
   const leaveDialog = useLeaveGuard(dirty, t("unsaved"), {
     history: true,
+    // What it guards is the open item, not the page: Back from the
+    // item's own entry asks, Back from a state above it (none yet) not.
+    entryKey: session?.key ?? null,
     // Opened as the tab's first page (a deep link): Leave closes the
     // item onto its list, in place of the entry.
     onLeaveInPlace: () => {
