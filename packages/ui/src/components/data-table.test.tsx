@@ -876,7 +876,7 @@ describe("DataTable column widths (#1109)", () => {
     // rows: max(4, 4 x 0.4 + 3.25) = 4.85. Without project: 12 + 6 +
     // 4.85 + 3.5 + 0.5 = 26.85 -> 27; the name a quarter: 14.85 / 0.75
     // = 19.8. With project (10): 36.85 -> 37.
-    expect(frame().style.containerName).toBe("dt-s-27 dt-d-37 dt-n-21");
+    expect(frame().style.containerName).toBe("dt-s-27 dt-d-37 dt-n-17");
     expect(box().dataset.need).toBe("36.85");
     expect(classes(frame())).toContain("@container");
     // Nothing is measured: the same markup on the server and after it.
@@ -963,8 +963,9 @@ describe("DataTable column widths (#1109)", () => {
       "minmax(max(16rem, 25%), 1fr) fit-content(8rem) minmax(6rem, 12rem) fit-content(20rem) 3.5rem",
     );
     // 16 + 6 (status) + 6 + 3.5 + 0.5 = 32; with project (6): 38.
-    // The narrow width: 16 + 6 - 1.25 + 3.5 = 24.25 -> 25.
-    expect(frame().style.containerName).toBe("dt-s-32 dt-d-38 dt-n-25");
+    // The narrow width: a stacked name 8 (whatever its column's least),
+    // 8 + 6 - 1.25 + 3.5 = 16.25 -> 17.
+    expect(frame().style.containerName).toBe("dt-s-32 dt-d-38 dt-n-17");
   });
 
   it("a status column of minWidth 6 keeps the chip beside the name at a 19 rem frame, one of minWidth 13 puts it below", async () => {
@@ -986,22 +987,22 @@ describe("DataTable column widths (#1109)", () => {
       await cleanup();
       return step;
     };
-    // The name's least width (12) and the chip's (each with its cell's
-    // padding, 4 rem, where the row needs 2.75: its padding and the
-    // gap): 12 + 6 - 1.25 = 16.75 -> 17.
+    // A stacked name's least width (8: it wraps) and the chip's (each
+    // with its cell's padding, 4 rem, where the row needs 2.75: its
+    // padding and the gap): 8 + 6 - 1.25 = 12.75 -> 16 (the least step).
     const short = await narrow(6);
-    expect(short).toBe(17);
+    expect(short).toBe(16);
     expect(19 < short).toBe(false);
-    // 12 + 13 - 1.25 = 23.75 -> 24: under 24 rem the chip goes below.
+    // 8 + 13 - 1.25 = 19.75 -> 20: under 20 rem the chip goes below.
     const long = await narrow(13);
-    expect(long).toBe(24);
+    expect(long).toBe(20);
     expect(19 < long).toBe(true);
   });
 
   it("the row menu adds its width and gap to the narrow width; a table without a status column has none", async () => {
     await mount(<Table />);
-    // 12 + 6 - 1.25 + 3.5 (the menu, 2.75, and its gap) = 20.25 -> 21.
-    expect(frame().style.containerName).toBe("dt-s-27 dt-d-37 dt-n-21");
+    // 8 + 6 - 1.25 + 3.5 (the menu, 2.75, and its gap) = 16.25 -> 17.
+    expect(frame().style.containerName).toBe("dt-s-27 dt-d-37 dt-n-17");
     await cleanup();
     await mount(<Table columns={COLUMNS.filter((c) => c.role !== "status")} />);
     expect(frame().style.containerName).not.toMatch(/dt-n-/);

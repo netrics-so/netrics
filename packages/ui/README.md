@@ -885,14 +885,16 @@ the page, which turns serialisable rows and catalog text into columns.
   table's own narrow width the chip goes under the name instead, so the
   name has the whole line, and the Status header goes under the name's
   header, over the chips (#1180). The narrow width is what the name and
-  the widest chip need side by side: the primary column's least width
-  (12 rem for a name) plus the status column's (set it with
+  the widest chip need side by side: the primary cell's least width (8
+  rem for a name, which wraps at a word; a time or another content
+  column its own least width) plus the status column's (set it with
   `chipLeastWidth`), less 1.25 rem (the two cells' padding is 4 rem, a
   stacked row needs 2.75 for its padding and the gap), plus 3.5 rem with
   a row menu, rounded up to a rem (16 to 40; the frame's container name
-  `dt-n-<rem>`). So a run table of "Failed" chips in a card keeps them
-  beside the time on a 375 px phone, while the Connected list, whose
-  widest chip is "Needs reconnect" or "Anmeldung fehlgeschlagen", puts
+  `dt-n-<rem>`). So on a 375 px phone a run table in a card keeps
+  "Failed" beside the time, the English Connected list ("Needs
+  reconnect") and the Custom APIs list keep their chips beside the
+  name, and the German Connected list ("Anmeldung fehlgeschlagen") puts
   them below. A primary column with
   `truncate` grows to its row's width there (a stacked row's cut texts
   take no width of their own).

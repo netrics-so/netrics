@@ -166,6 +166,13 @@ const EDGE_REM = 0.5;
 const STACKED_SAVING_REM = 4 - 2.75;
 /** The stacked menu: its 2.75 rem button and the gap before it. */
 const STACKED_MENU_REM = 2.75 + 0.75;
+/**
+ * A name's least width beside its chip in a stacked row (with its
+ * cell's padding, as leastWidth counts it): 8 rem, about 15 characters a
+ * line. Stacked, a name wraps at a word and its other lines take the
+ * row's whole width, so it needs less than its 12 rem as a column.
+ */
+const STACKED_NAME_REM = 8;
 
 /**
  * The widths (rem, steps of TABLE_WIDTH_STEPS) below which a cut table
@@ -195,16 +202,19 @@ export function layoutWidths(
   };
   const all = need(columns);
   // Under `narrow` a stacked row puts its chip below the name (#1180):
-  // the name's least width beside the widest chip (the status column's
-  // least width, its minWidth) and the menu, per table, so short chips
-  // ("Failed") stay beside the name in a card on a phone while long ones
-  // ("Anmeldung fehlgeschlagen") go below.
+  // the primary cell's least width (a name that wraps: 8 rem; a time
+  // or another content column: its own) beside the widest chip (the
+  // status column's least width, its minWidth) and the menu, per table,
+  // so short chips ("Failed", "In use") stay beside the name on a phone
+  // while long ones ("Anmeldung fehlgeschlagen") go below.
   const primary = columns.find((column) => column.role === "primary");
   const status = columns.find((column) => column.role === "status");
   const narrow =
     primary && status
       ? narrowWidthStep(
-          leastWidth(primary) +
+          (columnWidth(primary) === "fill"
+            ? STACKED_NAME_REM
+            : leastWidth(primary)) +
             leastWidth(status) -
             STACKED_SAVING_REM +
             (menu ? STACKED_MENU_REM : 0),
