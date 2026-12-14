@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type {
   DataField,
   PreparationGraph,
@@ -19,7 +19,6 @@ import {
   appendPreparation,
   newDataId,
   preparationAt,
-  dataErrorKey,
   dataErrorLocation,
   graphSources,
 } from "@/lib/data-editing";
@@ -39,13 +38,11 @@ import {
   removePreparationStep,
   replacePreparationStep,
   preparationStepInputs,
-  preparationStepFailure,
   preparationChangeFailure,
   preparationChangeRejection,
   preparationStepErrorKey,
   PreparationStepFailureShown,
 } from "@/lib/preparation-editing";
-import type { SamplePage } from "../sample-pager";
 import { useDraftRecord, useUnsavedReport } from "../editor/use-draft-record";
 import {
   useDraftPreview,
@@ -53,6 +50,7 @@ import {
   useDraftState,
 } from "./preparation-drafts";
 import { useStepPanelFocus, type StepEditing } from "./step-panel-focus";
+import { useStepSample } from "./use-step-sample";
 import type { StepKind } from "./step-kinds";
 
 export type PreparationEditorProps = {
@@ -99,32 +97,15 @@ export function usePreparationEditor({
   );
   const graph = graphHistory.present;
   const [selected, setSelected] = useState(graph.outputs[0] ?? "");
-  const [preview, setPreview] = useState<SamplePage | null>(null),
-    [previewState, setPreviewState] = useState(""),
-    // The sample is the last valid one, from before a check that failed.
-    [previewStale, setPreviewStale] = useState(false);
   const [editing, setEditing] = useState<StepEditing | null>(null);
   const [removing, setRemoving] = useState(false),
     [bypass, setBypass] = useState("");
   // The kind of step "Add a step" was opened for.
   const [addingKind, setAddingKind] = useState<StepKind>("calculate");
   const [adding, setAdding] = useState(false);
-  // A data error attributed to one step, kept with the graph it was found in.
-  // It is shown only while that graph is the current one, so undo, edits and
-  // restores never leave a marker on a step that changed or no longer exists.
-  const [stepError, setStepError] = useState<{
-    graph: string;
-    nodeId: string;
-    fieldId?: string;
-    key: ReturnType<typeof preparationStepErrorKey>;
-  } | null>(null);
   // A step change whose own step failed: not applied, shown in the step list
   // with the failure while its form stays open (#643).
   const [proposal, setProposal] = useState<PreparationGraph | null>(null);
-  const request = useRef(0);
-  // Counts explicit selections whose sample arrived: the table scrolls to
-  // the step's column on each.
-  const [focusRequest, setFocusRequest] = useState(0);
   const drafts = useDraftState();
   const { setDraftLoading, draftFailure, scheduler } = drafts;
   const current = useMemo(() => canonicalJson({ name, graph }), [name, graph]);
@@ -237,6 +218,29 @@ export function usePreparationEditor({
     confirmation,
     unpublishedChanges,
   } = draft;
+  // The sample, its checks and the step they marked.
+  const {
+    preview,
+    setPreview,
+    previewState,
+    setPreviewState,
+    previewStale,
+    setPreviewStale,
+    stepError,
+    setStepError,
+    request,
+    focusRequest,
+    reportFailure,
+    show,
+  } = useStepSample({
+    workspaceId,
+    record,
+    setBusy,
+    setError,
+    setNotice,
+    setSelected,
+    t,
+  });
   const inputMetadata = useDraftSources(
     workspaceId,
     "preparations",
@@ -258,18 +262,6 @@ export function usePreparationEditor({
         ? { ...draftFailure, graph: draftFailure.signature }
         : null;
   useDraftReset({ drafts, adding, editing, setProposal });
-  /** Mark the failing step when the error names one in `failed`; otherwise show the banner. */
-  function reportFailure(failure: unknown, failed: PreparationGraph) {
-    const step = preparationStepFailure(dataErrorLocation(failure), failed);
-    if (step)
-      setStepError({
-        graph: canonicalJson(failed),
-        ...step,
-        key: preparationStepErrorKey(failure, failed, step.nodeId),
-      });
-    else setError(t(`errors.${dataErrorKey(failure)}`));
-    return step;
-  }
   const currentOutput = graph.outputs.includes(selected)
     ? selected
     : (graph.outputs[0] ?? "");
@@ -285,80 +277,6 @@ export function usePreparationEditor({
       setProposal,
       t,
     });
-  async function show(
-    next: PreparationGraph,
-    output: string,
-    validateAll = false,
-    // The saved draft to check against; a restore passes the record it just received.
-    saved: PreparationDraft | null = record,
-    // The sample page's first row (#950).
-    offset = 0,
-    // Scroll the table to the step's column once the sample arrives: only
-    // for an explicit step selection or an applied change, never for a
-    // background refresh while a form is being typed in (#950).
-    focus = false,
-  ) {
-    const sequence = ++request.current;
-    const draft = saved ? { id: saved.id, version: saved.version } : undefined;
-    setBusy("preview");
-    setError(null);
-    setNotice(null);
-    try {
-      const validation = validateAll
-        ? await previewPreparation(workspaceId, next, draft, { offset })
-        : null;
-      const result = validation?.outputs[output]
-        ? validation
-        : await previewPreparation(
-            workspaceId,
-            preparationAt(next, output),
-            draft,
-            { offset },
-          );
-      if (sequence !== request.current) return;
-      const table = result.outputs[output]!;
-      setPreview({ ...table, warnings: result.warnings });
-      setSelected(output);
-      setPreviewState(canonicalJson(next));
-      setPreviewStale(false);
-      if (focus) setFocusRequest((count) => count + 1);
-      // Only a check of every output proves the marked step is fixed.
-      if (validateAll) setStepError(null);
-    } catch (failure) {
-      if (sequence === request.current) {
-        const step = reportFailure(failure, next);
-        const shown = preparationAt(next, output);
-        if (
-          step &&
-          validateAll &&
-          !shown.nodes.some((node) => node.id === step.nodeId)
-        ) {
-          // The failure is in another branch: this step still previews.
-          try {
-            const result = await previewPreparation(workspaceId, shown, draft, {
-              offset,
-            });
-            if (sequence === request.current) {
-              setPreview({
-                ...result.outputs[output]!,
-                warnings: result.warnings,
-              });
-              setSelected(output);
-              setPreviewState(canonicalJson(next));
-              setPreviewStale(false);
-            }
-          } catch {
-            if (sequence === request.current) setPreviewStale(true);
-          }
-          // Keep the last valid sample, marked as out of date, so an open
-          // step form and its columns stay usable (#629, #643).
-        } else setPreviewStale(true);
-      }
-      throw failure;
-    } finally {
-      if (sequence === request.current) setBusy(null);
-    }
-  }
   useEffect(() => {
     if (graph.outputs[0])
       void show(graph, graph.outputs[0], true, record, 0, true).catch(
