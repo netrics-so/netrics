@@ -788,12 +788,36 @@ export async function listRecentSyncRuns(
     .limit(limit);
 }
 
+/** What a member sees of a run (Sync health's tiles and filter). */
+export type SyncRunResult = "succeeded" | "failed" | "running";
+
+/**
+ * The one rule for a run's result, shared by the list filter and the
+ * summary so a tile and its filtered table count the same runs. A
+ * "continued" run succeeded. A run that met the provider's used-up
+ * request limit is recorded as failed with the class rate_limited, and is
+ * no failure (#781, the sync engine's rule: it resets the failure count
+ * and ends an outage): it is neither failed nor makes its connection a
+ * failing one.
+ */
+function syncRunResultSql(result: SyncRunResult) {
+  const { status, errorClass } = schema.syncRuns;
+  switch (result) {
+    case "succeeded":
+      return sql`${status} in ('succeeded', 'continued')`;
+    case "failed":
+      return sql`(${status} = 'failed' and ${errorClass} is distinct from 'rate_limited')`;
+    case "running":
+      return sql`${status} = 'running'`;
+  }
+}
+
 export interface WorkspaceSyncRunFilter {
   connectionId?: string;
   /** Only runs started at or after it. */
   since?: Date;
-  /** Raw run statuses; leave out for every status. */
-  statuses?: readonly string[];
+  /** Only runs of this result; leave out for every run. */
+  result?: SyncRunResult;
   limit: number;
   offset: number;
 }
@@ -822,9 +846,7 @@ export async function listWorkspaceSyncRuns(
     filter.connectionId
       ? eq(schema.syncRuns.connectionId, filter.connectionId)
       : undefined,
-    filter.statuses
-      ? inArray(schema.syncRuns.status, [...filter.statuses])
-      : undefined,
+    filter.result ? syncRunResultSql(filter.result) : undefined,
     filter.since ? gte(schema.syncRuns.startedAt, filter.since) : undefined,
   );
   const joined = and(
@@ -867,7 +889,10 @@ export interface SyncRunSummaryCounts {
   succeeded: number;
   failed: number;
   running: number;
-  /** Connections with at least one failed run since the given time. */
+  /**
+   * Connections with at least one failed run since the given time, by
+   * the same rule as `failed` (a rate limit is no failure).
+   */
   failingConnections: number;
 }
 
@@ -881,23 +906,18 @@ export async function summarizeSyncRuns(
   since: Date,
   options: { connectionId?: string } = {},
 ): Promise<SyncRunSummaryCounts> {
-  const status = schema.syncRuns.status;
+  const counted = (result: SyncRunResult) =>
+    sql<number>`count(*) filter (where ${syncRunResultSql(result)})`.mapWith(
+      Number,
+    );
   const [row] = await tx
     .select({
       runs: count(),
-      succeeded:
-        sql<number>`count(*) filter (where ${status} in ('succeeded', 'continued'))`.mapWith(
-          Number,
-        ),
-      failed: sql<number>`count(*) filter (where ${status} = 'failed')`.mapWith(
-        Number,
-      ),
-      running:
-        sql<number>`count(*) filter (where ${status} = 'running')`.mapWith(
-          Number,
-        ),
+      succeeded: counted("succeeded"),
+      failed: counted("failed"),
+      running: counted("running"),
       failingConnections: countDistinct(
-        sql`case when ${status} = 'failed' then ${schema.syncRuns.connectionId} end`,
+        sql`case when ${syncRunResultSql("failed")} then ${schema.syncRuns.connectionId} end`,
       ),
     })
     .from(schema.syncRuns)

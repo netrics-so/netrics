@@ -358,6 +358,7 @@ describe("workspace sync runs", () => {
     status: string,
     startedAt: Date,
     id?: string,
+    errorClass?: string,
   ) {
     return {
       ...(id ? { id } : {}),
@@ -369,6 +370,7 @@ describe("workspace sync runs", () => {
       attempt: 1,
       status,
       startedAt,
+      ...(errorClass ? { errorClass } : {}),
     };
   }
 
@@ -394,6 +396,16 @@ describe("workspace sync runs", () => {
         run(workspaceA, connectionA, "failed", at(20)),
         run(workspaceA, secondConnectionA, "continued", at(30)),
         run(workspaceA, secondConnectionA, "running", at(40)),
+        // A used-up request limit: recorded as failed, but no failure
+        // (#781, the engine's rule).
+        run(
+          workspaceA,
+          secondConnectionA,
+          "failed",
+          at(45),
+          undefined,
+          "rate_limited",
+        ),
         // Same start time: ordered by id, newest first.
         run(
           workspaceA,
@@ -444,7 +456,7 @@ describe("workspace sync runs", () => {
     await withWorkspace(db, { workspaceId: workspaceA }, async (tx) => {
       const { rows } = await listWorkspaceSyncRuns(tx, workspaceA, {
         ...page,
-        statuses: ["succeeded"],
+        result: "succeeded",
       });
       const recent = rows.filter((r) => r.startedAt >= at(0));
       expect(recent[0]!.id.endsWith("bb")).toBe(true);
@@ -474,35 +486,43 @@ describe("workspace sync runs", () => {
     });
   });
 
-  it("statuses and connectionId filter together", async () => {
+  it("result and connectionId filter together", async () => {
     await withWorkspace(db, { workspaceId: workspaceA }, async (tx) => {
       const failed = await listWorkspaceSyncRuns(tx, workspaceA, {
         ...page,
         connectionId: connectionA,
-        statuses: ["failed"],
+        result: "failed",
       });
       expect(failed.total).toBe(2);
       expect(failed.rows.every((r) => r.status === "failed")).toBe(true);
       const both = await listWorkspaceSyncRuns(tx, workspaceA, {
         ...page,
         connectionId: secondConnectionA,
-        statuses: ["succeeded", "continued"],
+        result: "succeeded",
       });
       expect(both.total).toBe(3);
+      // Its one failed row is a rate limit: no failure.
       const none = await listWorkspaceSyncRuns(tx, workspaceA, {
         ...page,
         connectionId: secondConnectionA,
-        statuses: ["failed"],
+        result: "failed",
       });
       expect(none).toEqual({ rows: [], total: 0 });
+      const all = await listWorkspaceSyncRuns(tx, workspaceA, {
+        ...page,
+        connectionId: secondConnectionA,
+      });
+      expect(all.rows.some((r) => r.errorClass === "rate_limited")).toBe(true);
     });
   });
 
   it("summarizeSyncRuns counts only runs started since the given time and counts a connection once in failingConnections", async () => {
     await withWorkspace(db, { workspaceId: workspaceA }, async (tx) => {
+      // The rate-limited run counts as a run, not as failed, and does not
+      // make its connection a failing one.
       const summary = await summarizeSyncRuns(tx, workspaceA, at(0));
       expect(summary).toEqual({
-        runs: 7,
+        runs: 8,
         succeeded: 4,
         failed: 2,
         running: 1,
@@ -510,7 +530,7 @@ describe("workspace sync runs", () => {
       });
       const later = await summarizeSyncRuns(tx, workspaceA, at(25));
       expect(later).toEqual({
-        runs: 4,
+        runs: 5,
         succeeded: 3,
         failed: 0,
         running: 1,
@@ -544,7 +564,7 @@ describe("workspace sync runs", () => {
     await withWorkspace(db, { workspaceId: workspaceA }, async (tx) => {
       const listed = await listWorkspaceSyncRuns(tx, workspaceA, page);
       expect(listed.rows.some((r) => r.connectionId === draftId)).toBe(false);
-      expect(listed.total).toBe(7 + 1);
+      expect(listed.total).toBe(8 + 1);
       const byDraft = await listWorkspaceSyncRuns(tx, workspaceA, {
         ...page,
         connectionId: draftId,

@@ -268,6 +268,7 @@ export const sourcesEn = {
         succeeded: "Succeeded",
         failed: "Failed",
         running: "Running",
+        rateLimited: "Limit reached",
       },
       modes: {
         incremental: "Incremental",
