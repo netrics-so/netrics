@@ -979,7 +979,7 @@ Connected and Sync health pages at 375 px) and adds none.
   sync-run parts stay in `data-area`.
 - **Publish impact.** The Data area already has the confirmation on Modal
   with the legacy hook's signature (`usePublishImpact`, `PublishImpactModal`
-  and `ImpactList` in `apps/web/src/components/data/fields/publish-impact.tsx`,
+  and `ImpactList` in `apps/web/src/components/data/editor/publish-impact.tsx`,
   which re-exports `publishAfterConfirmation` and `ImpactCheck` from the
   legacy file). The update review switches to `usePublishImpact`
   (`requireImpact`). The products page does not fit that hook: its impact is
@@ -991,7 +991,7 @@ Connected and Sync health pages at 375 px) and adds none.
   `components/data/publish-impact-dialog.tsx` is deleted and leaves
   `LEGACY_WEB`.
 - **`StoreUpdateSummary`** (`components/store-update-summary.tsx`) is shared
-  with the Data area: `components/data/data-workspace.tsx` renders it. Its
+  with the Data area: `components/data/update-banners.tsx` renders it. Its
   rebuild on components therefore changes a stage 2 page; that page's
   baselines are retaken in the same task and both callers are checked.
 - **Template installs that cannot be read.** `listTemplateInstalls`
