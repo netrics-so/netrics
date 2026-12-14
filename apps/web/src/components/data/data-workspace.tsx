@@ -17,8 +17,6 @@ import { useSearchParams } from "next/navigation";
 import {
   Fragment,
   useCallback,
-  useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -62,15 +60,11 @@ import { ModelEditor } from "./model/model-editor";
 import { DatasetOriginsContext } from "./fields/dataset-select";
 import { PreparationEditor } from "./preparation/preparation-editor";
 import { ReferenceEditor } from "./reference/reference-editor";
-import {
-  DataNavContext,
-  InPageLink,
-  OPENED_HERE,
-  openedHere,
-  type DataNav,
-} from "./in-page-link";
+import { DataNavContext, InPageLink, openedHere } from "./in-page-link";
 import { useKindLabel } from "./list-frame";
 import { useMoveToProject } from "./move-to-project";
+import { neighbours, useFocusReturn, useListReturn } from "./use-list-return";
+import { useTabFocus } from "./use-tab-focus";
 import { TablePreview } from "./table-preview";
 import {
   useDataEditor,
@@ -95,18 +89,6 @@ import {
 type ProjectRef = { id: string; name: string; archivedAt: string | null };
 const NO_PROJECTS: ProjectRef[] = [];
 const NO_NAMES: Record<string, string> = {};
-
-/** The nearest ancestor that scrolls (the shell's <main>), or null. */
-/** Whether the focus was last in the page's tabs (kept across a remount). */
-let focusOnTabs = false;
-
-function scrollContainer(element: Element | null): Element | null {
-  for (let node = element?.parentElement; node; node = node.parentElement) {
-    const { overflowY } = getComputedStyle(node);
-    if (overflowY === "auto" || overflowY === "scroll") return node;
-  }
-  return null;
-}
 
 export function DataWorkspace({
   workspaceId,
@@ -241,35 +223,7 @@ function Workspace({
     }
   }, [workspaceId, scope, notify, t]);
 
-  // Where the list is scrolled to, for Back from an editor.
-  const anchor = useRef<HTMLSpanElement>(null);
-  const scrolled = useRef(0);
-  useEffect(() => {
-    const container = scrollContainer(anchor.current);
-    if (!container) return;
-    const remember = () => (scrolled.current = container.scrollTop);
-    container.addEventListener("scroll", remember, { passive: true });
-    return () => container.removeEventListener("scroll", remember);
-  }, []);
-
-  // In-page navigation (in-page-link.tsx): the row an item opens from is
-  // remembered with its neighbours and the list's scroll, for its return.
-  const opener = useRef<Opener | null>(null);
-  const nav = useMemo<DataNav>(
-    () => ({
-      open(href, rowId = null) {
-        opener.current = {
-          ...neighbours(anchor.current, rowId),
-          scroll: scrolled.current,
-        };
-        window.history.pushState({ [OPENED_HERE]: true }, "", href);
-      },
-      show(href) {
-        window.history.replaceState(null, "", href);
-      },
-    }),
-    [],
-  );
+  const { anchor, scrolled, opener, nav } = useListReturn();
   const { shallow } = useUrlState();
 
   const editor = useDataEditor({
@@ -293,76 +247,14 @@ function Workspace({
   });
   const session = editor.session;
 
-  // Where the focus goes once the list shows again: the row an item was
-  // opened from (or, deleted, the next row, else the previous one), else
-  // the page's New action; never the document's body.
-  const [focusTo, setFocusTo] = useState<(string | null)[] | null>(null);
   const { ended, clearEnded } = editor;
-  const [deletedId, setDeletedId] = useState<string | null>(null);
-  // A tab closed the item: the focus stays on that tab.
-  const closedByTab = useRef(false);
-  useLayoutEffect(() => {
-    if (session || !ended) return;
-    if (closedByTab.current) {
-      closedByTab.current = false;
-      setDeletedId(null);
-      clearEnded();
-      return;
-    }
-    const container = scrollContainer(anchor.current);
-    if (container && ended.opener) container.scrollTop = ended.opener.scroll;
-    const own = ended.opener?.rowId ?? ended.param.id;
-    setFocusTo(
-      own === deletedId
-        ? [ended.opener?.next ?? null, ended.opener?.previous ?? null]
-        : [own],
-    );
-    setDeletedId(null);
-    clearEnded();
-  }, [session, ended, clearEnded, deletedId]);
-  useLayoutEffect(() => {
-    if (session || !focusTo) return;
-    setFocusTo(null);
-    focusRowOrNew(anchor.current, focusTo);
-  }, [session, focusTo]);
-
-  // Back or Forward to another tab: a focus on the tabs (or nowhere)
-  // follows to the tab now current.
-  // Only a change of list moves the focus (never the first render: the
-  // user may already be tabbing through the page).
-  const shownSection = useRef(section);
-  useEffect(() => {
-    const track = (event: FocusEvent) => {
-      focusOnTabs = !!(event.target as Element | null)?.closest?.(
-        "[data-data-tabs]",
-      );
-    };
-    document.addEventListener("focusin", track);
-    return () => document.removeEventListener("focusin", track);
-  }, []);
-  useEffect(() => {
-    if (shownSection.current === section) return;
-    shownSection.current = section;
-    // After the router's own work on the history change: now, and once
-    // more after it settled.
-    const follow = () => {
-      const tabs = anchor.current
-        ?.closest('[data-slot="page"]')
-        ?.querySelector("[data-data-tabs]");
-      const active = document.activeElement;
-      const lost = !active || active === document.body;
-      if (!tabs || !focusOnTabs || !(lost || tabs.contains(active))) return;
-      tabs
-        .querySelector<HTMLElement>('a[aria-current="page"]')
-        ?.focus({ preventScroll: true });
-    };
-    const frame = requestAnimationFrame(follow);
-    const later = setTimeout(follow, 150);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(later);
-    };
-  }, [section]);
+  const { setFocusTo, setDeletedId, closedByTab } = useFocusReturn({
+    session,
+    ended,
+    clearEnded,
+    anchor,
+  });
+  useTabFocus(section, anchor);
 
   // Unsaved changes of the open editor: in-app links ask first, and so
   // does its own Back.
@@ -848,45 +740,4 @@ function NewMenu({ workspaceId }: { workspaceId: string }) {
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-/** The page's row links in order, without the hidden copies. */
-function rowLinks(anchor: Element | null): HTMLElement[] {
-  const page = anchor?.closest('[data-slot="page"]') ?? document;
-  return [
-    ...page.querySelectorAll<HTMLElement>(
-      'table a[data-row-id]:not([aria-hidden="true"])',
-    ),
-  ];
-}
-
-/** A row and the rows after and before it, as the list shows them now. */
-function neighbours(
-  anchor: Element | null,
-  rowId: string | null,
-): Omit<Opener, "scroll"> {
-  const ids = rowLinks(anchor).map((link) => link.dataset.rowId ?? "");
-  const at = rowId ? ids.indexOf(rowId) : -1;
-  return {
-    rowId,
-    next: at >= 0 ? (ids[at + 1] ?? null) : null,
-    previous: at > 0 ? (ids[at - 1] ?? null) : null,
-  };
-}
-
-/** Focuses the first of `ids` the list shows, else the New action. */
-function focusRowOrNew(anchor: Element | null, ids: (string | null)[]) {
-  const links = rowLinks(anchor);
-  for (const id of ids) {
-    const link = id ? links.find((row) => row.dataset.rowId === id) : null;
-    if (link) {
-      link.focus({ preventScroll: true });
-      return;
-    }
-  }
-  const page = anchor?.closest('[data-slot="page"]') ?? document;
-  const fallback = [
-    ...page.querySelectorAll<HTMLElement>("[data-new-action]"),
-  ].find((button) => !button.closest("[inert]"));
-  fallback?.focus({ preventScroll: true });
 }
