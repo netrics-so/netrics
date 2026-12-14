@@ -18,6 +18,7 @@ import { IconButtonsSection } from "./sections/icon-buttons";
 import { IconsSection } from "./sections/icons";
 import { KbdSection } from "./sections/kbd";
 import { LayersSection } from "./sections/layers";
+import { MediaCardsSection } from "./sections/media-cards";
 import { NotificationsSection } from "./sections/notifications";
 import { PageStateSection } from "./sections/page-state";
 import { SkeletonSection } from "./sections/skeleton";
@@ -136,6 +137,10 @@ export default async function GalleryPage({
             below it, and their baselines with it. */}
         <div className="narrow:col-span-2">
           <EditableGridSection />
+        </div>
+        {/* New sections go last, for the same reason. */}
+        <div className="narrow:col-span-2">
+          <MediaCardsSection />
         </div>
       </div>
     </main>
