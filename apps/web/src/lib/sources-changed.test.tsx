@@ -34,7 +34,10 @@ describe("useSourcesChanged", () => {
   it("navigates first, then renders the new page with the layout again", async () => {
     ({ unmount } = await mountI18n(<Probe />));
     changed!({ href: "/workspaces/w/sources?deleted=1" });
-    changed!({ href: "/workspaces/w/connections/new?step=done", replace: true });
+    changed!({
+      href: "/workspaces/w/connections/new?step=done",
+      replace: true,
+    });
     changed!();
     expect(calls).toEqual([
       "push /workspaces/w/sources?deleted=1",
