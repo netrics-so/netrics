@@ -5,9 +5,10 @@ import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 import { useId } from "react";
 
 import { cn } from "#lib/cn";
+import type { ChoiceValueProps } from "#lib/choice";
 import type { NativeAttributes } from "#lib/native";
 
-import { useFieldMessages } from "./field-message";
+import { FIELD_LABEL, useFieldMessages } from "./field-message";
 
 /*
  * Registry item (shadcn base-nova "radio-group", Base UI), folded into
@@ -31,21 +32,7 @@ export type RadioOption = {
   disabled?: boolean;
 };
 
-type ValueProps =
-  | {
-      /** The chosen value (controlled). */
-      value: string;
-      onValueChange: (value: string) => void;
-      defaultValue?: never;
-    }
-  | {
-      /** The initially chosen value (uncontrolled, e.g. in a server form). */
-      defaultValue?: string;
-      value?: never;
-      onValueChange?: (value: string) => void;
-    };
-
-export type RadioGroupProps = ValueProps &
+export type RadioGroupProps = ChoiceValueProps &
   NativeAttributes & {
     options: RadioOption[];
     /** The visible group label; it names the radiogroup. */
@@ -54,6 +41,8 @@ export type RadioGroupProps = ValueProps &
     description?: string;
     /** What is wrong; replaces the description while set. */
     error?: string;
+    /** The error's language when it is not the page's (`lang` on its text). */
+    errorLang?: string;
     disabled?: boolean;
     readOnly?: boolean;
     /** For form submission (one hidden radio input per option). */
@@ -69,6 +58,7 @@ export function RadioGroup({
   label,
   description,
   error,
+  errorLang,
   disabled,
   readOnly,
   name,
@@ -79,7 +69,11 @@ export function RadioGroup({
   const base = useId();
   const groupLabelId = `${base}group`;
   const { describedBy, invalid, messages } = useFieldMessages(
-    { description, error },
+    {
+      ...(description ? { description } : {}),
+      ...(error ? { error } : {}),
+      ...(errorLang ? { errorLang } : {}),
+    },
     ownDescribedBy,
   );
   return (
@@ -89,10 +83,7 @@ export function RadioGroup({
     >
       <div
         id={groupLabelId}
-        className={cn(
-          "text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink",
-          disabled && "opacity-45",
-        )}
+        className={cn(FIELD_LABEL, disabled && "opacity-45")}
       >
         {label}
       </div>

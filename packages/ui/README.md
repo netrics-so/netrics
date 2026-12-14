@@ -52,7 +52,8 @@ canvas do not use this package.
   subline, a flyout's context). Not `help`, `context`, `note`, `heading`,
   `meta`, `subtitle`, `caption` or `hint`; `prop-naming.test.ts` fails on
   them. A layer that opens from a button (Modal, Flyout, Drawer) takes
-  `open` and `onOpenChange`; the caller renders the button.
+  `open` and `onOpenChange`; the caller renders the button. "Prop
+  contracts" below holds the rest: one name and one type per concept.
 - Focus return: a layer gives the focus back to `returnFocusTo` (the
   opener's ref; required on Drawer, optional on Modal and Flyout, which
   pass it whenever a button opens them: Safari and Firefox on macOS do
@@ -92,6 +93,33 @@ canvas do not use this package.
   these do not move. `animate-shimmer` (1.3 s, endless) and any other
   animation are not on the tokens: use them only with `motion-safe:`
   (`motion-safe:animate-shimmer`, as Skeleton does).
+
+## Prop contracts
+
+One name and one contract per concept, so a page that uses two
+components says the same thing the same way. A new component follows
+this table; a new concept gets a row here first. `prop-naming.test.ts`
+fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
+`descriptionLines`).
+
+| Concept                                                   | Prop                                         | Type                                                                   | Components                                                                                                                                                                                                                   |
+| --------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A heading (a group's, a section's, a dialog's, a card's)  | `title`                                      | `string`                                                               | Card, CardLink, CardOption, Section, Modal, Flyout, PageHeader, PageState, WizardFrame, IssueList, EmptyState (a Drawer, untitled, is named by `label`)                                                                      |
+| A control's, landmark's or table column's name            | `label`                                      | `string`                                                               | every control, Field, FieldGroup, DataTable and its columns, EditableGrid and its columns, Stepper and its steps, Toolbar, Pagination, LinkTabs, SplitPane, CodeBlock, StatTile                                              |
+| The line under a title or label                           | `description`                                | `string`                                                               | everywhere but two: Modal (the things affected, a list) and PageHeader (inline marks such as a role badge) take a `ReactNode`                                                                                                |
+| The label is not shown but still names the control        | `labelHidden`                                | `boolean`                                                              | Field, SegmentedControl                                                                                                                                                                                                      |
+| One word of a component's own (a button's, a part's name) | `<x>Label`                                   | `string` or `(n) => string`                                            | Pagination (`previousLabel`), Combobox (`searchLabel`), CodeBlock (`copyLabel`), Flyout (`closeLabel`), DataTable (`rowMenuLabel`)                                                                                           |
+| Several words for one part                                | `<part>Labels`                               | object                                                                 | SplitPane `stackedLabels` (tab list, start, end), DataTable `sortByLabels` (control, ascending, descending), Stepper `stateLabels`; EditableGrid's words for all its parts are `labels`                                      |
+| What is wrong with the value                              | `error`, `errorLang`                         | `string`                                                               | Field, FieldGroup, RadioGroup, SegmentedControl, CardOptionGroup (replaces the description while set; `errorLang` marks a provider's words)                                                                                  |
+| A single choice's value                                   | `value` + `onValueChange`, or `defaultValue` | `string \| null` (null: none), never both (`lib/choice.ts`)            | Select, Combobox (several with `multiple`: `string[]`), RadioGroup, SegmentedControl, CardOptionGroup                                                                                                                        |
+| A choice or field that cannot change                      | `disabled`, `readOnly`                       | `boolean`                                                              | Input, Textarea, Select, Combobox, Checkbox, Switch, RadioGroup, SegmentedControl, CardOptionGroup (disabled also FieldGroup)                                                                                                |
+| A form value under a name                                 | `name`                                       | `string`                                                               | the same controls; a group submits one hidden radio per option                                                                                                                                                               |
+| A value the form cannot be sent without                   | `required`                                   | `boolean`: native validation and `aria-required`                       | Input, Textarea, Select, Combobox (a form that checks itself sets `noValidate` and says what is missing through `error`)                                                                                                     |
+| Open or closed                                            | `open` + `onOpenChange`, or `defaultOpen`    | `boolean`, never both                                                  | Modal, Flyout, Drawer (controlled only: the caller renders the button), Tooltip (`open` optional), Disclosure (either)                                                                                                       |
+| Cannot be used, and why                                   | `disabled` + `disabledReason`                | `boolean`, `string`                                                    | Button, IconButton, PageAction, DropdownMenuItem (the reason as a tooltip), CardLink (the reason inside the card): with a reason it stays in the tab order, without one it leaves it; a reason without `disabled` is ignored |
+| A glyph                                                   | `icon`                                       | `IconName`, or a `ReactNode` where the slot may hold a provider's logo | `IconName`: Button, IconButton, DropdownMenuItem, PageAction, Modal, EmptyState (the package draws the glyph at its size); `ReactNode`: Flyout, PageHeader, CardLink, CardOption, DataTableName                              |
+| Controls at the end of a head or label row                | `actions`                                    | `ReactNode`                                                            | Card, Section, Field (and PageHeader's and Toolbar's action slots)                                                                                                                                                           |
+| How long text is shown                                    | `wrapDescription`, `clampDescription`        | `boolean`                                                              | DataTableName (wraps instead of cutting), CardLink (two lines)                                                                                                                                                               |
 
 ## Tokens
 
@@ -187,6 +215,16 @@ container and how baselines are made.
 
 - `Field` labels one control (Input, Textarea, Select) and ties its
   `description` or `error` to it (`aria-describedby`, `aria-invalid`).
+  `labelHidden` keeps the label as the control's name but hides it (a
+  Select in a table row whose column header says what it is); the
+  description and error lines stay. `actions` puts controls at the end
+  of the label row (a SegmentedControl "Visual | Formula"), wrapping
+  under the label when the row is narrow. `FieldLabel` is that row on its
+  own, for an editor that is not one control (a formula beside visual
+  rows); Field renders it, so both stay in step. The parts every
+  labelled control shares (the label's look, the description and error
+  lines, `field-message.tsx`) are not exported: a page that needs
+  another form of field gets it from these props.
   Field's focus and error rings are the tokens `--field-ring-focus`,
   `--field-ring-invalid` and `--field-ring-invalid-focus`.
   `errorLang` marks an error in another language than the page (a
@@ -204,9 +242,11 @@ container and how baselines are made.
   autofill colour.
 - `Disclosure` is text to read on request, such as a provider's setup
   steps: a native `<details>` whose summary (`label`, at least 44 px) is
-  the control and receives the native attributes. `open` opens it on
-  the first render and whenever it turns true; the user still toggles
-  it. Lists and links inside are styled for it. Its chevron follows its
+  the control and receives the native attributes. `defaultOpen` opens it
+  at first and leaves it to the user; `open` with `onOpenChange` is
+  controlled, as on the layers: the summary (and the browser's find in
+  page) asks `onOpenChange` and the caller decides, so a page that sends
+  the user back to the setup steps sets `open`. Lists and links inside are styled for it. Its chevron follows its
   own open state only (a named group), also inside another Disclosure.
 - `SegmentedControl` is named by its visible `label`; `labelHidden`
   keeps that name but hides the label, for a toggle on one row with the
@@ -223,17 +263,19 @@ container and how baselines are made.
   `description`, a quieter second line that tells equal names apart
   (the source of a dataset); `emptyLabel` shows when nothing matches.
   Like Select it is controlled (`value`, `onValueChange`) or
-  uncontrolled (`defaultValue`, `name` for a form), and `readOnly`.
+  uncontrolled (`defaultValue`, `name` for a form), never both, and
+  `readOnly`.
   A chosen value missing from the options (a deleted dataset) reads
   `unavailableLabel` on the trigger instead of the placeholder.
   `multiple` keeps it open while options are ticked: the trigger reads
   the caller's `summary`, and "select all shown" / "clear shown"
   buttons (`selectShownLabel`, `clearShownLabel`, 44 px on phones)
   tick or untick every option the search shows; chosen values missing
-  from the options stay chosen. `required` marks the trigger only
-  (`aria-required`): the form checks the value and says what is
-  missing through Field's `error`, at the visible trigger (the
-  browser's own message would point at Base UI's hidden input). The
+  from the options stay chosen. `required` works as on Select: the
+  form cannot be sent without a value (native validation on Base UI's
+  hidden input; with `multiple`, at least one) and the trigger is
+  `aria-required`. A form that checks its fields itself sets
+  `noValidate` and says what is missing through Field's `error`. The
   options are compared by content, so a list rebuilt on every render
   costs no new search work. Parts: `combobox-trigger`,
   `combobox-content` (as wide as the trigger, at least 20 rem, never
@@ -263,7 +305,9 @@ container and how baselines are made.
   The gallery's "form-steps" section shows a field in a closed part.
 - `Actions` is the row of buttons under a form or part of one: it wraps,
   `align="end"` puts the buttons at the end, and below 720 px its
-  buttons are 44 px high.
+  buttons are 44 px high. `besideFields` is for buttons in one row with
+  Fields (a list entry's Remove after its inputs): from 720 px they
+  start a label's line lower, so they line up with the Fields' controls.
 
 ## Cards, facts and code
 
@@ -277,12 +321,14 @@ container and how baselines are made.
   without children as `render` (`render={<Link href="…" />}`); `icon`
   sits in a tile at the start, `trailing` at the end. `trailing` takes
   non-interactive content only (a StatusChip, say): it sits inside the
-  link. With `disabledReason` it cannot be followed or tabbed to: a
-  dimmed link (`role="link"`, `aria-disabled`, no href) that shows the
-  reason inside the card and is described by it. `badges` (StatusChips)
-  sit on a line of their own under the title, the same place on every
-  card of a grid however the title wraps. `descriptionLines={2}` cuts
-  the description to two lines in a grid of cards whose descriptions
+  link. `disabled` makes it a dimmed link that cannot be followed
+  (`role="link"`, `aria-disabled`, no href); as on Button, with
+  `disabledReason` it stays in the tab order and shows the reason inside
+  the card (it has the room a button lacks, so no tooltip) and is
+  described by it, and without a reason it leaves the tab order.
+  `badges` (StatusChips) sit on a line of their own under the title, the
+  same place on every card of a grid however the title wraps.
+  `clampDescription` cuts the description to two lines in a grid of cards whose descriptions
   differ in length. It is cut by CSS only: the whole text stays in the
   link's name for assistive technology and shows as its title on hover,
   but a sighted keyboard or touch user cannot read past the cut, so the
@@ -290,7 +336,9 @@ container and how baselines are made.
 - `CardOptionGroup` with `CardOption`s is a radiogroup of cards for a
   choice that needs a title and a line per option (`columns` 1 to 3,
   one on phones). The arrow keys move and choose, skipping disabled
-  options. Native attributes on a `CardOption` reach its radio; a
+  options. Value, `description`, `error`, `errorLang`, `disabled`,
+  `readOnly` and `name` work as on RadioGroup; an error rings the open
+  circles in the danger colour. Native attributes on a `CardOption` reach its radio; a
   caller's `aria-describedby` and `aria-labelledby` are joined with the
   option's own.
 - `KeyValueList` is a `<dl>` of facts (`items` with `term`, `value`,
@@ -318,8 +366,8 @@ container and how baselines are made.
   `onRatioChange` fires once per key, double click or finished drag,
   never per pointer move. Native attributes reach the divider.
 - Below 1020 px (`narrow`) the divider goes and the panes stack behind
-  two tabs (`stacked`: the tab list's `label`, `startLabel`,
-  `endLabel`). Both panes stay mounted in both forms, so the hidden one
+  two tabs (`stackedLabels`: the tab list's `label`, `startLabel`,
+  `endLabel`), 44 px high on phones. Both panes stay mounted in both forms, so the hidden one
   keeps its input and scroll position. `pane` and `onPaneChange` go
   together: they control which stacked pane shows ("start" by default),
   so an editor can bring its form forward to show a problem there; side
@@ -435,7 +483,8 @@ the page, which turns serialisable rows and catalog text into columns.
 - A real `<table>` in a quiet frame (one hairline, the card radius, the
   header on `--subtle`, rows split by `--line-soft`), named by `label`
   (its caption). Native attributes reach the `<table>`.
-- `columns`: exactly one `role: "primary"` (the first cell, holding the
+- `columns`: each named by its `label` (its header, and the name of its
+  cells; "Label: value" on the row's line), exactly one `role: "primary"` (the first cell, holding the
   row link; `DataTableName` gives it an icon tile, the name and a muted
   second line, cut, or wrapping with `wrapDescription` when it must be
   read whole), at most one `role: "status"` (a StatusChip, beside the
@@ -694,8 +743,8 @@ assistive technology. While a sortable column has given way, a "Sort
 by" control above the rows offers every sortable column in both
 directions, shown or not (so its value names the current sort,
 whichever column it is; the shown headers keep their sort buttons too).
-It is a `Select`, named and announced; pass its words as `sortBy`.
-Without `sortBy` such a column cannot be sorted while it has given
+It is a `Select`, named and announced; pass its words as `sortByLabels`.
+Without `sortByLabels` such a column cannot be sorted while it has given
 way, and a loading table has no such control. Keep cells of columns
 that can give way (on the row's line or `omittable`) to text: a
 control there would be focusable while visually hidden (DataTable logs
@@ -801,7 +850,8 @@ its content.
   children as `render` (`render={<Link href="?tab=sync" />}`); `count`
   shows a figure after the name. `Tabs` stays for content switched
   inside the page.
-- `TabsTrigger` takes the same `count` (a figure after the label) and
+- `TabsTrigger` is 44 px high on phones, as LinkTab, and takes the same
+  `count` (a figure after the label) and
   `problem`: an error mark after the label for a tab whose content needs
   attention (an editor's tab holding an error), with `problem`'s words
   ("needs attention") in the tab's name, so it is not told by colour

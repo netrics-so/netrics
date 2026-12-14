@@ -29,7 +29,7 @@ export type ColumnWidth = "content" | "fill";
 /** What the parts read of a column (DataTableColumn without the row). */
 export type Column = {
   id: string;
-  header: string;
+  label: string;
   priority?: "always" | "normal" | "low";
   role?: "primary" | "status";
   align?: "start" | "end";
@@ -101,7 +101,7 @@ export function leastWidth(column: Column): number {
     return column.minWidth ?? (column.role === "primary" ? 12 : 10);
   // A content column needs its header on two lines whatever its values.
   const header =
-    longerHalf(column.header).length * HEADER_REM_PER_CHARACTER +
+    longerHalf(column.label).length * HEADER_REM_PER_CHARACTER +
     CELL_PADDING_REM +
     (column.sortValue ? SORT_ICON_REM : 0);
   return Math.max(
@@ -406,7 +406,7 @@ export function HeaderCell({
         wraps && (sortable ? "w-0 min-w-0 flex-1" : "w-0 min-w-full"),
       )}
     >
-      {column.header}
+      {column.label}
     </span>
   );
   const sizer = wraps ? (
@@ -419,7 +419,7 @@ export function HeaderCell({
         sortable && "pe-5",
       )}
     >
-      {longerHalf(column.header)}
+      {longerHalf(column.label)}
     </span>
   ) : null;
   const naturalSizer = wraps ? (
@@ -433,7 +433,7 @@ export function HeaderCell({
         sortable ? "max-w-33 pe-5" : "max-w-28",
       )}
     >
-      {column.header}
+      {column.label}
     </span>
   ) : null;
   // A column that can give way: while it has (its header visually
@@ -501,7 +501,7 @@ export function HeaderCell({
         label
       )}
       {gives ? (
-        <span data-slot="data-table-header-text">{column.header}</span>
+        <span data-slot="data-table-header-text">{column.label}</span>
       ) : null}
       {sizer}
       {naturalSizer}

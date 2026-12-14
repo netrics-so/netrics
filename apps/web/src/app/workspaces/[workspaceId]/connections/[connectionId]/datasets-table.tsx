@@ -145,7 +145,7 @@ export function DatasetsTable({
     const all: (DataTableColumn<Row> | null)[] = [
       {
         id: "name",
-        header: page(streams ? "columns.stream" : "columns.dataset"),
+        label: page(streams ? "columns.stream" : "columns.dataset"),
         role: "primary",
         priority: "always",
         cell: (row) => (
@@ -159,7 +159,7 @@ export function DatasetsTable({
       },
       {
         id: "synced",
-        header: page("columns.synced"),
+        label: page("columns.synced"),
         // On phones under the name, which keeps the whole first line.
         priority: "always",
         cell: (row) => (
@@ -181,7 +181,7 @@ export function DatasetsTable({
       rowCounts
         ? {
             id: "rows",
-            header: page("columns.rows"),
+            label: page("columns.rows"),
             // From 1020 px: below it the name and its switch fill the row.
             priority: "low",
             align: "end",

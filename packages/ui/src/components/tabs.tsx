@@ -126,9 +126,13 @@ const LIST = [
   "[mask-image:linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)]",
 ];
 
-/** A tab's label and accent underline, shared by both kinds. */
+/**
+ * A tab's label and accent underline, shared by both kinds: 38 px high,
+ * 44 px on phones (a finger's target, as Actions and the menu rows), the
+ * label centred in it.
+ */
 const TAB = [
-  "relative shrink-0 cursor-pointer rounded-small px-2 pt-2 pb-2.5 text-sm font-[540] whitespace-nowrap text-ink-muted",
+  "relative inline-flex shrink-0 cursor-pointer items-center rounded-small px-2 pt-2 pb-2.5 text-sm font-[540] whitespace-nowrap text-ink-muted max-phone:min-h-11",
   "transition-colors duration-fast ease-standard hover:text-ink",
   "outline-none focus-visible:focus-ring focus-visible:outline-offset-[-2px]",
   "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent after:opacity-0 after:transition-opacity after:duration-fast",
@@ -177,7 +181,7 @@ export function TabsTrigger({
       data-slot="tabs-trigger"
       className={cn(
         ...TAB,
-        marked && "inline-flex items-center gap-1.5",
+        marked && "gap-1.5",
         "data-active:text-ink data-active:after:opacity-100",
         "disabled:pointer-events-none disabled:opacity-45 data-disabled:pointer-events-none data-disabled:opacity-45",
         className,
@@ -283,7 +287,7 @@ export function LinkTab({
   );
   merged.className = cn(
     ...TAB,
-    "inline-flex items-center gap-1.5 no-underline max-phone:min-h-11",
+    "gap-1.5 no-underline",
     "aria-[current=page]:text-ink aria-[current=page]:after:opacity-100",
     element.props.className as string | undefined,
   );

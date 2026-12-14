@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { cleanup, click, mount } from "../test/dom";
+import { cleanup, mount } from "../test/dom";
 
 import { Disclosure } from "./disclosure";
 
@@ -32,38 +33,100 @@ describe("Disclosure", () => {
     expect(details().textContent).toContain("Open the settings.");
   });
 
-  it("opens with open, and again when it turns true", async () => {
-    const view = await mount(
-      <Disclosure label="Steps" open>
+  it("defaultOpen opens it at first; the user then opens and closes it", async () => {
+    await mount(
+      <Disclosure label="Steps" defaultOpen>
         <p>One.</p>
       </Disclosure>,
     );
     expect(details().open).toBe(true);
-    // The user closes it; it stays closed while open stays true.
-    await click(summary());
-    details().open = false;
-    await view.rerender(
-      <Disclosure label="Steps" open>
+    // Uncontrolled: the summary's click is the browser's own toggle.
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    summary().dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("open is controlled, as on the layers: the summary asks onOpenChange", async () => {
+    const asked: boolean[] = [];
+    const view = await mount(
+      <Disclosure
+        label="Steps"
+        open={false}
+        onOpenChange={(next) => asked.push(next)}
+      >
         <p>One.</p>
       </Disclosure>,
     );
     expect(details().open).toBe(false);
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    await act(async () => summary().dispatchEvent(event));
+    // The browser does not toggle it; the caller decides.
+    expect(event.defaultPrevented).toBe(true);
+    expect(asked).toEqual([true]);
+    expect(details().open).toBe(false);
     await view.rerender(
-      <Disclosure label="Steps" open={false}>
-        <p>One.</p>
-      </Disclosure>,
-    );
-    await view.rerender(
-      <Disclosure label="Steps" open>
+      <Disclosure label="Steps" open onOpenChange={(next) => asked.push(next)}>
         <p>One.</p>
       </Disclosure>,
     );
     expect(details().open).toBe(true);
+    await act(async () =>
+      summary().dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true }),
+      ),
+    );
+    expect(asked).toEqual([true, false]);
+    // Turning false closes it, as a Modal's open does.
+    await view.rerender(
+      <Disclosure
+        label="Steps"
+        open={false}
+        onOpenChange={(next) => asked.push(next)}
+      >
+        <p>One.</p>
+      </Disclosure>,
+    );
+    expect(details().open).toBe(false);
+  });
+
+  it("a controlled one opened another way (find in page) asks too, and stays as open says", async () => {
+    const asked: boolean[] = [];
+    await mount(
+      <Disclosure
+        label="Steps"
+        open={false}
+        onOpenChange={(next) => asked.push(next)}
+      >
+        <p>One.</p>
+      </Disclosure>,
+    );
+    await act(async () => {
+      details().open = true;
+      details().dispatchEvent(new Event("toggle"));
+    });
+    expect(asked).toEqual([true]);
+    expect(details().open).toBe(false);
+  });
+
+  it("takes open or defaultOpen, never both, and open with onOpenChange (by type)", () => {
+    const both = (
+      // @ts-expect-error: controlled and uncontrolled at once
+      <Disclosure label="Steps" open defaultOpen onOpenChange={() => {}}>
+        <p>One.</p>
+      </Disclosure>
+    );
+    const unheard = (
+      // @ts-expect-error: a controlled open needs onOpenChange
+      <Disclosure label="Steps" open>
+        <p>One.</p>
+      </Disclosure>
+    );
+    expect([both, unheard]).toHaveLength(2);
   });
 
   it("turns its chevron for its own open state, also nested in an open one", async () => {
     await mount(
-      <Disclosure label="Outer" open>
+      <Disclosure label="Outer" defaultOpen>
         <Disclosure label="Inner">
           <p>One.</p>
         </Disclosure>

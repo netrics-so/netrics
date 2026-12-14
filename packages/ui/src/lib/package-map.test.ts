@@ -22,10 +22,17 @@ describe("@netrics/ui package map", () => {
       Object.keys(manifest.exports).filter((key) => key !== "./styles.css"),
     ).toEqual([
       "./components/*.test",
+      "./components/field-message",
       "./components/*",
       "./lib/*.test",
       "./lib/*",
     ]);
+  });
+
+  it("keeps the shared parts of labelled controls internal", () => {
+    // Pages get other forms of field from Field's props (labelHidden,
+    // actions), not by rebuilding one from its parts.
+    expect(manifest.exports["./components/field-message"]).toBeNull();
   });
 
   it.each(["components", "lib"])(

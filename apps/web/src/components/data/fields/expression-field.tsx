@@ -8,7 +8,7 @@ import {
   type VisualCalculation,
   type VisualTarget,
 } from "@netrics/domain";
-import { FIELD_LABEL } from "@netrics/ui/components/field";
+import { FieldLabel } from "@netrics/ui/components/field";
 import { Icon } from "@netrics/ui/components/icon";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { builderChoices } from "@/lib/builder-choices";
@@ -115,29 +115,27 @@ export function ExpressionField({
   const note = current.view === "formula" && current.note ? noteId : undefined;
   return (
     <div data-slot="expression-field" className="grid min-w-0 gap-3">
-      {/* The title and its view toggle on one row; the toggle wraps under
-          the title when they do not fit (a phone, a long German title). */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        {current.view === "formula" ? (
-          <label htmlFor={formulaId} className={FIELD_LABEL}>
-            {label}
-          </label>
-        ) : (
-          <span id={labelId} className={FIELD_LABEL}>
-            {label}
-          </span>
-        )}
-        <SegmentedControl
-          label={t("builder.view")}
-          labelHidden
-          value={current.view}
-          options={[
-            { value: "visual", label: t("builder.visual") },
-            { value: "formula", label: t("formula") },
-          ]}
-          onValueChange={(view) => switchTo(view as ExpressionDraft["view"])}
-        />
-      </div>
+      {/* Field's label row with the view toggle at its end; the toggle
+          wraps under the label when they do not fit (a phone, a long
+          German title). The label names the formula, or the rows' group. */}
+      <FieldLabel
+        label={label}
+        {...(current.view === "formula"
+          ? { htmlFor: formulaId }
+          : { id: labelId })}
+        actions={
+          <SegmentedControl
+            label={t("builder.view")}
+            labelHidden
+            value={current.view}
+            options={[
+              { value: "visual", label: t("builder.visual") },
+              { value: "formula", label: t("formula") },
+            ]}
+            onValueChange={(view) => switchTo(view as ExpressionDraft["view"])}
+          />
+        }
+      />
       {current.view === "formula" ? (
         <>
           {current.note ? (

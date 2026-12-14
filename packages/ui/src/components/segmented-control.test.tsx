@@ -161,4 +161,41 @@ describe("SegmentedControl", () => {
       ]);
     }
   });
+
+  it("marks an error in another language with lang, as Field", () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl
+        label="Zugriff"
+        options={OPTIONS}
+        value="hourly"
+        onValueChange={noop}
+        error="vendor not found"
+        errorLang="en"
+      />,
+    );
+    expect(html).toMatch(/<span[^>]*lang="en"[^>]*>vendor not found<\/span>/);
+  });
+
+  it("checks nothing while the value is null (the shared choice contract)", () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl
+        label="Zugriff"
+        options={OPTIONS}
+        value={null}
+        onValueChange={noop}
+      />,
+    );
+    expect(html).not.toContain('aria-checked="true"');
+    const both = (
+      // @ts-expect-error: controlled and uncontrolled at once
+      <SegmentedControl
+        label="Zugriff"
+        options={OPTIONS}
+        value="hourly"
+        defaultValue="hourly"
+        onValueChange={noop}
+      />
+    );
+    expect(both).toBeTruthy();
+  });
 });

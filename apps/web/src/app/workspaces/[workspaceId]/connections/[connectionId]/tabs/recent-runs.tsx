@@ -47,7 +47,7 @@ export function RecentRuns({
     const all: (DataTableColumn<SyncRun> | null)[] = [
       {
         id: "started",
-        header: t("columns.started"),
+        label: t("columns.started"),
         role: "primary",
         priority: "always",
         // As wide as its times: the room goes to the error line.
@@ -57,7 +57,7 @@ export function RecentRuns({
       },
       {
         id: "result",
-        header: t("columns.result"),
+        label: t("columns.result"),
         role: "status",
         minWidth: chipLeastWidth([
           health("results.succeeded"),
@@ -68,7 +68,7 @@ export function RecentRuns({
       },
       {
         id: "mode",
-        header: t("columns.mode"),
+        label: t("columns.mode"),
         priority: "low",
         minWidth: 7,
         cell: (run) => health(`modes.${run.mode}`),
@@ -76,7 +76,7 @@ export function RecentRuns({
       rowCounts
         ? {
             id: "rows",
-            header: t("columns.rows"),
+            label: t("columns.rows"),
             minWidth: 5,
             align: "end",
             cell: (run) => number.format(run.observationsWritten),

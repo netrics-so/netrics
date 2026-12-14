@@ -3,9 +3,13 @@ import { useId, type ReactNode } from "react";
 import { Icon } from "./icon";
 
 /*
- * The description and error lines under a form control, shared by Field and the
- * group controls that cannot sit in a Field (RadioGroup,
- * SegmentedControl). Server-safe: useId only.
+ * The parts every labelled control shares: the label's look and its
+ * "optional" marker, and the description and error lines under the
+ * control. Field, FieldGroup and the group controls that cannot sit in a
+ * Field (RadioGroup, SegmentedControl, CardOptionGroup) use them.
+ * Internal to the package (package.json does not export this file): a
+ * page that needs another form of field gets it from Field's props
+ * (`labelHidden`, `actions`). Server-safe: useId only.
  *
  * - With an error, the error takes the description's place (mockup) and is
  *   shown and linked in its place; the error text should say how to fix the value.
@@ -17,6 +21,23 @@ import { Icon } from "./icon";
  *   through aria-describedby.
  * - The error starts with an icon, so it does not rely on colour.
  */
+
+/**
+ * The label's look: 13 px, semibold ink, wrapping long words (Field's
+ * label, FieldGroup's legend, a group control's label).
+ */
+export const FIELD_LABEL =
+  "text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink";
+
+/** The quiet "optional" after a label (Field, FieldGroup). */
+export function OptionalMarker({ label }: { label?: string | undefined }) {
+  return label ? (
+    <>
+      {" "}
+      <span className="ml-0.5 font-normal text-ink-muted">{label}</span>
+    </>
+  ) : null;
+}
 
 export type FieldMessageProps = {
   /** One line saying what the value is for. */

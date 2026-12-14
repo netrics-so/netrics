@@ -92,6 +92,14 @@ export function SignedKeyFields({
   const setup = guide ?? strategy.setup;
   const name = strategy.providerName ?? t("theProvider");
   const [blockFilled, setBlockFilled] = useState(false);
+  // The setup steps: open at first when asked, and opened again whenever
+  // guideOpen turns true (a refused token); the user opens and closes them.
+  const [howToOpen, setHowToOpen] = useState(Boolean(guideOpen));
+  const [askedOpen, setAskedOpen] = useState(guideOpen);
+  if (askedOpen !== guideOpen) {
+    setAskedOpen(guideOpen);
+    if (guideOpen) setHowToOpen(true);
+  }
   /**
    * Apple Ads shows clientId, teamId and keyId as one block (#375): pasted
    * into any of the three fields, it fills all of them.
@@ -115,7 +123,8 @@ export function SignedKeyFields({
       {setup ? (
         <Disclosure
           label={guide?.summary ?? t("howToCreate", { name })}
-          open={guideOpen}
+          open={howToOpen}
+          onOpenChange={setHowToOpen}
         >
           <ol>
             {setup.steps.map((step, index) => {

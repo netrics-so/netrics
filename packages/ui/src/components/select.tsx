@@ -4,6 +4,7 @@ import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useState } from "react";
 
 import { cn } from "#lib/cn";
+import type { ChoiceValueProps } from "#lib/choice";
 import type { NativeAttributes } from "#lib/native";
 import { useLayer } from "#lib/layer-stack";
 
@@ -30,21 +31,7 @@ export type SelectOption = {
   disabled?: boolean;
 };
 
-type ValueProps =
-  | {
-      /** The chosen value (controlled); null shows the placeholder. */
-      value: string | null;
-      onValueChange: (value: string) => void;
-      defaultValue?: never;
-    }
-  | {
-      /** The initially chosen value (uncontrolled, e.g. in a server form). */
-      defaultValue?: string | null;
-      value?: never;
-      onValueChange?: (value: string) => void;
-    };
-
-export type SelectProps = ValueProps &
+export type SelectProps = ChoiceValueProps &
   NativeAttributes & {
     options: SelectOption[];
     /** Shown while nothing is chosen. */
@@ -58,6 +45,11 @@ export type SelectProps = ValueProps &
     readOnly?: boolean;
     /** For form submission (a hidden input carries the value). */
     name?: string;
+    /**
+     * The form cannot be sent without a value: native validation on the
+     * hidden input (a form that checks itself sets noValidate) and
+     * aria-required on the trigger. As Combobox.
+     */
     required?: boolean;
     /** Set by Field: the trigger's id, description and invalid state. */
     id?: string;

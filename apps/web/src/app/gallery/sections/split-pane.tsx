@@ -72,7 +72,7 @@ export async function SplitPaneSection() {
             label={t("divider")}
             start={form}
             end={preview}
-            stacked={stacked}
+            stackedLabels={stacked}
             data-testid="gallery-split-pane-divider"
           />
         </div>
@@ -83,7 +83,7 @@ export async function SplitPaneSection() {
             label={t("divider")}
             start={form}
             end={preview}
-            stacked={stacked}
+            stackedLabels={stacked}
             defaultRatio={0.35}
             data-force-focus
           />
@@ -107,7 +107,7 @@ export async function SplitPaneSection() {
                   {t("unbrokenPreview")}
                 </p>
               }
-              stacked={stacked}
+              stackedLabels={stacked}
               data-testid="gallery-split-pane-unbroken"
             />
           </div>

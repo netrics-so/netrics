@@ -93,12 +93,13 @@ describe("CardLink", () => {
     expect(html).toContain("<span>Beta</span>");
   });
 
-  it("with disabledReason renders no anchor and links the reason", () => {
+  it("disabled with a reason renders no anchor and links the reason", () => {
     const html = renderToStaticMarkup(
       <CardLink
         render={<a href="/sources/new/stripe" />}
         title="Stripe"
         description="Payments"
+        disabled
         disabledReason="Ask an admin to connect sources."
       />,
     );
@@ -135,7 +136,36 @@ function Options({ onChange }: { onChange?: (value: string) => void }) {
 }
 
 describe("CardLink in a DOM", () => {
-  it("disabled, it is a dimmed link (by role) described by its reason", async () => {
+  it("disabled with a reason, it is a dimmed link that stays in the tab order, as a Button", async () => {
+    await mount(
+      <CardLink
+        render={<a href="/x" />}
+        title="Stripe"
+        disabled
+        disabledReason="Ask an admin to connect sources."
+      />,
+    );
+    const link = document.querySelector<HTMLElement>('[role="link"]')!;
+    expect(link.getAttribute("aria-disabled")).toBe("true");
+    expect(link.hasAttribute("href")).toBe(false);
+    // Focusable, so a keyboard user reaches it and hears why.
+    expect(link.tabIndex).toBe(0);
+    expect(
+      document.getElementById(link.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toBe("Ask an admin to connect sources.");
+  });
+
+  it("disabled without a reason, it is dimmed and out of the tab order, as a Button", async () => {
+    await mount(<CardLink render={<a href="/x" />} title="Stripe" disabled />);
+    expect(document.querySelector("a")).toBeNull();
+    const link = document.querySelector<HTMLElement>('[role="link"]')!;
+    expect(link.getAttribute("aria-disabled")).toBe("true");
+    expect(link.hasAttribute("tabindex")).toBe(false);
+    expect(link.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("a reason without disabled is ignored, as on a Button", async () => {
     await mount(
       <CardLink
         render={<a href="/x" />}
@@ -143,18 +173,12 @@ describe("CardLink in a DOM", () => {
         disabledReason="Ask an admin to connect sources."
       />,
     );
-    const link = document.querySelector<HTMLElement>('[role="link"]')!;
-    expect(link.getAttribute("aria-disabled")).toBe("true");
-    expect(link.hasAttribute("href")).toBe(false);
-    expect(link.tabIndex).toBe(-1);
-    expect(
-      document.getElementById(link.getAttribute("aria-describedby")!)
-        ?.textContent,
-    ).toBe("Ask an admin to connect sources.");
+    expect(document.querySelector("a")?.getAttribute("href")).toBe("/x");
+    expect(document.body.textContent).not.toContain("Ask an admin");
   });
 });
 
-describe("CardLink with descriptionLines", () => {
+describe("CardLink with clampDescription", () => {
   const text =
     "Deployments, the production state and Web Analytics of your projects, plus this month's charges.";
 
@@ -164,7 +188,7 @@ describe("CardLink with descriptionLines", () => {
         render={<a href="/x" />}
         title="Vercel"
         description={text}
-        descriptionLines={2}
+        clampDescription
       />,
     );
     const link = document.querySelector("a")!;
@@ -289,5 +313,112 @@ describe("CardOptionGroup", () => {
       </CardOptionGroup>,
     );
     expect(html).not.toContain('aria-checked="true"');
+  });
+
+  it("shows its description, then its error at the group, which describes it", async () => {
+    const view = await mount(
+      <CardOptionGroup
+        label="Plan"
+        value={null}
+        onValueChange={() => {}}
+        description="You can change it later."
+      >
+        <CardOption value="a" title="A" />
+      </CardOptionGroup>,
+    );
+    const group = () => document.querySelector('[role="radiogroup"]')!;
+    const describedBy = () => group().getAttribute("aria-describedby")!;
+    expect(document.getElementById(describedBy())?.textContent).toBe(
+      "You can change it later.",
+    );
+    expect(group().hasAttribute("aria-invalid")).toBe(false);
+    await view.rerender(
+      <CardOptionGroup
+        label="Plan"
+        value={null}
+        onValueChange={() => {}}
+        description="You can change it later."
+        error="Choose a plan."
+        errorLang="en"
+      >
+        <CardOption value="a" title="A" />
+      </CardOptionGroup>,
+    );
+    expect(group().getAttribute("aria-invalid")).toBe("true");
+    const error = document.getElementById(describedBy())!;
+    expect(error.textContent).toBe("Choose a plan.");
+    expect(error.querySelector('[lang="en"]')?.textContent).toBe(
+      "Choose a plan.",
+    );
+    // The error takes the description's place, as in Field.
+    expect(document.body.textContent).not.toContain("You can change it later.");
+  });
+
+  it("disabled as a whole: every card disabled, the label dimmed", async () => {
+    await mount(
+      <CardOptionGroup label="Plan" defaultValue="a" disabled>
+        <CardOption value="a" title="A" />
+        <CardOption value="b" title="B" />
+      </CardOptionGroup>,
+    );
+    const radios = [...document.querySelectorAll('[role="radio"]')];
+    expect(radios.map((radio) => radio.getAttribute("aria-disabled"))).toEqual([
+      "true",
+      "true",
+    ]);
+    const group = document.querySelector('[role="radiogroup"]')!;
+    const label = document.getElementById(
+      group.getAttribute("aria-labelledby")!,
+    )!;
+    expect(label.className).toContain("opacity-45");
+  });
+
+  it("read-only: the choice shows, arrow keys do not change it", async () => {
+    const changes: string[] = [];
+    await mount(
+      <CardOptionGroup
+        label="Plan"
+        value="a"
+        onValueChange={(next) => changes.push(next)}
+        readOnly
+      >
+        <CardOption value="a" title="A" />
+        <CardOption value="b" title="B" />
+      </CardOptionGroup>,
+    );
+    const group = document.querySelector('[role="radiogroup"]')!;
+    expect(group.getAttribute("aria-readonly")).toBe("true");
+    const first = document.querySelector<HTMLElement>('[role="radio"]')!;
+    first.focus();
+    await press("ArrowRight");
+    expect(changes).toEqual([]);
+  });
+
+  it("uncontrolled with defaultValue and name: a form sends the choice", async () => {
+    await mount(
+      <form>
+        <CardOptionGroup label="Plan" defaultValue="b" name="plan">
+          <CardOption value="a" title="A" />
+          <CardOption value="b" title="B" />
+        </CardOptionGroup>
+      </form>,
+    );
+    const data = new FormData(document.querySelector("form")!);
+    expect(data.get("plan")).toBe("b");
+  });
+
+  it("takes value or defaultValue, never both (by type)", () => {
+    const both = (
+      // @ts-expect-error: controlled and uncontrolled at once
+      <CardOptionGroup
+        label="Plan"
+        value="a"
+        defaultValue="b"
+        onValueChange={() => {}}
+      >
+        <CardOption value="a" title="A" />
+      </CardOptionGroup>
+    );
+    expect(both).toBeTruthy();
   });
 });

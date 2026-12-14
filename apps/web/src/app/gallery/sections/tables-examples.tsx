@@ -208,7 +208,7 @@ export function SourcesTable() {
     () => [
       {
         id: "name",
-        header: t("name"),
+        label: t("name"),
         role: "primary",
         priority: "always",
         cell: (source) => (
@@ -222,7 +222,7 @@ export function SourcesTable() {
       },
       {
         id: "status",
-        header: t("status"),
+        label: t("status"),
         role: "status",
         minWidth: chipLeastWidth(
           (["healthy", "delayed", "failing", "paused"] as const).map((key) =>
@@ -238,21 +238,21 @@ export function SourcesTable() {
       },
       {
         id: "rows",
-        header: t("rows"),
+        label: t("rows"),
         align: "end",
         cell: (source) => rows(source.rows),
         sortValue: (source) => source.rows,
       },
       {
         id: "sync",
-        header: t("lastSync"),
+        label: t("lastSync"),
         priority: "low",
         cell: (source) => ago(source.minutes),
         sortValue: (source) => source.minutes,
       },
       {
         id: "project",
-        header: t("project"),
+        label: t("project"),
         priority: "low",
         cell: (source) => t(`projects.${source.project}`),
         truncate: (source) => t(`projects.${source.project}`),
@@ -312,7 +312,7 @@ export function SourcesTable() {
       <DataTable<SampleSource>
         label={t("label")}
         data-testid="gallery-table-sources"
-        sortBy={{
+        sortByLabels={{
           label: t("sortBy.label"),
           ascending: t("sortBy.ascending"),
           descending: t("sortBy.descending"),
@@ -429,13 +429,13 @@ export function PagedRuns() {
   const columns: DataTableColumn<Run>[] = [
     {
       id: "source",
-      header: t("source"),
+      label: t("source"),
       role: "primary",
       cell: (run) => <DataTableName title={name(run.source)} />,
     },
     {
       id: "result",
-      header: t("result"),
+      label: t("result"),
       role: "status",
       minWidth: chipLeastWidth([t("succeeded"), t("failed")]),
       cell: (run) => (
@@ -446,13 +446,13 @@ export function PagedRuns() {
     },
     {
       id: "duration",
-      header: t("duration"),
+      label: t("duration"),
       align: "end",
       cell: (run) => t("seconds", { count: run.seconds }),
     },
     {
       id: "started",
-      header: t("started"),
+      label: t("started"),
       // Stacked rows say it in their phoneDetail.
       omittable: true,
       cell: (run) => ago(run.id * 9),
@@ -565,7 +565,7 @@ function useRunColumns(): DataTableColumn<ErrorRun>[] {
     return [
       {
         id: "source",
-        header: t("source"),
+        label: t("source"),
         role: "primary",
         priority: "always",
         cell: (run) => (
@@ -578,7 +578,7 @@ function useRunColumns(): DataTableColumn<ErrorRun>[] {
       },
       {
         id: "result",
-        header: t("result"),
+        label: t("result"),
         role: "status",
         minWidth: chipLeastWidth([t("succeeded"), t("failed")]),
         cell: (run) => (
@@ -589,18 +589,18 @@ function useRunColumns(): DataTableColumn<ErrorRun>[] {
       },
       {
         id: "started",
-        header: t("started"),
+        label: t("started"),
         cell: (run) => ago(run.minutes),
       },
       {
         id: "duration",
-        header: t("duration"),
+        label: t("duration"),
         align: "end",
         cell: (run) => t("seconds", { count: run.seconds }),
       },
       {
         id: "rows",
-        header: t("rowsWritten"),
+        label: t("rowsWritten"),
         align: "end",
         cell: (run) => number.format(run.rows),
       },
@@ -645,7 +645,7 @@ export function ErrorRuns() {
     ...useRunColumns(),
     {
       id: "error",
-      header: t("error"),
+      label: t("error"),
       cell: error.content,
       truncate: error.text,
     },
@@ -716,14 +716,14 @@ export function TimedRuns() {
   const columns: DataTableColumn<ErrorRun>[] = [
     {
       id: "started",
-      header: t("started"),
+      label: t("started"),
       role: "primary",
       width: "content",
       cell: (run) => ago(run.minutes),
     },
     {
       id: "result",
-      header: t("result"),
+      label: t("result"),
       role: "status",
       minWidth: chipLeastWidth([t("succeeded"), t("failed")]),
       cell: (run) => (
@@ -734,19 +734,19 @@ export function TimedRuns() {
     },
     {
       id: "mode",
-      header: t("mode"),
+      label: t("mode"),
       cell: (run) =>
         t(`modes.${run.minutes > 1000 ? "backfill" : "incremental"}`),
     },
     {
       id: "rows",
-      header: t("rowsWritten"),
+      label: t("rowsWritten"),
       align: "end",
       cell: (run) => number.format(run.rows),
     },
     {
       id: "error",
-      header: t("error"),
+      label: t("error"),
       cell: error.content,
       truncate: error.text,
     },
@@ -788,7 +788,7 @@ export function ChipNames() {
   const columns: DataTableColumn<ChipRow>[] = [
     {
       id: "name",
-      header: t("name"),
+      label: t("name"),
       role: "primary",
       cell: (row) => (
         <DataTableName
@@ -800,7 +800,7 @@ export function ChipNames() {
     },
     {
       id: "status",
-      header: t("status"),
+      label: t("status"),
       role: "status",
       minWidth: chipLeastWidth([t("chipsSignInFailed"), t("chipsReauthorize")]),
       cell: (row) => <StatusChip tone="error">{t(row.chip)}</StatusChip>,
@@ -834,13 +834,13 @@ function useStateColumns(): DataTableColumn<SampleSource>[] {
   return [
     {
       id: "name",
-      header: t("name"),
+      label: t("name"),
       role: "primary",
       cell: (source) => <DataTableName title={name(source)} />,
     },
     {
       id: "status",
-      header: t("status"),
+      label: t("status"),
       role: "status",
       minWidth: chipLeastWidth(
         (["healthy", "delayed", "failing", "paused"] as const).map((key) =>
@@ -853,7 +853,7 @@ function useStateColumns(): DataTableColumn<SampleSource>[] {
     },
     {
       id: "rows",
-      header: t("rows"),
+      label: t("rows"),
       align: "end",
       cell: (source) => rows(source.rows),
     },
@@ -928,10 +928,10 @@ const GRID_ROWS: GridRow[] = Array.from({ length: 12 }, (_, index) => ({
 export function ScrollGrid() {
   const t = useT("gallery.tables");
   const empty = <span className="text-ink-muted italic">{t("gridEmpty")}</span>;
-  const text = (column: keyof GridRow, header: string, description: string) =>
+  const text = (column: keyof GridRow, label: string, description: string) =>
     ({
       id: column,
-      header,
+      label,
       description,
       priority: "always",
       truncate: (row: GridRow) => String(row[column] ?? t("gridEmpty")),

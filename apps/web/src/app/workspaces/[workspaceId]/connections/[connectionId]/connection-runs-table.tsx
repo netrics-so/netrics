@@ -74,7 +74,7 @@ export function ConnectionRunsTable({
     const all: (DataTableColumn<SyncRun> | null)[] = [
       {
         id: "started",
-        header: t("columns.started"),
+        label: t("columns.started"),
         role: "primary",
         priority: "always",
         // As wide as its times: the room goes to the error line.
@@ -84,7 +84,7 @@ export function ConnectionRunsTable({
       },
       {
         id: "result",
-        header: t("columns.result"),
+        label: t("columns.result"),
         role: "status",
         minWidth: chipLeastWidth([
           t("results.succeeded"),
@@ -95,14 +95,14 @@ export function ConnectionRunsTable({
       },
       {
         id: "mode",
-        header: t("columns.mode"),
+        label: t("columns.mode"),
         priority: "low",
         minWidth: 7,
         cell: (run) => t(`modes.${run.mode}`),
       },
       {
         id: "duration",
-        header: t("columns.duration"),
+        label: t("columns.duration"),
         minWidth: 5,
         priority: "low",
         align: "end",
@@ -111,7 +111,7 @@ export function ConnectionRunsTable({
       rowCounts
         ? {
             id: "rows",
-            header: t("columns.rows"),
+            label: t("columns.rows"),
             minWidth: 5,
             priority: "low",
             align: "end",

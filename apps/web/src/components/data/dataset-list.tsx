@@ -46,7 +46,7 @@ export function DatasetList(props: DataListsProps) {
     () => [
       {
         id: "name",
-        header: t("columns.name"),
+        label: t("columns.name"),
         role: "primary",
         priority: "always",
         cell: (row) => (
@@ -56,7 +56,7 @@ export function DatasetList(props: DataListsProps) {
       },
       {
         id: "source",
-        header: t("columns.source"),
+        label: t("columns.source"),
         minWidth: 7,
         // A fill column: the name comes first (it grows to its widest
         // name before this one gets spare width). Stacked rows say it in
@@ -67,7 +67,7 @@ export function DatasetList(props: DataListsProps) {
       },
       {
         id: "rows",
-        header: t("columns.rows"),
+        label: t("columns.rows"),
         minWidth: 5,
         omittable: true,
         align: "end",

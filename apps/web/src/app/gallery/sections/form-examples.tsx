@@ -2,6 +2,7 @@
 
 import { Actions } from "@netrics/ui/components/actions";
 import { Button } from "@netrics/ui/components/button";
+import { CardOption, CardOptionGroup } from "@netrics/ui/components/card";
 import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Combobox } from "@netrics/ui/components/combobox";
 import { Disclosure } from "@netrics/ui/components/disclosure";
@@ -128,11 +129,16 @@ export function SourceForm({
   );
 }
 
-/** Focused, error, disabled and read-only fields. */
+/**
+ * Focused, error, disabled and read-only fields; a field whose label is
+ * hidden (it still names the control) and one with a control at the end
+ * of its label row.
+ */
 export function FieldStates() {
   const t = useText();
   const s = useT("gallery.states");
   const [key, setKey] = useState(t("apiKeyValue"));
+  const [editAs, setEditAs] = useState("formula");
   return (
     <div className="grid min-w-0 gap-x-6 gap-y-5 compact:grid-cols-2">
       <GalleryState caption={t("focused")}>
@@ -196,14 +202,53 @@ export function FieldStates() {
           />
         </Field>
       </GalleryState>
+      <GalleryState caption={t("labelHidden")}>
+        <Field
+          label={t("provider")}
+          labelHidden
+          description={t("projectHelp")}
+          className="w-full"
+        >
+          <Select
+            options={[{ value: "stripe", label: t("stripe") }]}
+            value="stripe"
+            onValueChange={() => {}}
+          />
+        </Field>
+      </GalleryState>
+      <GalleryState caption={t("labelActions")}>
+        <Field
+          label={t("formulaLabel")}
+          actions={
+            <SegmentedControl
+              label={t("editAs")}
+              labelHidden
+              options={[
+                { value: "visual", label: t("visual") },
+                { value: "formula", label: t("formula") },
+              ]}
+              value={editAs}
+              onValueChange={setEditAs}
+            />
+          }
+          className="w-full"
+        >
+          <Input
+            defaultValue={t("formulaValue")}
+            spellCheck={false}
+            autoComplete="off"
+          />
+        </Field>
+      </GalleryState>
     </div>
   );
 }
 
 /**
  * The parts of a connection form: setup steps behind a Disclosure, closed
- * and open (with a link), a row of Actions under the fields, and a
- * labelled FieldGroup of checkboxes, with a description and with an error.
+ * and open (with a link), a row of Actions under the fields, a labelled
+ * FieldGroup of checkboxes, with a description and with an error, and a
+ * card choice with an error at the group.
  */
 export function FormParts() {
   const t = useText();
@@ -230,7 +275,7 @@ export function FormParts() {
           <Button variant="secondary">{t("cancel")}</Button>
         </Actions>
       </div>
-      <Disclosure label={t("guide")} open>
+      <Disclosure label={t("guide")} defaultOpen>
         {steps}
       </Disclosure>
       <FieldGroup
@@ -249,6 +294,19 @@ export function FormParts() {
           <Checkbox label={t("groupSubscriptions")} />
         </div>
       </FieldGroup>
+      <GalleryState caption={t("cardChoice")}>
+        <CardOptionGroup
+          label={t("interval")}
+          value={null}
+          onValueChange={() => {}}
+          error={t("intervalError")}
+          columns={1}
+          className="w-full"
+        >
+          <CardOption value="15m" title={t("every15")} />
+          <CardOption value="hourly" title={t("hourly")} />
+        </CardOptionGroup>
+      </GalleryState>
     </div>
   );
 }

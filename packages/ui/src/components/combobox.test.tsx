@@ -98,9 +98,46 @@ describe("Combobox", () => {
     expect(button.textContent).toBe("Choose a dataset");
     expect(button.getAttribute("data-testid")).toBe("dataset");
     expect(button.getAttribute("aria-label")).toBe("Dataset");
-    // Required marks the trigger; no hidden input asks the browser.
     expect(button.getAttribute("aria-required")).toBe("true");
-    expect(document.querySelector("input[required]")).toBeNull();
+  });
+
+  it("required: a form cannot be sent without a value, as with a Select", async () => {
+    await mount(
+      <form>
+        <Single />
+      </form>,
+    );
+    const form = document.querySelector("form")!;
+    expect(trigger().getAttribute("aria-required")).toBe("true");
+    expect(form.checkValidity()).toBe(false);
+    await click(trigger());
+    await click(options()[2]!);
+    expect(trigger().textContent).toBe("Größe");
+    expect(form.checkValidity()).toBe(true);
+  });
+
+  it("takes value or defaultValue, never both (by type)", () => {
+    const both = (
+      // @ts-expect-error: controlled and uncontrolled at once
+      <Combobox
+        options={DATASETS}
+        value="a"
+        defaultValue="b"
+        onValueChange={() => {}}
+        searchLabel="Search"
+        emptyLabel="None"
+      />
+    );
+    const unheard = (
+      // @ts-expect-error: a controlled value needs onValueChange
+      <Combobox
+        options={DATASETS}
+        value="a"
+        searchLabel="Search"
+        emptyLabel="None"
+      />
+    );
+    expect([both, unheard]).toHaveLength(2);
   });
 
   it("opens with a search field; each option has its second line", async () => {

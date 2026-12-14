@@ -68,7 +68,7 @@ export function DefinitionConnections({
     () => [
       {
         id: "name",
-        header: t("columns.name"),
+        label: t("columns.name"),
         role: "primary",
         priority: "always",
         cell: (row) => <DataTableName title={row.name} />,
@@ -76,7 +76,7 @@ export function DefinitionConnections({
       },
       {
         id: "status",
-        header: t("columns.status"),
+        label: t("columns.status"),
         role: "status",
         minWidth: statusWidth,
         cell: (row) => (
@@ -90,7 +90,7 @@ export function DefinitionConnections({
       },
       {
         id: "lastSync",
-        header: t("columns.lastSync"),
+        label: t("columns.lastSync"),
         minWidth: RELATIVE_TIME_LEAST_WIDTH,
         omittable: true,
         cell: (row) => (
@@ -101,7 +101,7 @@ export function DefinitionConnections({
       },
       {
         id: "version",
-        header: t("columns.version"),
+        label: t("columns.version"),
         align: "end",
         priority: "low",
         cell: (row) => t("version", { version: row.version }),

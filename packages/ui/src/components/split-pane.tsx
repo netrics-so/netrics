@@ -39,8 +39,11 @@ export type SplitPaneProps = {
    * finished drag (not per pointer move). The app stores it.
    */
   onRatioChange?: (ratio: number) => void;
-  /** Below 1020 px the panes stack behind tabs: their names. */
-  stacked: { label: string; startLabel: string; endLabel: string };
+  /**
+   * Below 1020 px the panes stack behind tabs: the tab list's name and
+   * the two tabs' names.
+   */
+  stackedLabels: { label: string; startLabel: string; endLabel: string };
   /**
    * The pane shown while stacked, controlled ("start" by default,
    * uncontrolled): an editor brings its form forward to show a problem
@@ -96,7 +99,7 @@ export function SplitPane(props: SplitPaneProps) {
     ratio,
     defaultRatio = 0.5,
     onRatioChange,
-    stacked: text,
+    stackedLabels: text,
     pane: shownPane,
     onPaneChange,
     ...native

@@ -176,7 +176,7 @@ function useColumns(
     () => [
       {
         id: "name",
-        header: t("columns.name"),
+        label: t("columns.name"),
         role: "primary",
         priority: "always",
         cell: (row) => (
@@ -195,7 +195,7 @@ function useColumns(
       },
       {
         id: "connector",
-        header: t("columns.connector"),
+        label: t("columns.connector"),
         minWidth: 8,
         // A fill column: the name comes first (it grows to its widest
         // name before this one gets spare width). Gives way first, then
@@ -208,7 +208,7 @@ function useColumns(
       },
       {
         id: "status",
-        header: t("columns.status"),
+        label: t("columns.status"),
         role: "status",
         cell: (row) => (
           <ConnectionStatusChip
@@ -223,7 +223,7 @@ function useColumns(
       },
       {
         id: "lastSuccess",
-        header: t("columns.lastSuccess"),
+        label: t("columns.lastSuccess"),
         minWidth: RELATIVE_TIME_LEAST_WIDTH,
         // Stacked rows say it in their phoneDetail.
         omittable: true,
@@ -237,7 +237,7 @@ function useColumns(
       },
       {
         id: "nextSync",
-        header: t("columns.nextSync"),
+        label: t("columns.nextSync"),
         minWidth: RELATIVE_TIME_LEAST_WIDTH,
         priority: "low",
         cell: (row) => <NextSync row={row} locale={locale} />,
@@ -434,7 +434,7 @@ export function ConnectedList({
       ) : null}
       <DataTable<SourceRow>
         label={t("tableLabel")}
-        sortBy={{
+        sortByLabels={{
           label: t("sortBy.label"),
           ascending: t("sortBy.ascending"),
           descending: t("sortBy.descending"),
@@ -603,7 +603,7 @@ export function ConnectedListSkeleton() {
       />
       <DataTable<SourceRow>
         label={t("tableLabel")}
-        sortBy={{
+        sortByLabels={{
           label: t("sortBy.label"),
           ascending: t("sortBy.ascending"),
           descending: t("sortBy.descending"),

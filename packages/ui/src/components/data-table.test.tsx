@@ -33,7 +33,7 @@ const SOURCES: Source[] = [
 const COLUMNS: DataTableColumn<Source>[] = [
   {
     id: "name",
-    header: "Name",
+    label: "Name",
     role: "primary",
     priority: "always",
     cell: (row) => row.name,
@@ -41,20 +41,20 @@ const COLUMNS: DataTableColumn<Source>[] = [
   },
   {
     id: "status",
-    header: "Status",
+    label: "Status",
     role: "status",
     cell: (row) => row.status,
   },
   {
     id: "rows",
-    header: "Rows",
+    label: "Rows",
     align: "end",
     cell: (row) => (row.rows === null ? "–" : String(row.rows)),
     sortValue: (row) => row.rows,
   },
   {
     id: "project",
-    header: "Project",
+    label: "Project",
     priority: "low",
     cell: (row) => row.project,
     truncate: (row) => row.project,
@@ -302,7 +302,7 @@ describe("DataTable", () => {
   it("a low priority column gives way first, the others when the rows stack; both stay cells for assistive technology", async () => {
     await mount(<Table />);
     const cells = (index: number) => [
-      header(COLUMNS[index]!.header),
+      header(COLUMNS[index]!.label),
       ...bodyRows().map((row) => row.cells[index]!),
     ];
     // styles.css hides them (visually, still cells) by these attributes.
@@ -867,7 +867,7 @@ describe("DataTable column widths (#1109)", () => {
       <Table
         columns={COLUMNS.map((column) =>
           column.id === "rows"
-            ? { ...column, header: "Last successful synchronisation" }
+            ? { ...column, label: "Last successful synchronisation" }
             : column,
         )}
       />,
@@ -1006,7 +1006,7 @@ describe("DataTable sorting by a column that gave way (#1109 N-3)", () => {
   };
 
   it("a sortable column that can give way has a header text for assistive technology beside its button; styles.css swaps them", async () => {
-    await mount(<Table sortBy={SORT_BY} />);
+    await mount(<Table sortByLabels={SORT_BY} />);
     const rows = header("Rows");
     expect(rows.dataset.give).toBe("normal");
     expect(rows.querySelector('[data-slot="data-table-sort"]')).not.toBeNull();
@@ -1021,7 +1021,7 @@ describe("DataTable sorting by a column that gave way (#1109 N-3)", () => {
 
   it('offers a "Sort by" control naming every sortable column and both directions, which sorts', async () => {
     const onSortChange = vi.fn();
-    await mount(<Table sortBy={SORT_BY} onSortChange={onSortChange} />);
+    await mount(<Table sortByLabels={SORT_BY} onSortChange={onSortChange} />);
     const bar = document.querySelector<HTMLElement>(
       '[data-slot="data-table-sort-by"]',
     )!;
@@ -1171,7 +1171,11 @@ describe("DataTable row line: the values of columns that gave way (#1109)", () =
       <Table
         loading
         rows={[]}
-        sortBy={{ label: "Sort by", ascending: "asc", descending: "desc" }}
+        sortByLabels={{
+          label: "Sort by",
+          ascending: "asc",
+          descending: "desc",
+        }}
       />,
     );
     expect(

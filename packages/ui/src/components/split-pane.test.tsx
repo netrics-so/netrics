@@ -14,7 +14,7 @@ function pane(props: Partial<Parameters<typeof SplitPane>[0]> = {}) {
       label="Resize panes"
       start={<p>Form</p>}
       end={<p>Table</p>}
-      stacked={STACKED}
+      stackedLabels={STACKED}
       {...props}
     />
   );

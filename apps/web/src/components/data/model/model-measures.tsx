@@ -134,7 +134,7 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
   const columns: DataTableColumn<Row>[] = [
     {
       id: "name",
-      header: t("modelEditor.columnName"),
+      label: t("modelEditor.columnName"),
       role: "primary",
       cell: (row) => (
         <DataTableName
@@ -149,7 +149,7 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
     },
     {
       id: "format",
-      header: t("modelEditor.columnFormat"),
+      label: t("modelEditor.columnFormat"),
       priority: "low",
       cell: (row) => {
         const choice = formatChoice(row.measure.format);
@@ -162,7 +162,7 @@ export function ModelMeasures({ editor }: { editor: ModelEditorController }) {
   if (rows.some((row) => row.problem))
     columns.push({
       id: "status",
-      header: t("modelEditor.columnStatus"),
+      label: t("modelEditor.columnStatus"),
       role: "status",
       cell: (row) =>
         row.problem ? (

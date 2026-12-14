@@ -50,7 +50,7 @@ export function ObservationsTable({
     (): DataTableColumn<ObservationRow>[] => [
       {
         id: "metric",
-        header: t("metric"),
+        label: t("metric"),
         role: "primary",
         priority: "always",
         cell: (row) => (
@@ -68,18 +68,18 @@ export function ObservationsTable({
       },
       {
         id: "resource",
-        header: t("resource"),
+        label: t("resource"),
         truncate: (row) => row.resource ?? "—",
         cell: (row) => row.resource ?? "—",
       },
       {
         id: "day",
-        header: t("day"),
+        label: t("day"),
         cell: (row) => row.day,
       },
       {
         id: "value",
-        header: t("value"),
+        label: t("value"),
         priority: "always",
         align: "end",
         cell: (row) => row.value,

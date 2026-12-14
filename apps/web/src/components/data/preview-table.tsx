@@ -90,7 +90,7 @@ export function PreviewTable({
     const value = ({ row }: Indexed) => row[field.id];
     return {
       id: field.id,
-      header: field.name,
+      label: field.name,
       description:
         t(`types.${field.type}`) + (field.unit ? " · " + field.unit : ""),
       priority: "always",

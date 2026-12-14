@@ -3,8 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
-import { FIELD_LABEL, OptionalMarker } from "./field";
-import { useFieldMessages } from "./field-message";
+import { FIELD_LABEL, OptionalMarker, useFieldMessages } from "./field-message";
 
 export type FieldGroupProps = {
   /** The visible name of the group (its legend), in Field's label look. */

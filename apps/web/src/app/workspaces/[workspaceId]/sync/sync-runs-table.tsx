@@ -193,7 +193,7 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
     return [
       {
         id: "source",
-        header: t("columns.source"),
+        label: t("columns.source"),
         role: "primary",
         priority: "always",
         cell: (run) => (
@@ -205,7 +205,7 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
       },
       {
         id: "result",
-        header: t("columns.result"),
+        label: t("columns.result"),
         role: "status",
         // Its longest chip: the table stacks before a chip is cut.
         minWidth: chipLeastWidth([
@@ -217,7 +217,7 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
       },
       {
         id: "mode",
-        header: t("columns.mode"),
+        label: t("columns.mode"),
         minWidth: 7,
         // Gives way first; then on the row's line ("Mode: Incremental").
         priority: "low",
@@ -225,7 +225,7 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
       },
       {
         id: "started",
-        header: t("columns.started"),
+        label: t("columns.started"),
         minWidth: RELATIVE_TIME_LEAST_WIDTH,
         // Stacked rows say it in their phoneDetail.
         omittable: true,
@@ -233,7 +233,7 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
       },
       {
         id: "duration",
-        header: t("columns.duration"),
+        label: t("columns.duration"),
         minWidth: 5,
         align: "end",
         omittable: true,
@@ -241,7 +241,7 @@ function useColumns(): DataTableColumn<WorkspaceSyncRun>[] {
       },
       {
         id: "rows",
-        header: t("columns.rows"),
+        label: t("columns.rows"),
         minWidth: 5.25,
         priority: "low",
         align: "end",

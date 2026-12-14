@@ -4,12 +4,13 @@ import {
   isValidElement,
   useId,
   type ReactElement,
+  type ReactNode,
 } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
-import { useFieldMessages } from "./field-message";
+import { FIELD_LABEL, OptionalMarker, useFieldMessages } from "./field-message";
 
 type ControlProps = {
   id?: string;
@@ -18,28 +19,100 @@ type ControlProps = {
   "aria-invalid"?: boolean | "true" | "false" | "grammar" | "spelling";
 };
 
-/**
- * The label's look, shared by Field and FieldGroup (its legend): 13 px,
- * semibold ink, wrapping long words.
- */
-export const FIELD_LABEL =
-  "text-[13px] leading-5 font-[560] break-words hyphens-auto text-ink";
+export type FieldLabelProps = {
+  /** The label's text. */
+  label: string;
+  /** A quiet marker after the label, e.g. "optional". */
+  optionalLabel?: string | undefined;
+  /** The control it labels (a <label for>); without it, a plain text. */
+  htmlFor?: string | undefined;
+  /** The label's own id, for a group named by it (aria-labelledby). */
+  id?: string | undefined;
+  /**
+   * Not shown, still the control's name (visually hidden): a control in
+   * a table row or beside a heading that already says what it is.
+   */
+  labelHidden?: boolean | undefined;
+  /**
+   * Controls at the end of the label row (a SegmentedControl that
+   * switches how the value is edited); they wrap under the label when the
+   * row is too narrow. Not part of the label.
+   */
+  actions?: ReactNode;
+  /** Dims the label with its disabled control. */
+  disabled?: boolean | undefined;
+};
 
-/** The quiet "optional" after a label (Field, FieldGroup). */
-export function OptionalMarker({ label }: { label?: string | undefined }) {
-  return label ? (
+/**
+ * Field's label row: the label in Field's look, its "optional" marker and
+ * `actions` at the end. Field renders it; a control that is not one
+ * element (a formula with a visual editor beside it) uses it on its own
+ * and keeps its look in step with Field's.
+ */
+export function FieldLabel({
+  label,
+  optionalLabel,
+  htmlFor,
+  id,
+  labelHidden = false,
+  actions,
+  disabled = false,
+}: FieldLabelProps) {
+  const text = (
     <>
-      {" "}
-      <span className="ml-0.5 font-normal text-ink-muted">{label}</span>
+      {label}
+      <OptionalMarker label={optionalLabel} />
     </>
-  ) : null;
+  );
+  const classes = cn(
+    FIELD_LABEL,
+    // Dims with its control, like the other rows (opacity .45).
+    disabled && "opacity-45",
+    labelHidden && "sr-only",
+  );
+  const element = htmlFor ? (
+    <label
+      id={id}
+      htmlFor={htmlFor}
+      data-slot="field-label"
+      className={classes}
+    >
+      {text}
+    </label>
+  ) : (
+    <span id={id} data-slot="field-label" className={classes}>
+      {text}
+    </span>
+  );
+  if (!actions) return element;
+  return (
+    <div
+      data-slot="field-label-row"
+      className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2"
+    >
+      {element}
+      {actions}
+    </div>
+  );
 }
 
 export type FieldProps = {
   /** The visible label; it names the control. */
   label: string;
+  /**
+   * The label is not shown but still names the control (visually
+   * hidden): a control in a table row whose column already says what it
+   * is. The description and error lines stay.
+   */
+  labelHidden?: boolean;
   /** A quiet marker after the label, e.g. "optional". */
   optionalLabel?: string;
+  /**
+   * Controls at the end of the label row, such as a SegmentedControl that
+   * switches how the value is edited ("Visual | Formula"). They wrap under
+   * the label when the row is too narrow.
+   */
+  actions?: ReactNode;
   /** One line under the control saying what the value is for. */
   description?: string;
   /** What is wrong and how to fix it; replaces the description while set. */
@@ -77,7 +150,9 @@ export type FieldProps = {
  */
 export function Field({
   label,
+  labelHidden = false,
   optionalLabel,
+  actions,
   description,
   error,
   errorLang,
@@ -111,17 +186,14 @@ export function Field({
       data-disabled={disabled || undefined}
       className={cn("flex min-w-0 flex-col gap-1.5", className)}
     >
-      <label
+      <FieldLabel
+        label={label}
+        optionalLabel={optionalLabel}
         htmlFor={id}
-        className={cn(
-          FIELD_LABEL,
-          // Dims with its control, like the other rows (opacity .45).
-          disabled && "opacity-45",
-        )}
-      >
-        {label}
-        <OptionalMarker label={optionalLabel} />
-      </label>
+        labelHidden={labelHidden}
+        actions={actions}
+        disabled={disabled}
+      />
       {control}
       {messages}
     </div>

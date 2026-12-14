@@ -83,6 +83,30 @@ describe("Tabs", () => {
     );
   });
 
+  it("a tab is 44 px high on phones, as a touch target (as LinkTab)", () => {
+    const html = renderToStaticMarkup(
+      <Tabs defaultValue="a">
+        <TabsList>
+          <TabsTrigger value="a">Edit</TabsTrigger>
+          <TabsTrigger value="b" count="3">
+            Preview
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    );
+    const triggers = [
+      ...html.matchAll(/<button[^>]*data-slot="tabs-trigger"[^>]*>/g),
+    ].map((match) => match[0]);
+    expect(triggers).toHaveLength(2);
+    for (const trigger of triggers) {
+      const classes = trigger.match(/class="([^"]*)"/)![1]!.split(/\s+/);
+      expect(classes).toContain("max-phone:min-h-11");
+      // The label stays centred in the taller box.
+      expect(classes).toContain("inline-flex");
+      expect(classes).toContain("items-center");
+    }
+  });
+
   it("fades the list's edges through a mask that follows data-fade-*", () => {
     const html = renderToStaticMarkup(
       <Tabs defaultValue="a">

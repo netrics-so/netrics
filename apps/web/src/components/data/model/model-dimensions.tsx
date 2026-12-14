@@ -94,7 +94,7 @@ export function ModelDimensions({ editor }: { editor: ModelEditorController }) {
   const columns: DataTableColumn<Row>[] = [
     {
       id: "name",
-      header: t("modelEditor.columnName"),
+      label: t("modelEditor.columnName"),
       role: "primary",
       cell: (row) => (
         <DataTableName
@@ -108,7 +108,7 @@ export function ModelDimensions({ editor }: { editor: ModelEditorController }) {
     },
     {
       id: "type",
-      header: t("modelEditor.columnType"),
+      label: t("modelEditor.columnType"),
       priority: "low",
       cell: (row) => dimensionType(t, row.dimension, fieldsFor),
     },
@@ -116,7 +116,7 @@ export function ModelDimensions({ editor }: { editor: ModelEditorController }) {
   if (rows.some((row) => row.problem))
     columns.push({
       id: "status",
-      header: t("modelEditor.columnStatus"),
+      label: t("modelEditor.columnStatus"),
       role: "status",
       cell: (row) =>
         row.problem ? (

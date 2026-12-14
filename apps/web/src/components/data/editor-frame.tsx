@@ -176,7 +176,7 @@ export function EditorFrame({
                   onPaneChange(side === "start" ? "edit" : "preview"),
               }
             : {})}
-          stacked={{
+          stackedLabels={{
             label: labels.panes,
             startLabel: labels.edit,
             endLabel: labels.preview,

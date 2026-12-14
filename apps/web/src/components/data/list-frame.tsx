@@ -263,7 +263,7 @@ export function ListFrame<Row extends { id: string; name: string }>({
       ) : null}
       <DataTable<Row>
         label={t(`tabs.${section}`)}
-        sortBy={{
+        sortByLabels={{
           label: t("sortBy.label"),
           ascending: t("sortBy.ascending"),
           descending: t("sortBy.descending"),

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { Field } from "./field";
+import { Field, FieldLabel } from "./field";
 import { Input } from "./input";
 import { Select } from "./select";
 
@@ -195,5 +195,73 @@ describe("Field", () => {
       </Field>,
     );
     expect(enabled).not.toMatch(/<label[^>]*class="[^"]*\bopacity-45\b/);
+  });
+
+  it("labelHidden: the label still names the control but is visually hidden", () => {
+    const html = render(
+      <Field label="Type" labelHidden description="Suggested by the test.">
+        <Select
+          options={[{ value: "text", label: "Text" }]}
+          value="text"
+          onValueChange={() => {}}
+        />
+      </Field>,
+    );
+    const trigger =
+      html.match(/<button[^>]*data-slot="select-trigger"[^>]*>/)?.[0] ?? "";
+    const id = trigger.match(/\sid="([^"]*)"/)?.[1];
+    expect(attr(html, "label", "for")).toBe(id);
+    expect(html).toMatch(/<label[^>]*class="[^"]*\bsr-only\b[^"]*"[^>]*>Type/);
+    // The description line stays, tied to the control.
+    const described = trigger.match(/aria-describedby="([^"]*)"/)?.[1] ?? "";
+    expect(byId(html, described)).toBe("Suggested by the test.");
+    const shown = render(
+      <Field label="Type">
+        <Input />
+      </Field>,
+    );
+    expect(shown).not.toContain("sr-only");
+  });
+
+  it("actions: controls at the end of the label row, outside the label", () => {
+    const html = render(
+      <Field
+        label="Formula"
+        actions={<button type="button">Visual</button>}
+        description="Use the column names."
+      >
+        <Input />
+      </Field>,
+    );
+    const row = html.match(
+      /<div[^>]*data-slot="field-label-row"[^>]*>(.*?)<\/div>/s,
+    );
+    expect(row).not.toBeNull();
+    // Label first, then the actions; the button is not part of the name.
+    expect(row![1]).toMatch(/^<label[^>]*>Formula<\/label><button[^>]*>Visual/);
+    expect(attr(html, "label", "for")).toBe(attr(html, "input", "id"));
+    // Without actions there is no row around the label.
+    const plain = render(
+      <Field label="Formula">
+        <Input />
+      </Field>,
+    );
+    expect(plain).not.toContain("field-label-row");
+  });
+
+  it("FieldLabel alone names a group by its id, in Field's look, with its actions", () => {
+    const html = render(
+      <FieldLabel
+        label="Condition"
+        id="condition-label"
+        actions={<button type="button">Formula</button>}
+      />,
+    );
+    // No control to point at: a plain text with an id (aria-labelledby).
+    expect(html).toMatch(
+      /<span id="condition-label" data-slot="field-label" class="[^"]*\bfont-\[560\][^"]*">Condition<\/span>/,
+    );
+    expect(html).toContain('data-slot="field-label-row"');
+    expect(html).not.toContain("<label");
   });
 });

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import { cn } from "#lib/cn";
 import { useLayer } from "#lib/layer-stack";
+import type { ChoiceValueProps } from "#lib/choice";
 import type { NativeAttributes } from "#lib/native";
 
 import { Button } from "./button";
@@ -20,8 +21,8 @@ import { FIELD_BOX } from "./input";
  * (the connection a dataset comes from).
  *
  * Like Select it is controlled (`value`, `onValueChange`) or uncontrolled
- * (`defaultValue`, e.g. in a server form with `name`), and `readOnly`
- * shows the value legibly without a chevron or a popup.
+ * (`defaultValue`, e.g. in a server form with `name`), never both, and
+ * `readOnly` shows the value legibly without a chevron or a popup.
  *
  * `multiple` chooses several: the options stay open as they are ticked,
  * the trigger shows the caller's `summary` ("3 of 500 columns chosen"),
@@ -36,9 +37,10 @@ import { FIELD_BOX } from "./input";
  * trigger in an editor pane does not squeeze the second lines), never
  * wider than the window.
  *
- * `required` only marks the trigger (aria-required): the form checks the
- * value and says what is missing through Field, at the visible trigger.
- * A browser's own message would point at Base UI's hidden input.
+ * `required`, as on Select: the form cannot be sent without a value
+ * (native validation on Base UI's hidden input; with `multiple`, at
+ * least one) and the trigger is aria-required. A form that checks its
+ * fields itself and says what is missing through Field sets noValidate.
  *
  * Speed: the options are compared by content, so a caller that rebuilds
  * the same list on every render does not make the search work again; the
@@ -53,35 +55,43 @@ export type ComboboxOption = {
   disabled?: boolean;
 };
 
-type ValueProps =
+/** Single: one value, or null for none (the placeholder shows). */
+type SingleProps = ChoiceValueProps & {
+  multiple?: false;
+  summary?: never;
+  selectShownLabel?: never;
+  clearShownLabel?: never;
+};
+
+/** Several values, controlled or uncontrolled, never both. */
+type ManyValueProps =
   | {
-      multiple?: false;
-      /** The chosen value (controlled); null shows the placeholder. */
-      value?: string | null;
-      /** The initially chosen value (uncontrolled). */
-      defaultValue?: string | null;
-      onValueChange?: (value: string) => void;
-      summary?: never;
-      selectShownLabel?: never;
-      clearShownLabel?: never;
+      /** The chosen values (controlled). */
+      value: readonly string[];
+      onValueChange: (value: string[]) => void;
+      defaultValue?: never;
     }
   | {
-      multiple: true;
-      /** The chosen values (controlled). */
-      value?: readonly string[];
       /** The initially chosen values (uncontrolled). */
       defaultValue?: readonly string[];
+      value?: never;
       onValueChange?: (value: string[]) => void;
-      /**
-       * What the trigger reads while closed ("3 of 500 columns chosen"),
-       * or how to say it for the chosen values (uncontrolled).
-       */
-      summary: string | ((chosen: readonly string[]) => string);
-      /** Ticks every option the search shows ("Select all shown"). */
-      selectShownLabel: string;
-      /** Unticks every option the search shows ("Clear shown"). */
-      clearShownLabel: string;
     };
+
+type ManyProps = ManyValueProps & {
+  multiple: true;
+  /**
+   * What the trigger reads while closed ("3 of 500 columns chosen"),
+   * or how to say it for the chosen values (uncontrolled).
+   */
+  summary: string | ((chosen: readonly string[]) => string);
+  /** Ticks every option the search shows ("Select all shown"). */
+  selectShownLabel: string;
+  /** Unticks every option the search shows ("Clear shown"). */
+  clearShownLabel: string;
+};
+
+type ValueProps = SingleProps | ManyProps;
 
 export type ComboboxProps = ValueProps &
   NativeAttributes & {
@@ -102,7 +112,7 @@ export type ComboboxProps = ValueProps &
     readOnly?: boolean;
     /** For form submission (Base UI's hidden input carries the value). */
     name?: string;
-    /** Marks the trigger as required (aria-required); see above. */
+    /** The form cannot be sent without a value; see above. */
     required?: boolean;
     /** Set by Field: the trigger's id, description and invalid state. */
     id?: string;
@@ -236,6 +246,7 @@ export function Combobox(props: ComboboxProps) {
       disabled={disabled}
       readOnly={readOnly}
       name={name}
+      required={required}
     >
       <ComboboxPrimitive.Trigger
         {...native}
