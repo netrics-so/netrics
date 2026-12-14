@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 
 import { Actions } from "@netrics/ui/components/actions";
@@ -48,6 +47,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { useKeepFocus } from "@/lib/keep-focus";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 interface EditConnectionFormProps {
   workspaceId: string;
@@ -191,7 +191,7 @@ export function EditConnectionForm({
   const locale = useLocale();
   const t = useT("connections.edit");
   const common = useT("common");
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const notify = useNotify();
   const finishing = mode === "finish";
   // An Apple Ads connection's config is its ad account as Apple named it
@@ -327,8 +327,11 @@ export function EditConnectionForm({
       });
       setName(name.trim());
       notify({ kind: "success", title: t("updated") });
-      if (finishing && finishedHref) router.replace(finishedHref);
-      else router.refresh();
+      sourcesChanged(
+        finishing && finishedHref
+          ? { href: finishedHref, replace: true }
+          : undefined,
+      );
     } catch (cause) {
       const message = apiErrorMessage(cause, locale);
       refused = saveFailure(

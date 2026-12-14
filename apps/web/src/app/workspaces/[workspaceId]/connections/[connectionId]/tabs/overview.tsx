@@ -25,12 +25,13 @@ import {
   APPLE_ADS_DOCS_URL,
   latestReportingDay,
 } from "@/lib/signed-key";
+import { requireSession } from "@/lib/session";
 
 import { RateLimitText } from "../../../rate-limit-text";
 import { connectionTabHref } from "../anchor-tabs";
 import { ConnectionFreshness } from "../connection-freshness";
 import { connectorAccessNote, HETZNER_CLOUD_DOCS_URL } from "../connector-note";
-import { connectionSession, type ConnectionPageData } from "../load-connection";
+import { type ConnectionPageData } from "../load-connection";
 import { rowsFigure } from "./overview-figures";
 import { RecentRuns } from "./recent-runs";
 
@@ -78,7 +79,7 @@ export async function OverviewTab({
 }): Promise<ReactElement> {
   const { connection, detail, connector, role, locale, workspaceId } = data;
   const customApi = connection.customApi;
-  const { forwarded } = await connectionSession();
+  const { forwarded } = await requireSession();
   const [t, d, health, ads, stores, formats] = await Promise.all([
     getT("sources.connectionPage"),
     getT("connections.detail"),

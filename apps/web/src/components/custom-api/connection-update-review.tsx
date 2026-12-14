@@ -32,6 +32,7 @@ import {
 } from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 import { SecretInput } from "@/components/secret-input";
 
@@ -204,6 +205,7 @@ export function ConnectionUpdateReview({
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const changeText = useChangeText();
   const [plan, setPlan] = useState(initialPlan);
   const [inputs, setInputs] = useState<UpdateInputs>({
@@ -301,7 +303,7 @@ export function ConnectionUpdateReview({
         // The review page has nothing left to show once the update ran
         // (#834): the connection's page confirms it.
         setDone(result.version);
-        router.push(`${back}?updated=${result.version}`);
+        sourcesChanged({ href: `${back}?updated=${result.version}` });
       }
     } catch (cause) {
       setError(apiErrorMessage(cause, locale));

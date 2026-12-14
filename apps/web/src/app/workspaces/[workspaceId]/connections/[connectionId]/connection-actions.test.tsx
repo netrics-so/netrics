@@ -22,8 +22,9 @@ import {
 } from "./connection-actions";
 
 const push = vi.fn();
+const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, refresh: () => {}, replace: () => {} }),
+  useRouter: () => ({ push, refresh, replace: () => {} }),
 }));
 const remove = vi.fn();
 const impact = vi.fn();
@@ -45,6 +46,7 @@ afterEach(async () => {
   unmount = null;
   document.body.innerHTML = "";
   push.mockReset();
+  refresh.mockReset();
   remove.mockReset();
   impact.mockReset();
 });
@@ -98,6 +100,13 @@ describe("ConnectionActions (the danger zone)", () => {
     expect(remove).toHaveBeenCalledWith("w", "c");
     // A plain delete is told on the Connected list.
     expect(push).toHaveBeenCalledWith("/workspaces/w/sources?deleted=1");
+    // The shell's bell and Data badge come from the layout: rendered
+    // again with the Connected list, so a deleted failing source leaves
+    // them.
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(push.mock.invocationCallOrder[0]).toBeLessThan(
+      refresh.mock.invocationCallOrder[0]!,
+    );
   });
 
   it("names the dashboards and screens that show its data", async () => {
@@ -188,6 +197,7 @@ describe("ConnectionActions (the danger zone)", () => {
     );
     await settle();
     expect(push).toHaveBeenCalledWith("/workspaces/w/sources?deleted=1");
+    expect(refresh).toHaveBeenCalledTimes(1);
     expect(document.querySelector('#danger-zone [role="alert"]')).toBeNull();
   });
 

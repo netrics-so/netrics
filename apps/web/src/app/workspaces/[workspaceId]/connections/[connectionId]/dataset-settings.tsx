@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import type {
@@ -22,6 +21,7 @@ import {
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 /*
  * Which datasets a connection syncs (#964) and removing a turned-off
@@ -75,7 +75,7 @@ export function useDatasetChoice({
 }) {
   const t = useT("connections.datasets");
   const locale = useLocale();
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const notify = useNotify();
   const [datasets, setDatasets] = useState(initial);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
@@ -147,7 +147,7 @@ export function useDatasetChoice({
           kind: "success",
           title: t(enabled ? "turnedOn" : "turnedOff", { name: dataset.name }),
         });
-        router.refresh();
+        sourcesChanged();
       } catch (cause) {
         notify({ kind: "error", title: apiErrorMessage(cause, locale) });
         // The choice the change was refused against, else the one before.
@@ -178,7 +178,7 @@ export function useDatasetChoice({
           kind: "success",
           title: t("removed", { name: dataset.name }),
         });
-        router.refresh();
+        sourcesChanged();
       } catch (cause) {
         notify({ kind: "error", title: apiErrorMessage(cause, locale) });
       }

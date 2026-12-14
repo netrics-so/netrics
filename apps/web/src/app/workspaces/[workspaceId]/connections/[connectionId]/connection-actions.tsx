@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 
 import type { ConnectionDatasetImpact } from "@netrics/contracts";
@@ -20,6 +19,7 @@ import { listNames } from "@/lib/apple-ads";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { disconnectQuery, providerName } from "@/lib/oauth-connection";
 import { APPLE_ADS_PROVIDER, keyRemovedQuery } from "@/lib/signed-key";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 interface ConnectionActionsProps {
   workspaceId: string;
@@ -189,7 +189,7 @@ export function ConnectionActions({
   const s = useT("sources.connectionPage.settings");
   const ads = useT("connections.appleAds");
   const common = useT("common");
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const { ask, dialog } = useConfirmation();
   const [pending, setPending] = useState(false);
   // The Connected list opening: the button stays busy until it is there
@@ -273,10 +273,15 @@ export function ConnectionActions({
     }
   }
 
-  /** Opens the Connected list with the result; busy until it is there. */
+  /**
+   * Opens the Connected list with the result; busy until it is there.
+   * The shell (bell, Data badge) loses the source with it.
+   */
   function openList(query: string) {
     startNavigation(async () => {
-      await router.push(`/workspaces/${workspaceId}/sources?${query}`);
+      await sourcesChanged({
+        href: `/workspaces/${workspaceId}/sources?${query}`,
+      });
       busy.current = false;
       setPending(false);
     });

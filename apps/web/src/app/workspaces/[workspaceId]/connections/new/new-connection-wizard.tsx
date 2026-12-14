@@ -76,6 +76,7 @@ import {
   signedKeyStrategyOf,
 } from "@/lib/signed-key";
 import type { ConnectorStanding } from "@/lib/sources";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 /** What the page loaded for `?connection=` (back from the provider, done). */
 export type WizardConnection = {
@@ -148,6 +149,7 @@ export function NewConnectionWizard({
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const params = useSearchParams();
   const formId = `${useId()}connect`;
   const base = `/workspaces/${workspaceId}/connections/new`;
@@ -327,8 +329,9 @@ export function NewConnectionWizard({
     setJustCreated({ connectorId: connector.id, connectionIds: ids, done });
     await releaseHistoryGuard();
     // In place of the step it was created from: Back from done does not
-    // return to a filled-in form for a source that already exists.
-    router.replace(done);
+    // return to a filled-in form for a source that already exists. The
+    // shell counts the new source (a setup to finish needs attention).
+    sourcesChanged({ href: done, replace: true });
   }
 
   // The connector's fields and how it signs in.

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { ConnectorAuthStrategy } from "@netrics/contracts";
@@ -12,6 +11,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { useKeepFocus } from "@/lib/keep-focus";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 import { TokenField } from "../token-field";
 
@@ -49,7 +49,7 @@ export function ReplaceToken({
   const t = useT("sources.connectionPage.settings");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const notify = useNotify();
   const blocked = disabledReason !== null;
   const [open, setOpen] = useState(initiallyOpen && !blocked);
@@ -83,7 +83,7 @@ export function ReplaceToken({
       setOpen(false);
       setMoveFocus("opener");
       notify({ kind: "success", title: t("tokenSaved") });
-      router.refresh();
+      sourcesChanged();
     } catch (cause) {
       setError(apiErrorMessage(cause, locale));
       // Back in the field, to correct the token.

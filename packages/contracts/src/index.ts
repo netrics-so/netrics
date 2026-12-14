@@ -1331,7 +1331,11 @@ export const syncRunSchema = z.object({
 });
 export type SyncRun = z.infer<typeof syncRunSchema>;
 
-/** What a member sees of a run: "succeeded" also covers a "continued" run. */
+/**
+ * What a member sees of a run: "succeeded" also covers a "continued" run;
+ * "failed" leaves out a run stopped by the provider's request limit
+ * (status failed, errorClass rate_limited), which is no failure (#781).
+ */
 export const syncRunResultSchema = z.enum(["succeeded", "failed", "running"]);
 export type SyncRunResult = z.infer<typeof syncRunResultSchema>;
 

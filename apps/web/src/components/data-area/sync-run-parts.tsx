@@ -17,21 +17,37 @@ import { providerText } from "@/lib/provider-text";
  * provider's own words. One module, so the three tables never drift.
  */
 
-/** What a member sees of a run: a "continued" run succeeded. */
-export type SyncRunResult = "succeeded" | "failed" | "running";
+/**
+ * What a member sees of a run: a "continued" run succeeded. A run stopped
+ * by the provider's request limit is recorded as failed with the class
+ * rate_limited and is no failure (#781): Sync health's Failed tile and
+ * filter leave it out, so its chip does not say Failed either.
+ */
+export type SyncRunResult = "succeeded" | "failed" | "running" | "rateLimited";
 
-export function resultOf(run: Pick<SyncRun, "status">): SyncRunResult {
-  return run.status === "continued" ? "succeeded" : run.status;
+export function resultOf(
+  run: Pick<SyncRun, "status"> & { errorClass?: SyncRun["errorClass"] },
+): SyncRunResult {
+  if (run.status === "continued") return "succeeded";
+  if (run.status === "failed" && run.errorClass === "rate_limited")
+    return "rateLimited";
+  return run.status;
 }
 
 export const RESULT_TONES: Record<SyncRunResult, StatusTone> = {
   succeeded: "ok",
   failed: "error",
   running: "neutral",
+  // As a source's chip says a rate limit (ConnectionStatusChip).
+  rateLimited: "warning",
 };
 
-/** The run's result as a chip (Succeeded, Failed, Running). */
-export function SyncRunResultChip({ run }: { run: Pick<SyncRun, "status"> }) {
+/** The run's result as a chip (Succeeded, Failed, Running, Limit reached). */
+export function SyncRunResultChip({
+  run,
+}: {
+  run: Pick<SyncRun, "status" | "errorClass">;
+}) {
   const t = useT("sources.syncHealth");
   const result = resultOf(run);
   return (

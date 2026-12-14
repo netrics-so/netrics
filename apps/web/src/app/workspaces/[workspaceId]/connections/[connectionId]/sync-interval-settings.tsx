@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
 import type { ConnectionSyncInterval } from "@netrics/contracts";
@@ -24,6 +23,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { nextSyncLabel } from "@/lib/sync-schedule";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 /** The presets, and an interval of the connection's own that is none of them. */
 function presetsWith(
@@ -73,7 +73,7 @@ export function SyncIntervalSettings({
 }) {
   const t = useT("connections.syncInterval");
   const locale = useLocale();
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const notify = useNotify();
   const [choice, setChoice] = useState<SyncIntervalChoice>(() =>
     initialChoice(syncInterval),
@@ -128,7 +128,7 @@ export function SyncIntervalSettings({
         kind: "success",
         title: t("saved", { next: nextSyncLabel(connection.state, locale) }),
       });
-      router.refresh();
+      sourcesChanged();
     } catch (cause) {
       notify({ kind: "error", title: apiErrorMessage(cause, locale) });
     } finally {

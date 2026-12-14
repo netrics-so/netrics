@@ -2874,14 +2874,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
         listed: await listWorkspaceSyncRuns(tx, actor.workspaceId, {
           ...(query.connectionId ? { connectionId: query.connectionId } : {}),
           ...(ranged ? { since } : {}),
-          ...(query.result
-            ? {
-                statuses:
-                  query.result === "succeeded"
-                    ? ["succeeded", "continued"]
-                    : [query.result],
-              }
-            : {}),
+          ...(query.result ? { result: query.result } : {}),
           limit: query.pageSize,
           offset: (query.page - 1) * query.pageSize,
         }),

@@ -257,6 +257,7 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         succeeded: "Erfolgreich",
         failed: "Fehlgeschlagen",
         running: "Läuft",
+        rateLimited: "Limit erreicht",
       },
       modes: {
         incremental: "Inkrementell",

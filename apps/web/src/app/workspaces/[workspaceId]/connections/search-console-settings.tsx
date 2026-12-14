@@ -48,6 +48,7 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 interface SearchConsoleSettingsProps {
   workspaceId: string;
@@ -93,6 +94,7 @@ export function SearchConsoleSettings({
   const t = useT("connections.searchConsole");
   const common = useT("common");
   const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const notify = useNotify();
   const maxRows = new Intl.NumberFormat(locale).format(MAX_ROW_LIMIT);
   const config = connection.config;
@@ -238,17 +240,19 @@ export function SearchConsoleSettings({
       });
       initial.current = { siteUrl, dimensions, rowLimit };
       if (mode === "finish") {
-        router.replace(
-          finishedHref ??
+        sourcesChanged({
+          href:
+            finishedHref ??
             `/workspaces/${workspaceId}/connections/${connection.id}?setup=finished`,
-        );
+          replace: true,
+        });
         return;
       }
       notify({
         kind: "success",
         title: refetch ? t("savedRefetch") : t("saved"),
       });
-      router.refresh();
+      sourcesChanged();
     } catch (cause) {
       setError(apiErrorMessage(cause, locale));
     } finally {

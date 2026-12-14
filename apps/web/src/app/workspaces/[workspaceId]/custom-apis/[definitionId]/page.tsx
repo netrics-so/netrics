@@ -11,7 +11,6 @@ import { CustomApiSummary } from "@/components/custom-api/summary";
 import { VersionHistory } from "@/components/custom-api/version-history";
 import { HashRedirect } from "@/components/data-area/hash-redirect";
 import { RouteTabs } from "@/components/data-area/route-tabs";
-import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import { tabFromParam } from "@/components/data-area/tab-param";
 import {
   getCustomApiDefinition,
@@ -19,13 +18,13 @@ import {
   listCustomApiDefinitionConnections,
   listCustomApiVersions,
   listProjects,
-  listWorkspaces,
 } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { displayHealth } from "@/lib/connection-health";
 import { getT } from "@/lib/i18n/server";
 import { parseOAuthOutcome } from "@/lib/oauth-connection";
 import { requireSession } from "@/lib/session";
+import { requireRouteAccess } from "@/lib/route-access";
 
 import { BuilderTab } from "./builder-tab";
 import { DefinitionHeader } from "./definition-header";
@@ -91,18 +90,14 @@ export default async function CustomApiPage({
   const { workspaceId, definitionId } = await params;
   const query = await searchParams;
   if (!UUID.test(definitionId)) notFound();
-  const { forwarded } = await requireSession();
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) notFound();
-  const role = membership.role;
-  if (!can(role, "connections:view"))
-    return (
-      <DataRouteNoAccess
-        backHref={workspacePath(workspaceId, "custom-apis")}
-        role={role}
-      />
-    );
+  const route = await requireRouteAccess(
+    workspaceId,
+    "connections:view",
+    workspacePath(workspaceId, "custom-apis"),
+  );
+  if (!route.allowed) return route.noAccess;
+  const { forwarded } = route;
+  const role = route.membership.role;
   const response = await loadDefinition(workspaceId, definitionId);
   if (!response) notFound();
   const { definition } = response;

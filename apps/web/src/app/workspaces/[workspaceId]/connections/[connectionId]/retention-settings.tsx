@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 
 import type {
@@ -15,6 +14,7 @@ import { apiErrorMessage, updateConnectionRetention } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 import {
   RetentionFields,
@@ -109,7 +109,7 @@ export function RetentionFlyout({
   const common = useT("common");
   const locale = useLocale();
   const notify = useNotify();
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const saved = retentionValues(retention);
   const [values, setValues] = useState(saved);
   const [error, setError] = useState<string | null>(null);
@@ -140,7 +140,7 @@ export function RetentionFlyout({
       });
       notify({ kind: "success", title: t("saved") });
       onOpenChange(false);
-      router.refresh();
+      sourcesChanged();
     } catch (cause) {
       // The input stays; the reason shows in the flyout.
       setError(apiErrorMessage(cause, locale));

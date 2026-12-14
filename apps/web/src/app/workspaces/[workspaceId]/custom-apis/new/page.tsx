@@ -1,20 +1,14 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { cache } from "react";
-
-import { can } from "@netrics/domain";
 
 import { CustomApiBuilder } from "@/components/custom-api/builder";
 import { BuilderOAuthOutcome } from "@/components/custom-api/oauth-outcome";
-import { DataRouteNoAccess } from "@/components/data-area/route-states";
-import {
-  getCustomApiDefinitionDraft,
-  listProjects,
-  listWorkspaces,
-} from "@/lib/api";
+import { getCustomApiDefinitionDraft, listProjects } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { getT } from "@/lib/i18n/server";
 import { parseOAuthOutcome } from "@/lib/oauth-connection";
+import { requireRouteAccess } from "@/lib/route-access";
 import { requireSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -65,17 +59,13 @@ export default async function NewCustomApiPage({
 }: NewCustomApiPageProps) {
   const { workspaceId } = await params;
   const query = await searchParams;
-  const { forwarded } = await requireSession();
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) notFound();
-  if (!can(membership.role, "connections:create"))
-    return (
-      <DataRouteNoAccess
-        backHref={workspacePath(workspaceId, "custom-apis")}
-        role={membership.role}
-      />
-    );
+  const access = await requireRouteAccess(
+    workspaceId,
+    "connections:create",
+    workspacePath(workspaceId, "custom-apis"),
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded } = access;
   const resume = resumeOf(query);
   const [{ projects }, saved] = await Promise.all([
     listProjects(forwarded, workspaceId),

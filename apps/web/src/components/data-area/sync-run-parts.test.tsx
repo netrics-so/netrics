@@ -55,6 +55,34 @@ describe("sync run parts", () => {
     );
   });
 
+  it("reads a rate-limited run as no failure, like Sync health's tiles (#781)", () => {
+    const limited = {
+      status: "failed" as const,
+      errorClass: "rate_limited" as const,
+    };
+    expect(resultOf(limited)).toBe("rateLimited");
+    expect(resultOf({ status: "failed", errorClass: "transient" })).toBe(
+      "failed",
+    );
+    const english = renderI18n(
+      <Probe
+        run={run({
+          status: "failed",
+          errorClass: "rate_limited",
+          errorMessage: "Too many requests",
+        })}
+      />,
+    );
+    expect(english).toContain("Limit reached");
+    expect(english).not.toContain("Failed");
+    expect(
+      renderI18n(
+        <Probe run={run({ status: "failed", errorClass: "rate_limited" })} />,
+        "de",
+      ),
+    ).toContain("Limit erreicht");
+  });
+
   it("says how long a run took, and nothing while it runs", () => {
     expect(renderI18n(<Probe run={run()} />)).toContain("|4 min 5 s|");
     expect(

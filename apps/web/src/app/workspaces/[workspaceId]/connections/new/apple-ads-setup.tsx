@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
 
 import type {
@@ -43,6 +42,7 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { inProject } from "@/lib/project-scope";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 interface AppleAdsSetupProps {
   workspaceId: string;
@@ -78,7 +78,7 @@ export function AppleAdsSetup({
   const locale = useLocale();
   const t = useT("connections.appleAds");
   const common = useT("common");
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const id = useId();
   const [values, setValues] = useState(() => emptyKeyValues(strategy));
   const [keyPair, setKeyPair] = useState<SignedKeyPairResponse | null>(null);
@@ -238,15 +238,17 @@ export function AppleAdsSetup({
       // The generated key moved into the connections: nothing to lose.
       setKeyPair(null);
       setCreated(true);
+      // In the wizard, its done step tells the shell.
       if (onCreated) {
         onCreated(connections.map((connection) => connection.id));
         return;
       }
-      router.push(
-        connections.length === 1
-          ? `/workspaces/${workspaceId}/connections/${connections[0]!.id}`
-          : `/workspaces/${workspaceId}/sources`,
-      );
+      sourcesChanged({
+        href:
+          connections.length === 1
+            ? `/workspaces/${workspaceId}/connections/${connections[0]!.id}`
+            : `/workspaces/${workspaceId}/sources`,
+      });
     } catch (cause) {
       setError(apiErrorMessage(cause, locale));
       busy.current = false;

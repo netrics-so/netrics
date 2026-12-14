@@ -2,18 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { can } from "@netrics/domain";
 import { Page } from "@netrics/ui/components/page";
 import { Breadcrumb, PageHeader } from "@netrics/ui/components/page-header";
 
-import { DataRouteNoAccess } from "@/components/data-area/route-states";
-import {
-  getCustomApiDefinition,
-  listProjects,
-  listWorkspaces,
-} from "@/lib/api";
+import { getCustomApiDefinition, listProjects } from "@/lib/api";
 import { getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
+import { requireRouteAccess } from "@/lib/route-access";
 
 import { ConnectBody } from "./connect-body";
 
@@ -40,15 +34,14 @@ export default async function ConnectCustomApiPage({
 }) {
   const { workspaceId, definitionId } = await params;
   if (!UUID.test(definitionId)) notFound();
-  const { forwarded } = await requireSession();
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) notFound();
   const definitionPath = `/workspaces/${workspaceId}/custom-apis/${definitionId}`;
-  if (!can(membership.role, "connections:create"))
-    return (
-      <DataRouteNoAccess backHref={definitionPath} role={membership.role} />
-    );
+  const access = await requireRouteAccess(
+    workspaceId,
+    "connections:create",
+    definitionPath,
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded } = access;
   const [response, { projects }, t] = await Promise.all([
     getCustomApiDefinition(forwarded, workspaceId, definitionId),
     listProjects(forwarded, workspaceId),

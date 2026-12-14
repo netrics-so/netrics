@@ -95,13 +95,14 @@ async function addRun(
   status: string,
   startedAt: Date,
   errorMessage: string | null = null,
+  errorClass: string | null = null,
 ) {
   await admin`
     insert into sync_runs
       (workspace_id, connection_id, mode, requested_from, requested_to,
-       attempt, status, started_at, error_message)
+       attempt, status, started_at, error_message, error_class)
     values (${workspace}, ${connection}, 'incremental', ${startedAt}, ${startedAt},
-       1, ${status}, ${startedAt}, ${errorMessage})`;
+       1, ${status}, ${startedAt}, ${errorMessage}, ${errorClass})`;
 }
 
 function get(query: string, cookie = cookies.viewer, workspace = workspaceId) {
@@ -341,6 +342,18 @@ describe("GET …/sync-runs?range=", () => {
       [second, "failed", 31 * DAY],
     ] as const)
       await addRun(rangedWorkspace, connection, status, new Date(now - ago));
+    // The provider's request limit was used up (#781): the engine records
+    // the run as failed with the class rate_limited, and it is no failure.
+    // It counts as a run, not under Failed, and does not make Second a
+    // failing connection.
+    await addRun(
+      rangedWorkspace,
+      second,
+      "failed",
+      new Date(now - 2 * HOUR),
+      "Too many requests",
+      "rate_limited",
+    );
     // Another workspace's run inside every range.
     await addRun(
       otherWorkspaceId,
@@ -359,20 +372,20 @@ describe("GET …/sync-runs?range=", () => {
   it.each([
     [
       "24h",
-      2,
-      { runs: 2, succeeded: 0, failed: 1, running: 1, failingConnections: 1 },
+      3,
+      { runs: 3, succeeded: 0, failed: 1, running: 1, failingConnections: 1 },
       DAY,
     ],
     [
       "7d",
-      4,
-      { runs: 4, succeeded: 1, failed: 2, running: 1, failingConnections: 1 },
+      5,
+      { runs: 5, succeeded: 1, failed: 2, running: 1, failingConnections: 1 },
       7 * DAY,
     ],
     [
       "30d",
-      6,
-      { runs: 6, succeeded: 2, failed: 3, running: 1, failingConnections: 2 },
+      7,
+      { runs: 7, succeeded: 2, failed: 3, running: 1, failingConnections: 2 },
       30 * DAY,
     ],
   ] as const)(
@@ -395,29 +408,40 @@ describe("GET …/sync-runs?range=", () => {
       const body = await ranged(`?range=30d&result=${result}`);
       expect(body.total).toBe(body.summary[result]);
       // The tiles keep every result.
-      expect(body.summary.runs).toBe(6);
+      expect(body.summary.runs).toBe(7);
     }
+    const failed = await ranged("?range=30d&result=failed");
+    expect(failed.runs.some((r) => r.errorClass === "rate_limited")).toBe(
+      false,
+    );
   });
 
   it("the summary takes the connection filter under a range", async () => {
     const body = await ranged(`?range=30d&connectionId=${second}`);
-    expect(body.total).toBe(2);
+    expect(body.total).toBe(3);
     expect(body.summary).toMatchObject({
-      runs: 2,
+      runs: 3,
       succeeded: 1,
       failed: 1,
       running: 0,
       failingConnections: 1,
     });
+    // Within a day Second has only its rate limit: no failure.
+    const day = await ranged(`?range=24h&connectionId=${second}`);
+    expect(day.summary).toMatchObject({
+      runs: 1,
+      failed: 0,
+      failingConnections: 0,
+    });
   });
 
   it("without a range the list is the whole history and the summary 24 hours", async () => {
     const body = await ranged("");
-    expect(body.total).toBe(7);
-    expect(body.summary.runs).toBe(2);
+    expect(body.total).toBe(8);
+    expect(body.summary.runs).toBe(3);
     const filtered = await ranged(`?connectionId=${second}`);
     // Unchanged: the summary ignores the filters.
-    expect(filtered.summary.runs).toBe(2);
+    expect(filtered.summary.runs).toBe(3);
   });
 
   it.each(["?range=1y", "?range=", "?range=24H"])(
