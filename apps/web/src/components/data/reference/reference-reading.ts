@@ -60,6 +60,12 @@ const READ: readonly DataType[] = [
 ];
 export const NUMERIC: readonly DataType[] = ["integer", "number", "decimal"];
 
+/** How the page writes a type's text: its decimal separator, its date order. */
+export const pageReading = (type: DataType, locale: Locale): TextReading =>
+  NUMERIC.includes(type)
+    ? { decimalSeparator: locale === "de" ? "," : "." }
+    : { dateOrder: locale === "en" ? "mdy" : "dmy" };
+
 /** A row as the server stored it: typed values are stored forms. */
 export const loadedRow = (
   fields: readonly DataField[],
@@ -98,8 +104,11 @@ export type CellSource = {
   /** A pasted table's text: read with its column's reading (#958). */
   reading?: TextReading;
   /**
-   * The readings the column's values do not rule out besides `reading`: a
-   * text one of them reads as another value is not read.
+   * With `reading`: the readings the column's values do not rule out
+   * besides it; a text one of them reads as another value is not read.
+   * Without (typed text): the readings in use in the cell's column other
+   * than the page's (#1181); a text one of them reads as another value
+   * than the page's notation does is not read either.
    */
   others?: readonly TextReading[];
   /** Data from a spreadsheet: text with a leading quote keeps it. */
@@ -179,7 +188,9 @@ export function readsDifferently(
  *
  * - A stored form is read as stored notation.
  * - Typed text is read in the page's notation through lib/literal-input
- *   (1234,5 in German is 1234.5; a thousands separator is never read).
+ *   (1234,5 in German is 1234.5; a thousands separator is never read),
+ *   and not at all where its column's text is read another way that
+ *   gives another value (`others`, #1181).
  * - A pasted table's text is read with its column's reading, and not at
  *   all when another reading still possible gives another value.
  * - true/false and WAHR/FALSCH read as booleans in any case.
@@ -231,6 +242,13 @@ export function readCell(
     return value(referenceCellText(type, read.value));
   }
   if (type === "timestamp") return kept(true);
+  if (
+    !source.stored &&
+    source.others?.some((other) =>
+      readsDifferently(type, text.trim(), pageReading(type, locale), other),
+    )
+  )
+    return kept(false);
   // Stored notation is lib/literal-input's English: a decimal point, no
   // thousands separators.
   const notation: Locale = source.stored ? "en" : locale;
@@ -301,21 +319,20 @@ export const withoutColumn = (
  * what it is: a cell that still holds a pasted table's text from that
  * text, with the column's reading for the new type; a stored form as
  * stored notation (1.234 stays 1.234 in every language, through Text and
- * back); any other text as typed in the page's notation.
+ * back); any other text as typed in the page's notation, and marked where
+ * the column's settled reading, against the page's, reads it otherwise.
  */
 export function retypeCells(
   rows: readonly ReferenceRow[],
   column: number,
   to: DataType,
   locale: Locale,
-  pasted?: {
-    cells: ReadonlyMap<string, readonly (string | null)[]>;
-    reading: TextReading;
-    others: readonly TextReading[];
-  },
+  pasted?: ColumnTexts,
 ): ReferenceRow[] {
+  const against = pasted && againstPage(to, pasted, locale);
   return rows.map((row) => {
     const raw = pasted?.cells.get(row.key)?.[column];
+    const typed = pasted?.typed?.get(row.key)?.[column];
     return writeCell(
       row,
       column,
@@ -325,9 +342,90 @@ export function retypeCells(
             others: pasted!.others,
             raw: true,
           })
-        : readCell(to, row.cells[column] ?? "", locale, {
-            stored: !!row.stored?.includes(column),
-          }),
+        : typeof typed === "string" && TYPED.includes(to)
+          ? readTyped(to, typed, locale, pasted!)
+          : readCell(to, row.cells[column] ?? "", locale, {
+              stored: !!row.stored?.includes(column),
+              ...(against ? { others: [against] } : {}),
+            }),
     );
   });
+}
+
+/** A column's kept text and how it reads now (`retypeCells`). */
+export type ColumnTexts = {
+  /** Data text: it decides the column's reading. */
+  cells: ReadonlyMap<string, readonly (string | null)[]>;
+  /** Typed text: read again with the column, never deciding it. */
+  typed?: ReadonlyMap<string, readonly (string | null)[]>;
+  reading: TextReading;
+  others: readonly TextReading[];
+  /** `reading` is the user's answer (shown, and switchable). */
+  answered?: boolean;
+};
+
+/** The types whose typed text is kept and read again (two notations). */
+const TYPED: readonly DataType[] = [...NUMERIC, "date"];
+
+/**
+ * A typed text read against its column (#1181 review): with the user's
+ * answer when there is one; else in the page's notation where no other
+ * reading is possible in the column; else as the value every reading
+ * that reads it agrees on, and marked where two readings disagree. The
+ * column's data never decides typed text, only the user's answer does.
+ */
+export function readTyped(
+  type: DataType,
+  text: string,
+  locale: Locale,
+  column: Pick<ColumnTexts, "reading" | "others" | "answered">,
+): CellRead {
+  if (column.answered)
+    return readCell(type, text, locale, {
+      reading: column.reading,
+      raw: true,
+    });
+  const page = pageReading(type, locale);
+  const kind = (reading: TextReading) =>
+    NUMERIC.includes(type) ? reading.decimalSeparator : reading.dateOrder;
+  const others = [column.reading, ...column.others].filter(
+    (reading) => kind(reading) && kind(reading) !== kind(page),
+  );
+  if (!others.length || !text.trim()) return readCell(type, text, locale);
+  // Two readings that both read it (as a number of any kind) and give
+  // different values: only the user's answer may decide.
+  if (
+    others.some(
+      (other) =>
+        readsDifferently(type, text.trim(), page, other) &&
+        readsDifferently(type, text.trim(), other, page),
+    )
+  )
+    return { text, read: false, stored: false };
+  const reads = [page, ...others]
+    .map((reading) => readCell(type, text, locale, { reading, raw: true }))
+    .filter((cell) => cell.read);
+  return reads.length && reads.every((cell) => cell.text === reads[0]!.text)
+    ? reads[0]!
+    : { text, read: false, stored: false };
+}
+
+/**
+ * The reading a column's text is settled on when it is not the page's
+ * notation (answered so, or chosen by the values), else undefined: the
+ * reading typed text of the column must not contradict (#1181).
+ */
+export function againstPage(
+  type: DataType,
+  state: { reading: TextReading; others: readonly TextReading[] },
+  locale: Locale,
+): TextReading | undefined {
+  const page = pageReading(type, locale);
+  const { reading } = state;
+  if (state.others.length || !(reading.decimalSeparator || reading.dateOrder))
+    return undefined;
+  const same = NUMERIC.includes(type)
+    ? reading.decimalSeparator === page.decimalSeparator
+    : reading.dateOrder === page.dateOrder;
+  return same ? undefined : reading;
 }

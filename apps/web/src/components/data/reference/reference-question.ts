@@ -12,6 +12,7 @@ import {
 } from "@netrics/domain";
 import { columnReading, otherReading, type Pasted } from "./reference-import";
 import {
+  againstPage,
   cellShown,
   NUMERIC,
   retypeCells,
@@ -83,16 +84,17 @@ export function readingQuestion(
     !!(NUMERIC.includes(field.type)
       ? chosen?.decimalSeparator
       : chosen?.dateOrder);
-  const page = NUMERIC.includes(field.type)
-    ? state.reading.decimalSeparator === (locale === "de" ? "," : ".")
-    : state.reading.dateOrder === (locale === "en" ? "mdy" : "dmy");
+  const page = !againstPage(field.type, state, locale);
   const byValues = !state.others.length && !answered && !page;
   if (!state.others.length && !answered && !byValues) return null;
   const other = otherReading(state.reading);
   const found = new Set<string>();
   let first: { value: string; meanings: [string, string] } | undefined;
   for (const row of rows) {
-    const raw = pasted.cells.get(row.key)?.[column];
+    // Data text, and typed text the answer will read too.
+    const raw =
+      pasted.cells.get(row.key)?.[column] ??
+      pasted.typed.get(row.key)?.[column];
     if (typeof raw !== "string") continue;
     const here = meaning(field.type, raw, state.reading, locale);
     const there = meaning(field.type, raw, other, locale);
@@ -133,7 +135,9 @@ export function answerReading(
   return {
     rows: retypeCells(rows, column, field.type, locale, {
       cells: pasted.cells,
+      typed: pasted.typed,
       ...state,
+      answered: true,
     }),
     pasted: {
       ...pasted,

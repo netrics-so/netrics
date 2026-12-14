@@ -99,29 +99,38 @@ export function ReferenceEditor({
       />
       {editor.confirmation.dialog}
       {/* A field's question, and a reading its values chose against the
-          page's notation, are said when they appear, whichever pane shows. */}
-      <span aria-live="polite" className="sr-only">
-        {editor.fields
-          .flatMap((field) => {
-            const question = editor.readingQuestions[field.id];
-            if (!question || (question.answered && !question.byValues))
-              return [];
-            const { count, value } = question;
-            return [
-              t("referenceEditor.readingAnnounce", {
+          page's notation, are said when they appear, whichever pane shows;
+          one region per field, so a change in one field does not say the
+          others' again (#1181). */}
+      {editor.fields.map((field) => {
+        const question = editor.readingQuestions[field.id];
+        const said =
+          question && (!question.answered || question.byValues)
+            ? t("referenceEditor.readingAnnounce", {
                 field: field.name,
                 question: question.byValues
                   ? t("referenceEditor.readingByValues", {
-                      count,
-                      value,
+                      count: question.count,
+                      value: question.value,
                       meaning: question.answers[0].meaning,
                     })
-                  : t("referenceEditor.readingQuestion", { count, value }),
-              }),
-            ];
-          })
-          .join(" ")}
-      </span>
+                  : t("referenceEditor.readingQuestion", {
+                      count: question.count,
+                      value: question.value,
+                    }),
+              })
+            : "";
+        return (
+          <span
+            key={field.id}
+            aria-live="polite"
+            data-reading-announce={field.id}
+            className="sr-only"
+          >
+            {said}
+          </span>
+        );
+      })}
       {editor.pasteOpen ? (
         <PasteFlyout
           open

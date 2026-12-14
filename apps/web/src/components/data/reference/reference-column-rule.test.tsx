@@ -12,6 +12,7 @@ import { byLabel, byRole, queryByRole } from "@/test/roles";
 import { headerButton } from "../model/model-test-kit";
 import {
   cell,
+  announced,
   editCell,
   marked,
   open,
@@ -198,7 +199,7 @@ describe("ReferenceEditor: the field's question", () => {
 
   it("is announced when it appears", async () => {
     await pasted();
-    const live = document.querySelector('[aria-live="polite"].sr-only')!;
+    const live = announced("price");
     expect(live.textContent).toBe(
       "Price: 2 values read in two ways and stay marked until you say which is meant. What is “1,234”?",
     );
@@ -360,9 +361,7 @@ describe("ReferenceEditor: a reading the values chose against the page's notatio
     expect(cell(20, 2).textContent).toBe("12.5");
     const line =
       "20 values are read the way the field's other values are written: “1,234” is 1.234.";
-    expect(
-      document.querySelector('[aria-live="polite"].sr-only')!.textContent,
-    ).toBe("Price: " + line);
+    expect(announced("price").textContent).toBe("Price: " + line);
     await click(byRole("tab", "Fields"));
     const change = byRole("button", "Price: read “1,234” as 1234 instead");
     expect(change.parentElement!.parentElement!.textContent).toContain(line);
@@ -372,9 +371,7 @@ describe("ReferenceEditor: a reading the values chose against the page's notatio
     // 12,5 is no number with a decimal point: marked, not dropped.
     expect(marked(20, 2)).toBe(true);
     expect(cell(20, 2).textContent).toContain("12,5");
-    expect(
-      document.querySelector('[aria-live="polite"].sr-only')!.textContent,
-    ).toBe("");
+    expect(announced("price").textContent).toBe("");
   });
 
   it("settled the way the page writes numbers, nothing is said", async () => {
@@ -386,6 +383,121 @@ describe("ReferenceEditor: a reading the values chose against the page's notatio
     expect(
       queryByRole("button", "Price: read “1,234” as 1.234 instead"),
     ).toBeNull();
+  });
+});
+
+describe("ReferenceEditor: a reading does not outlive its evidence (#1181)", () => {
+  /** English page: 20 × 1,234 and 12,5, read with a decimal comma. */
+  async function typo() {
+    const calls = stubApi();
+    await open(numbers(21), "en");
+    act(() => cell(0, 2).focus());
+    await paste(
+      cell(0, 2),
+      [...Array.from({ length: 20 }, () => "1,234"), "12,5"].join("\n"),
+    );
+    expect(cell(0, 2).textContent).toBe("1.234");
+    return calls;
+  }
+  const twenty = (value: unknown) => Array.from({ length: 20 }, () => value);
+
+  it.each<[string, () => Promise<void>, unknown[]]>([
+    // (The cell shows 12.5, the value read; typing that again is no edit.)
+    [
+      "corrected to 12.75",
+      () => editCell(20, 2, "12.75"),
+      [...twenty(1234), 12.75],
+    ],
+    ["cleared", () => editCell(20, 2, ""), [...twenty(1234), null]],
+    [
+      "its row removed",
+      async () => {
+        await click(byRole("checkbox", "Select row 21"));
+        await click(byRole("button", "Remove 1 row"));
+      },
+      twenty(1234),
+    ],
+  ])(
+    "12,5 %s: the 20 × 1,234 are marked, Save waits, and the answer decides",
+    async (_name, change, expected) => {
+      const calls = await typo();
+      await change();
+      expect(Array.from({ length: 20 }, (_, row) => marked(row, 2))).toEqual(
+        twenty(true),
+      );
+      await click(save());
+      await settle(30);
+      expect(writes(calls)).toEqual([]);
+      // The field no longer says the values chose a reading: it asks.
+      await click(byRole("tab", "Fields"));
+      expect(
+        queryByRole("button", "Price: read “1,234” as 1234 instead"),
+      ).toBeNull();
+      await click(byRole("button", "Price: “1,234” is 1234"));
+      await click(save());
+      await settle(50);
+      expect(prices(calls)).toEqual(expected);
+    },
+  );
+
+  it.each<[string, () => Promise<void>, string, number]>([
+    ["a typed 1,234", () => editCell(2, 2, "1,234"), "1,234", 1234],
+    [
+      "one pasted 2,000",
+      async () => {
+        act(() => cell(2, 2).focus());
+        await paste(cell(2, 2), "2,000");
+      },
+      "2,000",
+      2000,
+    ],
+  ])(
+    "German, after “the dot is decimal”: %s is marked and asked about, never saved in the page's notation",
+    async (_name, enter, value, meant) => {
+      const calls = stubApi();
+      await open(numbers(3), "de");
+      act(() => cell(0, 2).focus());
+      await paste(cell(0, 2), "1.234\n5.678");
+      await click(byRole("tab", "Felder"));
+      await click(byRole("button", "Price: „1.234“ ist 1,234"));
+      await click(byRole("tab", "Zeilen"));
+      await enter();
+      expect([0, 1, 2].map((row) => marked(row, 2))).toEqual([
+        false,
+        false,
+        true,
+      ]);
+      await click(speichern());
+      await settle(30);
+      expect(writes(calls)).toEqual([]);
+      await click(byRole("button", `Price: „${value}“ ist ${meant}`));
+      await click(speichern());
+      await settle(50);
+      expect(prices(calls)).toEqual([1.234, 5.678, meant]);
+    },
+  );
+
+  it("each field announces in its own live region: another field's question does not repeat a standing line", async () => {
+    const stored = numbers(21);
+    stored.definition.fields[1]!.type = "number";
+    for (const record of stored.records) record.values.label = 2;
+    await open(stored, "en");
+    act(() => cell(0, 2).focus());
+    await paste(
+      cell(0, 2),
+      [...Array.from({ length: 20 }, () => "1,234"), "12,5"].join("\n"),
+    );
+    const price = announced("price");
+    const line =
+      "Price: 20 values are read the way the field's other values are written: “1,234” is 1.234.";
+    expect(price.textContent).toBe(line);
+    act(() => cell(0, 1).focus());
+    await paste(cell(0, 1), "1,234\n5,678");
+    expect(announced("label").textContent).toBe(
+      "Label: 2 values read in two ways and stay marked until you say which is meant. What is “1,234”?",
+    );
+    expect(announced("price")).toBe(price);
+    expect(price.textContent).toBe(line);
   });
 });
 

@@ -1,8 +1,9 @@
 /**
  * The column rule as a property, for columns the sequence test does not
  * write: values in mixed notations, either answer to the field's question
- * (also the wrong one), a later block after an answer, and dates. Data comes as a pasted table, a pasted
- * block, or a loaded Text column given a type.
+ * (also the wrong one), a later block after an answer, and dates. Data
+ * comes as a pasted table, a pasted block, or a loaded Text column given a
+ * type. Sequences of edits in any order are reference-model.property.test.ts.
  *
  * The oracle is the tests' own reading (`meant`, `meantDate`). An
  * unmarked cell must hold what its text is in the notation the user
@@ -13,13 +14,8 @@
 import { describe, expect, it } from "vitest";
 import type { DataField, DataType, Locale } from "@netrics/domain";
 import { referenceCellValue } from "@/lib/data-editing";
-import {
-  importPasted,
-  NO_PASTE,
-  pasteBlock,
-  retypeColumn,
-  type Pasted,
-} from "./reference-import";
+import { importPasted, NO_PASTE, type Pasted } from "./reference-import";
+import { pasteBlock, retypeColumn } from "./reference-column";
 import { valueProblem } from "./reference-logic";
 import {
   generated,
@@ -114,7 +110,7 @@ function allowed<Reading extends string>(
 ): (string | null)[] {
   const [a, b] = readings;
   const all = (reading: Reading) =>
-    texts.every((text) => read(text, reading) !== null);
+    texts.every((text) => !text.trim() || read(text, reading) !== null);
   const settled = said ?? (all(a) !== all(b) ? (all(a) ? a : b) : undefined);
   return texts.map((text) => {
     const [first, second] = [read(text, a), read(text, b)];

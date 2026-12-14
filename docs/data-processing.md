@@ -711,11 +711,31 @@ date orders) both fit and give a value differently (`1.234`, `01/02/2026`),
 that cell keeps its text, is marked and blocks saving, and the field asks once
 which is meant; the answer holds for every later type of the field and can be
 changed. An answer is for the text it was given for: later text that reads in
-two ways is marked and asked about again. When the values settle a reading
-that is not the page's own (a `12,5` beside `1,234` on an English page), the
-field says which reading is in use and offers the other. One value typed or pasted alone is read in the page's notation, and a
-value the editor itself turned into text (Number to Text) is read back as that
-value in every language.
+two ways is marked and asked about again, and once none of the text it was
+given for is left, the answer ends. When the values settle a reading that is
+not the page's own (a `12,5` beside `1,234` on an English page), the field
+says which reading is in use and offers the other. A reading rests on the text
+the column holds now: when a cell of it is typed over, cleared or pasted over,
+or its row is removed, the column is read again from what is left, so
+correcting the `12,5` marks the `1,234`s and the field asks again. One value
+typed or pasted alone obeys a standing answer as a block does. Otherwise it
+keeps its text and never decides the column's reading: it is read in the
+page's notation while the column allows no other reading, and marked where the
+column's possible readings give it different values. It is read again whenever
+the column's reading changes (its values, an answer, the switch), so it is
+never fixed silently. No value changes without the user's say: only an answer,
+the switch or a type change gives a cell nobody edited another value. When the
+column's values would read such a cell otherwise (evidence removed, replaced
+or contradicted), the field asks again and the cell is marked until answered.
+When an answer ends, every value it gave, pasted or typed, stays until its
+cell is edited. A marked cell stays marked, and its field keeps asking,
+until the user answers, switches the reading, edits that cell, changes the
+field's type or removes the field: no edit elsewhere and no value added or
+removed lifts a mark. Hence a single pasted `1,234` is marked beside a column
+read the other way, while a block of `1,234` and `8` pasted into the same
+column is read as a column, and the reading its values settle is shown on the
+field. A value the editor itself turned into text (Number to Text) is read
+back as that value in every language.
 
 Preparations get the same reader in two places. A **type change** step on a
 text column can **read values as people write them**: the cast node's
