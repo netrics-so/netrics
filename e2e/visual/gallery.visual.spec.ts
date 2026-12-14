@@ -6,6 +6,7 @@ import {
   expectLayerOpen,
   expectNoA11yViolations,
   expectNoHorizontalOverflow,
+  forEachSectionVariant,
   interleavedVariants,
   snap,
   useSize,
@@ -48,7 +49,24 @@ const SECTIONS = [
   "tables",
   "page-state",
   "editable-grid",
+  "media-cards",
 ] as const;
+
+/**
+ * Sections snapped in forEachSectionVariant's variants only (not wide):
+ * those added from the Build area on. Axe and the overflow check still
+ * cover them at every size.
+ */
+const WITHOUT_WIDE: ReadonlySet<(typeof SECTIONS)[number]> = new Set([
+  "media-cards",
+]);
+const SECTION_VARIANTS = (() => {
+  const ids = new Set<string>();
+  forEachSectionVariant((v) => ids.add(v.id));
+  return ids;
+})();
+const snappedIn = (section: (typeof SECTIONS)[number], v: Variant) =>
+  !WITHOUT_WIDE.has(section) || SECTION_VARIANTS.has(v.id);
 
 /**
  * Layers opened from the gallery after the sections (name, trigger's
@@ -207,7 +225,9 @@ function galleryTest(v: Variant): void {
       )
       .toBe(true);
 
-    for (const section of SECTIONS.filter(wanted))
+    for (const section of SECTIONS.filter(
+      (name) => wanted(name) && snappedIn(name, v),
+    ))
       await snapSection(
         page,
         section,
@@ -219,12 +239,14 @@ function galleryTest(v: Variant): void {
     // snapped, stop it. Its endless repaints on the long 1920 px page
     // made WebKit's web process (WPE, in the container) hang in a later
     // step, more often on a busy machine.
-    await page.getByTestId("gallery-table-loading").evaluate((table) => {
-      for (const bone of table.querySelectorAll<HTMLElement>(
-        '[data-slot="skeleton"]',
-      ))
-        bone.style.animation = "none";
-    });
+    // The same for the card grid's loading example.
+    for (const id of ["gallery-table-loading", "gallery-card-grid-loading"])
+      await page.getByTestId(id).evaluate((element) => {
+        for (const bone of element.querySelectorAll<HTMLElement>(
+          '[data-slot="skeleton"]',
+        ))
+          bone.style.animation = "none";
+      });
 
     // The tooltip opens on keyboard focus (and shows its Kbd).
     if (wanted("tooltip")) {

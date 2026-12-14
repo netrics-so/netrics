@@ -54,6 +54,19 @@ export function forEachVariant(
 }
 
 /**
+ * forEachVariant without the wide size, both languages and themes: the
+ * matrix of a gallery section added in the Build area (plan "Global
+ * Constraints": phone, tablet and laptop, 36 baselines over three
+ * engines). The wide size adds nothing a laptop does not show for one
+ * component.
+ */
+export function forEachSectionVariant(body: (v: Variant) => void): void {
+  forEachVariant({}, (v) => {
+    if (v.size.name !== "wide") body(v);
+  });
+}
+
+/**
  * Every variant, the sizes innermost: phone-en-light, tablet-en-light,
  * laptop-en-light, wide-en-light, phone-en-dark, ... A spec that registers
  * its tests in this order gets shards (Playwright cuts the test list into
