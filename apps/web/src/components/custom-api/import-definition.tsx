@@ -32,7 +32,6 @@ import {
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { CustomApiRequestError, importDefinition } from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { releaseHistoryGuard } from "@/lib/leave-guard";
 
 type Issue = CustomApiRequestError["issues"][number];
 
@@ -274,9 +273,6 @@ export function ImportDefinition({
     });
     if (sent.ok) {
       setDone(true);
-      // Off the flyout's Back guard entry first, so taking it back does
-      // not undo the navigation.
-      await releaseHistoryGuard();
       router.push(
         `/workspaces/${workspaceId}/custom-apis/${sent.definitionId}`,
       );

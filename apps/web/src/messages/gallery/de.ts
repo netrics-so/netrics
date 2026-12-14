@@ -524,6 +524,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       noAction: "Noch keine Aktion",
       editorNotes: "Notizen (ein Editor: fragt, bevor Zurück sie verwirft)",
       editorFilter: "Liste filtern",
+      editorPartA: "Teil A",
+      editorPartB: "Teil B",
     },
     notifications: {
       heading: "Benachrichtigungen",

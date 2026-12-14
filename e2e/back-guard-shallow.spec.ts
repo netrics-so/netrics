@@ -178,6 +178,92 @@ test.describe("a flyout that is URL state (?galleryFlyout=)", () => {
   });
 });
 
+test.describe("fix round 1: page states over a dirty editor, a flyout across a reload", () => {
+  test("two parts pushed over a dirty editor: Back, Back walk them quietly; the next Back asks; Stay keeps everything; Leave leaves", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    // A page below the gallery, so Leave has somewhere to go.
+    await page.goto(`/gallery/page-frame?theme=light&locale=${locale}`);
+    await openGallery(page, locale, "&galleryEditor=1");
+    const notes = page.getByRole("textbox", { name: t.editorNotes });
+    await notes.fill("A note");
+    await page.getByRole("button", { name: t.editorPartA }).click();
+    await expect(page).toHaveURL(/galleryPart=a/);
+    await page.getByRole("button", { name: t.editorPartB }).click();
+    await expect(page).toHaveURL(/galleryPart=b/);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/galleryPart=a/);
+    await expect(questions(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(page).not.toHaveURL(/galleryPart/);
+    await expect(questions(page)).toHaveCount(0);
+    await expect(notes).toHaveValue("A note");
+
+    // The editor's own entry: Back would leave it, so it asks.
+    const before = await page.evaluate(() => ({
+      url: location.href,
+      length: history.length,
+      index: (
+        window as unknown as {
+          navigation?: { currentEntry?: { index: number } };
+        }
+      ).navigation?.currentEntry?.index,
+    }));
+    await page.goBack();
+    await expect(questions(page)).toHaveCount(1);
+    await questions(page)
+      .getByRole("button", { name: common(locale).stay })
+      .click();
+    await expect(questions(page)).toHaveCount(0);
+    await expect(notes).toHaveValue("A note");
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          url: location.href,
+          length: history.length,
+          index: (
+            window as unknown as {
+              navigation?: { currentEntry?: { index: number } };
+            }
+          ).navigation?.currentEntry?.index,
+        })),
+      )
+      .toEqual(before);
+
+    // Still guarded; Leave really leaves the editor.
+    await page.goBack();
+    await expect(questions(page)).toHaveCount(1);
+    await questions(page)
+      .getByRole("button", { name: common(locale).leave })
+      .click();
+    await expect(page).toHaveURL(/\/gallery\/page-frame/);
+  });
+
+  test("a flyout open across a reload closes by going back: no dead entry", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    await page.goto(`/gallery/page-frame?theme=light&locale=${locale}`);
+    await openGallery(page, locale);
+    await page.getByTestId("gallery-layers-create").click();
+    const sheet = flyout(page);
+    await opened(sheet);
+    await page.reload();
+    await opened(sheet);
+    await page
+      .getByRole("button", { name: text(locale).close, exact: true })
+      .click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page).not.toHaveURL(/galleryFlyout/);
+    // The entry below is the gallery itself; one more Back leaves it.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/gallery\/page-frame/);
+  });
+});
+
 test("Data & measures: a dirty flyout over a dirty editor is asked about first, then the editor", async ({
   page,
 }, testInfo) => {

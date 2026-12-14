@@ -3,7 +3,11 @@ import { act, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
-import { subscribePageState } from "@/lib/leave-guard";
+import {
+  pushPageState,
+  replacePageState,
+  subscribePageState,
+} from "@/lib/leave-guard";
 
 import { useFlyoutParam, type FlyoutParam } from "./use-flyout-param";
 
@@ -154,5 +158,50 @@ describe("useFlyoutParam", () => {
     expect(flyout?.href("d1", { mode: "pick", q: null })).toBe(
       "/workspaces/w1/dashboards?view=grid&onscreens=d1&mode=pick",
     );
+  });
+
+  it("I1: opened by a link to href() (a ShallowLink), close goes back: no dead entry", async () => {
+    window.history.replaceState(null, "", "/start");
+    window.history.pushState(null, "", "/workspaces/w1/screens?view=all");
+    ({ unmount } = await mountI18n(<Probe name="screen" />));
+    const length = window.history.length;
+    // What ShallowLink does with the href: a page state of its own.
+    await act(async () => pushPageState(flyout!.href("s1")));
+    await settle();
+    expect(flyout?.value).toBe("s1");
+    expect(window.history.length).toBe(length + 1);
+    await act(async () => flyout?.close());
+    await still();
+    expect(path()).toBe("/workspaces/w1/screens?view=all");
+    expect(flyout?.value).toBeNull();
+    expect(window.history.length).toBe(length + 1);
+    // No twin of the page below: the next Back leaves it.
+    window.history.back();
+    await still();
+    expect(path()).toBe("/start");
+  });
+
+  it("I1: after a reload (the hook mounted anew) or a write in place, close still goes back", async () => {
+    window.history.replaceState(null, "", "/start");
+    window.history.pushState(null, "", "/workspaces/w1/goals");
+    ({ unmount } = await mountI18n(<Probe name="goal" />));
+    await act(async () => flyout?.open("new"));
+    await settle();
+    // A write in place while open (a tab inside the flyout).
+    await act(async () =>
+      replacePageState("/workspaces/w1/goals?goal=new&step=2"),
+    );
+    // A reload: the hook mounts anew, the entry keeps its marks.
+    await unmount?.();
+    ({ unmount } = await mountI18n(<Probe name="goal" />));
+    expect(flyout?.value).toBe("new");
+    const length = window.history.length;
+    await act(async () => flyout?.close());
+    await still();
+    expect(path()).toBe("/workspaces/w1/goals");
+    expect(window.history.length).toBe(length);
+    window.history.back();
+    await still();
+    expect(path()).toBe("/start");
   });
 });

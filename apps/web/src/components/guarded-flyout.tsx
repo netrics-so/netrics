@@ -17,7 +17,11 @@ import { LeaveGuardLayer, useLeaveGuard } from "@/lib/leave-guard";
  * closes the flyout in place (`onOpenChange(false)`, which the Flyout
  * sends only when nothing is unsaved, so a caller closes at once); the
  * page and its editor stay, still guarded. A flyout that is URL state
- * (useFlyoutParam) closes through its own `close()` there.
+ * (useFlyoutParam) closes through its own `close()` there. A save that
+ * makes it clean may navigate at once (`router.push` to what it made):
+ * the guard then leaves its extra entry standing instead of stepping
+ * back off it, so the navigation is never undone (lib/leave-guard,
+ * retireSentinel).
  */
 export function GuardedFlyout(props: FlyoutProps) {
   return (

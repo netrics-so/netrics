@@ -511,6 +511,8 @@ export const galleryEn = {
       noAction: "No action yet",
       editorNotes: "Notes (an editor: asks before Back drops them)",
       editorFilter: "Filter the list",
+      editorPartA: "Part A",
+      editorPartB: "Part B",
     },
     notifications: {
       heading: "Notifications",

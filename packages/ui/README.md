@@ -608,8 +608,9 @@ as they are.
   push one, so Back returns to it. In the app: a list's query through
   `useListQuery` (a waiting search is written before any click or focus
   move), paging through the one `PageLink`, a flyout through
-  `useFlyoutParam`, and every in-place write through
-  `useUrlState().shallow`, which keeps the leave guard's marks.
+  `useFlyoutParam`, and every in-place write through lib/leave-guard's
+  `pushPageState` / `replacePageState` (`useUrlState().shallow`,
+  `ShallowLink`), which keep the leave guard's marks.
 
 ## Tables
 

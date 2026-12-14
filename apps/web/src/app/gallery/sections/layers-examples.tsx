@@ -417,8 +417,10 @@ export function LayersExamples() {
  * An editor beside a filter of its list, as on a page whose editor and
  * list share the route: typing a note makes the editor dirty (its leave
  * guard with browser Back), the filter is written into the URL in place
- * (`?galleryFilter=`, useUrlState().shallow). Back after both asks, and
- * Stay keeps the filter in the URL and the note in the field.
+ * (`?galleryFilter=`, useUrlState().shallow), and its two parts are
+ * places (`?galleryPart=`, a shallow push each). Back after the filter
+ * asks, and Stay keeps the filter in the URL and the note in the field;
+ * Back from a part returns to the one before without a question.
  */
 function EditorWithFilter() {
   const t = useT("gallery.layers");
@@ -448,6 +450,21 @@ function EditorWithFilter() {
           }}
         />
       </Field>
+      {/* Parts of the editor that are places (a shallow push each), as
+          tabs of an editor: Back walks them while the notes stay. */}
+      <div className="flex gap-2">
+        {(["a", "b"] as const).map((part) => (
+          <Button
+            key={part}
+            variant="secondary"
+            size="small"
+            aria-pressed={url.get("galleryPart") === part}
+            onClick={() => url.shallow({ galleryPart: part }, "push")}
+          >
+            {t(part === "a" ? "editorPartA" : "editorPartB")}
+          </Button>
+        ))}
+      </div>
       {leaveDialog}
     </div>
   );

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
-import { backPageState } from "@/lib/leave-guard";
+import { backPageState, pageStateFrom } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { useUrlState } from "./use-url-state";
@@ -11,9 +11,10 @@ import { useUrlState } from "./use-url-state";
  * A flyout that is URL state of its page (spec "Flyout as URL state"):
  * `?goal=<id>`, `?new=blank`, `?pair=1`. It can be linked, survives a
  * reload and closes with Back. Opening is a shallow push (a history entry,
- * no navigation); closing goes Back when this hook made the entry, and
- * otherwise (a direct load, a reload, a link from elsewhere) writes the
- * parameter away in place. A value the page cannot open (an id that no
+ * no navigation); closing goes Back when the page pushed the entry from a
+ * state without the flyout (open(), or a ShallowLink to href(); the entry
+ * remembers it, also across a reload), and otherwise (a direct load, a
+ * link from elsewhere) writes the parameter away in place. A value the page cannot open (an id that no
  * longer exists, `?new=nope`) reads null, is written away in place and
  * told once. The flyout itself is a GuardedFlyout: Back from it with
  * unsaved work asks first (lib/leave-guard).
@@ -80,24 +81,22 @@ export function useFlyoutParam(
     shallow(closing, "replace");
   }, [invalid, raw, invalidNotice, notify, shallow, closing]);
 
-  /** The URL of the entry open() pushed, while the page may be on it. */
-  const pushed = useRef<string | null>(null);
   const open = useCallback(
-    (next: string, extra: Record<string, string | null> = {}) => {
-      shallow(withValue(name, next, extra), "push");
-      pushed.current = window.location.href;
-    },
+    (next: string, extra: Record<string, string | null> = {}) =>
+      shallow(withValue(name, next, extra), "push"),
     [shallow, name],
   );
   const close = useCallback(() => {
-    if (pushed.current !== null && pushed.current === window.location.href) {
-      pushed.current = null;
+    // Back when the page pushed this state from one without the flyout
+    // (open(), or a ShallowLink to href()), also after a reload or a
+    // write in place: the entry carries where it came from.
+    const from = pageStateFrom();
+    if (from !== null && !new URL(from).searchParams.has(name)) {
       backPageState();
       return;
     }
-    pushed.current = null;
     shallow(closing, "replace");
-  }, [shallow, closing]);
+  }, [shallow, closing, name]);
   const { href: hrefOf } = url;
   const href = useCallback(
     (next: string, extra: Record<string, string | null> = {}) =>

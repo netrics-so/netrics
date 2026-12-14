@@ -1117,3 +1117,101 @@ describe("a flyout pushed as a page state over a dirty editor (useFlyoutParam)",
     expect(path()).toBe("/editor?model=m");
   });
 });
+
+describe("fix round 1: page states over a dirty editor, saves that navigate", () => {
+  let setDirty: (dirty: boolean) => void = () => {};
+  function Editor() {
+    const [dirty, set] = useState(false);
+    setDirty = set;
+    return <>{useLeaveGuard(dirty, "Leave the editor?", { history: true })}</>;
+  }
+  const pause = (ms = 30) =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  const path = () => window.location.pathname + window.location.search;
+  const still = async () => {
+    for (let i = 0, last = ""; i < 40; i++) {
+      await pause(25);
+      if (path() === last) return;
+      last = path();
+    }
+  };
+  const dialogs = () => document.querySelectorAll('[data-slot="modal"]').length;
+
+  async function start() {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    window.history.replaceState(null, "", "/list");
+    window.history.pushState(null, "", "/editor?model=m");
+    ({ unmount } = await mountI18n(<Editor />));
+    await act(async () => setDirty(true));
+    await still();
+  }
+  afterEach(async () => {
+    await releaseHistoryGuard();
+  });
+
+  it("I3: two page states pushed over a dirty editor: Back, Back return to it quietly; the next Back asks; Leave really leaves", async () => {
+    await start();
+    await act(async () => pushPageState("/editor?model=m&tab=a"));
+    await still();
+    await act(async () => pushPageState("/editor?model=m&tab=b"));
+    await still();
+    window.history.back();
+    await still();
+    expect(dialogs()).toBe(0);
+    expect(path()).toBe("/editor?model=m&tab=a");
+    window.history.back();
+    await still();
+    expect(dialogs()).toBe(0);
+    expect(path()).toBe("/editor?model=m");
+    // Back to the editor's own entry: the next Back would leave it.
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the editor?");
+    await answer("Leave");
+    await still();
+    expect(path()).toBe("/list");
+  });
+
+  it("I3: Stay after the question keeps the editor guarded, at the same place in the history", async () => {
+    await start();
+    await act(async () => pushPageState("/editor?model=m&tab=a"));
+    await still();
+    await act(async () => pushPageState("/editor?model=m&tab=b"));
+    await still();
+    window.history.back();
+    await still();
+    window.history.back();
+    await still();
+    const length = window.history.length;
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the editor?");
+    await answer("Stay");
+    await still();
+    expect(path()).toBe("/editor?model=m");
+    expect(window.history.length).toBe(length);
+    window.history.back();
+    await still();
+    expect(question()).toContain("Leave the editor?");
+  });
+
+  it("I2: a save that turns the guard clean does not undo the navigation that follows", async () => {
+    await start();
+    await act(async () => setDirty(false));
+    // The router's push lands right after the commit, before any
+    // traversal of the guard's could.
+    window.history.pushState(null, "", "/detail");
+    await still();
+    await pause(200);
+    expect(path()).toBe("/detail");
+    // Back returns to the editor, then past it, without a dead press.
+    window.history.back();
+    await still();
+    expect(window.location.pathname).toBe("/editor");
+    window.history.back();
+    await still();
+    expect(path()).toBe("/list");
+  });
+});
