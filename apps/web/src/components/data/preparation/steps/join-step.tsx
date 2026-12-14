@@ -12,7 +12,7 @@ import type { DataSource } from "@/lib/data-api";
 import { previewData, previewPreparation } from "@/lib/data-api";
 import { dataErrorKey, preparationAt } from "@/lib/data-editing";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
-import { ColumnSelect } from "../../fields";
+import { ColumnSelect } from "../../fields/columns";
 import { InputSelect } from "../../fields/dataset-select";
 import { AddRowButton, RepeatRow, useRepeatRows } from "./repeat-row";
 import type { StepFormState } from "./step-state";

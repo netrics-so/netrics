@@ -6,7 +6,7 @@ import { EmptyState } from "@netrics/ui/components/empty-state";
 import { Field } from "@netrics/ui/components/field";
 import { Textarea } from "@netrics/ui/components/textarea";
 import { useT } from "@/lib/i18n/client";
-import { ColumnChecks } from "../fields";
+import { ColumnChecks } from "../fields/columns";
 import { ModelPreviewTable } from "../model-preview-table";
 import { PreviewNotes } from "../preview-notes";
 import { FilterValueNotes } from "../filter-value-notes";

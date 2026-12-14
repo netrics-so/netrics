@@ -3,7 +3,7 @@ import type { DataField } from "@netrics/domain";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
-import { ColumnSelect } from "../../fields";
+import { ColumnSelect } from "../../fields/columns";
 import { AddRowButton, RepeatRow, useRepeatRows } from "./repeat-row";
 import type { StepFormState } from "./step-state";
 

@@ -35,7 +35,10 @@ import {
   toWindowedMeasure,
   windowBaseCandidates,
 } from "@/lib/model-measures";
-import { AggregateFields, WindowedMeasureFields } from "../fields";
+import {
+  AggregateFields,
+  WindowedMeasureFields,
+} from "../fields/aggregate-fields";
 import { DatasetSelect } from "../fields/dataset-select";
 import { ExpressionField } from "../fields/expression-field";
 import { FormatField } from "../fields/format-field";

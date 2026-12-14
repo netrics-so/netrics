@@ -366,7 +366,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Files:**
 
-- Modify: `W/components/data/fields/publish-impact.tsx` (now owns `publishAfterConfirmation`, `ImpactCheck`), `W/components/data/model/model-logic.ts` (one import), `ws/dashboards/stores/updates/[requestId]/store-update-review.tsx` (`useImpactConfirmation` → `usePublishImpact`, nothing else), `ws/dashboards/developer/products/[requestId]/developer-products.tsx` (`ImpactList` import only)
+- Modify: `W/components/data/editor/publish-impact.tsx` (now owns `publishAfterConfirmation`, `ImpactCheck`), `W/components/data/model/model-logic.ts` (one import), `ws/dashboards/stores/updates/[requestId]/store-update-review.tsx` (`useImpactConfirmation` → `usePublishImpact`, nothing else), `ws/dashboards/developer/products/[requestId]/developer-products.tsx` (`ImpactList` import only)
 - Rewrite: `W/components/store-update-summary.tsx`, `ws/connections/oauth-outcome.tsx`, each with a test
 - Delete: `W/components/data/publish-impact-dialog.tsx` and its test
 - Modify: `eslint.config.mjs` (three entries leave), catalogs, `e2e/visual/data.visual.spec.ts` (retake only)

@@ -14,7 +14,7 @@ import { IconButton } from "@netrics/ui/components/icon-button";
 import { Select } from "@netrics/ui/components/select";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { newDataId } from "@/lib/data-editing";
-import { ColumnSelect } from "../fields";
+import { ColumnSelect } from "../fields/columns";
 import { DatasetSelect } from "../fields/dataset-select";
 import { relationshipComplete, relationshipProblems } from "./model-checks";
 import type { ModelEditorController } from "./use-model-editor";
