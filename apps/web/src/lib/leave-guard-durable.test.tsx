@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState, useSyncExternalStore } from "react";
+import { act, useState, useSyncExternalStore, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -229,5 +229,142 @@ describe("O1: a page state pushed before the editor was dirty", () => {
     expect(window.history.length).toBe(length);
     await back();
     expect(question()).toContain("Leave the editor?");
+  });
+});
+
+/*
+ * Fix round 3 (I-A): a history guard mounted on only some states of a
+ * route. Task 25's shape: one form per `?tab=`, each with its own guard,
+ * the tab changed by the router's push; and an item editor under
+ * `?item=` opened after a pushed filter.
+ */
+const forms: { setDirty: (dirty: boolean) => void } = { setDirty: () => {} };
+function TabForm({ tab }: { tab: string }) {
+  const [dirty, setDirty] = useState(false);
+  forms.setDirty = setDirty;
+  return (
+    <>
+      {useLeaveGuard(dirty, `Leave form ${tab}?`, { history: true })}
+      <output data-testid="form">{tab}</output>
+    </>
+  );
+}
+function InstallPage() {
+  const search = useSyncExternalStore(
+    subscribePageState,
+    () => window.location.search,
+    () => "",
+  );
+  const tab = new URLSearchParams(search).get("tab") ?? "a";
+  return <TabForm key={tab} tab={tab} />;
+}
+function ItemsPage() {
+  const search = useSyncExternalStore(
+    subscribePageState,
+    () => window.location.search,
+    () => "",
+  );
+  const item = new URLSearchParams(search).get("item");
+  return item ? <TabForm key={item} tab={`item ${item}`} /> : <p>list</p>;
+}
+async function startPage(page: ReactElement, first: string) {
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  window.history.replaceState(null, "", "/before");
+  window.history.pushState(null, "", first);
+  ({ unmount } = await mountI18n(page));
+  await still();
+}
+const formShown = () =>
+  document.querySelector('[data-testid="form"]')?.textContent ?? null;
+
+describe("I-A: a guard mounted on only some states of a route", () => {
+  it("one form per ?tab=, the router's push between tabs, typing in tab b, then Back: asked; Leave leaves", async () => {
+    await startPage(<InstallPage />, "/inst?tab=a");
+    await routerPush("/inst?tab=b");
+    await still();
+    expect(formShown()).toBe("b");
+    await act(async () => forms.setDirty(true));
+    await still();
+    await back();
+    expect(question()).toContain("Leave form b?");
+    expect(formShown()).toBe("b");
+    await answer("Leave");
+    expect(formShown()).not.toBe("b");
+  });
+
+  it("the same, Stay: the URL, the history and the typed form stay exactly", async () => {
+    await startPage(<InstallPage />, "/inst?tab=a");
+    await routerPush("/inst?tab=b");
+    await still();
+    await act(async () => forms.setDirty(true));
+    await still();
+    const url = path();
+    const length = window.history.length;
+    await back();
+    expect(question()).toContain("Leave form b?");
+    await answer("Stay");
+    expect(path()).toBe(url);
+    expect(window.history.length).toBe(length);
+    expect(formShown()).toBe("b");
+    await back();
+    expect(question()).toContain("Leave form b?");
+  });
+
+  it("an item editor under ?item= opened after a pushed filter: typing, then Back asks", async () => {
+    await startPage(<ItemsPage />, "/items");
+    await routerPush("/items?q=a");
+    await still();
+    await act(async () => pushPageState("/items?q=a&item=1"));
+    await still();
+    expect(formShown()).toBe("item 1");
+    await act(async () => forms.setDirty(true));
+    await still();
+    await back();
+    expect(question()).toContain("Leave form item 1?");
+    expect(formShown()).toBe("item 1");
+    await answer("Leave");
+    expect(formShown()).toBeNull();
+  });
+});
+
+describe("the development tripwire: a dirty guard gone after a quiet step", () => {
+  it("tells it with console.error, and throws nothing", async () => {
+    // A page that gets its own shape wrong: its guard is mounted on the
+    // first state and on a tab pushed from it, but the page drops it
+    // when it comes back to the first state with work typed.
+    let typedOnce = false;
+    function Odd() {
+      const [dirty, setDirty] = useState(false);
+      page.setEditor = (next) => {
+        if (next) typedOnce = true;
+        setDirty(next);
+      };
+      return <>{useLeaveGuard(dirty, "Leave odd?", { history: true })}</>;
+    }
+    function OddPage() {
+      const search = useSyncExternalStore(
+        subscribePageState,
+        () => window.location.search,
+        () => "",
+      );
+      return typedOnce && !search.includes("tab") ? <p>gone</p> : <Odd />;
+    }
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await startPage(<OddPage />, "/odd");
+      await act(async () => pushPageState("/odd?tab=a"));
+      await still();
+      await act(async () => page.setEditor(true));
+      await still();
+      await back();
+      expect(question()).toBeNull();
+      expect(path()).toBe("/odd");
+      const told = error.mock.calls.filter((call) =>
+        String(call[0]).includes("leave guard"),
+      );
+      expect(told).toHaveLength(1);
+    } finally {
+      error.mockRestore();
+    }
   });
 });

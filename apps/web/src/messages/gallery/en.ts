@@ -513,6 +513,9 @@ export const galleryEn = {
       editorFilter: "Filter the list",
       editorPartA: "Part A",
       editorPartB: "Part B",
+      editorFormA: "Form A",
+      editorFormB: "Form B",
+      editorFormText: "Text of form {form}",
     },
     notifications: {
       heading: "Notifications",

@@ -5,7 +5,7 @@ import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { salesEu } from "./fixtures/journey.ts";
 import { createModel } from "./support/api.ts";
 import { applyItem, editModelItem, itemFlyout } from "./support/data-page.ts";
-import { labels, type Locale } from "./support/labels.ts";
+import { fill, labels, type Locale } from "./support/labels.ts";
 import { flyout, opened, text } from "./support/layers.ts";
 import { gotoReady } from "./support/ready.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
@@ -427,6 +427,48 @@ test.describe("fix round 2: marks outlive the router's writes; a tab before typi
     await expect(sheet).toHaveCount(0);
     await expect(page).not.toHaveURL(/galleryFlyout/);
     await page.goBack();
+    await expect(page).toHaveURL(/\/gallery\/page-frame/);
+  });
+});
+
+test.describe("fix round 3: a guard mounted on only some states of a route", () => {
+  test("one form per tab, the router's own push between them, typing in form B, then Back: asked; Stay keeps it exactly; Leave leaves", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.goto(`/gallery/page-frame?theme=light&locale=${locale}`);
+    await openGallery(page, locale, "&galleryEditor=1");
+    await page.getByRole("link", { name: t.editorFormB, exact: true }).click();
+    await expect(page).toHaveURL(/galleryForm=b/);
+    const formB = page.getByRole("textbox", {
+      name: fill(t.editorFormText, { form: "B" }),
+    });
+    await formB.fill("Typed in B");
+
+    const before = await page.evaluate(() => ({
+      url: location.href,
+      length: history.length,
+    }));
+    await page.goBack();
+    await expect(questions(page)).toHaveCount(1);
+    await questions(page)
+      .getByRole("button", { name: common(locale).stay })
+      .click();
+    await expect(questions(page)).toHaveCount(0);
+    await expect(formB).toHaveValue("Typed in B");
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({ url: location.href, length: history.length })),
+      )
+      .toEqual(before);
+
+    await page.goBack();
+    await expect(questions(page)).toHaveCount(1);
+    await questions(page)
+      .getByRole("button", { name: common(locale).leave })
+      .click();
+    await expect(formB).toHaveCount(0);
     await expect(page).toHaveURL(/\/gallery\/page-frame/);
   });
 });

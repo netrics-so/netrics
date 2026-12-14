@@ -611,16 +611,21 @@ as they are.
   `useFlyoutParam`, and every in-place write through lib/leave-guard's
   `pushPageState` / `replacePageState` (`useUrlState().shallow`,
   `ShallowLink`), which keep the leave guard's marks.
-- **Unsaved work and Back.** A page needs nothing for Back beyond its
-  leave guard (`useLeaveGuard` with `{ history: true }`, or
-  `GuardedFlyout`). Back between states of the same page (tabs,
-  a filter, a flyout opened and closed) never asks; Back from the
-  page's first state asks while work is unsaved, and Leave leaves the
-  page. A dirty flyout is asked about first and closes in place. A
-  save may navigate right away (`router.push`, `refresh`). Only a
-  component that shows different things by URL on one route (Data &
-  measures' workspace, its `?model=`) passes `entryKey`, so its first
-  state is where that thing opened.
+- **Leave guard and URL state: three rules.**
+  1. Every in-page URL change goes through the guard module:
+     `useUrlState().shallow`, `ShallowLink`, `useFlyoutParam`, or
+     `pushPageState` / `replacePageState` (`lib/leave-guard.ts`); never a
+     raw `history.pushState` or `replaceState` (lint refuses it). Create
+     and edit happen in a `GuardedFlyout` opened by `useFlyoutParam`.
+  2. A dirty editor registers `useLeaveGuard(dirty, …, { history: true })`
+     where it is mounted. Back between states pushed after that entry
+     never asks; Back from that entry asks; Leave leaves the page. Only
+     a component mounted for the whole route that shows a different
+     thing per URL (Data & measures' workspace, its `?model=`) passes
+     `entryKey`.
+  3. A save may navigate at once (`router.push`, `replace`, `refresh`).
+     Never step back or release the guard yourself after a save;
+     turning clean is enough.
 
 ## Tables
 

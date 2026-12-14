@@ -205,6 +205,8 @@ let sentinel: { href: string; token: string } | null = null;
 /** The base below it: its mark and place. */
 let baseToken = "";
 let baseIndex: number | null = null;
+/** A step back off a dead extra entry, to arm below it, is under way. */
+let arming = false;
 /** The base's marks as it was armed. */
 let under: Under = { id: null, home: null, from: null, step: false };
 /**
@@ -213,6 +215,8 @@ let under: Under = { id: null, home: null, from: null, step: false };
  * press that shows nothing new, so the module goes on past the base.
  */
 let lastStale: string | null = null;
+/** The own pops that only tell a release it is done (resetHistoryGuard). */
+const releaseWaiters = new WeakSet<() => void>();
 /** Back presses this module makes itself, with what waits for them. */
 let ownPops: (() => void)[] = [];
 let releasing: Promise<void> | null = null;
@@ -246,7 +250,20 @@ const text = (value: unknown) => (typeof value === "string" ? value : null);
  * key: the marks stay in the entry itself, so they survive a reload and
  * work in browsers without that API too.
  */
-let writing = false;
+/**
+ * What the one wrapper shares with the module instance that installed it
+ * last: whether the module is writing, and how it reads an entry's home.
+ * Kept on `history` itself, so a second instance of this module (a hot
+ * reload, a test's fresh module) takes it over instead of leaving the
+ * first instance's flag behind.
+ */
+type Shared = { writing: boolean; homeOfHere: () => string | null };
+const SHARED = Symbol.for("netrics.leaveGuard.history");
+function shared(): Shared | null {
+  if (typeof window === "undefined") return null;
+  const history = window.history as History & { [SHARED]?: Shared };
+  return history[SHARED] ?? null;
+}
 /**
  * The module's keys an entry keeps through in-place writes. STEP is the
  * one a router write may take away: an entry that lost it counts as one
@@ -272,15 +289,21 @@ function ownKeys(state: Record<string, unknown> | null, withStep = false) {
 }
 function keepMarks() {
   if (typeof window === "undefined") return;
-  const history = window.history as History & { [key: symbol]: boolean };
-  const installed = Symbol.for("netrics.leaveGuard.history");
-  if (history[installed]) return;
-  history[installed] = true;
+  const history = window.history as History & { [SHARED]?: Shared };
+  const existing = history[SHARED];
+  if (existing) {
+    // Installed by an earlier instance: this one takes the hooks over.
+    existing.writing = false;
+    existing.homeOfHere = homeOfHere;
+    return;
+  }
+  const state: Shared = { writing: false, homeOfHere };
+  history[SHARED] = state;
   const replace = history.replaceState.bind(history);
   const push = history.pushState.bind(history);
   history.replaceState = function (data, unused, url) {
     if (
-      !writing &&
+      !state.writing &&
       (data as Record<string, unknown> | null)?.__NA === true &&
       samePath(url)
     )
@@ -289,11 +312,11 @@ function keepMarks() {
   };
   history.pushState = function (data, unused, url) {
     if (
-      !writing &&
+      !state.writing &&
       (data as Record<string, unknown> | null)?.__NA === true &&
       samePath(url)
     ) {
-      const home = homeOfHere();
+      const home = state.homeOfHere();
       data = {
         ...(data as object),
         [STEP]: true,
@@ -313,13 +336,14 @@ function write(
   data: Record<string, unknown> | null,
   url?: string,
 ) {
-  writing = true;
+  const flags = shared();
+  if (flags) flags.writing = true;
   try {
     if (kind === "push") window.history.pushState(data, "", url);
     else if (url === undefined) window.history.replaceState(data, "");
     else window.history.replaceState(data, "", url);
   } finally {
-    writing = false;
+    if (flags) flags.writing = false;
   }
 }
 
@@ -438,26 +462,27 @@ function isStaleEntry(): boolean {
  * (no second extra entry above it).
  */
 function armSentinel() {
-  if (sentinel) return;
-  const href = window.location.href;
-  const state = stateOf();
-  const staleToken = text(state?.[STALE]);
-  // Taken up again where nothing lies above it, so the history does not
-  // grow by one at every save; with entries above it (the Navigation API
-  // tells), a sentinel of its own above it, so Stay keeps them.
-  const index = currentIndex();
-  const entries = navigationApi()?.entries?.();
-  const above = index !== null && entries ? entries.length - 1 > index : false;
-  if (staleToken && !above) {
-    under = underOf(state);
-    baseToken = staleToken;
-    baseIndex = index === null ? null : index - 1;
-    sentinel = { href, token: staleToken };
-    write("replace", { [SENTINEL]: staleToken });
-    lastStale = null;
-    steppingOff = false;
+  if (sentinel) {
+    if (onSentinel()) return;
+    // Left behind: the router pushed above it (a link to another state).
+    // It is history now; what needs guarding is guarded here.
+    sentinel = null;
+  }
+  if (deadExtraToken() !== null) {
+    // Standing on a dead extra entry (stale, or a sentinel left behind):
+    // a twin of the entry below it. Guard that entry instead, so no twin
+    // stays below the new sentinel and what lies above it goes now (as
+    // at any arming), not later at a Stay.
+    if (arming) return;
+    arming = true;
+    ownPops.push(() => {
+      arming = false;
+      if (needsSentinel()) armSentinel();
+    });
+    window.history.back();
     return;
   }
+  const href = window.location.href;
   const place = placeOfHere();
   const before = stateOf();
   armed += 1;
@@ -521,10 +546,12 @@ export function releaseHistoryGuard(): Promise<void> {
   sentinel = null;
   steppingOff = true;
   releasing = new Promise<void>((resolve) => {
-    ownPops.push(() => {
+    const done = () => {
       releasing = null;
       resolve();
-    });
+    };
+    releaseWaiters.add(done);
+    ownPops.push(done);
     window.history.back();
   });
   return releasing;
@@ -742,10 +769,13 @@ export function useBackLeavesPage(samePage?: SamePage): boolean {
 function resetHistoryGuard() {
   sentinel = null;
   steppingOff = false;
+  arming = false;
   const waiting = ownPops;
   ownPops = [];
   releasing = null;
-  for (const done of waiting) done();
+  // Only what waits for a release is told; a step that would have gone
+  // on (past a dead entry, off the page) belongs to the page now gone.
+  for (const done of waiting) if (releaseWaiters.has(done)) done();
 }
 
 /*
@@ -862,10 +892,30 @@ function syncHistoryListener() {
   }
 }
 
+/**
+ * Development only: the dirty guard the module last stepped past without
+ * a question, until the next history move. If it unmounts meanwhile, the
+ * step dropped its component and its work, which a page whose guard is
+ * not mounted where its state is should never see: say so, loudly, and
+ * throw nothing. A guard that asked (leaving) is not this case.
+ */
+let quietlyStepped: HistoryGuard | null = null;
+
 function registerHistoryGuard(guard: HistoryGuard): () => void {
   historyGuards.add(guard);
   syncHistoryListener();
   return () => {
+    if (
+      process.env.NODE_ENV !== "production" &&
+      quietlyStepped === guard &&
+      guard.dirty() &&
+      !guard.leaving.current
+    ) {
+      quietlyStepped = null;
+      console.error(
+        "leave guard: a dirty guard unmounted right after a Back the module took without asking; its unsaved work is gone. Mount useLeaveGuard where its state is, or pass entryKey (lib/leave-guard.ts).",
+      );
+    }
     guard.alive = false;
     historyGuards.delete(guard);
     // Its question went with it: the next Back may ask again.
@@ -883,6 +933,9 @@ function registerHistoryGuard(guard: HistoryGuard): () => void {
 function onHistoryPop() {
   // The history has moved: a step off the extra entry has landed.
   steppingOff = false;
+  // A move after the quiet step's own landing ends the tripwire's watch.
+  if (process.env.NODE_ENV !== "production" && ownPops.length === 0)
+    quietlyStepped = null;
   guardsOwnPop = false;
   const cameFromStale = lastStale;
   lastStale = deadExtraToken();
@@ -955,6 +1008,10 @@ function homeHere(): string {
  * it too while that is still above home, so the press shows something.
  */
 function quietStep(guard: HistoryGuard, twin: string | null) {
+  // The development tripwire: a guard that is gone right after a step
+  // the module took without a question lost its work (see below).
+  if (process.env.NODE_ENV !== "production" && guard.dirty())
+    quietlyStepped = guard;
   ownPops.push(() => {
     const state = stateOf();
     if (
@@ -1003,10 +1060,16 @@ function leaveAtBack(target: HistoryGuard, href: string) {
   // state): on past every entry that shares the base's home, so the
   // reader is really off the page its work was on.
   const family = under.home ?? under.id;
+  const path = new URL(href, window.location.href).pathname;
   const offThePage = () => {
     const state = stateOf();
-    if (family === null || text(state?.[HOME] ?? state?.[ID]) !== family)
-      return;
+    const ofThePage =
+      family !== null && text(state?.[HOME] ?? state?.[ID]) === family;
+    // A dead extra entry of the page (a left-behind sentinel, a stale
+    // one) is a twin of a state of it: on past it too.
+    const deadTwin =
+      deadExtraToken() !== null && window.location.pathname === path;
+    if (!ofThePage && !deadTwin) return;
     ownPops.push(offThePage);
     window.history.back();
   };
@@ -1066,8 +1129,22 @@ function stayInPlace(target: HistoryGuard, href: string) {
  * only be asked by the browser (beforeunload). Leaving from code (the
  * command palette, signing out) asks the same through lib/leave-check
  * (`confirmLeave()`), registered here. Render the returned dialog.
- * With `{ history: true }` browser Back asks too (see the sentinel above):
- * for a page whose editor is URL state on the route it shares with a list.
+ * With `{ history: true }` browser Back asks too (see the sentinel above).
+ *
+ * Three rules for pages (packages/ui README, "Page patterns"):
+ * 1. Every in-page URL change goes through this module
+ *    (`useUrlState().shallow`, `ShallowLink`, `useFlyoutParam`,
+ *    `pushPageState` / `replacePageState`), never a raw
+ *    `history.pushState` / `replaceState`. Create and edit happen in a
+ *    `GuardedFlyout` opened by `useFlyoutParam`.
+ * 2. A dirty editor registers `useLeaveGuard(dirty, …, { history: true })`
+ *    where it is mounted: Back between states pushed after that entry
+ *    never asks, Back from that entry asks, Leave leaves the page. Only a
+ *    component mounted for the whole route that shows a different thing
+ *    per URL passes `entryKey`.
+ * 3. A save may navigate at once (`router.push`, `replace`, `refresh`):
+ *    never step back or release the guard yourself after a save; turning
+ *    clean is enough.
  */
 export function useLeaveGuard(
   dirty: boolean,
@@ -1127,9 +1204,11 @@ export function useLeaveGuard(
       depth,
       since: 0,
       keyed,
-      // The page it is mounted on, with every state of it (the home of
-      // the entry it mounted on): Back between them loses nothing.
-      home: placeOfHere().home,
+      // The entry it is mounted on: Back between the states pushed above
+      // it loses nothing; Back from it asks. A guard mounted on only some
+      // states of a route (one form per `?tab=`) asks there too; one
+      // mounted again on a later state (a reload) asks one Back early.
+      home: placeOfHere().id,
       dirty: () => dirtyRef.current,
       leaving,
       ask: async () => (await askRef.current?.()) ?? false,

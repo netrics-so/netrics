@@ -465,7 +465,48 @@ function EditorWithFilter() {
           </Button>
         ))}
       </div>
+      {/* One form per `?galleryForm=`, each with its own guard (one
+          form per tab, Task 25's shape), the form changed by the
+          router's own push (a link): typed work asks at Back. */}
+      <div className="flex gap-2">
+        {(["a", "b"] as const).map((form) => (
+          <Link
+            key={form}
+            href={url.href({ galleryForm: form })}
+            scroll={false}
+            className="rounded-small text-sm font-semibold text-ink underline underline-offset-4 outline-none focus-visible:focus-ring"
+          >
+            {t(form === "a" ? "editorFormA" : "editorFormB")}
+          </Link>
+        ))}
+      </div>
+      <FormOfTab
+        key={url.get("galleryForm") ?? "a"}
+        form={url.get("galleryForm") ?? "a"}
+      />
       {leaveDialog}
     </div>
+  );
+}
+
+/** One tab's own form with its own leave guard (see EditorWithFilter). */
+function FormOfTab({ form }: { form: string }) {
+  const t = useT("gallery.layers");
+  const common = useT("common");
+  const [text, setText] = useState("");
+  const leaveDialog = useLeaveGuard(text !== "", common("leaveUnsaved"), {
+    history: true,
+  });
+  return (
+    <>
+      <Field label={t("editorFormText", { form: form.toUpperCase() })}>
+        <Textarea
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          rows={2}
+        />
+      </Field>
+      {leaveDialog}
+    </>
   );
 }

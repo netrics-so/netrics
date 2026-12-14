@@ -174,6 +174,57 @@ function intlLocaleRestrictions() {
  * on plain HTTP is not (#993). Reached as navigator, window.navigator or
  * globalThis.navigator, read or destructured.
  */
+/**
+ * Every in-page URL change in apps/web goes through lib/leave-guard
+ * (`useUrlState().shallow`, `ShallowLink`, `useFlyoutParam`,
+ * `pushPageState` / `replacePageState`), which keep the Back guard's
+ * marks (#1152, packages/ui README "Page patterns"): no raw
+ * `history.pushState` / `replaceState`, on `history`, `window.history`
+ * or `globalThis.history`.
+ */
+const noRawHistoryWrite = {
+  meta: {
+    type: "problem",
+    messages: {
+      write:
+        "A raw history write drops the Back guard's marks (#1152). Change the URL through lib/leave-guard: useUrlState().shallow, ShallowLink, useFlyoutParam, pushPageState or replacePageState.",
+    },
+    schema: [],
+  },
+  create(context) {
+    const unwrap = (node) =>
+      node &&
+      ["TSNonNullExpression", "TSAsExpression", "ChainExpression"].includes(
+        node.type,
+      )
+        ? unwrap(node.expression)
+        : node;
+    const named = (node, computed, name) =>
+      computed
+        ? node.type === "Literal" && node.value === name
+        : node.type === "Identifier" && node.name === name;
+    const isHistory = (raw) => {
+      const node = unwrap(raw);
+      if (!node) return false;
+      if (node.type === "Identifier") return node.name === "history";
+      return (
+        node.type === "MemberExpression" &&
+        named(node.property, node.computed, "history")
+      );
+    };
+    return {
+      MemberExpression(node) {
+        if (
+          (named(node.property, node.computed, "pushState") ||
+            named(node.property, node.computed, "replaceState")) &&
+          isHistory(node.object)
+        )
+          context.report({ node, messageId: "write" });
+      },
+    };
+  },
+};
+
 const noNavigatorClipboard = {
   meta: {
     type: "problem",
@@ -495,7 +546,10 @@ function webSyntaxBlocks() {
 
 const netricsPlugin = {
   meta: { name: "netrics" },
-  rules: { "no-navigator-clipboard": noNavigatorClipboard },
+  rules: {
+    "no-navigator-clipboard": noNavigatorClipboard,
+    "no-raw-history-write": noRawHistoryWrite,
+  },
 };
 
 const layering = [
@@ -631,6 +685,24 @@ const layering = [
       // not window.navigator or globalThis.navigator.
       "netrics/no-navigator-clipboard": "error",
     },
+  },
+  // Raw history writes only in the guard module itself. Legacy files
+  // that still write the history directly, each with the task that
+  // removes it (plan docs/superpowers/plans/2026-12-13-web-ui-build-area.md):
+  // dashboards-browser.tsx (Task 13 deletes it); command-palette.tsx
+  // (no task of this stage: it writes history.state back whole, so the
+  // guard's marks stay; move it to replacePageState when the shell is
+  // next changed). Tests set up histories of their own.
+  {
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    ignores: [
+      "apps/web/src/lib/leave-guard.ts",
+      "apps/web/src/**/*.test.{ts,tsx}",
+      "apps/web/src/app/workspaces/[[]workspaceId]/dashboards/dashboards-browser.tsx",
+      "apps/web/src/components/shell/command-palette.tsx",
+    ],
+    plugins: { netrics: netricsPlugin },
+    rules: { "netrics/no-raw-history-write": "error" },
   },
   // Runtime tests exercise the real demo connector as a fixture.
   {
