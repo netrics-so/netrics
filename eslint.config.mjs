@@ -177,9 +177,10 @@ function intlLocaleRestrictions() {
  * `history.pushState` / `replaceState`, on `history`, `window.history`
  * or `globalThis.history`, called, read, destructured
  * (`const { pushState } = history`) or through a variable that holds
- * the history (`const h = window.history; h.pushState(…)`). What it
- * cannot see: a method name in a variable (`history[name]`) and
- * `History.prototype`.
+ * the history (`const h = window.history; h.pushState(…)`, also when it
+ * is set after its declaration) or a parameter named `history`. What
+ * it cannot see: a method name in a variable (`history[name]`), a
+ * parameter of another name and `History.prototype`.
  */
 const noRawHistoryWrite = {
   meta: {
@@ -226,13 +227,26 @@ const noRawHistoryWrite = {
       if (node.type === "MemberExpression")
         return named(node.property, node.computed, "history");
       if (node.type !== "Identifier") return false;
-      const definition = variableOf(node)?.defs[0];
+      const variable = variableOf(node);
+      const definition = variable?.defs[0];
       if (!definition) return node.name === "history";
+      // A parameter says nothing of what it holds: by its name.
+      if (definition.type === "Parameter") return node.name === "history";
       if (definition.type !== "Variable" || seen.has(definition.node))
         return false;
       seen.add(definition.node);
       const { id, init } = definition.node;
-      if (id.type === "Identifier") return isHistory(init, seen);
+      // Declared, or set later (`let h; h = window.history`).
+      if (id.type === "Identifier")
+        return (
+          isHistory(init, seen) ||
+          variable.references.some(
+            (reference) =>
+              reference.isWrite() &&
+              reference.writeExpr !== init &&
+              isHistory(reference.writeExpr, seen),
+          )
+        );
       return (
         id.type === "ObjectPattern" &&
         id.properties.some(

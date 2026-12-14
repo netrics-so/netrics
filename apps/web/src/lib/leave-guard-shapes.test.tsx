@@ -30,7 +30,9 @@ import {
  * - a flyout that saves, stays open, saves again, then navigates
  * - a deep link to a flyout, and a reload on a saved one
  * - a Leave that lands on an older entry of the same page (the state
- *   machine's seed 206903)
+ *   machine's seed 206903), and one whose landing renders late (M4-1)
+ * - two pushes above a dirty editor's entry, the first by the router
+ *   (C-X1)
  *
  * Typing never moves the page: the URL stays, the form is not mounted
  * again, and the module makes no traversal (fix round 4, I-B).
@@ -97,6 +99,8 @@ async function loadKit() {
     typeEditor: (_: string) => {},
     typeWizard: (_: string) => {},
     typeSettings: (_: string) => {},
+    /** How long the detail page still shows the tab it is leaving. */
+    renderDelay: 0,
   };
 
   /** A goal's form in a GuardedFlyout, one per value of `?goal=`. */
@@ -180,7 +184,19 @@ async function loadKit() {
   }
   /** Link tabs; only the settings tab holds a form. */
   function Detail() {
-    const tab = useSearch().get("tab") ?? "overview";
+    const asked = useSearch().get("tab") ?? "overview";
+    // A slow page: the tab it leaves stays for a while (a transition
+    // holding the old view, a tab that suspends).
+    const [late, setLate] = useState(asked);
+    useEffect(() => {
+      if (page.renderDelay === 0) {
+        setLate(asked);
+        return;
+      }
+      const timer = setTimeout(() => setLate(asked), page.renderDelay);
+      return () => clearTimeout(timer);
+    }, [asked]);
+    const tab = page.renderDelay === 0 ? asked : late;
     return tab === "settings" ? h(Settings) : h("p", null, tab);
   }
   function App() {
@@ -212,6 +228,7 @@ async function loadKit() {
 
 let kit: Kit | null = null;
 afterEach(async () => {
+  vi.useRealTimers();
   await kit?.unmount();
   kit = null;
   document.body.innerHTML = "";
@@ -225,21 +242,28 @@ const shown = (id: string) =>
 const view = () =>
   `${url()}|${shown("goal")?.textContent ?? "-"}|${question() ?? ""}|${window.history.length}`;
 
+/** Time passes: real, or the test's own clock (vi.useFakeTimers). */
+const passes = (ms: number) =>
+  kit!.act(async () => {
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(ms);
+    else await new Promise((resolve) => setTimeout(resolve, ms));
+  });
 async function settle() {
   let last = "";
   for (let i = 0; i < 80; i++) {
-    await kit!.act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 15));
-    });
+    await passes(15);
     const now = view();
     if (now === last) break;
     last = now;
   }
-  // Past the moment a Leave takes to see where it landed.
-  await kit!.act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 80));
-  });
 }
+/** The reader goes on working: a key pressed somewhere on the page. */
+const pressesKey = () =>
+  does(() =>
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "a", bubbles: true }),
+    ),
+  );
 async function does(action: () => void) {
   await kit!.act(async () => action());
   await settle();
@@ -529,12 +553,92 @@ describe.each(SETUPS)("the Build area's shapes: $name", (setup) => {
     await back();
     expect(question()).toContain(EDITOR_Q);
     await answer("Leave");
-    // Still on the editor, with its work: still guarded.
+    // Still on the editor, with its work. The reader goes on working:
+    // guarded again.
     expect(url()).toBe("/ed?tab=1");
     expect(shown("editor")?.textContent).toBe("a");
+    await types(pressesKey);
     await back();
     expect(question(), describeHistory()).toContain(EDITOR_Q);
     await answer("Leave");
     expect(url()).toBe("/before");
   });
+
+  it("the same, and the reader touches nothing: the work was asked about once, the next Back goes", async () => {
+    await start(setup, ["/before", "/ed?tab=1", "/ed?tab=2"]);
+    await types(() => kit!.page.typeEditor("a"));
+    await back();
+    await answer("Leave");
+    expect(url()).toBe("/ed?tab=1");
+    const length = window.history.length;
+    await passes(2000);
+    // No entry of the module's own appeared meanwhile.
+    expect(window.history.length).toBe(length);
+    await back();
+    expect(question()).toBeNull();
+    expect(url()).toBe("/before");
+  });
+
+  it("C-X1: two router pushes above a dirty editor's entry, then Back three times: the third asks, the work stays", async () => {
+    await start(setup, ["/before", "/ed"]);
+    await types(() => kit!.page.typeEditor("e"));
+    await does(() => routerPush("/ed?tab=b"));
+    await does(() => routerPush("/ed?tab=c"));
+    await back();
+    expect(url()).toBe("/ed?tab=b");
+    await back();
+    expect(url()).toBe("/ed");
+    expect(question()).toBeNull();
+    await back();
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    expect(url()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e");
+    await answer("Stay");
+    expect(shown("editor")?.textContent).toBe("e");
+    await back();
+    await answer("Leave");
+    expect(url()).toBe("/before");
+  });
+
+  it("C-X1: a router push, then a flyout opened above a dirty editor's entry, then Back three times: the third asks, the work stays", async () => {
+    await start(setup, ["/before", "/ed"]);
+    await types(() => kit!.page.typeEditor("e"));
+    await does(() => routerPush("/ed?tab=b"));
+    await does(() => kit!.page.goal!.open("3"));
+    expect(url()).toBe("/ed?tab=b&goal=3");
+    await back();
+    expect(url()).toBe("/ed?tab=b");
+    expect(shown("goal")).toBeNull();
+    await back();
+    expect(url()).toBe("/ed");
+    expect(question()).toBeNull();
+    await back();
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    expect(shown("editor")?.textContent).toBe("e");
+    await answer("Stay");
+    expect(url()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e");
+  });
+
+  it.each([0, 50, 120, 2000])(
+    "M4-1: Leave from a tab's form while the page still shows that tab for %i ms: no entry is left behind, the next Back leaves the page",
+    async (delay) => {
+      await start(setup, ["/before", "/det"]);
+      await does(() => routerPush("/det?tab=settings"));
+      await types(() => kit!.page.typeSettings("s"));
+      await back();
+      expect(question()).toContain(SETTINGS_Q);
+      const length = window.history.length;
+      kit!.page.renderDelay = delay;
+      vi.useFakeTimers();
+      await answer("Leave");
+      expect(url()).toBe("/det");
+      await passes(delay + 2500);
+      expect(shown("settings")).toBeNull();
+      expect(window.history.length, describeHistory()).toBe(length);
+      await back();
+      expect(question()).toBeNull();
+      expect(url(), describeHistory()).toBe("/before");
+    },
+  );
 });

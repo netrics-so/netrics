@@ -139,9 +139,13 @@ export function leavesPage(
  * which steps of its own are under way.
  *
  * Entries
- * - page state: any entry of a page. May carry ID, HOME (the id of its
- *   page's first state: states pushed from one another on one path
- *   share it, a family), FROM (the URL it was pushed from) and STEP.
+ * - page state: any entry of a page. May carry ID, HOME, FROM (the URL
+ *   it was pushed from) and STEP. A state pushed on the same path
+ *   (pushPageState, or the router's push) takes the home of the entry it
+ *   was pushed from, where that entry carries an id; else it starts a
+ *   home of its own. The states that share a home are a family: the
+ *   chain of pushes from one entry of the page, whichever tab, filter
+ *   or flyout each shows.
  * - floor: a page state a guard armed on. BASE holds a token.
  * - extra: the entry the module pushed above a floor. SENTINEL (STALE
  *   once its work was saved) holds the floor's token, UNDER the floor's
@@ -155,19 +159,37 @@ export function leavesPage(
  *     one whose URL was changed in place (a saved flyout moved to what
  *     it made) is a page state of its own, except that Back from it
  *     still goes on past its floor.
+ * - a floor that is itself a dead extra entry: a guard armed on a dead
+ *   extra entry that is no twin, that has entries above it or, without
+ *   the Navigation API, that an earlier load made. The entry then
+ *   carries both kinds of mark (STALE or SENTINEL with UNDER, and BASE
+ *   with the new token); the extra entry above it says so (UNDER.twin
+ *   holds the dead token). Below it lies its own floor, which shows
+ *   nothing new: whatever passes the one passes the other.
  *
  * Invariants (between events, with no step of the module under way)
  * 1. An extra entry lies directly above its floor and was pushed from
  *    it, so both belong to one document, also after a reload.
  * 2. When armed, the live extra entry and its floor show the same URL:
- *    Back from it changes nothing on the page.
+ *    Back from it changes nothing on the page. The exception: a write
+ *    in place on the live extra entry (replacePageState, the router's
+ *    replace: a filter typed while dirty) changes its URL and not its
+ *    floor's; the module follows it and pushes the new URL again at
+ *    Back (see the limits).
  * 3. Work that is unsaved and was not left stands on the live extra
- *    entry or on an entry the router pushed above it, and no entry of
- *    another page lies above (Forward cannot leave it).
+ *    entry or on an entry of the page's path above it (a state the
+ *    router pushed, an in-page anchor). The extra entry stays live
+ *    there, however many entries lie above, until the work is saved or
+ *    left, the entry is taken over (pushPageState) or the page stands
+ *    on another path. No entry of another page lies above the work
+ *    (Forward cannot leave it).
  * 4. The module moves through the history only inside a Back the reader
  *    pressed, a Leave, or a close the page asked for (backPageState,
  *    releaseHistoryGuard). Typing, saving, Stay and the router's writes
  *    never move it and never change the URL.
+ * 5. The module runs no timer to judge what the page shows. (One timer
+ *    remains: without the Navigation API, a Leave whose Back goes
+ *    nowhere within 500 ms had nothing below it.)
  *
  * Events
  * - arm (a guard turns dirty, or its entryKey changes): the entry
@@ -179,6 +201,10 @@ export function leavesPage(
  * - save, then navigate: a push leaves the dead extra entry below; the
  *   router's replace or refresh keeps its marks (the wrapper below) and
  *   may change its URL.
+ * - the router pushes above the live extra entry (a tab set through the
+ *   router while dirty), any number of times: nothing; the extra entry
+ *   stays live below. Back onto those entries and onto the extra entry
+ *   itself changes nothing.
  * - Back from the live extra entry onto its floor: the innermost dirty
  *   guard is asked and the extra entry is pushed again at once. A page
  *   guard whose floor is a state pushed after the entry it was mounted
@@ -187,31 +213,70 @@ export function leavesPage(
  * - Back from a dead extra entry onto its floor: the same view twice,
  *   so the module steps on, once per twin.
  * - Stay: nothing; the extra entry is back already.
- * - Leave: a layer (a flyout) steps off the extra entry and closes in
- *   place. A page guard goes back past the floor and on past every
- *   entry that still shows what was asked about (leaveAtBack). If its
- *   guard is still mounted with its work where that lands, it was not
- *   left and guards again.
+ * - Leave, for a layer (a flyout): it steps off the extra entry and
+ *   closes in place.
+ * - Leave, for a page guard (leaveAtBack): Back past the floor, then on,
+ *   one entry at a time, while the entry it lands on is on the page's
+ *   path and is one of: a state of the floor's family (its HOME, or its
+ *   ID where it has no HOME, is the floor's home); a dead extra entry
+ *   that stands for such a state (by its UNDER); the floor of a dead
+ *   extra entry just passed (its BASE is that entry's token). It stops
+ *   on the first other entry. That is the floor's whole family of
+ *   states, not only the state that was shown: every tab, filter and
+ *   flyout state in the chain of pushes the floor belongs to.
+ * - after a Leave that stopped on the page's own path: the guard that
+ *   asked may be about to unmount (a form on one tab, however late the
+ *   page renders) or may stay with its work (an entry of the page the
+ *   module could not place). Nothing is decided then. The Leave stands
+ *   as consent to lose the work as it was; only when the reader goes on
+ *   working there (a key, a pointer press, an input) with that guard
+ *   still mounted and dirty does it guard again, armed at that moment.
+ *   (Should that guard unmount after all, the entry it armed is dead,
+ *   like any saved one.)
  * - Forward onto a dead extra entry: nothing (the same view twice).
  * - reload: the memory is gone, every extra entry is dead, the marks
  *   stay.
  * - the router's own writes: a replace on the same path keeps the
  *   marks; a push on the same path becomes a page state of the family.
  *
- * Limits
- * - Stay keeps the URL, the place and the work. Entries above the extra
- *   entry (reachable only by Forward, after the router pushed above it
- *   and the reader came back) are gone once it asked.
- * - A live extra entry whose URL was changed in place: at Back the URL
- *   is the floor's for the length of one event handler, then the extra
- *   entry's again. A page that swaps what a still dirty editor shows by
- *   such a write releases the guard first (releaseHistoryGuard).
- * - The module listens only while a guard is mounted: Back from a dead
- *   extra entry on a page without one shows the same view twice. So
- *   does Back after a raw `history.replaceState` dropped the marks.
- * - Marks carry a token unique to the document that made them; an
- *   earlier document's are read the same way (they say what the entry
- *   is), never matched against this document's memory.
+ * Known limits (also in packages/ui/README.md), each with what the
+ * reader sees
+ * - Stay drops Forward entries above the guard's extra entry. After the
+ *   router pushed a state above it while dirty and the reader came back
+ *   and answered Stay, Forward goes nowhere. URL, place and work stay.
+ * - Back from a saved entry on a page without a mounted guard shows the
+ *   same view once more. The module listens only while a guard is
+ *   mounted; so one Back press seems to do nothing. The same after a
+ *   raw `history.replaceState` dropped the marks.
+ * - A write in place on the live extra entry (a filter typed while
+ *   dirty): at Back the URL is the floor's for the length of one event
+ *   handler, then the extra entry's again. The reader sees nothing if
+ *   the page reads its URL through `useSearchParams` or
+ *   `subscribePageState`; a part that reads `location` synchronously in
+ *   a popstate listener of its own renders the old URL once. A page
+ *   that swaps what a still dirty editor shows by such a write releases
+ *   the guard first (releaseHistoryGuard).
+ * - A save that replaces the route (the router's replace to another
+ *   path) drops the marks: Back from the new page shows the old page's
+ *   clean form once, as after a push.
+ * - Without the Navigation API, typing after a reload on a saved entry
+ *   adds one entry (nothing tells that none lies above): Forward and
+ *   Back then show the same view once more.
+ * - Leave goes past every state of the page that shares the floor's
+ *   history (its family), so it may land before the tab or filter the
+ *   reader came from: a form on one tab reached from another tab that
+ *   held a guard lands on the page before; an item editor opened over a
+ *   filtered list lands on the list without the filter.
+ * - A Leave that lands on an entry of the page the module cannot place
+ *   (made before the module loaded, or by a raw write): the editor is
+ *   still shown with its work. Untouched, the next Back leaves without
+ *   a second question; once the reader types or clicks, it asks again.
+ * - Forward after a Leave can reach a state the reader saved past: the
+ *   clean create form of a flyout that had moved to what it made.
+ *
+ * Marks carry a token unique to the document that made them; an earlier
+ * document's are read the same way (they say what the entry is), never
+ * matched against this document's memory.
  */
 const SENTINEL = "netricsLeaveGuard";
 const BASE = "netricsLeaveGuardBase";
@@ -569,6 +634,13 @@ function onBase(): boolean {
     !!sentinel &&
     window.location.href === sentinel.href &&
     state?.[SENTINEL] !== sentinel.token
+  );
+}
+
+/** The page stands on an entry of `href`'s path. */
+function onPathOf(href: string): boolean {
+  return (
+    new URL(href, window.location.href).pathname === window.location.pathname
   );
 }
 
@@ -935,6 +1007,8 @@ type HistoryGuard = {
   ask: () => Promise<boolean>;
   leaveInPlace: () => (() => void) | undefined;
   alive: boolean;
+  /** Ends the watch a Leave that landed on its own page set up. */
+  stopWatching: (() => void) | null;
 };
 const historyGuards = new Set<HistoryGuard>();
 let dirtiedLast = 0;
@@ -1028,6 +1102,7 @@ function registerHistoryGuard(guard: HistoryGuard): () => void {
   syncHistoryListener();
   return () => {
     guard.alive = false;
+    guard.stopWatching?.();
     historyGuards.delete(guard);
     // Its question went with it: the next Back may ask again.
     if (askingBack === guard) askingBack = null;
@@ -1061,8 +1136,11 @@ function onHistoryPop() {
   }
   if (!sentinel) return;
   if (!onBase()) {
-    // Left otherwise (a jump through the history list): it is history.
-    if (!onSentinel()) sentinel = null;
+    // Somewhere else on the page's own path (a state the router pushed
+    // above the extra entry, an in-page anchor): the work is still here
+    // and the extra entry still guards it, live. On another path the
+    // page is left (a jump through the history list): it is history.
+    if (!onSentinel() && !onPathOf(sentinel.href)) sentinel = null;
     return;
   }
   // Back from the sentinel onto the base: the same URL. The sentinel
@@ -1217,15 +1295,25 @@ function leaveAtBack(target: HistoryGuard, href: string) {
 }
 
 /**
- * Where a Leave landed. If that is still the page's path and, once the
- * page has rendered, the guard that asked is still mounted with its
- * work, the Leave did not leave (an entry of the page the module could
- * not place, from an older visit): the guard guards again, so the next
- * Back, a reload or a link ask as before. Never deaf, never a loss.
+ * Where a Leave landed. On another path the page is left. On the page's
+ * own path the guard that asked may still be mounted with its work (an
+ * entry of the page the module could not place), or about to unmount (a
+ * form on one tab, however late the page renders the tab before). No
+ * timer can tell the two apart, and none tries: the Leave stands as the
+ * reader's consent to lose the work as it was. Only if the reader goes
+ * on working there (a key, a pointer press, an input), with that guard
+ * still mounted and dirty on its page, does it guard again, armed at
+ * that moment like any arming.
  */
 function landed(target: HistoryGuard, path: string) {
   if (window.location.pathname !== path) return;
-  setTimeout(() => {
+  const stop = () => {
+    for (const type of WORKING)
+      document.removeEventListener(type, resume, true);
+    if (target.stopWatching === stop) target.stopWatching = null;
+  };
+  const resume = () => {
+    stop();
     if (
       !target.alive ||
       !target.dirty() ||
@@ -1236,10 +1324,13 @@ function landed(target: HistoryGuard, path: string) {
       return;
     target.leaving.current = false;
     armSentinel();
-  }, LANDED_MS);
+  };
+  target.stopWatching?.();
+  target.stopWatching = stop;
+  for (const type of WORKING) document.addEventListener(type, resume, true);
 }
-/** Time for the page to render where a Leave landed. */
-const LANDED_MS = 50;
+/** What tells that the reader goes on working on the page. */
+const WORKING = ["keydown", "pointerdown", "input"] as const;
 
 /** Leave with nothing below: close in place, or keep guarding. */
 function stayInPlace(target: HistoryGuard, href: string) {
@@ -1277,16 +1368,24 @@ function stayInPlace(target: HistoryGuard, href: string) {
  *    that keeps the flyout open, move it to the new item by replacing
  *    its parameter.
  * 2. A dirty editor registers `useLeaveGuard(dirty, …, { history: true })`
- *    in the component that holds the work: Back between states pushed
- *    after the entry it mounted on never asks, Back from that entry
- *    asks. Leave goes back past where the guard was mounted (a
- *    whole-page editor leaves its page, a form on one tab returns to the
- *    tab before); a `GuardedFlyout` closes in place. Only a component
- *    that stays mounted while the URL changes what it holds passes
- *    `entryKey` (Data & measures' workspace, a wizard's `?step=`).
+ *    in the component that holds the work, and that component stays
+ *    mounted across the states pushed above it (do not key it by tab or
+ *    swap it for a loading skeleton). Back between states pushed after
+ *    the entry it mounted on never asks, Back from that entry asks.
+ *    Leave goes back past where the guard was mounted and past the
+ *    earlier states of the same page that led there, so it may land
+ *    before the tab or filter the reader came from (a whole-page editor
+ *    leaves its page; a form on one tab leaves the form and lands on the
+ *    tab before or on the page before; an item editor opened over a
+ *    filtered list lands on the list without the filter); a
+ *    `GuardedFlyout` closes in place. Only a component that stays
+ *    mounted while the URL changes what it holds passes `entryKey`
+ *    (Data & measures' workspace, a wizard's `?step=`).
  * 3. A save may navigate at once (`router.push`, `replace`, `refresh`):
  *    turning clean is enough. Never step back or call
  *    `releaseHistoryGuard` after a save.
+ * The accepted limits: "Known limits" in this file's header and in the
+ * README.
  */
 export function useLeaveGuard(
   dirty: boolean,
@@ -1356,6 +1455,7 @@ export function useLeaveGuard(
       ask: async () => (await askRef.current?.()) ?? false,
       leaveInPlace: () => leaveInPlace.current,
       alive: true,
+      stopWatching: null,
     };
     record.current = guard;
     const unregister = registerHistoryGuard(guard);

@@ -26,7 +26,8 @@ import {
  * Steps: page-state pushes before and after the work is typed, in-place
  * writes, layers opened, dirtied, saved while staying open and closed,
  * a saved flyout moved to another value in place (the page's write or
- * the router's replace), saves followed by the router's push, replace
+ * the router's replace), two states pushed above typed work with the
+ * router's push first, then Back three times (in every default run), saves followed by the router's push, replace
  * or refresh (Next.js rewriting the entry's state), a reload, the
  * router's own push to the same path (a tab), a leave from code
  * (confirmLeave: the palette, signing out), Back, Forward, Stay and
@@ -341,6 +342,7 @@ type Step =
   | "saveWizard"
   | "nextStep"
   | "moveFlyout"
+  | "twoPushes"
   | "leaveByCode"
   | "dirtyForm"
   | "saveForm"
@@ -393,6 +395,11 @@ async function run(seed: number, steps: number) {
     work: string;
     entries: number;
   } | null = null;
+  /** Back presses still to make after two pushes above the work. */
+  let walkBack = 0;
+  /** From which step on the run makes those two pushes, once. */
+  const walkAt = 2 + Math.floor(next() * 4);
+  let walked = false;
   /** A leave from code (confirmLeave) waiting for its answer. */
   let byCode: Promise<boolean> | null = null;
   for (let i = 0; i < steps; i++) {
@@ -453,10 +460,26 @@ async function run(seed: number, steps: number) {
           "openFlyout",
           "leaveByCode",
         );
+      // Typed work, then two states pushed above its entry, the first
+      // by the router (a tab set through the router, then another tab or
+      // a flyout), then Back three times (C-X1). Every run also makes it
+      // once on purpose (`walkAt`), so the default run walks it.
+      if (work.editor && !flyout) options.push("twoPushes");
       if (dirty && !sheet)
         options.push("saveThenPush", "saveThenReplace", "saveThenRefresh");
     }
-    const step = options[Math.floor(next() * options.length)]!;
+    let step = options[Math.floor(next() * options.length)]!;
+    if (walkBack > 0 && asked === null) {
+      step = "back";
+      walkBack -= 1;
+    } else if (i >= walkAt && !walked && asked === null) {
+      // Once in every run, as soon as the page allows: to the editor,
+      // work typed, two pushes above it, Back three times.
+      if (onEditor && !flyout) step = work.editor ? "twoPushes" : "dirtyEditor";
+      else if (!onEditor && !dirty && window.location.pathname !== "/start")
+        step = "openEditor";
+    }
+    if (step === "twoPushes") walked = true;
     log.push(`${step} @ ${url()}${asked ? " (asked)" : ""}`);
     counter += 1;
     let leftFor: "editor" | "flyout" | "sheet" | "form" | "wizard" | null =
@@ -511,6 +534,20 @@ async function run(seed: number, steps: number) {
             ? routerReplace(expected!)
             : kit!.guard.replacePageState(expected!),
         );
+        break;
+      case "twoPushes":
+        here.searchParams.set("tab", String(counter));
+        await act(async () => routerPush(here.pathname + here.search));
+        if (counter % 2 === 0) {
+          here.searchParams.set("tab", `${counter}b`);
+          expected = here.pathname + here.search;
+          await act(async () => routerPush(expected!));
+        } else {
+          here.searchParams.set("flyout", "x");
+          expected = here.pathname + here.search;
+          await act(async () => page.flyout!.open("x"));
+        }
+        walkBack = 3;
         break;
       case "leaveByCode":
         // The command palette, signing out: confirmLeave, then the push.
