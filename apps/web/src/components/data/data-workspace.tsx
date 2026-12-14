@@ -72,7 +72,11 @@ import {
 import { useKindLabel } from "./list-frame";
 import { useMoveToProject } from "./move-to-project";
 import { TablePreview } from "./table-preview";
-import { useDataEditor, type OpenRecord, type Opener } from "./use-data-editor";
+import {
+  useDataEditor,
+  type OpenRecord,
+  type Opener,
+} from "./editor/use-data-editor";
 
 /*
  * The Data & measures page (spec "List page", plan Task 24): the three

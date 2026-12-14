@@ -1,14 +1,9 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
-import { Banner } from "@netrics/ui/components/banner";
-import { Button } from "@netrics/ui/components/button";
-import { useUrlState } from "@/components/page/use-url-state";
-import { GuardedFlyout } from "@/components/guarded-flyout";
-import { dataErrorKey } from "@/lib/data-editing";
-import { useNotify } from "@/lib/notify/notify-provider";
+import type { ReactNode } from "react";
 import { preparationFieldName } from "@/lib/preparation-editing";
-import { DefinitionHistory } from "../definition-history";
-import { EditorFrame } from "../editor-frame";
+import { draftBanner, editorBanner } from "../editor/editor-banner";
+import { EditorFrame } from "../editor/editor-frame";
+import { HistoryFlyout, useHistoryParam } from "../editor/history-flyout";
 import { preparationHeader } from "./preparation-header";
 import { PreparationPreview } from "./preparation-preview";
 import { PreparationSteps } from "./preparation-steps";
@@ -47,7 +42,6 @@ export function PreparationEditor({
     workspaceId,
     confirmation,
     error,
-    notice,
     inputMetadata,
     record,
     busy,
@@ -60,21 +54,8 @@ export function PreparationEditor({
     fields,
     onClose,
   } = editor;
-  const notify = useNotify();
-  useEffect(() => {
-    if (notice) notify({ kind: "success", title: notice });
-  }, [notice, notify]);
   // Opened by the list's History item (`&history=1`), or from the menu.
-  // The parameter is taken once, as the editor opens (before anything is
-  // unsaved): out of the URL at once, so closing the flyout and reloading
-  // never opens it again.
-  const url = useUrlState();
-  const asked = url.get("history") === "1";
-  const [historyOpen, setHistoryOpen] = useState(asked && !!record);
-  const { shallow } = url;
-  useEffect(() => {
-    if (asked) shallow({ history: null });
-  }, [asked, shallow]);
+  const [historyOpen, setHistoryOpen] = useHistoryParam(!!record);
   const header = preparationHeader(editor, {
     onHistory: () => setHistoryOpen(true),
     menuActions,
@@ -95,39 +76,18 @@ export function PreparationEditor({
           })
         : "")
     : null;
-  const banner = inputMetadata.error ? (
-    <Banner
-      tone="error"
-      role="alert"
-      title={t(`errors.${dataErrorKey(inputMetadata.error)}`)}
-      action={
-        <Button variant="secondary" size="small" onClick={inputMetadata.retry}>
-          {t("retry")}
-        </Button>
-      }
-    />
-  ) : error ? (
-    <Banner tone="error" role="alert" title={error} />
-  ) : stepMessage ? (
-    <Banner tone="error" role="alert" title={stepMessage} />
-  ) : inputMetadata.loading ? (
-    <Banner tone="info" role="status" title={t("loadingInputVersions")} />
-  ) : null;
+  const banner = draftBanner({
+    t,
+    inputs: inputMetadata,
+    error,
+    failure: stepMessage,
+  });
   return (
     <>
       <EditorFrame
         {...header}
         back={{ href: backHref, label: t("back"), onFollow: onClose }}
-        banner={
-          hostNotice && banner ? (
-            <>
-              {hostNotice}
-              {banner}
-            </>
-          ) : (
-            (hostNotice ?? banner)
-          )
-        }
+        banner={editorBanner(hostNotice, banner)}
         edit={<PreparationSteps editor={editor} />}
         preview={<PreparationPreview editor={editor} />}
         splitKey="preparation"
@@ -141,34 +101,18 @@ export function PreparationEditor({
       />
       {confirmation.dialog}
       {record ? (
-        <GuardedFlyout
+        <HistoryFlyout
           open={historyOpen}
           onOpenChange={setHistoryOpen}
           title={t("preparationEditor.history")}
           description={header.title}
-          closeLabel={t("close")}
-          footer={
-            <Button variant="secondary" onClick={() => setHistoryOpen(false)}>
-              {t("close")}
-            </Button>
-          }
-        >
-          <DefinitionHistory
-            embedded
-            workspaceId={workspaceId}
-            kind="preparations"
-            id={record.id}
-            publishedVersion={record.publishedVersion}
-            restoredFromVersion={record.restoredFromVersion}
-            disabled={!!busy || formOpen}
-            unsaved={dirty}
-            onRestore={async (version) => {
-              await restore(version);
-              setHistoryOpen(false);
-            }}
-            onAdoptLatest={() => restore()}
-          />
-        </GuardedFlyout>
+          workspaceId={workspaceId}
+          kind="preparations"
+          record={record}
+          disabled={!!busy || formOpen}
+          unsaved={dirty}
+          restore={restore}
+        />
       ) : null}
     </>
   );

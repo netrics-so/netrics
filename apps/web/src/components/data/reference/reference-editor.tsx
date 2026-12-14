@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { PageAction } from "@netrics/ui/components/page-header";
-import { EditorFrame } from "../editor-frame";
+import { editorBanner } from "../editor/editor-banner";
+import { EditorFrame } from "../editor/editor-frame";
 import { PasteFlyout } from "./paste-flyout";
 import { ReferenceFields } from "./reference-fields";
 import { ReferenceRows } from "./reference-rows";
@@ -74,16 +75,7 @@ export function ReferenceEditor({
           </PageAction>
         }
         moreLabel={t("referenceEditor.more")}
-        banner={
-          notice && banner ? (
-            <>
-              {notice}
-              {banner}
-            </>
-          ) : (
-            (notice ?? banner)
-          )
-        }
+        banner={editorBanner(notice, banner)}
         edit={<ReferenceFields editor={editor} />}
         preview={<ReferenceRows editor={editor} />}
         splitKey="reference"

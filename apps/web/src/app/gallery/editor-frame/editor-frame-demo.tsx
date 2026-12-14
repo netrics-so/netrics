@@ -6,7 +6,7 @@ import { PageAction } from "@netrics/ui/components/page-header";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { useState } from "react";
 
-import { EditorFrame } from "@/components/data/editor-frame";
+import { EditorFrame } from "@/components/data/editor/editor-frame";
 import { ExpressionField } from "@/components/data/fields/expression-field";
 import { FormatField } from "@/components/data/fields/format-field";
 import { PreviewTable } from "@/components/data/preview-table";

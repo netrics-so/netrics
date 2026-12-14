@@ -22,7 +22,6 @@ import {
   dataErrorKey,
   dataErrorLocation,
   graphSources,
-  hasUnpublishedChanges,
 } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
 import {
@@ -47,10 +46,7 @@ import {
   PreparationStepFailureShown,
 } from "@/lib/preparation-editing";
 import type { SamplePage } from "../sample-pager";
-import {
-  publishAfterConfirmation,
-  usePublishImpact,
-} from "../fields/publish-impact";
+import { useDraftRecord, useUnsavedReport } from "../editor/use-draft-record";
 import {
   useDraftPreview,
   useDraftReset,
@@ -89,14 +85,6 @@ export function usePreparationEditor({
   const t = useT("data"),
     nameId = useId(),
     sourceSelectId = useId();
-  const [record, setRecord] = useState(initial);
-  const inputMetadata = useDraftSources(
-    workspaceId,
-    "preparations",
-    record,
-    sourceCatalog,
-  );
-  const sources = inputMetadata.sources;
   const [name, setName] = useState(initial?.name ?? t("defaultPreparation"));
   const [graphHistory, setGraphHistory] = useState(() =>
     startHistory<PreparationGraph>(
@@ -110,12 +98,6 @@ export function usePreparationEditor({
     ),
   );
   const graph = graphHistory.present;
-  const [savedState, setSavedState] = useState(
-    canonicalJson({
-      name: initial?.name ?? t("defaultPreparation"),
-      graph: initial?.graph ?? graph,
-    }),
-  );
   const [selected, setSelected] = useState(graph.outputs[0] ?? "");
   const [preview, setPreview] = useState<SamplePage | null>(null),
     [previewState, setPreviewState] = useState(""),
@@ -126,15 +108,7 @@ export function usePreparationEditor({
     [bypass, setBypass] = useState("");
   // The kind of step "Add a step" was opened for.
   const [addingKind, setAddingKind] = useState<StepKind>("calculate");
-  const [adding, setAdding] = useState(false),
-    // A graph with an output is checked once the editor mounts, so it starts
-    // busy: the server markup, and the page until that check returns, offer
-    // no step or action that hydration or the check would drop (#729).
-    [busy, setBusy] = useState<
-      "preview" | "save" | "publish" | "history" | null
-    >(graph.outputs[0] ? "preview" : null);
-  const [error, setError] = useState<string | null>(null),
-    [notice, setNotice] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   // A data error attributed to one step, kept with the graph it was found in.
   // It is shown only while that graph is the current one, so undo, edits and
   // restores never leave a marker on a step that changed or no longer exists.
@@ -153,37 +127,123 @@ export function usePreparationEditor({
   const [focusRequest, setFocusRequest] = useState(0);
   const drafts = useDraftState();
   const { setDraftLoading, draftFailure, scheduler } = drafts;
-  const confirmation = usePublishImpact(name.trim() || t("defaultPreparation"));
-  const current = useMemo(() => canonicalJson({ name, graph }), [name, graph]),
-    dirty = current !== savedState || (!record && graph.nodes.length > 0);
+  const current = useMemo(() => canonicalJson({ name, graph }), [name, graph]);
   const graphSignature = useMemo(() => canonicalJson(graph), [graph]);
-  // The published graph, when known: undoing back to it clears the mark
-  // (the server reports differing inputs separately).
-  const [publishedGraph, setPublishedGraph] = useState(() =>
-    // The server says whether a saved draft equals the release (#697).
-    initial?.publishedVersion &&
-    (initial.publishedVersion === initial.version ||
-      initial.hasUnpublishedChanges === false)
-      ? canonicalJson(initial.graph)
-      : undefined,
-  );
-  // The saved draft's graph, in the published state's form.
-  const savedRelease = useMemo(
-    () => (record ? canonicalJson(record.graph) : undefined),
-    [record],
-  );
-  const unpublishedChanges = hasUnpublishedChanges({
-    version: record?.version,
-    publishedVersion: record?.publishedVersion,
-    savedDiffers: record?.hasUnpublishedChanges,
-    inputsDiffer: record?.inputsDiffer,
-    saved: savedRelease,
-    savedSources: record ? graphSources(record.graph) : undefined,
-    currentSources: graphSources(graph),
-    published: publishedGraph,
-    current: graphSignature,
-    dirty,
+  // The draft, its save, publish and restore (the shared state machine).
+  const draft = useDraftRecord<PreparationDraft>({
+    initial,
+    title: name.trim() || t("defaultPreparation"),
+    signature: current,
+    signatureOf: (next) =>
+      canonicalJson({ name: next.name, graph: next.graph }),
+    // The published graph, when known: undoing back to it clears the mark
+    // (the server reports differing inputs separately).
+    release: {
+      current: graphSignature,
+      of: (saved) => canonicalJson(saved.graph),
+    },
+    inputs: {
+      current: graphSources(graph),
+      of: (saved) => graphSources(saved.graph),
+    },
+    // A new preparation with a source is unsaved at once.
+    unsavedWhenNew: graph.nodes.length > 0,
+    // A graph with an output is checked once the editor mounts, so it starts
+    // busy: the server markup, and the page until that check returns, offer
+    // no step or action that hydration or the check would drop (#729).
+    initialBusy: graph.outputs[0] ? "preview" : null,
+    ready: () => !inputMetadata.loading && !inputMetadata.error,
+    // A restore makes any sample still on its way out of date.
+    onStart: (action) => {
+      if (action === "history") request.current++;
+    },
+    // Publishing checks every step and can fail at one.
+    onPersistError: (failure) => reportFailure(failure, graph),
+    onRestored: (next) => {
+      setName(next.name);
+      setGraphHistory(startHistory(next.graph));
+      setSelected(next.graph.outputs[0] ?? "");
+      setAdding(false);
+      setEditing(null);
+      setRemoving(false);
+      setPreview(null);
+      setPreviewState("");
+    },
+    // The restored graph can equal the one with a marked step (adopting the
+    // latest inputs never changes it), so check every output again: a passing
+    // check clears the marker, a failing one marks the step for this graph.
+    afterRestore: (restored) => {
+      const output = restored.graph.outputs[0];
+      if (output)
+        void show(restored.graph, output, true, restored).catch(
+          () => undefined,
+        );
+      else setStepError(null);
+    },
+    api: {
+      save: async (saved) =>
+        (
+          await savePreparation(
+            workspaceId,
+            {
+              name: name.trim(),
+              graph,
+              ...(saved ? { version: saved.version } : { projectId }),
+            },
+            saved?.id,
+          )
+        ).preparation,
+      impact: async (saved) => ({
+        impact: await readDataImpact(workspaceId, {
+          kind: "preparation",
+          id: saved.id,
+        }),
+      }),
+      publish: async (saved) =>
+        (await publishPreparation(workspaceId, saved.id, saved.version))
+          .preparation,
+      restore: async (saved, version) =>
+        (
+          await restorePreparation(
+            workspaceId,
+            saved.id,
+            saved.version,
+            version,
+          )
+        ).preparation,
+      // The name as typed (the model's trims it; review Minor 7).
+      adoptLatestInputs: async (saved) =>
+        (
+          await savePreparation(
+            workspaceId,
+            { name, graph, version: saved.version, adoptLatestInputs: true },
+            saved.id,
+          )
+        ).preparation,
+    },
+    onSaved,
   });
+  // An open step form counts: Back, reload and links ask once.
+  useUnsavedReport(draft.dirty || adding || !!editing || removing, onDirty);
+  const {
+    record,
+    busy,
+    setBusy,
+    error,
+    setError,
+    notice,
+    setNotice,
+    dirty,
+    confirmation,
+    unpublishedChanges,
+  } = draft;
+  const inputMetadata = useDraftSources(
+    workspaceId,
+    "preparations",
+    record,
+    sourceCatalog,
+  );
+  const sources = inputMetadata.sources;
   const formOpen = adding || !!editing || removing;
   // While a failed change's form is open, the list shows the proposed graph.
   // A draft that failed its automatic preview shows like a refused change.
@@ -213,10 +273,6 @@ export function usePreparationEditor({
   const currentOutput = graph.outputs.includes(selected)
     ? selected
     : (graph.outputs[0] ?? "");
-  useEffect(() => {
-    onDirty(dirty || adding || !!editing || removing);
-    return () => onDirty(false);
-  }, [dirty, adding, editing, removing, onDirty]);
   const { draftTarget, draftUnchanged, draftKey, previewDraft } =
     useDraftPreview({
       drafts,
@@ -314,128 +370,6 @@ export function usePreparationEditor({
     // Initial preview only; each change previews itself, and an open step
     // form's edits preview automatically (below).
   }, []);
-  /** Saves the draft, or saves and publishes it (after its impact check). */
-  // A save or publish under way: a second click (before the busy state
-  // renders the buttons disabled) sends nothing.
-  const persisting = useRef(false);
-  async function persist(publish: boolean) {
-    if (inputMetadata.loading || inputMetadata.error) return;
-    if (persisting.current) return;
-    persisting.current = true;
-    setError(null);
-    setNotice(null);
-    setBusy(publish ? "publish" : "save");
-    let saved = false;
-    const save = async () => {
-      const result =
-        record && !dirty
-          ? { preparation: record }
-          : await savePreparation(
-              workspaceId,
-              {
-                name: name.trim(),
-                graph,
-                ...(record ? { version: record.version } : { projectId }),
-              },
-              record?.id,
-            );
-      saved = result.preparation !== record;
-      setRecord(result.preparation);
-      setSavedState(current);
-      onSaved(result.preparation);
-      return result.preparation;
-    };
-    try {
-      if (!publish) {
-        await save();
-        setNotice(t("saved"));
-        return;
-      }
-      const outcome = await publishAfterConfirmation({
-        save,
-        confirm: (draft) =>
-          confirmation.ask(async () => ({
-            impact: await readDataImpact(workspaceId, {
-              kind: "preparation",
-              id: draft.id,
-            }),
-          })),
-        publish: async (draft) => {
-          const published = await publishPreparation(
-            workspaceId,
-            draft.id,
-            draft.version,
-          );
-          setRecord(published.preparation);
-          setPublishedGraph(canonicalJson(published.preparation.graph));
-          onSaved(published.preparation);
-        },
-      });
-      if (outcome === "published") setNotice(t("publishedNotice"));
-      else if (saved) setNotice(t("saved"));
-    } catch (failure) {
-      // Publishing checks every step and can fail at one.
-      reportFailure(failure, graph);
-    } finally {
-      persisting.current = false;
-      setBusy(null);
-    }
-  }
-  async function restore(version?: number) {
-    if (!record) return;
-    setBusy("history");
-    setError(null);
-    setNotice(null);
-    request.current++;
-    let restored: PreparationDraft | null = null;
-    try {
-      const result =
-        version === undefined
-          ? await savePreparation(
-              workspaceId,
-              { name, graph, version: record.version, adoptLatestInputs: true },
-              record.id,
-            )
-          : await restorePreparation(
-              workspaceId,
-              record.id,
-              record.version,
-              version,
-            );
-      const next = result.preparation;
-      setRecord(next);
-      // Restoring the live release shows the published graph.
-      if (version !== undefined && version === record.publishedVersion)
-        setPublishedGraph(canonicalJson(next.graph));
-      setName(next.name);
-      setGraphHistory(startHistory(next.graph));
-      setSavedState(canonicalJson({ name: next.name, graph: next.graph }));
-      setSelected(next.graph.outputs[0] ?? "");
-      setAdding(false);
-      setEditing(null);
-      setRemoving(false);
-      setPreview(null);
-      setPreviewState("");
-      onSaved(next);
-      restored = next;
-    } catch (failure) {
-      setError(t(`errors.${dataErrorKey(failure)}`));
-    } finally {
-      setBusy(null);
-    }
-    if (!restored) return;
-    // The restored graph can equal the one with a marked step (adopting the
-    // latest inputs never changes it), so check every output again: a passing
-    // check clears the marker, a failing one marks the step for this graph.
-    const output = restored.graph.outputs[0];
-    if (output)
-      void show(restored.graph, output, true, restored).catch(() => undefined);
-    else setStepError(null);
-    // After show(), which clears notices when it starts.
-    setNotice(
-      t(version === undefined ? "latestInputsNotice" : "restoredNotice"),
-    );
-  }
   const fields: DataField[] = preview?.fields ?? [];
   const selectedNode = graph.nodes.find((node) => node.id === selected);
   const { stepFormTitle, stepPanel, stepPanelTitleId, openers, stepsAside } =
@@ -729,9 +663,9 @@ export function usePreparationEditor({
     draftKey,
     previewDraft,
     show,
-    save: () => persist(false),
-    publish: () => persist(true),
-    restore,
+    save: draft.save,
+    publish: draft.publish,
+    restore: draft.restore,
     fields,
     selectedNode,
     stepFormTitle,

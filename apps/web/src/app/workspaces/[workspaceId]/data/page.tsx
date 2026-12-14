@@ -5,7 +5,7 @@ import { can } from "@netrics/domain";
 
 import { DataWorkspace } from "@/components/data/data-workspace";
 import { editorFromQuery, isUuid } from "@/components/data/editor-param";
-import type { OpenRecord } from "@/components/data/use-data-editor";
+import type { OpenRecord } from "@/components/data/editor/use-data-editor";
 import { listConnections, listProjects } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { getModel, getPreparation } from "@/lib/data-api";

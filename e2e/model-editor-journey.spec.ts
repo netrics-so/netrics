@@ -310,16 +310,16 @@ test("on a phone, a measure's flyout asks before it drops typed input, and Previ
   await name.focus();
   await page.keyboard.press("Escape");
   const question = page.getByRole("alertdialog", {
-    name: t.modelEditor.discardTitle,
+    name: t.itemFlyout.discardTitle,
   });
   await question
-    .getByRole("button", { name: t.modelEditor.keepEditing })
+    .getByRole("button", { name: t.itemFlyout.keepEditing })
     .click();
   await expect(name).toHaveValue("All orders");
   await expect(question).toHaveCount(0);
   // Discard: closed, the measure as it was, and no question for the page.
   await flyout.getByRole("button", { name: t.cancel, exact: true }).click();
-  await question.getByRole("button", { name: t.modelEditor.discard }).click();
+  await question.getByRole("button", { name: t.itemFlyout.discard }).click();
   await expect(flyout).toHaveCount(0);
   await expect(modelItems(page, t, "measures")).not.toContainText("All orders");
   const noSideways = await page.evaluate(

@@ -3,7 +3,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { Field } from "@netrics/ui/components/field";
 import { Textarea } from "@netrics/ui/components/textarea";
 import { useT } from "@/lib/i18n/client";
-import { ItemFlyout } from "../model/item-flyout";
+import { ItemFlyout } from "../editor/item-flyout";
 
 /**
  * Paste a whole table (#958): CSV or tab-separated text with its column

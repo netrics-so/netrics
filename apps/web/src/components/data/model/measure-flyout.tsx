@@ -39,7 +39,7 @@ import { AggregateFields, WindowedMeasureFields } from "../fields";
 import { DatasetSelect } from "../fields/dataset-select";
 import { ExpressionField } from "../fields/expression-field";
 import { FormatField } from "../fields/format-field";
-import { ItemFlyout } from "./item-flyout";
+import { ItemFlyout } from "../editor/item-flyout";
 import { itemActions } from "./model-item-actions";
 import { measureProblems } from "./model-items";
 import { newAggregateMeasure, renameMeasure } from "./model-logic";

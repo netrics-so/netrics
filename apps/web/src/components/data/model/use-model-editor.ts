@@ -1,6 +1,6 @@
 "use client";
 import { replacePresent, startHistory, undoEdit } from "@/lib/edit-history";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useUrlState } from "@/components/page/use-url-state";
 import {
   canonicalJson,
@@ -17,14 +17,10 @@ import {
   type ModelDraft,
   type ModelResult,
 } from "@/lib/data-api";
-import { dataErrorKey } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
 import { keepModelSelection, withMeasureScope } from "@/lib/model-measures";
 import type { ModelPreviewQuery } from "../model-preview-table";
-import {
-  publishAfterConfirmation,
-  usePublishImpact,
-} from "../fields/publish-impact";
+import { useDraftRecord, useUnsavedReport } from "../editor/use-draft-record";
 import { useDraftSources } from "@/lib/data-source-metadata";
 import {
   changeModelDefinition,
@@ -66,18 +62,9 @@ export function useModelEditor({
     nameId = useId(),
     filterId = useId(),
     scopeHintId = useId();
-  const [record, setRecord] = useState(initial),
-    [name, setName] = useState(initial?.name ?? t("defaultModel"));
+  const [name, setName] = useState(initial?.name ?? t("defaultModel"));
   // An empty or spaces-only name reads as the default wherever it shows.
   const title = name.trim() || t("defaultModel");
-  const confirmation = usePublishImpact(title);
-  const inputMetadata = useDraftSources(
-    workspaceId,
-    "models",
-    record,
-    sourceCatalog,
-  );
-  const sources = inputMetadata.sources;
   // Undo/redo covers the definition and the expression drafts. The name,
   // preview selection and filter stay outside it.
   const [edits, setEdits] = useState(() =>
@@ -86,12 +73,6 @@ export function useModelEditor({
     }),
   );
   const { definition } = edits.present;
-  const [savedState, setSavedState] = useState(() =>
-    modelEditorState(
-      initial?.name ?? t("defaultModel"),
-      initial?.definition ?? EMPTY,
-    ),
-  );
   const [measureIds, setMeasureIds] = useState(
     initial?.definition.measures.map((m) => m.id) ?? [],
   );
@@ -110,40 +91,114 @@ export function useModelEditor({
     [previewState, setPreviewState] = useState("");
   // The draft and query the shown preview ran with.
   const [previewed, setPreviewed] = useState<ModelPreviewQuery | null>(null);
-  const [busy, setBusy] = useState<
-    "preview" | "save" | "publish" | "history" | null
-  >(null);
-  const [error, setError] = useState<string | null>(null),
-    // The preview's own failure, shown in the preview pane.
-    [previewError, setPreviewError] = useState<string | null>(null),
-    [notice, setNotice] = useState<string | null>(null);
+  // The preview's own failure, shown in the preview pane.
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const current = useMemo(
       () => modelEditorState(name, definition),
       [name, definition],
     ),
     queryState = canonicalJson({ measureIds, groupBy, filterText });
-  // The published definition, when known: undoing back to it clears the
-  // "Unpublished changes" mark (the server reports differing inputs
-  // separately). The name is not part of a release.
-  const [publishedState, setPublishedState] = useState(() =>
-    // The server says whether a saved draft equals the release (#697).
-    initial?.publishedVersion &&
-    (initial.publishedVersion === initial.version ||
-      initial.hasUnpublishedChanges === false)
-      ? modelEditorState("", initial.definition)
-      : undefined,
-  );
   const definitionState = useMemo(
     () => modelEditorState("", definition),
     [definition],
   );
-  // The saved draft's definition, in the published state's form.
-  const savedRelease = useMemo(
-    () => (record ? modelEditorState("", record.definition) : undefined),
-    [record],
+  const fresh = previewState === current + queryState;
+  // The draft, its save, publish and restore (the shared state machine).
+  const draft = useDraftRecord<ModelDraft>({
+    initial,
+    title,
+    signature: current,
+    signatureOf: (next) => modelEditorState(next.name, next.definition),
+    // The published definition, when known: undoing back to it clears the
+    // "Unpublished changes" mark (the server reports differing inputs
+    // separately). The name is not part of a release.
+    release: {
+      current: definitionState,
+      of: (saved) => modelEditorState("", saved.definition),
+    },
+    inputs: {
+      current: JSON.stringify(definition.datasets),
+      of: (saved) => JSON.stringify(saved.definition.datasets),
+    },
+    ready: (publish) =>
+      !inputMetadata.loading &&
+      !inputMetadata.error &&
+      valid(publish ? "query" : "save"),
+    // "Publish updated inputs": the draft is the release, so a save takes
+    // the latest inputs before it is published again.
+    saveAgainBeforePublish: (saved) => saved.publishedVersion === saved.version,
+    onStart: () => setPreviewError(null),
+    afterSave: () => {
+      setEdits((h) => replacePresent(h, { definition }));
+      if (fresh) setPreviewState(current + queryState);
+    },
+    onRestored: (next) => {
+      setName(next.name);
+      setEdits(startHistory({ definition: next.definition }));
+      const ids = next.definition.measures.map((measure) => measure.id);
+      setMeasureIds(ids);
+      setGroupBy(withMeasureScope(next.definition, ids, []));
+      setFilterText("");
+      setResult(null);
+      setPreviewState("");
+    },
+    api: {
+      save: async (saved) =>
+        (
+          await saveModel(
+            workspaceId,
+            {
+              name: name.trim(),
+              definition,
+              ...(saved ? { version: saved.version } : { projectId }),
+            },
+            saved?.id,
+          )
+        ).model,
+      // Every publish asks, as a preparation's does (#632): what reads the
+      // model, or that nothing does yet.
+      impact: (saved) => modelImpact(workspaceId, saved.id, saved.definition),
+      publish: async (saved) =>
+        (await publishModel(workspaceId, saved.id, saved.version)).model,
+      restore: async (saved, version) =>
+        (await restoreModel(workspaceId, saved.id, saved.version, version))
+          .model,
+      adoptLatestInputs: async (saved) =>
+        (
+          await saveModel(
+            workspaceId,
+            {
+              // As Save sends it: never with spaces around it.
+              name: name.trim(),
+              definition,
+              version: saved.version,
+              adoptLatestInputs: true,
+            },
+            saved.id,
+          )
+        ).model,
+    },
+    onSaved,
+  });
+  const {
+    record,
+    busy,
+    setBusy,
+    error,
+    setError,
+    notice,
+    setNotice,
+    dirty,
+    confirmation,
+    unpublishedChanges,
+  } = draft;
+  const inputMetadata = useDraftSources(
+    workspaceId,
+    "models",
+    record,
+    sourceCatalog,
   );
-  const dirty = current !== savedState,
-    fresh = previewState === current + queryState;
+  const sources = inputMetadata.sources;
   const publishKind = modelPublishKind(record, dirty);
   // A save, publish, preview or restore runs, or the input versions are
   // not there (yet): the fields wait.
@@ -192,11 +247,7 @@ export function useModelEditor({
   const dimensionName = (id: string) => dimensionNames.get(id) ?? id;
   // The flyout's unapplied input counts too (as the preparation
   // editor's open step form does): Back, reload and links ask once.
-  const unsaved = dirty || parts.itemDirty;
-  useEffect(() => {
-    onDirty(unsaved);
-    return () => onDirty(false);
-  }, [unsaved, onDirty]);
+  useUnsavedReport(dirty || parts.itemDirty, onDirty);
   // The chosen tables the catalog knows, in the order the model lists
   // them: a new measure or dimension starts on the first.
   const selectedSources = definition.datasets.flatMap((id) => {
@@ -282,123 +333,6 @@ export function useModelEditor({
     setGroupBy(next);
     void preview(next);
   }
-  // A save or publish under way: a second click (before the busy state
-  // renders the buttons disabled) sends nothing.
-  const persisting = useRef(false);
-  async function persist(publish: boolean) {
-    if (persisting.current) return;
-    const sending = publish ? "query" : "save";
-    if (inputMetadata.loading || inputMetadata.error || !valid(sending)) return;
-    persisting.current = true;
-    setBusy(publish ? "publish" : "save");
-    setError(null);
-    setPreviewError(null);
-    setNotice(null);
-    try {
-      const model = definition;
-      let saved = false;
-      const save = async () => {
-        const result =
-          record &&
-          !dirty &&
-          (!publish || record.publishedVersion !== record.version)
-            ? { model: record }
-            : await saveModel(
-                workspaceId,
-                {
-                  name: name.trim(),
-                  definition: model,
-                  ...(record ? { version: record.version } : { projectId }),
-                },
-                record?.id,
-              );
-        saved = result.model !== record;
-        setRecord(result.model);
-        setEdits((h) => replacePresent(h, { definition: model }));
-        const signature = modelEditorState(name, model);
-        setSavedState(signature);
-        if (fresh) setPreviewState(signature + queryState);
-        onSaved(result.model);
-        return result.model;
-      };
-      if (!publish) {
-        await save();
-        setNotice(t("saved"));
-        return;
-      }
-      const outcome = await publishAfterConfirmation({
-        save,
-        // Every publish asks, as a preparation's does (#632): what reads
-        // the model, or that nothing does yet.
-        confirm: (draft) =>
-          confirmation.ask(() =>
-            modelImpact(workspaceId, draft.id, draft.definition),
-          ),
-        publish: async (draft) => {
-          const published = await publishModel(
-            workspaceId,
-            draft.id,
-            draft.version,
-          );
-          setRecord(published.model);
-          setPublishedState(modelEditorState("", published.model.definition));
-          onSaved(published.model);
-        },
-      });
-      if (outcome === "published") setNotice(t("publishedNotice"));
-      else if (saved) setNotice(t("saved"));
-    } catch (failure) {
-      setError(t(`errors.${dataErrorKey(failure)}`));
-    } finally {
-      persisting.current = false;
-      setBusy(null);
-    }
-  }
-  async function restore(version?: number) {
-    if (!record) return;
-    setBusy("history");
-    setError(null);
-    setPreviewError(null);
-    setNotice(null);
-    try {
-      const saved =
-        version === undefined
-          ? await saveModel(
-              workspaceId,
-              {
-                // As Save sends it: never with spaces around it.
-                name: name.trim(),
-                definition,
-                version: record.version,
-                adoptLatestInputs: true,
-              },
-              record.id,
-            )
-          : await restoreModel(workspaceId, record.id, record.version, version);
-      const next = saved.model;
-      setRecord(next);
-      // Restoring the live release shows the published definition.
-      if (version !== undefined && version === record.publishedVersion)
-        setPublishedState(modelEditorState("", next.definition));
-      setName(next.name);
-      setEdits(startHistory({ definition: next.definition }));
-      setSavedState(modelEditorState(next.name, next.definition));
-      const ids = next.definition.measures.map((measure) => measure.id);
-      setMeasureIds(ids);
-      setGroupBy(withMeasureScope(next.definition, ids, []));
-      setFilterText("");
-      setResult(null);
-      setPreviewState("");
-      onSaved(next);
-      setNotice(
-        t(version === undefined ? "latestInputsNotice" : "restoredNotice"),
-      );
-    } catch (failure) {
-      setError(t(`errors.${dataErrorKey(failure)}`));
-    } finally {
-      setBusy(null);
-    }
-  }
   const labels = measureLabels(definition.measures, (number) =>
     t("unnamedMeasure", { number }),
   );
@@ -431,10 +365,8 @@ export function useModelEditor({
     error,
     previewError,
     notice,
-    publishedState,
-    definitionState,
-    savedRelease,
     dirty,
+    unpublishedChanges,
     fresh,
     publishKind,
     problems,
@@ -448,8 +380,9 @@ export function useModelEditor({
     stepHistory,
     preview,
     fixScope,
-    persist,
-    restore,
+    save: draft.save,
+    publish: draft.publish,
+    restore: draft.restore,
     labels,
     workspaceId,
     onClose,
