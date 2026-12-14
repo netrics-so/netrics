@@ -23,8 +23,8 @@ export type ActionsProps = {
 
 /**
  * A row of buttons under a form or a part of one. It wraps instead of
- * cutting long labels, and below 720 px its buttons are at least 44 px
- * high, a finger's target (as in WizardFrame's footer and PageState).
+ * cutting long labels. Below 720 px its buttons are at least 44 px high,
+ * a finger's target, as every Button is there (#1185).
  * Native attributes reach its root.
  */
 export function Actions({
@@ -36,7 +36,6 @@ export function Actions({
 }: ActionsProps) {
   const row = cn(
     "flex min-w-0 flex-wrap items-center gap-2",
-    "max-phone:[&_[data-slot=button]]:min-h-11",
     align === "end" && "justify-end",
   );
   if (!besideFields)

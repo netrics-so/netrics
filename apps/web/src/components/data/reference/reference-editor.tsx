@@ -2,7 +2,6 @@
 import type { ReactNode } from "react";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
-import { PageAction } from "@netrics/ui/components/page-header";
 import { editorBanner } from "../editor/editor-banner";
 import { EditorFrame } from "../editor/editor-frame";
 import { PasteFlyout } from "./paste-flyout";
@@ -69,11 +68,13 @@ export function ReferenceEditor({
             {t(busy ? "saving" : "saveReference")}
           </Button>
         }
-        actions={
-          <PageAction disabled={busy} onClick={() => editor.setPasteOpen(true)}>
-            {t("referenceEditor.pasteTitle")}
-          </PageAction>
-        }
+        actions={[
+          {
+            label: t("referenceEditor.pasteTitle"),
+            disabled: busy,
+            onClick: () => editor.setPasteOpen(true),
+          },
+        ]}
         moreLabel={t("referenceEditor.more")}
         banner={editorBanner(notice, banner)}
         edit={<ReferenceFields editor={editor} />}

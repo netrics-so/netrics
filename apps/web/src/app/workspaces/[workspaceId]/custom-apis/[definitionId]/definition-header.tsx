@@ -6,7 +6,7 @@ import { StatusChip } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
 
 import {
-  DefinitionPageActions,
+  definitionPageActions,
   useDefinitionActions,
   type DefinitionAccess,
   type DefinitionRef,
@@ -84,11 +84,9 @@ export function DefinitionHeader({
             </Button>
           )
         }
-        menuActions={
-          <DefinitionPageActions
-            actions={actions.filter((action) => action.id !== "connect")}
-          />
-        }
+        menuActions={definitionPageActions(
+          actions.filter((action) => action.id !== "connect"),
+        )}
         moreLabel={t("menu.more")}
       />
       {dialog}

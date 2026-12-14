@@ -33,7 +33,7 @@ import { Page } from "./page";
 import { Card, CardLink, CardOption, CardOptionGroup } from "./card";
 import { Checkbox } from "./checkbox";
 import { CodeBlock } from "./code-block";
-import { Breadcrumb, PageAction, PageHeader } from "./page-header";
+import { Breadcrumb, PageHeader } from "./page-header";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { PopoverGroup, PopoverItem, PopoverSeparator } from "./popover-list";
 import { RadioGroup } from "./radio-group";
@@ -268,13 +268,23 @@ describe("the page frame passes native attributes on", () => {
     expect(crumbs.getAttribute("data-depth")).toBe("2");
   });
 
-  it("PageAction: to its button", async () => {
+  it("a page action (data): to its button", async () => {
     await mount(
-      <PageAction data-testid="export" aria-describedby="why">
-        Export
-      </PageAction>,
+      <PageHeader
+        title="Sources"
+        actions={[
+          {
+            label: "Export",
+            "data-testid": "export",
+            "aria-describedby": "why",
+          },
+        ]}
+        moreLabel="More actions"
+      />,
     );
-    const button = document.querySelector('[data-testid="export"]')!;
+    const button = document.querySelector(
+      '[data-slot="page-header"] [data-testid="export"]',
+    )!;
     expect(button.tagName).toBe("BUTTON");
     expect(button.getAttribute("aria-describedby")).toBe("why");
   });

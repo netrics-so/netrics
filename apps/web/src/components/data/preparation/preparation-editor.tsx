@@ -11,6 +11,7 @@ import {
   usePreparationEditor,
   type PreparationEditorProps,
 } from "./use-preparation-editor";
+import type { PageActions } from "@netrics/ui/components/page-header";
 
 /**
  * The preparation editor (spec "Editor frame"): EditorFrame with the
@@ -32,7 +33,7 @@ export function PreparationEditor({
   /** The divider's place from the split cookie (parseSplit). */
   initialSplit?: number;
   /** The host's actions for the overflow menu (Move to project, Delete). */
-  menuActions?: ReactNode;
+  menuActions?: PageActions;
   /** The host's banner about this item (a delete it refused). */
   notice?: ReactNode;
 }) {

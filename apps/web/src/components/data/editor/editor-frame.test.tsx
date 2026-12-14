@@ -3,7 +3,6 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
-import { PageAction } from "@netrics/ui/components/page-header";
 
 import { mountI18n } from "@/lib/i18n/test-render";
 import { LEAVE_GUARD_SELF } from "@/lib/leave-guard";
@@ -86,7 +85,7 @@ describe("EditorFrame", () => {
       frame({
         status: <span>Draft</span>,
         description: "Version 3",
-        actions: <PageAction>Save</PageAction>,
+        actions: [{ label: "Save" }],
       }),
     );
     const headings = allByRole("heading").filter((h) => h.tagName === "H1");

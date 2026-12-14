@@ -175,7 +175,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Files:**
 
 - Modify: `packages/ui/src/components/{button,icon-button,actions,data-table-menu,editable-grid-row,page-header}.tsx` and tests, `packages/ui/README.md`
-- Modify: `ws/custom-apis/[definitionId]/definition-header.tsx`, `W/components/custom-api/definition-actions.tsx` (`DefinitionPageActions` → `definitionPageActions(actions)`, a function returning PageAction elements), and any other `PageHeader` caller `pnpm typecheck` names; `e2e/shell-layers-targets.spec.ts`. No Button or IconButton in `apps/web/src` sets its own phone size today, so no caller override is left to remove.
+- Modify: `ws/custom-apis/[definitionId]/definition-header.tsx`, `W/components/custom-api/definition-actions.tsx` (`DefinitionPageActions` → `definitionPageActions(actions)`, a function returning `PageActionProps[]`), and any other `PageHeader` caller `pnpm typecheck` names; `e2e/shell-layers-targets.spec.ts`. No Button or IconButton in `apps/web/src` sets its own phone size today, so no caller override is left to remove.
 
 **Interfaces:**
 
@@ -186,13 +186,19 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
   // "size" (default): below 720 px the control is at least 44 px (IconButton 44 × 44; Button min-height 44, the small size too,
   //   inside and outside Actions). "area": the control keeps its visible size; a pseudo-element grows its tap area to 44 px.
   // DataTable's row menu button and EditableGrid's row buttons pass "area".
-  export type PageActions = ReactElement<PageActionProps> | Iterable<PageActions> | false | null | undefined;
-  PageHeader: actions?: PageActions; menuActions?: PageActions   // in development anything else throws, naming the element
+  // Actions are data (changed in review of #1224: elements built in a Server Component reach the client with a lazy type,
+  // so no element check is reliable). PageAction is no longer exported; PageHeader renders each action itself.
+  export type PageActionProps = { label: string; icon?: IconName; tone?: "default" | "danger"; onClick?: () => void;
+    disabled?: boolean; disabledReason?: string; render?: ReactElement /* a link element, e.g. <Link href … /> */ } & NativeAttributes;
+  export type PageActions = readonly (PageActionProps | false | null | undefined)[];   // false/null/undefined: a condition that does not hold
+  PageHeader: actions?: PageActions; menuActions?: PageActions   // anything else is a type error; plain data, so a Server Component passes it
+  //   (everything but `onClick`: a handler needs a Client Component)
+  // Every later task passes PageHeader actions (and EditorFrame's, which hands them on) in this form.
   ```
 
-- [ ] **Step 1:** Failing unit tests: `IconButton has the phone 44 px class by default and not with phoneTarget="area"`; `phoneTarget="area" renders the tap-area part and keeps the size class`; `a small Button outside Actions has the phone min-height`; `the row menu button of a DataTable uses the area target`; `PageHeader throws in development for a SegmentedControl in actions and accepts a fragment of PageActions`; `a component element in menuActions throws, naming it`.
+- [ ] **Step 1:** Failing unit tests: `IconButton has the phone 44 px class by default and not with phoneTarget="area"`; `phoneTarget="area" renders the tap-area part and keeps the size class`; `a small Button outside Actions has the phone min-height`; `the row menu button of a DataTable uses the area target`; `PageHeader` takes a list of actions as data, leaving out `false`, `null` and `undefined`; an element or text is a type error; actions built in a Server Component (a link action's element a lazy client reference) render.
 - [ ] **Step 2:** `shell-layers-targets.spec.ts` at 375 px: `every button and icon button of the gallery's buttons, icon-buttons and layers sections is hit at 44 × 44` (click at the corner of the 44 px box reaches the control); `a table row's menu is hit 44 px wide while its icon box keeps its size`; `two neighbouring tap areas in a dense row do not overlap`. Expected: FAIL.
-- [ ] **Step 3:** Implement; turn the custom API header's wrapper component into the function.
+- [ ] **Step 3:** Implement; turn the custom API header's wrapper component into the function, and every `PageHeader` caller's `<PageAction>` elements into `PageActionProps` data.
 - [ ] **Step 4:** `pnpm build && pnpm visual:update gallery shell data -g phone`, family by family; look at every changed image (only phone sizes change, only by the controls' size). `pnpm visual` in three engines. `git status --porcelain e2e/visual/__screenshots__ | grep -v "^ M"` prints nothing.
 - [ ] **Step 5:** `pnpm test`, `pnpm e2e shell-layers shell-layers-targets shell-page-header shell-table`. Commit, PR. Allowance: 0 new baselines (existing phone images change).
 
@@ -649,7 +655,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Interfaces:**
 
-- Consumes: Tasks 13 (`useDashboardActions`), 15 (`ShowOnScreensFlyout`, `onScreensHref(…, "page")`), `listDevices` (new on this page, only with `devices:view`), `SegmentedControl`, `RouteError`, `RouteNotFound`.
+- Consumes: Task 3 (`PageHeader` actions as data, `PageActions`), Tasks 13 (`useDashboardActions`), 15 (`ShowOnScreensFlyout`, `onScreensHref(…, "page")`), `listDevices` (new on this page, only with `devices:view`), `SegmentedControl`, `RouteError`, `RouteNotFound`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -790,7 +796,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
   ThemeInUseModal: { open: boolean; themeName: string; dashboards: string[]; onOpenChange: (open: boolean) => void }
   // built on Modal directly: title, the dashboards named, one footer button "Close"; not useConfirmation
   ```
-- Editor frame: header (back to Themes, the name, the contrast chip live, primary "Save" disabled with `saveBlockedReason`, menu "Reset to {base}", Delete); `SplitPane` (its ratio remembered per browser, as the Data editors) with the form (Name, one `ColorField` per token, Text size) and `ThemePreview` above the "Contrast" table in a polite live region; stacked behind "Edit" and "Preview" tabs below 1020 px. `useLeaveGuard(dirty)`. A 409 on save: error `Banner` "Someone else saved this theme" with "Reload". Delete: `useConfirmation`, then on 409 `theme_in_use` the `ThemeInUseModal`. Without `dashboards:update`: read-only, no Save. `generateMetadata` with the theme's name. Missing theme: `RouteNotFound`.
+- Editor frame: header (back to Themes, the name, the contrast chip live, primary "Save" disabled with `saveBlockedReason`, menu "Reset to {base}", Delete, as `PageActions` data); `SplitPane` (its ratio remembered per browser, as the Data editors) with the form (Name, one `ColorField` per token, Text size) and `ThemePreview` above the "Contrast" table in a polite live region; stacked behind "Edit" and "Preview" tabs below 1020 px. `useLeaveGuard(dirty)`. A 409 on save: error `Banner` "Someone else saved this theme" with "Reload". Delete: `useConfirmation`, then on 409 `theme_in_use` the `ThemeInUseModal`. Without `dashboards:update`: read-only, no Save. `generateMetadata` with the theme's name. Missing theme: `RouteNotFound`.
 
 - [ ] **Step 1:** Failing unit tests: `a half-typed hex keeps the last colour, blocks Save with its reason and is not sent` (Review Focus 5); `a pair that falls below AA appears in pairs and blocks Save`; `save sends version and only the draft`; `a 409 sets conflict and keeps the draft; reload replaces it and clears dirty` (Review Focus 5); `reset returns to the base and is dirty`; `ThemeInUseModal has exactly one button and names two dashboards with "and"`.
 - [ ] **Step 2:** `themes-journey.spec.ts` gains: `a changed colour, then a link in the menu: the leave question; Stay keeps the colour` (Review Focus 1); `a save while a newer version exists shows the banner; Reload shows the other person's colours`; `Delete of a theme a dashboard uses shows the informing dialog with only Close, and the theme is still there`; `Delete of an unused theme asks and returns to Themes`; `the divider moves by keyboard and the preview follows a colour as it is typed`; `at 375 px the Edit and Preview tabs switch and nothing overflows`.
@@ -804,7 +810,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Files:**
 
 - Create: `ws/templates/{page.tsx,template-cards.tsx,installs-table.tsx,installs-table.test.tsx,install-rows.ts,install-rows.test.ts,loading.tsx,error.tsx}`, `W/lib/api-template-installs.test.ts`, `e2e/templates-journey.spec.ts`
-- Modify: `ws/dashboards/page.tsx` and `dashboards-grid.tsx` (the header's menu action and the empty state's secondary action "Browse templates" → `templatesHref`), `W/lib/api.ts` (`loadTemplateInstalls`), `W/lib/app-nav.ts`, `app-nav.test.ts`, catalogs `dashboards`, `shell`, `e2e/shell-navigation.spec.ts`, `e2e/store-header.spec.ts`, `e2e/visual/build.visual.spec.ts`
+- Modify: `ws/dashboards/page.tsx` and `dashboards-grid.tsx` (the header's menu action, a `PageActionProps` with a `render` link, and the empty state's secondary action "Browse templates" → `templatesHref`), `W/lib/api.ts` (`loadTemplateInstalls`), `W/lib/app-nav.ts`, `app-nav.test.ts`, catalogs `dashboards`, `shell`, `e2e/shell-navigation.spec.ts`, `e2e/store-header.spec.ts`, `e2e/visual/build.visual.spec.ts`
 
 **Interfaces:**
 

@@ -328,6 +328,15 @@ describe("EditableGrid", () => {
     expect(editor()?.value).toBe("1,5");
   });
 
+  it("a row's menu button keeps its 40 px box and grows its tap area on phones", async () => {
+    await mount(<Harness initial={[["a", "Alpha", "1"]]} calls={calls()} />);
+    const button = document.querySelector<HTMLButtonElement>(
+      '[role="row"] [data-slot="icon-button"]',
+    )!;
+    expect(button.dataset.phoneTarget).toBe("area");
+    expect(button.className.split(/\s+/)).not.toContain("max-phone:size-11");
+  });
+
   it("removes selected rows together, and a row from its menu", async () => {
     const recorded = calls();
     await mount(

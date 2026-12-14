@@ -64,9 +64,16 @@ import { IconButton } from "./icon-button";
 type Placement = "row" | "menu";
 const PlacementContext = createContext<Placement>("row");
 
+/**
+ * One action of a page, as data: PageHeader renders it, a secondary
+ * button in the header and an item of the overflow menu. Plain data (a
+ * link action's `render` is an element), so a Server Component can build
+ * it and pass it to PageHeader across the server/client boundary:
+ * everything but `onClick`, since a handler needs a Client Component.
+ */
 export type PageActionProps = {
   /** The action's name. */
-  children: ReactNode;
+  label: string;
   icon?: IconName;
   /** danger: a destructive action (Delete), in the danger colour. */
   tone?: "default" | "danger";
@@ -79,27 +86,52 @@ export type PageActionProps = {
   disabledReason?: string;
   /**
    * A link action: the link element, such as `<Link href="/sync" />`
-   * (its children are the action's). A link-styled button in the row, a
+   * (the label becomes its children). A link-styled button in the row, a
    * link item in the overflow menu.
    */
   render?: ReactElement;
 } & NativeAttributes;
 
 /**
- * A secondary action of a page, for PageHeader's `actions` and
- * `menuActions`: a secondary button in the header, an item of the
- * overflow menu.
+ * What PageHeader's `actions` and `menuActions` take: a list of
+ * PageActionProps, in order, with `false`, `null` or `undefined` for an
+ * action whose condition does not hold (`[canMove && { … }]`). Nothing
+ * else type-checks: no elements, no text.
  */
-export function PageAction({
-  children,
-  icon,
-  tone = "default",
-  onClick,
-  disabled,
-  disabledReason,
-  render,
-  ...native
-}: PageActionProps) {
+export type PageActions = readonly (
+  PageActionProps | false | null | undefined
+)[];
+
+/** An action that is there, with its place in the list it came in. */
+type Present = { action: PageActionProps; at: number };
+
+/**
+ * The actions that are there, in order, each keeping its index in the
+ * caller's list: that index is its key, so a conditional action that
+ * appears or goes away before it leaves the others their buttons (and the
+ * focus or an open tooltip with them).
+ */
+function present(actions: PageActions | undefined): Present[] {
+  return (actions ?? []).flatMap((action, at) =>
+    action ? [{ action, at }] : [],
+  );
+}
+
+/** One action, as a button in the row or an item in the menu. */
+function PageActionControl({
+  action: {
+    label,
+    icon,
+    tone = "default",
+    onClick,
+    disabled,
+    disabledReason,
+    render,
+    ...native
+  },
+}: {
+  action: PageActionProps;
+}) {
   const placement = useContext(PlacementContext);
   if (placement === "menu")
     return (
@@ -112,7 +144,7 @@ export function PageAction({
         disabledReason={disabledReason}
         render={render}
       >
-        {children}
+        {label}
       </DropdownMenuItem>
     );
   const shared = {
@@ -125,11 +157,17 @@ export function PageAction({
   };
   return render ? (
     <Button {...shared} asChild>
-      {cloneElement(render, undefined, children)}
+      {cloneElement(render, undefined, label)}
     </Button>
   ) : (
-    <Button {...shared}>{children}</Button>
+    <Button {...shared}>{label}</Button>
   );
+}
+
+function renderActions(actions: Present[]) {
+  return actions.map(({ action, at }) => (
+    <PageActionControl key={at} action={action} />
+  ));
 }
 
 /** An overflow menu of PageActions, behind a "more" icon button. */
@@ -219,22 +257,21 @@ export type PageHeaderProps = NativeAttributes & {
     | { actions?: undefined; menuActions?: undefined; moreLabel?: undefined }
     | {
         /**
-         * The other actions, as buttons; on phones items of the overflow
-         * menu. PageActions only: anything else would be rendered inside
-         * the menu as it is.
+         * The other actions (data, PageActionProps), as buttons; on phones
+         * items of the overflow menu.
          */
-        actions: ReactNode;
+        actions: PageActions;
         /**
          * Actions that live in the overflow menu at every size (rarely
-         * used, or many): PageActions only.
+         * used, or many).
          */
-        menuActions?: ReactNode;
+        menuActions?: PageActions;
         /** The name of the overflow menu button ("More actions"). */
         moreLabel: string;
       }
     | {
-        actions?: ReactNode;
-        menuActions: ReactNode;
+        actions?: PageActions;
+        menuActions: PageActions;
         moreLabel: string;
       }
   );
@@ -264,6 +301,8 @@ export function PageHeader({
   primaryAction,
   ...native
 }: PageHeaderProps) {
+  const rowActions = present(actions);
+  const onlyMenu = present(menuActions);
   const [pinned, setPinned] = useState(false);
   const pinnedRef = useRef(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -390,28 +429,30 @@ export function PageHeader({
             <div className="mt-1 break-words text-ink-muted">{description}</div>
           ) : null}
         </div>
-        {actions || menuActions || primaryAction ? (
+        {rowActions.length || onlyMenu.length || primaryAction ? (
           <div
             data-slot="page-actions"
             className="flex max-w-full min-w-0 flex-wrap items-center gap-2"
           >
-            {actions ? (
+            {rowActions.length ? (
               <div className="flex min-w-0 flex-wrap items-center gap-2 max-phone:hidden">
-                {actions}
+                {renderActions(rowActions)}
               </div>
             ) : null}
-            {menuActions ? (
+            {onlyMenu.length ? (
               <MoreMenu label={moreLabel ?? ""} shownFrom="wide">
-                {menuActions}
+                {renderActions(onlyMenu)}
               </MoreMenu>
             ) : null}
             {/* Phones: one menu, the actions first. Only one of the two
                 menus is ever shown (and in the accessibility tree). */}
-            {actions || menuActions ? (
+            {rowActions.length || onlyMenu.length ? (
               <MoreMenu label={moreLabel ?? ""} shownFrom="phone">
-                {actions}
-                {actions && menuActions ? <DropdownMenuSeparator /> : null}
-                {menuActions}
+                {renderActions(rowActions)}
+                {rowActions.length && onlyMenu.length ? (
+                  <DropdownMenuSeparator />
+                ) : null}
+                {renderActions(onlyMenu)}
               </MoreMenu>
             ) : null}
             {primaryAction ? (

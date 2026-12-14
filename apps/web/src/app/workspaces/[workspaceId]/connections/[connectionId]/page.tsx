@@ -6,8 +6,8 @@ import type { ReactElement } from "react";
 import { Page } from "@netrics/ui/components/page";
 import {
   Breadcrumb,
-  PageAction,
   PageHeader,
+  type PageActions,
 } from "@netrics/ui/components/page-header";
 
 import { ConnectionStatusChip } from "@/components/data-area/connection-status-chip";
@@ -143,40 +143,29 @@ export default async function ConnectionPage({
   // From the same rule as data.canReloadHistory (header-reasons.ts):
   // no reason exactly when it can run.
   const historyReason = reasons.reloadHistory ?? undefined;
-  const menuActions = (
-    <>
-      {detail.history.supportsBackfill ? (
-        <PageAction
-          icon="refresh"
-          disabled={historyReason !== undefined}
-          disabledReason={historyReason}
-          render={
-            historyReason === undefined ? (
-              <Link
-                href={connectionTabHref(basePath, "sync", "history-reload")}
-              />
-            ) : undefined
-          }
-        >
-          {t("menu.reloadHistory")}
-        </PageAction>
-      ) : null}
-      <PageAction
-        icon="trash"
-        disabled={reasons.remove !== null}
-        disabledReason={reasons.remove ?? undefined}
-        render={
-          data.canDelete ? (
-            <Link
-              href={connectionTabHref(basePath, "settings", "danger-zone")}
-            />
-          ) : undefined
-        }
-      >
-        {connection.oauth ? t("menu.disconnect") : t("menu.delete")}
-      </PageAction>
-    </>
-  );
+  // Plain data (PageActionProps): it crosses to the client PageHeader
+  // (links, no onClick: a handler needs a Client Component).
+  const menuActions: PageActions = [
+    detail.history.supportsBackfill && {
+      label: t("menu.reloadHistory"),
+      icon: "refresh",
+      disabled: historyReason !== undefined,
+      disabledReason: historyReason,
+      render:
+        historyReason === undefined ? (
+          <Link href={connectionTabHref(basePath, "sync", "history-reload")} />
+        ) : undefined,
+    },
+    {
+      label: connection.oauth ? t("menu.disconnect") : t("menu.delete"),
+      icon: "trash",
+      disabled: reasons.remove !== null,
+      disabledReason: reasons.remove ?? undefined,
+      render: data.canDelete ? (
+        <Link href={connectionTabHref(basePath, "settings", "danger-zone")} />
+      ) : undefined,
+    },
+  ];
   const logo = connector?.logo ?? null;
 
   return (

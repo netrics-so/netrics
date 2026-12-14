@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, lazy } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, click, expectDisabledWithReason, mount } from "../test/dom";
+import {
+  cleanup,
+  click,
+  expectDisabledWithReason,
+  mount,
+  waitFor,
+} from "../test/dom";
 
 import { Page } from "./page";
-import { Breadcrumb, PageAction, PageHeader } from "./page-header";
+import { Breadcrumb, PageHeader, type PageActions } from "./page-header";
 
 /*
  * IntersectionObserver is not in jsdom: a stand-in that records what it
@@ -98,14 +104,10 @@ function Example({ onExport = () => {} }: { onExport?: () => void }) {
         }
         title="Connected sources"
         description="12 sources feeding 9 dashboards"
-        actions={
-          <>
-            <PageAction icon="refresh">Sync all</PageAction>
-            <PageAction icon="copy" onClick={onExport}>
-              Export
-            </PageAction>
-          </>
-        }
+        actions={[
+          { label: "Sync all", icon: "refresh" },
+          { label: "Export", icon: "copy", onClick: onExport },
+        ]}
         moreLabel="More actions"
         primaryAction={<button type="button">Add source</button>}
       />
@@ -266,30 +268,24 @@ function Detail({ onArchive = () => {} }: { onArchive?: () => void }) {
         title="Stripe production"
         status={<span data-testid="status">Healthy</span>}
         description="Revenue · last sync 2 min ago"
-        actions={
-          <PageAction icon="refresh" data-testid="sync">
-            Sync now
-          </PageAction>
-        }
-        menuActions={
-          <>
-            <PageAction
-              icon="external-link"
-              render={<a href="/docs/stripe" />}
-              data-testid="guide"
-            >
-              Open the guide
-            </PageAction>
-            <PageAction
-              icon="folder"
-              onClick={onArchive}
-              disabled
-              disabledReason="Only owners can archive"
-            >
-              Archive
-            </PageAction>
-          </>
-        }
+        actions={[
+          { label: "Sync now", icon: "refresh", "data-testid": "sync" },
+        ]}
+        menuActions={[
+          {
+            label: "Open the guide",
+            icon: "external-link",
+            render: <a href="/docs/stripe" />,
+            "data-testid": "guide",
+          },
+          {
+            label: "Archive",
+            icon: "folder",
+            onClick: onArchive,
+            disabled: true,
+            disabledReason: "Only owners can archive",
+          },
+        ]}
         moreLabel="More actions"
         primaryAction={<button type="button">Edit</button>}
       />
@@ -367,11 +363,13 @@ describe("PageHeader with an icon, a status and menu actions", () => {
     const html = renderToStaticMarkup(
       <PageHeader
         title="Sources"
-        actions={
-          <PageAction icon="external-link" render={<a href="/docs" />}>
-            Open the guide
-          </PageAction>
-        }
+        actions={[
+          {
+            label: "Open the guide",
+            icon: "external-link",
+            render: <a href="/docs" />,
+          },
+        ]}
         moreLabel="More actions"
       />,
     );
@@ -384,7 +382,7 @@ describe("PageHeader with an icon, a status and menu actions", () => {
     const html = renderToStaticMarkup(
       <PageHeader
         title="Sales"
-        actions={<PageAction tone="danger">Delete</PageAction>}
+        actions={[{ label: "Delete", tone: "danger" }]}
         moreLabel="More actions"
       />,
     );
@@ -392,11 +390,7 @@ describe("PageHeader with an icon, a status and menu actions", () => {
     await mount(
       <PageHeader
         title="Sales"
-        menuActions={
-          <PageAction icon="trash" tone="danger">
-            Delete
-          </PageAction>
-        }
+        menuActions={[{ label: "Delete", icon: "trash", tone: "danger" }]}
         moreLabel="More actions"
       />,
     );
@@ -410,5 +404,152 @@ describe("PageHeader with an icon, a status and menu actions", () => {
   it("without menu actions keeps one overflow button, for phones only", () => {
     const html = renderToStaticMarkup(<Example />);
     expect(html.match(/aria-label="More actions"/g)).toHaveLength(1);
+  });
+});
+
+describe("PageHeader's actions", () => {
+  it("takes a list of actions as data, leaving out false, null and undefined", () => {
+    const canMove = false;
+    const html = renderToStaticMarkup(
+      <PageHeader
+        title="Sources"
+        actions={[{ label: "Sync all" }, canMove && { label: "Move" }, null]}
+        menuActions={[undefined, { label: "Export" }]}
+        moreLabel="More actions"
+      />,
+    );
+    expect(html).toContain("Sync all");
+    expect(html).not.toContain("Move");
+    // The menu action is there: the wide overflow button exists too.
+    expect(html.match(/aria-label="More actions"/g)).toHaveLength(2);
+  });
+
+  it("an empty list is no actions: no overflow button", () => {
+    const html = renderToStaticMarkup(
+      <PageHeader
+        title="Sources"
+        actions={[false]}
+        menuActions={[]}
+        moreLabel="More actions"
+      />,
+    );
+    expect(html).not.toContain("More actions");
+    expect(html).not.toContain('data-slot="page-actions"');
+  });
+
+  it("refuses anything but actions as data at compile time", () => {
+    // Each assignment is a type error (checked by `pnpm typecheck`): an
+    // element and text are no PageActionProps.
+    // @ts-expect-error an element is not an action
+    const element: PageActions = <b />;
+    // @ts-expect-error text is not an action
+    const text: PageActions = "Archive";
+    // @ts-expect-error an element in the list is not an action
+    const inList: PageActions = [<b key="x" />];
+    const refused = [element, text, inList];
+    expect(refused).toHaveLength(3);
+  });
+});
+
+describe("PageHeader's actions across the server/client boundary", () => {
+  it("renders actions a Server Component built, a link action's element arriving as a lazy client reference", async () => {
+    // Next sends a client component that is an element's type (next/link's
+    // Link) as a lazy reference: on the client the type is a lazy wrapper.
+    // The actions themselves are plain data, so nothing inspects types.
+    const LazyLink = lazy(async () => ({
+      default: (props: { href: string; children?: React.ReactNode }) => (
+        <a {...props} />
+      ),
+    }));
+    await mount(
+      <PageHeader
+        title="Sources"
+        actions={[{ label: "Sync all", icon: "refresh" }]}
+        menuActions={[
+          {
+            label: "Open the guide",
+            icon: "external-link",
+            render: <LazyLink href="/docs" />,
+          },
+        ]}
+        moreLabel="More actions"
+      />,
+    );
+    expect(buttons(header(), "Sync all")).toHaveLength(1);
+    // The lazy link really renders: in the open menu, as a link item.
+    await click(moreButtons().find((b) => shownFrom(b) === "wide")!);
+    await waitFor(() => document.querySelector('[role="menu"]') !== null);
+    const item = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((menuItem) => menuItem.textContent === "Open the guide")!;
+    expect(item.tagName).toBe("A");
+    expect(item.getAttribute("href")).toBe("/docs");
+  });
+
+  it("a lazy client link as a row action renders as a link-styled button", async () => {
+    const LazyLink = lazy(async () => ({
+      default: (props: { href: string; children?: React.ReactNode }) => (
+        <a {...props} />
+      ),
+    }));
+    await mount(
+      <PageHeader
+        title="Sources"
+        actions={[
+          {
+            label: "Open the guide",
+            icon: "external-link",
+            render: <LazyLink href="/docs" />,
+          },
+        ]}
+        moreLabel="More actions"
+      />,
+    );
+    const link = header().querySelector<HTMLAnchorElement>(
+      '[data-slot="page-actions"] a[href="/docs"]',
+    )!;
+    expect(link.textContent).toBe("Open the guide");
+    expect(link.dataset.slot).toBe("button");
+    expect(link.dataset.variant).toBe("secondary");
+  });
+
+  it("a conditional action that appears or goes away leaves the focus on the button after it", async () => {
+    const list = (middle: boolean) => [
+      { label: "Sync all" },
+      middle && { label: "Export" },
+      { label: "History", "data-testid": "history" },
+    ];
+    const view = (middle: boolean) => (
+      <PageHeader
+        title="Sources"
+        actions={list(middle)}
+        moreLabel="More actions"
+      />
+    );
+    const { rerender } = await mount(view(true));
+    const history = () =>
+      header().querySelector<HTMLElement>(
+        '[data-slot="page-actions"] [data-testid="history"]',
+      )!;
+    const before = history();
+    await act(async () => before.focus());
+    await rerender(view(false));
+    expect(history()).toBe(before);
+    expect(document.activeElement).toBe(before);
+    await rerender(view(true));
+    expect(history()).toBe(before);
+    expect(document.activeElement).toBe(before);
+  });
+
+  it("survives the trip as data: the same actions after a JSON round trip render the same", () => {
+    const actions = [
+      { label: "Sync all", icon: "refresh" as const, "data-testid": "sync" },
+      { label: "Delete", tone: "danger" as const, disabled: true },
+    ];
+    const render = (list: typeof actions) =>
+      renderToStaticMarkup(
+        <PageHeader title="Sources" actions={list} moreLabel="More actions" />,
+      ).replace(/ id="[^"]*"|aria-describedby="[^"]*"/g, "");
+    expect(render(JSON.parse(JSON.stringify(actions)))).toBe(render(actions));
   });
 });
