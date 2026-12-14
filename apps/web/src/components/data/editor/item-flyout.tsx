@@ -57,10 +57,10 @@ export function ItemFlyout({
     if (asking.current) return;
     asking.current = true;
     const discard = await confirm.ask({
-      title: t("modelEditor.discardTitle"),
-      text: t("modelEditor.discardText"),
-      confirm: t("modelEditor.discard"),
-      cancel: t("modelEditor.keepEditing"),
+      title: t("itemFlyout.discardTitle"),
+      text: t("itemFlyout.discardText"),
+      confirm: t("itemFlyout.discard"),
+      cancel: t("itemFlyout.keepEditing"),
       destructive: true,
     });
     asking.current = false;

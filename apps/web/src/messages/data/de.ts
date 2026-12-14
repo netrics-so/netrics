@@ -769,10 +769,6 @@ export const dataDe: Catalog<typeof dataEn> = {
       measureOf: "Kennzahl in {model}",
       dimensionOf: "Dimension in {model}",
       applyChanges: "Änderungen übernehmen",
-      discardTitle: "Änderungen verwerfen?",
-      discardText: "Was du hier geändert hast, wird nicht behalten.",
-      discard: "Verwerfen",
-      keepEditing: "Weiter bearbeiten",
       removeTitle: "{name} entfernen?",
       removeText:
         "Diese lesen die Kennzahl. Nach dem nächsten Veröffentlichen zeigen ihre Widgets einen Fehler, bis sie eine andere Kennzahl verwenden.",
@@ -799,6 +795,14 @@ export const dataDe: Catalog<typeof dataEn> = {
         labelGone:
           "Diese Spalte für Anzeigenamen ist nicht mehr in den Daten. Wähle eine andere oder keine.",
       },
+    },
+    // The flyout of one item (a measure, a dimension, a field): its
+    // question when unapplied input would be lost.
+    itemFlyout: {
+      discardTitle: "Änderungen verwerfen?",
+      discardText: "Was du hier geändert hast, wird nicht behalten.",
+      discard: "Verwerfen",
+      keepEditing: "Weiter bearbeiten",
     },
     referenceEditor: {
       untitled: "Unbenannte Tabelle",

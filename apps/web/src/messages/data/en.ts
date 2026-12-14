@@ -757,10 +757,6 @@ export const dataEn = {
       measureOf: "Measure in {model}",
       dimensionOf: "Dimension in {model}",
       applyChanges: "Apply changes",
-      discardTitle: "Discard your changes?",
-      discardText: "What you changed here is not kept.",
-      discard: "Discard",
-      keepEditing: "Keep editing",
       removeTitle: "Remove {name}?",
       removeText:
         "These read the measure. After the next publish their widgets show an error until they use another measure.",
@@ -786,6 +782,14 @@ export const dataEn = {
         labelGone:
           "This display name column is not in the data any more. Choose another or none.",
       },
+    },
+    // The flyout of one item (a measure, a dimension, a field): its
+    // question when unapplied input would be lost.
+    itemFlyout: {
+      discardTitle: "Discard your changes?",
+      discardText: "What you changed here is not kept.",
+      discard: "Discard",
+      keepEditing: "Keep editing",
     },
     referenceEditor: {
       untitled: "Untitled table",
