@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { cleanup, click, mount, press, settle } from "../test/dom";
 
-import { Combobox } from "./combobox";
+import { Combobox, type ComboboxOption, type ComboboxProps } from "./combobox";
 import { Field } from "./field";
 
 afterEach(cleanup);
@@ -393,7 +393,7 @@ describe("Combobox", () => {
       onLoad?: () => void;
       onSearch?: (text: string) => void;
       statusLabel?: string;
-      loadError?: { label: string; retryLabel: string; onRetry: () => void };
+      loadError?: ComboboxProps["loadError"];
     }) {
       const [search, setSearch] = useState("");
       const [value, setValue] = useState<string[]>(initial);
@@ -428,8 +428,9 @@ describe("Combobox", () => {
             more={more ? { label: "Show 100 more", onLoad } : undefined}
             loadError={loadError}
             createOption={(text) =>
-              text.trim() ? { value: text, label: `Use “${text}”` } : null
+              text.trim() ? { value: text, label: text } : null
             }
+            createLabel={(label) => `Use “${label}”`}
           />
           <output>{value.join(",")}</output>
         </>
@@ -588,8 +589,9 @@ describe("Combobox", () => {
             aria-label="Value"
             search={{ value: search, onValueChange: setSearch }}
             createOption={(text) =>
-              text ? { value: "v4", label: `Use “${text}”` } : null
+              text ? { value: "v4", label: text } : null
             }
+            createLabel={(label) => `Use “${label}”`}
           />
         );
       }
@@ -695,5 +697,285 @@ describe("Combobox", () => {
       await type(search()!, "shop");
       expect(options().map(descriptionOf)).toEqual(["Shop analytics"]);
     });
+
+    /**
+     * A caller whose options and loading the test sets directly: a search
+     * that is still being read keeps its old rows (as useFilterValues
+     * does), then its answer replaces them.
+     */
+    let setList: (options: ComboboxOption[]) => void = () => {};
+    let setBusy: (loading: boolean) => void = () => {};
+    let setPaging: (loading: boolean) => void = () => {};
+    function Driven({ many = false }: { many?: boolean }) {
+      const [options, setOptions] = useState<ComboboxOption[]>(ALL.slice(0, 5));
+      const [loading, setLoading] = useState(false);
+      const [paging, setPagingState] = useState(false);
+      const [search, setSearch] = useState("");
+      const [one, setOne] = useState<string | null>(null);
+      const [several, setSeveral] = useState<string[]>([]);
+      setList = setOptions;
+      setBusy = setLoading;
+      setPaging = setPagingState;
+      const shared = {
+        options,
+        searchLabel: "Search values",
+        emptyLabel: "None.",
+        "aria-label": "Values",
+        search: { value: search, onValueChange: setSearch },
+        loading,
+        loadingLabel: "Loading values…",
+        more: { label: "Show 100 more", onLoad: () => {}, loading: paging },
+      };
+      return (
+        <>
+          {many ? (
+            <Combobox
+              {...shared}
+              multiple
+              value={several}
+              onValueChange={setSeveral}
+              summary={`${several.length} chosen`}
+              selectShownLabel="Select all shown"
+              clearShownLabel="Clear shown"
+            />
+          ) : (
+            <Combobox {...shared} value={one} onValueChange={setOne} />
+          )}
+          <output>{many ? several.join(",") : (one ?? "")}</output>
+        </>
+      );
+    }
+    const highlighted = () =>
+      options().filter((option) => option.hasAttribute("data-highlighted"));
+
+    it("a search being read leaves its old rows inert: arrow to row 3, other rows arrive, Enter chooses nothing", async () => {
+      await mount(<Driven />);
+      trigger().focus();
+      await press("ArrowDown", {}, trigger());
+      await settle(50);
+      await press("ArrowDown", {}, search());
+      await press("ArrowDown", {}, search());
+      await press("ArrowDown", {}, search());
+      expect(highlighted().map(nameOf)).toEqual(["Value 2"]);
+      // A new search: still being read, the old rows stay in sight.
+      await type(search()!, "Val");
+      await act(async () => setBusy(true));
+      await settle();
+      expect(document.body.textContent).toContain("Value 2");
+      // Shown, not offered: no option, nothing highlighted.
+      expect(options()).toHaveLength(0);
+      await press("ArrowDown", {}, search());
+      await press("Enter", {}, search());
+      expect(chosenText()).toBe("");
+      // Enter while it reads does nothing, not even close.
+      expect(trigger().getAttribute("aria-expanded")).toBe("true");
+      // The answer, other rows: nothing is highlighted, so Enter takes
+      // nothing the user did not hear.
+      await act(async () => {
+        setList(ALL.slice(100, 105));
+        setBusy(false);
+      });
+      await settle();
+      expect(options().map(nameOf)[0]).toBe("Value 100");
+      expect(highlighted()).toHaveLength(0);
+      await press("Enter", {}, search());
+      expect(chosenText()).toBe("");
+    });
+
+    it("Select all shown while a search is read ticks nothing", async () => {
+      await mount(<Driven many />);
+      await click(trigger());
+      await act(async () => setBusy(true));
+      await settle();
+      const all = button("Select all shown");
+      expect(all.getAttribute("aria-disabled")).toBe("true");
+      await click(all);
+      await click(button("Clear shown"));
+      expect(chosenText()).toBe("");
+      await act(async () => setBusy(false));
+      await settle();
+      await click(button("Select all shown"));
+      expect(chosenText()).toBe("v0,v1,v2,v3,v4");
+    });
+
+    it("a page of more keeps the highlight on the same value", async () => {
+      await mount(<Driven />);
+      trigger().focus();
+      await press("ArrowDown", {}, trigger());
+      await settle(50);
+      await press("ArrowDown", {}, search());
+      await press("ArrowDown", {}, search());
+      expect(highlighted().map(nameOf)).toEqual(["Value 1"]);
+      await act(async () => setPaging(true));
+      await settle();
+      // While a page loads, the rows stay options (it only appends).
+      expect(options()).toHaveLength(5);
+      await act(async () => {
+        setList(ALL.slice(0, 10));
+        setPaging(false);
+      });
+      await settle();
+      expect(options()).toHaveLength(10);
+      expect(highlighted().map(nameOf)).toEqual(["Value 1"]);
+      await press("Enter", {}, search());
+      expect(chosenText()).toBe("v1");
+    });
+
+    it("the status row says Loading while a page of more loads", async () => {
+      await mount(<Driven />);
+      await click(trigger());
+      await act(async () => setPaging(true));
+      await settle();
+      expect(said()).toBe("Loading values…");
+      // A page appends: the listbox is not busy, its rows still count.
+      expect(list()!.hasAttribute("aria-busy")).toBe(false);
+    });
+
+    it("labelOf names a chosen single value the options do not hold; null says it is gone", async () => {
+      const known: Record<string, string | null> = {
+        '"de"': "Germany",
+        '"gone"': null,
+      };
+      const { rerender } = await mount(
+        <Combobox
+          options={ALL.slice(0, 3)}
+          value={'"de"'}
+          onValueChange={() => {}}
+          labelOf={(value) => known[value] ?? null}
+          unavailableLabel="Not available any more"
+          searchLabel="Search values"
+          emptyLabel="None."
+          aria-label="Country"
+          search={{ value: "", onValueChange: () => {} }}
+        />,
+      );
+      expect(trigger().textContent).toBe("Germany");
+      expect(trigger().hasAttribute("data-unavailable")).toBe(false);
+      await rerender(
+        <Combobox
+          options={ALL.slice(0, 3)}
+          value={'"gone"'}
+          onValueChange={() => {}}
+          labelOf={(value) => known[value] ?? null}
+          unavailableLabel="Not available any more"
+          searchLabel="Search values"
+          emptyLabel="None."
+          aria-label="Country"
+          search={{ value: "", onValueChange: () => {} }}
+        />,
+      );
+      expect(trigger().textContent).toBe("Not available any more");
+      expect(trigger().hasAttribute("data-unavailable")).toBe(true);
+    });
+
+    it("multiple: the summary reads chosen values through the caller's labelOf", async () => {
+      const names: Record<string, string> = {
+        '"de"': "Germany",
+        '"fr"': "France",
+      };
+      await mount(
+        <Combobox
+          multiple
+          options={ALL.slice(0, 3)}
+          value={['"de"', '"fr"']}
+          onValueChange={() => {}}
+          labelOf={(value) => names[value] ?? null}
+          summary={(chosen) => chosen.map((value) => names[value]).join(", ")}
+          selectShownLabel="Select all shown"
+          clearShownLabel="Clear shown"
+          searchLabel="Search values"
+          emptyLabel="None."
+          aria-label="Countries"
+          search={{ value: "", onValueChange: () => {} }}
+        />,
+      );
+      expect(trigger().textContent).toBe("Germany, France");
+    });
+
+    it("createLabel words the row as an action; once chosen the value reads its own label (single)", async () => {
+      function Typed() {
+        const [search, setSearch] = useState("");
+        const [value, setValue] = useState<string | null>(null);
+        return (
+          <Combobox
+            options={[]}
+            value={value}
+            onValueChange={setValue}
+            searchLabel="Search values"
+            emptyLabel="None."
+            aria-label="Value"
+            search={{ value: search, onValueChange: setSearch }}
+            createOption={(text) =>
+              text ? { value: `"${text}"`, label: text } : null
+            }
+            createLabel={(label) => `Use “${label}”`}
+          />
+        );
+      }
+      await mount(<Typed />);
+      await click(trigger());
+      await type(search()!, "4711");
+      // The row is named as the action it is.
+      expect(nameOf(options()[0]!)).toBe("Use “4711”");
+      await click(options()[0]!);
+      expect(trigger().getAttribute("aria-expanded")).toBe("false");
+      expect(trigger().textContent).toBe("4711");
+    });
+
+    it("multiple: a created value is ticked as itself, its row stays worded as the action", async () => {
+      await mount(<Remote />);
+      await click(trigger());
+      await type(search()!, "Zed");
+      const row = options().at(-1)!;
+      expect(nameOf(row)).toBe("Use “Zed”");
+      await click(row);
+      expect(chosenText()).toBe("Zed");
+      expect(options().at(-1)!.getAttribute("aria-selected")).toBe("true");
+    });
+
+    it("a failure without a retry offers none, and a typed value can still be taken", async () => {
+      await mount(
+        <Remote
+          more={false}
+          loadError={{ label: "Your role cannot load these values." }}
+        />,
+      );
+      await click(trigger());
+      expect(said()).toBe("Your role cannot load these values.");
+      expect(document.querySelector('[data-slot="combobox-more"]')).toBeNull();
+      await type(search()!, "Zed");
+      await click(options().at(-1)!);
+      expect(chosenText()).toBe("Zed");
+    });
+  });
+
+  it("without search: a picked value the options then drop reads unavailableLabel (stage 2)", async () => {
+    function Dropping() {
+      const [value, setValue] = useState<string | null>(null);
+      const [options, setOptions] = useState(DATASETS);
+      return (
+        <>
+          <Combobox
+            options={options}
+            value={value}
+            onValueChange={setValue}
+            unavailableLabel="Not available any more"
+            searchLabel="Search datasets"
+            emptyLabel="None."
+            aria-label="Dataset"
+          />
+          <button type="button" onClick={() => setOptions(DATASETS.slice(2))}>
+            Change source
+          </button>
+        </>
+      );
+    }
+    await mount(<Dropping />);
+    await click(trigger());
+    await click(options()[0]!);
+    expect(trigger().textContent).toBe("Visitors by country");
+    await click(button("Change source"));
+    expect(trigger().textContent).toBe("Not available any more");
+    expect(trigger().hasAttribute("data-unavailable")).toBe(true);
   });
 });

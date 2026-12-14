@@ -52,25 +52,47 @@ import { SpinnerMark } from "./spinner";
  * the search field is the caller's, the options are shown as given (not
  * filtered here), and the popup gains
  * - a status row, a polite live region always in the popup: the
- *   caller's `loadingLabel` while `loading` (the listbox is aria-busy and
- *   "nothing found" waits), else `statusLabel` ("100 of 5,000 values"),
- *   so a new search's count and a new page are announced;
+ *   caller's `loadingLabel` while `loading` or `more.loading`, else
+ *   `statusLabel` ("100 of 5,000 values"), so a new search's count and a
+ *   new page are announced;
  * - `more`, a last row after the listbox ("Show 100 more"): a button,
  *   an action and not a result. Enter or a press loads, the popup stays
  *   open and the focus stays on it while it loads (aria-disabled, not
  *   disabled); the new rows are appended, so the list keeps its scroll
  *   position and the highlighted option its place. When it goes away
  *   under the focus (the last page), the focus goes back to the search;
- * - `loadError`: what failed, in the status row in place of the count,
- *   and the last row becomes its retry;
- * - `createOption`: the typed text as an option ("Use “4711”"), offered
- *   last while no option has its value, so a value that is not in the
- *   list (or not loaded yet) can be taken. It is not one of the shown
- *   options that "Select all shown" ticks.
+ * - `loadError`: what failed, in the status row in place of the count;
+ *   with `retryLabel` and `onRetry` the last row becomes its retry,
+ *   without them (a failure a retry cannot mend, such as a role that may
+ *   not read the values) there is none;
+ * - `createOption`: the typed text as an option with the value's own
+ *   label ("4711"), offered last while no option has its value, so a
+ *   value that is not in the list (or not loaded yet) can be taken. Its
+ *   row reads `createLabel(label)` ("Use “4711”"), so it is heard as an
+ *   action; once chosen, the trigger reads the label itself. It is not
+ *   one of the shown options that "Select all shown" ticks.
+ *
+ * What can be chosen is what was seen or heard: `loading` means the
+ * caller is reading a new search whose answer replaces the list. Until
+ * it is in, the old rows stay in sight (the list does not collapse under
+ * the keyboard) but are not options: the listbox is empty and aria-busy,
+ * so nothing is highlighted, Enter takes nothing, and "Select all shown"
+ * / "Clear shown" do nothing (aria-disabled). When the answer arrives,
+ * no option is highlighted (Base UI 1.9 keeps a highlight by position,
+ * which would land on another value; it offers no way to move it to the
+ * same value): the status row announces the new count and the arrows
+ * start from the top. A page of `more` (`more.loading`) only appends, so
+ * the rows stay options and the highlight stays on its value.
+ *
  * A tick (multiple) keeps the search and the pages loaded, so several
  * values can be ticked from one search. Without `search` none of it
- * applies and nothing changes. A single value chosen from an earlier page
- * keeps its label on the trigger.
+ * applies and nothing changes. With it, a single value chosen from an
+ * earlier page keeps its label on the trigger.
+ *
+ * `labelOf` (any mode): the label of a chosen value the options do not
+ * hold (a saved value not on the loaded page), or null when it no longer
+ * exists, which reads `unavailableLabel` (single). With `multiple` the
+ * caller's `summary` reads its labels the same way.
  */
 
 export type ComboboxOption = {
@@ -119,6 +141,20 @@ type ManyProps = ManyValueProps & {
 
 type ValueProps = SingleProps | ManyProps;
 
+/** `createLabel` is required with `createOption`. */
+type CreateProps =
+  | { createOption?: undefined; createLabel?: undefined }
+  | {
+      /**
+       * With `search`: the typed text as an option (the value and its own
+       * label), or null for none; offered last while no option has its
+       * value.
+       */
+      createOption: (search: string) => ComboboxOption | null;
+      /** The created option's row, as an action: `Use “${label}”`. */
+      createLabel: (label: string) => string;
+    };
+
 /** `loadingLabel` is required with `loading`. */
 type LoadingProps =
   | { loading?: undefined; loadingLabel?: string }
@@ -131,6 +167,7 @@ type LoadingProps =
 
 export type ComboboxProps = ValueProps &
   LoadingProps &
+  CreateProps &
   NativeAttributes & {
     /**
      * The caller searches (on the server, say): the search field's text
@@ -145,15 +182,18 @@ export type ComboboxProps = ValueProps &
     /** With `search`: a last row that loads more ("Show 100 more"). */
     more?: { label: string; onLoad: () => void; loading?: boolean };
     /**
-     * With `search`: reading failed. `label` takes the status row,
-     * `retryLabel` the last row, which calls `onRetry`.
+     * With `search`: reading failed. `label` takes the status row; with
+     * `retryLabel` and `onRetry` the last row is a retry, without them
+     * (a retry cannot mend it) there is none.
      */
-    loadError?: { label: string; retryLabel: string; onRetry: () => void };
+    loadError?:
+      | { label: string; retryLabel: string; onRetry: () => void }
+      | { label: string; retryLabel?: undefined; onRetry?: undefined };
     /**
-     * With `search`: the typed text as an option, or null for none;
-     * offered last while no option has its value.
+     * The label of a chosen value the options do not hold, or null when
+     * it no longer exists (single: `unavailableLabel`).
      */
-    createOption?: (search: string) => ComboboxOption | null;
+    labelOf?: (value: string) => string | null;
     options: ComboboxOption[];
     /** The search field's name and placeholder ("Search datasets"). */
     searchLabel: string;
@@ -181,6 +221,10 @@ export type ComboboxProps = ValueProps &
     "aria-label"?: string;
     className?: string;
   };
+
+/** An option's row (and an old row shown while a search is read). */
+const ROW =
+  "flex min-h-10 cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-base outline-none select-none max-phone:min-h-11 phone:text-sm data-highlighted:bg-fill data-selected:font-[560] data-disabled:cursor-not-allowed data-disabled:opacity-45";
 
 /** Lower case without accents, so "Gross" finds "Groß" and "Größe". */
 function folded(text: string): string {
@@ -232,6 +276,8 @@ export function Combobox(props: ComboboxProps) {
     more,
     loadError,
     createOption,
+    createLabel,
+    labelOf,
     ...native
   } = props;
   const options = useStableOptions(given);
@@ -261,7 +307,10 @@ export function Combobox(props: ComboboxProps) {
   // In the layer stack while open, as the Select: a press outside that
   // closes the popup does not also close the flyout it sits in.
   const ignores = useLayer(open);
-  const created = search && createOption ? createOption(search.value) : null;
+  // A new search is being read: its old rows are shown, not offered.
+  const searching = !!search && !!loading;
+  const created =
+    search && createOption && !searching ? createOption(search.value) : null;
   const { byValue, values, searchable } = useMemo(
     () => ({
       byValue: new Map(options.map((option) => [option.value, option])),
@@ -288,18 +337,32 @@ export function Combobox(props: ComboboxProps) {
       .filter(([, text]) => words.every((word) => text.includes(word)))
       .map(([item]) => item);
   }, [values, searchable, query, search]);
-  const listed = offered ? [...shown, offered.value] : shown;
+  const listed = searching ? [] : offered ? [...shown, offered.value] : shown;
   const optionOf = (item: string) =>
     item === offered?.value ? offered : byValue.get(item)!;
+  // Only with a caller's search: without it a value the options drop
+  // reads unavailableLabel, as in stage 2.
+  const pickedLabel =
+    search && single !== null && picked?.value === single
+      ? picked.label
+      : undefined;
+  const callerLabel =
+    single !== null && !byValue.has(single) && pickedLabel === undefined
+      ? (labelOf?.(single) ?? undefined)
+      : undefined;
   const unavailable =
-    single !== null && !byValue.has(single) && picked?.value !== single;
+    single !== null &&
+    !byValue.has(single) &&
+    pickedLabel === undefined &&
+    callerLabel === undefined;
   const label = multiple
     ? typeof summary === "function"
       ? summary(chosen)
       : summary
     : single !== null
       ? (byValue.get(single)?.label ??
-        (picked?.value === single ? picked.label : undefined) ??
+        pickedLabel ??
+        callerLabel ??
         unavailableLabel ??
         single)
       : null;
@@ -314,7 +377,9 @@ export function Combobox(props: ComboboxProps) {
   const footer = !search
     ? null
     : loadError
-      ? { label: loadError.retryLabel, run: loadError.onRetry, busy: false }
+      ? loadError.onRetry
+        ? { label: loadError.retryLabel, run: loadError.onRetry, busy: false }
+        : null
       : more
         ? { label: more.label, run: more.onLoad, busy: !!more.loading }
         : null;
@@ -332,13 +397,13 @@ export function Combobox(props: ComboboxProps) {
     ? null
     : loadError
       ? loadError.label
-      : loading
-        ? (loadingLabel ?? null)
+      : (loading || more?.loading) && loadingLabel
+        ? loadingLabel
         : (statusLabel ?? null);
   return (
     <ComboboxPrimitive.Root<string, boolean | undefined>
       multiple={multiple}
-      items={offered ? [...values, offered.value] : values}
+      items={searching ? [] : offered ? [...values, offered.value] : values}
       filteredItems={listed}
       itemToStringLabel={(item: string) =>
         (item === offered?.value ? offered : byValue.get(item))?.label ?? item
@@ -432,6 +497,13 @@ export function Combobox(props: ComboboxProps) {
               <ComboboxPrimitive.Input
                 ref={searchRef}
                 data-slot="combobox-search"
+                onKeyDown={(event) => {
+                  // While a search is read Enter takes nothing (see above);
+                  // nor does it close the popup.
+                  if (!searching || event.key !== "Enter") return;
+                  event.preventDefault();
+                  event.preventBaseUIHandler();
+                }}
                 aria-label={searchLabel}
                 placeholder={searchLabel}
                 className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted phone:text-sm"
@@ -445,7 +517,10 @@ export function Combobox(props: ComboboxProps) {
                   variant="ghost"
                   size="small"
                   className="max-phone:h-11"
-                  onClick={() => setMany(new Set([...chosen, ...shown]))}
+                  aria-disabled={searching || undefined}
+                  onClick={() => {
+                    if (!searching) setMany(new Set([...chosen, ...shown]));
+                  }}
                 >
                   {selectShownLabel}
                 </Button>
@@ -454,7 +529,9 @@ export function Combobox(props: ComboboxProps) {
                   variant="ghost"
                   size="small"
                   className="max-phone:h-11"
+                  aria-disabled={searching || undefined}
                   onClick={() => {
+                    if (searching) return;
                     const hidden = new Set(shown);
                     setMany(
                       new Set(chosen.filter((item) => !hidden.has(item))),
@@ -473,7 +550,9 @@ export function Combobox(props: ComboboxProps) {
                 data-error={loadError ? "" : undefined}
                 className="flex items-center gap-2 border-b border-line-soft px-3.5 py-2 text-[13px] text-ink-muted empty:border-b-0 empty:p-0 data-error:font-[540] data-error:text-bad"
               >
-                {loading && !loadError ? <SpinnerMark /> : null}
+                {(loading || more?.loading) && !loadError ? (
+                  <SpinnerMark />
+                ) : null}
                 {status}
               </ComboboxPrimitive.Status>
             ) : null}
@@ -485,7 +564,7 @@ export function Combobox(props: ComboboxProps) {
               {search && (loading || loadError) ? null : emptyLabel}
             </ComboboxPrimitive.Empty>
             <ComboboxPrimitive.List
-              aria-busy={(search && loading) || undefined}
+              aria-busy={searching || undefined}
               className="max-h-[min(var(--available-height),20rem)] scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:hidden"
             >
               {(item: string, index: number) => {
@@ -499,7 +578,7 @@ export function Combobox(props: ComboboxProps) {
                     disabled={option.disabled}
                     data-slot="combobox-item"
                     data-created={isCreated || undefined}
-                    className="flex min-h-10 cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-base outline-none select-none max-phone:min-h-11 phone:text-sm data-highlighted:bg-fill data-selected:font-[560] data-disabled:cursor-not-allowed data-disabled:opacity-45"
+                    className={ROW}
                   >
                     {isCreated ? (
                       <Icon
@@ -515,7 +594,7 @@ export function Combobox(props: ComboboxProps) {
                         data-slot="combobox-item-label"
                         className="break-words hyphens-auto"
                       >
-                        {option.label}
+                        {isCreated ? createLabel!(option.label) : option.label}
                       </span>{" "}
                       {option.description ? (
                         <span
@@ -533,6 +612,48 @@ export function Combobox(props: ComboboxProps) {
                 );
               }}
             </ComboboxPrimitive.List>
+            {searching && shown.length > 0 ? (
+              // The last answer's rows while a new search is read: in
+              // sight, so the list does not collapse under the keyboard,
+              // but not options (see above): hidden from assistive
+              // technology, which hears the status row instead.
+              <div
+                aria-hidden="true"
+                inert
+                data-slot="combobox-stale"
+                className="max-h-[min(var(--available-height),20rem)] overflow-hidden p-1 opacity-60"
+              >
+                {shown.map((item) => {
+                  const option = byValue.get(item)!;
+                  const ticked = multiple
+                    ? chosen.includes(item)
+                    : single === item;
+                  return (
+                    <div
+                      key={item}
+                      data-selected={ticked || undefined}
+                      className={cn(ROW, "cursor-default")}
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="break-words hyphens-auto">
+                          {option.label}
+                        </span>
+                        {option.description ? (
+                          <span className="text-[13px] font-normal break-words hyphens-auto text-ink-muted">
+                            {option.description}
+                          </span>
+                        ) : null}
+                      </span>
+                      {ticked ? (
+                        <span className="flex shrink-0">
+                          <Icon name="check" size={16} />
+                        </span>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
             {footer ? (
               <div className="border-t border-line-soft p-1">
                 <button

@@ -685,7 +685,8 @@ export function RemoteChoices() {
   const [chosen, setChosen] = useState<string[]>([]);
   const [shown, setShown] = useState<{ value: string; label: string }[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  /** Reading a new search (its answer replaces the rows) or a page. */
+  const [reading, setReading] = useState<"search" | "page" | null>("search");
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const failedOnce = useRef(false);
@@ -709,20 +710,20 @@ export function RemoteChoices() {
   /** One request; a newer one makes its answer stale. */
   const send = (text: string, offset: number) => {
     const id = ++request.current;
-    setLoading(true);
+    setReading(offset === 0 ? "search" : "page");
     setFailed(false);
     const timer = setTimeout(() => {
       if (id !== request.current) return;
       if (/fail/i.test(text) && !failedOnce.current) {
         failedOnce.current = true;
         setFailed(true);
-        setLoading(false);
+        setReading(null);
         return;
       }
       const { page, total } = answer(text, offset);
       setShown((before) => (offset === 0 ? page : [...before, ...page]));
       setTotal(total);
-      setLoading(false);
+      setReading(null);
     }, REMOTE_DELAY_MS);
     return () => clearTimeout(timer);
   };
@@ -750,7 +751,7 @@ export function RemoteChoices() {
           searchLabel={t("remote.search")}
           emptyLabel={t("remote.none")}
           search={{ value: search, onValueChange: setSearch }}
-          loading={loading}
+          loading={reading === "search"}
           loadingLabel={t("remote.loading")}
           statusLabel={t("remote.shown", {
             shown: String(shown.length),
@@ -761,7 +762,7 @@ export function RemoteChoices() {
               ? {
                   label: t("remote.more"),
                   onLoad: () => setMore({ offset: shown.length }),
-                  loading,
+                  loading: reading === "page",
                 }
               : undefined
           }
@@ -775,13 +776,9 @@ export function RemoteChoices() {
               : undefined
           }
           createOption={(text) =>
-            text.trim()
-              ? {
-                  value: text.trim(),
-                  label: t("remote.use", { value: text.trim() }),
-                }
-              : null
+            text.trim() ? { value: text.trim(), label: text.trim() } : null
           }
+          createLabel={(label) => t("remote.use", { value: label })}
         />
       </Field>
     </div>
