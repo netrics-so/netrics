@@ -45,6 +45,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # CI otherwise renders production builds only; `next dev` hands
+      # client components lazy references that production does not (#1227).
+      - run: pnpm web:dev-smoke
       # The committed OpenAPI document must match the code (clients such as
       # the tvOS app are generated from it). Fix with `pnpm openapi`.
       - run: pnpm openapi:check

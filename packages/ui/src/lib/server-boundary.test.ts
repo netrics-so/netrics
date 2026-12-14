@@ -39,4 +39,63 @@ describe("elements across the server/client boundary", () => {
       .map(({ name }) => name);
     expect(offenders).toEqual([]);
   });
+
+  // A caller's element may arrive as a lazy reference (#1227): its
+  // `props` and `type` are not there until it is resolved. Every element
+  // a caller gave is read through lib/caller-element.ts (`callerElement`,
+  // `oneCallerElement`): no `.props` of, and no `cloneElement` on, a
+  // value that did not come from there, no `Children.only` (it refuses a
+  // lazy reference) and no `isValidElement` outside the helper.
+  const fromHelper = (text: string, name: string) =>
+    new RegExp(
+      `\\b${name}\\s*=\\s*(?:\\w+\\s*\\?\\s*)?(?:\\(\\s*)?(?:one)?[cC]allerElement\\b`,
+    ).test(text);
+  /** Values that are not a caller's element, by file. */
+  const NOT_CALLER_ELEMENTS: Record<string, string[]> = {
+    // The held layout's props (state), compared by identity.
+    "components/split-pane.tsx": ["held"],
+    // The package's own control (a Button's or IconButton's), not a
+    // caller's element.
+    "lib/disabled-reason-tooltip.tsx": ["children"],
+  };
+
+  it("reads a caller's element only through callerElement", () => {
+    const offenders: string[] = [];
+    for (const { name, text } of sources) {
+      if (name === "lib/caller-element.ts") continue;
+      const allowed = NOT_CALLER_ELEMENTS[name] ?? [];
+      const check = (what: string, value: string) => {
+        if (!allowed.includes(value) && !fromHelper(text, value))
+          offenders.push(`${name}: ${what} ${value}`);
+      };
+      for (const [, value] of text.matchAll(/\b(\w+)\.props\b/g))
+        check(".props of", value!);
+      for (const [, value] of text.matchAll(/\bcloneElement\(\s*(\w+)\s*[,)]/g))
+        check("cloneElement on", value!);
+      if (/\bChildren\.only\(/.test(text))
+        offenders.push(`${name}: Children.only`);
+      if (
+        /\bisValidElement\b/.test(text) &&
+        // After Children.toArray, which resolves lazy references.
+        name !== "components/card-grid.tsx"
+      )
+        offenders.push(`${name}: isValidElement`);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("the check sees a direct read and accepts one through the helper", () => {
+    expect(
+      fromHelper("const element = render as ReactElement;", "element"),
+    ).toBe(false);
+    expect(
+      fromHelper('const element = oneCallerElement(render, "x");', "element"),
+    ).toBe(true);
+    expect(
+      fromHelper(
+        'const link = rowLink\n ? oneCallerElement(rowLink(row), "x")',
+        "link",
+      ),
+    ).toBe(true);
+  });
 });

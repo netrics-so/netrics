@@ -14,6 +14,7 @@ import {
 
 import { flushSync } from "react-dom";
 
+import { oneCallerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import { FOCUSABLE } from "#lib/focusable";
 import type { NativeAttributes } from "#lib/native";
@@ -611,7 +612,12 @@ function DataRow<Row>({
               )}
             </span>
           );
-          const link = rowLink?.(row, inner);
+          const link = rowLink
+            ? oneCallerElement<{ className?: string }>(
+                rowLink(row, inner),
+                "DataTable's rowLink",
+              )
+            : null;
           return (
             <td
               key={column.id}
@@ -630,19 +636,16 @@ function DataRow<Row>({
               )}
             >
               {link
-                ? cloneElement(
-                    link as ReactElement<{ className?: string }>,
-                    {
-                      "data-slot": "data-table-link",
-                      "aria-describedby": detailed ? detailId : undefined,
-                      className: cn(
-                        LINK,
-                        gridded && scroll && "py-2",
-                        corner && "after:rounded-b-card",
-                        (link.props as { className?: string }).className,
-                      ),
-                    } as { className: string },
-                  )
+                ? cloneElement(link, {
+                    "data-slot": "data-table-link",
+                    "aria-describedby": detailed ? detailId : undefined,
+                    className: cn(
+                      LINK,
+                      gridded && scroll && "py-2",
+                      corner && "after:rounded-b-card",
+                      link.props.className,
+                    ),
+                  } as { className: string })
                 : inner}
               {lines && phoned ? (
                 // Stacked rows only: the page's own second line.
@@ -699,7 +702,12 @@ function DataRow<Row>({
         if (column.truncate) {
           const text = column.truncate(row);
           const cut = <Truncate text={text}>{content}</Truncate>;
-          const copy = rowLink?.(row, cut);
+          const copy = rowLink
+            ? oneCallerElement<{ className?: string }>(
+                rowLink(row, cut),
+                "DataTable's rowLink",
+              )
+            : null;
           return (
             <td
               key={column.id}
@@ -709,18 +717,15 @@ function DataRow<Row>({
             >
               {copy ? (
                 <>
-                  {cloneElement(
-                    copy as ReactElement<{ className?: string }>,
-                    {
-                      "data-slot": "data-table-cell-link",
-                      tabIndex: -1,
-                      "aria-hidden": true,
-                      className: cn(
-                        "relative z-[1] block min-w-0 text-inherit no-underline outline-none",
-                        (copy.props as { className?: string }).className,
-                      ),
-                    } as { className: string },
-                  )}
+                  {cloneElement(copy, {
+                    "data-slot": "data-table-cell-link",
+                    tabIndex: -1,
+                    "aria-hidden": true,
+                    className: cn(
+                      "relative z-[1] block min-w-0 text-inherit no-underline outline-none",
+                      copy.props.className,
+                    ),
+                  } as { className: string })}
                   <span className="sr-only">{text}</span>
                 </>
               ) : (

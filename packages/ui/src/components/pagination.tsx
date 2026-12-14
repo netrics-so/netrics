@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { oneCallerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
@@ -100,12 +101,12 @@ export function Pagination({
     props: Parameters<PaginationProps["link"]>[1],
     classes: string,
   ) => {
-    const element = link(target, props);
-    return cloneElement(element as ReactElement<{ className?: string }>, {
-      className: cn(
-        classes,
-        (element.props as { className?: string }).className,
-      ),
+    const element = oneCallerElement<{ className?: string }>(
+      link(target, props),
+      "Pagination's link",
+    );
+    return cloneElement(element, {
+      className: cn(classes, element.props.className),
     });
   };
   const step = (

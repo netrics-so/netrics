@@ -1,12 +1,6 @@
-import {
-  Children,
-  cloneElement,
-  isValidElement,
-  useId,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { cloneElement, useId, type ReactElement, type ReactNode } from "react";
 
+import { oneCallerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
@@ -161,9 +155,10 @@ export function Field({
   ...native
 }: FieldProps) {
   const base = useId();
-  const child = Children.only(children);
-  if (!isValidElement<ControlProps>(child))
-    throw new Error("Field needs a single control element as its child.");
+  const child = oneCallerElement<ControlProps>(
+    children,
+    "Field's control (its child)",
+  );
 
   const id = child.props.id ?? `${base}control`;
   const { describedBy, invalid, messages } = useFieldMessages(

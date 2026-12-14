@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { oneCallerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import { focusables } from "#lib/focusable";
 import type { NativeAttributes } from "#lib/native";
@@ -157,7 +158,11 @@ function PageActionControl({
   };
   return render ? (
     <Button {...shared} asChild>
-      {cloneElement(render, undefined, label)}
+      {cloneElement(
+        oneCallerElement(render, "A page action's render"),
+        undefined,
+        label,
+      )}
     </Button>
   ) : (
     <Button {...shared}>{label}</Button>
