@@ -16,11 +16,10 @@ import {
   getConnection,
   getCustomApiDefinitionVersion,
   listConnectors,
-  listWorkspaces,
 } from "@/lib/api";
 import { getLocale } from "@/lib/i18n/server";
+import { getWorkspaces } from "@/lib/membership";
 import { SEARCH_CONSOLE_CONNECTOR_ID } from "@/lib/oauth-connection";
-import { requireSession } from "@/lib/session";
 import {
   APP_STORE_CONNECT_CONNECTOR_ID,
   APPLE_ADS_CONNECTOR_ID,
@@ -78,24 +77,6 @@ const GOOGLE_PLAY_CONNECTOR_ID = "google-play";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * The session once per request: the page, its metadata and the shown
- * tab share its forwarded headers, so the loads below are shared too.
- */
-export const connectionSession = cache(requireSession);
-
-/** The workspaces once per request: the page and the loader share it. */
-const workspacesOf = cache((forwarded: Headers) => listWorkspaces(forwarded));
-
-/** The member's place in the workspace, or undefined for a non-member. */
-export async function connectionMembership(
-  forwarded: Headers,
-  workspaceId: string,
-) {
-  const { workspaces } = await workspacesOf(forwarded);
-  return workspaces.find((w) => w.id === workspaceId);
-}
-
-/**
  * The connection's page data, or null when there is nothing to show: a
  * non-member, an id that is not a connection id, or a connection the API
  * does not return to this member in this workspace (another workspace's,
@@ -107,12 +88,14 @@ export const loadConnection = cache(async function loadConnection(
   connectionId: string,
 ): Promise<ConnectionPageData | null> {
   if (!UUID.test(connectionId)) return null;
-  const [locale, membership, detail, { connectors }] = await Promise.all([
+  const [locale, { workspaces }, detail, { connectors }] = await Promise.all([
     getLocale(),
-    connectionMembership(forwarded, workspaceId),
+    // Shared with the layout and the page (once per request).
+    getWorkspaces(),
     getConnection(forwarded, workspaceId, connectionId),
     listConnectors(forwarded),
   ]);
+  const membership = workspaces.find((w) => w.id === workspaceId);
   if (!membership || !detail) return null;
   const role = membership.role;
   const { connection, syncRuns, history } = detail;

@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
 
-import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import { DataWorkspace } from "@/components/data/data-workspace";
 import { editorFromQuery, isUuid } from "@/components/data/editor-param";
 import type { OpenRecord } from "@/components/data/use-data-editor";
-import { listConnections, listProjects, listWorkspaces } from "@/lib/api";
+import { listConnections, listProjects } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { getModel, getPreparation } from "@/lib/data-api";
 import { loadDataLists } from "@/lib/data-lists";
@@ -16,7 +14,7 @@ import { getT } from "@/lib/i18n/server";
 import { SPLIT_COOKIE } from "@/lib/preference-cookies";
 import { parseSplit } from "@/lib/preferences";
 import { projectScope } from "@/lib/project-scope";
-import { requireSession } from "@/lib/session";
+import { requireRouteAccess } from "@/lib/route-access";
 
 export const dynamic = "force-dynamic";
 
@@ -52,17 +50,13 @@ export default async function DataPage({
 }) {
   const { workspaceId } = await params;
   const query = queryOf(await searchParams);
-  const { forwarded } = await requireSession();
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) notFound();
-  if (!can(membership.role, "data:edit"))
-    return (
-      <DataRouteNoAccess
-        backHref={workspacePath(workspaceId)}
-        role={membership.role}
-      />
-    );
+  const access = await requireRouteAccess(
+    workspaceId,
+    "data:edit",
+    workspacePath(workspaceId),
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded, membership } = access;
   // The editors' pane split, remembered per browser (EditorFrame).
   const split = parseSplit((await cookies()).get(SPLIT_COOKIE)?.value);
   // Lists follow the active project (#573); the server reads an archived

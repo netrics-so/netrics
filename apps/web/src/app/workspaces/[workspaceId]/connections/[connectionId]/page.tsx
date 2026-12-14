@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
 
-import { can } from "@netrics/domain";
 import { Page } from "@netrics/ui/components/page";
 import {
   Breadcrumb,
@@ -17,11 +16,12 @@ import { HashRedirect } from "@/components/data-area/hash-redirect";
 import { QueryBanner } from "@/components/data-area/query-banner";
 import { QueryNotice } from "@/components/data-area/query-notice";
 import { RouteTabs } from "@/components/data-area/route-tabs";
-import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import { tabFromParam } from "@/components/data-area/tab-param";
 import { displayHealth } from "@/lib/connection-health";
 import { connectorVersionLabel } from "@/lib/custom-api";
 import { getT } from "@/lib/i18n/server";
+import { requireRouteAccess } from "@/lib/route-access";
+import { requireSession } from "@/lib/session";
 
 import {
   anchorRedirects,
@@ -31,12 +31,7 @@ import {
   type ConnectionTab,
 } from "./anchor-tabs";
 import { ConnectionRefresh } from "./connection-refresh";
-import {
-  connectionMembership,
-  connectionSession,
-  loadConnection,
-  type ConnectionPageData,
-} from "./load-connection";
+import { loadConnection, type ConnectionPageData } from "./load-connection";
 import { headerReasons } from "./header-reasons";
 import { connectionProblem } from "./problem";
 import { ProblemBanner } from "./problem-banner";
@@ -74,7 +69,7 @@ export async function generateMetadata({
   params,
 }: ConnectionPageProps): Promise<Metadata> {
   const { workspaceId, connectionId } = await params;
-  const { forwarded } = await connectionSession();
+  const { forwarded } = await requireSession();
   const data = await loadConnection(forwarded, workspaceId, connectionId);
   return data ? { title: `${data.connection.name} · netrics` } : {};
 }
@@ -97,12 +92,14 @@ export default async function ConnectionPage({
 }: ConnectionPageProps) {
   const { workspaceId, connectionId } = await params;
   const query = await searchParams;
-  const { forwarded } = await connectionSession();
-  const membership = await connectionMembership(forwarded, workspaceId);
-  if (!membership) notFound();
   const sourcesPath = `/workspaces/${workspaceId}/sources`;
-  if (!can(membership.role, "connections:view"))
-    return <DataRouteNoAccess backHref={sourcesPath} role={membership.role} />;
+  const access = await requireRouteAccess(
+    workspaceId,
+    "connections:view",
+    sourcesPath,
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded } = access;
   const data = await loadConnection(forwarded, workspaceId, connectionId);
   if (!data) notFound();
 

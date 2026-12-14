@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
@@ -10,13 +9,7 @@ import { PageHeader } from "@netrics/ui/components/page-header";
 import { HashRedirect } from "@/components/data-area/hash-redirect";
 import { QueryBanner } from "@/components/data-area/query-banner";
 import { QueryNotice } from "@/components/data-area/query-notice";
-import { DataRouteNoAccess } from "@/components/data-area/route-states";
-import {
-  listConnections,
-  listConnectors,
-  listProjects,
-  listWorkspaces,
-} from "@/lib/api";
+import { listConnections, listConnectors, listProjects } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { displayHealth } from "@/lib/connection-health";
 import { connectorVersionLabel } from "@/lib/custom-api";
@@ -26,7 +19,7 @@ import {
   navigationQuery,
   projectScope,
 } from "@/lib/project-scope";
-import { requireSession } from "@/lib/session";
+import { requireRouteAccess } from "@/lib/route-access";
 
 import { queryResults } from "./query-results";
 import { ConnectedList, type SourceRow } from "./sources-table";
@@ -64,7 +57,14 @@ export default async function SourcesPage({
 }: SourcesPageProps) {
   const { workspaceId } = await params;
   const query = await searchParams;
-  const { forwarded } = await requireSession();
+  const access = await requireRouteAccess(
+    workspaceId,
+    "connections:view",
+    workspacePath(workspaceId),
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded, membership } = access;
+  const role = membership.role;
   const [locale, t, items, workspaceT, viewerHint, dashboardsT] =
     await Promise.all([
       getLocale(),
@@ -74,15 +74,6 @@ export default async function SourcesPage({
       getT("workspace.viewerHint"),
       getT("dashboardsPage"),
     ]);
-
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) notFound();
-  const role = membership.role;
-  if (!can(role, "connections:view"))
-    return (
-      <DataRouteNoAccess backHref={workspacePath(workspaceId)} role={role} />
-    );
 
   const [{ connections }, { connectors }, { projects }] = await Promise.all([
     listConnections(

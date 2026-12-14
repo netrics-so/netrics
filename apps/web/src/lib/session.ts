@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { z } from "zod";
 
 import { apiFetch, forwardedHeaders } from "./api-fetch";
@@ -47,9 +48,11 @@ export async function getSessionUser(
 /**
  * Guard for authenticated pages: redirects to /login when there is no valid
  * session, otherwise returns the headers to forward on /v1 fetches (cookie
- * and Accept-Language, #770) and the session user.
+ * and Accept-Language, #770) and the session user. Once per request (React
+ * `cache`): a layout, its page and the page's metadata share one check and
+ * one `forwarded`, so reads keyed by it are shared too.
  */
-export async function requireSession(): Promise<{
+export const requireSession = cache(async function requireSession(): Promise<{
   forwarded: Headers;
   user: SessionUser;
 }> {
@@ -59,4 +62,4 @@ export async function requireSession(): Promise<{
     redirect("/login");
   }
   return { forwarded, user };
-}
+});

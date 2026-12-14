@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { can } from "@netrics/domain";
 
@@ -7,19 +7,17 @@ import {
   NewConnectionWizard,
   type WizardConnection,
 } from "./new-connection-wizard";
-import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import {
   getConnection,
   listConnections,
   listConnectors,
   listCustomApiDefinitions,
   listProjects,
-  listWorkspaces,
 } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
 import { connectorStandings } from "@/lib/sources";
+import { requireRouteAccess } from "@/lib/route-access";
 
 export const dynamic = "force-dynamic";
 
@@ -51,19 +49,14 @@ export default async function NewConnectionPage({
 }: NewConnectionPageProps) {
   const { workspaceId } = await params;
   const query = await searchParams;
-  const { forwarded } = await requireSession();
-
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) notFound();
+  const access = await requireRouteAccess(
+    workspaceId,
+    "connections:create",
+    workspacePath(workspaceId, "sources"),
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded, membership } = access;
   const role = membership.role;
-  if (!can(role, "connections:create"))
-    return (
-      <DataRouteNoAccess
-        backHref={workspacePath(workspaceId, "sources")}
-        role={role}
-      />
-    );
 
   // As the browser reads `?connection=` (the first one).
   const asked =

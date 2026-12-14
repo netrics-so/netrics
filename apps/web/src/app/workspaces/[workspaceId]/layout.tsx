@@ -1,16 +1,15 @@
 import { cookies } from "next/headers";
-import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { can } from "@netrics/domain";
 
 import { AppShell } from "@/components/shell/app-shell";
-import { listConnections, listProjects, listWorkspaces } from "@/lib/api";
+import { listConnections, listProjects } from "@/lib/api";
 import { failingSources } from "@/lib/app-nav";
 import { getCurrentMe } from "@/lib/current-user";
+import { requireMembership } from "@/lib/membership";
 import { MENU_COOKIE, parseMenu } from "@/lib/preferences";
 import { projectChoices } from "@/lib/project-scope";
-import { requireSession } from "@/lib/session";
 
 interface WorkspaceLayoutProps {
   params: Promise<{ workspaceId: string }>;
@@ -29,16 +28,12 @@ export default async function WorkspaceLayout({
   children,
 }: WorkspaceLayoutProps) {
   const { workspaceId } = await params;
-  const { forwarded, user } = await requireSession();
-  const [{ workspaces }, me, cookieStore] = await Promise.all([
-    listWorkspaces(forwarded),
-    getCurrentMe(),
-    cookies(),
-  ]);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) {
-    notFound();
-  }
+  const [{ forwarded, user, workspaces, membership }, me, cookieStore] =
+    await Promise.all([
+      requireMembership(workspaceId),
+      getCurrentMe(),
+      cookies(),
+    ]);
   // Source health stays workspace-wide on purpose (#573): a failing
   // source in another project still needs attention (the bell).
   const [{ connections }, { projects }] = await Promise.all([

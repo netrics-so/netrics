@@ -14,10 +14,11 @@ import {
 import { getConnectionDataSources } from "@/lib/data-api";
 import { observationBreakdown } from "@/lib/format-metric";
 import { getT } from "@/lib/i18n/server";
+import { requireSession } from "@/lib/session";
 
 import { DatasetsTable } from "../datasets-table";
 import { editReason } from "../header-reasons";
-import { connectionSession, type ConnectionPageData } from "../load-connection";
+import { type ConnectionPageData } from "../load-connection";
 import { ObservationsTable, type ObservationRow } from "../observations-table";
 
 /**
@@ -47,7 +48,7 @@ export async function DatasetsTab({
   const { workspaceId } = data;
   const connectionId = connection.id;
   const customApi = connection.customApi;
-  const { forwarded } = await connectionSession();
+  const { forwarded } = await requireSession();
   const [t, page, datasetsT] = await Promise.all([
     getT("connections.detail"),
     getT("sources.connectionPage.datasets"),

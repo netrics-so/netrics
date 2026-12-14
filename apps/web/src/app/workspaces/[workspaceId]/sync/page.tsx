@@ -1,20 +1,15 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { can } from "@netrics/domain";
 import { Page } from "@netrics/ui/components/page";
 import { PageHeader } from "@netrics/ui/components/page-header";
 
-import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import { UrlStateProvider } from "@/components/data-area/use-url-state";
-import {
-  listConnections,
-  listWorkspaceSyncRuns,
-  listWorkspaces,
-} from "@/lib/api";
+import { listConnections, listWorkspaceSyncRuns } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { getLocale, getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
+import { requireRouteAccess } from "@/lib/route-access";
 
 import { parseSyncFilters, syncHref } from "./sync-filters";
 import { SyncRunsTable, SyncTiles, SyncToolbar } from "./sync-runs-table";
@@ -50,23 +45,18 @@ export default async function SyncHealthPage({
 }: SyncPageProps) {
   const { workspaceId } = await params;
   const filters = parseSyncFilters(await searchParams);
-  const { forwarded } = await requireSession();
+  const access = await requireRouteAccess(
+    workspaceId,
+    "connections:view",
+    workspacePath(workspaceId),
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded, membership } = access;
   const [t, items, locale] = await Promise.all([
     getT("sources.syncHealth"),
     getT("shell.items"),
     getLocale(),
   ]);
-
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) notFound();
-  if (!can(membership.role, "connections:view"))
-    return (
-      <DataRouteNoAccess
-        backHref={workspacePath(workspaceId)}
-        role={membership.role}
-      />
-    );
 
   const [{ connections }, data] = await Promise.all([
     listConnections(forwarded, workspaceId),

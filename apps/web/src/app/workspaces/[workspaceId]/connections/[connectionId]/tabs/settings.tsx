@@ -22,6 +22,7 @@ import { connectorVersionLabel } from "@/lib/custom-api";
 import { getT } from "@/lib/i18n/server";
 import { providerName } from "@/lib/oauth-connection";
 import { APPLE_ADS_CONNECTOR_ID } from "@/lib/signed-key";
+import { requireSession } from "@/lib/session";
 
 import { ConnectOAuthButton } from "../../connect-oauth-button";
 import { FinishSetup } from "../../finish-setup";
@@ -30,7 +31,7 @@ import { configFacts } from "../config-facts";
 import { ConnectionActions } from "../connection-actions";
 import { EditConnectionForm } from "../edit-connection-form";
 import { headerReasons } from "../header-reasons";
-import { connectionSession, type ConnectionPageData } from "../load-connection";
+import { type ConnectionPageData } from "../load-connection";
 import { connectionProblem } from "../problem";
 import { ReplaceToken } from "../replace-token";
 import { ProviderPanels } from "../settings-panels";
@@ -81,7 +82,7 @@ export async function SettingsTab({
   const customApi = connection.customApi;
   const pinnedVersion = data.pinnedVersion;
   const settled = !connection.setupPending;
-  const { forwarded } = await connectionSession();
+  const { forwarded } = await requireSession();
   const [t, d, projectT, update, oauthT, common, projectsResult, datasets] =
     await Promise.all([
       getT("sources.connectionPage.settings"),

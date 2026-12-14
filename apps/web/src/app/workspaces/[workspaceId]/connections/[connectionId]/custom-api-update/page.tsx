@@ -2,23 +2,21 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { can } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import { Page } from "@netrics/ui/components/page";
 import { Breadcrumb, PageHeader } from "@netrics/ui/components/page-header";
 import { PageState } from "@netrics/ui/components/page-state";
 
 import { ConnectionUpdateReview } from "@/components/custom-api/connection-update-review";
-import { DataRouteNoAccess } from "@/components/data-area/route-states";
 import {
   getConnection,
   getCustomApiConnectionUpdate,
   getCustomApiDefinition,
   getCustomApiDefinitionVersion,
-  listWorkspaces,
 } from "@/lib/api";
 import { getT } from "@/lib/i18n/server";
 import { requireSession } from "@/lib/session";
+import { requireRouteAccess } from "@/lib/route-access";
 
 export const dynamic = "force-dynamic";
 
@@ -48,16 +46,16 @@ export default async function CustomApiUpdatePage({
     getT("sources.connectionPage"),
     getT("shell.items"),
   ]);
-  const [{ workspaces }, detail] = await Promise.all([
-    listWorkspaces(forwarded),
+  const back = `/workspaces/${workspaceId}/connections/${connectionId}`;
+  // A non-member and a connection that is not a custom API's are not
+  // found, before the role is asked.
+  const [access, detail] = await Promise.all([
+    requireRouteAccess(workspaceId, "connections:update", back),
     getConnection(forwarded, workspaceId, connectionId),
   ]);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership || !detail?.connection.customApi) notFound();
+  if (!detail?.connection.customApi) notFound();
   const { connection } = detail;
-  const back = `/workspaces/${workspaceId}/connections/${connectionId}`;
-  if (!can(membership.role, "connections:update"))
-    return <DataRouteNoAccess backHref={back} role={membership.role} />;
+  if (!access.allowed) return access.noAccess;
   const plan = await getCustomApiConnectionUpdate(
     forwarded,
     workspaceId,

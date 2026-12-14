@@ -15,13 +15,14 @@ import { listNames } from "@/lib/apple-ads";
 import { listWorkspaceSyncRuns } from "@/lib/api";
 import { getT } from "@/lib/i18n/server";
 import { intervalLabel } from "@/lib/relative-time";
+import { requireSession } from "@/lib/session";
 
 import { ConnectionItemImages } from "../connection-item-images";
 import { ConnectionRecordSkips } from "../connection-record-skips";
 import { ConnectionRunsTable } from "../connection-runs-table";
 import { editReason, headerReasons } from "../header-reasons";
 import { HistoryReload } from "../history-reload";
-import { connectionSession, type ConnectionPageData } from "../load-connection";
+import { type ConnectionPageData } from "../load-connection";
 import {
   clampedRunsPage,
   connectionRunsHref,
@@ -55,7 +56,7 @@ export async function SyncTab({
 }): Promise<ReactElement> {
   const { connection, detail, canUpdate, locale, workspaceId } = data;
   const { history } = detail;
-  const { forwarded } = await connectionSession();
+  const { forwarded } = await requireSession();
   const page = runsPageOf(query);
   const [t, d, intervalT, historyT, formats, runs] = await Promise.all([
     getT("sources.connectionPage"),
