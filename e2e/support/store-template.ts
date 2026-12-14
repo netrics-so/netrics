@@ -196,7 +196,7 @@ export async function templateRecords(
 export async function installWithUpdate(
   page: Page,
   workspaceId: string,
-  options: { dashboard?: boolean } = {},
+  options: { dashboard?: boolean; name?: string } = {},
 ): Promise<{ requestId: string; dashboardId: string; modelId: string }> {
   const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
   try {
@@ -207,7 +207,7 @@ export async function installWithUpdate(
     const requestId = randomUUID();
     const response = await installStores(page, workspaceId, {
       requestId,
-      name: "App portfolio",
+      name: options.name ?? "App portfolio",
       connections: [connection!.id],
       groups: [],
     });

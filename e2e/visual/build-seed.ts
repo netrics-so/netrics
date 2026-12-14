@@ -41,11 +41,20 @@ import type { AreaSeed } from "./area-page.ts";
  *   goals this month: "Visitors" (target 1,000: reached), "Visitor
  *   stretch" (3,000: running) and "Signups" (no data).
  * - `theme`: a custom theme "Signal" (from netrics Dark), shown by Brand.
- * - `installs`: "stores" an App portfolio of two store connections;
- *   "developer" a Developer portfolio of one Railway connection; "update"
- *   an App portfolio install whose update is carried through to the swap
- *   (support/store-template.ts), which archives its original
- *   (`dashboards.archived`).
+ * - `installs` (template installs, each through the API with its store
+ *   connections stored as set up, no network):
+ *   - "stores": an App portfolio (`names.installStores`) of two store
+ *     connections, up to date;
+ *   - "developer": a Developer portfolio of one Railway connection;
+ *   - "update": an App portfolio (`names.installUpdate`) that offers an
+ *     update, not started (the Templates row "Update available", the
+ *     update's Review step);
+ *   - "updated": an App portfolio (`names.installUpdated`) whose update was
+ *     carried through to the swap (support/store-template.ts finishUpdate),
+ *     so its original dashboard is archived (`dashboards.archived`). The
+ *     server names an archived original with the day of the swap ("…
+ *     (archived 2026-12-14)") and refuses to rename it: mask that name
+ *     (build-page.ts maskArchivedName).
  * - `role: "viewer"`: the signed-in account is made a viewer at the end.
  */
 export type BuildSeedOptions = {
@@ -55,7 +64,7 @@ export type BuildSeedOptions = {
   goals?: boolean;
   theme?: boolean;
   /** Empty or missing: none. */
-  installs?: readonly ("stores" | "developer" | "update")[];
+  installs?: readonly ("stores" | "developer" | "update" | "updated")[];
   role?: "owner" | "viewer";
 };
 
@@ -77,7 +86,18 @@ export type BuildWorkspace = AreaSeed & {
   } | null;
   goals: { reached: string; running: string; noData: string } | null;
   themeId: string | null;
-  installs: { stores: string | null; developer: string | null };
+  /**
+   * Template installs by their request id (`…/installs/{requestId}`), not
+   * dashboard ids. `update.installId` is the install's id in the API,
+   * which is its request id (installs have no other); both are given as
+   * the plan names them.
+   */
+  installs: {
+    stores: string | null;
+    developer: string | null;
+    update: { installId: string; requestId: string } | null;
+    updated: string | null;
+  };
   names: Record<string, string>;
 };
 
@@ -102,6 +122,10 @@ export function buildNames(locale: Locale = "en") {
     screenScoped: de ? "Vertrieb Wand" : "Sales wall",
     screenRevoked: de ? "Alter TV" : "Old TV",
     source: de ? "Demo-Seiten" : "Demo sites",
+    installStores: "App portfolio",
+    installUpdate: de ? "Store-Apps" : "Store apps",
+    installUpdated: de ? "Spiele" : "Games",
+    installDeveloper: "Developer portfolio",
     goalReached: de ? "Besucher" : "Visitors",
     goalRunning: de ? "Besucher-Ziel" : "Visitor stretch",
     goalNoData: de ? "Anmeldungen" : "Signups",
@@ -385,17 +409,34 @@ export async function seedBuildWorkspace(
     const result: BuildWorkspace["installs"] = {
       stores: null,
       developer: null,
+      update: null,
+      updated: null,
     };
     let archived: string | null = null;
     if (installs.has("stores"))
       result.stores = (
-        await installWithConnections(page, workspaceId)
+        await installWithConnections(page, workspaceId, {
+          name: names.installStores,
+        })
       ).requestId;
     if (installs.has("developer"))
-      result.developer = (await installDeveloper(page, workspaceId)).requestId;
+      result.developer = (
+        await installDeveloper(page, workspaceId, {
+          name: names.installDeveloper,
+        })
+      ).requestId;
     if (installs.has("update")) {
-      const { requestId } = await installWithUpdate(page, workspaceId);
+      const { requestId } = await installWithUpdate(page, workspaceId, {
+        name: names.installUpdate,
+      });
+      result.update = { installId: requestId, requestId };
+    }
+    if (installs.has("updated")) {
+      const { requestId } = await installWithUpdate(page, workspaceId, {
+        name: names.installUpdated,
+      });
       archived = (await finishUpdate(page, workspaceId, requestId)).originalId;
+      result.updated = requestId;
     }
 
     // Fixed times before the clock. The installs' dashboards and every

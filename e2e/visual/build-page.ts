@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 
 import { checkAreaPage, openAreaPage } from "./area-page.ts";
 import {
@@ -37,3 +37,13 @@ export function openBuildPage(
 
 /** Snaps a Build state and checks it (checkAreaPage). */
 export const checkBuildPage: typeof checkAreaPage = checkAreaPage;
+
+/**
+ * The archived original's name (`installs: ["updated"]`): the server names
+ * it with the day of the swap, "Games (archived 2026-12-14)" or "Spiele
+ * (archiviert 2026-12-14)", and refuses to rename an archived dashboard
+ * (409 dashboard_archived), so a state that shows it masks it.
+ */
+export function maskArchivedName(page: Page): Locator[] {
+  return [page.getByText(/\((?:archived|archiviert) \d{4}-\d{2}-\d{2}\)/)];
+}
