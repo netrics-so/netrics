@@ -13,7 +13,11 @@ import { Input } from "@netrics/ui/components/input";
 import { RadioGroup } from "@netrics/ui/components/radio-group";
 
 import { SecretInput } from "@/components/secret-input";
-import { credentialNames, PLAIN_CREDENTIALS } from "@/lib/custom-api-builder";
+import {
+  credentialNames,
+  defaultAuth,
+  PLAIN_CREDENTIALS,
+} from "@/lib/custom-api-builder";
 import { copyText } from "@/lib/clipboard";
 import { getCustomOAuthInfo } from "@/lib/custom-api";
 import { useT } from "@/lib/i18n/client";
@@ -30,32 +34,6 @@ export const AUTH_TYPES: readonly CustomApiAuth["type"][] = [
   "oauth_client_credentials",
   "oauth_authorization_code",
 ];
-
-/** The settings a newly chosen login method starts with. */
-export function defaultAuth(type: CustomApiAuth["type"]): CustomApiAuth {
-  switch (type) {
-    case "none":
-      return { type };
-    case "api_key":
-      return { type, placement: "header", name: "X-Api-Key" };
-    case "bearer":
-      return { type, headerName: "Authorization", prefix: "Bearer" };
-    case "basic":
-      return { type };
-    case "oauth_client_credentials":
-      return { type, tokenUrl: "", scopes: [], clientAuth: "body" };
-    case "oauth_authorization_code":
-      return {
-        type,
-        authorizeUrl: "",
-        tokenUrl: "",
-        scopes: [],
-        pkce: true,
-        clientAuth: "body",
-        authorizeParams: {},
-      };
-  }
-}
 
 export interface SecretEntry {
   name: string;

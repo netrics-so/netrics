@@ -7,6 +7,7 @@ import {
   getTableColumns,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   lte,
@@ -326,6 +327,38 @@ export async function updateCustomApiDefinition(
       updatedAt: sql`now()`,
     })
     .where(definitionScope(workspaceId, definitionId))
+    .returning();
+  return row ?? null;
+}
+
+/**
+ * Archives or restores a definition in one guarded statement (#1197): the
+ * row changes only from the other state, so of two calls at once one
+ * changes it and the other gets null (it waits for the first's row lock,
+ * then its condition no longer holds). The caller writes the audit event
+ * only for a change, so the audit log never disagrees with the row.
+ */
+export async function setCustomApiDefinitionArchived(
+  tx: Transaction,
+  workspaceId: string,
+  definitionId: string,
+  archived: boolean,
+): Promise<CustomApiDefinitionRow | null> {
+  const [row] = await tx
+    .update(definitions)
+    .set({
+      archivedAt: archived ? sql`now()` : null,
+      updatedAt: sql`now()`,
+    })
+    .where(
+      and(
+        definitionScope(workspaceId, definitionId),
+        eq(definitions.status, "ready"),
+        archived
+          ? isNull(definitions.archivedAt)
+          : isNotNull(definitions.archivedAt),
+      ),
+    )
     .returning();
   return row ?? null;
 }

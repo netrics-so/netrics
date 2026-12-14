@@ -409,7 +409,8 @@ function Builder({ banner, ...props }: BuilderProps) {
   ) : (
     <WizardFrame
       {...frame}
-      title={t("title.new")}
+      // A reopened draft is named as saved, as its page's title (#1197).
+      title={props.savedDraft?.name ?? t("title.new")}
       back={
         <Button variant="ghost" icon="chevron-left" asChild>
           <Link href={`/workspaces/${props.workspaceId}/custom-apis`}>

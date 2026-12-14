@@ -38,7 +38,14 @@ it continues on the step it was saved on with every step's input
 connect to it, no picker offers it and no sync runs for it; it counts
 against the definition limit and is deleted, not archived. It never keeps
 a secret: the login and secret values are entered again when it is
-continued. **Save and connect** finishes it with the full validation and
+continued. A draft is refused (`400 custom_api_definition_draft_secret`,
+each issue at its field) when it holds a secret variable's value, a login
+header (`Authorization`, `Proxy-Authorization`, `Cookie`) among the
+request's headers or the login method's own, or an address with a user
+name or password, also one typed without `https://`. A draft's login that
+leaves settings out (a hand-written OAuth login without scopes) opens with
+the defaults the Login step starts with; one it cannot read is reported as
+unreadable and never saved over. **Save and connect** finishes it with the full validation and
 makes it version 1. API: `POST …/custom-api/definitions/drafts`,
 `GET`/`PUT`/`DELETE …/definitions/:id/draft`, `POST
 …/definitions/:id/draft/finish` (`connections:create`; reading

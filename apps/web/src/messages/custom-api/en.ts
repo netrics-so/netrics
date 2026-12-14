@@ -73,6 +73,8 @@ export const customApiEn = {
     fieldErrors: {
       required: "Enter a value.",
       httpsUrl: "Enter an address that starts with https:// and names a host.",
+      urlCredentials:
+        "Remove the user name and password from the address: the login goes in the login fields.",
       secretMissing: "Enter it here; Continue saves it.",
       environmentDuplicate: "Another environment has this name.",
       wholeNumber: "Enter a whole number.",
@@ -587,7 +589,7 @@ export const customApiEn = {
       archiveText:
         "It leaves the list (Show archived brings it back into view) and takes no new versions or connections. Its connections keep syncing. Restore brings it back as it was.",
       archived: "{name} is archived.",
-      restore: "Restore",
+      restore: "Restore from archive",
       restored: "{name} is restored.",
       exportFailed: "The export did not work: {reason}",
       continueDraft: "Continue",
@@ -600,6 +602,7 @@ export const customApiEn = {
     reasons: {
       cannotCreate: "Your role cannot connect or build custom APIs.",
       cannotUpdate: "Your role cannot change custom APIs.",
+      cannotRestore: "Your role cannot restore custom APIs from the archive.",
       archivedConnect: "An archived custom API takes no new connections.",
       archivedVersion: "An archived custom API takes no new versions.",
       oneVersion: "This custom API has one version only.",
@@ -878,6 +881,8 @@ export const customApiEn = {
       baseUrlHttps: "The base URL starts with https:// and names a host.",
       baseUrlInvalid:
         "Remove the trailing slash, query or fragment from the base URL.",
+      baseUrlCredentials:
+        "Remove the user name and password from the base URL: the login goes in the Login step.",
       environmentName: "Name every environment.",
       environmentDuplicate: "Two environments have the same name.",
       loginSettings: "Complete the login settings.",

@@ -656,6 +656,77 @@ describe("custom API definition drafts", () => {
         "environments.1.baseUrl",
       ],
       [
+        "a user name and password in a base URL typed without https:// (#1197)",
+        {
+          ...builderState("Leaky"),
+          environments: [
+            {
+              id: "production",
+              name: "Production",
+              baseUrl: "me:sk_live_draft@api.example.test/v1",
+            },
+          ],
+        },
+        "environments.0.baseUrl",
+      ],
+      [
+        "a login in a base URL whose port does not parse (#1205 review)",
+        {
+          ...builderState("Leaky"),
+          environments: [
+            {
+              id: "production",
+              name: "Production",
+              baseUrl: "https://me:sk_live_draft@api.example.test:99999/v1",
+            },
+          ],
+        },
+        "environments.0.baseUrl",
+      ],
+      [
+        "a login in a base URL with a template host (#1205 review)",
+        {
+          ...builderState("Leaky"),
+          environments: [
+            {
+              id: "production",
+              name: "Production",
+              baseUrl: "https://me:sk_live_draft@{{host}}",
+            },
+          ],
+        },
+        "environments.0.baseUrl",
+      ],
+      [
+        "a login in a half-typed OAuth token URL (#1205 review)",
+        withAuth({
+          type: "oauth_client_credentials",
+          tokenUrl: "https://client:sk_live_draft@",
+        }),
+        "auth.tokenUrl",
+      ],
+      [
+        "an Authorization header under the login method's own headers (#1197)",
+        withAuth({
+          type: "api_key",
+          placement: "header",
+          name: "X-Api-Key",
+          headers: {
+            Accept: "application/json",
+            Authorization: "Bearer sk_live_draft",
+          },
+        }),
+        "auth.headers.Authorization",
+      ],
+      [
+        "a Cookie header under the login method's own headers, in any case (#1197)",
+        withAuth({
+          type: "none",
+          headers: { " cookie ": "session=sk_live_draft" },
+        }),
+        "auth.headers.cookie",
+      ],
+      [
         "a user name in the OAuth token URL",
         withAuth({
           type: "oauth_client_credentials",

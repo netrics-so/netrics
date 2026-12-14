@@ -74,6 +74,8 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       required: "Gib einen Wert ein.",
       httpsUrl:
         "Gib eine Adresse ein, die mit https:// beginnt und einen Host nennt.",
+      urlCredentials:
+        "Entferne Benutzername und Passwort aus der Adresse: Die Anmeldung gehört in die Anmeldefelder.",
       secretMissing: "Gib es hier ein; Weiter speichert es.",
       environmentDuplicate: "Eine andere Umgebung hat diesen Namen.",
       wholeNumber: "Gib eine ganze Zahl ein.",
@@ -600,7 +602,7 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       archiveText:
         "Sie verschwindet aus der Liste („Archivierte zeigen“ blendet sie wieder ein) und nimmt keine neuen Versionen oder Verbindungen mehr an. Ihre Verbindungen synchronisieren weiter. „Wiederherstellen“ holt sie so zurück, wie sie war.",
       archived: "{name} ist archiviert.",
-      restore: "Wiederherstellen",
+      restore: "Aus dem Archiv wiederherstellen",
       restored: "{name} ist wiederhergestellt.",
       exportFailed: "Der Export hat nicht geklappt: {reason}",
       continueDraft: "Fortsetzen",
@@ -613,6 +615,8 @@ export const customApiDe: Catalog<typeof customApiEn> = {
     reasons: {
       cannotCreate: "Deine Rolle kann keine eigenen APIs verbinden oder bauen.",
       cannotUpdate: "Deine Rolle kann eigene APIs nicht ändern.",
+      cannotRestore:
+        "Deine Rolle kann eigene APIs nicht aus dem Archiv wiederherstellen.",
       archivedConnect:
         "Eine archivierte eigene API nimmt keine neuen Verbindungen an.",
       archivedVersion:
@@ -904,6 +908,8 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       baseUrlHttps: "Die Basis-URL beginnt mit https:// und nennt einen Host.",
       baseUrlInvalid:
         "Entferne den Schrägstrich am Ende, die Query oder das Fragment aus der Basis-URL.",
+      baseUrlCredentials:
+        "Entferne Benutzername und Passwort aus der Basis-URL: Die Anmeldung gehört in den Schritt Anmeldung.",
       environmentName: "Gib jeder Umgebung einen Namen.",
       environmentDuplicate: "Zwei Umgebungen haben denselben Namen.",
       loginSettings: "Vervollständige die Anmeldeeinstellungen.",

@@ -435,6 +435,69 @@ describe("custom API definitions API", () => {
     ).toEqual({ name: "Shop API v2" });
   });
 
+  it("archive and restore clicked at once leave one audit event per change, agreeing with the row (#1197)", async () => {
+    const created = await createDefinition(shop());
+    const audit = async () =>
+      (
+        await admin`
+          select action from audit_events
+          where target = ${created.id}
+            and action in ('custom_api_definition.archived',
+                           'custom_api_definition.unarchived')
+          order by created_at`
+      ).map((event) => event.action as string);
+    const archivedAt = async () =>
+      (
+        await admin`
+          select archived_at from custom_api_definitions
+          where id = ${created.id}`
+      )[0]!.archived_at as Date | null;
+    const all = (action: "archive" | "unarchive") =>
+      Promise.all(
+        Array.from({ length: 6 }, () =>
+          call("POST", `${defs()}/${created.id}/${action}`, editor),
+        ),
+      );
+
+    // Six archives at once: one change, one event; every answer archived.
+    const archived = await all("archive");
+    expect(archived.map((response) => response.statusCode)).toEqual(
+      Array(6).fill(200),
+    );
+    expect(await audit()).toEqual(["custom_api_definition.archived"]);
+    expect(await archivedAt()).not.toBeNull();
+
+    // Six restores at once: one change, one event.
+    await all("unarchive");
+    expect(await audit()).toEqual([
+      "custom_api_definition.archived",
+      "custom_api_definition.unarchived",
+    ]);
+    expect(await archivedAt()).toBeNull();
+
+    // Archive and restore interleaved: every change has one event and no
+    // event is without a change, so starting active, the archives
+    // outnumber the restores by one exactly when the row is archived.
+    for (let round = 0; round < 3; round++) {
+      await Promise.all(
+        Array.from({ length: 8 }, (_, index) =>
+          call(
+            "POST",
+            `${defs()}/${created.id}/${index % 2 ? "unarchive" : "archive"}`,
+            editor,
+          ),
+        ),
+      );
+      const events = await audit();
+      const count = (action: string) =>
+        events.filter((event) => event === action).length;
+      expect(
+        count("custom_api_definition.archived") -
+          count("custom_api_definition.unarchived"),
+      ).toBe((await archivedAt()) ? 1 : 0);
+    }
+  });
+
   it("restores a definition whose name an active one uses meanwhile (names are not unique)", async () => {
     const workspace = await newWorkspace(owner);
     const old = await createDefinition(shop(), {}, workspace, owner);

@@ -200,16 +200,29 @@ function hasUserinfo(url: URL): boolean {
 }
 
 /**
- * Text that reads as a URL with a user name or password (#1188), by the
- * rule every URL of a definition is checked with (canonicalHttpsUrl):
- * what a builder draft may not keep either.
+ * Text that holds a user name or password where an address keeps them
+ * (#1188, #1197): an `@` in its authority, the part after an optional
+ * scheme and `//` and before the first `/`, `?`, `#` or `\`. Decided on
+ * the text, not on whether the rest parses: a login is refused in a
+ * half-typed address, a port out of range, a space or a template in the
+ * host, and in text typed without `https://` (`me:pw@api.test`). An `@`
+ * in a path, query or fragment is no login. What a builder draft may not
+ * keep; a definition's own URLs are checked by canonicalHttpsUrl.
  */
 export function customApiUrlHasCredentials(value: string): boolean {
-  try {
-    return hasUserinfo(new URL(value.trim()));
-  } catch {
-    return false;
-  }
+  // As a URL parser reads it: no tabs or newlines, no outer controls or
+  // spaces (C0 and U+0020).
+  const inner = value.replace(/[\t\n\r]/g, "");
+  let start = 0;
+  let end = inner.length;
+  while (start < end && inner.charCodeAt(start) <= 0x20) start++;
+  while (end > start && inner.charCodeAt(end - 1) <= 0x20) end--;
+  const text = inner.slice(start, end);
+  const rest = text
+    .replace(/^[a-z][a-z0-9+.-]*:(?=[\\/])/i, "")
+    .replace(/^[\\/]+/, "");
+  const authority = rest.split(/[/?#\\]/, 1)[0] ?? "";
+  return authority.includes("@");
 }
 const RESERVED_AUTHORIZE_PARAMS = new Set<string>(
   CUSTOM_API_RESERVED_AUTHORIZE_PARAMS,

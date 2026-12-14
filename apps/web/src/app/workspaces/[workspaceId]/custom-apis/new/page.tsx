@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
 
 import { can } from "@netrics/domain";
 
@@ -18,12 +19,38 @@ import { requireSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata(): Promise<Metadata> {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+interface NewCustomApiPageProps {
+  params: Promise<{ workspaceId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+/** The saved draft `?resume=` names, or null (React cache: title and page). */
+const loadDraft = cache(async (workspaceId: string, draftId: string) => {
+  const { forwarded } = await requireSession();
+  return getCustomApiDefinitionDraft(forwarded, workspaceId, draftId);
+});
+
+const resumeOf = (query: Record<string, string | string[] | undefined>) =>
+  typeof query.resume === "string" && UUID.test(query.resume)
+    ? query.resume
+    : null;
+
+/** A reopened draft's page names it (#1197); a new one says what it is. */
+export async function generateMetadata({
+  params,
+  searchParams,
+}: NewCustomApiPageProps): Promise<Metadata> {
+  const [{ workspaceId }, query] = await Promise.all([params, searchParams]);
+  const resume = resumeOf(query);
+  const saved = resume
+    ? await loadDraft(workspaceId, resume).catch(() => null)
+    : null;
+  if (saved) return { title: `${saved.draft.name} · netrics` };
   const t = await getT("customApi.title");
   return { title: `${t("new")} · netrics` };
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * The builder for a new custom API (#807, plan Task 21): a wizard page of
@@ -35,10 +62,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export default async function NewCustomApiPage({
   params,
   searchParams,
-}: {
-  params: Promise<{ workspaceId: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+}: NewCustomApiPageProps) {
   const { workspaceId } = await params;
   const query = await searchParams;
   const { forwarded } = await requireSession();
@@ -52,13 +76,10 @@ export default async function NewCustomApiPage({
         role={membership.role}
       />
     );
-  const resume =
-    typeof query.resume === "string" && UUID.test(query.resume)
-      ? query.resume
-      : null;
+  const resume = resumeOf(query);
   const [{ projects }, saved] = await Promise.all([
     listProjects(forwarded, workspaceId),
-    resume ? getCustomApiDefinitionDraft(forwarded, workspaceId, resume) : null,
+    resume ? loadDraft(workspaceId, resume) : null,
   ]);
   // Finished since (or never a draft): its own page, which knows.
   if (resume && !saved)

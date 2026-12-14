@@ -15,6 +15,7 @@ import {
   customApiDefinitionSchema,
   customApiGraphqlProblem,
   customApiEnvironmentSchema,
+  customApiUrlHasCredentials,
   customApiIssues,
   customApiPagePlaceholders,
   customApiPaginationSchema,
@@ -1114,6 +1115,35 @@ export function graphqlCheck(state: BuilderState): GraphqlCheck | null {
 
 // ------------------------------------------------------------------ secrets
 
+/**
+ * The settings a newly chosen login method starts with, and what a stored
+ * draft's login leaves out is read as (#1197).
+ */
+export function defaultAuth(type: CustomApiAuth["type"]): CustomApiAuth {
+  switch (type) {
+    case "none":
+      return { type };
+    case "api_key":
+      return { type, placement: "header", name: "X-Api-Key" };
+    case "bearer":
+      return { type, headerName: "Authorization", prefix: "Bearer" };
+    case "basic":
+      return { type };
+    case "oauth_client_credentials":
+      return { type, tokenUrl: "", scopes: [], clientAuth: "body" };
+    case "oauth_authorization_code":
+      return {
+        type,
+        authorizeUrl: "",
+        tokenUrl: "",
+        scopes: [],
+        pkce: true,
+        clientAuth: "body",
+        authorizeParams: {},
+      };
+  }
+}
+
 /** The secret names a login method needs (secret variables aside). */
 export function credentialNames(auth: Pick<CustomApiAuth, "type">): string[] {
   switch (auth.type) {
@@ -1675,7 +1705,10 @@ function basicsIssues(state: BuilderState): string[] {
   for (const environment of state.environments) {
     const url = environment.baseUrl.trim();
     const host = /^https:\/\//i.test(url) ? hostOf(url) : null;
-    if (!host) issues.push("issues.baseUrlHttps");
+    // A login in the address is named as such, with or without https://.
+    if (customApiUrlHasCredentials(url))
+      issues.push("issues.baseUrlCredentials");
+    else if (!host) issues.push("issues.baseUrlHttps");
     else if (!customApiEnvironmentSchema.shape.baseUrl.safeParse(url).success)
       issues.push("issues.baseUrlInvalid");
     if (!environment.name.trim()) issues.push("issues.environmentName");
