@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { Field } from "./field";
+import { Field, FieldLabel } from "./field";
 import { Input } from "./input";
 import { Select } from "./select";
 
@@ -247,5 +247,21 @@ describe("Field", () => {
       </Field>,
     );
     expect(plain).not.toContain("field-label-row");
+  });
+
+  it("FieldLabel alone names a group by its id, in Field's look, with its actions", () => {
+    const html = render(
+      <FieldLabel
+        label="Condition"
+        id="condition-label"
+        actions={<button type="button">Formula</button>}
+      />,
+    );
+    // No control to point at: a plain text with an id (aria-labelledby).
+    expect(html).toMatch(
+      /<span id="condition-label" data-slot="field-label" class="[^"]*\bfont-\[560\][^"]*">Condition<\/span>/,
+    );
+    expect(html).toContain('data-slot="field-label-row"');
+    expect(html).not.toContain("<label");
   });
 });
