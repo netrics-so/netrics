@@ -87,6 +87,7 @@ const LAYERS = [
   "disabled-reason-open",
   "select-open",
   "combobox-open",
+  "combobox-async-open",
   ...LAYER_STEPS.map(([name]) => name),
 ];
 
@@ -333,6 +334,50 @@ function galleryTest(v: Variant): void {
       await search.fill(text.form.searchable.visitors);
       await expect(popup.locator('[data-slot="combobox-item"]')).toHaveCount(2);
       await snap(page, "combobox-open", v, section);
+      await expectNoA11yViolations(page);
+      await page.keyboard.press("Escape");
+      await expect(popup).toHaveCount(0);
+      await expect(zone).toBeFocused();
+      await zone.blur();
+      await unalignSection(section);
+      await page.evaluate((y) => window.scrollTo(0, y), scrolled);
+    }
+
+    // The Combobox with a caller's search (5,000 stores on a pretend
+    // server), open with a search's first page, its count, the typed text
+    // offered and "Show 100 more": once per theme and language, laptop,
+    // Chromium (4 images; the stage's allowance).
+    if (
+      wanted("combobox-async-open") &&
+      testInfo.project.name === "chromium" &&
+      v.size.name === "laptop"
+    ) {
+      const remote = text.form.remote;
+      const scrolled = await page.evaluate(() => window.scrollY);
+      const section = page.getByTestId("gallery-combobox-async-open");
+      const zone = section.locator('[data-slot="combobox-trigger"]');
+      await section.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await alignSection(section);
+      await zone.evaluate((el: HTMLElement) =>
+        el.focus({ preventScroll: true }),
+      );
+      await page.keyboard.press("Enter");
+      const popup = page.locator('[data-slot="combobox-content"][data-open]');
+      await expectLayerOpen(popup);
+      const search = popup.locator('[data-slot="combobox-search"]');
+      await expect(search).toBeFocused();
+      await search.fill("12");
+      // Searched: 199 stores, the first 100 shown, the typed text last.
+      await expect(popup.locator('[data-slot="combobox-status"]')).toHaveText(
+        v.locale === "de" ? "100 von 199 Filialen" : "100 of 199 stores",
+      );
+      await expect(popup.locator('[data-slot="combobox-item"]')).toHaveCount(
+        101,
+      );
+      await expect(popup.locator('[data-slot="combobox-more"]')).toHaveText(
+        remote.more,
+      );
+      await snap(page, "combobox-async-open", v, section);
       await expectNoA11yViolations(page);
       await page.keyboard.press("Escape");
       await expect(popup).toHaveCount(0);

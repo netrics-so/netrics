@@ -1,7 +1,7 @@
 "use client";
 
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "#lib/cn";
 import { useLayer } from "#lib/layer-stack";
@@ -11,6 +11,7 @@ import type { NativeAttributes } from "#lib/native";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { FIELD_BOX } from "./input";
+import { SpinnerMark } from "./spinner";
 
 /*
  * A Select with a search field (Base UI Combobox, its input inside the
@@ -45,6 +46,31 @@ import { FIELD_BOX } from "./input";
  * Speed: the options are compared by content, so a caller that rebuilds
  * the same list on every render does not make the search work again; the
  * folded search text is computed once per list.
+ *
+ * A caller's search (`search`), for lists that live elsewhere, such as a
+ * shared filter's 5,000 values that the server searches in pages of 100:
+ * the search field is the caller's, the options are shown as given (not
+ * filtered here), and the popup gains
+ * - a status row, a polite live region always in the popup: the
+ *   caller's `loadingLabel` while `loading` (the listbox is aria-busy and
+ *   "nothing found" waits), else `statusLabel` ("100 of 5,000 values"),
+ *   so a new search's count and a new page are announced;
+ * - `more`, a last row after the listbox ("Show 100 more"): a button,
+ *   an action and not a result. Enter or a press loads, the popup stays
+ *   open and the focus stays on it while it loads (aria-disabled, not
+ *   disabled); the new rows are appended, so the list keeps its scroll
+ *   position and the highlighted option its place. When it goes away
+ *   under the focus (the last page), the focus goes back to the search;
+ * - `loadError`: what failed, in the status row in place of the count,
+ *   and the last row becomes its retry;
+ * - `createOption`: the typed text as an option ("Use “4711”"), offered
+ *   last while no option has its value, so a value that is not in the
+ *   list (or not loaded yet) can be taken. It is not one of the shown
+ *   options that "Select all shown" ticks.
+ * A tick (multiple) keeps the search and the pages loaded, so several
+ * values can be ticked from one search. Without `search` none of it
+ * applies and nothing changes. A single value chosen from an earlier page
+ * keeps its label on the trigger.
  */
 
 export type ComboboxOption = {
@@ -93,8 +119,41 @@ type ManyProps = ManyValueProps & {
 
 type ValueProps = SingleProps | ManyProps;
 
+/** `loadingLabel` is required with `loading`. */
+type LoadingProps =
+  | { loading?: undefined; loadingLabel?: string }
+  | {
+      /** The caller is reading options: a status row says so. */
+      loading: boolean;
+      /** The status row's words while loading ("Loading values…"). */
+      loadingLabel: string;
+    };
+
 export type ComboboxProps = ValueProps &
+  LoadingProps &
   NativeAttributes & {
+    /**
+     * The caller searches (on the server, say): the search field's text
+     * and its changes. The options are then shown as given.
+     */
+    search?: { value: string; onValueChange: (value: string) => void };
+    /**
+     * With `search`: what the status row says when not loading, such as
+     * the count ("100 of 5,000 values"); announced when it changes.
+     */
+    statusLabel?: string;
+    /** With `search`: a last row that loads more ("Show 100 more"). */
+    more?: { label: string; onLoad: () => void; loading?: boolean };
+    /**
+     * With `search`: reading failed. `label` takes the status row,
+     * `retryLabel` the last row, which calls `onRetry`.
+     */
+    loadError?: { label: string; retryLabel: string; onRetry: () => void };
+    /**
+     * With `search`: the typed text as an option, or null for none;
+     * offered last while no option has its value.
+     */
+    createOption?: (search: string) => ComboboxOption | null;
     options: ComboboxOption[];
     /** The search field's name and placeholder ("Search datasets"). */
     searchLabel: string;
@@ -166,11 +225,27 @@ export function Combobox(props: ComboboxProps) {
     summary,
     selectShownLabel,
     clearShownLabel,
+    search,
+    loading,
+    loadingLabel,
+    statusLabel,
+    more,
+    loadError,
+    createOption,
     ...native
   } = props;
   const options = useStableOptions(given);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [ownQuery, setOwnQuery] = useState("");
+  const query = search ? search.value : ownQuery;
+  const setQuery = (next: string) => {
+    if (!search) setOwnQuery(next);
+    else if (next !== search.value) search.onValueChange(next);
+  };
+  // The label of the single value last chosen here: with a caller's
+  // search it may come from a page the options no longer hold.
+  const [picked, setPicked] = useState<ComboboxOption | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [own, setOwn] = useState<string | null | readonly string[]>(
     defaultValue ?? (multiple ? [] : null),
   );
@@ -186,6 +261,7 @@ export function Combobox(props: ComboboxProps) {
   // In the layer stack while open, as the Select: a press outside that
   // closes the popup does not also close the flyout it sits in.
   const ignores = useLayer(open);
+  const created = search && createOption ? createOption(search.value) : null;
   const { byValue, values, searchable } = useMemo(
     () => ({
       byValue: new Map(options.map((option) => [option.value, option])),
@@ -201,20 +277,31 @@ export function Combobox(props: ComboboxProps) {
     }),
     [options],
   );
+  // Offered while no option has its value; not one of the shown options.
+  const offered = created && !byValue.has(created.value) ? created : null;
   const shown = useMemo(() => {
+    // The caller searched: shown as given.
+    if (search) return values;
     const words = folded(query).split(/\s+/).filter(Boolean);
     if (!words.length) return values;
     return searchable
       .filter(([, text]) => words.every((word) => text.includes(word)))
       .map(([item]) => item);
-  }, [values, searchable, query]);
-  const unavailable = single !== null && !byValue.has(single);
+  }, [values, searchable, query, search]);
+  const listed = offered ? [...shown, offered.value] : shown;
+  const optionOf = (item: string) =>
+    item === offered?.value ? offered : byValue.get(item)!;
+  const unavailable =
+    single !== null && !byValue.has(single) && picked?.value !== single;
   const label = multiple
     ? typeof summary === "function"
       ? summary(chosen)
       : summary
     : single !== null
-      ? (byValue.get(single)?.label ?? unavailableLabel ?? single)
+      ? (byValue.get(single)?.label ??
+        (picked?.value === single ? picked.label : undefined) ??
+        unavailableLabel ??
+        single)
       : null;
   /** Sets the chosen values; those not among the options stay chosen. */
   const setMany = (next: Set<string>) =>
@@ -222,19 +309,61 @@ export function Combobox(props: ComboboxProps) {
       ...chosen.filter((item) => !byValue.has(item)),
       ...values.filter((option) => next.has(option)),
     ]);
+  // The last row: the retry of a failed read, else "more". One button
+  // for both, so the focus survives a retry that brings "more" back.
+  const footer = !search
+    ? null
+    : loadError
+      ? { label: loadError.retryLabel, run: loadError.onRetry, busy: false }
+      : more
+        ? { label: more.label, run: more.onLoad, busy: !!more.loading }
+        : null;
+  const footerFocused = useRef(false);
+  const hasFooter = footer !== null;
+  useEffect(() => {
+    // The row went away under the focus (the last page): back to the
+    // search, not to the page's body.
+    if (hasFooter || !footerFocused.current) return;
+    footerFocused.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) searchRef.current?.focus();
+  }, [hasFooter]);
+  const status = !search
+    ? null
+    : loadError
+      ? loadError.label
+      : loading
+        ? (loadingLabel ?? null)
+        : (statusLabel ?? null);
   return (
     <ComboboxPrimitive.Root<string, boolean | undefined>
       multiple={multiple}
-      items={values}
-      filteredItems={shown}
-      itemToStringLabel={(item: string) => byValue.get(item)?.label ?? item}
+      items={offered ? [...values, offered.value] : values}
+      filteredItems={listed}
+      itemToStringLabel={(item: string) =>
+        (item === offered?.value ? offered : byValue.get(item))?.label ?? item
+      }
       value={(multiple ? chosen : single) as never}
       onValueChange={(next: unknown) => {
         if (multiple) change((next as string[] | null) ?? []);
-        else if (typeof next === "string") change(next);
+        else if (typeof next === "string") {
+          setPicked(optionOf(next) ?? null);
+          change(next);
+        }
       }}
       inputValue={query}
-      onInputValueChange={(next) => setQuery(next)}
+      onInputValueChange={(next, details) => {
+        // A pressed option neither becomes the caller's search nor clears
+        // it (Base UI clears it after a tick in multiple): the caller
+        // would read its first page again and drop the pages loaded.
+        if (
+          search &&
+          (details.reason === "item-press" ||
+            (details as { isItemPress?: boolean }).isItemPress)
+        )
+          return;
+        setQuery(next);
+      }}
       // Read-only: Base UI would still open it; it stays shut, as Select.
       open={open && !readOnly}
       onOpenChange={(next, details) => {
@@ -301,6 +430,7 @@ export function Combobox(props: ComboboxProps) {
                 className="shrink-0 text-ink-muted"
               />
               <ComboboxPrimitive.Input
+                ref={searchRef}
                 data-slot="combobox-search"
                 aria-label={searchLabel}
                 placeholder={searchLabel}
@@ -335,15 +465,32 @@ export function Combobox(props: ComboboxProps) {
                 </Button>
               </div>
             ) : null}
+            {search ? (
+              // Always there while open, so screen readers announce what
+              // changes in it; empty, it takes no room.
+              <ComboboxPrimitive.Status
+                data-slot="combobox-status"
+                data-error={loadError ? "" : undefined}
+                className="flex items-center gap-2 border-b border-line-soft px-3.5 py-2 text-[13px] text-ink-muted empty:border-b-0 empty:p-0 data-error:font-[540] data-error:text-bad"
+              >
+                {loading && !loadError ? <SpinnerMark /> : null}
+                {status}
+              </ComboboxPrimitive.Status>
+            ) : null}
             <ComboboxPrimitive.Empty
               data-slot="combobox-empty"
               className="px-3.5 py-3 text-sm text-ink-muted empty:hidden"
             >
-              {emptyLabel}
+              {/* Not while reading or after a failure: nothing is known. */}
+              {search && (loading || loadError) ? null : emptyLabel}
             </ComboboxPrimitive.Empty>
-            <ComboboxPrimitive.List className="max-h-[min(var(--available-height),20rem)] scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:hidden">
+            <ComboboxPrimitive.List
+              aria-busy={(search && loading) || undefined}
+              className="max-h-[min(var(--available-height),20rem)] scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:hidden"
+            >
               {(item: string, index: number) => {
-                const option = byValue.get(item)!;
+                const option = optionOf(item);
+                const isCreated = item === offered?.value;
                 return (
                   <ComboboxPrimitive.Item
                     key={item}
@@ -351,8 +498,16 @@ export function Combobox(props: ComboboxProps) {
                     index={index}
                     disabled={option.disabled}
                     data-slot="combobox-item"
+                    data-created={isCreated || undefined}
                     className="flex min-h-10 cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-base outline-none select-none max-phone:min-h-11 phone:text-sm data-highlighted:bg-fill data-selected:font-[560] data-disabled:cursor-not-allowed data-disabled:opacity-45"
                   >
+                    {isCreated ? (
+                      <Icon
+                        name="plus"
+                        size={16}
+                        className="shrink-0 text-ink-muted"
+                      />
+                    ) : null}
                     {/* Named by both lines, as shown (the space between
                         them is for the name; the column ignores it). */}
                     <span className="flex min-w-0 flex-1 flex-col">
@@ -378,6 +533,44 @@ export function Combobox(props: ComboboxProps) {
                 );
               }}
             </ComboboxPrimitive.List>
+            {footer ? (
+              <div className="border-t border-line-soft p-1">
+                <button
+                  type="button"
+                  data-slot="combobox-more"
+                  // Busy, it keeps the focus: aria-disabled, not disabled.
+                  aria-disabled={footer.busy || undefined}
+                  aria-busy={footer.busy || undefined}
+                  onFocus={() => (footerFocused.current = true)}
+                  onBlur={() => (footerFocused.current = false)}
+                  onClick={() => {
+                    if (!footer.busy) footer.run();
+                  }}
+                  onKeyDown={(event) => {
+                    // Enter loads, here and not in the listbox (which
+                    // would take the highlighted option).
+                    if (event.key !== "Enter") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (!footer.busy) footer.run();
+                  }}
+                  className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-left text-base font-[560] text-ink outline-none select-none max-phone:min-h-11 phone:text-sm hover:bg-fill focus-visible:bg-fill focus-visible:focus-ring aria-disabled:cursor-progress"
+                >
+                  {footer.busy ? (
+                    <SpinnerMark />
+                  ) : (
+                    <Icon
+                      name={loadError ? "refresh" : "chevron-down"}
+                      size={16}
+                      className="shrink-0 text-ink-muted"
+                    />
+                  )}
+                  <span className="min-w-0 flex-1 break-words">
+                    {footer.label}
+                  </span>
+                </button>
+              </div>
+            ) : null}
           </ComboboxPrimitive.Popup>
         </ComboboxPrimitive.Positioner>
       </ComboboxPrimitive.Portal>

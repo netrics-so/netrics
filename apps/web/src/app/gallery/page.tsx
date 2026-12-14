@@ -10,6 +10,7 @@ import { CommandSection } from "./sections/command";
 import { DrawerSection } from "./sections/drawer";
 import { EmptyStateSection } from "./sections/empty-state";
 import {
+  ComboboxAsyncOpenSection,
   ComboboxOpenSection,
   FormSection,
   SelectOpenSection,
@@ -141,6 +142,9 @@ export default async function GalleryPage({
         {/* New sections go last, for the same reason. */}
         <div className="narrow:col-span-2">
           <MediaCardsSection />
+        </div>
+        <div className="narrow:col-span-2">
+          <ComboboxAsyncOpenSection />
         </div>
       </div>
     </main>

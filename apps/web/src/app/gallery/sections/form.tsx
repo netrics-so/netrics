@@ -7,6 +7,7 @@ import {
   FormParts,
   LongText,
   ReadOnlyStates,
+  RemoteChoices,
   SearchableChoices,
   SourceForm,
   TimeZoneSelect,
@@ -71,6 +72,22 @@ export async function ComboboxOpenSection() {
     <GallerySection name="combobox-open" heading={t("comboboxOpen")}>
       <div className="min-h-[26rem]">
         <SearchableChoices />
+      </div>
+    </GallerySection>
+  );
+}
+
+/**
+ * The Combobox with a caller's search: 5,000 invented stores searched on
+ * a pretend server, a page of 100 at a time; the visual check opens it,
+ * types a search and snaps the popup over the section.
+ */
+export async function ComboboxAsyncOpenSection() {
+  const t = await getT("gallery.form");
+  return (
+    <GallerySection name="combobox-async-open" heading={t("comboboxAsyncOpen")}>
+      <div className="min-h-[40rem]">
+        <RemoteChoices />
       </div>
     </GallerySection>
   );

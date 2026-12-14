@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { galleryDe } from "../apps/web/src/messages/gallery/de.ts";
+import { galleryEn } from "../apps/web/src/messages/gallery/en.ts";
 import type { Locale } from "./support/labels.ts";
 import {
   flyout,
@@ -388,5 +390,92 @@ test.describe("layers in the gallery", () => {
     await expect(page.getByRole("menu")).toBeVisible(quick);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0, quick);
+  });
+
+  test('typing in the async combobox shows Loading, then the matches; "Show 100 more" adds rows and keeps the scroll position; a typed value can be taken; all by keyboard', async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = (locale === "de" ? galleryDe : galleryEn).gallery.form.remote;
+    const plain = (words: string) => words.replace(/[{}#]/g, "");
+    await openGallery(page, locale);
+    const section = page.getByTestId("gallery-combobox-async-open");
+    const trigger = section.getByRole("combobox", { name: t.stores });
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const popup = page.locator('[data-slot="combobox-content"][data-open]');
+    await expect(popup).toBeVisible();
+    const search = popup.getByRole("combobox", { name: t.search });
+    await expect(search).toBeFocused();
+    const status = popup.getByRole("status");
+    const listbox = popup.getByRole("listbox");
+    const rows = listbox.getByRole("option");
+    // The first page of the 5,000.
+    await expect(status).toHaveText(
+      locale === "de" ? "100 von 5.000 Filialen" : "100 of 5,000 stores",
+    );
+
+    // Typing: the search runs on the "server" (400 ms): Loading first,
+    // the listbox busy, then the matches; the focus stays in the search.
+    await page.keyboard.type("1");
+    await expect(status).toHaveText(t.loading);
+    await expect(listbox).toHaveAttribute("aria-busy", "true");
+    await expect(status).toHaveText(/^100 (of|von) /);
+    await expect(listbox).not.toHaveAttribute("aria-busy", "true");
+    await expect(search).toBeFocused();
+    // A page of 100, then the typed text offered last, as an action.
+    await expect(rows).toHaveCount(101);
+    await expect(rows.last()).toHaveText(plain(t.use.replace("{value}", "1")));
+    await expect(rows.first()).toHaveText(t.store.replace("{number}", "1"));
+
+    // The highlighted option, then Tab to "Show 100 more" (an action
+    // after the listbox, not an option).
+    await page.keyboard.press("ArrowDown");
+    await expect(rows.first()).toHaveAttribute("data-highlighted", "");
+    const more = popup.getByRole("button", { name: t.more });
+    for (let i = 0; i < 5; i++) {
+      if (await more.evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press("Tab");
+    }
+    await expect(more).toBeFocused();
+    await listbox.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    const scrolled = await listbox.evaluate((el) => el.scrollTop);
+    expect(scrolled).toBeGreaterThan(0);
+    await page.keyboard.press("Enter");
+    await expect(rows).toHaveCount(201);
+    await expect(status).toHaveText(/^200 (of|von) /);
+    // Appended: the list stays where it was, the focus on the button,
+    // the popup open.
+    expect(await listbox.evaluate((el) => el.scrollTop)).toBe(scrolled);
+    await expect(more).toBeFocused();
+    // Back in the search, the highlighted option is still the one it was.
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(search).toBeFocused();
+    await expect(rows.first()).toHaveAttribute("data-highlighted", "");
+    await page.keyboard.press("ArrowDown");
+    await expect(rows.nth(1)).toHaveAttribute("data-highlighted", "");
+
+    // A value that is not in the list, typed and taken as it is.
+    await search.focus();
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.type("Z-9");
+    await expect(status).toHaveText(/^0 (of|von) /);
+    const use = rows.filter({
+      hasText: plain(t.use.replace("{value}", "Z-9")),
+    });
+    await expect(rows).toHaveCount(1);
+    await expect(use).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(use).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+    await expect(popup).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveText(
+      locale === "de" ? "1 Filiale gewählt" : "1 store chosen",
+    );
   });
 });

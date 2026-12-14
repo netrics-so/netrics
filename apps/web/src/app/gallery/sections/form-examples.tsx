@@ -14,7 +14,7 @@ import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
 import { Textarea } from "@netrics/ui/components/textarea";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useT } from "@/lib/i18n/client";
 
@@ -660,6 +660,128 @@ export function SearchableChoices() {
           disabled
           searchLabel={t("searchable.searchDatasets")}
           emptyLabel={t("searchable.noDataset")}
+        />
+      </Field>
+    </div>
+  );
+}
+
+/** The pretend server's stores: invented, numbered 1 to 5,000. */
+const STORE_COUNT = 5000;
+const REMOTE_PAGE = 100;
+/** A slow network, so "Searching…" shows. */
+const REMOTE_DELAY_MS = 400;
+
+/**
+ * The Combobox with a caller's search, as a screen's scope field uses
+ * it (useFilterValues): 5,000 invented stores on a pretend server (a
+ * timer stands in for the request), searched as typed in, 100 at a time
+ * with "Show 100 more", a typed value that is not in the list taken as
+ * it is. A search containing "fail" fails once, to show the retry.
+ */
+export function RemoteChoices() {
+  const t = useText();
+  const [search, setSearch] = useState("");
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [shown, setShown] = useState<{ value: string; label: string }[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const failedOnce = useRef(false);
+  const request = useRef(0);
+
+  /** The pretend server: the stores whose name contains the search. */
+  const answer = (text: string, offset: number) => {
+    const words = text.trim().toLocaleLowerCase();
+    const matches: { value: string; label: string }[] = [];
+    for (let number = 1; number <= STORE_COUNT; number++) {
+      const label = t("remote.store", { number: String(number) });
+      if (label.toLocaleLowerCase().includes(words))
+        matches.push({ value: `store-${number}`, label });
+    }
+    return {
+      page: matches.slice(offset, offset + REMOTE_PAGE),
+      total: matches.length,
+    };
+  };
+
+  /** One request; a newer one makes its answer stale. */
+  const send = (text: string, offset: number) => {
+    const id = ++request.current;
+    setLoading(true);
+    setFailed(false);
+    const timer = setTimeout(() => {
+      if (id !== request.current) return;
+      if (/fail/i.test(text) && !failedOnce.current) {
+        failedOnce.current = true;
+        setFailed(true);
+        setLoading(false);
+        return;
+      }
+      const { page, total } = answer(text, offset);
+      setShown((before) => (offset === 0 ? page : [...before, ...page]));
+      setTotal(total);
+      setLoading(false);
+    }, REMOTE_DELAY_MS);
+    return () => clearTimeout(timer);
+  };
+
+  useEffect(() => send(search, 0), [search, attempt]);
+
+  // A new object per press: the same offset after a new search loads too.
+  const [more, setMore] = useState<{ offset: number } | null>(null);
+  useEffect(
+    () => (more === null ? undefined : send(search, more.offset)),
+    [more],
+  );
+
+  return (
+    <div className="flex w-full max-w-80 flex-col gap-5">
+      <Field label={t("remote.stores")} description={t("remote.help")}>
+        <Combobox
+          multiple
+          options={shown}
+          value={chosen}
+          onValueChange={setChosen}
+          summary={t("remote.chosen", { count: chosen.length })}
+          selectShownLabel={t("remote.selectShown")}
+          clearShownLabel={t("remote.clearShown")}
+          searchLabel={t("remote.search")}
+          emptyLabel={t("remote.none")}
+          search={{ value: search, onValueChange: setSearch }}
+          loading={loading}
+          loadingLabel={t("remote.loading")}
+          statusLabel={t("remote.shown", {
+            shown: String(shown.length),
+            total,
+          })}
+          more={
+            shown.length < total
+              ? {
+                  label: t("remote.more"),
+                  onLoad: () => setMore({ offset: shown.length }),
+                  loading,
+                }
+              : undefined
+          }
+          loadError={
+            failed
+              ? {
+                  label: t("remote.failed"),
+                  retryLabel: t("remote.retry"),
+                  onRetry: () => setAttempt((value) => value + 1),
+                }
+              : undefined
+          }
+          createOption={(text) =>
+            text.trim()
+              ? {
+                  value: text.trim(),
+                  label: t("remote.use", { value: text.trim() }),
+                }
+              : null
+          }
         />
       </Field>
     </div>
