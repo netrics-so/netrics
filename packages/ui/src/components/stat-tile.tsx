@@ -1,11 +1,6 @@
-import {
-  Children,
-  isValidElement,
-  useId,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { Children, useId, type ReactNode } from "react";
 
+import { callerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
@@ -237,16 +232,19 @@ export type StatTileGroupProps = NativeAttributes & {
   children: ReactNode;
 };
 
-/** Every child is a StatTile with onPressedChange (a filter tile). */
+/**
+ * Every child is a StatTile with onPressedChange (a filter tile). Read
+ * through callerElement: a Server Component's tiles may arrive as lazy
+ * references.
+ */
 function allFilterTiles(children: ReactNode): boolean {
-  const tiles = Children.toArray(children).filter(isValidElement);
+  const items = Children.toArray(children);
   return (
-    tiles.length > 0 &&
-    tiles.every(
-      (tile) =>
-        typeof (tile as ReactElement<Partial<StatTileProps>>).props
-          .onPressedChange === "function",
-    )
+    items.length > 0 &&
+    items.every((item) => {
+      const tile = callerElement<Partial<StatTileProps>>(item);
+      return typeof tile?.props.onPressedChange === "function";
+    })
   );
 }
 
