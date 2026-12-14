@@ -159,4 +159,41 @@ describe("RadioGroup", () => {
     expect(error).toContain("Choose who can edit.");
     expect(error).not.toContain("Who may change it.");
   });
+
+  it("marks an error in another language with lang, as Field", () => {
+    const html = renderToStaticMarkup(
+      <RadioGroup
+        label="Zugriff"
+        options={OPTIONS}
+        value="all"
+        onValueChange={noop}
+        error="vendor not found"
+        errorLang="en"
+      />,
+    );
+    expect(html).toMatch(/<span[^>]*lang="en"[^>]*>vendor not found<\/span>/);
+  });
+
+  it("checks nothing while the value is null (the shared choice contract)", () => {
+    const html = renderToStaticMarkup(
+      <RadioGroup
+        label="Zugriff"
+        options={OPTIONS}
+        value={null}
+        onValueChange={noop}
+      />,
+    );
+    expect(html).not.toContain('aria-checked="true"');
+    const both = (
+      // @ts-expect-error: controlled and uncontrolled at once
+      <RadioGroup
+        label="Zugriff"
+        options={OPTIONS}
+        value="all"
+        defaultValue="all"
+        onValueChange={noop}
+      />
+    );
+    expect(both).toBeTruthy();
+  });
 });
