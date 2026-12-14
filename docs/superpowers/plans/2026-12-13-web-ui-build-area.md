@@ -242,24 +242,35 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 - Produces:
   <!-- prettier-ignore -->
   ```ts
-  export type SlideStub = { left: number; top: number; width: number; height: number;   // percent of the slide
+  export type SlideStub = { left: number; top: number; width: number; height: number;   // percent of the widget area: the slide less a built-in 5 % margin
     kind?: "plain" | "chart" | "bars" | "text"; quiet?: boolean };
-  export type SlideColors = { background: string; surface: string; border: string; accent?: string };   // data, set as CSS variables
+  export type SlideColors = { background: string; surface: string; border: string; accent?: string };   // data, set as CSS variables; accent falls back to border
   export type SlideThumbnailProps = { aspectRatio: number; colors: SlideColors; stubs: readonly SlideStub[];
-    badge?: ReactNode; overlayLabel?: string; size?: "fill" | "small" } & NativeAttributes;   // aria-hidden; letterboxed in a 16:9 box
+    badge?: ReactNode; overlayLabel?: string; size?: "fill" | "small" } & NativeAttributes;   // aria-hidden (badge and overlay too); letterboxed in a 16:9 box
   export type MediaCardProps = { media: ReactNode; title: string; render?: ReactElement;   // the link, without children
-    description?: ReactNode; badges?: ReactNode; menu?: ReactNode; menuLabel?: string;       // menuLabel required with menu
-    footer?: ReactNode; disabledReason?: string; headingLevel?: 2 | 3 | 4 } & NativeAttributes;
-  // an <li>-ready <article>; the title is the only link, stretched over the card; the menu button sits above it, a separate tab stop
-  export type CardGridProps = { label: string; children: ReactNode; minColumnWidth?: "small" | "medium" | "large";   // 14, 18, 22 rem
-    loading?: boolean; loadingCards?: number; empty?: ReactNode } & NativeAttributes;
-  // a <ul>; children are wrapped in <li>; grid-template-columns: repeat(auto-fill, minmax(min(<width>, 100%), 1fr))
+    description?: ReactNode; badges?: ReactNode; footer?: ReactNode;
+    disabled?: boolean; disabledReason?: string;   // as CardLink: a reason without disabled is ignored
+    headingLevel?: 2 | 3 | 4 }                    // default 3
+    & ({ menu: ReactNode; menuLabel: string } | { menu?: undefined; menuLabel?: undefined })   // together or neither
+    & NativeAttributes;                            // on the <article>, not the link
+  // an <li>-ready <article> named by its title; the title (two lines at most, hyphenated, the rest cut and shown as the
+  // link's title on hover and focus) is the only link, stretched over the card; the menu button (lazy RowMenu) sits above
+  // it, a separate tab stop; the footer's buttons are 44 px on phones
+  export type CardGridColumnWidth = "small" | "medium" | "large";   // 14, 18, 22 rem
+  export type CardGridProps = { label: string; children: ReactNode; minColumnWidth?: CardGridColumnWidth;   // default medium
+    loading?: boolean; loadingCards?: number; empty?: ReactNode } & NativeAttributes;   // loadingCards default 6
+  // a <ul aria-label>; each top-level child in an <li> (a Fragment child becomes ONE <li>: pass an array);
+  // grid-template-columns: repeat(auto-fill, minmax(min(<width>, 100%), 1fr)); loading replaces the children with
+  // skeleton cards (aria-busy); no cards and `empty` set: <div data-slot="card-grid" data-empty="true"> with the native
+  // attributes and no list; no cards and no `empty`: an empty <ul>
   // e2e/visual/variants.ts
   export function forEachSectionVariant(body: (v: Variant) => void): void;   // forEachVariant without the wide size
+  // e2e/visual/gallery.visual.spec.ts: a section id listed in WITHOUT_WIDE is snapped only in forEachSectionVariant's
+  // variants; a new section not listed there is snapped at wide too (12 more baselines)
   ```
-- `data-slot`s: `slide-thumbnail`, `media-card`, `media-card-link`, `media-card-menu`, `card-grid`.
+- `data-slot`s: `slide-thumbnail`, `media-card`, `media-card-link` (the `<a>`, or the disabled title's `role="link"` span), `media-card-menu`, `card-grid`; also `slide-thumbnail-frame|stub|badge|overlay`, `media-card-media|title|badges|footer`, `card-grid-skeleton`.
 
-- [ ] **Step 1:** Failing unit tests. `slide-thumbnail`: `sets the colours as CSS variables and no colour class`; `a 9:16 slide is letterboxed inside the 16:9 box`; `no stubs renders the empty surface`; `is aria-hidden`. `media-card`: `the title is the only anchor and its name is the title`; `the menu button is outside the anchor and named by menuLabel`; `nothing interactive is inside the anchor`; `without render the title is text and footer is the only control`; `disabledReason renders no anchor and describes the card`; `a 200-character title without spaces is cut with its title attribute` (Review Focus 5). `card-grid`: `0 cards with empty renders the empty node and no list`; `1 and 200 cards render that many items` (Review Focus 5); `loading renders loadingCards skeleton cards with aria-busy`; `the columns rule holds the minimum width and no breakpoint class`; native attributes for all three.
+- [ ] **Step 1:** Failing unit tests. `slide-thumbnail`: `sets the colours as CSS variables and no colour class`; `a 9:16 slide is letterboxed inside the 16:9 box`; `no stubs renders the empty surface`; `is aria-hidden`. `media-card`: `the title is the only anchor and its name is the title`; `the menu button is outside the anchor and named by menuLabel`; `nothing interactive is inside the anchor`; `without render the title is text and footer is the only control`; `disabled with a reason renders no anchor, stays a tab stop and describes the card`; `a 200-character title without spaces is cut after two lines with its title attribute` (Review Focus 5). `card-grid`: `0 cards with empty renders the empty node and no list`; `1 and 200 cards render that many items` (Review Focus 5); `loading renders loadingCards skeleton cards with aria-busy`; `the columns rule holds the minimum width and no breakpoint class`; native attributes for all three.
 - [ ] **Step 2:** Implement. Gallery `media-cards`: thumbnails (16:9 mixed stubs, tall, empty, badge, overlay, small, a dark and a light dashboard theme), cards (long German title, 200 characters, three badges, menu, footer action, disabled), grids of 1, 5 and 12 cards, loading, empty.
 - [ ] **Step 3:** `e2e/shell-cards.spec.ts` on the gallery: `Tab reaches a card's link, then its menu, then the next card`; `clicking anywhere on a card follows its link, clicking the menu does not`; `Escape in the menu returns focus to its button`; `at 320 px the grid is one column and nothing overflows sideways`; `at 1920 px the grid has more columns than at 1280 px`. Expected: PASS.
 - [ ] **Step 4:** `pnpm build && NETRICS_VISUAL_SECTIONS=media-cards pnpm visual:update gallery`, look at each image, `pnpm visual gallery`. Browser check both themes at 375 and 1280 px. README: the three components. Commit, PR. Allowance: 36 baselines.
@@ -277,6 +288,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 3 and 5 (`forEachSectionVariant`), `Field`, `FieldMessage`, `Input`, `FieldGroup`, `Checkbox`, `CardOption`.
+- A section skips the wide size only when its id is in `WITHOUT_WIDE` in `gallery.visual.spec.ts` (Task 5): add `"progress"` and `"color-field"` to it beside `SECTIONS`, or each writes 12 wide baselines more.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -336,6 +348,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Interfaces:**
 
+- A gallery section added here goes into `WITHOUT_WIDE` in `gallery.visual.spec.ts` (Task 5) as well as `SECTIONS`; the layer state `combobox-async-open` is laptop-only by its own step.
 - Consumes: Tasks 1 and 3; `loadDimensionValues`, `FilterValuesFrom` (`W/lib/dashboard-data-api.ts`; the mapping it reads through is `filter.mappings[0]`), `enteredValue` (`W/lib/data-editing.ts`), `filterValueText`, `hasValueLabels` (read-only imports from `components/studio/shared-filters.tsx`).
 - Produces:
   <!-- prettier-ignore -->
@@ -466,7 +479,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
   ScreenFlyout: { workspaceId: string; row: ScreenRow | null; dashboards: { id: string; name: string }[]; canManage: boolean;
     onOpenChange: (open: boolean) => void; onRevoked: (id: string) => void }
   ```
-- The flyout's title is the screen's name, its description the status and platform, its `icon` a `SlideThumbnail size="small"` of what the screen shows, with `overlayLabel` "Offline" when it is. Sections as in the spec: Health (`KeyValueList`), Settings (Mode for an Apple TV is a read-only field saying "Screen view", with the reason as its description), "Limit what this screen shows", footer Cancel / Save, `footerStart` "Revoke screen". While the Dashboard field differs from the saved one, the scope section is the line "Save the new dashboard first, then limit what it shows". A revoked screen and a role without `devices:manage`: read-only, no footer actions but Close.
+- The flyout's title is the screen's name, its description the status and platform, its `icon` a `SlideThumbnail size="small"` of what the screen shows, with `overlayLabel` "Offline" when it is. `SlideThumbnail` is `aria-hidden`, badge and overlay included (and `small` draws neither text): "Offline" must be said in words (the description's status does). `slideStubs()` maps the dashboard's grid to 0–100 % of the widget area: the thumbnail adds a 5 % margin itself, so no padding is added. Sections as in the spec: Health (`KeyValueList`), Settings (Mode for an Apple TV is a read-only field saying "Screen view", with the reason as its description), "Limit what this screen shows", footer Cancel / Save, `footerStart` "Revoke screen". While the Dashboard field differs from the saved one, the scope section is the line "Save the new dashboard first, then limit what it shows". A revoked screen and a role without `devices:manage`: read-only, no footer actions but Close.
 
 - [ ] **Step 1:** Failing unit tests. `use-screen-form.test.ts`: `nothing changed → null`; `only the name → { name }`; `a changed dashboard on a scoped screen → { dashboardId, scope: null }` and `on an unscoped screen the same` (Review Focus 2); `a changed scope on the same dashboard → { scope: { values } }`; `every filter unticked → { scope: null }`; `rotation is never sent for an iPad`. `scope-fields.test.tsx`: `a ticked values filter shows its Combobox with the chosen labels`; `a date range uses date inputs, a number range number inputs`; `a filter that is gone can be unticked and then leaves the list`.
 - [ ] **Step 2:** `e2e/screen-flyout-journey.spec.ts` (en, de): `a row opens the flyout and the URL has screen=<id>; reload opens it again; Back closes it`; `?screen=<unknown id> shows the list, an error notice, and no parameter` (Review Focus 4); `name, dashboard and mode are saved by one PATCH` (count the requests) `and the row shows them`; `a scope is saved together with a new name in one request`; `changing the dashboard of a scoped screen says the limit is removed and the request carries scope null` (Review Focus 2); `a filter with 250 values: searching finds one on the server, "Show 100 more" lists more, a typed value is taken` (Review Focus 5); `a dirty flyout, then Back: the leave question; Stay keeps the input` (Review Focus 1); `a save answered 404 because the screen was revoked elsewhere shows the error and keeps the input` (Review Focus 2); `Save twice quickly sends one request`; `Revoke asks, then closes with a notice`; `at 375 px the flyout is a sheet and the focused Name field is visible above the keyboard area` (`expectNoHorizontalOverflow`).
@@ -543,13 +556,17 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
   export type DashboardCardData = DashboardListResponse["dashboards"][number] & { update?: "available" | "copy" | null };
   DashboardCard: { dashboard: DashboardCardData; href: string; locale: string; menu?: ReactNode; menuLabel?: string; headingLevel?: 2 | 3 }
   // a MediaCard: SlideThumbnail from slideStubs with the slide count as badge; "Changed 5 minutes ago"; chips On N screens / Not shown,
-  // the theme's name, Update available / Updated copy
+  // the theme's name, Update available / Updated copy. The thumbnail (badge included) is aria-hidden: the slide count is also said
+  // in words (e.g. in the description, "3 slides · Changed 5 minutes ago"). MediaCard's `menu` and `menuLabel` go together (the type
+  // refuses `menuLabel` without a `menu` key): for a conditional menu pass `menu={cond ? items : undefined}` and always
+  // `menuLabel`; no button renders without items. Native attributes (test ids) land on the <article>
   // use-dashboard-actions.tsx (shared with the dashboard page, Task 16)
   export function useDashboardActions(workspaceId: string): {
     duplicate(dashboard: { id: string; name: string }): Promise<void>;                        // progress notice → "Duplicated" with Open
     remove(dashboard: { id: string; name: string; screenCount: number }): Promise<boolean>;   // asks; names the screens that go dark
     dialog: ReactNode };
   ```
+- `CardGrid` (Task 5): pass the cards as an array (a Fragment child becomes one `<li>`); with no cards and `empty` it renders `div[data-empty]` and no list; `loading` replaces the children with skeleton cards.
 - Page as in the spec: header with the count and the active project, primary "New dashboard" (`newDashboardHref`; disabled with the viewer's reason; "Browse templates" is added by Task 21, with the page it opens); tiles `?show=`; toolbar search `?q=`, "Sort by" `?sort=`, count; `CardGrid` (default `minColumnWidth`); card menu Open in Studio, TV mode ("Show on screens" is added by Task 15), Review update, Duplicate, Delete; an archived original's menu only "Switch back"; the projects line under the grid. `show`, `q` and `sort` are written with `shallow` (replace).
 
 - [ ] **Step 1:** Failing unit tests. `dashboard-filters.test.ts`: `{}`, `show=nope`, `sort=nope`, arrays (Review Focus 4); `onscreens` and `notshown` split by `screenCount`; `archived` shows only archived originals and every other filter hides them; sort by change, name (`"Board 10"` after `"Board 9"`, umlauts with `de`) and screens; `200 items filter and sort in one pass` (Review Focus 5); the counts. `dashboard-card.test.tsx`: the link's name is the dashboard's name; chips for 0, 1 and 2 screens; a 200-character name keeps one anchor and a title. `dashboards-grid.test.tsx`: cards from fixtures; empty; filtered-empty with Clear filters; the viewer's disabled New dashboard and a menu without Duplicate and Delete.
@@ -661,6 +678,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 2 (`newDashboardHref`, `pairHref`, `screenHref`), 9 (`OAuthOutcomeBanner`), 10 (`ScreenStatusChip`, `screenState`), 11 (the screen flyout a row opens), 12 (the pair flyout), 13 (`DashboardCard`), 14 (the create flyout), `listDashboards` and `listConnections` (project scope), `listDevices`, `sourcesNeedingAttention`, `CardLink`, `CardGrid`, `DataTable`, `Card`.
+- `CardGrid` as built (Task 5): children as an array (a Fragment is one `<li>`); `empty` renders `div[data-empty]` without a list; `loading` replaces the children. `DashboardCard` without `menu` passes no `menuLabel` either.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -740,6 +758,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
   export function contrastChip(failingPairs: number, t: WebTranslator<"settings">): { tone: StatusTone; text: string };   // "AA" ok; "2 pairs below AA" warning
   NewThemeFlyout: { workspaceId: string; open: boolean; builtins: ThemeCard[]; onOpenChange: (open: boolean) => void }   // ?new=1
   ```
+- `MediaCard` as built (Task 5): `menu` and `menuLabel` together or neither; native attributes (test ids) on the `<article>`; `disabled` + `disabledReason` as on `CardLink` (a reason without `disabled` is ignored); the footer's buttons are 44 px on phones by the card's own rule. `CardGrid`: cards as an array; with no cards `empty` renders `div[data-empty]` without a list.
 - `NewThemeFlyout` is opened by `useFlyoutParam("new")` in `themes-grid.tsx`. Two sections ("Your themes", "Built-in"), each a `CardGrid` of `MediaCard`s with `ThemePreview` as media. Custom: link to the editor, "Based on {built-in}", the contrast chip, menu Edit, Duplicate, Delete (in use: the informing Modal of Task 20 is reused once it exists; until then the server's message as an error notice). Built-in: no link, footer and menu action "Customize". No "Back to settings". Without `dashboards:view`: `RouteNoAccess`; without `dashboards:update`: "New theme" and "Customize" disabled with the reason (Review Focus 3).
 
 - [ ] **Step 1:** Failing unit tests: `themeCards` splits and orders; `contrastChip` for 0, 1 and 2 failing pairs in both languages (no joined fragments); `the theme preview's wrapper carries no @netrics/ui colour class` (the surface is used as it is). `themes-grid.test.tsx`: cards from fixtures; no custom theme (the empty state); the disabled New theme and Customize of a role without `dashboards:update`.
@@ -805,7 +824,8 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
   export function installRows(installs: StoreInstall[], workspaceId: string): InstallRow[];
   ```
 - Nav: `templates` gets `route: "templates"`; `activeNav` marks it for `templates`, `dashboards/stores` and `dashboards/developer` (and their sub-routes). The redesign spec's navigation table already says so.
-- Page: header; "Start from a template" (a `CardGrid` of `CardLink`s: App Portfolio, Developer Portfolio, Overview, Brand, Blank; `disabledReason` for a role that may not install; what each needs as its `badges` (`StatusChip`s); a template whose store or developer source is missing says so on the card, badge "Needs App Store Connect or Google Play", and its wizard's first step links into Add source); "Installed" (a `DataTable`: Name primary with link, Template, Dashboards, Status as `status`; row menu Review update, Change apps or Products, Open dashboard; empty: one line). For each entry of `unread` an info `Banner` with "Try again", and the empty line is not shown.
+- The template cards are `CardLink`s, not `MediaCard`s (`MediaCard`'s `media` is required; a template has an icon, not a picture). `CardGrid` hosts them (each in an `<li>`, pass an array).
+- Page: header; "Start from a template" (a `CardGrid` of `CardLink`s: App Portfolio, Developer Portfolio, Overview, Brand, Blank; `disabled` with `disabledReason` for a role that may not install; what each needs as its `badges` (`StatusChip`s); a template whose store or developer source is missing says so on the card, badge "Needs App Store Connect or Google Play", and its wizard's first step links into Add source); "Installed" (a `DataTable`: Name primary with link, Template, Dashboards, Status as `status`; row menu Review update, Change apps or Products, Open dashboard; empty: one line). For each entry of `unread` an info `Banner` with "Try again", and the empty line is not shown.
 
 - [ ] **Step 1:** Failing unit tests. `api-template-installs.test.ts`: `one list failing gives the other's installs and names the failed one; both failing gives [] and both names` (Review Focus 5). `install-rows.test.ts`: each stage's status; a Developer Portfolio row links to its products, an App Portfolio row to `?install=`. `app-nav.test.ts`: `templates`, `dashboards/stores`, `dashboards/developer/products/x` → templates active; `dashboards/x` → dashboards; the spec-table test reads route `templates`. `installs-table.test.tsx`: rows from fixtures; empty (the one line); the row menu per template kind; a viewer's menu without Review update.
 - [ ] **Step 2:** `templates-journey.spec.ts` (en, de): `the menu item opens …/templates and is marked current, also on dashboards/stores`; `App Portfolio opens its wizard; Blank opens the create flyout`; `an installed row opens its page; its menu's Review update opens the update`; `with the developer list failing (route stubbed to 500) the banner says so and "Nothing installed yet" is not shown` (Review Focus 5); `a viewer sees the install cards disabled with the reason`; `a workspace without a store source: the App Portfolio card says it needs one`; `Tab reaches each card, then each row link and its menu`.

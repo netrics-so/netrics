@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { act } from "react";
+import { act, type ReactNode } from "react";
 
 import { FOCUSABLE } from "#lib/focusable";
 
@@ -166,19 +166,20 @@ describe("MediaCard", () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 
-  it("disabledReason renders no anchor and describes the card", async () => {
+  it("disabled with a reason renders no anchor, stays a tab stop and describes the card", async () => {
+    const reason =
+      "Installing templates needs the permission to create dashboards.";
     await mount(
       <MediaCard
         media={MEDIA}
         title="App Portfolio"
         render={<a href="/templates/app" />}
-        disabledReason="Installing templates needs the permission to create dashboards."
+        disabled
+        disabledReason={reason}
       />,
     );
     expect(card().querySelector("a")).toBeNull();
     expect(card().innerHTML).not.toContain("href");
-    const reason =
-      "Installing templates needs the permission to create dashboards.";
     const describedBy = card().getAttribute("aria-describedby")!;
     expect(document.getElementById(describedBy)?.textContent).toBe(reason);
     expect(card().getAttribute("data-disabled")).toBe("true");
@@ -191,26 +192,156 @@ describe("MediaCard", () => {
     expect(title.textContent).toBe("App Portfolio");
   });
 
-  it("a 200-character title without spaces is cut with its title attribute", async () => {
+  it("disabled without a reason is a dimmed link that leaves the tab order", async () => {
+    await mount(
+      <MediaCard
+        media={MEDIA}
+        title="App Portfolio"
+        render={<a href="/templates/app" />}
+        disabled
+      />,
+    );
+    expect(card().querySelector("a")).toBeNull();
+    expect(card().getAttribute("data-disabled")).toBe("true");
+    expect(card().hasAttribute("aria-describedby")).toBe(false);
+    const title = card().querySelector<HTMLElement>('[role="link"]')!;
+    expect(title.getAttribute("aria-disabled")).toBe("true");
+    expect(title.hasAttribute("tabindex")).toBe(false);
+    expect(card().querySelectorAll(FOCUSABLE)).toHaveLength(0);
+  });
+
+  it("a reason without disabled is ignored, as on CardLink", async () => {
+    await mount(
+      <MediaCard
+        media={MEDIA}
+        title="App Portfolio"
+        render={<a href="/templates/app" />}
+        disabledReason="Not shown"
+      />,
+    );
+    const link = card().querySelector("a")!;
+    expect(link.getAttribute("href")).toBe("/templates/app");
+    expect(card().hasAttribute("data-disabled")).toBe(false);
+    expect(card().hasAttribute("aria-describedby")).toBe(false);
+    expect(card().textContent).not.toContain("Not shown");
+  });
+
+  it("disabled without render is plain text, not a link", async () => {
+    await mount(
+      <MediaCard
+        media={MEDIA}
+        title="Daylight"
+        disabled
+        disabledReason="Viewers cannot customize themes."
+      />,
+    );
+    expect(card().querySelector('[role="link"]')).toBeNull();
+    expect(card().querySelector("h3")!.textContent).toBe("Daylight");
+    const describedBy = card().getAttribute("aria-describedby")!;
+    expect(document.getElementById(describedBy)?.textContent).toBe(
+      "Viewers cannot customize themes.",
+    );
+  });
+
+  it("a long title wraps to two lines, hyphenated, and stays whole for assistive technology", async () => {
+    const long =
+      "Abonnementumsätze und Kündigungsraten aller Storefronts und Regionen im Monatsvergleich";
+    await mount(
+      <MediaCard media={MEDIA} title={long} render={<a href="/d/1" />} />,
+    );
+    const link = card().querySelector<HTMLAnchorElement>("a")!;
+    const text = link.querySelector<HTMLElement>(
+      '[data-slot="media-card-title"]',
+    )!;
+    // Two lines at most, broken at words and hyphenated in the page's
+    // language; never cut to one line (nowrap).
+    expect(text.className).toContain("line-clamp-2");
+    expect(text.className).toContain("hyphens-auto");
+    expect(text.className).toContain("break-words");
+    expect(text.className).not.toMatch(/nowrap|truncate|text-ellipsis/);
+    // The whole title is the link's content and name.
+    expect(link.textContent).toBe(long);
+    // Not cut: no title tooltip.
+    Object.defineProperty(text, "scrollHeight", {
+      value: 40,
+      configurable: true,
+    });
+    Object.defineProperty(text, "clientHeight", {
+      value: 40,
+      configurable: true,
+    });
+    await act(async () => {
+      card().dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    });
+    await settle();
+    expect(link.hasAttribute("title")).toBe(false);
+  });
+
+  it("a 200-character title without spaces is cut after two lines with its title attribute", async () => {
     const long = "Umsatzübersicht".repeat(14).slice(0, 200);
     expect(long).toHaveLength(200);
     await mount(
       <MediaCard media={MEDIA} title={long} render={<a href="/d/1" />} />,
     );
-    const text = card().querySelector<HTMLElement>('[data-slot="truncate"]')!;
-    expect(text.closest("a")).not.toBeNull();
-    expect(text.className).toContain("text-ellipsis");
+    const link = card().querySelector<HTMLAnchorElement>("a")!;
+    const text = link.querySelector<HTMLElement>(
+      '[data-slot="media-card-title"]',
+    )!;
+    expect(text.className).toContain("line-clamp-2");
     // jsdom lays nothing out: the browser would report the cut.
-    Object.defineProperty(text, "scrollWidth", { value: 1600 });
-    Object.defineProperty(text, "clientWidth", { value: 240 });
+    Object.defineProperty(text, "scrollHeight", { value: 200 });
+    Object.defineProperty(text, "clientHeight", { value: 40 });
+    // Pointed at anywhere on the card (the link covers it), or focused.
     await act(async () => {
-      text.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-      text.dispatchEvent(new PointerEvent("pointerenter"));
+      card().dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     });
     await settle();
-    expect(text.getAttribute("title")).toBe(long);
-    // The link's name is still the whole title.
-    expect(card().querySelector("a")!.textContent).toBe(long);
+    expect(link.getAttribute("title")).toBe(long);
+    expect(link.textContent).toBe(long);
+  });
+
+  it("the title shows its whole text when the link takes the keyboard focus", async () => {
+    const long = "Umsatzübersicht".repeat(14).slice(0, 200);
+    await mount(
+      <MediaCard media={MEDIA} title={long} render={<a href="/d/1" />} />,
+    );
+    const link = card().querySelector<HTMLAnchorElement>("a")!;
+    const text = link.querySelector<HTMLElement>(
+      '[data-slot="media-card-title"]',
+    )!;
+    Object.defineProperty(text, "scrollHeight", { value: 200 });
+    Object.defineProperty(text, "clientHeight", { value: 40 });
+    await act(async () => link.focus());
+    await settle();
+    expect(link.getAttribute("title")).toBe(long);
+  });
+
+  it("the footer's controls are 44 px touch targets on phones", () => {
+    const html = renderToStaticMarkup(
+      <MediaCard
+        media={MEDIA}
+        title="Midnight"
+        footer={<button type="button">Customize</button>}
+      />,
+    );
+    expect(html).toMatch(
+      /data-slot="media-card-footer"[^>]*class="[^"]*max-phone:\[&amp;_:is\(button,a\)\]:min-h-11/,
+    );
+  });
+
+  it("a conditional menu: menu undefined with its label renders no button", () => {
+    const items: ReactNode = undefined;
+    const html = renderToStaticMarkup(
+      <MediaCard
+        media={MEDIA}
+        title="Revenue"
+        render={<a href="/d/1" />}
+        menu={items}
+        menuLabel="Actions for Revenue"
+      />,
+    );
+    expect(html).not.toContain("media-card-menu");
+    expect(html).not.toContain("<button");
   });
 
   it("passes native attributes to its article", () => {
@@ -234,6 +365,7 @@ describe("MediaCard", () => {
       <MediaCard
         media={MEDIA}
         title="Revenue"
+        disabled
         disabledReason="No access"
         aria-describedby="extra"
       />,

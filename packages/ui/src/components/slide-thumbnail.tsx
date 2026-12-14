@@ -15,7 +15,11 @@ import type { NativeAttributes } from "#lib/native";
  * variables): it shares no code or CSS with the dashboard surfaces.
  */
 
-/** One widget of the slide, in percent of the slide. */
+/**
+ * One widget of the slide, in percent of the slide's widget area: the
+ * slide less a built-in 5 % margin on each side (the caller maps the
+ * dashboard's grid to 0–100 % and adds no padding).
+ */
 export type SlideStub = {
   left: number;
   top: number;

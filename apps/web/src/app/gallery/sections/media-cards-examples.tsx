@@ -256,6 +256,7 @@ export function CardExamples() {
         title={t("locked")}
         render={<Link href={`${LINK}?template=apps`} prefetch={false} />}
         description={t("lockedDescription")}
+        disabled
         disabledReason={t("lockedReason")}
         headingLevel={4}
       />

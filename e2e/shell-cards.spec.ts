@@ -178,4 +178,74 @@ test.describe("media cards", () => {
     await expect.poll(() => columns(grid)).toBeGreaterThan(laptop);
     expect(laptop).toBeGreaterThan(1);
   });
+
+  test("the menu is hidden at rest and shown on hover and on keyboard focus", async ({
+    page,
+  }, testInfo) => {
+    // Playwright treats opacity 0 as visible: the computed opacity says.
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    const grid = await openCards(page, locale);
+    const card = grid.getByRole("article").filter({
+      has: page.getByRole("heading", { name: t.revenue, exact: true }),
+    });
+    const menu = card.locator('[data-slot="media-card-menu"]');
+    // The pointer off every card: quiet where a pointer can hover.
+    await page.mouse.move(0, 0);
+    await expect(menu).toHaveCSS("opacity", "0");
+    // The pointer over the picture (under the stretched link, which
+    // Playwright's hover() would refuse as covered).
+    const picture = await card
+      .locator('[data-slot="media-card-media"]')
+      .boundingBox();
+    if (!picture) throw new Error("the picture has no box");
+    await page.mouse.move(
+      picture.x + picture.width / 2,
+      picture.y + picture.height / 2,
+    );
+    await expect(menu).toHaveCSS("opacity", "1");
+    await page.mouse.move(0, 0);
+    await expect(menu).toHaveCSS("opacity", "0");
+    // Keyboard focus on the card's link shows it, and on the button too.
+    await grid.getByRole("link", { name: t.revenue, exact: true }).focus();
+    await expect(menu).toHaveCSS("opacity", "1");
+    await page.keyboard.press("Tab");
+    await expect(
+      card.getByRole("button", {
+        name: menuName(locale, t.revenue),
+        exact: true,
+      }),
+    ).toBeFocused();
+    await expect(menu).toHaveCSS("opacity", "1");
+  });
+
+  test("on a phone the footer's action is a 44 px touch target", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.setViewportSize({ width: 375, height: 812 });
+    const grid = await openCards(page, locale);
+    const button = grid.getByRole("button", { name: t.customize, exact: true });
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  });
+
+  test("a long title wraps to two lines and stays whole in the link's name", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.setViewportSize({ width: 375, height: 812 });
+    const grid = await openCards(page, locale);
+    const link = grid.getByRole("link", { name: t.longTitle, exact: true });
+    const title = link.locator('[data-slot="media-card-title"]');
+    const lines = await title.evaluate((element) => {
+      const height = element.getBoundingClientRect().height;
+      const line = parseFloat(getComputedStyle(element).lineHeight);
+      return Math.round(height / line);
+    });
+    expect(lines).toBe(2);
+  });
 });
