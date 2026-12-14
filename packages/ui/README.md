@@ -146,6 +146,7 @@ fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
 | A picture at the top of a card                            | `media`                                                                                                 | `ReactNode` (a SlideThumbnail, a theme preview)                                                                                                                                                                                                                                                                                                  | MediaCard                                                                                                                                                                                                                                                                                                                                                                    |
 | A list read from elsewhere (searched, paged)              | `search` + `loading`/`loadingLabel`, `statusLabel`, `more`, `loadError`, `createOption` + `createLabel` | `{ value, onValueChange }`; `boolean` (a new search is read) + `string` (required with `loading`); `string`; `{ label, onLoad, loading? }` (`loading`: a page is read); `{ label, retryLabel?, onRetry? }` (no retry without `onRetry`); `(search) => option \| null` + `(label) => string` (the row as an action, required with `createOption`) | Combobox (the caller searches; options shown as given)                                                                                                                                                                                                                                                                                                                       |
 | A chosen value the options do not hold                    | `labelOf`                                                                                               | `(value) => string \| null` (null: it no longer exists)                                                                                                                                                                                                                                                                                          | Combobox (single: the trigger; null reads `unavailableLabel`)                                                                                                                                                                                                                                                                                                                |
+| A quiet text on a chosen value (single)                   | `valueDescription`                                                                                      | `(value) => string \| null`                                                                                                                                                                                                                                                                                                                      | Combobox (after the value on the trigger: "not in the data yet")                                                                                                                                                                                                                                                                                                             |
 | A list still loading, and with nothing in it              | `loading` + `loading<Items>`, `empty`                                                                   | `boolean` + `number` (how many placeholders), `ReactNode` (an EmptyState)                                                                                                                                                                                                                                                                        | DataTable (`loadingRows`), CardGrid (`loadingCards`)                                                                                                                                                                                                                                                                                                                         |
 | Colours that are data, not tokens                         | `colors`                                                                                                | object of CSS colour strings, set as CSS variables on the root                                                                                                                                                                                                                                                                                   | SlideThumbnail (a dashboard theme's `background`, `surface`, `border`, `accent`)                                                                                                                                                                                                                                                                                             |
 
@@ -322,9 +323,10 @@ container and how baselines are made.
   page are announced. What can be chosen is what was seen or heard:
   `loading` means a new search is read whose answer replaces the list;
   until it is in, the old rows stay in sight (`combobox-stale`,
-  `aria-hidden`, inert) but are not options: the listbox is empty and
-  `aria-busy`, Enter takes nothing, and "select all shown" / "clear
-  shown" are `aria-disabled`. When the answer arrives nothing is
+  `aria-hidden`, inert) but are not options: the listbox is empty,
+  Enter takes nothing, and "select all shown" / "clear shown" are
+  `aria-disabled`; for assistive technology the status row (saying
+  `loadingLabel`) is the signal. When the answer arrives nothing is
   highlighted (Base UI keeps a highlight by position, which would land
   on another value) and the arrows start from the top. A page of
   `more` (`more.loading`) only appends: the rows stay options and the
@@ -342,11 +344,16 @@ container and how baselines are made.
   ("Use “4711”"), so it is heard as an action, and once chosen the
   trigger reads the label itself. It is not one of the options "select
   all shown" ticks. A tick keeps the search and its pages. Without
-  `search` none of this applies. `labelOf` (any mode) names a chosen
-  value the options do not hold (a saved value off the loaded page), or
-  returns null when it no longer exists: a single value then reads
-  `unavailableLabel` with `data-unavailable`; with `multiple` the
-  caller's `summary` reads labels the same way.
+  `search` none of this applies. `labelOf` (with or without `search`)
+  names a chosen value the options do not hold (a saved value off the
+  loaded page), or returns null when it no longer exists: a single value
+  then reads `unavailableLabel` with `data-unavailable`; with `multiple`
+  the Combobox does not call it, the caller's `summary` does.
+  `valueDescription` (single) puts a quiet text after the chosen value
+  on the trigger (`combobox-value-description`, heard after a comma),
+  such as "not in the data yet" for a typed value the data does not
+  hold: a field that takes typed values never reads such a value as
+  unavailable.
 - `Textarea` with `code` is an editor for JSON, a query or other code:
   monospace, never wrapped (`wrap="off"`), no spelling marks; a long
   line scrolls sideways inside the box and many lines scroll in it from

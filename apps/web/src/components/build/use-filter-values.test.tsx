@@ -70,27 +70,47 @@ function Probe(props: {
   filter: DashboardDataFilter;
   enabled?: boolean;
   chosen?: string[];
+  typedValues?: boolean;
 }) {
   result = useFilterValues(
     "w",
     props.filter,
     { dashboardId: "d" },
-    { enabled: props.enabled, chosen: props.chosen },
+    {
+      enabled: props.enabled,
+      chosen: props.chosen,
+      typedValues: props.typedValues,
+    },
   );
   return null;
 }
 
-async function mount(filter = COUNTRY, enabled?: boolean, chosen?: string[]) {
+let rerender: (chosen: string[]) => Promise<void> = async () => {};
+
+async function mount(
+  filter = COUNTRY,
+  enabled?: boolean,
+  chosen?: string[],
+  typedValues?: boolean,
+) {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  await act(async () =>
-    root!.render(
-      <I18nProvider locale="en" messages={WEB_CATALOGS.en}>
-        <Probe filter={filter} enabled={enabled} chosen={chosen} />
-      </I18nProvider>,
-    ),
-  );
+  const render = (next?: string[]) =>
+    act(async () =>
+      root!.render(
+        <I18nProvider locale="en" messages={WEB_CATALOGS.en}>
+          <Probe
+            filter={filter}
+            enabled={enabled}
+            chosen={next}
+            typedValues={typedValues}
+          />
+        </I18nProvider>,
+      ),
+    );
+  rerender = render;
+  await render(chosen);
 }
 
 /** Time passes inside act, so the debounce fires and effects run. */
@@ -362,5 +382,96 @@ describe("useFilterValues", () => {
     await wait(1000);
     expect(calls).toHaveLength(0);
     expect(result.labelOf(filterValueKey("de"))).toBe("de");
+  });
+
+  it("a typed value taken in multiple mode reads its own text, not gone, and is marked not in the data", async () => {
+    await mount(COUNTRY, true, []);
+    await wait(150);
+    await answer(calls[0]!, { values: ["de"], total: 1, offset: 0 });
+    // The user types 4711 and takes it: the scope's keys now hold it.
+    const offered = result.typed("4711")!;
+    await rerender([offered.value]);
+    const lookup = calls.find((call) => call.search === "4711")!;
+    await answer(lookup, { values: [], total: 0, offset: 0 });
+    expect(result.labelOf(offered.value)).toBe("4711");
+    expect(result.inData(offered.value)).toBe(false);
+  });
+
+  it("a filter that takes typed values: after save and reopen a value not in the data reads its own text, marked", async () => {
+    await mount(COUNTRY, true, [filterValueKey("Neu")], true);
+    expect(result.inData(filterValueKey("Neu"))).toBeNull();
+    await wait(150);
+    await answer(calls[0]!, { values: ["de"], total: 1, offset: 0 });
+    await answer(
+      calls.find((call) => call.search === "Neu")!,
+      {
+        values: ["Neustadt"],
+        total: 1,
+        offset: 0,
+      },
+    );
+    expect(result.labelOf(filterValueKey("Neu"))).toBe("Neu");
+    expect(result.inData(filterValueKey("Neu"))).toBe(false);
+  });
+
+  it("a value past the first 100 matches is found: the lookup pages until it is", async () => {
+    await mount(AMOUNT, true, [filterValueKey(1)]);
+    await wait(150);
+    await answer(calls[0]!, { values: [5], total: 1, offset: 0 });
+    // 250 values contain "1" and sort before it (-1, -10, …).
+    const first = calls.find((call) => call.search === "1")!;
+    expect(first.offset).toBe(0);
+    await answer(first, {
+      values: Array.from({ length: 100 }, (_, index) => -index - 1),
+      total: 250,
+      offset: 0,
+    });
+    const second = calls.find(
+      (call) => call.search === "1" && call.offset === 100,
+    )!;
+    await answer(second, {
+      values: [1, ...Array.from({ length: 99 }, (_, index) => 100 + index)],
+      total: 250,
+      offset: 100,
+    });
+    expect(result.inData(filterValueKey(1))).toBe(true);
+    expect(result.labelOf(filterValueKey(1))).toBe("1");
+  });
+
+  it("a lookup that reaches its bound without an answer marks nothing", async () => {
+    await mount(AMOUNT, true, [filterValueKey(1)]);
+    await wait(150);
+    await answer(calls[0]!, { values: [5], total: 1, offset: 0 });
+    for (let page = 0; page < 10; page++) {
+      const call = calls.find(
+        (one) => one.search === "1" && one.offset === page * 100,
+      );
+      if (!call) break;
+      await answer(call, {
+        values: Array.from(
+          { length: 100 },
+          (_, index) => -(page * 100 + index) - 2,
+        ),
+        total: 100_000,
+        offset: page * 100,
+      });
+    }
+    const pages = calls.filter((call) => call.search === "1").length;
+    expect(pages).toBe(5);
+    expect(result.inData(filterValueKey(1))).toBeNull();
+    expect(result.labelOf(filterValueKey(1))).toBe("1");
+  });
+
+  it("no lookups after a 403: the saved values read their own text, unmarked", async () => {
+    await mount(COUNTRY, true, [filterValueKey("de")]);
+    await wait(150);
+    await act(async () => {
+      calls[0]!.reject(new ApiError(403, "forbidden"));
+      await Promise.resolve();
+    });
+    await wait(500);
+    expect(calls).toHaveLength(1);
+    expect(result.labelOf(filterValueKey("de"))).toBe("de");
+    expect(result.inData(filterValueKey("de"))).toBeNull();
   });
 });

@@ -75,9 +75,11 @@ import { SpinnerMark } from "./spinner";
  * What can be chosen is what was seen or heard: `loading` means the
  * caller is reading a new search whose answer replaces the list. Until
  * it is in, the old rows stay in sight (the list does not collapse under
- * the keyboard) but are not options: the listbox is empty and aria-busy,
- * so nothing is highlighted, Enter takes nothing, and "Select all shown"
- * / "Clear shown" do nothing (aria-disabled). When the answer arrives,
+ * the keyboard) but are not options (an `aria-hidden` copy): the listbox
+ * is empty, so nothing is highlighted, Enter takes nothing, and "Select
+ * all shown" / "Clear shown" do nothing (aria-disabled). For assistive
+ * technology the status row is the signal: it says `loadingLabel` from
+ * the first keystroke until the answer is in. When the answer arrives,
  * no option is highlighted (Base UI 1.9 keeps a highlight by position,
  * which would land on another value; it offers no way to move it to the
  * same value): the status row announces the new count and the arrows
@@ -89,10 +91,13 @@ import { SpinnerMark } from "./spinner";
  * applies and nothing changes. With it, a single value chosen from an
  * earlier page keeps its label on the trigger.
  *
- * `labelOf` (any mode): the label of a chosen value the options do not
- * hold (a saved value not on the loaded page), or null when it no longer
- * exists, which reads `unavailableLabel` (single). With `multiple` the
- * caller's `summary` reads its labels the same way.
+ * `labelOf`: the label of a chosen value the options do not hold (a
+ * saved value not on the loaded page), or null when it no longer exists,
+ * which reads `unavailableLabel` (single: the trigger; with `multiple` the
+ * Combobox does not call it: the caller's `summary` does). It works with
+ * or without `search`. `valueDescription` (single): a quiet text after
+ * the chosen value on the trigger, such as "not in the data yet" for a
+ * typed value the data does not hold; heard after a comma.
  */
 
 export type ComboboxOption = {
@@ -194,6 +199,11 @@ export type ComboboxProps = ValueProps &
      * it no longer exists (single: `unavailableLabel`).
      */
     labelOf?: (value: string) => string | null;
+    /**
+     * Single: a quiet text after the chosen value on the trigger ("not in
+     * the data yet"), or null for none.
+     */
+    valueDescription?: (value: string) => string | null;
     options: ComboboxOption[];
     /** The search field's name and placeholder ("Search datasets"). */
     searchLabel: string;
@@ -278,6 +288,7 @@ export function Combobox(props: ComboboxProps) {
     createOption,
     createLabel,
     labelOf,
+    valueDescription,
     ...native
   } = props;
   const options = useStableOptions(given);
@@ -467,6 +478,15 @@ export function Combobox(props: ComboboxProps) {
           className="min-w-0 flex-1 truncate data-placeholder:text-ink-muted"
         >
           {label ?? placeholder}
+          {single !== null && valueDescription?.(single) ? (
+            <span
+              data-slot="combobox-value-description"
+              className="ml-2 text-[13px] text-ink-muted"
+            >
+              <span className="sr-only">, </span>
+              {valueDescription(single)}
+            </span>
+          ) : null}
         </span>
         <span className="flex shrink-0 in-data-readonly:hidden text-ink-muted transition-transform duration-fast ease-standard in-data-popup-open:rotate-180">
           <Icon name="chevron-down" size={16} />
@@ -484,7 +504,7 @@ export function Combobox(props: ComboboxProps) {
             data-slot="combobox-content"
             aria-label={searchLabel}
             className={cn(
-              "flex w-[max(var(--anchor-width),20rem)] max-w-(--available-width) min-w-0 origin-(--transform-origin) flex-col rounded-card bg-surface text-ink shadow-menu outline-none",
+              "flex max-h-(--available-height) w-[max(var(--anchor-width),20rem)] max-w-(--available-width) min-w-0 origin-(--transform-origin) flex-col rounded-card bg-surface text-ink shadow-menu outline-none",
               "transition-[opacity,scale] duration-fast ease-standard data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0",
             )}
           >
@@ -563,10 +583,7 @@ export function Combobox(props: ComboboxProps) {
               {/* Not while reading or after a failure: nothing is known. */}
               {search && (loading || loadError) ? null : emptyLabel}
             </ComboboxPrimitive.Empty>
-            <ComboboxPrimitive.List
-              aria-busy={searching || undefined}
-              className="max-h-[min(var(--available-height),20rem)] scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:hidden"
-            >
+            <ComboboxPrimitive.List className="max-h-[min(var(--available-height),20rem)] min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:hidden">
               {(item: string, index: number) => {
                 const option = optionOf(item);
                 const isCreated = item === offered?.value;
@@ -621,7 +638,7 @@ export function Combobox(props: ComboboxProps) {
                 aria-hidden="true"
                 inert
                 data-slot="combobox-stale"
-                className="max-h-[min(var(--available-height),20rem)] overflow-hidden p-1 opacity-60"
+                className="max-h-[min(var(--available-height),20rem)] min-h-0 overflow-hidden p-1 opacity-60"
               >
                 {shown.map((item) => {
                   const option = byValue.get(item)!;

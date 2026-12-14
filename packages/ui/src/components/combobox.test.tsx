@@ -486,7 +486,8 @@ describe("Combobox", () => {
       expect(status().getAttribute("role")).toBe("status");
       expect(status().getAttribute("aria-live")).toBe("polite");
       expect(said()).toBe("Loading values…");
-      expect(list()!.getAttribute("aria-busy")).toBe("true");
+      // The status row is the signal; the old rows are not options.
+      expect(options()).toHaveLength(0);
     });
 
     it("the status says the caller's count once loaded, and nothing found is said only when not loading", async () => {
@@ -866,6 +867,51 @@ describe("Combobox", () => {
       );
       expect(trigger().textContent).toBe("Not available any more");
       expect(trigger().hasAttribute("data-unavailable")).toBe(true);
+    });
+
+    it("a typed value not in the data reads its own text with the caller's quiet description, not unavailable", async () => {
+      await mount(
+        <Combobox
+          options={ALL.slice(0, 3)}
+          value={'"Neu"'}
+          onValueChange={() => {}}
+          labelOf={() => "Neu"}
+          valueDescription={(value) =>
+            value === '"Neu"' ? "not in the data yet" : null
+          }
+          unavailableLabel="Not available any more"
+          searchLabel="Search values"
+          emptyLabel="None."
+          aria-label="Value"
+          search={{ value: "", onValueChange: () => {} }}
+          createOption={(text) => (text ? { value: text, label: text } : null)}
+          createLabel={(label) => `Use “${label}”`}
+        />,
+      );
+      expect(trigger().hasAttribute("data-unavailable")).toBe(false);
+      const value = trigger().querySelector('[data-slot="combobox-value"]')!;
+      expect(value.firstChild?.textContent).toBe("Neu");
+      const note = trigger().querySelector(
+        '[data-slot="combobox-value-description"]',
+      )!;
+      // Heard after the value: "Neu, not in the data yet".
+      expect(note.textContent).toBe(", not in the data yet");
+      expect(note.className).toMatch(/text-ink-muted/);
+    });
+
+    it("without a description nothing is added to the value", async () => {
+      await mount(
+        <Combobox
+          options={ALL.slice(0, 3)}
+          value="v1"
+          onValueChange={() => {}}
+          valueDescription={() => null}
+          searchLabel="Search values"
+          emptyLabel="None."
+          aria-label="Value"
+        />,
+      );
+      expect(trigger().textContent).toBe("Value 1");
     });
 
     it("multiple: the summary reads chosen values through the caller's labelOf", async () => {

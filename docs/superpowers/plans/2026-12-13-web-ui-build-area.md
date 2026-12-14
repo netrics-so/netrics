@@ -362,16 +362,19 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
   ComboboxProps adds:
     search?: { value: string; onValueChange: (value: string) => void };   // the caller filters; options are shown as given
     loading?: boolean; loadingLabel?: string;                              // a NEW SEARCH is read (its answer replaces the list); loadingLabel required with loading.
-                                                                           // Until it is in, the old rows are shown but not offered: listbox empty and aria-busy,
-                                                                           // Enter takes nothing, "Select all shown"/"Clear shown" aria-disabled; on the answer nothing is highlighted
+                                                                           // Until it is in, the old rows are shown (aria-hidden) but not offered: the listbox is empty, the status row
+                                                                           // says loadingLabel (the only signal for assistive technology), Enter takes nothing, "Select all shown"/
+                                                                           // "Clear shown" aria-disabled; on the answer nothing is highlighted
     statusLabel?: string;                                                  // the status row when not loading ("100 of 5,000 values"); a polite live region
     more?: { label: string; onLoad: () => void; loading?: boolean };       // a last row, a button: "Show 100 more"; loading = a PAGE is read (appends; highlight stays on its value)
     loadError?: { label: string; retryLabel: string; onRetry: () => void } // the status row says label; the last row retries
               | { label: string; retryLabel?: undefined; onRetry?: undefined }; // no retry (a 403)
     createOption?: (search: string) => ComboboxOption | null;              // the typed text as an option with the VALUE'S OWN label; offered last when no option's value equals it
     createLabel?: (label: string) => string;                               // required with createOption: the row's text as an action, `Use “${label}”`; the trigger shows the label
-    labelOf?: (value: string) => string | null;                            // any mode: a chosen value the options do not hold; null = it no longer exists (single: unavailableLabel)
-  // without `search` nothing changes. Chosen values that are not among the options are kept (as today).
+    labelOf?: (value: string) => string | null;                            // with or without search: a chosen value the options do not hold; null = it no longer exists
+                                                                           // (single: unavailableLabel + data-unavailable). Multiple: not called; the caller's summary uses it
+    valueDescription?: (value: string) => string | null;                   // single: a quiet text after the value on the trigger ("not in the data yet"), heard after a comma
+  // without `search` (and `labelOf`, `valueDescription`) nothing changes. Chosen values that are not among the options are kept (as today).
   // W/components/build/use-filter-values.ts
   export const FILTER_VALUES_PAGE = 100;
   export function filterValueKey(value: unknown): string;                  // JSON.stringify: an option's value
@@ -381,25 +384,32 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
     loadingMore: boolean;                                                  // a page is read
     error: string | null; canRetry: boolean;                               // a 403 (no data:query): "Your role can’t load these values.", canRetry false
     hasMore: boolean; loadMore(): void; retry(): void;
-    labelOf(value: string): string | null;                                 // from pages seen and looked up; the value as it reads while unknown (never JSON); null = gone
+    labelOf(value: string): string | null;                                 // from pages seen and looked up; the value as it reads while unknown or not in the data (never JSON);
+                                                                           // null only when a lookup found it is not in the data AND the field takes no typed values
+    inData(value: string): boolean | null;                                 // true: in the data; false: a lookup answered it is not; null: unknown (not yet, failed, the bound, after a 403)
     typed(search: string): ComboboxOption | null };                        // enteredValue(filter.type, search, false) as an option, plain label; null when blank or it throws
   export function useFilterValues(workspaceId: string, filter: DashboardDataFilter, from: Omit<FilterValuesFrom, "filterId">,
-    options?: { enabled?: boolean; chosen?: readonly string[] }): FilterValues;
+    options?: { enabled?: boolean; chosen?: readonly string[]; typedValues?: boolean }): FilterValues;
+  // typedValues: the field takes typed values (the caller passes createOption): a value not in the data reads its own text, never null;
+  // every value `typed` offered is treated so too. Without it, a saved value not found reads null (unavailableLabel).
   // 150 ms debounce, pages of 100, an answer for an older search or offset is dropped (not aborted: loadDimensionValues takes no signal).
-  // `chosen` (option values) not seen on the first page are looked up by their text after it, four at a time (the Studio's way).
+  // `chosen` (option values) not seen on the first page are looked up by their text after it, four at a time (the Studio's way). The API searches
+  // by "contains" only: a lookup pages through the matches (100 a page, at most 5 pages) until it finds the value exactly or they end; at the
+  // bound it stays unknown (no mark). No lookups after a 403.
   // enabled false reads nothing, lookups included. It needs a DashboardDataFilter with mode "values" and mappings[0]; else options is [].
   ```
 - Wire-up (a values filter, multiple):
   <!-- prettier-ignore -->
   ```tsx
-  const v = useFilterValues(workspaceId, filter, { dashboardId }, { enabled, chosen: keys });   // keys = saved values.map(filterValueKey)
+  const v = useFilterValues(workspaceId, filter, { dashboardId }, { enabled, chosen: keys, typedValues: true });   // keys = saved values.map(filterValueKey)
   <Combobox multiple value={keys} onValueChange={(next) => save(next.map(filterValueOfKey))}
     search={{ value: v.search, onValueChange: v.setSearch }} loading={v.loading} loadingLabel={t("loading")}
     statusLabel={t("shown", { shown: v.options.length, total: v.total })}   // the consumer's catalog: the hook gives no count text
     more={v.hasMore ? { label: t("more"), onLoad: v.loadMore, loading: v.loadingMore } : undefined}
     loadError={v.error ? (v.canRetry ? { label: v.error, retryLabel: t("retry"), onRetry: v.retry } : { label: v.error }) : undefined}
     createOption={v.typed} createLabel={(label) => t("use", { value: label })}
-    labelOf={v.labelOf} summary={(chosen) => chosen.map((key) => v.labelOf(key) ?? t("gone")).join(", ")} … />
+    summary={(chosen) => chosen.map((key) => v.inData(key) === false ? t("notInData", { value: v.labelOf(key) }) : v.labelOf(key)).join(", ")} … />
+  // single: labelOf={v.labelOf} valueDescription={(key) => v.inData(key) === false ? t("notInDataYet") : null}
   ```
 - Keyboard order in the open popup: the search (focus starts here; arrows move through the options, the created option last), Tab → "Select all shown", "Clear shown" (multiple), then "Show 100 more" or the retry; Tab past the popup closes it. Escape closes and returns the focus to the trigger.
 
@@ -494,7 +504,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 8 (`Combobox` search, `useFilterValues`), 10 (`ScreenRow`, `ScreenStatusChip`, `slideStubs`), `GuardedFlyout`, `KeyValueList`, `updateDevice`, `revokeDevice`.
-- From Task 8 as built (see its Produces and wire-up): option values are JSON keys: convert the saved scope's values in with `filterValueKey` and back with `filterValueOfKey` before saving. Pass the saved keys as `chosen` so their labels are looked up before any search; `labelOf` gives null for a value the server no longer has (say so in the summary). The hook has two flags: `loading` (a new search; pass to `loading`) and `loadingMore` (pass to `more.loading`). A role without `data:query` gets `error` "Your role can’t load these values." with `canRetry` false: pass `loadError` without a retry; typed values (`createOption={v.typed}` with `createLabel`) still work. `statusLabel` is built in this task's catalog from `v.options.length` and `v.total`. The hook needs the filter in `mode: "values"`; a range filter uses the two Inputs. Keyboard order and the 44 px rows come with the Combobox.
+- From Task 8 as built (see its Produces and wire-up): option values are JSON keys: convert the saved scope's values in with `filterValueKey` and back with `filterValueOfKey` before saving. Pass the saved keys as `chosen` so their labels are looked up before any search, and `typedValues: true` (the field takes typed values): a value not in the data then reads its own text and `inData(key) === false` marks it quietly as "not in the data yet" / "noch nicht in den Daten" (the summary in multiple; `valueDescription` in single), never "gone" or `unavailableLabel` — the same after save and reopen. `inData` null (unknown, the lookup bound, after a 403) shows no mark. The hook has two flags: `loading` (a new search; pass to `loading`) and `loadingMore` (pass to `more.loading`). A role without `data:query` gets `error` "Your role can’t load these values." with `canRetry` false: pass `loadError` without a retry; typed values (`createOption={v.typed}` with `createLabel`) still work. `statusLabel` is built in this task's catalog from `v.options.length` and `v.total`. The hook needs the filter in `mode: "values"`; a range filter uses the two Inputs. Keyboard order and the 44 px rows come with the Combobox.
 - Produces:
   <!-- prettier-ignore -->
   ```ts

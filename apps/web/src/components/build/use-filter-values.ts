@@ -34,9 +34,21 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
  * - Labels: from every page seen, and for the `chosen` values (saved
  *   ones, not on a page) looked up once the first page is in, by
  *   searching each value's text as the Studio's input does (same route,
- *   same permission, four at a time). `labelOf` gives the label, the
- *   value as it reads while it is unknown (never its JSON), and null for
- *   a value the server no longer has.
+ *   same permission, four values at a time). The API searches by
+ *   "contains" only (no exact read), so a lookup pages through the
+ *   matches until it finds the value exactly or they end, at most
+ *   `LOOKUP_PAGES` pages; at that bound it is unknown, not missing (a
+ *   wrong mark is worse than none).
+ * - `inData(value)`: true when the data has it, false when a lookup
+ *   answered that it does not, null while unknown (not looked up yet, a
+ *   failed lookup, the bound, or after a 403, when no lookup is tried).
+ * - `labelOf(value)`: its label; the value as it reads while unknown or
+ *   not in the data (never its JSON); null only for a value not in the
+ *   data of a filter that takes no typed values (single: the Combobox
+ *   then reads `unavailableLabel`). With `typedValues` (the caller passes
+ *   `createOption`) and for every value `typed` offered, a value not in
+ *   the data is not an error: it reads its own text, and `inData` false
+ *   lets the field say quietly that it is not in the data yet.
  * - A failed read is `error`; a role that may not read the values (403)
  *   says so and `canRetry` is false (a retry cannot mend it). Typing a
  *   value by hand (`typed`) still works.
@@ -51,6 +63,8 @@ export const FILTER_VALUES_PAGE = 100;
 const DEBOUNCE_MS = 150;
 /** Saved values looked up at a time. */
 const LOOKUPS_AT_ONCE = 4;
+/** Pages of matches a lookup reads at most before it gives up (500 values). */
+const LOOKUP_PAGES = 5;
 
 /** A filter value as a Combobox option's value. */
 export function filterValueKey(value: unknown): string {
@@ -81,9 +95,12 @@ export type FilterValues = {
   retry(): void;
   /**
    * A chosen value's label: from every page seen or looked up; the value
-   * as it reads while unknown; null when the server no longer has it.
+   * as it reads while unknown; null when the data does not have it and
+   * the filter takes no typed values (see above).
    */
   labelOf(value: string): string | null;
+  /** Whether the data has the value: true, false, or null while unknown. */
+  inData(value: string): boolean | null;
   /** The typed text as an option (`enteredValue`); null when it is none. */
   typed(search: string): ComboboxOption | null;
 };
@@ -109,6 +126,11 @@ export function useFilterValues(
     enabled?: boolean;
     /** The chosen (saved) values, as option values: their labels are looked up. */
     chosen?: readonly string[];
+    /**
+     * The field takes typed values (the caller passes `createOption`): a
+     * value not in the data reads its own text, never null.
+     */
+    typedValues?: boolean;
   },
 ): FilterValues {
   const t = useT("data.dashboard");
@@ -131,8 +153,14 @@ export function useFilterValues(
   const [failed, setFailed] = useState<Failure | null>(null);
   /** Every value seen on a page or looked up: its label ("" for none). */
   const [seen, setSeen] = useState<Record<string, string>>({});
-  /** Saved values the server no longer has. */
-  const [gone, setGone] = useState<Record<string, true>>({});
+  /** Looked-up values not found: missing, or unknown (failed, bound). */
+  const [looked, setLooked] = useState<Record<string, "missing" | "unknown">>(
+    {},
+  );
+  /** A read was refused (403): no lookup can succeed. */
+  const [forbidden, setForbidden] = useState(false);
+  /** Values `typed` offered: never null, whatever the lookup says. */
+  const typedKeys = useRef(new Set<string>());
   /** The first answer (or failure) is in: lookups may start. */
   const [started, setStarted] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -166,7 +194,7 @@ export function useFilterValues(
   // A new mapping is another list: what was seen starts afresh.
   useEffect(() => {
     setSeen({});
-    setGone({});
+    setLooked({});
     setStarted(false);
   }, [mappingKey]);
 
@@ -204,7 +232,9 @@ export function useFilterValues(
         },
         (error: unknown) => {
           if (id !== latest.current) return;
-          setFailed(failure("search", error));
+          const failing = failure("search", error);
+          setFailed(failing);
+          if (failing.forbidden) setForbidden(true);
           setLoading(false);
           setStarted(true);
         },
@@ -229,48 +259,68 @@ export function useFilterValues(
 
   // The chosen values no page showed: looked up by their text, four at a
   // time, once the first page is in (most are on it).
-  const seenRef = useRef(seen);
+  const knownRef = useRef({ seen, looked });
   useEffect(() => {
-    seenRef.current = seen;
+    knownRef.current = { seen, looked };
   });
+  /** One value, exactly: the pages of its matches until found or ended. */
+  const findValue = useCallback(
+    async (
+      key: string,
+    ): Promise<
+      | { key: string; found: true; label: string }
+      | { key: string; found: false; status: "missing" | "unknown" }
+    > => {
+      const text = String(filterValueOfKey(key));
+      for (let at = 0; at < LOOKUP_PAGES; at++) {
+        const answer = await read(text, at * FILTER_VALUES_PAGE);
+        const index = answer.values.findIndex(
+          (candidate) => filterValueKey(candidate) === key,
+        );
+        if (index >= 0)
+          return { key, found: true, label: answer.labels?.[index] ?? "" };
+        if (
+          answer.values.length === 0 ||
+          answer.offset + answer.values.length >= answer.total
+        )
+          return { key, found: false, status: "missing" };
+      }
+      return { key, found: false, status: "unknown" };
+    },
+    [read],
+  );
   useEffect(() => {
-    if (!readable || !started) return;
+    if (!readable || !started || forbidden) return;
+    const { seen: known, looked: tried } = knownRef.current;
     const wanted = (JSON.parse(chosenKey) as string[]).filter(
-      (key) => key !== "null" && !(key in seenRef.current),
+      (key) => key !== "null" && !(key in known) && !(key in tried),
     );
     if (wanted.length === 0) return;
     let alive = true;
     const lookUp = async () => {
       for (let at = 0; at < wanted.length && alive; at += LOOKUPS_AT_ONCE) {
-        const results = await Promise.allSettled(
-          wanted.slice(at, at + LOOKUPS_AT_ONCE).map(async (key) => {
-            const raw = filterValueOfKey(key);
-            const answer = await read(String(raw), 0);
-            const index = answer.values.findIndex(
-              (candidate) => filterValueKey(candidate) === key,
-            );
-            return { key, index, label: answer.labels?.[index] ?? "" };
-          }),
-        );
+        const batch = wanted.slice(at, at + LOOKUPS_AT_ONCE);
+        const results = await Promise.allSettled(batch.map(findValue));
         if (!alive) return;
-        // A failed lookup leaves the value as it reads (not "gone").
         const found: Record<string, string> = {};
-        const missing: Record<string, true> = {};
-        for (const result of results) {
-          if (result.status !== "fulfilled") continue;
-          const { key, index, label } = result.value;
-          if (index >= 0) found[key] = label;
-          else missing[key] = true;
-        }
-        setSeen((known) => ({ ...known, ...found }));
-        setGone((known) => ({ ...known, ...missing }));
+        const notFound: Record<string, "missing" | "unknown"> = {};
+        results.forEach((result, index) => {
+          // A failed lookup leaves the value unknown, as it reads.
+          if (result.status !== "fulfilled")
+            notFound[batch[index]!] = "unknown";
+          else if (result.value.found)
+            found[result.value.key] = result.value.label;
+          else notFound[result.value.key] = result.value.status;
+        });
+        setSeen((before) => ({ ...before, ...found }));
+        setLooked((before) => ({ ...before, ...notFound }));
       }
     };
     void lookUp();
     return () => {
       alive = false;
     };
-  }, [readable, started, chosenKey, read]);
+  }, [readable, started, forbidden, chosenKey, findValue]);
 
   const shownCount = page?.values.length ?? 0;
   const total = page?.total ?? 0;
@@ -311,7 +361,9 @@ export function useFilterValues(
       },
       (error: unknown) => {
         if (id !== latest.current) return;
-        setFailed(failure("page", error));
+        const failing = failure("page", error);
+        setFailed(failing);
+        if (failing.forbidden) setForbidden(true);
         setLoadingMore(false);
       },
     );
@@ -346,17 +398,34 @@ export function useFilterValues(
     [page, display],
   );
 
+  const typedValues = options?.typedValues ?? false;
   const labelOf = useCallback(
     (key: string): string | null => {
       if (seen[key]) return seen[key];
-      if (!(key in seen) && gone[key]) return null;
+      if (
+        !(key in seen) &&
+        looked[key] === "missing" &&
+        !typedValues &&
+        !typedKeys.current.has(key)
+      )
+        return null;
       try {
         return display(filterValueOfKey(key));
       } catch {
         return key;
       }
     },
-    [seen, gone, display],
+    [seen, looked, typedValues, display],
+  );
+
+  const inData = useCallback(
+    (key: string): boolean | null =>
+      key === "null" || key in seen
+        ? true
+        : looked[key] === "missing"
+          ? false
+          : null,
+    [seen, looked],
   );
 
   const typed = useCallback(
@@ -364,7 +433,10 @@ export function useFilterValues(
       if (text.trim() === "") return null;
       try {
         const value = enteredValue(filter.type, text, false);
-        return { value: filterValueKey(value), label: display(value) };
+        const key = filterValueKey(value);
+        // Offered as typed: never read as gone, whatever a lookup says.
+        typedKeys.current.add(key);
+        return { value: key, label: display(value) };
       } catch {
         return null;
       }
@@ -389,6 +461,7 @@ export function useFilterValues(
     loadMore,
     retry,
     labelOf,
+    inData,
     typed,
   };
 }

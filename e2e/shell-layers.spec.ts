@@ -416,8 +416,9 @@ test.describe("layers in the gallery", () => {
       locale === "de" ? "100 von 5.000 Filialen" : "100 of 5,000 stores",
     );
 
-    // Typing: the search runs on the "server" (400 ms): Loading first,
-    // the listbox busy, then the matches; the focus stays in the search.
+    // Typing: the search runs on the "server" (400 ms): Loading first
+    // (the status row; the old rows shown but not options), then the
+    // matches; the focus stays in the search.
     // Recorded as it happens: on a slow runner the 400 ms can pass
     // between two polls of an assertion.
     await popup.evaluate((element, loading) => {
@@ -427,7 +428,8 @@ test.describe("layers in the gallery", () => {
         const list = element.querySelector('[role="listbox"]');
         if (
           status?.textContent?.replace(/\u2060/g, "") === loading &&
-          list?.getAttribute("aria-busy") === "true"
+          list?.querySelector('[role="option"]') === null &&
+          element.querySelector('[data-slot="combobox-stale"]') !== null
         )
           (window as { busySeen?: boolean }).busySeen = true;
       };
@@ -445,7 +447,6 @@ test.describe("layers in the gallery", () => {
       )
       .toBe(true);
     await expect(status).toHaveText(/^100 (of|von) /);
-    await expect(listbox).not.toHaveAttribute("aria-busy", "true");
     await expect(search).toBeFocused();
     // A page of 100, then the typed text offered last, as an action.
     await expect(rows).toHaveCount(101);
@@ -502,13 +503,16 @@ test.describe("layers in the gallery", () => {
     );
   });
 
-  for (const width of [320, 375])
-    test(`the open async combobox fits a ${width} px phone: popup, "Show 100 more" and the retry, rows 44 px`, async ({
+  for (const [width, height] of [
+    [320, 568],
+    [375, 760],
+  ] as const)
+    test(`the open async combobox fits a ${width} × ${height} phone: popup, "Show 100 more" and the retry, rows 44 px`, async ({
       page,
     }, testInfo) => {
       const locale = testInfo.project.name as Locale;
       const t = (locale === "de" ? galleryDe : galleryEn).gallery.form.remote;
-      await page.setViewportSize({ width, height: 760 });
+      await page.setViewportSize({ width, height });
       await openGallery(page, locale);
       const section = page.getByTestId("gallery-combobox-async-open");
       const trigger = section.getByRole("combobox", { name: t.stores });
@@ -522,6 +526,9 @@ test.describe("layers in the gallery", () => {
         const box = (await locator.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(width);
+        // And in the window's height: "Show 100 more" never below it.
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(height);
       };
       await inside(popup);
       const more = popup.getByRole("button", { name: t.more });
