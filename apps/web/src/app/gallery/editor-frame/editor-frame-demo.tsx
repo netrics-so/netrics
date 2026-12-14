@@ -2,7 +2,6 @@
 
 import type { DataExpression, DataField, FieldFormat } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
-import { PageAction } from "@netrics/ui/components/page-header";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { useState } from "react";
 
@@ -110,16 +109,10 @@ export function EditorFrameDemo({ initialSplit }: { initialSplit: number }) {
           {t("publish")}
         </Button>
       }
-      actions={
-        <PageAction icon="check" onClick={run(t("save"))}>
-          {t("save")}
-        </PageAction>
-      }
-      menuActions={
-        <PageAction icon="refresh" onClick={run(t("history"))}>
-          {t("history")}
-        </PageAction>
-      }
+      actions={[{ label: t("save"), icon: "check", onClick: run(t("save")) }]}
+      menuActions={[
+        { label: t("history"), icon: "refresh", onClick: run(t("history")) },
+      ]}
       moreLabel={t("moreActions")}
       splitKey="preparation"
       initialSplit={initialSplit}

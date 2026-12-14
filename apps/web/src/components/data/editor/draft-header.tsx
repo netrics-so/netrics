@@ -1,7 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { Button } from "@netrics/ui/components/button";
-import { PageAction } from "@netrics/ui/components/page-header";
+import type { PageActions } from "@netrics/ui/components/page-header";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import type { EditorBusy } from "./use-draft-record";
@@ -89,8 +89,8 @@ export function draftHeader({
     needsSave: string;
     onOpen: () => void;
   };
-  /** The host's PageActions after History. */
-  menuActions?: ReactNode;
+  /** The host's actions after History. */
+  menuActions?: PageActions;
   moreLabel: string;
 }) {
   const locked = !!busy || waiting;
@@ -116,27 +116,23 @@ export function draftHeader({
         )}
       </Button>
     ),
-    actions: (
-      <PageAction
-        disabled={locked || !!saveBlocked}
-        disabledReason={reason(saveBlocked)}
-        onClick={onSave}
-      >
-        {t(busy === "save" ? "saving" : "save")}
-      </PageAction>
-    ),
-    menuActions: (
-      <>
-        <PageAction
-          disabled={!history.available}
-          disabledReason={history.available ? undefined : history.needsSave}
-          onClick={history.onOpen}
-        >
-          {history.label}
-        </PageAction>
-        {menuActions}
-      </>
-    ),
+    actions: [
+      {
+        label: t(busy === "save" ? "saving" : "save"),
+        disabled: locked || !!saveBlocked,
+        disabledReason: reason(saveBlocked),
+        onClick: onSave,
+      },
+    ] satisfies PageActions,
+    menuActions: [
+      {
+        label: history.label,
+        disabled: !history.available,
+        disabledReason: history.available ? undefined : history.needsSave,
+        onClick: history.onOpen,
+      },
+      ...(menuActions ?? []),
+    ] satisfies PageActions,
     moreLabel,
   };
 }

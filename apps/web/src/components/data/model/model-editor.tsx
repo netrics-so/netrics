@@ -7,6 +7,7 @@ import { modelHeader } from "./model-header";
 import { ModelPane } from "./model-pane";
 import { ModelPreview } from "./model-preview";
 import { useModelEditor, type ModelEditorProps } from "./use-model-editor";
+import type { PageActions } from "@netrics/ui/components/page-header";
 
 /**
  * The model editor (spec "Editor frame"): EditorFrame with the model's
@@ -29,7 +30,7 @@ export function ModelEditor({
   /** The divider's place from the split cookie (parseSplit). */
   initialSplit?: number;
   /** The host's actions for the overflow menu (Move to project, Delete). */
-  menuActions?: ReactNode;
+  menuActions?: PageActions;
   /** The host's banner about this item (a delete it refused). */
   notice?: ReactNode;
 }) {

@@ -16,7 +16,7 @@ import { createPortal } from "react-dom";
 import { Tooltip } from "#components/tooltip";
 
 /*
- * A control disabled with a reason (Button, IconButton, PageAction,
+ * A control disabled with a reason (Button, IconButton, a page action,
  * DropdownMenuItem): it stays focusable (aria-disabled, never the disabled
  * attribute), activating it does nothing of its own, and the reason is
  * there for everyone:

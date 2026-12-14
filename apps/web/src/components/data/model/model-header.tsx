@@ -1,8 +1,8 @@
 "use client";
-import type { ReactNode } from "react";
 import { draftHeader } from "../editor/draft-header";
 import { MODEL_TABS } from "./model-checks";
 import type { ModelEditorController } from "./use-model-editor";
+import type { PageActions } from "@netrics/ui/components/page-header";
 
 /**
  * The editor's header, as EditorFrame's props (draftHeader): the name as
@@ -52,7 +52,7 @@ export function modelHeader(
     /** Opens the version history. */
     onHistory: () => void;
     /** The host's PageActions after History. */
-    menuActions?: ReactNode;
+    menuActions?: PageActions;
   },
 ) {
   // While the input versions load (or failed to), nothing can run; their

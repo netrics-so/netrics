@@ -1,6 +1,6 @@
 "use client";
 
-import { PageAction } from "@netrics/ui/components/page-header";
+import type { PageActions } from "@netrics/ui/components/page-header";
 import {
   Fragment,
   type Dispatch,
@@ -84,24 +84,23 @@ export function EditorHost({
     const saved = editor.record;
     const kind = param.kind;
     // Move to project and Delete, once the item is saved.
-    const menuActions = saved ? (
-      <>
-        {projects.length > 0 || saved.projectId ? (
-          <PageAction icon="folder" onClick={moveTo.open}>
-            {t("moveToProject.action")}
-          </PageAction>
-        ) : null}
-        <PageAction
-          icon="trash"
-          tone="danger"
-          disabled={deleteBlocked !== null || deleter.deleting !== null}
-          disabledReason={deleteBlocked ?? undefined}
-          onClick={() => void deleter.ask(kind, saved.id, savedName)}
-        >
-          {t("delete.action")}
-        </PageAction>
-      </>
-    ) : null;
+    const menuActions: PageActions = saved
+      ? [
+          (projects.length > 0 || !!saved.projectId) && {
+            label: t("moveToProject.action"),
+            icon: "folder",
+            onClick: moveTo.open,
+          },
+          {
+            label: t("delete.action"),
+            icon: "trash",
+            tone: "danger",
+            disabled: deleteBlocked !== null || deleter.deleting !== null,
+            disabledReason: deleteBlocked ?? undefined,
+            onClick: () => void deleter.ask(kind, saved.id, savedName),
+          },
+        ]
+      : [];
     return (
       <>
         {kind === "model" ? (

@@ -3,11 +3,7 @@
 import { Button } from "@netrics/ui/components/button";
 import { Icon } from "@netrics/ui/components/icon";
 import { Page } from "@netrics/ui/components/page";
-import {
-  Breadcrumb,
-  PageAction,
-  PageHeader,
-} from "@netrics/ui/components/page-header";
+import { Breadcrumb, PageHeader } from "@netrics/ui/components/page-header";
 import { Section } from "@netrics/ui/components/section";
 import { StatTile } from "@netrics/ui/components/stat-tile";
 import { StatusChip } from "@netrics/ui/components/status-chip";
@@ -64,50 +60,41 @@ export function PageFrameDemo({
           detail ? <StatusChip tone="ok">{t("healthy")}</StatusChip> : undefined
         }
         description={t("meta")}
-        actions={
-          <>
-            <PageAction
-              icon="refresh"
-              onClick={run(t("syncAll"))}
-              data-testid="page-frame-sync"
-            >
-              {t("syncAll")}
-            </PageAction>
-            <PageAction
-              icon="copy"
-              onClick={run(t("export"))}
-              data-testid="page-frame-export"
-            >
-              {t("export")}
-            </PageAction>
-            <PageAction icon="activity" onClick={run(t("history"))}>
-              {t("history")}
-            </PageAction>
-          </>
-        }
+        actions={[
+          {
+            label: t("syncAll"),
+            icon: "refresh",
+            onClick: run(t("syncAll")),
+            "data-testid": "page-frame-sync",
+          },
+          {
+            label: t("export"),
+            icon: "copy",
+            onClick: run(t("export")),
+            "data-testid": "page-frame-export",
+          },
+          { label: t("history"), icon: "activity", onClick: run(t("history")) },
+        ]}
         menuActions={
-          detail ? (
-            <>
-              <PageAction
-                icon="external-link"
-                render={<Link href="/gallery" />}
-                data-testid="page-frame-gallery-link"
-              >
-                {t("openGallery")}
-              </PageAction>
-              {/* A destructive action: the danger tone (packages/ui
-                  PageAction tone). */}
-              <PageAction
-                icon="trash"
-                tone="danger"
-                onClick={run(t("remove"))}
-                disabled
-                disabledReason={t("removeReason")}
-              >
-                {t("remove")}
-              </PageAction>
-            </>
-          ) : undefined
+          detail
+            ? [
+                {
+                  label: t("openGallery"),
+                  icon: "external-link",
+                  render: <Link href="/gallery" />,
+                  "data-testid": "page-frame-gallery-link",
+                },
+                // A destructive action: the danger tone.
+                {
+                  label: t("remove"),
+                  icon: "trash",
+                  tone: "danger",
+                  onClick: run(t("remove")),
+                  disabled: true,
+                  disabledReason: t("removeReason"),
+                },
+              ]
+            : undefined
         }
         moreLabel={t("moreActions")}
         primaryAction={

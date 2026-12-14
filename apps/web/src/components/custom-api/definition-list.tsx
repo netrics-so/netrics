@@ -9,7 +9,7 @@ import {
   type DataTableColumn,
 } from "@netrics/ui/components/data-table";
 import { EmptyState } from "@netrics/ui/components/empty-state";
-import { PageAction, PageHeader } from "@netrics/ui/components/page-header";
+import { PageHeader } from "@netrics/ui/components/page-header";
 import { Skeleton } from "@netrics/ui/components/skeleton";
 import { Spinner } from "@netrics/ui/components/spinner";
 import { StatusChip } from "@netrics/ui/components/status-chip";
@@ -239,16 +239,15 @@ function ListHeader({
           </Button>
         )
       }
-      actions={
-        <PageAction
-          disabled={createReason !== null}
-          {...(createReason
+      actions={[
+        {
+          label: t("import"),
+          disabled: createReason !== null,
+          ...(createReason
             ? { disabledReason: createReason }
-            : { onClick: onImport })}
-        >
-          {t("import")}
-        </PageAction>
-      }
+            : { onClick: onImport }),
+        },
+      ]}
       moreLabel={menu("more")}
     />
   );

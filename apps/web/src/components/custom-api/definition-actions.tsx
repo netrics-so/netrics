@@ -2,7 +2,7 @@
 
 import type { IconName } from "@netrics/ui/components/icon";
 import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
-import { PageAction } from "@netrics/ui/components/page-header";
+import type { PageActionProps } from "@netrics/ui/components/page-header";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, type ReactNode } from "react";
@@ -389,21 +389,16 @@ export function DefinitionMenuItems({
   );
 }
 
-/**
- * The actions as a page header's PageActions (its menu). A function, not
- * a component: PageHeader takes PageAction elements only.
- */
-export function definitionPageActions(actions: DefinitionAction[]) {
-  return actions.map((action) => (
-    <PageAction
-      key={action.id}
-      icon={action.icon}
-      disabled={action.disabledReason !== undefined}
-      disabledReason={action.disabledReason}
-      {...(action.href ? { render: <Link href={action.href} /> } : {})}
-      {...(action.onClick ? { onClick: action.onClick } : {})}
-    >
-      {action.label}
-    </PageAction>
-  ));
+/** The actions as a page header's PageActions (its menu), as data. */
+export function definitionPageActions(
+  actions: DefinitionAction[],
+): PageActionProps[] {
+  return actions.map((action) => ({
+    label: action.label,
+    icon: action.icon,
+    disabled: action.disabledReason !== undefined,
+    disabledReason: action.disabledReason,
+    ...(action.href ? { render: <Link href={action.href} /> } : {}),
+    ...(action.onClick ? { onClick: action.onClick } : {}),
+  }));
 }

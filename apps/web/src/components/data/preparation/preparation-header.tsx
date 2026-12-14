@@ -1,7 +1,7 @@
 "use client";
-import type { ReactNode } from "react";
 import { draftHeader } from "../editor/draft-header";
 import type { PreparationEditorController } from "./use-preparation-editor";
+import type { PageActions } from "@netrics/ui/components/page-header";
 
 /**
  * The editor's header, as EditorFrame's props (draftHeader): the name,
@@ -34,7 +34,7 @@ export function preparationHeader(
     /** Opens the version history. */
     onHistory: () => void;
     /** The host's PageActions after History. */
-    menuActions?: ReactNode;
+    menuActions?: PageActions;
   },
 ) {
   // While the input versions load (or failed to), nothing can run; their
