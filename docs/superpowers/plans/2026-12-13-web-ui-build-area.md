@@ -192,6 +192,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
     disabled?: boolean; disabledReason?: string; render?: ReactElement /* a link element, e.g. <Link href … /> */ } & NativeAttributes;
   export type PageActions = readonly (PageActionProps | false | null | undefined)[];   // false/null/undefined: a condition that does not hold
   PageHeader: actions?: PageActions; menuActions?: PageActions   // anything else is a type error; plain data, so a Server Component passes it
+  //   (everything but `onClick`: a handler needs a Client Component)
   // Every later task passes PageHeader actions (and EditorFrame's, which hands them on) in this form.
   ```
 

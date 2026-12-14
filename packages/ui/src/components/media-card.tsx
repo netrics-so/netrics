@@ -13,12 +13,15 @@ import { flushSync } from "react-dom";
 
 import { cn } from "#lib/cn";
 import { describedBy } from "#lib/disabled-reason";
-import { FOCUSABLE, FOOTER_TOUCH_TARGETS } from "#lib/focusable";
+import { FOCUSABLE } from "#lib/focusable";
 import type { NativeAttributes } from "#lib/native";
 
 import { mergeChildProps } from "./button";
 import { RowMenu } from "./data-table-menu";
 import { Icon } from "./icon";
+
+/** A bare link in the footer, 44 px high on phones (Buttons are anyway). */
+const FOOTER_LINK_TARGETS = "max-phone:[&_a:not([data-slot=button])]:min-h-11";
 
 /*
  * A card with a picture (a slide thumbnail, a theme preview) above its
@@ -277,8 +280,10 @@ export function MediaCard({
           data-slot="media-card-footer"
           className={cn(
             "relative z-[1] flex flex-wrap items-center justify-end gap-2 border-t border-line-soft px-4 py-3",
-            // 44 px touch targets on phones, as a Flyout's or Modal's footer.
-            FOOTER_TOUCH_TARGETS,
+            // 44 px touch targets on phones: Buttons (a link with asChild
+            // too) are 44 px there on their own (#1185); a bare link in
+            // the footer gets the height here.
+            FOOTER_LINK_TARGETS,
           )}
         >
           {footer}

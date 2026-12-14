@@ -143,7 +143,8 @@ export default async function ConnectionPage({
   // From the same rule as data.canReloadHistory (header-reasons.ts):
   // no reason exactly when it can run.
   const historyReason = reasons.reloadHistory ?? undefined;
-  // Plain data (PageActionProps): it crosses to the client PageHeader.
+  // Plain data (PageActionProps): it crosses to the client PageHeader
+  // (links, no onClick: a handler needs a Client Component).
   const menuActions: PageActions = [
     detail.history.supportsBackfill && {
       label: t("menu.reloadHistory"),

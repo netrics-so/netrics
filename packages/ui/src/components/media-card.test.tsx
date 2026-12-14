@@ -8,6 +8,7 @@ import { FOCUSABLE } from "#lib/focusable";
 
 import { cleanup, click, mount, press, settle, waitFor } from "../test/dom";
 
+import { Button } from "./button";
 import { DropdownMenuItem } from "./dropdown-menu";
 import { MediaCard } from "./media-card";
 
@@ -140,6 +141,43 @@ describe("MediaCard", () => {
       '[data-slot="media-card-menu"] button',
     )!;
     await waitFor(() => document.activeElement === real);
+  });
+
+  it("on phones its menu button keeps its 40 px box with a 44 px tap area; the footer adds 44 px only to a bare link", async () => {
+    await mount(
+      <MediaCard
+        media={MEDIA}
+        title="Revenue"
+        render={<a href="/d/1" />}
+        menu={ITEMS}
+        menuLabel="Actions for Revenue"
+        footer={
+          <>
+            <Button size="small">Customize</Button>
+            <a href="/help">Help</a>
+          </>
+        }
+      />,
+    );
+    const menu = card().querySelector<HTMLElement>(
+      '[data-slot="media-card-menu"] button',
+    )!;
+    // RowMenu's "area" target (#1185), as a table row's menu.
+    expect(menu.dataset.phoneTarget).toBe("area");
+    expect(menu.className.split(/\s+/)).toContain("max-phone:after:min-h-11");
+    expect(menu.className.split(/\s+/)).not.toContain("max-phone:size-11");
+    const footer = card().querySelector<HTMLElement>(
+      '[data-slot="media-card-footer"]',
+    )!;
+    const classes = footer.className.split(/\s+/);
+    // The Button brings its own phone height; the rule is for bare links.
+    expect(classes).toContain(
+      "max-phone:[&_a:not([data-slot=button])]:min-h-11",
+    );
+    expect(classes.some((c) => c.includes(":is(button,a)"))).toBe(false);
+    expect(
+      footer.querySelector('[data-slot="button"]')!.className.split(/\s+/),
+    ).toContain("max-phone:min-h-11");
   });
 
   it("without render the title is text and footer is the only control", async () => {
@@ -314,19 +352,6 @@ describe("MediaCard", () => {
     await act(async () => link.focus());
     await settle();
     expect(link.getAttribute("title")).toBe(long);
-  });
-
-  it("the footer's controls are 44 px touch targets on phones", () => {
-    const html = renderToStaticMarkup(
-      <MediaCard
-        media={MEDIA}
-        title="Midnight"
-        footer={<button type="button">Customize</button>}
-      />,
-    );
-    expect(html).toMatch(
-      /data-slot="media-card-footer"[^>]*class="[^"]*max-phone:\[&amp;_:is\(button,a\)\]:min-h-11/,
-    );
   });
 
   it("a conditional menu: menu undefined with its label renders no button", () => {

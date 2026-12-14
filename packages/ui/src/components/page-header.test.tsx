@@ -3,7 +3,13 @@ import { act, lazy } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, click, expectDisabledWithReason, mount } from "../test/dom";
+import {
+  cleanup,
+  click,
+  expectDisabledWithReason,
+  mount,
+  waitFor,
+} from "../test/dom";
 
 import { Page } from "./page";
 import { Breadcrumb, PageHeader, type PageActions } from "./page-header";
@@ -469,10 +475,70 @@ describe("PageHeader's actions across the server/client boundary", () => {
         moreLabel="More actions"
       />,
     );
-    expect(
-      header().querySelectorAll('[aria-label="More actions"]'),
-    ).toHaveLength(2);
     expect(buttons(header(), "Sync all")).toHaveLength(1);
+    // The lazy link really renders: in the open menu, as a link item.
+    await click(moreButtons().find((b) => shownFrom(b) === "wide")!);
+    await waitFor(() => document.querySelector('[role="menu"]') !== null);
+    const item = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((menuItem) => menuItem.textContent === "Open the guide")!;
+    expect(item.tagName).toBe("A");
+    expect(item.getAttribute("href")).toBe("/docs");
+  });
+
+  it("a lazy client link as a row action renders as a link-styled button", async () => {
+    const LazyLink = lazy(async () => ({
+      default: (props: { href: string; children?: React.ReactNode }) => (
+        <a {...props} />
+      ),
+    }));
+    await mount(
+      <PageHeader
+        title="Sources"
+        actions={[
+          {
+            label: "Open the guide",
+            icon: "external-link",
+            render: <LazyLink href="/docs" />,
+          },
+        ]}
+        moreLabel="More actions"
+      />,
+    );
+    const link = header().querySelector<HTMLAnchorElement>(
+      '[data-slot="page-actions"] a[href="/docs"]',
+    )!;
+    expect(link.textContent).toBe("Open the guide");
+    expect(link.dataset.slot).toBe("button");
+    expect(link.dataset.variant).toBe("secondary");
+  });
+
+  it("a conditional action that appears or goes away leaves the focus on the button after it", async () => {
+    const list = (middle: boolean) => [
+      { label: "Sync all" },
+      middle && { label: "Export" },
+      { label: "History", "data-testid": "history" },
+    ];
+    const view = (middle: boolean) => (
+      <PageHeader
+        title="Sources"
+        actions={list(middle)}
+        moreLabel="More actions"
+      />
+    );
+    const { rerender } = await mount(view(true));
+    const history = () =>
+      header().querySelector<HTMLElement>(
+        '[data-slot="page-actions"] [data-testid="history"]',
+      )!;
+    const before = history();
+    await act(async () => before.focus());
+    await rerender(view(false));
+    expect(history()).toBe(before);
+    expect(document.activeElement).toBe(before);
+    await rerender(view(true));
+    expect(history()).toBe(before);
+    expect(document.activeElement).toBe(before);
   });
 
   it("survives the trip as data: the same actions after a JSON round trip render the same", () => {

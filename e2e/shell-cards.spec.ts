@@ -232,6 +232,41 @@ test.describe("media cards", () => {
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   });
 
+  test("on a phone a card's menu keeps its 40 px box and is hit on 44 px (#1185)", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.setViewportSize({ width: 375, height: 812 });
+    const grid = await openCards(page, locale);
+    const menu = grid.getByRole("button", {
+      name: menuName(locale, t.revenue),
+      exact: true,
+    });
+    // A tap at each corner of the 44 px box centred on the button reaches
+    // it: RowMenu's tap area (phoneTarget "area"), as a table row's menu.
+    const measured = await menu.evaluate((control) => {
+      control.scrollIntoView({ block: "center" });
+      const box = control.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      const reach = 21.5;
+      return {
+        width: box.width,
+        height: box.height,
+        missed: [
+          [x - reach, y - reach],
+          [x + reach, y - reach],
+          [x - reach, y + reach],
+          [x + reach, y + reach],
+        ].filter(
+          ([px, py]) => !control.contains(document.elementFromPoint(px!, py!)),
+        ).length,
+      };
+    });
+    expect(measured).toEqual({ width: 40, height: 40, missed: 0 });
+  });
+
   test("a long title wraps to two lines and stays whole in the link's name", async ({
     page,
   }, testInfo) => {

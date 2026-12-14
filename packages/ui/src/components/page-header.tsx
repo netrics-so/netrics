@@ -68,7 +68,8 @@ const PlacementContext = createContext<Placement>("row");
  * One action of a page, as data: PageHeader renders it, a secondary
  * button in the header and an item of the overflow menu. Plain data (a
  * link action's `render` is an element), so a Server Component can build
- * it and pass it to PageHeader across the server/client boundary.
+ * it and pass it to PageHeader across the server/client boundary:
+ * everything but `onClick`, since a handler needs a Client Component.
  */
 export type PageActionProps = {
   /** The action's name. */
@@ -101,10 +102,18 @@ export type PageActions = readonly (
   PageActionProps | false | null | undefined
 )[];
 
-/** The actions that are there, in order. */
-function present(actions: PageActions | undefined): PageActionProps[] {
-  return (actions ?? []).filter(
-    (action): action is PageActionProps => !!action,
+/** An action that is there, with its place in the list it came in. */
+type Present = { action: PageActionProps; at: number };
+
+/**
+ * The actions that are there, in order, each keeping its index in the
+ * caller's list: that index is its key, so a conditional action that
+ * appears or goes away before it leaves the others their buttons (and the
+ * focus or an open tooltip with them).
+ */
+function present(actions: PageActions | undefined): Present[] {
+  return (actions ?? []).flatMap((action, at) =>
+    action ? [{ action, at }] : [],
   );
 }
 
@@ -155,9 +164,9 @@ function PageActionControl({
   );
 }
 
-function renderActions(actions: PageActionProps[]) {
-  return actions.map((action, index) => (
-    <PageActionControl key={index} action={action} />
+function renderActions(actions: Present[]) {
+  return actions.map(({ action, at }) => (
+    <PageActionControl key={at} action={action} />
   ));
 }
 
