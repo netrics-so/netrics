@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
 import type {
@@ -30,6 +29,7 @@ import {
   type SignedKeyStrategy,
 } from "@/lib/signed-key";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 import { KeyFlyout } from "./key-flyout";
 
@@ -72,7 +72,7 @@ export function SignedKeyPanel({
   const ads = useT("connections.appleAds");
   const states = useT("connections.detail.signInStates");
   const common = useT("common");
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const name = strategy.providerName ?? t("provider");
   // Apple Ads (#375): a public key pasted in Apple Ads, perhaps serving
   // several connections.
@@ -194,7 +194,7 @@ export function SignedKeyPanel({
       // The private key (or the generated pending key) leaves the
       // browser's memory with the form.
       close();
-      router.refresh();
+      sourcesChanged();
     } catch (cause) {
       const message = apiErrorMessage(cause, locale);
       const field = fieldOfMessage(message, strategy.fields);

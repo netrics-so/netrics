@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@netrics/ui/components/button";
-import { useRouter } from "next/navigation";
 import {
   createContext,
   useContext,
@@ -15,6 +14,7 @@ import { apiErrorMessage, triggerConnectionSync } from "@/lib/api";
 import { useRegisterCommands } from "@/lib/commands/registry";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 /*
  * "Sync now", the connection page's primary action (plan Task 13). The
@@ -50,7 +50,7 @@ export function SyncNowProvider({
   const t = useT("connections.actions");
   const locale = useLocale();
   const notify = useNotify();
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const [pending, setPending] = useState(false);
 
   async function run() {
@@ -59,7 +59,7 @@ export function SyncNowProvider({
     try {
       await triggerConnectionSync(workspaceId, connectionId);
       notify({ kind: "success", title: t("syncQueued") });
-      router.refresh();
+      sourcesChanged();
     } catch (cause) {
       notify({ kind: "error", title: apiErrorMessage(cause, locale) });
     } finally {

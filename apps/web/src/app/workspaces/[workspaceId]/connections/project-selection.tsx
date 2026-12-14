@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import type {
   ConnectionDetail,
@@ -27,6 +26,7 @@ import {
 import { parseConfigSchema } from "@/lib/config-schema";
 import { useFocusKeeper } from "@/lib/focus-handoff";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 /**
  * A project without Web Analytics: it is synced for its deployments only
@@ -377,7 +377,7 @@ export function ProjectSelection({
 }) {
   const t = useT("connections.projects");
   const locale = useLocale();
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const fields = useMemo(
     () => parseConfigSchema(connector.configSchema),
     [connector],
@@ -476,7 +476,7 @@ export function ProjectSelection({
       setResources(null);
       setRefusal(null);
       setNotice(t("saved"));
-      router.refresh();
+      sourcesChanged();
     } catch (cause) {
       setError(apiErrorMessage(cause, locale));
     } finally {

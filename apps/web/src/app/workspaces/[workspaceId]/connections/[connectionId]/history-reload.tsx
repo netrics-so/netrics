@@ -2,7 +2,6 @@
 
 import type { ConnectionHistory } from "@netrics/contracts";
 import { Button } from "@netrics/ui/components/button";
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
@@ -11,6 +10,7 @@ import { apiErrorMessage, requestHistoryReload } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 interface HistoryReloadProps {
   workspaceId: string;
@@ -44,7 +44,7 @@ export function HistoryReload({
   const t = useT("connections.history");
   const page = useT("sources.connectionPage.sync");
   const common = useT("common");
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const notify = useNotify();
   const confirmation = useConfirmation();
   const [pending, setPending] = useState(false);
@@ -91,7 +91,7 @@ export function HistoryReload({
       await requestHistoryReload(workspaceId, connectionId);
       setQueued(true);
       notify({ kind: "success", title: t("queued") });
-      router.refresh();
+      sourcesChanged();
     } catch (cause) {
       notify({ kind: "error", title: apiErrorMessage(cause, locale) });
     } finally {

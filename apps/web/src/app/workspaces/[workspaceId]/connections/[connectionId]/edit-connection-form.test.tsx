@@ -19,8 +19,13 @@ import { NotifyProvider } from "@/lib/notify/notify-provider";
 import { click, settle, typeInto } from "@/test/interact";
 import { accessibleDescription, byLabel, byRole } from "@/test/roles";
 
+const router = vi.hoisted(() => ({ calls: [] as string[] }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  useRouter: () => ({
+    push: () => {},
+    refresh: () => router.calls.push("refresh"),
+    replace: (href: string) => router.calls.push(`replace ${href}`),
+  }),
 }));
 const update = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
@@ -313,5 +318,40 @@ describe("EditConnectionForm in Settings (General)", () => {
     resolve({ connection: connection(false) });
     await settle();
     expect(update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("EditConnectionForm finishing a setup", () => {
+  let unmount: (() => Promise<void>) | null = null;
+  afterEach(async () => {
+    await unmount?.();
+    unmount = null;
+    update.mockReset();
+    router.calls.length = 0;
+    document.body.innerHTML = "";
+  });
+
+  it("goes on to the done step and renders the shell again: the badge stops counting the setup", async () => {
+    ({ unmount } = await mountI18n(
+      <NotifyProvider>
+        <EditConnectionForm
+          workspaceId={W}
+          connection={connection(false, { host: "a.example" })}
+          connector={CONNECTOR}
+          mode="finish"
+          finishedHref="/workspaces/w/connections/new?step=done"
+        />
+      </NotifyProvider>,
+      "en",
+    ));
+    router.calls.length = 0;
+    update.mockResolvedValue({ connection: connection(false) });
+    byLabel("Name").closest("form")!.requestSubmit();
+    await settle();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(router.calls).toEqual([
+      "replace /workspaces/w/connections/new?step=done",
+      "refresh",
+    ]);
   });
 });

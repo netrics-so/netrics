@@ -40,6 +40,7 @@ import { credentialNames, PLAIN_CREDENTIALS } from "@/lib/custom-api-builder";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { projectChoices } from "@/lib/project-scope";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 import { useCredentialEntries } from "./step-login";
 
@@ -278,6 +279,7 @@ export function ConnectDefinition({
   api?: ConnectClient;
 }) {
   const t = useT("customApi");
+  const sourcesChanged = useSourcesChanged();
   const intervals = useT("connections.syncInterval");
   const common = useT("common");
   const locale = useLocale();
@@ -377,9 +379,13 @@ export function ConnectDefinition({
       });
       setFinished(true);
       if (result.authorizationUrl) {
+        // The provider's sign-in loads the app anew when it returns.
         setSignIn(result.authorizationUrl);
         return;
       }
+      // The page stays (Add source's done step): the shell counts the
+      // new source.
+      sourcesChanged();
       if (result.connection) onConnected?.(result.connection);
     } catch (cause) {
       const problem = connectProblem(cause, locale, {

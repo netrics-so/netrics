@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 
@@ -35,6 +34,7 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 import { AppPicker } from "./app-picker";
 import { ConfigFields } from "./config-fields";
@@ -83,7 +83,7 @@ export function StoreConnectionSettings({
   const t = useT("connections.apps");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const notify = useNotify();
   const finishing = mode === "finish";
   const fields = useMemo(
@@ -249,12 +249,16 @@ export function StoreConnectionSettings({
       });
       setDirty(false);
       notify({ kind: "success", title: t("saved") });
-      if (connection.setupPending)
-        router.replace(
-          finishedHref ??
-            `/workspaces/${workspaceId}/connections/${connection.id}?setup=finished`,
-        );
-      router.refresh();
+      sourcesChanged(
+        connection.setupPending
+          ? {
+              href:
+                finishedHref ??
+                `/workspaces/${workspaceId}/connections/${connection.id}?setup=finished`,
+              replace: true,
+            }
+          : undefined,
+      );
     } catch (cause) {
       setSaveError(apiErrorMessage(cause, locale));
     } finally {

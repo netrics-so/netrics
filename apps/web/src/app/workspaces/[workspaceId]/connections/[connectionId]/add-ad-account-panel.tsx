@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
 import type {
@@ -28,6 +27,7 @@ import { appleAdsAccountConfig, appleAdsAccounts } from "@/lib/apple-ads";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { inProject } from "@/lib/project-scope";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 import { AdAccountTable } from "../ad-account-table";
 
@@ -59,7 +59,7 @@ export function AddAdAccountPanel({
   const locale = useLocale();
   const t = useT("connections.appleAds");
   const common = useT("common");
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const [listed, setListed] = useState<SharedKeyResourcesResponse | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<"list" | "create" | null>(null);
@@ -150,7 +150,7 @@ export function AddAdAccountPanel({
       setListed(null);
       setSelected(new Set());
       // The page's "shared with" lines now name the new connections.
-      router.refresh();
+      sourcesChanged();
     } catch (cause) {
       setCreateError(apiErrorMessage(cause, locale));
     } finally {

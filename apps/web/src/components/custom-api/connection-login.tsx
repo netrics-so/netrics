@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -30,6 +29,7 @@ import { fieldOfMessage } from "@/lib/signed-key";
 import { useKeepFocus } from "@/lib/keep-focus";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { useSourcesChanged } from "@/lib/sources-changed";
 
 import { SecretInput } from "@/components/secret-input";
 
@@ -155,7 +155,7 @@ export function CustomApiConnectionLogin({
   const d = useT("connections.detail");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const sourcesChanged = useSourcesChanged();
   const notify = useNotify();
   const blocked = disabledReason !== null;
   const missing = connection.customApi?.loginMissing === true;
@@ -245,7 +245,7 @@ export function CustomApiConnectionLogin({
       setOpen(false);
       setMoveFocus("opener");
       notify({ kind: "success", title: t("saved") });
-      router.refresh();
+      sourcesChanged();
     } catch (cause) {
       // What was typed stays, to correct and send again; the reason
       // shows at the field the server names, which takes the focus.
