@@ -12,7 +12,6 @@ import { Page } from "@netrics/ui/components/page";
 import { PageAction, PageHeader } from "@netrics/ui/components/page-header";
 import { Spinner } from "@netrics/ui/components/spinner";
 import { LinkTab, LinkTabs } from "@netrics/ui/components/tabs";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Fragment,
@@ -26,7 +25,6 @@ import {
 import { useConfirmation } from "@/components/confirm-dialog";
 import { RouteNotFound } from "@/components/page/route-states";
 import { UrlStateProvider, useUrlState } from "@/components/page/use-url-state";
-import { StoreUpdateSummary } from "@/components/store-update-summary";
 import {
   setDataProject,
   type DataSource,
@@ -46,10 +44,9 @@ import {
 import { useNotify } from "@/lib/notify/notify-provider";
 import type { SplitKey } from "@/lib/preferences";
 import { activeProjectName, projectScope } from "@/lib/project-scope";
-import { dataUpdates, installUpdatePath } from "@/lib/store-updates";
 
 import { useDataDelete } from "./data-delete";
-import { DataLists, type RowUpdate } from "./data-lists";
+import { DataLists } from "./data-lists";
 import {
   DATA_SECTIONS,
   editorHref,
@@ -64,6 +61,7 @@ import { DataNavContext, InPageLink, openedHere } from "./in-page-link";
 import { useKindLabel } from "./list-frame";
 import { useMoveToProject } from "./move-to-project";
 import { neighbours, useFocusReturn, useListReturn } from "./use-list-return";
+import { UpdateBanners, useDataUpdates } from "./update-banners";
 import { useTabFocus } from "./use-tab-focus";
 import { TablePreview } from "./table-preview";
 import {
@@ -184,7 +182,6 @@ function Workspace({
   const common = useT("common");
   const list = useT("data.list");
   const dashboardsT = useT("dashboardsPage");
-  const updateT = useT("storeUpdate");
   const locale = useLocale();
   const notify = useNotify();
   const params = useSearchParams();
@@ -331,18 +328,9 @@ function Workspace({
   });
 
   // A store-template update (11E): offered, or waiting on its drafts.
-  const updates = dataUpdates(data.storeUpdates ?? initial.storeUpdates ?? []);
-  const updateOf = useCallback(
-    (id: string): RowUpdate | null => {
-      const install = updates.marked.get(id);
-      return install
-        ? {
-            label: updateT("dataBanner", { name: install.name }),
-            href: installUpdatePath(workspaceId, install),
-          }
-        : null;
-    },
-    [updates.marked, updateT, workspaceId],
+  const { updates, updateOf } = useDataUpdates(
+    workspaceId,
+    data.storeUpdates ?? initial.storeUpdates ?? [],
   );
 
   const counts: Record<DataSection, number> = {
@@ -402,37 +390,6 @@ function Workspace({
       ))}
     </LinkTabs>
   );
-  const banners = updates.offered.map((install) => {
-    const waiting = install.openUpdate?.drafts.filter(
-      (draft) => !draft.published,
-    ).length;
-    const title = updateT("dataBanner", { name: install.name });
-    return (
-      <Banner
-        key={install.requestId}
-        tone="warning"
-        role="region"
-        aria-label={title}
-        title={title}
-        action={
-          <Button variant="secondary" size="small" asChild>
-            <Link href={installUpdatePath(workspaceId, install)}>
-              {updateT(install.openUpdate ? "openUpdate" : "review")}
-            </Link>
-          </Button>
-        }
-      >
-        {install.openUpdate ? (
-          waiting ? (
-            updateT("dataProgress", { count: waiting })
-          ) : null
-        ) : install.summary ? (
-          <StoreUpdateSummary summary={install.summary} />
-        ) : null}
-      </Banner>
-    );
-  });
-
   const deleteBlocked = canDelete ? null : t("delete.forbidden");
 
   // The open item's name as the lists know it (renamed and saved here).
@@ -686,7 +643,7 @@ function Workspace({
     <DataNavContext.Provider value={nav}>
       <Page width="full">
         {header}
-        {banners}
+        <UpdateBanners workspaceId={workspaceId} offered={updates.offered} />
         {deleter.notice}
         {tabs}
         {/* Finds the scroll container; takes no room. */}
