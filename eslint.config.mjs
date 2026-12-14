@@ -170,17 +170,16 @@ function intlLocaleRestrictions() {
 }
 
 /**
- * navigator.clipboard needs a secure context, which a self-hosted instance
- * on plain HTTP is not (#993). Reached as navigator, window.navigator or
- * globalThis.navigator, read or destructured.
- */
-/**
  * Every in-page URL change in apps/web goes through lib/leave-guard
  * (`useUrlState().shallow`, `ShallowLink`, `useFlyoutParam`,
  * `pushPageState` / `replacePageState`), which keep the Back guard's
  * marks (#1152, packages/ui README "Page patterns"): no raw
  * `history.pushState` / `replaceState`, on `history`, `window.history`
- * or `globalThis.history`.
+ * or `globalThis.history`, called, read, destructured
+ * (`const { pushState } = history`) or through a variable that holds
+ * the history (`const h = window.history; h.pushState(…)`). What it
+ * cannot see: a method name in a variable (`history[name]`) and
+ * `History.prototype`.
  */
 const noRawHistoryWrite = {
   meta: {
@@ -203,28 +202,71 @@ const noRawHistoryWrite = {
       computed
         ? node.type === "Literal" && node.value === name
         : node.type === "Identifier" && node.name === name;
-    const isHistory = (raw) => {
+    const write = (node, computed) =>
+      named(node, computed, "pushState") ||
+      named(node, computed, "replaceState");
+    /** The variable an identifier names, from its scope outwards. */
+    const variableOf = (identifier) => {
+      let scope = context.sourceCode.getScope(identifier);
+      while (scope) {
+        const variable = scope.set.get(identifier.name);
+        if (variable) return variable;
+        scope = scope.upper;
+      }
+      return null;
+    };
+    /**
+     * The history itself: `history` (the global), `x.history`, or a
+     * variable set to one of them (`const h = window.history`,
+     * `const { history: h } = window`).
+     */
+    const isHistory = (raw, seen = new Set()) => {
       const node = unwrap(raw);
       if (!node) return false;
-      if (node.type === "Identifier") return node.name === "history";
+      if (node.type === "MemberExpression")
+        return named(node.property, node.computed, "history");
+      if (node.type !== "Identifier") return false;
+      const definition = variableOf(node)?.defs[0];
+      if (!definition) return node.name === "history";
+      if (definition.type !== "Variable" || seen.has(definition.node))
+        return false;
+      seen.add(definition.node);
+      const { id, init } = definition.node;
+      if (id.type === "Identifier") return isHistory(init, seen);
       return (
-        node.type === "MemberExpression" &&
-        named(node.property, node.computed, "history")
+        id.type === "ObjectPattern" &&
+        id.properties.some(
+          (property) =>
+            property.type === "Property" &&
+            named(property.key, property.computed, "history") &&
+            (property.value === definition.name ||
+              property.value.left === definition.name),
+        )
       );
     };
     return {
       MemberExpression(node) {
-        if (
-          (named(node.property, node.computed, "pushState") ||
-            named(node.property, node.computed, "replaceState")) &&
-          isHistory(node.object)
-        )
+        if (write(node.property, node.computed) && isHistory(node.object))
           context.report({ node, messageId: "write" });
+      },
+      VariableDeclarator(node) {
+        if (node.id.type !== "ObjectPattern" || !isHistory(node.init)) return;
+        for (const property of node.id.properties)
+          if (
+            property.type === "Property" &&
+            write(property.key, property.computed)
+          )
+            context.report({ node: property, messageId: "write" });
       },
     };
   },
 };
 
+/**
+ * navigator.clipboard needs a secure context, which a self-hosted instance
+ * on plain HTTP is not (#993). Reached as navigator, window.navigator or
+ * globalThis.navigator, read or destructured.
+ */
 const noNavigatorClipboard = {
   meta: {
     type: "problem",
@@ -687,19 +729,15 @@ const layering = [
     },
   },
   // Raw history writes only in the guard module itself. Legacy files
-  // that still write the history directly, each with the task that
-  // removes it (plan docs/superpowers/plans/2026-12-13-web-ui-build-area.md):
-  // dashboards-browser.tsx (Task 13 deletes it); command-palette.tsx
-  // (no task of this stage: it writes history.state back whole, so the
-  // guard's marks stay; move it to replacePageState when the shell is
-  // next changed). Tests set up histories of their own.
+  // that still write the history directly, each disabled on its own
+  // line with the reason. Tests set up histories of their own
+  // (leave-guard-test-history.ts is their shared one).
   {
     files: ["apps/web/src/**/*.{ts,tsx}"],
     ignores: [
       "apps/web/src/lib/leave-guard.ts",
       "apps/web/src/**/*.test.{ts,tsx}",
-      "apps/web/src/app/workspaces/[[]workspaceId]/dashboards/dashboards-browser.tsx",
-      "apps/web/src/components/shell/command-palette.tsx",
+      "apps/web/src/lib/leave-guard-test-history.ts",
     ],
     plugins: { netrics: netricsPlugin },
     rules: { "netrics/no-raw-history-write": "error" },

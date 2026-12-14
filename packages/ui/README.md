@@ -612,20 +612,32 @@ as they are.
   `pushPageState` / `replacePageState` (`useUrlState().shallow`,
   `ShallowLink`), which keep the leave guard's marks.
 - **Leave guard and URL state: three rules.**
-  1. Every in-page URL change goes through the guard module:
+  1. Every URL change a page makes itself goes through the guard module:
      `useUrlState().shallow`, `ShallowLink`, `useFlyoutParam`, or
      `pushPageState` / `replacePageState` (`lib/leave-guard.ts`); never a
-     raw `history.pushState` or `replaceState` (lint refuses it). Create
-     and edit happen in a `GuardedFlyout` opened by `useFlyoutParam`.
+     raw `history.pushState` or `replaceState` (lint reports the usual
+     forms). Next links, `RouteTabs` and `router.push` / `replace` to the
+     same path (`useUrlState().set`) are fine too: the module marks
+     them. Create and edit happen in a `GuardedFlyout` opened by
+     `useFlyoutParam`, its form keyed by the parameter. After a create
+     that keeps the flyout open, move it to the new item by replacing
+     its parameter (`shallow({ goal: id }, "replace")` or
+     `set({ goal: id }, "replace")`).
   2. A dirty editor registers `useLeaveGuard(dirty, …, { history: true })`
-     where it is mounted. Back between states pushed after that entry
-     never asks; Back from that entry asks; Leave leaves the page. Only
-     a component mounted for the whole route that shows a different
-     thing per URL (Data & measures' workspace, its `?model=`) passes
-     `entryKey`.
-  3. A save may navigate at once (`router.push`, `replace`, `refresh`).
-     Never step back or release the guard yourself after a save;
-     turning clean is enough.
+     in the component that holds the work. Back between states pushed
+     after the entry it mounted on never asks; Back from that entry
+     asks. Leave goes back past where the guard was mounted: a
+     whole-page editor leaves its page, a form on one tab returns to the
+     tab before; a `GuardedFlyout` closes in place and its page stays.
+     Only a component that stays mounted while the URL changes what it
+     holds passes `entryKey`: Data & measures' workspace (`?model=`), a
+     wizard's `?step=` (one step's form at a time).
+  3. A save may navigate at once (`router.push`, `replace`, `refresh`):
+     turning clean is enough. Never step back or call
+     `releaseHistoryGuard` after a save. That call is only for a page
+     that closes its editor in place, or that swaps what a still dirty
+     editor shows by an in-place URL change (the custom API builder's
+     first save).
 
 ## Tables
 

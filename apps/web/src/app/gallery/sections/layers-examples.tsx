@@ -58,7 +58,9 @@ import { SourceForm } from "./form-examples";
  * closes it, and asks first while it holds unsaved input. With
  * `?galleryEditor=1`, below the row, an editor beside a filter of its
  * list (EditorWithFilter): a dirty editor's Back guard holds after the
- * filter was typed (#1152, e2e/back-guard-shallow.spec.ts).
+ * filter was typed (#1152, e2e/back-guard-shallow.spec.ts), and a goal
+ * flyout (`?galleryGoal=`) that saves, stays open and moves to the goal
+ * it made.
  */
 
 type FlyoutKind = "create" | "edit";
@@ -428,6 +430,7 @@ function EditorWithFilter() {
   const url = useUrlState();
   const [notes, setNotes] = useState("");
   const [filter, setFilter] = useState(() => url.get("galleryFilter") ?? "");
+  const goal = useFlyoutParam("galleryGoal");
   const leaveDialog = useLeaveGuard(notes !== "", common("leaveUnsaved"), {
     history: true,
   });
@@ -484,6 +487,21 @@ function EditorWithFilter() {
         key={url.get("galleryForm") ?? "a"}
         form={url.get("galleryForm") ?? "a"}
       />
+      {/* A flyout that creates, stays open after its save and moves to
+          what it made (`?galleryGoal=new`, then `=7` by the router's
+          replace): one form per goal. */}
+      <div>
+        <Button
+          variant="secondary"
+          size="small"
+          onClick={() => goal.open("new")}
+        >
+          {t("editorGoalNew")}
+        </Button>
+      </div>
+      {goal.value !== null ? (
+        <GoalFlyout key={goal.value} goal={goal.value} close={goal.close} />
+      ) : null}
       {leaveDialog}
     </div>
   );
@@ -508,5 +526,39 @@ function FormOfTab({ form }: { form: string }) {
       </Field>
       {leaveDialog}
     </>
+  );
+}
+
+/**
+ * A goal's flyout (see EditorWithFilter): Save keeps it open; a new
+ * goal's first save moves the flyout to the goal it made, in place.
+ */
+function GoalFlyout({ goal, close }: { goal: string; close: () => void }) {
+  const t = useT("gallery.layers");
+  const url = useUrlState();
+  const [name, setName] = useState("");
+  return (
+    <GuardedFlyout
+      open
+      onOpenChange={(next) => (next ? null : close())}
+      dirty={name !== ""}
+      onDiscardRequest={() => {}}
+      closeLabel={t("close")}
+      title={t("editorGoalTitle", { goal })}
+      footer={
+        <Button
+          onClick={() => {
+            setName("");
+            if (goal === "new") url.set({ galleryGoal: "7" }, "replace");
+          }}
+        >
+          {t("save")}
+        </Button>
+      }
+    >
+      <Field label={t("editorGoalName")}>
+        <Input value={name} onChange={(event) => setName(event.target.value)} />
+      </Field>
+    </GuardedFlyout>
   );
 }

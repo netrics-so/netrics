@@ -208,6 +208,7 @@ export function DashboardsBrowser({
             onClick={() => {
               setCreating(null);
               if (window.location.hash === NEW_DASHBOARD_HASH) {
+                // eslint-disable-next-line netrics/no-raw-history-write -- a page without a Back guard; plan Task 13 deletes this file
                 history.replaceState(
                   null,
                   "",

@@ -1,42 +1,74 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  describeHistory,
+  model,
+  routerPush,
+  routerReplace,
+  startHistory,
+  user,
+  type Setup,
+} from "./leave-guard-test-history";
+
 /*
  * The Back guard as a state machine: seeded, bounded random sequences
- * over a page with an editor (its own unsaved work, tabs that are page
- * states), a flyout that is URL state (useFlyoutParam, a guarded layer)
- * and a sheet inside the flyout (a second guarded layer), plus a list
- * a page of one form per `?tab=` (each form its own guard, mounted on
- * only some states of its route: Task 25's shape), and a list and a
- * detail page without guards. Steps: page-state pushes before and
- * after the editor is dirty, in-place writes, layers opened, dirtied,
- * saved while staying open and closed, saves followed by the router's
- * push, replace or refresh (Next.js rewriting the entry's state), a
- * reload, the router's own push to the same path (a tab), Back,
- * Forward, Stay and Leave. A third of the runs install a copy of
- * Next.js's history patch (app-router.js) outside the module's wrapper,
- * a third inside it, a third none. After every step:
+ * over
+ * - a page with an editor (its own unsaved work, tabs that are page
+ *   states), a flyout that is URL state (useFlyoutParam, a guarded
+ *   layer, one form per value) and a sheet inside the flyout (a second
+ *   guarded layer),
+ * - a page of one form per `?tab=` (each form its own guard, mounted on
+ *   only some states of its route),
+ * - a wizard whose one guard stands for the step it is on (`entryKey`),
+ * - a list and a detail page without guards.
+ *
+ * Steps: page-state pushes before and after the work is typed, in-place
+ * writes, layers opened, dirtied, saved while staying open and closed,
+ * a saved flyout moved to another value in place (the page's write or
+ * the router's replace), saves followed by the router's push, replace
+ * or refresh (Next.js rewriting the entry's state), a reload, the
+ * router's own push to the same path (a tab), a leave from code
+ * (confirmLeave: the palette, signing out), Back, Forward, Stay and
+ * Leave. A third of the runs install a copy of Next.js's history patch
+ * (app-router.js) outside the module's wrapper, a third inside it, a
+ * third none; half of them have a small Navigation API
+ * (leave-guard-test-history.ts). After every step:
  *
  * 1. Unsaved work is never lost without a question.
  * 2. After Leave the reader is really off the dirty thing (the editor's
- *    page; the flyout or the sheet closed, what is below still there).
- * 3. No Back press shows nothing: every Back changes the URL or asks.
- * 4. Stay changes nothing: URL, history length, place, unsaved work.
+ *    page; the form's tab; the wizard's step; the flyout or the sheet
+ *    closed, what is below still there).
+ * 3. No Back press shows nothing: every Back changes the view or asks.
+ * 4. Stay changes nothing: the URL, the place in the history, the
+ *    unsaved work, and every entry up to the place. The one limit:
+ *    entries above the guard's extra entry (reachable only by Forward)
+ *    are gone once it asked, so the history ends at the place.
  * 5. No question where Back would lose nothing. One narrow exception:
  *    an editor mounted on a state other than its first (a reload there,
  *    or Back or Forward into it from another page) takes that state as
  *    its home, so it may ask on a state above its first: a question too
  *    many, the safe side.
+ * 6. The URL never changes, and the module never moves through the
+ *    history, outside the reader's Back, Forward, Leave and their own
+ *    navigation: typing, saving, the router's refresh and Stay leave
+ *    both alone, and a step's own write lands exactly where it wrote.
+ *
+ * What it cannot produce: entries of another document (jsdom has one;
+ * e2e/back-guard-shallow.spec.ts walks them in a browser), a click on a
+ * link while dirty (the click guard; leave-guard.test.tsx), a page
+ * guard's onLeaveInPlace, hash entries, and Next's own handling of
+ * popstate.
  *
  * Every run starts with a fresh module (vi.resetModules), as a new
- * document would. Half of the runs give the page a small Navigation API
- * (`window.navigation`: the entry's index and the entries' URLs, driven
- * by the history itself), so both of the guard's paths run.
+ * document would.
  *
  * LEAVE_GUARD_MODEL_SEEDS (default 8) and LEAVE_GUARD_MODEL_STEPS
  * (default 18) set how many runs and how long; a nightly run can take
  * LEAVE_GUARD_MODEL_SEEDS=500 LEAVE_GUARD_MODEL_STEPS=40.
- * LEAVE_GUARD_MODEL_SEED=<n> runs the one seed a failure names.
+ * LEAVE_GUARD_MODEL_SEED=<n> runs the one seed a failure names, and
+ * LEAVE_GUARD_MODEL_TRACE=1 prints the history's entries with their
+ * marks after every step.
  */
 
 const SEEDS = Number(process.env.LEAVE_GUARD_MODEL_SEEDS ?? 8);
@@ -46,6 +78,7 @@ const EDITOR_Q = "Leave the editor?";
 const FORM_Q = "Leave the form?";
 const FLYOUT_Q = "Leave the flyout?";
 const SHEET_Q = "Leave the sheet?";
+const WIZARD_Q = "Leave the step?";
 
 vi.mock("next/navigation", async () => {
   const { useSyncExternalStore } = await import("react");
@@ -82,83 +115,6 @@ vi.mock("next/navigation", async () => {
   };
 });
 
-/*
- * The history as the test sees it: every entry carries its index
- * (`__i`), so the place after a traversal is known, and a fake
- * Navigation API can answer from it.
- */
-const model = { index: 0, urls: [] as string[], fake: false };
-const rawPush = window.history.pushState.bind(window.history);
-const rawReplace = window.history.replaceState.bind(window.history);
-window.history.pushState = function (data, unused, url) {
-  model.index += 1;
-  rawPush({ ...((data as object) ?? {}), __i: model.index }, unused, url);
-  model.urls.length = model.index;
-  model.urls.push(window.location.href);
-};
-window.history.replaceState = function (data, unused, url) {
-  rawReplace({ ...((data as object) ?? {}), __i: model.index }, unused, url);
-  model.urls[model.index] = window.location.href;
-};
-const testPush = window.history.pushState;
-const testReplace = window.history.replaceState;
-/** Back to the test's own layer only: no module wrapper, no router. */
-function resetHistoryLayers() {
-  window.history.pushState = testPush;
-  window.history.replaceState = testReplace;
-  delete (window.history as unknown as Record<symbol, unknown>)[
-    Symbol.for("netrics.leaveGuard.history")
-  ];
-}
-/**
- * A copy of Next.js 16's history patch (app-router.js, its useEffect):
- * a write without the router's state gets the router's state copied in;
- * the router's own writes (`__NA`) pass as they are.
- */
-function installNextPatch() {
-  const push = window.history.pushState.bind(window.history);
-  const replace = window.history.replaceState.bind(window.history);
-  const copy = (data: unknown) => {
-    const next = { ...((data as object) ?? {}) } as Record<string, unknown>;
-    const now = window.history.state as Record<string, unknown> | null;
-    if (now?.__PRIVATE_NEXTJS_INTERNALS_TREE)
-      next.__PRIVATE_NEXTJS_INTERNALS_TREE =
-        now.__PRIVATE_NEXTJS_INTERNALS_TREE;
-    if (now?.__NA) next.__NA = now.__NA;
-    return next;
-  };
-  window.history.pushState = function (data, unused, url) {
-    const own = data as Record<string, unknown> | null;
-    if (own?.__NA || own?._N) return push(data, unused, url);
-    return push(copy(data), unused, url);
-  };
-  window.history.replaceState = function (data, unused, url) {
-    const own = data as Record<string, unknown> | null;
-    if (own?.__NA || own?._N) return replace(data, unused, url);
-    return replace(copy(data), unused, url);
-  };
-}
-// First, so the index is known before any other listener runs.
-window.addEventListener("popstate", () => {
-  const index = (window.history.state as { __i?: number } | null)?.__i;
-  if (typeof index === "number") model.index = index;
-});
-const fakeNavigation = {
-  get currentEntry() {
-    return { index: model.index };
-  },
-  entries: () => model.urls.map((url) => ({ sameDocument: true, url })),
-  addEventListener() {},
-  removeEventListener() {},
-};
-function useFakeNavigation(on: boolean) {
-  model.fake = on;
-  Object.defineProperty(window, "navigation", {
-    configurable: true,
-    get: () => (model.fake ? fakeNavigation : undefined),
-  });
-}
-
 /** A small seeded generator (mulberry32). */
 function random(seed: number) {
   let a = seed >>> 0;
@@ -181,6 +137,7 @@ async function loadKit() {
     globalThis as { modelSubscribe?: (changed: () => void) => () => void }
   ).modelSubscribe = guard.subscribePageState;
   const { useFlyoutParam } = await import("@/components/page/use-flyout-param");
+  const { confirmLeave } = await import("@/lib/leave-check");
   const { mountI18n } = await import("@/lib/i18n/test-render");
   const page = {
     flyout: null as null | { open(v: string): void; close(): void },
@@ -189,6 +146,7 @@ async function loadKit() {
     setSheet: (_: boolean) => {},
     setSheetOpen: (_: boolean) => {},
     setForm: (_: boolean) => {},
+    setWizard: (_: boolean) => {},
     /** The editor's URL signature where it last mounted. */
     editorMountedAt: "|",
   };
@@ -252,7 +210,8 @@ async function loadKit() {
         ? h(
             guard.LeaveGuardLayer,
             null,
-            h(Flyout, { close: () => flyout.close() }),
+            // Keyed by what it shows: another value is another form.
+            h(Flyout, { key: flyout.value, close: () => flyout.close() }),
           )
         : null,
     );
@@ -283,6 +242,32 @@ async function loadKit() {
     const tab = new URLSearchParams(search).get("tab") ?? "a";
     return h(Form, { key: tab, tab });
   }
+  /**
+   * A wizard: one guard for the page, standing for the step the page
+   * is on (`entryKey`), its steps pushed as page states.
+   */
+  function Wizard() {
+    const [dirty, setDirty] = useState(false);
+    page.setWizard = setDirty;
+    const [search, setSearch] = useState(window.location.search);
+    useEffect(() => {
+      const moved = () => setSearch(window.location.search);
+      window.addEventListener("popstate", moved);
+      window.addEventListener("model-navigation", moved);
+      const off = guard.subscribePageState(moved);
+      return () => {
+        window.removeEventListener("popstate", moved);
+        window.removeEventListener("model-navigation", moved);
+        off();
+      };
+    }, []);
+    const step = new URLSearchParams(search).get("step") ?? "1";
+    return h(
+      "div",
+      { "data-testid": "wizard", "data-dirty": String(dirty) },
+      guard.useLeaveGuard(dirty, WIZARD_Q, { history: true, entryKey: step }),
+    );
+  }
   function App() {
     const [path, setPath] = useState(window.location.pathname);
     useEffect(() => {
@@ -300,11 +285,13 @@ async function loadKit() {
       ? h(Editor)
       : path === "/inst"
         ? h(Install)
-        : h("p", null, path);
+        : path === "/wiz"
+          ? h(Wizard)
+          : h("p", null, path);
   }
   const { act } = React;
   const { unmount } = await mountI18n(h(App));
-  return { act, guard, page, unmount };
+  return { act, guard, page, unmount, confirmLeave };
 }
 
 const pause = (kit: Kit, ms = 15) =>
@@ -335,16 +322,6 @@ async function answer(kit: Kit, text: "Stay" | "Leave") {
   ].find((element) => element.textContent === text)!;
   await kit.act(async () => button.click());
 }
-/** The router's write to the current entry, as Next.js makes it. */
-const routerReplace = (href = window.location.href) => {
-  window.history.replaceState({ __NA: true }, "", href);
-  window.dispatchEvent(new Event("model-navigation"));
-};
-const routerPush = (href: string) => {
-  window.history.pushState({ __NA: true }, "", href);
-  window.dispatchEvent(new Event("model-navigation"));
-};
-
 let kit: Kit | null = null;
 afterEach(async () => {
   await kit?.unmount();
@@ -359,6 +336,12 @@ type Step =
   | "pushTab"
   | "routerTab"
   | "openInst"
+  | "openWizard"
+  | "dirtyWizard"
+  | "saveWizard"
+  | "nextStep"
+  | "moveFlyout"
+  | "leaveByCode"
   | "dirtyForm"
   | "saveForm"
   | "replace"
@@ -381,24 +364,20 @@ type Step =
 
 async function run(seed: number, steps: number) {
   const next = random(seed);
-  useFakeNavigation(seed % 2 === 0);
   // Next's history patch: none, outside the module's wrapper (the module
   // loaded first, the router patched after), or inside it.
-  const order = (["none", "next-outside", "module-outside"] as const)[
-    seed % 3
-  ]!;
-  resetHistoryLayers();
-  const router = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: "tree" };
-  window.history.replaceState(router, "", "/start");
-  window.history.pushState(router, "", "/list");
-  if (order === "module-outside") installNextPatch();
-  kit = await loadKit();
-  if (order === "next-outside") installNextPatch();
+  const setup: Setup = {
+    name: "",
+    order: (["none", "next-outside", "module-outside"] as const)[seed % 3]!,
+    navigation: seed % 2 === 0,
+  };
+  kit = await startHistory(setup, ["/start", "/list"], loadKit);
   const work = {
     editor: false,
     flyout: false,
     sheet: false,
     form: null as string | null,
+    wizard: false,
   };
   const signature = () => {
     const params = new URLSearchParams(window.location.search);
@@ -412,15 +391,23 @@ async function run(seed: number, steps: number) {
     length: number;
     index: number;
     work: string;
+    entries: number;
   } | null = null;
+  /** A leave from code (confirmLeave) waiting for its answer. */
+  let byCode: Promise<boolean> | null = null;
   for (let i = 0; i < steps; i++) {
     const asked = question();
     const onEditor = window.location.pathname === "/editor";
     const flyout = !!testid("flyout");
     const sheet = !!testid("sheet");
     const dirty =
-      work.editor || work.flyout || work.sheet || work.form !== null;
+      work.editor ||
+      work.flyout ||
+      work.sheet ||
+      work.form !== null ||
+      work.wizard;
     const onInst = window.location.pathname === "/inst";
+    const onWizard = window.location.pathname === "/wiz";
     let options: Step[];
     if (asked !== null) options = ["stay", "leave"];
     else if (window.location.pathname === "/start") options = ["forward"];
@@ -432,14 +419,31 @@ async function run(seed: number, steps: number) {
       if (!work.form) options.push("routerTab");
       if (!dirty) options.push("reload");
       if (dirty) options.push("saveThenPush", "saveThenRefresh");
+    } else if (onWizard) {
+      options = ["replace", "back", "back", "forward", "refresh", "nextStep"];
+      options.push(work.wizard ? "saveWizard" : "dirtyWizard");
+      options.push(dirty ? "saveThenPush" : "reload", "leaveByCode");
     } else if (!onEditor)
-      options = ["openEditor", "openInst", "back", "forward", "refresh"];
+      options = [
+        "openEditor",
+        "openInst",
+        "openWizard",
+        "back",
+        "forward",
+        "refresh",
+      ];
     else {
       options = ["replace", "back", "back", "forward", "refresh"];
       if (!dirty) options.push("reload");
       if (sheet) options.push("dirtySheet", "closeSheet");
       else if (flyout)
-        options.push("dirtyFlyout", "saveFlyout", "closeFlyout", "openSheet");
+        options.push(
+          "dirtyFlyout",
+          "saveFlyout",
+          "closeFlyout",
+          "openSheet",
+          "moveFlyout",
+        );
       else
         options.push(
           "dirtyEditor",
@@ -447,6 +451,7 @@ async function run(seed: number, steps: number) {
           "pushTab",
           "routerTab",
           "openFlyout",
+          "leaveByCode",
         );
       if (dirty && !sheet)
         options.push("saveThenPush", "saveThenReplace", "saveThenRefresh");
@@ -454,7 +459,9 @@ async function run(seed: number, steps: number) {
     const step = options[Math.floor(next() * options.length)]!;
     log.push(`${step} @ ${url()}${asked ? " (asked)" : ""}`);
     counter += 1;
-    let leftFor: "editor" | "flyout" | "sheet" | "form" | null = null;
+    let leftFor: "editor" | "flyout" | "sheet" | "form" | "wizard" | null =
+      null;
+    let stepLeft: string | null = null;
     const formLeft = work.form;
     const here = new URL(window.location.href);
     const before = {
@@ -463,11 +470,65 @@ async function run(seed: number, steps: number) {
       index: model.index,
       work: JSON.stringify(work),
       view: view(),
+      entries: model.urls.length,
     };
+    model.codeMoves = 0;
+    model.pops = 0;
+    /** Where the step itself sends the page; null: Back, Forward, Leave. */
+    let expected: string | null = before.url;
     const { act, page } = kit;
     switch (step) {
       case "openEditor":
         await act(async () => routerPush("/editor"));
+        expected = "/editor";
+        break;
+      case "openWizard":
+        await act(async () => routerPush("/wiz"));
+        expected = "/wiz";
+        break;
+      case "dirtyWizard":
+        await act(async () => page.setWizard(true));
+        work.wizard = true;
+        break;
+      case "saveWizard":
+        await act(async () => page.setWizard(false));
+        work.wizard = false;
+        break;
+      case "nextStep":
+        here.searchParams.set("step", String(counter));
+        expected = here.pathname + here.search;
+        await act(async () => kit!.guard.pushPageState(expected!));
+        break;
+      case "moveFlyout":
+        // Saved, and the flyout moves to what it made: its parameter
+        // changes in place, by the page's write or by the router's.
+        await act(async () => page.setFlyout(false));
+        work.flyout = false;
+        here.searchParams.set("flyout", String(counter));
+        expected = here.pathname + here.search;
+        await act(async () =>
+          counter % 2 === 0
+            ? routerReplace(expected!)
+            : kit!.guard.replacePageState(expected!),
+        );
+        break;
+      case "leaveByCode":
+        // The command palette, signing out: confirmLeave, then the push.
+        beforeBack = null;
+        await act(async () => {
+          byCode = kit!.confirmLeave();
+        });
+        await settle(kit);
+        if (question() === null) {
+          expect(
+            dirty,
+            `left by code without a question: ${log.join(" → ")}`,
+          ).toBe(false);
+          expect(await byCode).toBe(true);
+          byCode = null;
+          await act(async () => routerPush("/detail"));
+          expected = "/detail";
+        }
         break;
       case "dirtyEditor":
         await act(async () => page.setEditor(true));
@@ -479,11 +540,13 @@ async function run(seed: number, steps: number) {
         break;
       case "openInst":
         await act(async () => routerPush("/inst"));
+        expected = "/inst";
         break;
       case "routerTab":
         // The router's own push to the same path (a RouteTabs link).
         here.searchParams.set("tab", String(counter));
-        await act(async () => routerPush(here.pathname + here.search));
+        expected = here.pathname + here.search;
+        await act(async () => routerPush(expected!));
         break;
       case "dirtyForm":
         await act(async () => page.setForm(true));
@@ -495,17 +558,17 @@ async function run(seed: number, steps: number) {
         break;
       case "pushTab":
         here.searchParams.set("tab", String(counter));
-        await act(async () =>
-          kit!.guard.pushPageState(here.pathname + here.search),
-        );
+        expected = here.pathname + here.search;
+        await act(async () => kit!.guard.pushPageState(expected!));
         break;
       case "replace":
         here.searchParams.set("q", String(counter));
-        await act(async () =>
-          kit!.guard.replacePageState(here.pathname + here.search),
-        );
+        expected = here.pathname + here.search;
+        await act(async () => kit!.guard.replacePageState(expected!));
         break;
       case "openFlyout":
+        here.searchParams.set("flyout", "x");
+        expected = here.pathname + here.search;
         await act(async () => page.flyout!.open("x"));
         break;
       case "dirtyFlyout":
@@ -520,6 +583,8 @@ async function run(seed: number, steps: number) {
         await act(async () => page.setFlyout(false));
         work.flyout = false;
         await act(async () => page.flyout!.close());
+        // The reader's own close: Back, or the parameter written away.
+        expected = null;
         break;
       case "openSheet":
         await act(async () => page.setSheetOpen(true));
@@ -538,6 +603,7 @@ async function run(seed: number, steps: number) {
       case "saveThenRefresh":
         await act(async () => {
           if (onInst) page.setForm(false);
+          else if (onWizard) page.setWizard(false);
           else {
             page.setEditor(false);
             if (flyout) page.setFlyout(false);
@@ -546,11 +612,14 @@ async function run(seed: number, steps: number) {
         work.editor = false;
         work.flyout = false;
         work.form = null;
-        if (step === "saveThenPush")
+        work.wizard = false;
+        if (step === "saveThenPush") {
+          expected = "/detail";
           await act(async () => routerPush("/detail"));
-        else if (step === "saveThenReplace") {
+        } else if (step === "saveThenReplace") {
           here.searchParams.set("saved", String(counter));
-          await act(async () => routerReplace(here.pathname + here.search));
+          expected = here.pathname + here.search;
+          await act(async () => routerReplace(expected!));
         } else await act(async () => routerReplace());
         break;
       case "refresh":
@@ -562,23 +631,47 @@ async function run(seed: number, steps: number) {
         break;
       case "back":
         beforeBack = before;
-        window.history.back();
+        expected = null;
+        user.back();
         break;
       case "forward":
-        window.history.forward();
+        expected = null;
+        user.forward();
         break;
       case "stay":
         await answer(kit, "Stay");
+        if (byCode) {
+          expect(await byCode).toBe(false);
+          byCode = null;
+        }
         break;
       case "leave":
+        expected = null;
+        if (byCode) {
+          // Left from code: every guard is told, then the page goes.
+          work.editor = work.flyout = work.sheet = work.wizard = false;
+          work.form = null;
+          await answer(kit, "Leave");
+          expect(await byCode).toBe(true);
+          byCode = null;
+          await act(async () => routerPush("/detail"));
+          await settle(kit);
+          expect(url(), `left by code: ${log.join(" → ")}`).toBe("/detail");
+          break;
+        }
+        stepLeft = new URLSearchParams(window.location.search).get("step");
         leftFor = asked!.includes(SHEET_Q)
           ? "sheet"
           : asked!.includes(FLYOUT_Q)
             ? "flyout"
             : asked!.includes(FORM_Q)
               ? "form"
-              : "editor";
+              : asked!.includes(WIZARD_Q)
+                ? "wizard"
+                : "editor";
         if (leftFor === "form") work.form = null;
+        // The wizard keeps what it holds; only the step is left.
+        else if (leftFor === "wizard") void 0;
         else if (leftFor === "sheet") work.sheet = false;
         else if (leftFor === "flyout") {
           work.flyout = false;
@@ -592,9 +685,15 @@ async function run(seed: number, steps: number) {
         break;
     }
     await settle(kit);
-    const state = `seed ${seed}: ${view()} after ${log.join(" → ")}`;
+    const state = `seed ${seed}: ${view()} after ${log.join(" → ")}\n${describeHistory()}`;
+    if (process.env.LEAVE_GUARD_MODEL_TRACE)
+      console.log(`${log.at(-1)}\n${describeHistory()}`);
     const nowAsked = question();
     const onEditorNow = window.location.pathname === "/editor";
+    // Leave from the wizard's first step leaves the wizard, with the
+    // reader's consent; from a later step only that step is left.
+    if (leftFor === "wizard" && window.location.pathname !== "/wiz")
+      work.wizard = false;
     // 1. Unsaved work is never lost without a question.
     if (work.editor)
       expect(onEditorNow, `editor work lost: ${state}`).toBe(true);
@@ -606,6 +705,8 @@ async function run(seed: number, steps: number) {
       expect(testid("form")?.dataset.tab, `form work lost: ${state}`).toBe(
         work.form,
       );
+    if (work.wizard)
+      expect(!!testid("wizard"), `wizard work lost: ${state}`).toBe(true);
     // 2. After Leave the reader is really off the dirty thing.
     if (leftFor === "editor")
       expect(onEditorNow, `still on the editor: ${state}`).toBe(false);
@@ -617,6 +718,13 @@ async function run(seed: number, steps: number) {
       expect(testid("form")?.dataset.tab, `the form stays: ${state}`).not.toBe(
         formLeft,
       );
+    if (leftFor === "wizard")
+      expect(
+        testid("wizard")
+          ? new URLSearchParams(window.location.search).get("step")
+          : "gone",
+        `still on the step: ${state}`,
+      ).not.toBe(stepLeft);
     if (leftFor === "sheet") {
       expect(!!testid("sheet"), `the sheet stays: ${state}`).toBe(false);
       expect(!!testid("flyout"), `the flyout went too: ${state}`).toBe(true);
@@ -626,16 +734,18 @@ async function run(seed: number, steps: number) {
       expect(view(), `a Back that showed nothing: ${state}`).not.toBe(
         before.view,
       );
-    // 4. Stay changes nothing.
+    // 4. Stay changes nothing: the URL, the place, the work, and every
+    // entry up to the place. The one limit: entries above the guard's
+    // extra entry (reachable only by Forward) are gone once it asked.
     if (step === "stay" && beforeBack) {
       expect(url(), `Stay moved the URL: ${state}`).toBe(beforeBack.url);
-      expect(window.history.length, `Stay changed the history: ${state}`).toBe(
-        beforeBack.length,
+      expect(model.index, `Stay moved the place: ${state}`).toBe(
+        beforeBack.index,
       );
-      if (model.fake)
-        expect(model.index, `Stay moved the place: ${state}`).toBe(
-          beforeBack.index,
-        );
+      const above = beforeBack.entries - (beforeBack.index + 1);
+      expect(window.history.length, `Stay changed the history: ${state}`).toBe(
+        beforeBack.length - above,
+      );
       expect(JSON.stringify(work), `Stay changed the work: ${state}`).toBe(
         beforeBack.work,
       );
@@ -648,6 +758,8 @@ async function run(seed: number, steps: number) {
         expect(work.flyout, `a question too many: ${state}`).toBe(true);
       else if (nowAsked.includes(FORM_Q))
         expect(work.form, `a question too many: ${state}`).not.toBeNull();
+      else if (nowAsked.includes(WIZARD_Q))
+        expect(work.wizard, `a question too many: ${state}`).toBe(true);
       else {
         expect(work.editor, `a question too many: ${state}`).toBe(true);
         // Only on the editor's first state (its page entered from the
@@ -661,11 +773,33 @@ async function run(seed: number, steps: number) {
           );
       }
     }
-    // The page and the model agree on what is unsaved.
-    if (nowAsked === null && onEditorNow)
+    // 6. The URL never changes, and the module never moves through the
+    // history, outside the reader's Back, Forward, Leave and their own
+    // navigation: typing, saving, opening a sheet, the router's refresh
+    // and Stay leave both alone; a step's own write lands where it wrote.
+    if (expected !== null) {
+      expect(url(), `the URL changed unasked: ${state}`).toBe(expected);
+      expect(
+        model.codeMoves,
+        `the module moved through the history: ${state}`,
+      ).toBe(0);
+      expect(model.pops, `a traversal nobody asked for: ${state}`).toBe(0);
+    }
+    // The page and the model agree on what is unsaved (a part that
+    // mounted again lost its work).
+    if (nowAsked === null && onEditorNow) {
       expect(testid("editor")?.dataset.dirty, `editor state: ${state}`).toBe(
         String(work.editor),
       );
+      if (testid("flyout"))
+        expect(testid("flyout")?.dataset.dirty, `flyout state: ${state}`).toBe(
+          String(work.flyout),
+        );
+      if (testid("sheet"))
+        expect(testid("sheet")?.dataset.dirty, `sheet state: ${state}`).toBe(
+          String(work.sheet),
+        );
+    }
   }
 }
 
@@ -675,7 +809,7 @@ describe("the Back guard as a state machine (seeded, bounded)", () => {
     ? [Number(process.env.LEAVE_GUARD_MODEL_SEED)]
     : Array.from({ length: SEEDS }, (_, i) => 1009 + i * 7919);
   it.each(seeds)(
-    "seed %i: no work lost unasked, Leave leaves, no dead Back, Stay keeps, no question too many",
+    "seed %i: no work lost unasked, Leave leaves, no dead Back, Stay keeps, no question too many, the URL stays put",
     async (seed) => {
       await run(seed, STEPS);
     },

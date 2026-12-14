@@ -678,7 +678,10 @@ describe("useLeaveGuard history: one page of several steps (entryKey, pushPageSt
     );
     replacePageState("/wizard?q=vercel");
     const state = window.history.state as Record<string, unknown>;
-    expect(Object.keys(state)).toEqual(["netricsLeaveGuard"]);
+    expect(Object.keys(state).sort()).toEqual([
+      "netricsLeaveGuard",
+      "netricsLeaveGuardUnder",
+    ]);
   });
 
   it("replacePageState on the extra entry keeps it the guard's, with the new URL", async () => {

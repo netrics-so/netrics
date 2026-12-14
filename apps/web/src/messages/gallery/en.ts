@@ -516,6 +516,9 @@ export const galleryEn = {
       editorFormA: "Form A",
       editorFormB: "Form B",
       editorFormText: "Text of form {form}",
+      editorGoalNew: "New goal",
+      editorGoalTitle: "Goal {goal}",
+      editorGoalName: "Name of the goal",
     },
     notifications: {
       heading: "Notifications",

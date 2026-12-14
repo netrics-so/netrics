@@ -472,3 +472,135 @@ test.describe("fix round 3: a guard mounted on only some states of a route", () 
     await expect(page).toHaveURL(/\/gallery\/page-frame/);
   });
 });
+
+/** Counts the page's traversals (popstate) from now on. */
+async function watchTraversals(page: Page) {
+  await page.evaluate(() => {
+    const counted = window as unknown as { traversals: number };
+    counted.traversals = 0;
+    window.addEventListener("popstate", () => (counted.traversals += 1));
+  });
+}
+const traversals = (page: Page) =>
+  page.evaluate(() => (window as unknown as { traversals: number }).traversals);
+
+/**
+ * Saved work leaves the guard's extra entry in the history; after a
+ * reload the page stands on it, in a new document. Typing there arms the
+ * guard without moving through the history; Back asks in the app, never
+ * with the browser's own prompt; Leave lands on the page below, which an
+ * earlier document made (a full navigation, not asked about twice).
+ */
+async function savedReloadedTypedBack(
+  page: Page,
+  locale: Locale,
+  navigationApi: boolean,
+) {
+  const t = text(locale);
+  const prompts: string[] = [];
+  page.on("dialog", (dialog) => {
+    prompts.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.goto(`/gallery/page-frame?theme=light&locale=${locale}`);
+  await openGallery(page, locale, "&galleryEditor=1");
+  const notes = page.getByRole("textbox", { name: t.editorNotes });
+  await notes.click();
+  await notes.pressSequentially("A note");
+  await notes.fill("");
+  await page.reload();
+  await expect(page.getByTestId("gallery-layers")).toBeVisible();
+  const before = await page.evaluate(() => ({
+    url: location.href,
+    length: history.length,
+  }));
+
+  await watchTraversals(page);
+  await notes.click();
+  await notes.pressSequentially("Again");
+  // Long enough for a traversal, had the module made one.
+  await page.waitForTimeout(400);
+  expect(await traversals(page)).toBe(0);
+  // With the Navigation API the saved entry is taken up again; without
+  // it nothing tells that no entry lies above, so one entry is pushed.
+  expect(
+    await page.evaluate(() => ({ url: location.href, length: history.length })),
+  ).toEqual({ ...before, length: before.length + (navigationApi ? 0 : 1) });
+  await expect(notes).toHaveValue("Again");
+
+  await page.goBack();
+  await expect(questions(page)).toHaveCount(1);
+  await questions(page)
+    .getByRole("button", { name: common(locale).stay })
+    .click();
+  await expect(notes).toHaveValue("Again");
+  expect(page.url()).toBe(before.url);
+
+  await page.goBack();
+  await expect(questions(page)).toHaveCount(1);
+  await questions(page)
+    .getByRole("button", { name: common(locale).leave })
+    .click();
+  await expect(page).toHaveURL(/\/gallery\/page-frame/);
+  // The app asked; the browser never did.
+  expect(prompts).toEqual([]);
+}
+
+test.describe("fix round 4: typing never moves the page; entries of an earlier document", () => {
+  test("I-B: a create flyout saved and moved to its item by the router's replace, then typing: the URL and the text stay; Back asks; Leave closes it", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.goto(`/gallery/page-frame?theme=light&locale=${locale}`);
+    await openGallery(page, locale, "&galleryEditor=1");
+    await page.getByRole("button", { name: t.editorGoalNew }).click();
+    await expect(page).toHaveURL(/galleryGoal=new/);
+    const name = page.getByRole("textbox", { name: t.editorGoalName });
+    await name.fill("Draft");
+    await page.getByRole("button", { name: t.save, exact: true }).click();
+    // Saved: the flyout stays open and shows the goal it made.
+    await expect(page).toHaveURL(/galleryGoal=7/);
+    await expect(name).toHaveValue("");
+
+    await watchTraversals(page);
+    await name.click();
+    await name.pressSequentially("Edited");
+    await page.waitForTimeout(400);
+    expect(await traversals(page)).toBe(0);
+    await expect(page).toHaveURL(/galleryGoal=7/);
+    await expect(name).toHaveValue("Edited");
+
+    await page.goBack();
+    await expect(questions(page)).toHaveCount(1);
+    await expect(page).toHaveURL(/galleryGoal=7/);
+    await questions(page)
+      .getByRole("button", { name: common(locale).stay })
+      .click();
+    await expect(name).toHaveValue("Edited");
+    await expect(page).toHaveURL(/galleryGoal=7/);
+
+    await page.goBack();
+    await expect(questions(page)).toHaveCount(1);
+    await questions(page)
+      .getByRole("button", { name: common(locale).leave })
+      .click();
+    await expect(name).toHaveCount(0);
+    await expect(page).not.toHaveURL(/galleryGoal/);
+    await expect(page).toHaveURL(/\/gallery\?/);
+    // Back from the page never shows the create form again.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/gallery\/page-frame/);
+  });
+
+  test("saved work, a reload, typing, then Back: no traversal at typing, the app's question, never the browser's; Leave lands on the page below", async ({
+    page,
+  }, testInfo) => {
+    await savedReloadedTypedBack(page, testInfo.project.name as Locale, true);
+  });
+
+  test("the same without the Navigation API", async ({ page }, testInfo) => {
+    await withoutNavigationApi(page);
+    await savedReloadedTypedBack(page, testInfo.project.name as Locale, false);
+  });
+});

@@ -1,0 +1,540 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { FlyoutParam } from "@/components/page/use-flyout-param";
+import type { UrlState } from "@/components/page/use-url-state";
+
+import {
+  describeHistory,
+  model,
+  routerPush,
+  routerReplace,
+  SETUPS,
+  startHistory,
+  user,
+  type Setup,
+} from "./leave-guard-test-history";
+
+/*
+ * The Back guard on the shapes the Build area builds, each walked by
+ * hand in all six setups (Next's history patch not at all, outside or
+ * inside the module's wrapper; with and without the Navigation API):
+ *
+ * - a GuardedFlyout opened by useFlyoutParam over a list with pushed
+ *   pages and replaced filters: create, save, move to the created item
+ *   in place (the router's replace, or the page's own write), type, Back
+ * - the same over a dirty full-page editor
+ * - a filter written in place while an editor is dirty, save, type
+ * - a wizard with `?step=` and `entryKey`
+ * - a detail page with link tabs, one tab holding a guarded form
+ * - a flyout that saves, stays open, saves again, then navigates
+ * - a deep link to a flyout, and a reload on a saved one
+ * - a Leave that lands on an older entry of the same page (the state
+ *   machine's seed 206903)
+ *
+ * Typing never moves the page: the URL stays, the form is not mounted
+ * again, and the module makes no traversal (fix round 4, I-B).
+ */
+
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (changed: () => void) => {
+    window.addEventListener("popstate", changed);
+    window.addEventListener("model-navigation", changed);
+    const off = (
+      globalThis as { modelSubscribe?: (changed: () => void) => () => void }
+    ).modelSubscribe?.(changed);
+    return () => {
+      window.removeEventListener("popstate", changed);
+      window.removeEventListener("model-navigation", changed);
+      off?.();
+    };
+  };
+  return {
+    useRouter: () => ({ push() {}, replace() {}, refresh() {} }),
+    usePathname: () =>
+      useSyncExternalStore(
+        subscribe,
+        () => window.location.pathname,
+        () => "/",
+      ),
+    useSearchParams: () =>
+      new URLSearchParams(
+        useSyncExternalStore(
+          subscribe,
+          () => window.location.search,
+          () => "",
+        ),
+      ),
+  };
+});
+
+const EDITOR_Q = "Leave the editor?";
+const WIZARD_Q = "Leave the step?";
+const SETTINGS_Q = "Leave the settings?";
+
+type Kit = Awaited<ReturnType<typeof loadKit>>;
+/** A fresh module graph: the guard as a new document has it. */
+async function loadKit() {
+  vi.resetModules();
+  const React = await import("react");
+  const guard = await import("./leave-guard");
+  (
+    globalThis as { modelSubscribe?: (changed: () => void) => () => void }
+  ).modelSubscribe = guard.subscribePageState;
+  const { useFlyoutParam } = await import("@/components/page/use-flyout-param");
+  const { useUrlState } = await import("@/components/page/use-url-state");
+  const { GuardedFlyout } = await import("@/components/guarded-flyout");
+  const { mountI18n } = await import("@/lib/i18n/test-render");
+  const { commonEn } = await import("@/messages/common/en");
+  const { useState, useEffect, createElement: h, Fragment, act } = React;
+  const page = {
+    goal: null as FlyoutParam | null,
+    url: null as UrlState | null,
+    /** How often a goal form mounted: once per value it shows. */
+    goalMounts: 0,
+    typeGoal: (_: string) => {},
+    typeEditor: (_: string) => {},
+    typeWizard: (_: string) => {},
+    typeSettings: (_: string) => {},
+  };
+
+  /** A goal's form in a GuardedFlyout, one per value of `?goal=`. */
+  function Goal({ value, close }: { value: string; close: () => void }) {
+    const [text, setText] = useState("");
+    useState(() => (page.goalMounts += 1));
+    page.typeGoal = setText;
+    return h(GuardedFlyout, {
+      open: true,
+      onOpenChange: (open: boolean) => (open ? undefined : close()),
+      dirty: text !== "",
+      title: `Goal ${value}`,
+      closeLabel: "Close",
+      footer: null,
+      onDiscardRequest: () => {},
+      children: h(
+        "output",
+        { "data-testid": "goal", "data-value": value },
+        text,
+      ),
+    });
+  }
+  function GoalHost() {
+    const goal = useFlyoutParam("goal");
+    page.goal = goal;
+    page.url = useUrlState();
+    return goal.value === null
+      ? null
+      : h(Goal, { key: goal.value, value: goal.value, close: goal.close });
+  }
+  function Editor() {
+    const [text, setText] = useState("");
+    page.typeEditor = setText;
+    return h(
+      Fragment,
+      null,
+      h("output", { "data-testid": "editor" }, text),
+      guard.useLeaveGuard(text !== "", EDITOR_Q, { history: true }),
+      h(GoalHost),
+    );
+  }
+  function useSearch() {
+    const [search, setSearch] = useState(window.location.search);
+    useEffect(() => {
+      const moved = () => setSearch(window.location.search);
+      window.addEventListener("popstate", moved);
+      window.addEventListener("model-navigation", moved);
+      const off = guard.subscribePageState(moved);
+      return () => {
+        window.removeEventListener("popstate", moved);
+        window.removeEventListener("model-navigation", moved);
+        off();
+      };
+    }, []);
+    return new URLSearchParams(search);
+  }
+  /** One guard for the wizard, standing for the step it is on. */
+  function Wizard() {
+    const [text, setText] = useState("");
+    page.typeWizard = setText;
+    const step = useSearch().get("step") ?? "1";
+    return h(
+      Fragment,
+      null,
+      h("output", { "data-testid": "wizard", "data-step": step }, text),
+      guard.useLeaveGuard(text !== "", WIZARD_Q, {
+        history: true,
+        entryKey: step,
+      }),
+    );
+  }
+  function Settings() {
+    const [text, setText] = useState("");
+    page.typeSettings = setText;
+    return h(
+      Fragment,
+      null,
+      h("output", { "data-testid": "settings" }, text),
+      guard.useLeaveGuard(text !== "", SETTINGS_Q, { history: true }),
+    );
+  }
+  /** Link tabs; only the settings tab holds a form. */
+  function Detail() {
+    const tab = useSearch().get("tab") ?? "overview";
+    return tab === "settings" ? h(Settings) : h("p", null, tab);
+  }
+  function App() {
+    const [path, setPath] = useState(window.location.pathname);
+    useEffect(() => {
+      const moved = () => setPath(window.location.pathname);
+      window.addEventListener("popstate", moved);
+      window.addEventListener("model-navigation", moved);
+      const off = guard.subscribePageState(moved);
+      return () => {
+        window.removeEventListener("popstate", moved);
+        window.removeEventListener("model-navigation", moved);
+        off();
+      };
+    }, []);
+    return path === "/items"
+      ? h(GoalHost)
+      : path === "/ed"
+        ? h(Editor)
+        : path === "/wiz"
+          ? h(Wizard)
+          : path === "/det"
+            ? h(Detail)
+            : h("p", null, path);
+  }
+  const { unmount } = await mountI18n(h(App));
+  return { act, guard, page, unmount, flyoutQuestion: commonEn.common };
+}
+
+let kit: Kit | null = null;
+afterEach(async () => {
+  await kit?.unmount();
+  kit = null;
+  document.body.innerHTML = "";
+});
+
+const url = () => window.location.pathname + window.location.search;
+const question = () =>
+  document.querySelector('[data-slot="modal"]')?.textContent ?? null;
+const shown = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const view = () =>
+  `${url()}|${shown("goal")?.textContent ?? "-"}|${question() ?? ""}|${window.history.length}`;
+
+async function settle() {
+  let last = "";
+  for (let i = 0; i < 80; i++) {
+    await kit!.act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    });
+    const now = view();
+    if (now === last) break;
+    last = now;
+  }
+  // Past the moment a Leave takes to see where it landed.
+  await kit!.act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  });
+}
+async function does(action: () => void) {
+  await kit!.act(async () => action());
+  await settle();
+  // LEAVE_GUARD_MODEL_TRACE=1 prints the history after every step.
+  if (process.env.LEAVE_GUARD_MODEL_TRACE) console.log(describeHistory());
+}
+async function back() {
+  user.back();
+  await settle();
+}
+async function answer(text: "Stay" | "Leave") {
+  const button = [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      '[data-slot="modal"] button',
+    ),
+  ].find((element) => element.textContent === text)!;
+  await kit!.act(async () => button.click());
+  await settle();
+}
+/** Typing: the URL stays, nothing mounts again, no traversal. */
+async function types(action: () => void) {
+  const before = { url: url(), mounts: kit!.page.goalMounts };
+  model.codeMoves = 0;
+  model.pops = 0;
+  await does(action);
+  const where = `\n${describeHistory()}`;
+  expect(url(), `typing changed the URL${where}`).toBe(before.url);
+  expect(kit!.page.goalMounts, `typing mounted the form again${where}`).toBe(
+    before.mounts,
+  );
+  expect(model.codeMoves, `typing moved through the history${where}`).toBe(0);
+  expect(model.pops, `a traversal at typing${where}`).toBe(0);
+}
+const start = async (setup: Setup, entries: string[]) => {
+  kit = await startHistory(setup, entries, loadKit);
+  await settle();
+};
+
+describe.each(SETUPS)("the Build area's shapes: $name", (setup) => {
+  it("I-B: a create flyout over a paged, filtered list, saved, moved to its item by the router's replace, then typing: the URL and the form stay; Back asks; Leave closes it", async () => {
+    await start(setup, ["/before", "/items"]);
+    await does(() => routerPush("/items?page=2"));
+    await does(() => kit!.page.url!.shallow({ q: "a" }, "replace"));
+    await does(() => kit!.page.goal!.open("new"));
+    expect(url()).toBe("/items?page=2&q=a&goal=new");
+    await types(() => kit!.page.typeGoal("draft"));
+    await does(() => kit!.page.typeGoal(""));
+    // Saved: the flyout stays open and shows what it made.
+    await does(() => routerReplace("/items?page=2&q=a&goal=7"));
+    expect(shown("goal")?.dataset.value).toBe("7");
+
+    await types(() => kit!.page.typeGoal("edit"));
+    expect(shown("goal")?.textContent).toBe("edit");
+
+    const place = { index: model.index, length: window.history.length };
+    await back();
+    expect(question()).toContain(kit!.flyoutQuestion.leaveUnsaved);
+    expect(url()).toBe("/items?page=2&q=a&goal=7");
+    await answer("Stay");
+    expect(url()).toBe("/items?page=2&q=a&goal=7");
+    expect(shown("goal")?.textContent).toBe("edit");
+    expect({ index: model.index, length: window.history.length }).toEqual(
+      place,
+    );
+
+    await back();
+    expect(question()).toContain(kit!.flyoutQuestion.leaveUnsaved);
+    await answer("Leave");
+    expect(shown("goal")).toBeNull();
+    expect(url()).toBe("/items?page=2&q=a");
+    // No way back into the create form, and no press that shows nothing.
+    await back();
+    expect(url()).toBe("/items");
+    await back();
+    expect(url()).toBe("/before");
+    expect(question()).toBeNull();
+  });
+
+  it("I-B: the same, moved by the page's own write (replacePageState): the URL and the form stay", async () => {
+    await start(setup, ["/before", "/items"]);
+    await does(() => routerPush("/items?page=2"));
+    await does(() => kit!.page.goal!.open("new"));
+    await types(() => kit!.page.typeGoal("draft"));
+    await does(() => kit!.page.typeGoal(""));
+    await does(() => kit!.page.url!.shallow({ goal: "7" }, "replace"));
+    expect(shown("goal")?.dataset.value).toBe("7");
+
+    await types(() => kit!.page.typeGoal("edit"));
+    expect(url()).toBe("/items?page=2&goal=7");
+    expect(shown("goal")?.textContent).toBe("edit");
+
+    // Saved again and closed: Back from the list never shows the create
+    // form again.
+    await does(() => kit!.page.typeGoal(""));
+    await does(() => kit!.page.goal!.close());
+    expect(url()).toBe("/items?page=2");
+    await back();
+    expect(url()).toBe("/items");
+    expect(question()).toBeNull();
+  });
+
+  it("I-B: a filter written in place while the editor is dirty, saved, then typing: the URL keeps the filter; Back asks; Leave leaves", async () => {
+    await start(setup, ["/before", "/ed"]);
+    await types(() => kit!.page.typeEditor("a"));
+    await does(() => kit!.guard.replacePageState("/ed?q=x"));
+    await does(() => kit!.page.typeEditor(""));
+
+    await types(() => kit!.page.typeEditor("b"));
+    expect(url()).toBe("/ed?q=x");
+
+    await back();
+    expect(question()).toContain(EDITOR_Q);
+    await answer("Stay");
+    expect(url()).toBe("/ed?q=x");
+    expect(shown("editor")?.textContent).toBe("b");
+    await back();
+    await answer("Leave");
+    expect(url()).toBe("/before");
+  });
+
+  it("a create flyout over a dirty full-page editor, saved, moved, typed in: Back asks about the flyout, then about the editor", async () => {
+    await start(setup, ["/before", "/ed"]);
+    await types(() => kit!.page.typeEditor("e"));
+    await does(() => kit!.page.goal!.open("new"));
+    await types(() => kit!.page.typeGoal("draft"));
+    await does(() => kit!.page.typeGoal(""));
+    await does(() => routerReplace("/ed?goal=7"));
+    await types(() => kit!.page.typeGoal("edit"));
+    expect(url()).toBe("/ed?goal=7");
+    const mounts = kit!.page.goalMounts;
+
+    await back();
+    expect(question()).toContain(kit!.flyoutQuestion.leaveUnsaved);
+    expect(question()).not.toContain(EDITOR_Q);
+    await answer("Stay");
+    expect(shown("goal")?.textContent).toBe("edit");
+    expect(kit!.page.goalMounts).toBe(mounts);
+    await back();
+    await answer("Leave");
+    expect(shown("goal")).toBeNull();
+    expect(url()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e");
+
+    await back();
+    expect(question()).toContain(EDITOR_Q);
+    await answer("Stay");
+    expect(url()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e");
+    await back();
+    await answer("Leave");
+    expect(url()).toBe("/before");
+  });
+
+  it("a wizard with ?step= and entryKey: Back from a step asks; Stay keeps it; Leave lands on the step before, guarded again", async () => {
+    await start(setup, ["/before", "/wiz"]);
+    await types(() => kit!.page.typeWizard("w"));
+    await does(() => kit!.guard.pushPageState("/wiz?step=2"));
+    expect(shown("wizard")?.dataset.step).toBe("2");
+
+    const place = { index: model.index, length: window.history.length };
+    await back();
+    expect(question()).toContain(WIZARD_Q);
+    expect(url()).toBe("/wiz?step=2");
+    await answer("Stay");
+    expect(url()).toBe("/wiz?step=2");
+    expect({ index: model.index, length: window.history.length }).toEqual(
+      place,
+    );
+
+    await back();
+    await answer("Leave");
+    expect(url()).toBe("/wiz");
+    expect(shown("wizard")?.textContent).toBe("w");
+    await back();
+    expect(question()).toContain(WIZARD_Q);
+    await answer("Leave");
+    expect(url()).toBe("/before");
+  });
+
+  it("a detail page with link tabs, one tab holding a guarded form: Back from it asks; Leave returns to the tab before", async () => {
+    await start(setup, ["/before", "/det"]);
+    await does(() => routerPush("/det?tab=settings"));
+    await types(() => kit!.page.typeSettings("s"));
+
+    await back();
+    expect(question()).toContain(SETTINGS_Q);
+    await answer("Stay");
+    expect(url()).toBe("/det?tab=settings");
+    expect(shown("settings")?.textContent).toBe("s");
+    await back();
+    await answer("Leave");
+    expect(shown("settings")).toBeNull();
+    expect(url()).toBe("/det");
+    await back();
+    expect(question()).toBeNull();
+    expect(url()).toBe("/before");
+  });
+
+  it("a flyout that saves, stays open, saves again, then navigates: Back walks back with no question and no press that shows nothing", async () => {
+    await start(setup, ["/before", "/items"]);
+    await does(() => routerPush("/items?page=2"));
+    const length = window.history.length;
+    await does(() => kit!.page.goal!.open("3"));
+    await types(() => kit!.page.typeGoal("one"));
+    await does(() => kit!.page.typeGoal(""));
+    await types(() => kit!.page.typeGoal("two"));
+    await does(() => kit!.page.typeGoal(""));
+    // The flyout's entry and one extra entry, however often it saved.
+    expect(window.history.length).toBe(length + 2);
+    await does(() => routerPush("/det"));
+
+    await back();
+    expect(url()).toBe("/items?page=2&goal=3");
+    await back();
+    expect(url()).toBe("/items?page=2");
+    await back();
+    expect(url()).toBe("/items");
+    await back();
+    expect(url()).toBe("/before");
+    expect(question()).toBeNull();
+  });
+
+  it("a deep link to a flyout: typing, Back asks; Leave closes it in place; the next Back leaves", async () => {
+    await start(setup, ["/before", "/items?goal=7"]);
+    await types(() => kit!.page.typeGoal("edit"));
+    await back();
+    expect(question()).toContain(kit!.flyoutQuestion.leaveUnsaved);
+    await answer("Leave");
+    expect(shown("goal")).toBeNull();
+    expect(url()).toBe("/items");
+    await back();
+    expect(url()).toBe("/before");
+  });
+
+  it("a reload on a saved flyout, then typing: no traversal, at most one new entry; Back asks; Leave closes it by going back", async () => {
+    await start(setup, ["/before", "/items"]);
+    await does(() => kit!.page.goal!.open("7"));
+    await types(() => kit!.page.typeGoal("one"));
+    await does(() => kit!.page.typeGoal(""));
+    await kit!.unmount();
+    kit = await loadKit();
+    await settle();
+    const length = window.history.length;
+
+    await types(() => kit!.page.typeGoal("two"));
+    // With the Navigation API the saved entry is taken up again; without
+    // it nothing tells that no entry lies above, so one is pushed.
+    expect(window.history.length).toBe(length + (setup.navigation ? 0 : 1));
+
+    await back();
+    expect(question()).toContain(kit!.flyoutQuestion.leaveUnsaved);
+    await answer("Stay");
+    expect(shown("goal")?.textContent).toBe("two");
+    await back();
+    await answer("Leave");
+    expect(shown("goal")).toBeNull();
+    expect(url()).toBe("/items");
+    await back();
+    expect(url()).toBe("/before");
+  });
+
+  it("seed 206903: a tab pushed from a guard's entry left behind by an earlier load is a state of the same page: Leave really leaves", async () => {
+    await start(setup, ["/before", "/ed"]);
+    await types(() => kit!.page.typeEditor("a"));
+    // The router's push while dirty leaves the guard's extra entry below.
+    await does(() => routerPush("/ed?tab=9"));
+    await does(() => kit!.page.typeEditor(""));
+    await kit!.unmount();
+    kit = await loadKit();
+    await settle();
+    await back();
+    expect(url()).toBe("/ed");
+    await does(() => routerPush("/ed?tab=21"));
+    await types(() => kit!.page.typeEditor("b"));
+
+    await back();
+    expect(question()).toContain(EDITOR_Q);
+    await answer("Leave");
+    expect(shown("editor"), describeHistory()).toBeNull();
+    expect(url()).toBe("/before");
+  });
+
+  it("seed 206903: a Leave that lands on an older entry of the same page has not left: the editor keeps its work and Back asks again", async () => {
+    // Two entries of the page from before the module knew them.
+    await start(setup, ["/before", "/ed?tab=1", "/ed?tab=2"]);
+    await types(() => kit!.page.typeEditor("a"));
+    await back();
+    expect(question()).toContain(EDITOR_Q);
+    await answer("Leave");
+    // Still on the editor, with its work: still guarded.
+    expect(url()).toBe("/ed?tab=1");
+    expect(shown("editor")?.textContent).toBe("a");
+    await back();
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    await answer("Leave");
+    expect(url()).toBe("/before");
+  });
+});

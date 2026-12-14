@@ -529,6 +529,9 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       editorFormA: "Formular A",
       editorFormB: "Formular B",
       editorFormText: "Text von Formular {form}",
+      editorGoalNew: "Neues Ziel",
+      editorGoalTitle: "Ziel {goal}",
+      editorGoalName: "Name des Ziels",
     },
     notifications: {
       heading: "Benachrichtigungen",
