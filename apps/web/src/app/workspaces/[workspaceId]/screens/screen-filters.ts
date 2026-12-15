@@ -9,7 +9,10 @@ import type { ScreenRow } from "./screen-rows";
  * of the URL. Revoked screens are history, not fleet: they show only
  * under their own tile. Offline holds what is not online: a TV or kiosk
  * not seen, and an iPad or iPhone that is not open now. Pure; the list
- * is whole on the client, so the tiles and the table count the same rows.
+ * is whole on the client. The tiles count the whole list, whatever the
+ * search (the Build area's rule, spec "Page patterns"): a pressed tile's
+ * figure is the table's total only without a search; the toolbar's count
+ * says what the search leaves.
  */
 
 export type ScreenShow = "all" | "online" | "offline" | "revoked";

@@ -65,7 +65,8 @@ import { withRevoked, type ScreenRow } from "./screen-rows";
  * Online, Offline, and Revoked while any exists), the toolbar with the
  * search, the table, and a screen's flyout. The server page loads the
  * workspace's screens as serialisable rows; the list is whole, so tiles,
- * search and sort run here and count the same rows.
+ * search and sort run here. The tiles count the whole list (the Build
+ * area's rule); the toolbar's count says what the search leaves.
  *
  * Tile, search and sort are URL state written in place (useListQuery,
  * `?show=&q=&sort=`); a screen's flyout is URL state pushed
@@ -107,6 +108,9 @@ function useColumns(): DataTableColumn<ScreenRow>[] {
         label: t("columns.screen"),
         role: "primary",
         priority: "always",
+        // A long name is cut here (whole in its title and the flyout) so
+        // the dashboard's name keeps a share of the row.
+        maxWidth: 20,
         cell: (row) => (
           <DataTableName
             title={row.name}
@@ -135,7 +139,7 @@ function useColumns(): DataTableColumn<ScreenRow>[] {
         id: "dashboard",
         label: t("columns.dashboard"),
         width: "fill",
-        minWidth: 8,
+        minWidth: 10,
         // Stacked rows say it in their phoneDetail.
         omittable: true,
         cell: (row) =>
@@ -151,7 +155,11 @@ function useColumns(): DataTableColumn<ScreenRow>[] {
         label: t("columns.lastSeen"),
         minWidth: RELATIVE_TIME_LEAST_WIDTH,
         omittable: true,
-        cell: (row) => <RelativeTime value={row.lastSeenAt} locale={locale} />,
+        // A handheld's chip already says when it was last opened: once.
+        cell: (row) =>
+          row.state === "away" ? null : (
+            <RelativeTime value={row.lastSeenAt} locale={locale} />
+          ),
         sortValue: (row) =>
           row.lastSeenAt === null ? null : Date.parse(row.lastSeenAt),
       },
@@ -483,12 +491,13 @@ export function ScreensTable({
           </>
         )}
         rowMenuLabel={(row) => t("menuLabel", { name: row.name })}
-        // Stacked rows: the dashboard and when it was last seen, the
-        // second line under name and status (spec "Screens", Phone).
+        // Stacked rows: the dashboard and when it was last seen (a
+        // handheld's time is in its chip), the second line under name and
+        // status (spec "Screens", Phone).
         phoneDetail={(row) => (
           <>
             {row.dashboard?.name ?? t("noDashboard")}
-            {row.lastSeenAt ? (
+            {row.lastSeenAt && row.state !== "away" ? (
               <>
                 {" · "}
                 <RelativeTime value={row.lastSeenAt} locale={locale} />

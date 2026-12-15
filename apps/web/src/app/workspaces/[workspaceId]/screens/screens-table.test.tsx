@@ -180,6 +180,9 @@ const tile = (label: string, group: string = t.tilesLabel) =>
       `[role="group"][aria-label="${group}"] button`,
     ),
   ].find((button) => button.textContent?.startsWith(label));
+/** A tile's figure: the digits right after its label. */
+const figure = (label: string, group: string = t.tilesLabel) =>
+  /^\d+/.exec(tile(label, group)?.textContent?.slice(label.length) ?? "")?.[0];
 const buttonNamed = (root: ParentNode, name: string) =>
   [...root.querySelectorAll<HTMLElement>("button, a")].find(
     (element) =>
@@ -212,11 +215,11 @@ describe("ScreensTable", () => {
     await mount();
     expect(header().querySelector("h1")?.textContent).toBe(t.title);
     expect(header().textContent).toContain("2 of 4 online");
-    expect(tile(t.tiles.all)?.textContent).toContain("4");
+    expect(figure(t.tiles.all)).toBe("4");
     expect(tile(t.tiles.all)?.getAttribute("aria-pressed")).toBe("true");
-    expect(tile(t.tiles.online)?.textContent).toContain("2");
-    expect(tile(t.tiles.offline)?.textContent).toContain("2");
-    expect(tile(t.tiles.revoked)?.textContent).toContain("1");
+    expect(figure(t.tiles.online)).toBe("2");
+    expect(figure(t.tiles.offline)).toBe("2");
+    expect(figure(t.tiles.revoked)).toBe("1");
 
     // By name; the revoked one only under its tile.
     expect(names()).toEqual([
@@ -236,6 +239,10 @@ describe("ScreensTable", () => {
     expect(lobby.textContent).toContain("1920 × 1080 · 16:9");
     const ipad = bodyRows().find((r) => nameOf(r) === "Sales iPad")!;
     expect(ipad.textContent).toContain("Last opened");
+    // Its time once: in the chip, not again under Last seen or on the
+    // stacked row's second line (a TV has both).
+    expect(ipad.querySelectorAll("time")).toHaveLength(1);
+    expect(lobby.querySelectorAll("time")).toHaveLength(2);
     const kitchen = bodyRows().find((r) => nameOf(r) === "Kitchen")!;
     expect(kitchen.textContent).toContain(t.noDashboard);
   });
@@ -259,7 +266,10 @@ describe("ScreensTable", () => {
 
   it("a tile filters and writes ?show= in place", async () => {
     await mount();
+    const entries = window.history.length;
     await act(async () => tile(t.tiles.offline)!.click());
+    // Replaced, not pushed: Back leaves the list in one press.
+    expect(window.history.length).toBe(entries);
     expect(window.location.search).toBe("?show=offline");
     expect(tile(t.tiles.offline)?.getAttribute("aria-pressed")).toBe("true");
     expect(names()).toEqual(["Lobby entrance", "Sales iPad"]);
@@ -329,11 +339,15 @@ describe("ScreensTable", () => {
     expect(items[1]!.getAttribute("href")).toBe(
       "/workspaces/w1/dashboards/dash-lobby",
     );
-    // No dashboard: nothing to open.
-    await act(async () => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    });
-    await settle();
+  });
+
+  it("a row without a dashboard has nothing to open", async () => {
+    await mount();
+    const items = await openMenu("Kitchen");
+    expect(items.map((item) => item.textContent)).toEqual([
+      t.menu.edit,
+      t.menu.revoke,
+    ]);
   });
 
   it("Revoke asks first, sends once, shows the screen revoked at once and moves the focus on", async () => {
@@ -350,11 +364,13 @@ describe("ScreensTable", () => {
     const modal = document.querySelector<HTMLElement>('[data-slot="modal"]')!;
     expect(modal.textContent).toContain("Revoke “Lobby entrance”?");
     expect(modal.textContent).toContain(t.revokeText);
-    const confirm = buttonNamed(modal, t.revokeConfirm)!;
-    await act(async () => {
-      confirm.click();
-      confirm.click();
-    });
+    await act(async () => buttonNamed(modal, t.revokeConfirm)!.click());
+    await settle();
+    // While the first is on its way, a second Revoke starts nothing.
+    const again = await openMenu("Lobby TV");
+    await act(async () => again.at(-1)!.click());
+    await settle();
+    expect(document.querySelector('[data-slot="modal"]')).toBeNull();
     await act(async () =>
       answer({ device: { ...ROWS[1]!.device, revokedAt: ago(0) } }),
     );
@@ -363,8 +379,8 @@ describe("ScreensTable", () => {
     expect(revokeDevice).toHaveBeenCalledWith("w1", "d2");
     // Gone from All before the data reloads; counted under Revoked.
     expect(names()).not.toContain("Lobby entrance");
-    expect(tile(t.tiles.revoked)?.textContent).toContain("2");
-    expect(tile(t.tiles.all)?.textContent).toContain("3");
+    expect(figure(t.tiles.revoked)).toBe("2");
+    expect(figure(t.tiles.all)).toBe("3");
     expect(header().textContent).toContain("2 of 3 online");
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "success" }),
@@ -403,10 +419,129 @@ describe("ScreensTable", () => {
     expect(names()).toContain("Lobby TV");
   });
 
-  it("opens the screen's flyout at ?screen=", async () => {
+  it("opens the screen's flyout at ?screen= with its health for every role", async () => {
+    const reported: ScreenRow = {
+      ...ROWS[0]!,
+      device: {
+        ...ROWS[0]!.device,
+        createdAt: "2026-09-01T10:00:00Z",
+        heartbeat: {
+          at: ago(2),
+          appVersion: "tvos 1.4.0",
+          uptimeSeconds: 100,
+          lastError: "Fetch failed: 503 Service Unavailable",
+        },
+        scope: {
+          dashboardId: "dash-lobby",
+          values: { country: { kind: "values", values: ["DE"] } },
+        },
+      },
+      filters: [
+        {
+          id: "country",
+          name: "Country",
+          type: "string",
+          mode: "values",
+          mappings: [{ modelId: "m", dimensionId: "country" }],
+          defaultValue: null,
+        },
+      ],
+    };
+    for (const manageReason of [null, REASON]) {
+      await mount({
+        query: "?screen=d1",
+        rows: [reported, ...ROWS.slice(1)],
+        manageReason,
+      });
+      const flyout = document.querySelector<HTMLElement>(
+        '[data-slot="flyout"]',
+      )!;
+      const facts = flyout.querySelector("dl")!.textContent!;
+      expect(flyout.textContent).toContain("Lobby TV");
+      for (const fact of [
+        t.flyout.lastSeen,
+        "Apple TV",
+        "Lobby",
+        "Country: DE",
+        "tvOS 1.4.0, reported",
+        "1920 × 1080 · 16:9",
+        "Sep 1, 2026",
+        "Fetch failed: 503 Service Unavailable",
+      ])
+        expect(facts).toContain(fact);
+      // Settings for owners and admins; one line for everyone else.
+      expect(Boolean(flyout.querySelector("#device-d1-name"))).toBe(
+        manageReason === null,
+      );
+      expect(flyout.textContent?.includes(t.flyout.readOnly)).toBe(
+        manageReason !== null,
+      );
+      await unmount?.();
+      unmount = null;
+    }
+  });
+
+  it("a revoked screen's flyout shows its health and that it is revoked", async () => {
+    await mount({ query: "?show=revoked&screen=d5" });
+    const flyout = document.querySelector<HTMLElement>('[data-slot="flyout"]')!;
+    expect(flyout.querySelector("dl")).not.toBeNull();
+    expect(flyout.textContent).toContain("Revoked");
+    expect(flyout.querySelector("#device-d5-name")).toBeNull();
+  });
+
+  it("Revoke in the flyout's controls shows the screen revoked at once (#835)", async () => {
+    revokeDevice.mockResolvedValue({
+      device: { ...ROWS[0]!.device, revokedAt: ago(0) },
+    });
     await mount({ query: "?screen=d1" });
-    const flyout = document.querySelector<HTMLElement>('[data-slot="flyout"]');
-    expect(flyout?.textContent).toContain("Lobby TV");
+    const flyout = () =>
+      document.querySelector<HTMLElement>('[data-slot="flyout"]')!;
+    await act(async () => buttonNamed(flyout(), "Revoke")!.click());
+    await act(async () => buttonNamed(flyout(), "Confirm")!.click());
+    await settle();
+    expect(revokeDevice).toHaveBeenCalledWith("w1", "d1");
+    expect(flyout().textContent).toContain("This screen no longer shows data");
+    expect(flyout().querySelector("#device-d1-name")).toBeNull();
+    expect(figure(t.tiles.revoked)).toBe("2");
+  });
+
+  it("closing the flyout with a changed name asks first; Keep editing keeps it, Discard closes", async () => {
+    await mount({ query: "?screen=d1" });
+    const flyout = () =>
+      document.querySelector<HTMLElement>('[data-slot="flyout"]');
+    const input = flyout()!.querySelector<HTMLInputElement>("#device-d1-name")!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      set.call(input, "Lobby TV left");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const close = () =>
+      [...flyout()!.querySelectorAll<HTMLElement>("button")].find(
+        (button) => button.textContent === "Close",
+      )!;
+    await act(async () => close().click());
+    await settle();
+    const question = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-slot="modal"]')].find(
+        (modal) => modal.textContent?.includes(t.flyout.discardTitle),
+      );
+    expect(question()).toBeDefined();
+    await act(async () =>
+      buttonNamed(question()!, t.flyout.keepEditing)!.click(),
+    );
+    await settle();
+    expect(flyout()).not.toBeNull();
+    expect(input.value).toBe("Lobby TV left");
+    expect(window.location.search).toBe("?screen=d1");
+
+    await act(async () => close().click());
+    await settle();
+    await act(async () => buttonNamed(question()!, t.flyout.discard)!.click());
+    await settle();
+    expect(window.location.search).toBe("");
   });
 
   it("an unknown ?screen= shows the list with an error notice and drops the parameter (Review Focus 4)", async () => {

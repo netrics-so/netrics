@@ -75,9 +75,9 @@ describe("screenStatusLabels", () => {
       const opened = labels.find((label) =>
         label.startsWith(t("status.lastOpened", { time: "" }).trim()),
       );
-      // "Last opened" and the longest relative words (15 characters).
+      // "Last opened" and the longest relative words (14 characters).
       expect(opened!.length).toBeGreaterThanOrEqual(
-        t("status.lastOpened", { time: "" }).length + 15,
+        t("status.lastOpened", { time: "" }).length + 14,
       );
       // Wider than any short state: the chip goes under the name on a
       // phone (#1180, spec "The chip goes below the name … for Screens").

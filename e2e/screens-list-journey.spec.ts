@@ -49,9 +49,6 @@ function list(page: Page, locale: Locale) {
     tile: (label: string) =>
       group.getByRole("button", { name: new RegExp(`^${escape(label)}`) }),
     search: page.getByRole("searchbox", { name: t.searchLabel }),
-    // The header's Pair screen (its copy in the pinned bar is hidden
-    // while the header shows).
-    header: page.locator('[data-slot="page-header"]'),
   };
 }
 
@@ -157,11 +154,10 @@ test("a member without devices:manage sees a disabled Pair screen with its reaso
   await becomeRole(workspaceId, "editor");
   await openScreens(page, workspaceId);
   const $ = list(page, locale);
-  const pair = $.header.getByRole("button", { name: t.pairScreen });
+  // The header's (its copy in the pinned bar is hidden while it shows).
+  const pair = page.getByRole("button", { name: t.pairScreen });
   await expect(pair).toBeVisible();
-  await expect($.header.getByRole("link", { name: t.pairScreen })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole("link", { name: t.pairScreen })).toHaveCount(0);
   await pair.focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
@@ -224,9 +220,9 @@ test("no screens: the empty state with Pair screen", async ({
       "href",
       `/devices/approve?workspace=${workspaceId}`,
     );
-  await expect(page.locator('[data-slot="page-header"]')).toContainText(
-    t.descriptionNone,
-  );
+  await expect(
+    content.getByText(t.descriptionNone, { exact: true }),
+  ).toBeVisible();
 });
 
 test("Tab reaches the row link, then its menu", async ({ page }, testInfo) => {

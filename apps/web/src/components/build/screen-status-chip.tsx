@@ -54,11 +54,14 @@ export function ScreenStatusChip({
 }
 
 /**
- * The longest relative words a time can take ("vor 6.666 Tagen", 15
- * characters; RELATIVE_TIME_LEAST_WIDTH has the measurements), as a
- * stand-in for the time in "Last opened {time}".
+ * The longest relative words a handheld's time takes in practice, as a
+ * stand-in for the time in "Last opened {time}": "46 minutes ago", "vor
+ * 23 Stunden", "vor 999 Tagen" (14 characters at most). Four-digit days
+ * (RELATIVE_TIME_LEAST_WIDTH counts them for a column of times) would
+ * widen every status column for a handheld away for 27 years; such a
+ * chip wraps at a word instead.
  */
-const LONGEST_TIME = "0".repeat(15);
+const LONGEST_TIME = "0".repeat(14);
 
 /**
  * Every text the chip can say, the time at its longest: for a status

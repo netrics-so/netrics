@@ -167,9 +167,9 @@ test("the build seed is the same twice", async ({ page }) => {
   expect(secondRead).toEqual(firstRead);
   // What the states count on, read back, not taken from the seed's ids.
   expect(firstRead.dashboards.filter((d) => d.archived)).toHaveLength(1);
-  // Lobby, Sales, Brand, and one per install (the updated one twice: its
-  // copy and the archived original).
-  expect(firstRead.dashboards).toHaveLength(3 + 5);
+  // Lobby, Sales, Brand, the iPad's long-named one, and one per install
+  // (the updated one twice: its copy and the archived original).
+  expect(firstRead.dashboards).toHaveLength(4 + 5);
   expect(firstRead.devices).toHaveLength(5);
   expect(firstRead.devices.filter((d) => d.revoked)).toHaveLength(1);
   expect(
@@ -216,9 +216,11 @@ test.describe("themes", () => {
 
 // Screens (Task 10): the seed's five screens, the revoked one only under
 // its tile, so four rows under All: two TVs on Lobby (one online, one
-// offline for three days), the iPad last opened an hour ago, and the
-// wall screen fixed to a country, each with its status, dashboard, last
-// seen, app and display.
+// offline for three days), the iPad last opened an hour ago on a
+// dashboard with a long name, and the wall screen with a long name fixed
+// to a country, each with its status, dashboard, last seen, app and
+// display. The long names are cut with their title on wide rows and wrap
+// in stacked ones.
 test.describe("screens", () => {
   forEachPageVariant((v) => {
     test(`screens ${v.id}`, async ({ page, context }) => {

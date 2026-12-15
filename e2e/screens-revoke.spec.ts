@@ -47,12 +47,13 @@ test("Revoke in the row menu asks in a dialog that names the screen; Cancel keep
   await seedScreens(page, workspaceId);
   const $ = list(page, locale);
   await gotoReady(page, `/workspaces/${workspaceId}/screens`);
-  const header = page.locator('[data-slot="page-header"]');
-  await expect(header).toContainText(
-    fill(t.description, { online: 1, total: 3 }),
+  const description = (online: number, total: number) =>
+    page.getByText(fill(t.description, { online, total }), { exact: true });
+  await expect(description(1, 3)).toBeVisible();
+  await expect($.tile(t.tiles.all)).toHaveAccessibleName(`${t.tiles.all} 3`);
+  await expect($.tile(t.tiles.revoked)).toHaveAccessibleName(
+    `${t.tiles.revoked} 1`,
   );
-  await expect($.tile(t.tiles.all)).toContainText("3");
-  await expect($.tile(t.tiles.revoked)).toContainText("1");
 
   const name = SCREEN_NAMES.online;
   const row = $.row(name);
@@ -91,13 +92,19 @@ test("Revoke in the row menu asks in a dialog that names the screen; Cancel keep
     .click();
   const soon = { timeout: 4_000 };
   await expect(row).toHaveCount(0, soon);
-  await expect($.tile(t.tiles.all)).toContainText("2", soon);
-  await expect($.tile(t.tiles.online)).toContainText("0", soon);
-  await expect($.tile(t.tiles.revoked)).toContainText("2", soon);
-  await expect(header).toContainText(
-    fill(t.description, { online: 0, total: 2 }),
+  await expect($.tile(t.tiles.all)).toHaveAccessibleName(
+    `${t.tiles.all} 2`,
     soon,
   );
+  await expect($.tile(t.tiles.online)).toHaveAccessibleName(
+    `${t.tiles.online} 0`,
+    soon,
+  );
+  await expect($.tile(t.tiles.revoked)).toHaveAccessibleName(
+    `${t.tiles.revoked} 2`,
+    soon,
+  );
+  await expect(description(0, 2)).toBeVisible(soon);
   await expect(
     page.getByRole("status").filter({ hasText: fill(t.revoked, { name }) }),
   ).toBeVisible(soon);

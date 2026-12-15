@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
 import type { Device } from "@netrics/contracts";
 import type {
@@ -31,6 +31,8 @@ interface DeviceScopeProps {
   device: Pick<Device, "id" | "dashboardId" | "scope">;
   /** The shared filters of the screen's dashboard, as saved. */
   filters: DashboardDataFilter[];
+  /** Told whether the scope holds changes not saved yet (its flyout asks). */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /**
@@ -42,6 +44,7 @@ export function DeviceScope({
   workspaceId,
   device,
   filters,
+  onDirtyChange,
 }: DeviceScopeProps) {
   const locale = useLocale();
   const t = useT("devices");
@@ -57,6 +60,20 @@ export function DeviceScope({
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const savedIds = Object.keys(saved);
+  const dirty =
+    limited.size !== savedIds.length ||
+    savedIds.some((filterId) => !limited.has(filterId)) ||
+    [...limited].some(
+      (filterId) =>
+        JSON.stringify(draft[filterId] ?? null) !==
+        JSON.stringify(saved[filterId] ?? null),
+    );
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  // Gone (the flyout closed or shows another screen): nothing held here.
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   if (!device.dashboardId) {
     return <p className="muted">{t("scopeNoDashboard")}</p>;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import {
   DEVICE_ROTATIONS,
@@ -37,6 +37,8 @@ interface DeviceControlsProps {
    * the page shows the screen revoked before its data reloads (#835).
    */
   onRevoked?: (revokedAt: string) => void;
+  /** Told whether the form holds changes not saved yet (its flyout asks). */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /**
@@ -49,6 +51,7 @@ export function DeviceControls({
   appleTv,
   dashboards,
   onRevoked,
+  onDirtyChange,
 }: DeviceControlsProps) {
   const locale = useLocale();
   const t = useT("devices");
@@ -71,6 +74,11 @@ export function DeviceControls({
     dashboardId !== (device.dashboardId ?? "") ||
     rotation !== device.rotation ||
     displayMode !== device.displayMode;
+  useEffect(() => {
+    onDirtyChange?.(changed);
+  }, [changed, onDirtyChange]);
+  // Gone (the flyout closed or shows another screen): nothing held here.
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   async function run(action: () => Promise<unknown>) {
     setError(null);

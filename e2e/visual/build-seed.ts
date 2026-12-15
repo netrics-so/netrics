@@ -35,8 +35,11 @@ import type { AreaSeed } from "./area-page.ts";
  * - `screens`: five screens paired through the API as the TV app pairs:
  *   "Lobby TV" (online, Lobby), "Lobby entrance" (offline for 3 days,
  *   Lobby: Lobby is on two screens), "Sales iPad" (a handheld last opened
- *   an hour before, Sales), "Sales wall" (online, Sales, fixed to the
- *   country DE) and "Old TV" (revoked, Brand).
+ *   an hour before, showing a fourth dashboard with a long name,
+ *   `names.longDashboard`, made for it), a wall screen with a long name
+ *   (`names.screenScoped`: online, Sales, fixed to the country DE) and
+ *   "Old TV" (revoked, Brand). The two long names show how a list cuts
+ *   or wraps them.
  * - `goals`: a demo source with a steady 1,200 visitors a day and three
  *   goals this month: "Visitors" (target 1,000: reached), "Visitor
  *   stretch" (3,000: running) and "Signups" (no data).
@@ -76,6 +79,8 @@ export type BuildWorkspace = AreaSeed & {
     sales: string;
     brand: string;
     archived: string | null;
+    /** The long-named dashboard the iPad shows (with `screens`). */
+    long: string | null;
   };
   screens: {
     online: string;
@@ -119,7 +124,12 @@ export function buildNames(locale: Locale = "en") {
     screenOnline: de ? "Empfang TV" : "Lobby TV",
     screenOffline: de ? "Empfang Eingang" : "Lobby entrance",
     screenHandheld: de ? "Vertrieb iPad" : "Sales iPad",
-    screenScoped: de ? "Vertrieb Wand" : "Sales wall",
+    screenScoped: de
+      ? "Vertrieb Wand am Nordeingang, zweiter Stock, neben den Besprechungsräumen"
+      : "Sales wall by the north entrance, second floor, next to the meeting rooms",
+    longDashboard: de
+      ? "Quartalsumsatz nach Land, Region und Vertriebskanal für den Empfang"
+      : "Quarterly revenue by country, region and sales channel for the lobby",
     screenRevoked: de ? "Alter TV" : "Old TV",
     source: de ? "Demo-Seiten" : "Demo sites",
     installStores: "App portfolio",
@@ -327,7 +337,9 @@ export async function seedBuildWorkspace(
   });
 
   let screens: BuildWorkspace["screens"] = null;
+  let long: string | null = null;
   if (options.screens) {
+    long = await dashboard({ name: names.longDashboard });
     const at = (name: string, dashboardId: string) =>
       pair(page, workspaceId, { name, dashboardId, platform: "tvos" });
     screens = {
@@ -335,7 +347,7 @@ export async function seedBuildWorkspace(
       offline: await at(names.screenOffline, lobby),
       handheld: await pair(page, workspaceId, {
         name: names.screenHandheld,
-        dashboardId: sales,
+        dashboardId: long,
         platform: "ipados",
       }),
       scoped: await at(names.screenScoped, sales),
@@ -500,7 +512,7 @@ export async function seedBuildWorkspace(
       workspaceId,
       clock,
       projectId,
-      dashboards: { lobby, sales, brand, archived },
+      dashboards: { lobby, sales, brand, archived, long },
       screens,
       goals,
       themeId,
