@@ -278,7 +278,7 @@ describe("GoalsList", () => {
       ),
     ]);
     expect(rows()[0]!.textContent).toContain(
-      "Visitors · example.test · Country: DE · Demo sites",
+      "Visitors · example.test · Country: Germany · Demo sites",
     );
     await unmount!();
     unmount = null;

@@ -112,7 +112,6 @@ export const goalsEn = {
       currencyHelpConverted:
         "Every amount converted into {currency} at ECB reference rates.",
       currencyLoading: "Loading the currencies of this period…",
-      filters: "Filters",
       filtersHelp: "Count only what has these values.",
       addFilter: "Add filter",
       tooManyFilters:
@@ -135,12 +134,20 @@ export const goalsEn = {
       targetHelpLast:
         "What the metric's latest value should reach within each period.",
       errors: {
+        nameTooLong: "Use at most 60 characters.",
         nameRequired: "Give the goal a name.",
         currencyRequired:
           "Choose a currency: an amount goal's target is in one currency.",
         targetRequired: "Enter a target.",
         targetRange: "Enter a target above zero.",
         targetFormat: "Enter the target as a number, such as {example}.",
+        targetAmbiguous:
+          "“{text}” could be {small} or {large}: write {smallText} or {large}.",
+        targetAmbiguousLarge:
+          "“{text}” could be {small} or {large}, and {small} has too many decimals here: write {large}.",
+        invalid:
+          "This goal cannot be saved as it is: choose its source, metric and period again.",
+        filtersInvalid: "Check the filters: a value is too long.",
         targetPrecision:
           "{count, plural, =0 {Enter a whole amount.} one {Enter at most # decimal place.} other {Enter at most # decimal places.}}",
         targetTooLarge: "Enter a smaller target.",
@@ -169,7 +176,6 @@ export const goalsEn = {
       targetHelp: "What the metric should reach by the end of each period.",
       targetHelpLast:
         "What the metric's latest value should reach within each period.",
-      targetInvalid: "Enter a target above zero.",
       create: "Create goal",
       save: "Save goal",
       versionConflict:

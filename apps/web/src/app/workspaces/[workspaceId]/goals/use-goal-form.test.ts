@@ -188,12 +188,12 @@ describe("goalRequest", () => {
     expect(body("1.000", "en")).toEqual({
       ok: false,
       field: "target",
-      message: "format",
+      message: "ambiguous",
     });
     expect(body("1,000", "de")).toEqual({
       ok: false,
       field: "target",
-      message: "format",
+      message: "ambiguous",
     });
     // Rounds to nothing in cents: said at Target, never sent.
     expect(body("0,001", "de")).toEqual({
@@ -436,5 +436,96 @@ describe("useGoalForm", () => {
       expect(await form.save()).toBeNull();
     });
     expect(createGoal).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a number finer than the field shows", "demo.visitors", 1.23456],
+    ["half a cent", "ads.spend", 12_345.5],
+    ["a number that shows as 0", "demo.visitors", 0.00001],
+  ])(
+    "%s: a name-only save sends the stored target unchanged",
+    async (_case, metricKey, target) => {
+      const stored = goal({
+        metricKey,
+        aggregation: metricKey === "ads.spend" ? "sum" : "last",
+        dimensions: metricKey === "ads.spend" ? { currency: "EUR" } : {},
+        target,
+      });
+      updateGoal.mockResolvedValue({ goal: stored });
+      await mount(stored);
+      // Clean as it opened, whatever the field could show.
+      expect(form.dirty).toBe(false);
+      act(() => form.setName("Renamed"));
+      await act(async () => {
+        expect(await form.save()).not.toBeNull();
+      });
+      expect(form.errors).toEqual({});
+      expect(updateGoal).toHaveBeenCalledWith(
+        WORKSPACE,
+        stored.id,
+        expect.objectContaining({ name: "Renamed", target }),
+      );
+    },
+  );
+
+  it("a typed target replaces the stored one, read as typed", async () => {
+    const stored = goal({ target: 1.23456 });
+    updateGoal.mockResolvedValue({ goal: stored });
+    await mount(stored);
+    expect(form.targetText).toBe("1.2346");
+    act(() => form.setTargetText("2"));
+    expect(form.dirty).toBe(true);
+    await act(async () => {
+      await form.save();
+    });
+    expect(updateGoal).toHaveBeenCalledWith(
+      WORKSPACE,
+      stored.id,
+      expect.objectContaining({ target: 2 }),
+    );
+  });
+});
+
+describe("what the contract refuses lands at its own field", () => {
+  const count = bound(visitors);
+  const request = (patch: Partial<GoalBinding>, name = "Visitors") =>
+    goalRequest({
+      name,
+      targetText: "10",
+      ...count,
+      binding: { ...count.binding, ...patch } as GoalBinding,
+    });
+  it.each([
+    ["the name", {}, "x".repeat(61), "name", "invalid"],
+    [
+      "the connection",
+      { connectionId: "not-a-uuid" },
+      undefined,
+      "form",
+      "invalid",
+    ],
+    ["the metric", { metricKey: "" }, undefined, "form", "invalid"],
+    ["the period", { period: "someday" }, undefined, "form", "invalid"],
+    ["the aggregation", { aggregation: "bogus" }, undefined, "form", "invalid"],
+    [
+      "the currency",
+      { displayCurrency: "eur" },
+      undefined,
+      "currency",
+      "invalid",
+    ],
+    [
+      "a filter",
+      { dimensions: { country: "x".repeat(201) } },
+      undefined,
+      "filters",
+      "invalid",
+    ],
+  ] as const)("%s", (_case, patch, name, field, message) => {
+    expect(request(patch as Partial<GoalBinding>, name ?? "Visitors")).toEqual({
+      ok: false,
+      field,
+      message,
+    });
   });
 });

@@ -8,6 +8,7 @@ import {
   goalNumbers,
   initialBinding,
   parseTargetInput,
+  targetProblemText,
   progressPercent,
   targetFromDisplay,
   targetInputText,
@@ -172,7 +173,13 @@ describe("a target as typed, in the reader's language (#1257 review, I1)", () =>
   const number = { kind: "number" } as const;
   const percent = { kind: "percent" } as const;
   type Expected =
-    number | "required" | "format" | "precision" | "range" | "tooLarge";
+    | number
+    | "required"
+    | "ambiguous"
+    | "format"
+    | "precision"
+    | "range"
+    | "tooLarge";
   const read = (
     input: string,
     unit: Parameters<typeof parseTargetInput>[1],
@@ -183,8 +190,8 @@ describe("a target as typed, in the reader's language (#1257 review, I1)", () =>
   };
   // [input, English, German], a number target (display units = payload).
   const NUMBERS: [string, Expected, Expected][] = [
-    ["1,000", 1000, "format"],
-    ["1.000", "format", 1000],
+    ["1,000", 1000, "ambiguous"],
+    ["1.000", "ambiguous", 1000],
     ["1,5", "format", 1.5],
     ["1.5", 1.5, "format"],
     ["1 000", 1000, 1000],
@@ -267,5 +274,48 @@ describe("a target as typed, in the reader's language (#1257 review, I1)", () =>
     expect(targetInputText(100_050, eur, "de")).toBe("1000,5");
     expect(targetInputText(1.125, number, "en")).toBe("1.1250");
     expect(targetInputText(1e15, number, "en")).toBe("1000000000000000");
+  });
+});
+
+describe("why a typed target is refused", () => {
+  const percent = { kind: "percent" } as const;
+  const number = { kind: "number" } as const;
+  const eur = { kind: "currency", currency: "EUR" } as const;
+  const why = (
+    input: string,
+    unit: Parameters<typeof parseTargetInput>[1],
+    locale: "en" | "de",
+  ) => {
+    const parsed = parseTargetInput(input, unit, locale);
+    if (parsed.ok) throw new Error(`${input} was read`);
+    return targetProblemText(parsed, unit, locale);
+  };
+  it("names the two readings of another language's thousand", () => {
+    expect(why("1.000", number, "en")).toBe(
+      "“1.000” could be 1 or 1,000: write 1 or 1,000.",
+    );
+    expect(why("1,000", number, "de")).toBe(
+      "„1,000“ kann 1 oder 1.000 heißen: Schreib 1 oder 1.000.",
+    );
+    expect(why("1.125", number, "en")).toBe(
+      "“1.125” could be 1.125 or 1,125: write 1.1250 or 1,125.",
+    );
+    expect(why("1.125", eur, "en")).toBe(
+      "“1.125” could be 1.125 or 1,125, and 1.125 has too many decimals here: write 1,125.",
+    );
+  });
+  it("gives an example that fits the unit", () => {
+    expect(why("50 %", percent, "en")).toBe(
+      "Enter the target as a number, such as 12.5.",
+    );
+    expect(why("abc", percent, "de")).toBe(
+      "Gib den Zielwert als Zahl ein, etwa 12,5.",
+    );
+    expect(why("abc", eur, "en")).toBe(
+      "Enter the target as a number, such as 1,234.50.",
+    );
+    expect(why("abc", number, "de")).toBe(
+      "Gib den Zielwert als Zahl ein, etwa 1.234,5.",
+    );
   });
 });

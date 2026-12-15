@@ -155,13 +155,17 @@ describe("GoalFlyout", () => {
       t.source,
       t.metric,
       t.currency,
-      t.filters,
       t.period,
       "Target in EUR",
     ]);
     expect((control(t.name) as HTMLInputElement).value).toBe("Revenue DE");
     expect((control("Target in EUR") as HTMLInputElement).value).toBe("10000");
     expect(control(t.currency)?.textContent).toContain("Converted to EUR");
+    // The filters' one name is their section's heading.
+    expect(
+      flyout().querySelector(`section[aria-labelledby]`)?.parentElement,
+    ).not.toBeNull();
+    expect(flyout().textContent).toContain(t.sections.where);
     // The saved filter: its dimension and its value, named by number.
     expect(control("Filter 1: dimension")?.textContent).toContain("Country");
     expect(control("Filter 1: value")?.textContent).toContain("Germany");

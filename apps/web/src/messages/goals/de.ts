@@ -114,7 +114,6 @@ export const goalsDe: Catalog<typeof goalsEn> = {
       currencyHelpConverted:
         "Alle Beträge zu EZB-Referenzkursen in {currency} umgerechnet.",
       currencyLoading: "Die Währungen dieses Zeitraums werden geladen …",
-      filters: "Filter",
       filtersHelp: "Zähle nur, was diese Werte hat.",
       addFilter: "Filter hinzufügen",
       tooManyFilters:
@@ -137,12 +136,20 @@ export const goalsDe: Catalog<typeof goalsEn> = {
       targetHelpLast:
         "Was der neueste Wert der Metrik in jedem Zeitraum erreichen soll.",
       errors: {
+        nameTooLong: "Nimm höchstens 60 Zeichen.",
         nameRequired: "Gib dem Ziel einen Namen.",
         currencyRequired:
           "Wähle eine Währung: Der Zielwert eines Betrags steht in einer Währung.",
         targetRequired: "Gib einen Zielwert ein.",
         targetRange: "Gib einen Zielwert über null ein.",
         targetFormat: "Gib den Zielwert als Zahl ein, etwa {example}.",
+        targetAmbiguous:
+          "„{text}“ kann {small} oder {large} heißen: Schreib {smallText} oder {large}.",
+        targetAmbiguousLarge:
+          "„{text}“ kann {small} oder {large} heißen, und {small} hat hier zu viele Nachkommastellen: Schreib {large}.",
+        invalid:
+          "So lässt sich das Ziel nicht speichern: Wähle Quelle, Metrik und Zeitraum noch einmal.",
+        filtersInvalid: "Prüf die Filter: Ein Wert ist zu lang.",
         targetPrecision:
           "{count, plural, =0 {Gib einen ganzen Betrag ein.} one {Gib höchstens # Nachkommastelle ein.} other {Gib höchstens # Nachkommastellen ein.}}",
         targetTooLarge: "Gib einen kleineren Zielwert ein.",
@@ -171,7 +178,6 @@ export const goalsDe: Catalog<typeof goalsEn> = {
       targetHelp: "Was die Metrik bis zum Ende jedes Zeitraums erreichen soll.",
       targetHelpLast:
         "Was der neueste Wert der Metrik in jedem Zeitraum erreichen soll.",
-      targetInvalid: "Gib einen Zielwert über null ein.",
       create: "Ziel anlegen",
       save: "Ziel speichern",
       versionConflict:

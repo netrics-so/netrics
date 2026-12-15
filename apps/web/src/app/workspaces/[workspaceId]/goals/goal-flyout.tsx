@@ -16,7 +16,6 @@ import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
-import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Icon } from "@netrics/ui/components/icon";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { Input } from "@netrics/ui/components/input";
@@ -566,45 +565,45 @@ function GoalFields({
         ) : null}
       </Section>
       {rows.length > 0 || (!readOnly && choosable.length > 0) ? (
+        // One name for the filters: the section's heading (each row's
+        // controls are named "Filter 1: dimension", "Filter 1: value").
         <Section title={t("sections.where")} description={t("filtersHelp")}>
-          <FieldGroup
-            label={t("filters")}
-            {...(form.errors.filters ? { error: form.errors.filters } : {})}
-          >
-            <div className="flex min-w-0 flex-col gap-3">
-              {rows.map((row, index) => (
-                <FilterRowFields
-                  key={row.dimension}
-                  workspaceId={workspaceId}
-                  binding={binding}
-                  row={row}
-                  number={index + 1}
-                  dimensions={[row.dimension, ...free]}
-                  nameOf={nameOf}
-                  readOnly={readOnly}
-                  onChange={(next) => setRow(index, next)}
-                  onRemove={() => removeRow(index)}
-                />
-              ))}
-              {readOnly ? null : (
-                <div>
-                  <Button
-                    variant="secondary"
-                    size="small"
-                    icon="plus"
-                    disabled={addReason !== null}
-                    {...(addReason ? { disabledReason: addReason } : {})}
-                    onClick={() => {
-                      const next = free[0];
-                      if (next) setPending((list) => [...list, next]);
-                    }}
-                  >
-                    {t("addFilter")}
-                  </Button>
-                </div>
-              )}
-            </div>
-          </FieldGroup>
+          {form.errors.filters ? (
+            <Banner tone="error" role="alert" title={form.errors.filters} />
+          ) : null}
+          <div className="flex min-w-0 flex-col gap-3">
+            {rows.map((row, index) => (
+              <FilterRowFields
+                key={row.dimension}
+                workspaceId={workspaceId}
+                binding={binding}
+                row={row}
+                number={index + 1}
+                dimensions={[row.dimension, ...free]}
+                nameOf={nameOf}
+                readOnly={readOnly}
+                onChange={(next) => setRow(index, next)}
+                onRemove={() => removeRow(index)}
+              />
+            ))}
+            {readOnly ? null : (
+              <div>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  icon="plus"
+                  disabled={addReason !== null}
+                  {...(addReason ? { disabledReason: addReason } : {})}
+                  onClick={() => {
+                    const next = free[0];
+                    if (next) setPending((list) => [...list, next]);
+                  }}
+                >
+                  {t("addFilter")}
+                </Button>
+              </div>
+            )}
+          </div>
         </Section>
       ) : null}
       <Section title={t("sections.target")}>

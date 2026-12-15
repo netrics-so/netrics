@@ -4,6 +4,7 @@ import type { Goal, WorkspaceMetric } from "@netrics/contracts";
 import {
   CURRENCY_DIMENSION,
   RESOURCE_DIMENSION,
+  dimensionValueLabel,
   periodLabel,
   type Locale,
 } from "@netrics/domain";
@@ -207,7 +208,9 @@ function rowOf(
           t("filterInLine", {
             name:
               metric?.dimensionNames?.[dimension] ?? dimensionLabel(dimension),
-            value,
+            // As the flyout's value list labels it ("DE" → "Germany"):
+            // the breakdown's own words, the code when it has none.
+            value: dimensionValueLabel(dimension, value, null, locale),
           }),
         ),
       metric?.connectionName,
@@ -382,9 +385,12 @@ function focusAfterDelete(next: string | null) {
           ) === next,
       )
     : undefined;
-  const fallback = document.querySelector<HTMLElement>(
-    '[data-slot="page-header"] [data-goals-new]',
-  );
+  // The page's New goal: the copy that can be reached now (the header's,
+  // or the pinned bar's while the header is scrolled away; the other one
+  // is inert).
+  const fallback = [
+    ...document.querySelectorAll<HTMLElement>("[data-goals-new]"),
+  ].find((button) => !button.closest("[inert]"));
   (link ?? fallback)?.focus();
 }
 

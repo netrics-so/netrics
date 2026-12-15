@@ -13,8 +13,9 @@ import { ApiError, apiErrorMessage, createGoal, updateGoal } from "@/lib/api";
 import { useTrackEdit } from "@/lib/studio-pending";
 import {
   initialBinding,
-  targetFromDisplay,
+  parseTargetInput,
   targetInputText,
+  targetProblemText,
   targetUnit,
   type GoalBinding,
 } from "@/lib/goals";
@@ -85,7 +86,8 @@ export function GoalForm({
     }
   };
 
-  const target = targetFromDisplay(targetInput, unit, locale);
+  const parsed = parseTargetInput(targetInput, unit, locale);
+  const target = parsed.ok ? parsed.value : null;
   const targetInvalid = targetTouched && target === null;
   const unitLabel =
     unit.kind === "currency"
@@ -175,7 +177,7 @@ export function GoalForm({
         </span>
         {targetInvalid ? (
           <p className="field-error" role="alert">
-            {t("targetInvalid")}
+            {parsed.ok ? null : targetProblemText(parsed, unit, locale)}
           </p>
         ) : null}
         <p id={`${id}-target-help`} className="help">

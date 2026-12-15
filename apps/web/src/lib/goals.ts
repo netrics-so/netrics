@@ -12,6 +12,7 @@ import {
   type Locale,
 } from "@netrics/domain";
 
+import { webTranslator } from "./i18n/catalogs";
 import type { DataWidget } from "./studio-widgets";
 
 // The Goals page (ADR 0019 section 4, #335): which metrics can be a goal,
@@ -86,7 +87,17 @@ export type TargetInput =
   | {
       ok: false;
       problem: "required" | "format" | "precision" | "range" | "tooLarge";
+    }
+  | {
+      ok: false;
+      /** "1.000" in English: one, or another language's thousand. */
+      problem: "ambiguous";
+      whole: string;
+      fraction: string;
     };
+
+/** Why a typed target is refused (TargetInput's problem). */
+export type TargetProblem = Extract<TargetInput, { ok: false }>;
 
 /** Decimals a target can have in its unit as typed. */
 export function targetDecimals(unit: TargetUnit): number {
@@ -128,7 +139,7 @@ export function parseTargetInput(
     match[1] === whole &&
     /^[1-9]\d{0,2}$/.test(whole)
   )
-    return { ok: false, problem: "format" };
+    return { ok: false, problem: "ambiguous", whole, fraction };
   if (fraction.length > targetDecimals(unit))
     return { ok: false, problem: "precision" };
   if (negative) return { ok: false, problem: "range" };
@@ -283,4 +294,65 @@ export function initialBinding(
     resourceName: null,
     allResourcesName: null,
   };
+}
+
+/**
+ * Why a typed target is refused, in the reader's language, with an
+ * example that fits the unit ("12.5" for a percent, "1,234.50" for EUR):
+ * the Goals page's flyout and the Studio's goal form say it alike.
+ */
+export function targetProblemText(
+  problem: TargetProblem,
+  unit: TargetUnit,
+  locale: Locale,
+): string {
+  const t = webTranslator(locale, "goals.flyout.errors");
+  const decimals = targetDecimals(unit);
+  const format = (value: number, digits: number) =>
+    new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(value);
+  switch (problem.problem) {
+    case "required":
+      return t("targetRequired");
+    case "format": {
+      const example =
+        unit.kind === "percent"
+          ? format(12.5, 1)
+          : unit.kind === "currency"
+            ? format(decimals > 0 ? 1234.5 : 1234, decimals)
+            : format(1234.5, 1);
+      return t("targetFormat", { example });
+    }
+    case "ambiguous": {
+      const small = Number(`${problem.whole}.${problem.fraction}`);
+      const large = Number(problem.whole + problem.fraction);
+      const values = {
+        text: `${problem.whole}${marks(locale).decimal}${problem.fraction}`,
+        small: format(small, /^0+$/.test(problem.fraction) ? 0 : 3),
+        large: format(large, 0),
+      };
+      // The smaller value written so it cannot be read as a thousand:
+      // without its zeros, or with a fourth decimal where the unit has one.
+      if (/^0+$/.test(problem.fraction))
+        return t("targetAmbiguous", { ...values, smallText: problem.whole });
+      if (decimals >= 4)
+        return t("targetAmbiguous", {
+          ...values,
+          smallText: `${problem.whole}${marks(locale).decimal}${problem.fraction}0`,
+        });
+      return t("targetAmbiguousLarge", values);
+    }
+    case "precision":
+      return t("targetPrecision", { count: decimals });
+    case "tooLarge":
+      return unit.kind === "percent"
+        ? t("targetRangePercent")
+        : t("targetTooLarge");
+    case "range":
+      return unit.kind === "percent"
+        ? t("targetRangePercent")
+        : t("targetRange");
+  }
 }
