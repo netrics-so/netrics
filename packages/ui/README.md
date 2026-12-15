@@ -601,6 +601,103 @@ as they are.
   list is the table's `empty` (an `EmptyState` with the primary
   action); a filter that matches nothing says so and offers "Clear
   filters".
+- **URL state: replace or push.** What narrows or orders a list (a
+  filter, the search, the sort) replaces the history entry, so typing
+  leaves no trail and Back leaves the page. A list's page, and opening
+  a named thing (a flyout such as `?goal=`, a tab that is a place)
+  push one, so Back returns to it. In the app: a list's query through
+  `useListQuery` (a waiting search is written before any click or focus
+  move), paging through the one `PageLink`, a flyout through
+  `useFlyoutParam`, and every in-place write through lib/leave-guard's
+  `pushPageState` / `replacePageState` (`useUrlState().shallow`,
+  `ShallowLink`), which keep the leave guard's marks.
+- **Leave guard and URL state: three rules.** In three sentences:
+  - Put `useLeaveGuard(dirty, …, { history: true })` in the component that holds the work and keep that component mounted across every state the page pushes (no `key` by tab, no skeleton swap); change the URL only through the module's helpers or the router on the same path, never a raw `history.pushState` / `replaceState`.
+  - After a save, just turn clean and navigate as you like; never call `releaseHistoryGuard` or step back after a save, and use `entryKey` only for a component that stays mounted while the URL changes what it shows (a wizard's step, Data & measures' model).
+  - Leave from a page guard goes back past every state of the page that led to the form, so a test should expect the page or the list before it, not the previous tab or a pushed filter, and a `GuardedFlyout` always closes in place.
+
+  In full:
+
+  1. Every URL change a page makes itself goes through the guard module:
+     `useUrlState().shallow`, `ShallowLink`, `useFlyoutParam`, or
+     `pushPageState` / `replacePageState` (`lib/leave-guard.ts`); never a
+     raw `history.pushState` or `replaceState` (lint reports the usual
+     forms). Next links, `RouteTabs` and `router.push` / `replace` to the
+     same path (`useUrlState().set`) are fine too: the module marks
+     them. Create and edit happen in a `GuardedFlyout` opened by
+     `useFlyoutParam`, its form keyed by the parameter. After a create
+     that keeps the flyout open, move it to the new item by replacing
+     its parameter (`shallow({ goal: id }, "replace")` or
+     `set({ goal: id }, "replace")`).
+  2. A dirty editor registers `useLeaveGuard(dirty, …, { history: true })`
+     in the component that holds the work, and that component stays
+     mounted across the states pushed above it (do not key it by tab or
+     swap it for a loading skeleton). Back between states pushed after
+     the entry it mounted on never asks; Back from that entry asks.
+     Leave goes back past where the guard was mounted and past the
+     earlier states of the same page that led there, so it may land
+     before the tab or filter the reader came from: a whole-page editor
+     leaves its page; a form on one tab leaves the form, and lands on
+     the tab before or on the page before; an item editor opened over a
+     filtered list lands on the list without a filter that was pushed
+     above it; a filter written in place stays. A
+     `GuardedFlyout` closes in place and its page stays. Only a
+     component that stays mounted while the URL changes what it holds
+     passes `entryKey`: Data & measures' workspace (`?model=`), a
+     wizard's `?step=` (one step's form at a time).
+  3. A save may navigate at once (`router.push`, `replace`, `refresh`):
+     turning clean is enough. Never step back or call
+     `releaseHistoryGuard` after a save. That call is only for a page
+     that closes its editor in place, or that swaps what a still dirty
+     editor shows by an in-place URL change (the custom API builder's
+     first save).
+
+### Known limits
+
+Of the leave guard at browser Back (rule 2 above), accepted; the model
+is in the header of `lib/leave-guard.ts`. Each with what the reader
+sees:
+
+- Stay drops Forward entries above the guard's extra entry: after the
+  router pushed a state above unsaved work, the reader came back and
+  answered Stay, Forward goes nowhere. URL, place and work stay.
+- Back from a saved entry on a page without a mounted guard shows the
+  same view once more: one Back press seems to do nothing.
+- A URL written in place while the editor is dirty (a filter): at
+  Back the URL is the earlier one for the length of one event
+  handler. Read the URL through `useSearchParams` or
+  `subscribePageState`, never synchronously in a popstate listener,
+  or that part renders the old URL once.
+- A save that replaces the route (`router.replace` to another path)
+  drops the guard's marks: Back from the new page shows the old
+  page's clean form once.
+- Without the Navigation API, typing after a reload adds one history
+  entry: Back and Forward there show the same view once more.
+- Leave goes past every state of the page that shares the editor's
+  history, so it may land before the tab or filter the reader came
+  from.
+- A Leave that lands on an entry of the page the guard cannot place
+  (made by a raw history write) leaves the editor shown with its
+  work: untouched, the next Back leaves without a second question.
+  After such a Leave the guard arms again on a key, a pointer press,
+  an `input` event, or the form turning clean and then dirty; not on
+  focus alone, and not when code changes a form that stays dirty (that
+  change goes with the next untouched Back).
+- A key press or a click while a slow page still shows the form just
+  left leaves one entry: one Back shows the same view once.
+- A jump through the browser's history list while dirty is not asked
+  about. To another page: the work is gone. To an earlier entry of the
+  same page: the work is still shown and the next untouched Back
+  leaves without a question. A Forward press after such a jump can do
+  nothing.
+- Without the Navigation API, a Leave whose traversal takes over
+  500 ms also runs `onLeaveInPlace`, and the reader lands one entry
+  further back.
+- Without the Navigation API, a router entry above the work that shows
+  the same URL as the entry the work is on (a tab link back to the
+  first tab) is asked about one Back early; Stay keeps everything.
+- Forward after a Leave can reach the clean create form of a flyout
+  that had moved to what it made.
 
 ## Tables
 

@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
+import { releaseHistoryGuard, useLeaveGuard } from "@/lib/leave-guard";
 
 import { useUrlState } from "./use-url-state";
 
@@ -114,6 +115,54 @@ describe("useUrlState", () => {
     act(() => state?.set({ result: null, page: null, keep: null }, "replace"));
     expect(replace).toHaveBeenCalledWith("/workspaces/w1/sync", {
       scroll: false,
+    });
+  });
+
+  describe("on the leave guard's extra entry (#1152)", () => {
+    function Guarded() {
+      return <>{useLeaveGuard(true, undefined, { history: true })}</>;
+    }
+    const settle = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+    const mark = () =>
+      (window.history.state as Record<string, unknown> | null)?.[
+        "netricsLeaveGuard"
+      ];
+    let unmountGuard: (() => Promise<void>) | null = null;
+    beforeEach(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      window.history.replaceState(null, "", "/workspaces/w1/data?model=m");
+      ({ unmount: unmountGuard } = await mountI18n(<Guarded />));
+      await settle();
+    });
+    afterEach(async () => {
+      await unmountGuard?.();
+      unmountGuard = null;
+      await releaseHistoryGuard();
+    });
+
+    it("shallow replace on the guard's entry keeps the guard's mark in history.state", async () => {
+      const armed = mark();
+      expect(typeof armed).toBe("string");
+      state?.shallow({ q: "rev" });
+      expect(window.location.pathname + window.location.search).toBe(
+        "/workspaces/w1/data?model=m&q=rev",
+      );
+      expect(mark()).toBe(armed);
+    });
+
+    it("shallow push on the guard's entry replaces it and leaves one entry", async () => {
+      const length = window.history.length;
+      expect(typeof mark()).toBe("string");
+      state?.shallow({ tab: "fields" }, "push");
+      expect(window.location.pathname + window.location.search).toBe(
+        "/workspaces/w1/data?model=m&tab=fields",
+      );
+      // The extra entry became the new one: no twin of the page below.
+      expect(window.history.length).toBe(length);
+      expect(mark()).toBeUndefined();
     });
   });
 });

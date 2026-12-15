@@ -287,7 +287,11 @@ export function ImportDefinition({
     <>
       <GuardedFlyout
         open={open}
-        onOpenChange={(next) => (next ? undefined : requestClose())}
+        // The Flyout closes this way only when nothing is unsaved, or
+        // after Leave at browser Back (GuardedFlyout): no second question.
+        onOpenChange={(next) =>
+          next ? undefined : pending ? undefined : close()
+        }
         title={t("title")}
         description={t("description")}
         closeLabel={common("close")}

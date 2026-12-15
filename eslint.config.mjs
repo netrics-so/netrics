@@ -170,6 +170,113 @@ function intlLocaleRestrictions() {
 }
 
 /**
+ * Every in-page URL change in apps/web goes through lib/leave-guard
+ * (`useUrlState().shallow`, `ShallowLink`, `useFlyoutParam`,
+ * `pushPageState` / `replacePageState`), which keep the Back guard's
+ * marks (#1152, packages/ui README "Page patterns"): no raw
+ * `history.pushState` / `replaceState`, on `history`, `window.history`
+ * or `globalThis.history`, called, read, destructured
+ * (`const { pushState } = history`) or through a variable that holds
+ * the history (`const h = window.history; h.pushState(…)`, also when it
+ * is set after its declaration) or a parameter named `history`. What
+ * it cannot see: a method name in a variable (`history[name]`), a
+ * parameter of another name and `History.prototype`.
+ */
+const noRawHistoryWrite = {
+  meta: {
+    type: "problem",
+    messages: {
+      write:
+        "A raw history write drops the Back guard's marks (#1152). Change the URL through lib/leave-guard: useUrlState().shallow, ShallowLink, useFlyoutParam, pushPageState or replacePageState.",
+    },
+    schema: [],
+  },
+  create(context) {
+    const unwrap = (node) =>
+      node &&
+      ["TSNonNullExpression", "TSAsExpression", "ChainExpression"].includes(
+        node.type,
+      )
+        ? unwrap(node.expression)
+        : node;
+    const named = (node, computed, name) =>
+      computed
+        ? node.type === "Literal" && node.value === name
+        : node.type === "Identifier" && node.name === name;
+    const write = (node, computed) =>
+      named(node, computed, "pushState") ||
+      named(node, computed, "replaceState");
+    /** The variable an identifier names, from its scope outwards. */
+    const variableOf = (identifier) => {
+      let scope = context.sourceCode.getScope(identifier);
+      while (scope) {
+        const variable = scope.set.get(identifier.name);
+        if (variable) return variable;
+        scope = scope.upper;
+      }
+      return null;
+    };
+    /**
+     * The history itself: `history` (the global), `x.history`, or a
+     * variable set to one of them (`const h = window.history`,
+     * `const { history: h } = window`).
+     */
+    const isHistory = (raw, seen = new Set()) => {
+      const node = unwrap(raw);
+      if (!node) return false;
+      if (node.type === "MemberExpression")
+        return named(node.property, node.computed, "history");
+      if (node.type !== "Identifier") return false;
+      const variable = variableOf(node);
+      const definition = variable?.defs[0];
+      if (!definition) return node.name === "history";
+      // A parameter says nothing of what it holds: by its name.
+      if (definition.type === "Parameter") return node.name === "history";
+      if (definition.type !== "Variable" || seen.has(definition.node))
+        return false;
+      seen.add(definition.node);
+      const { id, init } = definition.node;
+      // Declared, or set later (`let h; h = window.history`).
+      if (id.type === "Identifier")
+        return (
+          isHistory(init, seen) ||
+          variable.references.some(
+            (reference) =>
+              reference.isWrite() &&
+              reference.writeExpr !== init &&
+              isHistory(reference.writeExpr, seen),
+          )
+        );
+      return (
+        id.type === "ObjectPattern" &&
+        id.properties.some(
+          (property) =>
+            property.type === "Property" &&
+            named(property.key, property.computed, "history") &&
+            (property.value === definition.name ||
+              property.value.left === definition.name),
+        )
+      );
+    };
+    return {
+      MemberExpression(node) {
+        if (write(node.property, node.computed) && isHistory(node.object))
+          context.report({ node, messageId: "write" });
+      },
+      VariableDeclarator(node) {
+        if (node.id.type !== "ObjectPattern" || !isHistory(node.init)) return;
+        for (const property of node.id.properties)
+          if (
+            property.type === "Property" &&
+            write(property.key, property.computed)
+          )
+            context.report({ node: property, messageId: "write" });
+      },
+    };
+  },
+};
+
+/**
  * navigator.clipboard needs a secure context, which a self-hosted instance
  * on plain HTTP is not (#993). Reached as navigator, window.navigator or
  * globalThis.navigator, read or destructured.
@@ -495,7 +602,10 @@ function webSyntaxBlocks() {
 
 const netricsPlugin = {
   meta: { name: "netrics" },
-  rules: { "no-navigator-clipboard": noNavigatorClipboard },
+  rules: {
+    "no-navigator-clipboard": noNavigatorClipboard,
+    "no-raw-history-write": noRawHistoryWrite,
+  },
 };
 
 const layering = [
@@ -631,6 +741,20 @@ const layering = [
       // not window.navigator or globalThis.navigator.
       "netrics/no-navigator-clipboard": "error",
     },
+  },
+  // Raw history writes only in the guard module itself. Legacy files
+  // that still write the history directly, each disabled on its own
+  // line with the reason. Tests set up histories of their own
+  // (leave-guard-test-history.ts is their shared one).
+  {
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    ignores: [
+      "apps/web/src/lib/leave-guard.ts",
+      "apps/web/src/**/*.test.{ts,tsx}",
+      "apps/web/src/lib/leave-guard-test-history.ts",
+    ],
+    plugins: { netrics: netricsPlugin },
+    rules: { "netrics/no-raw-history-write": "error" },
   },
   // Runtime tests exercise the real demo connector as a fixture.
   {

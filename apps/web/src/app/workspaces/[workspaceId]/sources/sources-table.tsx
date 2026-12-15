@@ -20,16 +20,7 @@ import {
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import { sortRows } from "@netrics/ui/lib/sort-rows";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-} from "react";
+import { useCallback, useDeferredValue, useMemo } from "react";
 
 import {
   ConnectionStatusChip,
@@ -40,6 +31,8 @@ import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
 } from "@/components/page/relative-time";
+import { PageLink } from "@/components/page/page-link";
+import { useListQuery } from "@/components/page/use-list-query";
 import { useUrlState } from "@/components/page/use-url-state";
 import type { DisplayHealth } from "@/lib/connection-health";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -52,7 +45,6 @@ import {
   sourceStatusOf,
   sourceQueryParams,
   type SourceFilter,
-  type SourceQuery,
 } from "./source-filters";
 
 /*
@@ -63,28 +55,14 @@ import {
  * here, and the tiles and the table count the same rows (a pressed
  * tile's figure is the table's total).
  *
- * Filter and search are URL state (`?filter=&q=`) the router knows: they
- * are read from useSearchParams and written in place with
- * useUrlState().shallow (history.replaceState(null, …), as Next
- * documents), so a reload, Back from a source, a refresh (language or
- * project switch) and a shared link all show what the URL says, without
- * a server round trip or a history entry per keystroke. The list holds
- * the same values as state so typing stays immediate; a tile writes at
- * once, the search once typing pauses (Safari limits history writes) or
- * when the field loses the focus.
+ * Filter, search, sort and page are URL state (`?filter=&q=&sort=&page=`)
+ * the router knows, kept by the shared list query (useListQuery: written
+ * in place, a page as its own entry), so a reload, Back from a source, a
+ * refresh (language or project switch) and a shared link all show what
+ * the URL says, without a server round trip or a history entry per
+ * keystroke. A tile writes at once, the search once typing pauses
+ * (Safari limits history writes) or as soon as the focus moves.
  */
-
-/** A query as one comparable value (the URL's, or this list's last write). */
-const keyOf = (query: SourceQuery) =>
-  JSON.stringify({
-    filter: query.filter,
-    search: query.search,
-    page: query.page,
-    sort: query.sort,
-  });
-
-/** How long typing must pause before the search goes into the URL. */
-const SEARCH_WRITE_MS = 250;
 
 /**
  * Rows per page. The list is whole on the client, but a page of 500
@@ -265,68 +243,18 @@ export function ConnectedList({
 }) {
   const t = useListText();
   const locale = useLocale();
-  const params = useSearchParams();
-  const { shallow, href } = useUrlState();
-  const inUrl = parseSourceQuery({
-    filter: params.get("filter") ?? undefined,
-    q: params.get("q") ?? undefined,
-    page: params.get("page") ?? undefined,
-    sort: params.get("sort") ?? undefined,
-  });
-  const urlKey = keyOf(inUrl);
-  const [query, setQuery] = useState<SourceQuery>(inUrl);
-  // What the URL holds as far as this list knows: its own writes are not
-  // news; anything else (Back, a link, a refresh) is adopted.
-  const known = useRef(urlKey);
-  useEffect(() => {
-    if (urlKey === known.current) return;
-    known.current = urlKey;
-    setQuery(JSON.parse(urlKey) as SourceQuery);
-  }, [urlKey]);
-
-  const pendingWrite = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const write = useCallback(
-    (next: SourceQuery) => {
-      if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
-      pendingWrite.current = null;
-      known.current = keyOf(next);
-      shallow(sourceQueryParams(next));
-    },
-    [shallow],
+  const { href } = useUrlState();
+  const { query, change, type } = useListQuery(
+    (params) =>
+      parseSourceQuery({
+        filter: params.get("filter") ?? undefined,
+        q: params.get("q") ?? undefined,
+        page: params.get("page") ?? undefined,
+        sort: params.get("sort") ?? undefined,
+      }),
+    sourceQueryParams,
   );
-  const latest = useRef(query);
-  latest.current = query;
-  const flush = useCallback(() => {
-    if (pendingWrite.current !== null) write(latest.current);
-  }, [write]);
-  // A search still waiting is written when the document goes away (a
-  // reload, a link to another site, the tab closed): the entry is still
-  // this page's then. Browser Back inside the app cannot be caught before
-  // the entry changes (popstate fires after), so a search typed less than
-  // 250 ms before it, with the focus still in the field, is not kept.
-  useEffect(() => {
-    window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
-  }, [flush]);
-  // Leaving the page in the app drops a write still waiting: the URL is
-  // another page's by then.
-  useEffect(
-    () => () => {
-      if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
-    },
-    [],
-  );
-
-  const change = (next: SourceQuery) => {
-    setQuery(next);
-    write(next);
-  };
-  const typeSearch = (search: string) => {
-    const next = { ...query, search, page: 1 };
-    setQuery(next);
-    if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
-    pendingWrite.current = setTimeout(() => write(next), SEARCH_WRITE_MS);
-  };
+  const typeSearch = (search: string) => type({ ...query, search, page: 1 });
   // A single choice: pressing the chosen tile again goes back to All.
   const choose = (filter: SourceFilter) => {
     if (filter !== query.filter) change({ ...query, filter, page: 1 });
@@ -408,28 +336,24 @@ export function ConnectedList({
               />
             ))}
           </StatTileGroup>
-          {/* A search still waiting goes into the URL as soon as the
-              focus leaves the field (to open a source, say). */}
-          <div className="contents" onBlur={flush}>
-            <Toolbar
-              label={t("toolbarLabel")}
-              search={{
-                value: query.search,
-                onValueChange: typeSearch,
-                label: t("searchLabel"),
-                placeholder: t("searchPlaceholder"),
-                clearLabel: t("clearSearch"),
-              }}
-              count={
-                filtered
-                  ? t("countOf", {
-                      shown: number.format(shown.length),
-                      total: number.format(rows.length),
-                    })
-                  : t("count", { count: rows.length })
-              }
-            />
-          </div>
+          <Toolbar
+            label={t("toolbarLabel")}
+            search={{
+              value: query.search,
+              onValueChange: typeSearch,
+              label: t("searchLabel"),
+              placeholder: t("searchPlaceholder"),
+              clearLabel: t("clearSearch"),
+            }}
+            count={
+              filtered
+                ? t("countOf", {
+                    shown: number.format(shown.length),
+                    total: number.format(rows.length),
+                  })
+                : t("count", { count: rows.length })
+            }
+          />
         </>
       ) : null}
       <DataTable<SourceRow>
@@ -523,7 +447,7 @@ export function ConnectedList({
               link={(n, props) => (
                 <PageLink
                   href={href({ page: n === 1 ? null : String(n) })}
-                  onFollow={() => change({ ...query, page: n })}
+                  onFollow={() => change({ ...query, page: n }, "push")}
                   {...props}
                 />
               )}
@@ -532,38 +456,6 @@ export function ConnectedList({
         }
       />
     </>
-  );
-}
-
-/**
- * A page of the list: a real link (Cmd/Ctrl and middle clicks open it
- * elsewhere); a plain click changes the page in place, without a
- * navigation.
- */
-function PageLink({
-  href,
-  onFollow,
-  ...props
-}: { href: string; onFollow: () => void } & Record<string, unknown>) {
-  return (
-    <Link
-      href={href}
-      prefetch={false}
-      scroll={false}
-      {...props}
-      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-        if (
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return;
-        event.preventDefault();
-        onFollow();
-      }}
-    />
   );
 }
 

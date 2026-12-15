@@ -41,7 +41,9 @@ import { FormStepsSection } from "./sections/form-steps";
  * @netrics/ui in every state, in the request's language and theme. No
  * session needed and linked from nowhere; ?theme and ?locale force the
  * look for the visual checks (lib/gallery-request), ?wizardStep picks
- * the wizard example's step, ?galleryTab the link tabs' tab.
+ * the wizard example's step, ?galleryTab the link tabs' tab,
+ * ?galleryFlyout the open layers flyout, and ?galleryEditor=1 shows the
+ * layers' editor beside a filter (the Back guard's journeys).
  *
  * A new section: a component in ./sections/ that renders a GallerySection
  * with its own name, listed here, and a snapshot of

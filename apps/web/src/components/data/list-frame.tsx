@@ -13,18 +13,10 @@ import type { StatusTone } from "@netrics/ui/components/status-chip";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import { sortRows } from "@netrics/ui/lib/sort-rows";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { useCallback, useDeferredValue, useMemo, type ReactNode } from "react";
 
+import { PageLink } from "@/components/page/page-link";
+import { useListQuery } from "@/components/page/use-list-query";
 import { useUrlState } from "@/components/page/use-url-state";
 import type {
   DataSource,
@@ -39,7 +31,6 @@ import {
   listQueryParams,
   parseListQuery,
   searchRows,
-  type DataListQuery,
 } from "./data-list-query";
 import type { DataSection } from "./editor-param";
 import { InPageLink } from "./in-page-link";
@@ -49,14 +40,12 @@ import { InPageLink } from "./in-page-link";
  * search Toolbar over a DataTable whose rows open their preview or editor
  * on this page (editor-param.ts, in-page-link.tsx). The lists are whole
  * (the active project's, as the server page loads them), so search, sort
- * and page are URL state written in place, as on the Connected list:
- * typing waits 250 ms (or the field's blur, or the page going away)
- * before it reaches the URL, a change goes back to page 1, and Back from
- * an editor finds them as they were.
+ * and page are URL state written in place by the shared list query
+ * (useListQuery), as on the Connected list: typing waits 250 ms (or the
+ * focus moving, or the page going away) before it reaches the URL, a
+ * change goes back to page 1, and Back from an editor finds them as they
+ * were.
  */
-
-/** How long typing must pause before the search goes into the URL. */
-const SEARCH_WRITE_MS = 250;
 
 export type DeleteKind = "preparation" | "model";
 
@@ -80,73 +69,22 @@ export type DataListsProps = {
   updateOf: (id: string) => RowUpdate | null;
 };
 
-const QUERY_KEY = (query: DataListQuery) => JSON.stringify(query);
-
 /**
- * The list's search, sort and page: read from the URL, kept as state so
- * typing stays immediate, written back in place. A change the list did
- * not write (Back, a link) is adopted.
+ * The list's search, sort and page (useListQuery: written in place, a
+ * page as its own entry; a change the list did not write is adopted).
  */
-function useListQuery(section: DataSection) {
-  const params = useSearchParams();
-  const { shallow } = useUrlState();
-  const inUrl = parseListQuery(section, {
-    q: params.get("q"),
-    sort: params.get("sort"),
-    page: params.get("page"),
-  });
-  const urlKey = QUERY_KEY(inUrl);
-  const [query, setQuery] = useState(inUrl);
-  const known = useRef(urlKey);
-  useEffect(() => {
-    if (urlKey === known.current) return;
-    known.current = urlKey;
-    setQuery(JSON.parse(urlKey) as DataListQuery);
-  }, [urlKey]);
-
-  const pendingWrite = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const write = useCallback(
-    (next: DataListQuery) => {
-      if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
-      pendingWrite.current = null;
-      known.current = QUERY_KEY(next);
-      shallow(listQueryParams(next));
-    },
-    [shallow],
+function useDataListQuery(section: DataSection) {
+  const { query, change, type } = useListQuery(
+    (params) =>
+      parseListQuery(section, {
+        q: params.get("q"),
+        sort: params.get("sort"),
+        page: params.get("page"),
+      }),
+    listQueryParams,
   );
-  const latest = useRef(query);
-  latest.current = query;
-  const flush = useCallback(() => {
-    if (pendingWrite.current !== null) write(latest.current);
-  }, [write]);
-  useEffect(() => {
-    window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
-  }, [flush]);
-  // Leaving the list drops a write still waiting: the URL is no longer
-  // the list's own then.
-  useEffect(
-    () => () => {
-      if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
-    },
-    [],
-  );
-  const change = (next: DataListQuery) => {
-    setQuery(next);
-    write(next);
-  };
-  const typeSearch = (search: string) => {
-    const next = { ...latest.current, search, page: 1 };
-    setQuery(next);
-    if (pendingWrite.current !== null) clearTimeout(pendingWrite.current);
-    pendingWrite.current = setTimeout(() => write(next), SEARCH_WRITE_MS);
-  };
-  return {
-    query,
-    change,
-    typeSearch,
-    flush,
-  };
+  const typeSearch = (search: string) => type({ ...query, search, page: 1 });
+  return { query, change, typeSearch };
 }
 
 /** A preparation's or model's state in a word (#697: the server's flag). */
@@ -218,7 +156,7 @@ export function ListFrame<Row extends { id: string; name: string }>({
   const t = useT("data.list");
   const locale = useLocale();
   const { href } = useUrlState();
-  const { query, change, typeSearch, flush } = useListQuery(section);
+  const { query, change, typeSearch } = useDataListQuery(section);
   const search = useDeferredValue(query.search);
   const shown = useMemo(() => searchRows(rows, search), [rows, search]);
   const sort = query.sort;
@@ -238,28 +176,24 @@ export function ListFrame<Row extends { id: string; name: string }>({
   return (
     <>
       {rows.length ? (
-        // A search still waiting goes into the URL as soon as the focus
-        // leaves the field (to open a row, say).
-        <div className="contents" onBlur={flush}>
-          <Toolbar
-            label={t(`toolbarLabels.${section}`)}
-            search={{
-              value: query.search,
-              onValueChange: typeSearch,
-              label: t(`toolbarLabels.${section}`),
-              placeholder: t("searchPlaceholder"),
-              clearLabel: t("clearSearch"),
-            }}
-            count={
-              filtered
-                ? t("countOf", {
-                    shown: number.format(shown.length),
-                    total: number.format(rows.length),
-                  })
-                : t(`counts.${section}`, { count: rows.length })
-            }
-          />
-        </div>
+        <Toolbar
+          label={t(`toolbarLabels.${section}`)}
+          search={{
+            value: query.search,
+            onValueChange: typeSearch,
+            label: t(`toolbarLabels.${section}`),
+            placeholder: t("searchPlaceholder"),
+            clearLabel: t("clearSearch"),
+          }}
+          count={
+            filtered
+              ? t("countOf", {
+                  shown: number.format(shown.length),
+                  total: number.format(rows.length),
+                })
+              : t(`counts.${section}`, { count: rows.length })
+          }
+        />
       ) : null}
       <DataTable<Row>
         label={t(`tabs.${section}`)}
@@ -320,7 +254,7 @@ export function ListFrame<Row extends { id: string; name: string }>({
               link={(n, linkProps) => (
                 <PageLink
                   href={href({ page: n === 1 ? null : String(n) })}
-                  onFollow={() => change({ ...query, page: n })}
+                  onFollow={() => change({ ...query, page: n }, "push")}
                   {...linkProps}
                 />
               )}
@@ -329,34 +263,6 @@ export function ListFrame<Row extends { id: string; name: string }>({
         }
       />
     </>
-  );
-}
-
-/** A page of a list: a real link; a plain click changes the page in place. */
-function PageLink({
-  href,
-  onFollow,
-  ...props
-}: { href: string; onFollow: () => void } & Record<string, unknown>) {
-  return (
-    <Link
-      href={href}
-      prefetch={false}
-      scroll={false}
-      {...props}
-      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-        if (
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return;
-        event.preventDefault();
-        onFollow();
-      }}
-    />
   );
 }
 

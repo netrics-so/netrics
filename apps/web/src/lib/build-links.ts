@@ -1,0 +1,82 @@
+/*
+ * The Build area's URLs (stage 3 of milestone 18): where a link or an
+ * action opens a dashboard, screen, goal or template flyout. Each flyout
+ * is URL state of its list page (useFlyoutParam), so these are the one
+ * place its parameters are spelled. Pure; parameters without a value are
+ * left out, never written empty.
+ */
+
+/** How a new dashboard starts (`?new=`). */
+export type NewDashboardChoice = "blank" | "overview" | "brand";
+
+function workspacePath(workspaceId: string, rest: string): string {
+  return `/workspaces/${encodeURIComponent(workspaceId)}/${rest}`;
+}
+
+function withQuery(
+  path: string,
+  params: Record<string, string | null | undefined>,
+): string {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(params))
+    if (value) query.set(name, value);
+  const search = query.toString();
+  return search ? `${path}?${search}` : path;
+}
+
+/** The Dashboards list with the new dashboard flyout open (blank). */
+export function newDashboardHref(
+  workspaceId: string,
+  choice: NewDashboardChoice = "blank",
+): string {
+  return withQuery(workspacePath(workspaceId, "dashboards"), { new: choice });
+}
+
+/**
+ * "Show on screens" for a dashboard: from the list (`?onscreens=<id>`)
+ * or from the dashboard's own page (`?onscreens=1`).
+ */
+export function onScreensHref(
+  workspaceId: string,
+  dashboardId: string,
+  from: "list" | "page",
+): string {
+  return from === "list"
+    ? withQuery(workspacePath(workspaceId, "dashboards"), {
+        onscreens: dashboardId,
+      })
+    : withQuery(
+        workspacePath(
+          workspaceId,
+          `dashboards/${encodeURIComponent(dashboardId)}`,
+        ),
+        { onscreens: "1" },
+      );
+}
+
+/** The Screens list with the pairing flyout open, its fields filled. */
+export function pairHref(
+  workspaceId: string,
+  options: { dashboardId?: string; code?: string } = {},
+): string {
+  return withQuery(workspacePath(workspaceId, "screens"), {
+    pair: "1",
+    dashboard: options.dashboardId,
+    code: options.code,
+  });
+}
+
+/** The Screens list with one screen's flyout open. */
+export function screenHref(workspaceId: string, deviceId: string): string {
+  return withQuery(workspacePath(workspaceId, "screens"), { screen: deviceId });
+}
+
+/** The Goals list with a goal's flyout open (`new` for a new one). */
+export function goalHref(workspaceId: string, goal: string): string {
+  return withQuery(workspacePath(workspaceId, "goals"), { goal });
+}
+
+/** The Templates page. */
+export function templatesHref(workspaceId: string): string {
+  return workspacePath(workspaceId, "templates");
+}

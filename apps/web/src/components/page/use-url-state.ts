@@ -12,6 +12,8 @@ import {
   type TransitionStartFunction,
 } from "react";
 
+import { pushPageState, replacePageState } from "@/lib/leave-guard";
+
 /*
  * A page's query parameters as state (spec "List page": filters, sort
  * and page live in the URL, so a view can be linked, reloaded and reached
@@ -47,17 +49,19 @@ export type UrlState = {
   href(changes: Record<string, string | null>): string;
   /**
    * Changes parameters in place, without a navigation: no server
-   * request, no history entry, no loading state. For state the page
-   * already holds on the client (a filter of a whole list, a result
-   * already told). `history.replaceState(null, …)`, the way Next
-   * documents: the router takes the URL over, so useSearchParams, a
-   * refresh and Back all see it. Applies to the URL as it is now, so a
+   * request, no loading state. For state the page already holds on the
+   * client (a filter of a whole list, a result already told). Written
+   * through lib/leave-guard's replacePageState (`replace`, the default)
+   * or pushPageState (`push`), which the router takes over as Next
+   * documents (useSearchParams, a refresh and Back all see it) and which
+   * keep the leave guard's marks, so a dirty editor's Back guard holds
+   * after the write (#1152). Applies to the URL as it is now, so a
    * delayed write never undoes another one. The URL's fragment is kept.
    *
-   * `push` adds a history entry instead (`history.pushState(null, …)`,
-   * just as integrated): for a view Back and Forward should reach, such
-   * as a tab of a page whose tabs need no server. Filters, search, sort
-   * and page stay `replace` (the default), so typing leaves no trail.
+   * The rule (packages/ui README, "Page patterns"): what narrows or
+   * orders a list (filters, search, sort) replaces, so typing leaves no
+   * trail; opening a named thing (a flyout, a tab that is a place) and
+   * a list's page push, so Back and Forward reach them.
    */
   shallow(
     changes: Record<string, string | null>,
@@ -117,8 +121,8 @@ export function useUrlState(): UrlState {
       // The same URL again (the current tab clicked) adds no dead entry.
       if (mode === "push" && url === path + window.location.search + hash)
         return;
-      if (mode === "push") window.history.pushState(null, "", url);
-      else window.history.replaceState(null, "", url);
+      if (mode === "push") pushPageState(url);
+      else replacePageState(url);
     },
     [],
   );

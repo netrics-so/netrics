@@ -29,6 +29,23 @@ const UnsavedWork = createContext<
 >(null);
 
 /**
+ * How many layers (flyouts) lie between a guard and its page: a guard of
+ * a deeper layer is asked about first at browser Back (see the Back
+ * guards below).
+ */
+const GuardLayer = createContext(0);
+
+/**
+ * Puts the guards inside it one layer above the guards around it (a
+ * GuardedFlyout over a page's editor): at browser Back with both dirty,
+ * the inner one is asked about first, and its Leave closes it in place.
+ */
+export function LeaveGuardLayer({ children }: { children: ReactNode }) {
+  const depth = useContext(GuardLayer);
+  return createElement(GuardLayer, { value: depth + 1 }, children);
+}
+
+/**
  * Tells `onChange` whether any leave guard inside it (useLeaveGuard, a
  * GuardedFlyout) has unsaved work: true while one is dirty, false once
  * none is, a guard that unmounts counting as clean. For a page whose
@@ -112,25 +129,176 @@ export function leavesPage(
 
 /*
  * Browser Back (opt-in, `{ history: true }`). Back cannot be cancelled,
- * so while there are unsaved changes the page stands on an extra history
- * entry of its own URL (the sentinel) above the entry it was on (the
- * base, marked). Back then only steps from the sentinel down to the base:
- * the same URL, nothing changes. In that same popstate the guard puts the
- * sentinel back and asks. A further Back while it asks again only steps
- * off the sentinel (which is put back again), so the page never leaves
- * its own URL while the question is open, whatever lies below the base
- * (another route of the app, another site). The router sees every one of
- * these pops (its popstate listener was added first and runs first), but
- * each lands on this page's own URL, so nothing unmounts. Stay keeps the
- * sentinel; Leave goes back past the base. Once the changes are saved or
- * discarded the sentinel is taken back (releaseHistoryGuard), so no dead
- * entry stays.
+ * so while a page holds unsaved work it stands on an extra history entry
+ * above the entry it was on. Back then only steps between two entries
+ * that show the same thing, and the module asks.
  *
- * A router refresh rewrites the current entry's state (Next.js keeps no
- * custom state then), so the sentinel is also known by the module's
- * record, its URL and, where the browser has the Navigation API, its
- * index; its mark is put back after a render. Marks carry a token unique
- * to this document, so an earlier document's marks never match.
+ * THE MODEL. What an entry is, it says itself (its `history.state`),
+ * so a reload, the router and a second copy of this module all read the
+ * same. The module's memory holds only which extra entry is live and
+ * which steps of its own are under way.
+ *
+ * Entries
+ * - page state: any entry of a page. May carry ID, HOME, FROM (the URL
+ *   it was pushed from) and STEP. A state pushed on the same path
+ *   (pushPageState, or the router's push) takes the home of the entry it
+ *   was pushed from, where that entry carries an id; else it starts a
+ *   home of its own. The states that share a home are a family: the
+ *   chain of pushes from one entry of the page, whichever tab, filter
+ *   or flyout each shows.
+ * - floor: a page state a guard armed on. BASE holds a token.
+ * - extra: the entry the module pushed above a floor. SENTINEL (STALE
+ *   once its work was saved) holds the floor's token, UNDER the floor's
+ *   id, home, from and URL. It stands for its floor: the id, the home,
+ *   pageStateFrom and backLeavesPage answer for the floor.
+ *   - live: the one the module remembers (`sentinel`). At most one.
+ *   - dead: every other one (saved, left, its page gone, reloaded).
+ *     In the code the live extra entry is the `sentinel`, its floor the
+ *     base.
+ *   - twin: a dead extra entry whose URL is still its floor's. A dead
+ *     one whose URL was changed in place (a saved flyout moved to what
+ *     it made) is a page state of its own, except that Back from it
+ *     still goes on past its floor.
+ * - a floor that is itself a dead extra entry: a guard armed on a dead
+ *   extra entry that is no twin, that has entries above it or, without
+ *   the Navigation API, that an earlier load made. The entry then
+ *   carries both kinds of mark (STALE or SENTINEL with UNDER, and BASE
+ *   with the new token); the extra entry above it says so (UNDER.twin
+ *   holds the dead token). Below it lies its own floor, which shows
+ *   nothing new: whatever passes the one passes the other.
+ *
+ * Invariants (between events, with no step of the module under way)
+ * 1. An extra entry lies directly above its floor and was pushed from
+ *    it, so both belong to one document, also after a reload.
+ * 2. When armed, the live extra entry and its floor show the same URL:
+ *    Back from it changes nothing on the page. The exception: a write
+ *    in place on the live extra entry (replacePageState, the router's
+ *    replace: a filter typed while dirty) changes its URL and not its
+ *    floor's; the module follows it and pushes the new URL again at
+ *    Back (see the limits).
+ * 3. Work that is unsaved and was not left stands on the live extra
+ *    entry or on an entry of the page's path above it (a state the
+ *    router pushed, an in-page anchor). The extra entry stays live
+ *    there, however many entries lie above, until the work is saved or
+ *    left, the entry is taken over (pushPageState) or the page stands
+ *    on another path. No entry of another page lies above the work
+ *    (Forward cannot leave it).
+ * 4. The module moves through the history only inside a Back the reader
+ *    pressed, a Leave, or a close the page asked for (backPageState,
+ *    releaseHistoryGuard). Typing, saving, Stay and the router's writes
+ *    never move it and never change the URL.
+ * 5. The module runs no timer to judge what the page shows. (One timer
+ *    remains: without the Navigation API, a Leave whose Back goes
+ *    nowhere within 500 ms had nothing below it.)
+ *
+ * Events
+ * - arm (a guard turns dirty, or its entryKey changes): the entry
+ *   becomes a floor and an extra entry is pushed above it, which drops
+ *   every entry above. On a dead twin with nothing above it, that entry
+ *   is live again instead (no new entry).
+ * - turn clean: the live extra entry is dead (STALE). Nothing moves, so
+ *   a navigation the save starts is never cancelled.
+ * - save, then navigate: a push leaves the dead extra entry below; the
+ *   router's replace or refresh keeps its marks (the wrapper below) and
+ *   may change its URL.
+ * - the router pushes above the live extra entry (a tab set through the
+ *   router while dirty), any number of times: nothing; the extra entry
+ *   stays live below. Back onto those entries and onto the extra entry
+ *   itself changes nothing.
+ * - Back from the live extra entry onto its floor: the innermost dirty
+ *   guard is asked and the extra entry is pushed again at once. A page
+ *   guard whose floor is a state pushed after the entry it was mounted
+ *   on is not asked: the module steps on to the state below and arms
+ *   there.
+ * - Back from a dead extra entry onto its floor: the same view twice,
+ *   so the module steps on, once per twin.
+ * - Stay: nothing; the extra entry is back already.
+ * - Leave, for a layer (a flyout): it steps off the extra entry and
+ *   closes in place.
+ * - Leave, for a page guard (leaveAtBack): Back past the floor, then on,
+ *   one entry at a time, while the entry it lands on is on the page's
+ *   path and is one of: a state of the floor's family (its HOME, or its
+ *   ID where it has no HOME, is the floor's home); a dead extra entry
+ *   that stands for such a state (by its UNDER); the floor of a dead
+ *   extra entry just passed (its BASE is that entry's token). It stops
+ *   on the first other entry. That is the floor's whole family of
+ *   states, not only the state that was shown: every tab, filter and
+ *   flyout state in the chain of pushes the floor belongs to.
+ * - after a Leave that stopped on the page's own path: the guard that
+ *   asked may be about to unmount (a form on one tab, however late the
+ *   page renders) or may stay with its work (an entry of the page the
+ *   module could not place). Nothing is decided then. The Leave stands
+ *   as consent to lose the work as it was; only when the reader goes on
+ *   working there (a key, a pointer press, an input) with that guard
+ *   still mounted and dirty does it guard again, armed at that moment.
+ *   (Should that guard unmount after all, the entry it armed is dead,
+ *   like any saved one.)
+ * - Forward onto a dead extra entry: nothing (the same view twice).
+ * - reload: the memory is gone, every extra entry is dead, the marks
+ *   stay.
+ * - the router's own writes: a replace on the same path keeps the
+ *   marks; a push on the same path becomes a page state of the family.
+ *
+ * Known limits (also in packages/ui/README.md), each with what the
+ * reader sees
+ * - Stay drops Forward entries above the guard's extra entry. After the
+ *   router pushed a state above it while dirty and the reader came back
+ *   and answered Stay, Forward goes nowhere. URL, place and work stay.
+ * - Back from a saved entry on a page without a mounted guard shows the
+ *   same view once more. The module listens only while a guard is
+ *   mounted; so one Back press seems to do nothing. The same after a
+ *   raw `history.replaceState` dropped the marks.
+ * - A write in place on the live extra entry (a filter typed while
+ *   dirty): at Back the URL is the floor's for the length of one event
+ *   handler, then the extra entry's again. The reader sees nothing if
+ *   the page reads its URL through `useSearchParams` or
+ *   `subscribePageState`; a part that reads `location` synchronously in
+ *   a popstate listener of its own renders the old URL once. A page
+ *   that swaps what a still dirty editor shows by such a write releases
+ *   the guard first (releaseHistoryGuard).
+ * - A save that replaces the route (the router's replace to another
+ *   path) drops the marks: Back from the new page shows the old page's
+ *   clean form once, as after a push.
+ * - Without the Navigation API, typing after a reload on a saved entry
+ *   adds one entry (nothing tells that none lies above): Forward and
+ *   Back then show the same view once more.
+ * - Leave goes past every state of the page that shares the floor's
+ *   history (its family), so it may land before the tab or filter the
+ *   reader came from: a form on one tab reached from another tab that
+ *   held a guard lands on the page before; an item editor opened over a
+ *   filtered list lands on the list without a filter that was pushed
+ *   above it (a filter written in place stays).
+ * - A Leave that lands on an entry of the page the module cannot place
+ *   (made before the module loaded, or by a raw write): the editor is
+ *   still shown with its work. Untouched, the next Back leaves without
+ *   a second question. After such a Leave the guard arms again on a
+ *   key, a pointer press, an `input` event, or the form turning clean
+ *   and then dirty; not on focus alone, and not when code changes a
+ *   form that stays dirty (that change goes with the next untouched
+ *   Back).
+ * - A key press or a click while a slow page still shows the form just
+ *   left arms the guard for it once more; the form then unmounts and
+ *   one entry is left: one Back shows the same view once.
+ * - A jump through the browser's history list while dirty is not asked
+ *   about (Back cannot be cancelled, and the module only learns of it
+ *   afterwards). To another page: the work is gone. To an earlier entry
+ *   of the same page: the work is still shown and the next untouched
+ *   Back leaves without a question. A Forward press after such a jump
+ *   can do nothing.
+ * - Without the Navigation API, a Leave whose traversal takes over
+ *   500 ms (a slow full load of an earlier document's page) is taken
+ *   for having nothing below: `onLeaveInPlace` runs as well, and the
+ *   reader lands one entry further back.
+ * - Without the Navigation API, a router entry above the work that
+ *   shows the floor's URL (a tab link back to the first tab) is taken
+ *   for the floor: the question comes one Back early. Stay keeps
+ *   everything.
+ * - Forward after a Leave can reach a state the reader saved past: the
+ *   clean create form of a flyout that had moved to what it made.
+ *
+ * Marks carry a token unique to the document that made them; an earlier
+ * document's are read the same way (they say what the entry is), never
+ * matched against this document's memory.
  */
 const SENTINEL = "netricsLeaveGuard";
 const BASE = "netricsLeaveGuardBase";
@@ -140,25 +308,79 @@ const BASE = "netricsLeaveGuardBase";
  * browser cannot tell what lies below an entry (backLeavesPage).
  */
 const STEP = "netricsPageStep";
+/**
+ * On an entry pushPageState made: the URL it was pushed from, so a state
+ * the page opened (a flyout) can tell, also after a reload or a write in
+ * place, that Back closes it (pageStateFrom).
+ */
+const FROM = "netricsPageFrom";
+/** Every entry the module touches has an id of its own. */
+const ID = "netricsEntryId";
+/**
+ * The id of the entry where the page's own state began: a page state
+ * (pushPageState, or the router's push to the same path) carries the
+ * home of the entry it was pushed from. A page guard asks at Back only
+ * on its home entry (or one it cannot place): Back from a state above
+ * home returns to another state of the same page and loses nothing.
+ */
+const HOME = "netricsEntryHome";
+/**
+ * On a guard's extra entry, sentinel or stale: the marks of the entry
+ * below it (its base), so the extra entry tells what it stands for from
+ * itself, also after a reload or with the module's memory gone.
+ */
+const UNDER = "netricsLeaveGuardUnder";
+/**
+ * A guard's extra entry it no longer needs (its work was saved) and left
+ * standing instead of taking it back: a Back of its own then would be a
+ * popstate that cancels the navigation a save often starts (Next.js
+ * drops a pending navigation at any popstate). Back from it onto its
+ * base goes on past the base by itself; every such entry is known by
+ * its own mark, on whatever page and after a reload.
+ */
+const STALE = "netricsLeaveGuardStale";
 /** This document's marks: unique per load, counted per arming. */
 const DOCUMENT = Math.random().toString(36).slice(2);
 let armed = 0;
+let ids = 0;
+const newId = () => `${DOCUMENT}.${++ids}`;
+/** What an extra entry knows of its floor (UNDER). */
+type Under = {
+  id: string | null;
+  home: string | null;
+  from: string | null;
+  step: boolean;
+  /** The floor's URL when the extra entry was put above it. */
+  href: string | null;
+  /** The floor is itself a dead extra entry: its token. */
+  twin: string | null;
+};
+const NO_UNDER: Under = {
+  id: null,
+  home: null,
+  from: null,
+  step: false,
+  href: null,
+  twin: null,
+};
 /** The sentinel the page stands on: its URL and mark. */
 let sentinel: { href: string; token: string } | null = null;
 /** The base below it: its mark and place. */
 let baseToken = "";
 let baseIndex: number | null = null;
-/** The base is itself an entry the page put above another of its own. */
-let baseIsStep = false;
+/** What the live extra entry knows of its floor. */
+let under: Under = NO_UNDER;
+/**
+ * The STALE token of the entry the page stood on before the last
+ * traversal (read from that entry): Back from it onto its base is a
+ * press that shows nothing new, so the module goes on past the base.
+ */
+let lastStale: string | null = null;
+/** The own pops that only tell a release it is done (resetHistoryGuard). */
+const releaseWaiters = new WeakSet<() => void>();
 /** Back presses this module makes itself, with what waits for them. */
 let ownPops: (() => void)[] = [];
 let releasing: Promise<void> | null = null;
-/**
- * The guard is stepping off its extra entry itself (it lets go, or a
- * leave was confirmed): the sentinel is forgotten already, but until the
- * history has moved the page still stands on that entry.
- */
-let steppingOff = false;
 /**
  * The link whose leave was confirmed and whose click is being repeated:
  * every guard of the page lets it pass (one question for all of them).
@@ -167,6 +389,168 @@ let repeating: HTMLAnchorElement | null = null;
 
 const stateOf = () =>
   (window.history.state as Record<string, unknown> | null) ?? null;
+const text = (value: unknown) => (typeof value === "string" ? value : null);
+
+/*
+ * The module's marks outlive the router's own writes. Next.js replaces
+ * the current entry's state with router state only at every soft
+ * navigation that replaces it (a router refresh, `router.replace`), and
+ * would drop these marks (and any page's own, Data & measures' opener).
+ * `history.replaceState` is wrapped once: a write that carries Next's
+ * state (`__NA`) and stays on the same path keeps every key of the entry
+ * that is not Next's. Next's own push to the same path (`router.push` to
+ * another search) becomes a page state of the page: an id, its home and
+ * where it came from. The module's own writes pass as they are
+ * (`writing`). A wrapper, not a map keyed by the Navigation API's entry
+ * key: the marks stay in the entry itself, so they survive a reload and
+ * work in browsers without that API too.
+ */
+/**
+ * What the one wrapper shares with the module instance that installed it
+ * last: whether the module is writing, and how it reads an entry's home.
+ * Kept on `history` itself, so a second instance of this module (a hot
+ * reload, a test's fresh module) takes it over instead of leaving the
+ * first instance's flag behind.
+ */
+type Shared = {
+  writing: boolean;
+  homeOfHere: () => string | null;
+  /** The router wrote the current entry (its URL may have changed). */
+  replaced: () => void;
+  /** Somebody pushed an entry. */
+  pushed: () => void;
+};
+const SHARED = Symbol.for("netrics.leaveGuard.history");
+function shared(): Shared | null {
+  if (typeof window === "undefined") return null;
+  const history = window.history as History & { [SHARED]?: Shared };
+  return history[SHARED] ?? null;
+}
+/**
+ * The module's keys an entry keeps through in-place writes. STEP is the
+ * one a router write may take away: an entry that lost it counts as one
+ * Back leaves from (a question too many, never one too few).
+ */
+const MODULE_KEYS = [SENTINEL, BASE, FROM, ID, HOME, UNDER, STALE];
+function samePath(url: string | URL | null | undefined): boolean {
+  if (url === null || url === undefined) return true;
+  try {
+    return (
+      new URL(String(url), window.location.href).pathname ===
+      window.location.pathname
+    );
+  } catch {
+    return false;
+  }
+}
+function ownKeys(state: Record<string, unknown> | null, withStep = false) {
+  const kept: Record<string, unknown> = {};
+  for (const key of withStep ? [...MODULE_KEYS, STEP] : MODULE_KEYS)
+    if (state?.[key] !== undefined) kept[key] = state[key];
+  return kept;
+}
+function keepMarks() {
+  if (typeof window === "undefined") return;
+  const history = window.history as History & { [SHARED]?: Shared };
+  const existing = history[SHARED];
+  if (existing) {
+    // Installed by an earlier instance: this one takes the hooks over.
+    existing.writing = false;
+    existing.homeOfHere = homeOfHere;
+    existing.replaced = followSentinel;
+    existing.pushed = notOnTop;
+    return;
+  }
+  const state: Shared = {
+    writing: false,
+    homeOfHere,
+    replaced: followSentinel,
+    pushed: notOnTop,
+  };
+  history[SHARED] = state;
+  const replace = history.replaceState.bind(history);
+  const push = history.pushState.bind(history);
+  history.replaceState = function (data, unused, url) {
+    if (
+      !state.writing &&
+      (data as Record<string, unknown> | null)?.__NA === true &&
+      samePath(url)
+    )
+      data = { ...ownKeys(stateOf()), ...(data as object) };
+    replace(data, unused, url);
+    if (!state.writing) state.replaced();
+  };
+  history.pushState = function (data, unused, url) {
+    if (
+      !state.writing &&
+      (data as Record<string, unknown> | null)?.__NA === true &&
+      samePath(url)
+    ) {
+      const home = state.homeOfHere();
+      data = {
+        ...(data as object),
+        [STEP]: true,
+        [FROM]: window.location.href,
+        [ID]: newId(),
+        ...(home ? { [HOME]: home } : {}),
+      };
+    }
+    push(data, unused, url);
+    state.pushed();
+  };
+}
+keepMarks();
+
+/**
+ * The live extra entry's URL was changed in place: the guard keeps the
+ * new one, so after a Back question the page and its URL still agree.
+ */
+function followSentinel() {
+  if (sentinel && onSentinel())
+    sentinel = { ...sentinel, href: window.location.href };
+}
+
+/**
+ * The token of the extra entry the module pushed last, while that entry
+ * is still the last of the history: nothing was pushed and nothing
+ * traversed since. For browsers without the Navigation API, which
+ * cannot tell whether entries lie above the current one.
+ */
+let topToken: string | null = null;
+function notOnTop() {
+  topToken = null;
+}
+if (typeof window !== "undefined")
+  window.addEventListener("popstate", notOnTop);
+
+/**
+ * No entry lies above the extra entry `token` the page stands on, so
+ * Forward goes nowhere: told by the Navigation API, else by the
+ * module's own record.
+ */
+function nothingAbove(token: string): boolean {
+  const index = currentIndex();
+  const entries = navigationApi()?.entries?.();
+  if (index !== null && entries) return entries.length - 1 === index;
+  return topToken === token;
+}
+
+/** The module's own history writes: the wrapper lets them pass. */
+function write(
+  kind: "push" | "replace",
+  data: Record<string, unknown> | null,
+  url?: string,
+) {
+  const flags = shared();
+  if (flags) flags.writing = true;
+  try {
+    if (kind === "push") window.history.pushState(data, "", url);
+    else if (url === undefined) window.history.replaceState(data, "");
+    else window.history.replaceState(data, "", url);
+  } finally {
+    if (flags) flags.writing = false;
+  }
+}
 
 /** A history entry as the Navigation API tells it. */
 export type HistoryEntryBelow = { sameDocument: boolean; url: string | null };
@@ -195,7 +579,66 @@ function currentIndex(): number | null {
 function isStep(state: Record<string, unknown> | null): boolean {
   // A guard's extra entry left in the history is one too: it was put
   // above its base, an entry of the same page.
-  return state?.[STEP] === true || typeof state?.[SENTINEL] === "string";
+  return (
+    state?.[STEP] === true ||
+    typeof state?.[SENTINEL] === "string" ||
+    typeof state?.[STALE] === "string"
+  );
+}
+
+/** An extra entry's record of its base. */
+function underOf(state: Record<string, unknown> | null): Under {
+  const value = (state?.[UNDER] ?? {}) as Record<string, unknown>;
+  return {
+    id: text(value.id),
+    home: text(value.home),
+    from: text(value.from),
+    step: value.step === true,
+    href: text(value.href),
+    twin: text(value.twin),
+  };
+}
+
+/** The current entry's id and home; an entry without them gets them. */
+function placeOfHere(): { id: string; home: string } {
+  const below = underHere();
+  if (below?.id) return { id: below.id, home: below.home ?? below.id };
+  const state = stateOf();
+  const id = text(state?.[ID]);
+  if (id) return { id, home: text(state?.[HOME]) ?? id };
+  const fresh = newId();
+  write("replace", { ...(state ?? {}), [ID]: fresh, [HOME]: fresh });
+  return { id: fresh, home: fresh };
+}
+
+/**
+ * On a guard's extra entry, live or dead: what it knows of the entry
+ * below it. Null on any other entry.
+ */
+function underHere(): Under | null {
+  if (sentinel && onSentinel()) return under;
+  return deadExtraToken() === null ? null : underOf(stateOf());
+}
+
+/**
+ * The page stands on a dead extra entry that still shows what its floor
+ * shows (its URL was not changed in place since): a twin of the floor,
+ * so it can stand for it. One whose URL changed is a page state of its
+ * own; only Back from it still goes on past its floor.
+ */
+function onDeadTwin(): boolean {
+  return (
+    deadExtraToken() !== null &&
+    underOf(stateOf()).href === window.location.href
+  );
+}
+
+/** The home the current entry shares, without marking it. */
+function homeOfHere(): string | null {
+  const below = underHere();
+  if (below) return below.home ?? below.id;
+  const state = stateOf();
+  return text(state?.[HOME]) ?? text(state?.[ID]);
 }
 
 /**
@@ -216,6 +659,13 @@ function onBase(): boolean {
   );
 }
 
+/** The page stands on an entry of `href`'s path. */
+function onPathOf(href: string): boolean {
+  return (
+    new URL(href, window.location.href).pathname === window.location.pathname
+  );
+}
+
 /** The page stands on the sentinel. */
 function onSentinel(): boolean {
   if (!sentinel) return false;
@@ -227,49 +677,110 @@ function onSentinel(): boolean {
   );
 }
 
-/** Marks the current entry as the base and puts the sentinel above it. */
+/**
+ * Arms the guard where the page stands: the current entry becomes the
+ * floor (marked) and the extra entry goes above it, which also drops
+ * every entry above (Forward from unsaved work would lose it unasked).
+ * Standing on a dead extra entry that is still a twin of its floor, with
+ * nothing above it, that entry is taken up again as the live one, so a
+ * page saved and edited many times keeps one extra entry. Never a
+ * traversal and never a URL change: arming happens at a keystroke.
+ */
 function armSentinel() {
-  if (sentinel) return;
+  if (sentinel) {
+    if (onSentinel()) return;
+    // Left behind: the router pushed above it (a link to another state).
+    // It is history now; what needs guarding is guarded here.
+    sentinel = null;
+  }
   const href = window.location.href;
+  const dead = deadExtraToken();
+  if (dead !== null && onDeadTwin() && nothingAbove(dead)) {
+    under = underOf(stateOf());
+    baseToken = dead;
+    const index = currentIndex();
+    baseIndex = index === null ? null : index - 1;
+    sentinel = { href, token: dead };
+    write("replace", { [SENTINEL]: dead, [UNDER]: under });
+    lastStale = null;
+    return;
+  }
+  const below = underHere();
+  const place = placeOfHere();
+  const before = stateOf();
   armed += 1;
   baseToken = `${DOCUMENT}:${armed}`;
   baseIndex = currentIndex();
-  baseIsStep = isStep(stateOf());
-  // The base keeps its state (Next.js's router state included), marked.
-  window.history.replaceState(
-    { ...(stateOf() ?? {}), [BASE]: baseToken },
-    "",
+  under = {
+    id: place.id,
+    home: place.home,
+    from: below ? below.from : text(before?.[FROM]),
+    step: isStep(before),
     href,
-  );
+    twin: dead,
+  };
+  // The floor keeps its state (Next.js's router state included), marked.
+  // No URL: the router then takes it as no navigation at all.
+  write("replace", { ...(before ?? {}), [BASE]: baseToken });
   pushSentinel(href);
+}
+
+/**
+ * No guard needs the sentinel any more (the work was saved or dropped):
+ * it is left standing, unmarked as the sentinel, instead of taken back
+ * by a Back of the module's own, which would cancel a navigation the
+ * save starts. Back from it later goes on past its base by itself.
+ */
+function retireSentinel() {
+  if (!sentinel) return;
+  if (!onSentinel()) {
+    sentinel = null;
+    return;
+  }
+  const token = sentinel.token;
+  sentinel = null;
+  // No URL: no navigation for the router, which may be navigating.
+  write("replace", { [STALE]: token, [UNDER]: under });
+  lastStale = token;
 }
 
 /** The sentinel above the base (the base already marked). */
 function pushSentinel(href: string) {
-  // Only the marker: Next.js adds its own router state to the entry.
-  window.history.pushState({ [SENTINEL]: baseToken }, "", href);
+  // Only the module's marks: Next.js adds its own router state.
+  write("push", { [SENTINEL]: baseToken, [UNDER]: under }, href);
+  topToken = baseToken;
   sentinel = { href, token: baseToken };
-  steppingOff = false;
+  lastStale = null;
 }
 
 /**
- * Takes the history guard's extra entry back, if the page stands on it;
- * resolves once it is gone. Call before changing the URL in place (a new
- * item's first save) or navigating after a confirmed leave.
+ * Steps back off the guard's extra entry (the live one, or one retired
+ * at a save that is still a twin of its floor), if the page stands on
+ * it; resolves once the page stands on the floor. For two cases only: a
+ * page that closes its editor in place, and a page that swaps what a
+ * still dirty editor shows by an in-place URL change (a new item's first
+ * save in the custom API builder). Never after a save that turned the
+ * guard clean: that needs no call, also when a navigation follows at
+ * once, and a Back here would cancel that navigation.
  */
 export function releaseHistoryGuard(): Promise<void> {
   if (releasing) return releasing;
-  if (typeof window === "undefined" || !onSentinel()) {
+  if (typeof window === "undefined") return Promise.resolve();
+  // The live extra entry, or one retired at a save that is still a twin
+  // of its floor. Any other entry is a page state: nothing to take back.
+  const retired = typeof stateOf()?.[STALE] === "string" && onDeadTwin();
+  if (!onSentinel() && !retired) {
     sentinel = null;
     return Promise.resolve();
   }
   sentinel = null;
-  steppingOff = true;
   releasing = new Promise<void>((resolve) => {
-    ownPops.push(() => {
+    const done = () => {
       releasing = null;
       resolve();
-    });
+    };
+    releaseWaiters.add(done);
+    ownPops.push(done);
     window.history.back();
   });
   return releasing;
@@ -278,50 +789,93 @@ export function releaseHistoryGuard(): Promise<void> {
 /**
  * A new history entry for another state of the same page (a wizard's
  * next step), in place of `history.pushState(null, "", href)`. Standing
- * on the guard's extra entry, that entry becomes the new one (replaced,
- * and the guard forgets it), so walking back never meets a twin of the
- * page; the guard arms again wherever the new state needs it.
+ * on the live extra entry, or on a dead one that is still a twin of its
+ * floor, that entry becomes the new one (replaced), so walking back
+ * never meets a twin of the page; the guard arms again wherever the new
+ * state needs it. A dead extra entry whose URL was changed in place (a
+ * saved flyout moved to what it made) is a state of its own: the new
+ * entry goes above it.
  */
-export function pushPageState(href: string): void {
-  // Marked as an entry above another entry of the page (see STEP); the
-  // router adds its own state.
-  if (sentinel && onSentinel()) {
+export function pushPageState(
+  href: string,
+  /** The page's own marks for the new entry (Data & measures' opener). */
+  marks: Record<string, unknown> = {},
+): void {
+  // Marked as a state of the page (STEP), with where it was pushed from
+  // (FROM) and the home it shares (HOME); the router adds its own state.
+  const id = newId();
+  const state = {
+    ...marks,
+    [STEP]: true,
+    [FROM]: window.location.href,
+    [ID]: id,
+    // A state of the same page shares its home; another path starts one.
+    [HOME]: samePath(href) ? (homeOfHere() ?? id) : id,
+  };
+  const live = sentinel !== null && onSentinel();
+  write(live || onDeadTwin() ? "replace" : "push", state, href);
+  if (live) {
     sentinel = null;
-    window.history.replaceState({ [STEP]: true }, "", href);
-  } else {
-    window.history.pushState({ [STEP]: true }, "", href);
+    // A guard that does not follow the page's entries (no entryKey: an
+    // editor under a flyout that opens) still holds its work here: it is
+    // guarded again on the new entry. Keyed guards arm themselves.
+    queueMicrotask(() => {
+      if (needsSentinel((guard) => !guard.keyed)) armSentinel();
+    });
   }
+  lastStale = null;
   for (const moved of [...positionListeners]) moved();
 }
 
 /**
  * Changes the current entry's URL in place (a search typed into the
- * page), in place of `history.replaceState(null, "", href)`. On the
- * guard's extra entry the entry keeps its mark and the guard its new URL,
- * so after a Back question the page and its URL still agree.
+ * page), in place of `history.replaceState(null, "", href)`. Every mark
+ * of the entry stays; on the guard's extra entry the guard keeps its new
+ * URL, so after a Back question the page and its URL still agree.
  */
 export function replacePageState(href: string): void {
-  if (sentinel && onSentinel()) {
-    // Only the marker, as pushSentinel: Next.js adds its own router state
-    // and learns the new URL (with its keys in the state it would not).
-    window.history.replaceState({ [SENTINEL]: sentinel.token }, "", href);
-    sentinel = { ...sentinel, href: window.location.href };
-    for (const moved of [...positionListeners]) moved();
+  const before = stateOf();
+  const kept = ownKeys(before, true);
+  write("replace", Object.keys(kept).length > 0 ? kept : null, href);
+  followSentinel();
+  for (const moved of [...positionListeners]) moved();
+}
+
+/**
+ * Back to the entry below, in place of `history.back()`, for a page that
+ * closes a state it pushed itself (a flyout opened by useFlyoutParam).
+ * Standing on a guard's extra entry, live or dead, it goes past it and
+ * the entry it stands for (and past that one's twin floor, where it was
+ * a dead extra entry itself), so the Back is not taken for a Back to ask
+ * about; a guard still dirty is guarded again where the page lands.
+ */
+export function backPageState(): void {
+  const below = underHere();
+  if (below) {
+    sentinel = null;
+    ownPops.push(
+      pastTwins(below.twin, () => {
+        if (needsSentinel()) armSentinel();
+      }),
+    );
+    window.history.go(-2);
     return;
   }
-  // The entry stays what it is: one put above another of the page, or
-  // not, and the guard's base (its mark), if it is one.
-  const before = stateOf();
-  const kept = {
-    ...(before?.[STEP] === true ? { [STEP]: true } : {}),
-    ...(typeof before?.[BASE] === "string" ? { [BASE]: before[BASE] } : {}),
-  };
-  window.history.replaceState(
-    Object.keys(kept).length > 0 ? kept : null,
-    "",
-    href,
-  );
-  for (const moved of [...positionListeners]) moved();
+  window.history.back();
+}
+
+/**
+ * The URL the current page state was pushed from (pushPageState, or the
+ * router's push to the same path), or null for an entry the page did not
+ * push (a direct load). On the guard's extra entry, its base's. It
+ * survives a reload, in-place writes and the router's refresh, so a
+ * flyout opened by a link or before a reload still knows that Back
+ * closes it (useFlyoutParam's close).
+ */
+export function pageStateFrom(): string | null {
+  if (typeof window === "undefined") return null;
+  const below = underHere();
+  return below ? below.from : text(stateOf()?.[FROM]);
 }
 
 /**
@@ -353,13 +907,10 @@ export function backLeavesFrom(
  */
 export type SamePage = (url: URL) => boolean;
 
-/**
- * The page stands on the guard's extra entry: the sentinel it holds, or
- * the one it is stepping off until the history has moved.
- */
+/** The page stands on a guard's extra entry, live or dead. */
 function onExtraEntry(): boolean {
   if (sentinel !== null) return onSentinel();
-  return steppingOff && stateOf()?.[SENTINEL] === baseToken;
+  return deadExtraToken() !== null;
 }
 
 /**
@@ -388,7 +939,8 @@ export function backLeavesPage(samePage?: SamePage): boolean {
     const at = onExtra ? index - 1 : index;
     return backLeavesFrom(entries[at - 1], window.location.pathname, samePage);
   }
-  return !(onExtra ? baseIsStep : isStep(stateOf()));
+  const stepBelow = (underHere() ?? under).step;
+  return !(onExtra ? stepBelow : isStep(stateOf()));
 }
 
 /** Told when the page's place in the history may have changed. */
@@ -440,11 +992,379 @@ export function useBackLeavesPage(samePage?: SamePage): boolean {
 /** Forgets the guard's history state (its page is gone). */
 function resetHistoryGuard() {
   sentinel = null;
-  steppingOff = false;
   const waiting = ownPops;
   ownPops = [];
   releasing = null;
-  for (const done of waiting) done();
+  // Only what waits for a release is told; a step that would have gone
+  // on (past a dead entry, off the page) belongs to the page now gone.
+  for (const done of waiting) if (releaseWaiters.has(done)) done();
+}
+
+/*
+ * The page's history guards (useLeaveGuard with `{ history: true }`), any
+ * number of them: an editor and a GuardedFlyout over it, each with its
+ * own unsaved work. They share the one sentinel, which stands while any
+ * of them is dirty, and one popstate listener (the module's), which at a
+ * Back onto the base asks the innermost dirty guard: the deepest layer
+ * (LeaveGuardLayer), and of one layer the one dirty last. Its Leave
+ * closes that layer: a guard of a layer above the page closes in place
+ * (onLeaveInPlace), the sentinel staying for the guards still dirty; the
+ * page's own guard goes back past the base as it always did. The next
+ * Back asks about the next dirty layer.
+ */
+type HistoryGuard = {
+  depth: number;
+  /** When it last became dirty: of one layer, the later is inner. */
+  since: number;
+  /** Follows the page's entries itself (entryKey): it arms on its own. */
+  keyed: boolean;
+  /**
+   * The id of the entry where what it guards began: where it mounted,
+   * or (with entryKey) where its key last changed. Back from a page
+   * state above it loses nothing; Back from it does.
+   */
+  home: string | null;
+  dirty: () => boolean;
+  leaving: { current: boolean };
+  ask: () => Promise<boolean>;
+  leaveInPlace: () => (() => void) | undefined;
+  alive: boolean;
+  /** Ends the watch a Leave that landed on its own page set up. */
+  stopWatching: (() => void) | null;
+};
+const historyGuards = new Set<HistoryGuard>();
+let dirtiedLast = 0;
+/** The guard being asked about browser Back (one question at a time). */
+let askingBack: HistoryGuard | null = null;
+/** The last popstate was one of the guards' own steps (see below). */
+let guardsOwnPop = false;
+
+/**
+ * Whether the last popstate was the leave guards' own step: their extra
+ * entry taken back or put back at a Back they ask about, or a step past
+ * a page state they hold. The page did not move for the reader then, so
+ * what reacts to Back and Forward (HashFocus) lets it be.
+ */
+export function lastPopWasLeaveGuards(): boolean {
+  return guardsOwnPop;
+}
+
+/** Some guard (of those `which` takes) holds unsaved work to guard. */
+function needsSentinel(which: (guard: HistoryGuard) => boolean = () => true) {
+  for (const guard of historyGuards)
+    if (guard.dirty() && !guard.leaving.current && which(guard)) return true;
+  return false;
+}
+
+/** The innermost dirty guard: deepest layer, then dirty last. */
+function innermostDirty(): HistoryGuard | null {
+  let inner: HistoryGuard | null = null;
+  let innerLeaving: HistoryGuard | null = null;
+  const deeper = (a: HistoryGuard, b: HistoryGuard | null) =>
+    !b || a.depth > b.depth || (a.depth === b.depth && a.since > b.since);
+  for (const guard of historyGuards) {
+    if (!guard.dirty()) continue;
+    if (guard.leaving.current) {
+      if (deeper(guard, innerLeaving)) innerLeaving = guard;
+    } else if (deeper(guard, inner)) inner = guard;
+  }
+  return inner ?? innerLeaving;
+}
+
+/**
+ * The token of the current entry if it is an extra entry no guard holds
+ * any more: a stale one, or a sentinel left behind by a Leave (reached
+ * again by Forward). Back from it onto its base shows nothing new.
+ */
+function deadExtraToken(): string | null {
+  const state = stateOf();
+  const stale = text(state?.[STALE]);
+  if (stale) return stale;
+  const left = text(state?.[SENTINEL]);
+  return left && left !== sentinel?.token ? left : null;
+}
+
+/**
+ * For a Back that lands here: on past the floor of the dead extra entry
+ * it came from (`via`, its token), which shows nothing new, and so on
+ * while that floor was itself a dead extra entry; then `done`.
+ */
+function pastTwins(via: string | null, done: () => void = () => {}) {
+  return () => {
+    if (via === null || stateOf()?.[BASE] !== via) {
+      done();
+      return;
+    }
+    ownPops.push(pastTwins(deadExtraToken(), done));
+    window.history.back();
+  };
+}
+
+/**
+ * The one popstate listener, while a guard is registered. Registered
+ * again, it reads where the page stands now (a stale entry it came back
+ * to through a page without guards).
+ */
+let listening = false;
+function syncHistoryListener() {
+  const wanted = historyGuards.size > 0;
+  if (wanted === listening) return;
+  listening = wanted;
+  if (wanted) {
+    lastStale = deadExtraToken();
+    window.addEventListener("popstate", onHistoryPop);
+  } else {
+    window.removeEventListener("popstate", onHistoryPop);
+    guardsOwnPop = false;
+  }
+}
+
+function registerHistoryGuard(guard: HistoryGuard): () => void {
+  historyGuards.add(guard);
+  syncHistoryListener();
+  return () => {
+    guard.alive = false;
+    guard.stopWatching?.();
+    historyGuards.delete(guard);
+    // Its question went with it: the next Back may ask again.
+    if (askingBack === guard) askingBack = null;
+    if (historyGuards.size === 0) {
+      // The last one gone (another page): its sentinel, if any, is
+      // history now, and nothing may wait on it. Stale entries are known
+      // by their own marks, on any page.
+      resetHistoryGuard();
+    }
+    syncHistoryListener();
+  };
+}
+
+function onHistoryPop() {
+  guardsOwnPop = false;
+  const cameFromStale = lastStale;
+  lastStale = deadExtraToken();
+  const own = ownPops.shift();
+  if (own) {
+    guardsOwnPop = true;
+    own();
+    return;
+  }
+  if (cameFromStale !== null && stateOf()?.[BASE] === cameFromStale) {
+    // Back from a stale extra entry onto its base: the same page, so a
+    // press that would show nothing new; on past the base (and past
+    // the next one too, where that base was itself a stale entry).
+    guardsOwnPop = true;
+    pastTwins(cameFromStale)();
+    return;
+  }
+  if (!sentinel) return;
+  if (!onBase()) {
+    // Somewhere else on the page's own path (a state the router pushed
+    // above the extra entry, an in-page anchor): the work is still here
+    // and the extra entry still guards it, live. On another path the
+    // page is left (a jump through the history list): it is history.
+    if (!onSentinel() && !onPathOf(sentinel.href)) sentinel = null;
+    return;
+  }
+  // Back from the sentinel onto the base: the same URL. The sentinel
+  // goes back at once, so a further Back while the question is open
+  // only steps off it again.
+  const href = sentinel.href;
+  sentinel = null;
+  const target = innermostDirty();
+  if (!target) return;
+  guardsOwnPop = true;
+  if (target.depth === 0 && aboveHome(target)) {
+    // Back from a state of the page above where its work began (a tab, a
+    // clean flyout): on to the state below, which loses nothing, guarded
+    // again there.
+    quietStep(target, deadExtraToken());
+    return;
+  }
+  pushSentinel(href);
+  if (askingBack) return;
+  askingBack = target;
+  void target.ask().then((leave) => {
+    if (askingBack === target) askingBack = null;
+    if (!target.alive || !leave) return;
+    const close = target.depth > 0 ? target.leaveInPlace() : undefined;
+    if (close) {
+      closeLayer(target, close);
+      return;
+    }
+    leaveAtBack(target, href);
+  });
+}
+
+/**
+ * The current entry becomes the home of what a guard stands for (its
+ * entryKey changed): page states pushed from it share it from now on.
+ */
+function homeHere(): string {
+  if (underHere()) return placeOfHere().id;
+  const { id } = placeOfHere();
+  if (stateOf()?.[HOME] !== id)
+    write("replace", { ...(stateOf() ?? {}), [HOME]: id });
+  return id;
+}
+
+/**
+ * Back from a state above the guard's home onto the one below it. Where
+ * it leaves a stale twin (`twin`, the token of the dead extra entry it
+ * stood on), the entry below is that twin's base, the same view: on past
+ * it too while that is still above home, so the press shows something.
+ */
+function quietStep(guard: HistoryGuard, twin: string | null) {
+  ownPops.push(() => {
+    const state = stateOf();
+    if (
+      twin !== null &&
+      state?.[BASE] === twin &&
+      text(state?.[HOME]) === guard.home &&
+      text(state?.[ID]) !== guard.home
+    ) {
+      quietStep(guard, deadExtraToken());
+      return;
+    }
+    if (needsSentinel()) armSentinel();
+  });
+  window.history.back();
+}
+
+/** The base is a state of the page above the guard's home entry. */
+function aboveHome(guard: HistoryGuard): boolean {
+  return (
+    guard.home !== null && under.home === guard.home && under.id !== guard.home
+  );
+}
+
+/**
+ * Leave chosen for a layer above the page (a flyout): it closes in place.
+ * The sentinel stays while another guard is still dirty; else it is taken
+ * back first, so the history keeps no dead entry.
+ */
+function closeLayer(target: HistoryGuard, close: () => void) {
+  target.leaving.current = true;
+  const others = needsSentinel((guard) => guard !== target);
+  if (others) {
+    close();
+    return;
+  }
+  void releaseHistoryGuard().then(() => {
+    if (target.alive) close();
+  });
+}
+
+/**
+ * Leave chosen for the page's own guard: Back past the floor, and on past
+ * every entry below it that still shows what was asked about: a state of
+ * the same page (it shares the floor's home), a dead extra entry that
+ * stands for one, and the floor of a dead extra entry it passed.
+ */
+function leaveAtBack(target: HistoryGuard, href: string) {
+  target.leaving.current = true;
+  const family = under.home ?? under.id;
+  const path = new URL(href, window.location.href).pathname;
+  const offThePage = (passed: string | null) => () => {
+    const state = stateOf();
+    const onPath = window.location.pathname === path;
+    const dead = deadExtraToken();
+    // A dead extra entry stands for its floor: a state of the page when
+    // its floor was one.
+    const identity = dead === null ? NO_UNDER : underOf(state);
+    const twinOfPassed = passed !== null && state?.[BASE] === passed;
+    const ofThePage =
+      onPath &&
+      family !== null &&
+      text(state?.[HOME] ?? state?.[ID] ?? identity.home ?? identity.id) ===
+        family;
+    if (!twinOfPassed && !ofThePage) {
+      landed(target, path);
+      return;
+    }
+    ownPops.push(offThePage(dead));
+    window.history.back();
+  };
+  // The floor itself may be a dead extra entry: its floor is a twin too.
+  const first = offThePage(under.twin);
+  // Past the floor: from the extra entry, two entries back.
+  const index = currentIndex();
+  if (index !== null && baseIndex !== null) {
+    if (baseIndex === 0) {
+      stayInPlace(target, href);
+      return;
+    }
+    sentinel = null;
+    ownPops.push(first);
+    window.history.go(baseIndex - 1 - index);
+    return;
+  }
+  // Without the Navigation API: a traversal that goes nowhere within a
+  // moment means there was no entry below.
+  const step = onSentinel() ? -2 : -1;
+  sentinel = null;
+  let moved = false;
+  const onMove = () => (moved = true);
+  window.addEventListener("popstate", onMove, { once: true });
+  ownPops.push(first);
+  window.history.go(step);
+  setTimeout(() => {
+    window.removeEventListener("popstate", onMove);
+    if (moved) return;
+    // Nowhere to go: the pop it waited for never comes.
+    ownPops = ownPops.filter((pop) => pop !== first);
+    if (target.alive) stayInPlace(target, href);
+  }, 500);
+}
+
+/**
+ * Where a Leave landed. On another path the page is left. On the page's
+ * own path the guard that asked may still be mounted with its work (an
+ * entry of the page the module could not place), or about to unmount (a
+ * form on one tab, however late the page renders the tab before). No
+ * timer can tell the two apart, and none tries: the Leave stands as the
+ * reader's consent to lose the work as it was. Only if the reader goes
+ * on working there (a key, a pointer press, an input), with that guard
+ * still mounted and dirty on its page, does it guard again, armed at
+ * that moment like any arming.
+ */
+function landed(target: HistoryGuard, path: string) {
+  if (window.location.pathname !== path) return;
+  const stop = () => {
+    for (const type of WORKING)
+      document.removeEventListener(type, resume, true);
+    if (target.stopWatching === stop) target.stopWatching = null;
+  };
+  const resume = () => {
+    stop();
+    if (
+      !target.alive ||
+      !target.dirty() ||
+      !target.leaving.current ||
+      window.location.pathname !== path ||
+      ownPops.length > 0
+    )
+      return;
+    target.leaving.current = false;
+    armSentinel();
+  };
+  target.stopWatching?.();
+  target.stopWatching = stop;
+  for (const type of WORKING) document.addEventListener(type, resume, true);
+}
+/** What tells that the reader goes on working on the page. */
+const WORKING = ["keydown", "pointerdown", "input"] as const;
+
+/** Leave with nothing below: close in place, or keep guarding. */
+function stayInPlace(target: HistoryGuard, href: string) {
+  sentinel = { href, token: baseToken };
+  const close = target.leaveInPlace();
+  if (!close) {
+    target.leaving.current = false;
+    return;
+  }
+  void releaseHistoryGuard().then(() => {
+    if (target.alive) close();
+  });
 }
 
 /**
@@ -457,8 +1377,54 @@ function resetHistoryGuard() {
  * only be asked by the browser (beforeunload). Leaving from code (the
  * command palette, signing out) asks the same through lib/leave-check
  * (`confirmLeave()`), registered here. Render the returned dialog.
- * With `{ history: true }` browser Back asks too (see the sentinel above):
- * for a page whose editor is URL state on the route it shares with a list.
+ * With `{ history: true }` browser Back asks too (see the sentinel above).
+ *
+ * For implementers, in three sentences:
+ * - Put `useLeaveGuard(dirty, …, { history: true })` in the component
+ *   that holds the work and keep that component mounted across every
+ *   state the page pushes (no `key` by tab, no skeleton swap); change
+ *   the URL only through the module's helpers or the router on the same
+ *   path, never a raw `history.pushState` / `replaceState`.
+ * - After a save, just turn clean and navigate as you like; never call
+ *   `releaseHistoryGuard` or step back after a save, and use `entryKey`
+ *   only for a component that stays mounted while the URL changes what
+ *   it shows (a wizard's step, Data & measures' model).
+ * - Leave from a page guard goes back past every state of the page that
+ *   led to the form, so a test should expect the page or the list
+ *   before it, not the previous tab or a pushed filter, and a
+ *   `GuardedFlyout` always closes in place.
+ *
+ * The three rules for pages, in full (packages/ui README, "Page
+ * patterns"):
+ * 1. Every URL change a page makes itself goes through this module
+ *    (`useUrlState().shallow`, `ShallowLink`, `useFlyoutParam`,
+ *    `pushPageState` / `replacePageState`), never a raw
+ *    `history.pushState` / `replaceState`. Next links, `RouteTabs` and
+ *    `router.push` / `replace` to the same path are fine too: the module
+ *    marks them. Create and edit happen in a `GuardedFlyout` opened by
+ *    `useFlyoutParam`, its form keyed by the parameter; after a create
+ *    that keeps the flyout open, move it to the new item by replacing
+ *    its parameter.
+ * 2. A dirty editor registers `useLeaveGuard(dirty, …, { history: true })`
+ *    in the component that holds the work, and that component stays
+ *    mounted across the states pushed above it (do not key it by tab or
+ *    swap it for a loading skeleton). Back between states pushed after
+ *    the entry it mounted on never asks, Back from that entry asks.
+ *    Leave goes back past where the guard was mounted and past the
+ *    earlier states of the same page that led there, so it may land
+ *    before the tab or filter the reader came from (a whole-page editor
+ *    leaves its page; a form on one tab leaves the form and lands on the
+ *    tab before or on the page before; an item editor opened over a
+ *    filtered list lands on the list without a filter that was pushed
+ *    above it, while a filter written in place stays); a
+ *    `GuardedFlyout` closes in place. Only a component that stays
+ *    mounted while the URL changes what it holds passes `entryKey`
+ *    (Data & measures' workspace, a wizard's `?step=`).
+ * 3. A save may navigate at once (`router.push`, `replace`, `refresh`):
+ *    turning clean is enough. Never step back or call
+ *    `releaseHistoryGuard` after a save.
+ * The accepted limits: "Known limits" in this file's header and in the
+ * README.
  */
 export function useLeaveGuard(
   dirty: boolean,
@@ -485,12 +1451,15 @@ export function useLeaveGuard(
   const history = options.history === true;
   const leaveInPlace = useRef(options.onLeaveInPlace);
   leaveInPlace.current = options.onLeaveInPlace;
+  const keyed = options.entryKey !== undefined;
   const t = useT("studio.editor");
   const common = useT("common");
   const { ask, dialog } = useConfirmation();
   const dirtyRef = useRef(dirty);
   // Inside an UnsavedWorkScope: say whether this guard holds unsaved work.
   const report = useContext(UnsavedWork);
+  // Inside a LeaveGuardLayer (a flyout): asked about before the page.
+  const depth = useContext(GuardLayer);
   const self = useRef({});
   useEffect(() => {
     report?.(self.current, dirty);
@@ -501,12 +1470,39 @@ export function useLeaveGuard(
   }, [report]);
   /** A leave was confirmed: the sentinel is not put back meanwhile. */
   const leaving = useRef(false);
-  /** Browser Back is being asked about (one question at a time). */
-  const asking = useRef(false);
   dirtyRef.current = dirty;
   const askRef = useRef<() => Promise<boolean>>(null);
   askRef.current = () =>
     ask(leaveQuestion(overrideMessage ?? t("leaveConfirm"), common));
+
+  // With `history`: one of the page's history guards (see above), for
+  // the module's one popstate listener.
+  const record = useRef<HistoryGuard | null>(null);
+  useEffect(() => {
+    if (!history) return;
+    const guard: HistoryGuard = {
+      depth,
+      since: 0,
+      keyed,
+      // The entry it is mounted on: Back between the states pushed above
+      // it loses nothing; Back from it asks. A guard mounted on only some
+      // states of a route (one form per `?tab=`) asks there too; one
+      // mounted again on a later state (a reload) asks one Back early.
+      home: placeOfHere().id,
+      dirty: () => dirtyRef.current,
+      leaving,
+      ask: async () => (await askRef.current?.()) ?? false,
+      leaveInPlace: () => leaveInPlace.current,
+      alive: true,
+      stopWatching: null,
+    };
+    record.current = guard;
+    const unregister = registerHistoryGuard(guard);
+    return () => {
+      record.current = null;
+      unregister();
+    };
+  }, [history, depth, keyed]);
 
   useEffect(() => {
     function onBeforeUnload(event: BeforeUnloadEvent) {
@@ -515,75 +1511,6 @@ export function useLeaveGuard(
         event.preventDefault();
         event.returnValue = "";
       }
-    }
-    /** Unmounted, a cancelled question changes no history. */
-    let alive = true;
-    function onPopState() {
-      // The history has moved: a step off the extra entry has landed.
-      steppingOff = false;
-      const own = ownPops.shift();
-      if (own) {
-        own();
-        return;
-      }
-      if (!sentinel) return;
-      if (!onBase()) {
-        // Left otherwise (a jump through the history list): it is history.
-        if (!onSentinel()) sentinel = null;
-        return;
-      }
-      // Back from the sentinel onto the base: the same URL. The sentinel
-      // goes back at once, so a further Back while the question is open
-      // only steps off it again.
-      const href = sentinel.href;
-      sentinel = null;
-      if (!dirtyRef.current) return;
-      pushSentinel(href);
-      if (asking.current) return;
-      asking.current = true;
-      void askRef.current?.().then((leave) => {
-        asking.current = false;
-        if (!alive || !leave) return;
-        leaving.current = true;
-        // Past the base: from the sentinel, two entries back.
-        const index = currentIndex();
-        if (index !== null && baseIndex !== null) {
-          if (baseIndex === 0) {
-            stayInPlace(href);
-            return;
-          }
-          sentinel = null;
-          steppingOff = true;
-          window.history.go(baseIndex - 1 - index);
-          return;
-        }
-        // Without the Navigation API: a traversal that goes nowhere
-        // within a moment means there was no entry below.
-        const step = onSentinel() ? -2 : -1;
-        sentinel = null;
-        steppingOff = true;
-        let moved = false;
-        const onMove = () => (moved = true);
-        window.addEventListener("popstate", onMove, { once: true });
-        window.history.go(step);
-        setTimeout(() => {
-          window.removeEventListener("popstate", onMove);
-          if (!moved && alive) stayInPlace(href);
-        }, 500);
-      });
-    }
-    /** Leave with nothing below: close in place, or keep guarding. */
-    function stayInPlace(href: string) {
-      sentinel = { href, token: baseToken };
-      steppingOff = false;
-      const close = leaveInPlace.current;
-      if (!close) {
-        leaving.current = false;
-        return;
-      }
-      void releaseHistoryGuard().then(() => {
-        if (alive) close();
-      });
     }
     function onClick(event: MouseEvent) {
       if (!dirtyRef.current || event.defaultPrevented) return;
@@ -617,8 +1544,6 @@ export function useLeaveGuard(
       });
     }
     window.addEventListener("beforeunload", onBeforeUnload);
-    // One page at a time guards Back (it owns the sentinel's pops).
-    if (history) window.addEventListener("popstate", onPopState);
     // Capture: runs before Next's Link handler navigates client-side.
     document.addEventListener("click", onClick, true);
     // Leaving from code: the same question, unless nothing would be lost.
@@ -632,24 +1557,27 @@ export function useLeaveGuard(
       },
     });
     return () => {
-      alive = false;
-      asking.current = false;
       window.removeEventListener("beforeunload", onBeforeUnload);
-      window.removeEventListener("popstate", onPopState);
       document.removeEventListener("click", onClick, true);
       unregister();
     };
   }, [history]);
-  // While dirty the page stands on its sentinel; clean again, it is taken
-  // back. After a confirmed leave nothing is armed again until the page is
-  // clean once more (for every caller: a page that stays after a leave
-  // asks again at its next unsaved change).
+  // While any history guard is dirty the page stands on the sentinel;
+  // once none is, it is taken back. After a confirmed leave nothing is
+  // armed again for this guard until it is clean once more (for every
+  // caller: a page that stays after a leave asks again at its next
+  // unsaved change).
   const entryKey = options.entryKey;
   const guardedEntry = useRef(entryKey);
   useEffect(() => {
     const moved = !Object.is(guardedEntry.current, entryKey);
     guardedEntry.current = entryKey;
+    const guard = record.current;
+    // What it guards begins where its key changed (dirty or not).
+    if (history && moved && guard && !(sentinel && onSentinel()))
+      guard.home = homeHere();
     if (dirty) {
+      if (guard && guard.since === 0) guard.since = ++dirtiedLast;
       if (history && moved) {
         // Another entry to guard: what was left behind is not this one.
         leaving.current = false;
@@ -657,8 +1585,11 @@ export function useLeaveGuard(
       }
       if (history && !leaving.current) armSentinel();
     } else {
+      if (guard) guard.since = 0;
       leaving.current = false;
-      if (history) void releaseHistoryGuard();
+      // Let go only once no other guard of the page needs it; left
+      // standing (retired), so a navigation the save starts goes on.
+      if (history && !needsSentinel()) retireSentinel();
     }
   }, [dirty, history, entryKey]);
   // A router refresh may have rewritten the sentinel's state: mark it again.
@@ -667,18 +1598,10 @@ export function useLeaveGuard(
       return;
     if (window.location.href === sentinel.href && !onBase())
       window.history.replaceState(
-        { ...(stateOf() ?? {}), [SENTINEL]: sentinel.token },
+        { ...(stateOf() ?? {}), [SENTINEL]: sentinel.token, [UNDER]: under },
         "",
         sentinel.href,
       );
   });
-  useEffect(
-    () => () => {
-      // Gone (another page): its sentinel, if any, is history now, and
-      // nothing may wait on it.
-      if (history) resetHistoryGuard();
-    },
-    [history],
-  );
   return dialog;
 }

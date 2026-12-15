@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  goalHref,
+  newDashboardHref,
+  onScreensHref,
+  pairHref,
+  screenHref,
+  templatesHref,
+} from "./build-links";
+
+const W = "/workspaces/w1";
+
+describe("build-links", () => {
+  it("newDashboardHref: blank by default, or the chosen start", () => {
+    expect(newDashboardHref("w1")).toBe(`${W}/dashboards?new=blank`);
+    expect(newDashboardHref("w1", "overview")).toBe(
+      `${W}/dashboards?new=overview`,
+    );
+    expect(newDashboardHref("w1", "brand")).toBe(`${W}/dashboards?new=brand`);
+  });
+
+  it("onScreensHref: from the list by id, from the dashboard's page by 1", () => {
+    expect(onScreensHref("w1", "d1", "list")).toBe(
+      `${W}/dashboards?onscreens=d1`,
+    );
+    expect(onScreensHref("w1", "d1", "page")).toBe(
+      `${W}/dashboards/d1?onscreens=1`,
+    );
+  });
+
+  it("pairHref: pair=1, then only the parameters given", () => {
+    expect(pairHref("w1")).toBe(`${W}/screens?pair=1`);
+    expect(pairHref("w1", {})).toBe(`${W}/screens?pair=1`);
+    expect(pairHref("w1", { dashboardId: "d1" })).toBe(
+      `${W}/screens?pair=1&dashboard=d1`,
+    );
+    expect(pairHref("w1", { code: "ABC123" })).toBe(
+      `${W}/screens?pair=1&code=ABC123`,
+    );
+    expect(pairHref("w1", { dashboardId: "d1", code: "ABC123" })).toBe(
+      `${W}/screens?pair=1&dashboard=d1&code=ABC123`,
+    );
+    // An empty value is left out, not written as `code=`.
+    expect(pairHref("w1", { dashboardId: "", code: "" })).toBe(
+      `${W}/screens?pair=1`,
+    );
+  });
+
+  it("screenHref, goalHref, templatesHref", () => {
+    expect(screenHref("w1", "s1")).toBe(`${W}/screens?screen=s1`);
+    expect(goalHref("w1", "g1")).toBe(`${W}/goals?goal=g1`);
+    expect(goalHref("w1", "new")).toBe(`${W}/goals?goal=new`);
+    expect(templatesHref("w1")).toBe(`${W}/templates`);
+  });
+
+  it("encodes what it is given", () => {
+    expect(pairHref("w 1", { code: "a&b" })).toBe(
+      "/workspaces/w%201/screens?pair=1&code=a%26b",
+    );
+  });
+});

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
+import { releaseHistoryGuard, useLeaveGuard } from "@/lib/leave-guard";
 
 import { HashFocus } from "./hash-focus";
 
@@ -73,5 +74,42 @@ describe("HashFocus", () => {
     await act(async () => toDanger!.click());
     await frames();
     expect(document.activeElement?.textContent).toBe("Danger zone");
+  });
+
+  it("a leave guard's own history step (its extra entry taken back) moves no focus", async () => {
+    Element.prototype.scrollIntoView = () => {};
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    window.history.replaceState(null, "", "/settings#danger-zone");
+    let setDirty: (dirty: boolean) => void = () => {};
+    function Guarded() {
+      const [dirty, set] = useState(false);
+      setDirty = set;
+      return (
+        <>
+          {useLeaveGuard(dirty, undefined, { history: true })}
+          <button type="button">Replace key</button>
+        </>
+      );
+    }
+    ({ unmount } = await mountI18n(
+      <>
+        <Page />
+        <Guarded />
+      </>,
+    ));
+    await frames();
+    expect(document.activeElement?.textContent).toBe("Danger zone");
+    const opener = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Replace key",
+    )!;
+    await act(async () => setDirty(true));
+    await frames();
+    opener.focus();
+    // Saved: the guard takes its extra entry back (a popstate, same URL).
+    await act(async () => setDirty(false));
+    for (let i = 0; i < 5; i++) await frames();
+    expect(window.location.hash).toBe("#danger-zone");
+    expect(document.activeElement).toBe(opener);
+    await releaseHistoryGuard();
   });
 });
