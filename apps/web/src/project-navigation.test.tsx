@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApproveDeviceForm } from "@/app/(site)/devices/approve/approve-form";
-import { DeviceControls } from "@/app/workspaces/[workspaceId]/device-controls";
+import { screenDashboardOptions } from "@/app/workspaces/[workspaceId]/screens/use-screen-form";
 import { ProjectSelect } from "@/components/project-select";
 import { listConnections, listDashboards } from "@/lib/api";
 import { loadPublishedModels } from "@/lib/dashboard-data-api";
@@ -134,27 +134,19 @@ const PICKERS: PickerCase[] = [
     },
   },
   {
+    // The screen flyout's Dashboard field (a Combobox: its options, as
+    // given, but its last one, "No dashboard").
     name: "screens dashboard assignment",
     keepsCurrent: true,
-    render: ({ scope, current }) => {
-      const dashboardId = current ? byName(current).id : null;
-      const html = renderI18n(
-        <DeviceControls
-          workspaceId={W}
-          device={{
-            id: "device",
-            name: "Lobby TV",
-            dashboardId,
-            rotation: 0,
-            displayMode: "screen",
-            platform: null,
-          }}
-          appleTv={false}
-          dashboards={pickableDashboards(ITEMS, scope, dashboardId)}
-        />,
-      );
-      return optionNames(html, "device-device-dashboard");
-    },
+    render: ({ scope, current }) =>
+      screenDashboardOptions(
+        ITEMS,
+        scope,
+        current ? byName(current).id : null,
+        "No dashboard",
+      )
+        .slice(0, -1)
+        .map((option) => option.label),
   },
   {
     name: "device approval dashboard select",

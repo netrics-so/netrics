@@ -195,6 +195,45 @@ describe("Flyout", () => {
     expect([unclosable, clean, guarded]).toHaveLength(3);
   });
 
+  it('with initialFocus "popup" starts on the popup itself: nothing in the body is focused or scrolled to', async () => {
+    const body = Array.from({ length: 40 }, (_, index) => (
+      <p key={index}>Fact {index}</p>
+    ));
+    await mount(
+      <Flyout
+        {...props({
+          initialFocus: "popup",
+          children: (
+            <>
+              {body}
+              <input aria-label="Name" />
+            </>
+          ),
+        })}
+      />,
+    );
+    await settle(20);
+    expect(document.activeElement).toBe(popup());
+    const input = popup().querySelector("input")!;
+    expect(input).not.toBe(document.activeElement);
+    // A key typed now edits nothing.
+    await press("a", {}, document.activeElement);
+    expect(input.value).toBe("");
+    // The body was not scrolled to a field.
+    const scroller = [...popup().querySelectorAll<HTMLElement>("*")].find(
+      (element) => element.scrollTop > 0,
+    );
+    expect(scroller).toBeUndefined();
+    // Tab goes on into the flyout (close button first).
+    expect(popup().contains(closeButton())).toBe(true);
+  });
+
+  it('defaults to "field": the first control of the body', async () => {
+    await mount(<Flyout {...props({ initialFocus: "field" })} />);
+    await settle(20);
+    expect(document.activeElement).toBe(popup().querySelector("input"));
+  });
+
   it("starts on the first control a user can reach, not on a hidden radio input", async () => {
     await mount(
       <Flyout

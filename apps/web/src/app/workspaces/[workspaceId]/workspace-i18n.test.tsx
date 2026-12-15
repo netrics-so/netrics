@@ -12,7 +12,6 @@ import {
   SyncNowButton,
   SyncNowProvider,
 } from "./connections/[connectionId]/sync-now";
-import { DeviceControls } from "./device-controls";
 import { ConnectionStatusChip } from "@/components/data-area/connection-status-chip";
 import { ApproveDeviceForm } from "@/app/(site)/devices/approve/approve-form";
 import { renderI18n } from "@/lib/i18n/test-render";
@@ -97,32 +96,6 @@ function render(locale: Locale) {
         health="needs_reauthorization"
         connectorName="Demo"
       />
-      <DeviceControls
-        workspaceId="w"
-        device={{
-          id: "d",
-          name: "Lobby",
-          dashboardId: null,
-          rotation: 90,
-          displayMode: "scroll",
-          platform: "web",
-        }}
-        appleTv={false}
-        dashboards={[{ id: "x", name: "Sales" }]}
-      />
-      <DeviceControls
-        workspaceId="w"
-        device={{
-          id: "atv",
-          name: "Apple TV",
-          dashboardId: null,
-          rotation: 0,
-          displayMode: "screen",
-          platform: null,
-        }}
-        appleTv
-        dashboards={[{ id: "x", name: "Sales" }]}
-      />
       <NewConnectionWizard workspaceId="w" connectors={CONNECTORS} />
       <ConnectionActions
         workspaceId="w"
@@ -168,7 +141,6 @@ describe("workspace, connections and devices", () => {
   it("render in English", () => {
     const html = render("en");
     expect(html).toContain("Needs reconnect");
-    expect(html).toContain("No dashboard");
     // Add source's first step (plan Task 19).
     expect(html).toContain("Choose source");
     expect(html).toContain("Step 1 of 4");
@@ -182,37 +154,13 @@ describe("workspace, connections and devices", () => {
     expect(html).toMatch(/>Flag <span[^>]*>optional<\/span><\/label>/);
     expect(html).toContain("Private key");
     expect(html).toContain("Code on the TV");
-    // Screen settings (#276).
-    for (const text of [
-      "Orientation",
-      "Landscape",
-      "Portrait 90°",
-      "Portrait 270°",
-      "Upside down",
-      "Mode",
-      "Screen view",
-      "Scroll view",
-      "Apple TV always uses Screen view.",
-    ]) {
-      expect(html).toContain(text);
-    }
-  });
-
-  it("offers Scroll view only to browser kiosks (#276)", () => {
-    const html = render("en");
-    const appleTv = html.slice(html.indexOf('id="device-atv-mode"'));
-    expect(appleTv.slice(0, appleTv.indexOf("</output>"))).toContain(
-      "Screen view",
-    );
-    expect(html).toContain('id="device-d-mode"');
-    expect(html).not.toContain('<select id="device-atv-mode"');
+    // A screen's settings (#276) are the screen flyout's:
+    // screens/screen-flyout.test.tsx.
   });
 
   it("render in German", () => {
     const html = render("de");
     expect(html).toContain("Neu verbinden");
-    expect(html).toContain("Kein Dashboard");
-    expect(html).toContain("Widerrufen");
     expect(html).toContain("Quelle wählen");
     expect(html).toContain("Schritt 1 von 4");
     expect(html).toContain("Connectoren durchsuchen");
@@ -230,28 +178,10 @@ describe("workspace, connections and devices", () => {
     expect(html).toContain("Privater Schlüssel");
     expect(html).toContain("Code auf dem TV");
     expect(html).toContain("TV verbinden");
-    for (const text of [
-      "Ausrichtung",
-      "Querformat",
-      "Hochformat 90°",
-      "Hochformat 270°",
-      "Auf dem Kopf",
-      "Modus",
-      "Bildschirm-Ansicht",
-      "Scroll-Ansicht",
-      "Apple TV nutzt immer die Bildschirm-Ansicht.",
-    ]) {
-      expect(html).toContain(text);
-    }
     for (const english of [
-      "Orientation",
-      "Landscape",
-      "Screen view",
-      "Scroll view",
       "Sync now",
       "Choose source",
       "Search connectors",
-      "Revoke",
       "Private key",
       "Connect TV",
     ]) {

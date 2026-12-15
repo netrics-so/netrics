@@ -4,7 +4,11 @@ import type {
   Device,
   WorkspaceTheme,
 } from "@netrics/contracts";
-import { SCREEN_FORMATS, type WidgetType } from "@netrics/domain";
+import {
+  SCREEN_FORMATS,
+  type DashboardFilterValue,
+  type WidgetType,
+} from "@netrics/domain";
 import type {
   SlideColors,
   SlideStub,
@@ -185,4 +189,20 @@ export function scopeSummary(
     return `${name}: ${shown}`;
   });
   return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+/**
+ * Whether a choice restricts anything: an empty list or an open range
+ * does not, so it is never saved as a fixed scope (#500): the server
+ * refuses it, and it would read as "everything".
+ */
+export function restricts(
+  value: DashboardFilterValue,
+): value is Exclude<DashboardFilterValue, null> {
+  return (
+    value !== null &&
+    (value.kind === "values"
+      ? value.values.length > 0
+      : value.from !== null || value.to !== null)
+  );
 }

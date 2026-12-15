@@ -6,6 +6,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { gotoReady } from "./support/ready.ts";
 import { SCREEN_NAMES, seedScreens } from "./support/screens.ts";
 import { startWorkspace } from "./support/session.ts";
@@ -54,6 +55,10 @@ function list(page: Page, locale: Locale) {
 
 async function openScreens(page: Page, workspaceId: string, query = "") {
   await gotoReady(page, `/workspaces/${workspaceId}/screens${query}`);
+  // The page's own client part too, not only the shell's (#1272): typed
+  // into before it, the search is wiped, and Pair screen is still the
+  // server's disabled button.
+  await hydrated(page.getByTestId("pair-screen").first());
 }
 
 test("the Offline tile filters, is pressed, and the URL has show=offline; reload keeps it", async ({

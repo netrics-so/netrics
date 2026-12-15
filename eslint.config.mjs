@@ -405,8 +405,6 @@ export const LEGACY_WEB = [
     "team/**",
     "create-dashboard-form.tsx",
     "create-project-form.tsx",
-    "device-controls.tsx",
-    "device-scope.tsx",
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
   // The Data area's editors are rebuilt (stage 2). Still legacy, file by
   // file, for their callers outside it (Finding 8 of the stage 2 plan):

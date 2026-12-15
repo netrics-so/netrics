@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
 import { hydrated } from "../support/hydrated.ts";
+import { fill } from "../support/labels.ts";
 import { CONTENT } from "./area-page.ts";
 import { checkBuildPage, openBuildPage } from "./build-page.ts";
 import {
@@ -8,7 +10,7 @@ import {
   type BuildSeedOptions,
   type BuildWorkspace,
 } from "./build-seed.ts";
-import { forEachPageVariant } from "./variants.ts";
+import { forEachPageVariant, type Variant } from "./variants.ts";
 
 /**
  * The Build area's page states (spec "Testing", Visual): Overview,
@@ -286,6 +288,86 @@ test.describe("goals", () => {
         layer.locator('[data-slot="combobox-trigger"]').last(),
       ).not.toHaveText("");
       await checkBuildPage(page, "goal-flyout", v, { layer });
+    });
+  });
+});
+
+// Screen flyout (Task 11). Opened as the page opens it, unscrolled (it
+// starts on itself, not in a field), the day each screen was paired
+// masked (the seed's own day):
+// - "screen-flyout", at phone and laptop: the flyout's main case, the
+//   offline TV "Lobby entrance": "Offline · Apple TV" under its name, the
+//   red notice with when it was last seen and what to check, then Health
+//   and the start of the settings, Revoke screen, Cancel and Save below.
+// - "screen-flyout-scoped", at tablet and wide: the online wall screen
+//   with the long name on Sales, fixed to the country DE: the title
+//   wrapped, Health, the settings (Mode a fixed Screen view on an Apple
+//   TV, with the reason) and, as far as the window shows,
+//   "Limit what this screen shows" with Country ticked and DE chosen.
+async function screenFlyoutState(
+  page: Page,
+  v: Variant,
+  name: string,
+  seed: BuildWorkspace,
+): Promise<void> {
+  const flyout = page.getByRole("dialog", { name });
+  await expect(flyout).toBeVisible();
+  await expect(flyout).toBeFocused();
+  await hydrated(flyout);
+  const filter = seed.names.filter!;
+  if (name === seed.names.screenScoped)
+    await expect(
+      flyout.getByRole("combobox", {
+        name: fill(screensEn.screens.flyout.scopeValues, { name: filter }),
+      }),
+    ).toHaveText("DE");
+  await checkBuildPage(page, state(name, seed), v, {
+    layer: flyout,
+    mask: [
+      flyout
+        .locator("dl > div")
+        .filter({
+          has: page.getByText(screensEn.screens.flyout.paired, {
+            exact: true,
+          }),
+        })
+        .locator("dd"),
+    ],
+  });
+}
+const state = (name: string, seed: BuildWorkspace) =>
+  name === seed.names.screenScoped ? "screen-flyout-scoped" : "screen-flyout";
+
+test.describe("screen-flyout", () => {
+  forEachPageVariant((v) => {
+    if (v.size.name !== "phone" && v.size.name !== "laptop") return;
+    test(`screen-flyout ${v.id}`, async ({ page, context }) => {
+      const seed = await openBuildPage(
+        page,
+        context,
+        v,
+        (s) =>
+          `/workspaces/${s.workspaceId}/screens?screen=${s.screens!.offline}`,
+        { screens: true },
+      );
+      await screenFlyoutState(page, v, seed.names.screenOffline!, seed);
+    });
+  });
+});
+
+test.describe("screen-flyout-scoped", () => {
+  forEachPageVariant((v) => {
+    if (v.size.name !== "tablet" && v.size.name !== "wide") return;
+    test(`screen-flyout-scoped ${v.id}`, async ({ page, context }) => {
+      const seed = await openBuildPage(
+        page,
+        context,
+        v,
+        (s) =>
+          `/workspaces/${s.workspaceId}/screens?screen=${s.screens!.scoped}`,
+        { screens: true },
+      );
+      await screenFlyoutState(page, v, seed.names.screenScoped!, seed);
     });
   });
 });
