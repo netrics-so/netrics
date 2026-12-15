@@ -382,6 +382,16 @@ const releaseWaiters = new WeakSet<() => void>();
 let ownPops: (() => void)[] = [];
 let releasing: Promise<void> | null = null;
 /**
+ * The waits of a Leave at Back without the Navigation API (leaveAtBack):
+ * each one's timer and popstate listener. Cleared with the last guard
+ * (resetHistoryGuard): nothing of them may run once the page is gone, in
+ * a test not after its environment is torn down (#1267).
+ */
+const backWaits = new Set<{
+  timer: ReturnType<typeof setTimeout>;
+  onMove: () => void;
+}>();
+/**
  * The link whose leave was confirmed and whose click is being repeated:
  * every guard of the page lets it pass (one question for all of them).
  */
@@ -991,6 +1001,11 @@ export function useBackLeavesPage(samePage?: SamePage): boolean {
 
 /** Forgets the guard's history state (its page is gone). */
 function resetHistoryGuard() {
+  for (const wait of backWaits) {
+    clearTimeout(wait.timer);
+    window.removeEventListener("popstate", wait.onMove);
+  }
+  backWaits.clear();
   sentinel = null;
   const waiting = ownPops;
   ownPops = [];
@@ -1307,13 +1322,18 @@ function leaveAtBack(target: HistoryGuard, href: string) {
   window.addEventListener("popstate", onMove, { once: true });
   ownPops.push(first);
   window.history.go(step);
-  setTimeout(() => {
-    window.removeEventListener("popstate", onMove);
-    if (moved) return;
-    // Nowhere to go: the pop it waited for never comes.
-    ownPops = ownPops.filter((pop) => pop !== first);
-    if (target.alive) stayInPlace(target, href);
-  }, 500);
+  const wait = {
+    onMove,
+    timer: setTimeout(() => {
+      backWaits.delete(wait);
+      window.removeEventListener("popstate", onMove);
+      if (moved) return;
+      // Nowhere to go: the pop it waited for never comes.
+      ownPops = ownPops.filter((pop) => pop !== first);
+      if (target.alive) stayInPlace(target, href);
+    }, 500),
+  };
+  backWaits.add(wait);
 }
 
 /**

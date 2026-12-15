@@ -80,7 +80,7 @@ describe("HashFocus", () => {
   // #1267: the work it schedules (a frame, then a timer) must not run once
   // it is gone: a test's environment may be torn down by then. The page
   // stays (it is outside the root), so work that ran would move the focus.
-  it.each([
+  describe.each([
     { when: "opening on the hash", settled: false, start: () => {} },
     {
       when: "a link to it",
@@ -97,18 +97,20 @@ describe("HashFocus", () => {
       settled: true,
       start: () => window.dispatchEvent(new HashChangeEvent("hashchange")),
     },
-  ])(
-    "unmounted while $when is pending: nothing runs afterwards",
-    ({ settled, start }) => {
-      vi.useFakeTimers({
-        toFake: [
-          "setTimeout",
-          "clearTimeout",
-          "requestAnimationFrame",
-          "cancelAnimationFrame",
-        ],
-      });
-      try {
+  ])("unmounted while $when is pending", ({ settled, start }) => {
+    // Its two stages: the frame is pending, then (the frame has run) the
+    // timer that lands; #1267 was the timer.
+    it.each(["frame", "timer"] as const)(
+      "in its %s: nothing runs afterwards",
+      (stage) => {
+        vi.useFakeTimers({
+          toFake: [
+            "setTimeout",
+            "clearTimeout",
+            "requestAnimationFrame",
+            "cancelAnimationFrame",
+          ],
+        });
         const scrolled = vi.fn();
         Element.prototype.scrollIntoView = scrolled;
         window.history.replaceState(null, "", "/#danger-zone");
@@ -121,6 +123,16 @@ describe("HashFocus", () => {
         const container = document.createElement("div");
         document.body.append(container);
         const root = createRoot(container);
+        let mounted = true;
+        const gone = () => {
+          if (mounted) act(() => root.unmount());
+          mounted = false;
+        };
+        // afterEach: unmounted even when an assertion below fails.
+        unmount = async () => {
+          gone();
+          vi.useRealTimers();
+        };
         act(() => root.render(<HashFocus ids={["danger-zone"]} />));
         if (settled) {
           // The landing on mount is done; the focus goes back.
@@ -130,17 +142,19 @@ describe("HashFocus", () => {
           scrolled.mockClear();
         }
         start();
+        if (stage === "timer") {
+          vi.advanceTimersToNextFrame();
+          expect(scrolled).not.toHaveBeenCalled();
+        }
         expect(vi.getTimerCount()).toBeGreaterThan(0);
-        act(() => root.unmount());
+        gone();
         expect(vi.getTimerCount()).toBe(0);
         expect(() => vi.runAllTimers()).not.toThrow();
         expect(scrolled).not.toHaveBeenCalled();
         expect(document.activeElement).toBe(document.body);
-      } finally {
-        vi.useRealTimers();
-      }
-    },
-  );
+      },
+    );
+  });
 
   it("a leave guard's own history step (its extra entry taken back) moves no focus", async () => {
     Element.prototype.scrollIntoView = () => {};
