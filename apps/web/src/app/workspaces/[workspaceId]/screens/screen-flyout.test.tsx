@@ -304,6 +304,8 @@ describe("ScreenFlyout", () => {
 
     await mount(row("online", { platform: "ipados" }));
     expect(field(t.orientation)).toBeNull();
+    // An iPad is opened, not seen, also while it is open now.
+    expect(flyout()!.querySelector("dl")!.textContent).toContain(t.lastOpened);
     expect(field(t.mode)!.getAttribute("aria-readonly")).not.toBe("true");
   });
 
@@ -539,6 +541,67 @@ describe("ScreenFlyout", () => {
     expect(revokeDevice).toHaveBeenCalledWith("w1", "s1");
     expect(revoked).toEqual(["s1"]);
     expect(changes).toEqual([false]);
+  });
+
+  it("opens on itself, not in a field: the notice first, a stray key edits nothing", async () => {
+    await mount(row("offline"));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(document.activeElement).toBe(dialog);
+    expect(document.activeElement).not.toBe(nameInput());
+  });
+
+  it("says where the limit is set that older widgets are not shown under it", async () => {
+    await mount(SCOPED());
+    expect(flyout()!.textContent).toContain(t.scopeHelp);
+    expect(t.scopeHelp).toContain("Older widgets");
+    await unmount?.();
+    unmount = null;
+    await mount(SCOPED(), { locale: "de" });
+    expect(flyout()!.textContent).toContain(screensDe.screens.flyout.scopeHelp);
+    expect(screensDe.screens.flyout.scopeHelp).toContain("Ältere Widgets");
+  });
+
+  it("another screen opened in place is a new form", async () => {
+    await mount();
+    await type(nameInput(), "Atrium");
+    await act(async () =>
+      show(
+        row(
+          "online",
+          { id: "s2", name: "Kitchen" },
+          { id: "s2", name: "Kitchen" },
+        ),
+      ),
+    );
+    await settle();
+    expect(nameInput().value).toBe("Kitchen");
+    await act(async () => button(flyout(), common.cancel)!.click());
+    await settle();
+    expect(question()).toBeNull();
+  });
+
+  it("a failed Revoke says why and keeps the flyout and its input", async () => {
+    revokeDevice.mockRejectedValue(new ApiError(500, "internal_error"));
+    await mount();
+    await type(nameInput(), "Atrium");
+    await act(async () => button(flyout(), t.revoke)!.click());
+    await settle();
+    const ask = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="modal"]'),
+    ].find((modal) =>
+      modal.textContent?.includes(screensEn.screens.revokeText),
+    )!;
+    await act(async () =>
+      button(ask, screensEn.screens.revokeConfirm)!.click(),
+    );
+    await settle(400);
+    expect(revokeDevice).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "error" }),
+    );
+    expect(revoked).toEqual([]);
+    expect(changes).toEqual([]);
+    expect(nameInput().value).toBe("Atrium");
   });
 
   it("speaks German, the settings' words included", async () => {

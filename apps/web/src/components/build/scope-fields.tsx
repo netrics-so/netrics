@@ -6,6 +6,7 @@ import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
 import { StatusChip } from "@netrics/ui/components/status-chip";
+import { useState } from "react";
 
 import type {
   DashboardDataFilter,
@@ -125,8 +126,9 @@ export function ScopeFields({
         {gone.map((id) => (
           <Checkbox
             key={id}
-            // Its name went with the filter: the id is all there is.
-            label={id}
+            // Its name went with the filter, and its id means nothing to a
+            // reader: listed only to be unticked.
+            label={t("flyout.removedFilter")}
             checked
             disabled={disabled}
             onCheckedChange={(on) => (on ? undefined : onChange(without(id)))}
@@ -257,6 +259,17 @@ function RangeFields({
       : { kind: "range" as const, from: null, to: null };
   const text = (raw: unknown) =>
     raw === null || raw === undefined ? "" : String(raw);
+  // What was typed stays as typed ("1." on the way to "1.5", a "-")
+  // while it reads as the value held; a new value from outside (a
+  // reset) shows as that value.
+  const [typed, setTyped] = useState<{ from?: string; to?: string }>({});
+  const shown = (edge: "from" | "to") => {
+    const entry = typed[edge];
+    return entry !== undefined &&
+      JSON.stringify(read(entry)) === JSON.stringify(range[edge] ?? null)
+      ? entry
+      : text(range[edge]);
+  };
   const read = (input: string): unknown => {
     if (input === "") return null;
     try {
@@ -280,11 +293,13 @@ function RangeFields({
         >
           <Input
             type={type}
-            value={text(range[edge])}
+            value={shown(edge)}
             disabled={disabled}
-            onChange={(event) =>
-              onChange({ ...range, [edge]: read(event.target.value) })
-            }
+            onChange={(event) => {
+              const entry = event.target.value;
+              setTyped((before) => ({ ...before, [edge]: entry }));
+              onChange({ ...range, [edge]: read(entry) });
+            }}
           />
         </Field>
       ))}

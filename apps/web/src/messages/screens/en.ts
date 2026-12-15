@@ -112,7 +112,7 @@ export const screensEn = {
       appleTvMode: "Apple TV always uses Screen view.",
       scopeTitle: "Limit what this screen shows",
       scopeHelp:
-        "Only what is ticked here shows on this screen. Filters chosen while viewing can narrow it further, never widen it.",
+        "Only what is ticked here shows on this screen. Filters chosen while viewing can narrow it further, never widen it. Older widgets that cannot follow shared filters are not shown on a screen with a limit.",
       scopeNoDashboard: "Choose a dashboard first, then limit what it shows.",
       scopeNoFilters:
         "This dashboard has no shared filters, so the screen shows it as saved. Add a shared filter in the Studio to limit a screen.",
@@ -125,6 +125,7 @@ export const screensEn = {
       scopeTo: "To",
       scopeEmpty: "Choose at least one value for {name}, or untick it.",
       filterGone: "No longer a filter",
+      removedFilter: "Removed filter",
       chooseValues: "Choose values",
       valuesMore: "{first} and {count} more",
       notInData: "{label} (not in the data yet)",
@@ -139,7 +140,7 @@ export const screensEn = {
       useValue: "Use “{value}”",
       revoke: "Revoke screen",
       saved: "{name} is saved.",
-      gone: "This screen no longer exists, or was revoked elsewhere. Your changes are not saved.",
+      gone: "This screen no longer exists. Your changes are not saved.",
       discardTitle: "Discard your changes to this screen?",
       discardText: "What you changed and did not save is lost.",
       discard: "Discard",

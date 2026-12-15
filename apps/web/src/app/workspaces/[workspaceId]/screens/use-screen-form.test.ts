@@ -77,6 +77,11 @@ describe("screenPatch", () => {
     );
   });
 
+  it("an untouched name stored with spaces is no change", () => {
+    const spaced = device({ name: " Lobby TV " });
+    expect(screenPatch(spaced, screenDraft(spaced))).toBeNull();
+  });
+
   it("only the name → { name }", () => {
     expect(
       screenPatch(SCOPED, draft(SCOPED, { name: " Lobby TV left " })),

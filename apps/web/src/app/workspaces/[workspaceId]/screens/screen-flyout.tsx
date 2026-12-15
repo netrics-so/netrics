@@ -31,7 +31,7 @@ import { RelativeTime } from "@/components/page/relative-time";
 import { TextWithTime } from "@/components/page/text-with-time";
 import { apiErrorMessage, revokeDevice } from "@/lib/api";
 import { describeAppVersion, rotationKey } from "@/lib/device-heartbeat";
-import { hasRotationSetting } from "@/lib/device-platform";
+import { hasRotationSetting, isHandheld } from "@/lib/device-platform";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import type { ProjectScope } from "@/lib/project-scope";
@@ -270,7 +270,9 @@ function ScreenPanel({
             : status
         }
         icon={
-          row.drawing ? (
+          // A slide without widgets draws as a plain box: the glyph says
+          // more.
+          row.drawing && row.drawing.stubs.length > 0 ? (
             <SlideThumbnail
               size="small"
               {...row.drawing}
@@ -283,13 +285,19 @@ function ScreenPanel({
           )
         }
         closeLabel={common("close")}
+        // What is wrong comes first: the flyout opens on itself, so the
+        // notice stays in sight, a screen reader reads the title and
+        // "Offline · Apple TV" first, and a stray key edits nothing.
+        initialFocus="popup"
         dirty={dirty}
         onDiscardRequest={() => void askToDiscard()}
         footerStart={
           managed ? (
+            // Quiet, as the goal flyout's Delete: the question is the
+            // red step.
             <Button
-              variant="danger"
-              icon="close"
+              variant="ghost"
+              icon="trash"
               loading={revoking}
               disabled={form.saving}
               onClick={() => void revoke()}
@@ -325,7 +333,14 @@ function ScreenPanel({
         }
       >
         <StateNotice row={row} />
-        <Section title={t("flyout.health")}>
+        <Section
+          title={t("flyout.health")}
+          // Who may change it, for a role that may not (not for a
+          // revoked screen: nothing changes it any more).
+          {...(!canManage && row.state !== "revoked"
+            ? { description: t("flyout.readOnly") }
+            : {})}
+        >
           <ScreenHealth row={row} editable={managed} />
         </Section>
         {managed ? (
@@ -341,11 +356,7 @@ function ScreenPanel({
               <Banner tone="error" role="alert" title={form.error.message} />
             ) : null}
           </form>
-        ) : row.state === "revoked" || revoked ? null : (
-          <p className="m-0 text-[13px] text-ink-muted">
-            {t("flyout.readOnly")}
-          </p>
-        )}
+        ) : null}
       </GuardedFlyout>
       {confirm.dialog}
     </>
@@ -412,8 +423,11 @@ function ScreenHealth({
   const items: KeyValueItem[] = [
     {
       id: "seen",
+      // An iPad or iPhone is opened, not seen: by the kind of device.
       term:
-        row.state === "away" ? t("flyout.lastOpened") : t("flyout.lastSeen"),
+        isHandheld(device.platform) || row.state === "away"
+          ? t("flyout.lastOpened")
+          : t("flyout.lastSeen"),
       value: (
         <RelativeTime
           value={row.lastSeenAt}

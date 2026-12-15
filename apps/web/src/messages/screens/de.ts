@@ -115,7 +115,7 @@ export const screensDe: Catalog<typeof screensEn> = {
       appleTvMode: "Apple TV nutzt immer die Bildschirm-Ansicht.",
       scopeTitle: "Einschränken, was dieser Bildschirm zeigt",
       scopeHelp:
-        "Nur was du hier anhakst, erscheint auf diesem Bildschirm. Filter beim Ansehen können das weiter eingrenzen, nie erweitern.",
+        "Nur was du hier anhakst, erscheint auf diesem Bildschirm. Filter beim Ansehen können das weiter eingrenzen, nie erweitern. Ältere Widgets, die gemeinsamen Filtern nicht folgen können, erscheinen auf einem eingeschränkten Bildschirm nicht.",
       scopeNoDashboard:
         "Wähl zuerst ein Dashboard, dann schränk ein, was es zeigt.",
       scopeNoFilters:
@@ -131,6 +131,7 @@ export const screensDe: Catalog<typeof screensEn> = {
       scopeEmpty:
         "Wähl mindestens einen Wert für {name} oder nimm den Haken weg.",
       filterGone: "Kein Filter mehr",
+      removedFilter: "Entfernter Filter",
       chooseValues: "Werte wählen",
       valuesMore: "{first} und {count} weitere",
       notInData: "{label} (noch nicht in den Daten)",
@@ -145,7 +146,7 @@ export const screensDe: Catalog<typeof screensEn> = {
       useValue: "„{value}“ verwenden",
       revoke: "Bildschirm widerrufen",
       saved: "{name} ist gespeichert.",
-      gone: "Diesen Bildschirm gibt es nicht mehr, oder er wurde anderswo widerrufen. Deine Änderungen sind nicht gespeichert.",
+      gone: "Diesen Bildschirm gibt es nicht mehr. Deine Änderungen sind nicht gespeichert.",
       discardTitle: "Änderungen an diesem Bildschirm verwerfen?",
       discardText: "Was du geändert und nicht gespeichert hast, geht verloren.",
       discard: "Verwerfen",

@@ -191,12 +191,12 @@ describe("ScopeFields", () => {
     await mount([COUNTRY], {
       region: { kind: "values", values: ["North"] },
     });
-    const gone = checkbox("region")!;
+    const gone = checkbox(t.removedFilter)!;
     expect(gone.getAttribute("aria-checked")).toBe("true");
     expect(document.body.textContent).toContain(t.filterGone);
     await act(async () => gone.click());
     expect(current).toEqual({});
-    expect(checkbox("region")).toBeUndefined();
+    expect(checkbox(t.removedFilter)).toBeUndefined();
     expect(document.body.textContent).not.toContain(t.filterGone);
     expect(checkbox("Country")).toBeDefined();
   });

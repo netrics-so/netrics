@@ -99,8 +99,9 @@ export function screenPatch(
   draft: ScreenDraft,
 ): UpdateDeviceRequest | null {
   const patch: UpdateDeviceRequest = {};
+  // An untouched name is no change, whatever spaces it was stored with.
   const name = draft.name.trim();
-  if (name !== device.name) patch.name = name;
+  if (draft.name !== device.name && name !== device.name) patch.name = name;
   if (draft.dashboardId !== device.dashboardId) {
     patch.dashboardId = draft.dashboardId;
     patch.scope = null;
@@ -133,7 +134,7 @@ const DASHBOARD_CODES = new Set([
 /**
  * Where a failed save's problem belongs: a problem with the chosen
  * dashboard at the Dashboard field, one with the scope at the scope, and
- * anything else (the screen gone, revoked elsewhere, the network) as the
+ * anything else (the screen gone, the network) as the
  * form's error. Every message in the reader's language.
  */
 export function screenFormProblem(
@@ -141,6 +142,9 @@ export function screenFormProblem(
   locale: Locale,
 ): ScreenFormProblem {
   if (cause instanceof ApiError) {
+    // A screen deleted meanwhile. A screen revoked elsewhere is still
+    // saved today (the server answers 200): #1271 gives it its own answer,
+    // to be mapped here as well.
     if (cause.code === "device_not_found")
       return {
         field: "form",

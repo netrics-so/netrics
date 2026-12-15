@@ -8,6 +8,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { gotoReady } from "./support/ready.ts";
 import {
   SCREEN_NAMES,
@@ -90,6 +91,9 @@ async function setup(page: Page, locale: Locale) {
   const { workspaceId } = await startWorkspace(page, locale);
   const seed = await seedScreens(page, workspaceId, { stores: true });
   await gotoReady(page, `/workspaces/${workspaceId}/screens`);
+  // The page's own client part too, not only the shell's (#1272): a click
+  // or a key before it reaches nothing.
+  await hydrated(page.getByTestId("pair-screen").first());
   return { workspaceId, ...seed };
 }
 
@@ -180,34 +184,38 @@ test("a filter with 250 values: a search finds one on the server, Show 100 more 
   await expect(f.store).toContainText(storeName(1));
 
   await f.store.click();
-  const popup = page.locator('[data-slot="combobox-content"]:visible');
-  const status = popup.getByRole("status");
+  // The popup's parts by their roles: its search, its list, its status
+  // row ("100 of 250 values", or the loading words) and Show 100 more.
+  const search = page.getByRole("combobox", { name: t.flyout.valuesSearch });
+  const list = page.getByRole("listbox");
+  const status = page.getByRole("status").filter({
+    hasText: new RegExp(
+      `^(${escape(fill(t.flyout.valuesShown, { shown: "#", total: "#" })).replace(/#/g, "[\\d.,]+")}|${escape(t.flyout.valuesLoading)})$`,
+    ),
+  });
   await expect(status).toHaveText(
     fill(t.flyout.valuesShown, { shown: 100, total: STORE_COUNT }),
   );
-  await popup.getByRole("button", { name: t.flyout.showMore }).click();
+  await page.getByRole("button", { name: t.flyout.showMore }).click();
   await expect(status).toHaveText(
     fill(t.flyout.valuesShown, { shown: 200, total: STORE_COUNT }),
   );
-  await expect(popup.getByRole("option")).toHaveCount(200);
+  await expect(list.getByRole("option")).toHaveCount(200);
 
-  const search = popup.getByRole("combobox", { name: t.flyout.valuesSearch });
   await search.fill(storeName(137));
   await expect(status).toHaveText(
     fill(t.flyout.valuesShown, { shown: 1, total: 1 }),
   );
-  await popup
-    .getByRole("option", { name: storeName(137), exact: true })
-    .click();
+  await list.getByRole("option", { name: storeName(137), exact: true }).click();
   // A value the data does not have yet, typed.
   await search.fill("Store 999");
-  await popup
+  await list
     .getByRole("option", {
       name: fill(t.flyout.useValue, { value: "Store 999" }),
     })
     .click();
   await page.keyboard.press("Escape");
-  await expect(popup).toHaveCount(0);
+  await expect(search).toHaveCount(0);
   await expect(f.store).toContainText(storeName(137));
   await expect(f.store).toContainText(
     fill(t.flyout.notInData, { label: "Store 999" }),
@@ -237,7 +245,7 @@ test("a filter with 250 values: a search finds one on the server, Show 100 more 
   );
 });
 
-test("a new dashboard on a scoped screen says the limit is removed; a save answered 404 keeps the input; then the request carries scope null", async ({
+test("a new dashboard on a scoped screen says the limit is removed; a save answered 404 (the screen no longer exists) keeps the input; then the request carries scope null", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -254,9 +262,10 @@ test("a new dashboard on a scoped screen says the limit is removed; a save answe
   await expect(flyout).toContainText(t.flyout.scopeSaveDashboardFirst);
   await expect(flyout.getByRole("checkbox")).toHaveCount(0);
 
-  // Revoked elsewhere meanwhile: the server's 404 is said, nothing lost.
-  // (Today's API still answers a revoked screen's PATCH: the answer is
-  // stubbed as a removed screen gets it.)
+  // The screen no longer exists (deleted meanwhile): the server's 404 is
+  // said, nothing typed is lost. Stubbed: no page deletes a screen. A
+  // screen revoked elsewhere still saves today; #1271 gives it its own
+  // answer, which then replaces this stub.
   const route = `**/devices/${ids.scoped}`;
   await page.route(route, (request) =>
     request.request().method() === "PATCH"
@@ -334,7 +343,7 @@ test("a changed name, then Back: the leave question; Stay keeps the input; Revok
     .not.toBeNull();
 });
 
-test("at 375 px the flyout is a sheet and the focused Name field is visible above the keyboard area", async ({
+test("at 375 px the flyout is a sheet, and in a window as short as the area above a keyboard the focused Name field is brought into sight", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -369,4 +378,42 @@ test("at 375 px the flyout is a sheet and the focused Name field is visible abov
   expect(field.y).toBeGreaterThanOrEqual(sheet.y);
   expect(field.y + field.height).toBeLessThanOrEqual(sheet.y + sheet.height);
   await expectNoHorizontalOverflow(page);
+});
+
+test("in a 1280 × 700 window an offline screen's flyout opens unscrolled with its notice in sight, and a key typed at once changes nothing", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const { workspaceId, ids } = await setup(page, locale);
+
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}/screens?screen=${ids.offline}`,
+  );
+  const flyout = screens(page, locale).flyout(SCREEN_NAMES.offline);
+  await expect(flyout).toBeVisible();
+  await hydrated(flyout);
+  // The focus is on the flyout itself, not in a field.
+  await expect(flyout).toBeFocused();
+  const notice = flyout.getByText(t.flyout.offlineTitle, { exact: true });
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  // Nothing in it was scrolled.
+  expect(
+    await flyout.evaluate((root) =>
+      [root, ...root.querySelectorAll("*")].some(
+        (element) => element.scrollTop > 0,
+      ),
+    ),
+  ).toBe(false);
+
+  const name = fields(flyout, locale).name;
+  await page.keyboard.type("x");
+  await expect(name).toHaveValue(SCREEN_NAMES.offline);
+  // Tab reaches the close button first, then the body.
+  await page.keyboard.press("Tab");
+  await expect(
+    flyout.getByRole("button", { name: common(locale).close }),
+  ).toBeFocused();
 });

@@ -58,6 +58,16 @@ export type FlyoutProps = {
    * the flyout: Safari and Firefox on macOS do not focus a clicked button.
    */
   returnFocusTo?: RefObject<HTMLElement | null>;
+  /**
+   * Where the focus goes as it opens: `"field"` (the default), the first
+   * control of the body (the popup itself on touch, so the on-screen
+   * keyboard does not cover it); `"popup"`, the popup itself everywhere,
+   * for a flyout whose first job is to say what is wrong (a notice above
+   * its fields): nothing scrolls, a stray key edits nothing, a screen
+   * reader reads its title and description, and Tab reaches the close
+   * button, then the body.
+   */
+  initialFocus?: "field" | "popup";
 } & NativeAttributes &
   (
     | { dirty?: false; onDiscardRequest?: undefined }
@@ -84,6 +94,7 @@ export function Flyout({
   onDiscardRequest,
   closeLabel,
   returnFocusTo,
+  initialFocus = "field",
   ...native
 }: FlyoutProps) {
   const ignores = useLayer(open);
@@ -122,12 +133,15 @@ export function Flyout({
           data-slot="flyout"
           ref={popup}
           finalFocus={finalFocus}
-          // The first field of the body; on touch the flyout itself, so the
-          // on-screen keyboard does not cover it as it opens.
+          // The first field of the body; on touch Base UI's default, so
+          // the on-screen keyboard does not cover a field as it opens. With
+          // initialFocus "popup" the popup itself.
           initialFocus={(type) =>
-            type === "touch"
-              ? true
-              : (body.current?.querySelector<HTMLElement>(FOCUSABLE) ?? true)
+            initialFocus === "popup"
+              ? (popup.current ?? true)
+              : type === "touch"
+                ? true
+                : (body.current?.querySelector<HTMLElement>(FOCUSABLE) ?? true)
           }
           {...containEvents}
           className={cn(

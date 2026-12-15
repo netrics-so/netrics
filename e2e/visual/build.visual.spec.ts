@@ -10,7 +10,7 @@ import {
   type BuildSeedOptions,
   type BuildWorkspace,
 } from "./build-seed.ts";
-import { forEachPageVariant } from "./variants.ts";
+import { forEachPageVariant, type Variant } from "./variants.ts";
 
 /**
  * The Build area's page states (spec "Testing", Visual): Overview,
@@ -292,17 +292,73 @@ test.describe("goals", () => {
   });
 });
 
-// Screen flyout (Task 11): the wall screen with the long name, on Sales
-// and fixed to the country DE, its flyout open over the list: the name
-// in the title (wrapped), "Online · Apple TV" under it, the slide's
-// thumbnail as its icon, Health, the settings (Mode a fixed Screen view
-// on an Apple TV, with the reason), and "Limit what this screen shows"
-// with Country ticked and DE chosen, scrolled into sight; Revoke screen,
-// Cancel and Save in the footer. The day it was paired is the seed's
-// own: masked.
+// Screen flyout (Task 11). Opened as the page opens it, unscrolled (it
+// starts on itself, not in a field), the day each screen was paired
+// masked (the seed's own day):
+// - "screen-flyout", at phone and laptop: the flyout's main case, the
+//   offline TV "Lobby entrance": "Offline · Apple TV" under its name, the
+//   red notice with when it was last seen and what to check, then Health
+//   and the start of the settings, Revoke screen, Cancel and Save below.
+// - "screen-flyout-scoped", at tablet and wide: the online wall screen
+//   with the long name on Sales, fixed to the country DE: the title
+//   wrapped, Health, the settings (Mode a fixed Screen view on an Apple
+//   TV, with the reason) and, as far as the window shows,
+//   "Limit what this screen shows" with Country ticked and DE chosen.
+async function screenFlyoutState(
+  page: Page,
+  v: Variant,
+  name: string,
+  seed: BuildWorkspace,
+): Promise<void> {
+  const flyout = page.getByRole("dialog", { name });
+  await expect(flyout).toBeVisible();
+  await expect(flyout).toBeFocused();
+  await hydrated(flyout);
+  const filter = seed.names.filter!;
+  if (name === seed.names.screenScoped)
+    await expect(
+      flyout.getByRole("combobox", {
+        name: fill(screensEn.screens.flyout.scopeValues, { name: filter }),
+      }),
+    ).toHaveText("DE");
+  await checkBuildPage(page, state(name, seed), v, {
+    layer: flyout,
+    mask: [
+      flyout
+        .locator("dl > div")
+        .filter({
+          has: page.getByText(screensEn.screens.flyout.paired, {
+            exact: true,
+          }),
+        })
+        .locator("dd"),
+    ],
+  });
+}
+const state = (name: string, seed: BuildWorkspace) =>
+  name === seed.names.screenScoped ? "screen-flyout-scoped" : "screen-flyout";
+
 test.describe("screen-flyout", () => {
   forEachPageVariant((v) => {
+    if (v.size.name !== "phone" && v.size.name !== "laptop") return;
     test(`screen-flyout ${v.id}`, async ({ page, context }) => {
+      const seed = await openBuildPage(
+        page,
+        context,
+        v,
+        (s) =>
+          `/workspaces/${s.workspaceId}/screens?screen=${s.screens!.offline}`,
+        { screens: true },
+      );
+      await screenFlyoutState(page, v, seed.names.screenOffline!, seed);
+    });
+  });
+});
+
+test.describe("screen-flyout-scoped", () => {
+  forEachPageVariant((v) => {
+    if (v.size.name !== "tablet" && v.size.name !== "wide") return;
+    test(`screen-flyout-scoped ${v.id}`, async ({ page, context }) => {
       const seed = await openBuildPage(
         page,
         context,
@@ -311,53 +367,7 @@ test.describe("screen-flyout", () => {
           `/workspaces/${s.workspaceId}/screens?screen=${s.screens!.scoped}`,
         { screens: true },
       );
-      const filter = seed.names.filter!;
-      const flyout = page.getByRole("dialog", {
-        name: seed.names.screenScoped,
-      });
-      await expect(flyout).toBeVisible();
-      const country = flyout.getByRole("checkbox", {
-        name: filter,
-        exact: true,
-      });
-      await expect(country).toBeChecked();
-      await hydrated(country);
-      await expect(
-        flyout.getByRole("combobox", {
-          name: fill(screensEn.screens.flyout.scopeValues, { name: filter }),
-        }),
-      ).toHaveText("DE");
-      // The limit in sight, the screen's point in this state: the body
-      // scrolled to its end (only the body: scrollIntoView would also
-      // move the flyout's clipped frame and its header out of sight).
-      const body = await country.evaluateHandle((element) => {
-        let node = element.parentElement;
-        while (node && !/(auto|scroll)/.test(getComputedStyle(node).overflowY))
-          node = node.parentElement;
-        return node!;
-      });
-      await body.evaluate((node) => {
-        node.scrollTop = node.scrollHeight;
-      });
-      // The day it was paired is the seed's own: masked where it shows
-      // (a mask over a part scrolled out of sight would be drawn anyway).
-      const paired = flyout
-        .locator("dl > div")
-        .filter({
-          has: page.getByText(screensEn.screens.flyout.paired, {
-            exact: true,
-          }),
-        })
-        .locator("dd");
-      const pairedShown = await paired.evaluate((element, node) => {
-        const box = element.getBoundingClientRect();
-        const frame = (node as Element).getBoundingClientRect();
-        return box.bottom > frame.top && box.top < frame.bottom;
-      }, body);
-      await checkBuildPage(page, "screen-flyout", v, {
-        layer: flyout,
-        mask: pairedShown ? [paired] : [],
-      });
+      await screenFlyoutState(page, v, seed.names.screenScoped!, seed);
     });
   });
 });
