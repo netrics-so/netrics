@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -27,7 +27,9 @@ const createTheme = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   createTheme: (...args: unknown[]) => createTheme(...args) as unknown,
+  deleteTheme: (...args: unknown[]) => deleteTheme(...args) as unknown,
 }));
+const deleteTheme = vi.fn();
 
 const t = settingsEn.themes.list;
 const de = settingsDe.themes.list;
@@ -67,6 +69,8 @@ beforeEach(() => {
   push.mockClear();
   refresh.mockClear();
   createTheme.mockReset();
+  deleteTheme.mockReset();
+  refresh.mockReset();
 });
 afterEach(async () => {
   await unmount?.();
@@ -88,14 +92,62 @@ async function mount(
     `/workspaces/w1/settings/themes${options.query ?? ""}`,
   );
   ({ unmount } = await mountI18n(
-    <ThemesGrid
-      workspaceId="w1"
-      custom={options.custom ?? CUSTOM}
-      builtin={BUILTIN}
+    <Page
+      initial={options.custom ?? CUSTOM}
       readOnlyReason={options.readOnlyReason ?? null}
     />,
     options.locale ?? "en",
   ));
+}
+
+/** The server page's part: the list it renders, which a refresh renews. */
+let serve: (custom: ThemeCard[]) => void = () => {};
+function Page({
+  initial,
+  readOnlyReason,
+}: {
+  initial: ThemeCard[];
+  readOnlyReason: string | null;
+}) {
+  const [custom, setCustom] = useState(initial);
+  serve = setCustom;
+  return (
+    <ThemesGrid
+      workspaceId="w1"
+      custom={custom}
+      builtin={BUILTIN}
+      readOnlyReason={readOnlyReason}
+    />
+  );
+}
+
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+
+/** Opens a custom card's menu and picks Delete, then confirms. */
+async function deleteCard(name: string) {
+  const card = cards(t.custom).find((element) => titleOf(element) === name)!;
+  await act(async () => {
+    card.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    card.dispatchEvent(new PointerEvent("pointerenter"));
+  });
+  const trigger = card.querySelector<HTMLElement>(
+    `button[aria-label="Actions for ${name}"]`,
+  )!;
+  await act(async () => trigger.click());
+  await settle();
+  const item = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ].find((element) => element.textContent === t.delete)!;
+  await act(async () => item.click());
+  await settle();
+  const confirm = [
+    ...document.querySelectorAll<HTMLElement>('[data-slot="modal"] button'),
+  ].find((element) => element.textContent === t.deleteConfirm)!;
+  await act(async () => confirm.click());
+  await settle();
 }
 
 const list = (name: string) =>
@@ -238,5 +290,57 @@ describe("ThemesGrid", () => {
     expect(push).toHaveBeenCalledWith(
       `/workspaces/w1/settings/themes/${ID(7)}`,
     );
+  });
+
+  it("keeps every Customize busy until the editor has opened: a second card makes no second copy", async () => {
+    let answer: (value: unknown) => void = () => {};
+    createTheme.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await mount();
+    const [dark, light, paper] = cards(t.builtin).map((card) =>
+      card.querySelector("button")!,
+    );
+    await act(async () => dark!.click());
+    // While the copy is made: the others cannot start one.
+    expect(light!.disabled).toBe(true);
+    expect(paper!.disabled).toBe(true);
+    await act(async () => answer({ theme: { id: ID(7) } }));
+    await settle();
+    expect(push).toHaveBeenCalledWith(
+      `/workspaces/w1/settings/themes/${ID(7)}`,
+    );
+    // The editor is on its way: still busy, nothing more is sent.
+    createTheme.mockResolvedValue({ theme: { id: ID(8) } });
+    await act(async () => {
+      light!.click();
+      paper!.click();
+    });
+    await settle();
+    expect(createTheme).toHaveBeenCalledTimes(1);
+    expect(light!.disabled).toBe(true);
+  });
+
+  it("after a delete, the focus moves to the next card's link", async () => {
+    deleteTheme.mockResolvedValue(undefined);
+    refresh.mockImplementation(() => serve([CUSTOM[1]!]));
+    await mount();
+    await deleteCard("Signal");
+    expect(deleteTheme).toHaveBeenCalledWith("w1", ID(1));
+    expect(cards(t.custom).map(titleOf)).toEqual(["Lobby"]);
+    const link = cards(t.custom)[0]!.querySelector("a")!;
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("after the last card is deleted, the focus moves to New theme", async () => {
+    deleteTheme.mockResolvedValue(undefined);
+    refresh.mockImplementation(() => serve([]));
+    await mount({ custom: [custom(1, "Signal")] });
+    await deleteCard("Signal");
+    expect(list(t.custom)).toBeNull();
+    const header = document.querySelector('[data-slot="page-header"]')!;
+    expect(document.activeElement).toBe(buttons(header, t.newTheme)[0]);
   });
 });

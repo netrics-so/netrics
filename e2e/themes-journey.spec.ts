@@ -52,10 +52,12 @@ function page$(page: Page, locale: Locale) {
   return {
     custom,
     builtin,
-    header: page.locator('[data-slot="page-header"]'),
+    // The header's New theme (its copy in the pinned bar is not reachable
+    // while the header shows).
+    newTheme: page.getByRole("button", { name: t.newTheme, exact: true }),
     card: (list: typeof custom, name: string) =>
       list.getByRole("article", { name, exact: true }),
-    flyout: page.locator('[data-slot="flyout"]'),
+    flyout: page.getByRole("dialog", { name: t.newTheme }),
   };
 }
 
@@ -113,7 +115,7 @@ test("New theme opens the flyout at ?new=1, a name and a base create a theme", a
   await openThemes(page, workspaceId);
   const $ = page$(page, locale);
 
-  await $.header.getByRole("button", { name: t.list.newTheme }).click();
+  await $.newTheme.click();
   await expect(page).toHaveURL(`${ORIGIN}${themesPath(workspaceId)}?new=1`);
   await expect($.flyout).toBeVisible();
   // An empty name is refused at the field, nothing is sent.
@@ -131,6 +133,18 @@ test("New theme opens the flyout at ?new=1, a name and a base create a theme", a
   expect(await readThemes(page, workspaceId)).toEqual([
     expect.objectContaining({ name: "Lobby night", base: "midnight" }),
   ]);
+
+  // Back from the new theme's editor reopens the flyout, empty: a save
+  // never steps back (leave-guard rule 3), and each opening is a new form.
+  await page.goBack();
+  await expect(page).toHaveURL(`${ORIGIN}${themesPath(workspaceId)}?new=1`);
+  await expect($.flyout).toBeVisible();
+  await expect(
+    $.flyout.getByRole("textbox", { name: t.list.name }),
+  ).toHaveValue("");
+  await expect(
+    $.flyout.getByRole("radio", { name: t.builtinNames.netrics_dark }),
+  ).toBeChecked();
 
   // A reload of ?new=1 opens the flyout again; Close leaves the list.
   await openThemes(page, workspaceId, "?new=1");
@@ -152,7 +166,7 @@ test("a typed name, then Back: the leave question", async ({
   const $ = page$(page, locale);
   const questions = page.getByRole("alertdialog");
 
-  await $.header.getByRole("button", { name: t.list.newTheme }).click();
+  await $.newTheme.click();
   const name = $.flyout.getByRole("textbox", { name: t.list.name });
   await name.fill("Half done");
 
@@ -184,7 +198,7 @@ test("a member without dashboards:update sees both actions disabled with the rea
   await openThemes(page, seed.workspaceId);
   const $ = page$(page, locale);
 
-  const create = $.header.getByRole("button", { name: t.list.newTheme });
+  const create = $.newTheme;
   await expect(create).toHaveAttribute("aria-disabled", "true");
   await expect(create).toHaveAccessibleDescription(reason);
   await create.press("Enter");

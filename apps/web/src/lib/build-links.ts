@@ -80,3 +80,11 @@ export function goalHref(workspaceId: string, goal: string): string {
 export function templatesHref(workspaceId: string): string {
   return workspacePath(workspaceId, "templates");
 }
+
+/** A workspace theme's editor. */
+export function themeHref(workspaceId: string, themeId: string): string {
+  return workspacePath(
+    workspaceId,
+    `settings/themes/${encodeURIComponent(themeId)}`,
+  );
+}

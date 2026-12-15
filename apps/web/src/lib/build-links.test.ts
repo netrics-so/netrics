@@ -7,6 +7,7 @@ import {
   pairHref,
   screenHref,
   templatesHref,
+  themeHref,
 } from "./build-links";
 
 const W = "/workspaces/w1";
@@ -52,6 +53,13 @@ describe("build-links", () => {
     expect(goalHref("w1", "g1")).toBe(`${W}/goals?goal=g1`);
     expect(goalHref("w1", "new")).toBe(`${W}/goals?goal=new`);
     expect(templatesHref("w1")).toBe(`${W}/templates`);
+  });
+
+  it("themeHref: the theme's editor under settings", () => {
+    expect(themeHref("w1", "t1")).toBe(`${W}/settings/themes/t1`);
+    expect(themeHref("w 1", "t/1")).toBe(
+      "/workspaces/w%201/settings/themes/t%2F1",
+    );
   });
 
   it("encodes what it is given", () => {

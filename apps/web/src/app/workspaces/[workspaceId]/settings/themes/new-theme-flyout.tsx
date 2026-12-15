@@ -15,6 +15,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { ApiError, apiErrorMessage, createTheme } from "@/lib/api";
+import { themeHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 
@@ -116,7 +117,7 @@ export function NewThemeFlyout({
       });
       // Clean first, then on to the editor: no question on the way.
       setDone(true);
-      router.push(`/workspaces/${workspaceId}/settings/themes/${theme.id}`);
+      router.push(themeHref(workspaceId, theme.id));
     } catch (cause) {
       busy.current = false;
       setPending(false);

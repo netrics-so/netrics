@@ -13,38 +13,19 @@ import { Section } from "@netrics/ui/components/section";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
-import { ThemePreview } from "@/components/theme-preview";
+import { ThemePreviewFrame } from "@/components/theme-preview-frame";
 import { apiErrorMessage, createTheme, deleteTheme } from "@/lib/api";
+import { themeHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { copyName } from "@/lib/theme-name";
 
 import { NewThemeFlyout } from "./new-theme-flyout";
 import { contrastChip, type ThemeCard } from "./theme-rows";
-
-/**
- * A card's picture: the theme's sample slide, ThemePreview as it is, in
- * a box that is its size container. Its padding and gaps are in cqw,
- * which resolve against the nearest container above it, not itself; in
- * the shell that is the page, so the slide drew with the page's margins.
- * Here they follow the preview's own width, as on a TV canvas.
- */
-function ThemePicture({ tokens }: { tokens: ThemeCard["tokens"] }) {
-  return (
-    <div className="@container">
-      <ThemePreview tokens={tokens} />
-    </div>
-  );
-}
-
-/** The editor of a workspace theme. */
-export function themeHref(workspaceId: string, themeId: string): string {
-  return `/workspaces/${encodeURIComponent(workspaceId)}/settings/themes/${encodeURIComponent(themeId)}`;
-}
 
 /**
  * The Themes page (spec "Themes", the card grid page): its header with
@@ -88,8 +69,30 @@ export function ThemesGrid({
     ...(readOnlyReason ? { invalidNotice: readOnlyReason } : {}),
   });
   // One request at a time from the cards: a double click sends once.
+  // Customize keeps it until the editor has opened (the transition), so
+  // no other Customize makes a second copy meanwhile.
   const busy = useRef(false);
   const [customizing, setCustomizing] = useState<string | null>(null);
+  const [, startNavigation] = useTransition();
+  // After a delete: the card that takes the focus once the list no longer
+  // shows the deleted one (null: the page's New theme).
+  const [refocus, setRefocus] = useState<{
+    gone: string;
+    next: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!refocus || custom.some((theme) => theme.id === refocus.gone)) return;
+    setRefocus(null);
+    const target = refocus.next
+      ? document.querySelector<HTMLElement>(
+          `[data-theme-id="${CSS.escape(refocus.next)}"] [data-slot="media-card-link"]`,
+        )
+      : document.querySelector<HTMLElement>(
+          '[data-slot="page-header"] [data-testid="new-theme"]',
+        );
+    target?.focus();
+  }, [custom, refocus]);
 
   const disabledProps = readOnlyReason
     ? { disabled: true, disabledReason: readOnlyReason }
@@ -108,16 +111,17 @@ export function ThemesGrid({
         ...(theme.kind === "custom" ? { tokens: theme.tokens } : {}),
       });
       if (open) {
-        router.push(themeHref(workspaceId, made.id));
+        // Busy until the page leaves: no finally releases it.
+        startNavigation(() => router.push(themeHref(workspaceId, made.id)));
         return;
       }
       notify({ kind: "success", title: list("duplicated", { name }) });
       router.refresh();
+      busy.current = false;
     } catch (cause) {
+      busy.current = false;
       setCustomizing(null);
       notify({ kind: "error", title: apiErrorMessage(cause, locale) });
-    } finally {
-      busy.current = false;
     }
   }
 
@@ -134,6 +138,11 @@ export function ThemesGrid({
       });
       if (!sure) return;
       await deleteTheme(workspaceId, theme.id);
+      // The focus was on the card's menu, which goes with the card: it
+      // moves to the next card (or the one before), else to New theme.
+      const at = custom.findIndex((card) => card.id === theme.id);
+      const next = custom[at + 1] ?? custom[at - 1] ?? null;
+      setRefocus({ gone: theme.id, next: next?.id ?? null });
       notify({
         kind: "success",
         title: list("deleted", { name: theme.name }),
@@ -148,7 +157,12 @@ export function ThemesGrid({
   }
 
   const newTheme = (
-    <Button icon="plus" onClick={() => flyout.open("1")} {...disabledProps}>
+    <Button
+      icon="plus"
+      data-testid="new-theme"
+      onClick={() => flyout.open("1")}
+      {...disabledProps}
+    >
       {list("newTheme")}
     </Button>
   );
@@ -164,6 +178,7 @@ export function ThemesGrid({
       <Section title={list("custom")}>
         <CardGrid
           label={list("custom")}
+          minColumnWidth="small"
           empty={
             <EmptyState
               icon="palette"
@@ -178,7 +193,8 @@ export function ThemesGrid({
               <MediaCard
                 key={theme.id}
                 data-testid="theme-card"
-                media={<ThemePicture tokens={theme.tokens} />}
+                data-theme-id={theme.id}
+                media={<ThemePreviewFrame tokens={theme.tokens} />}
                 title={theme.name}
                 render={<Link href={themeHref(workspaceId, theme.id)} />}
                 description={list("basedOn", { name: theme.baseName })}
@@ -217,12 +233,12 @@ export function ThemesGrid({
       </Section>
 
       <Section title={list("builtin")}>
-        <CardGrid label={list("builtin")}>
+        <CardGrid label={list("builtin")} minColumnWidth="small">
           {builtin.map((theme) => (
             <MediaCard
               key={theme.id}
               data-testid="theme-card"
-              media={<ThemePicture tokens={theme.tokens} />}
+              media={<ThemePreviewFrame tokens={theme.tokens} />}
               title={theme.name}
               footer={
                 <Button
@@ -230,6 +246,7 @@ export function ThemesGrid({
                   size="small"
                   aria-label={list("customizeNamed", { name: theme.name })}
                   loading={customizing === theme.id}
+                  disabled={customizing !== null && customizing !== theme.id}
                   onClick={() => void copy(theme, true)}
                   {...disabledProps}
                 >

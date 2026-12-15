@@ -25,12 +25,22 @@ export default async function ThemesLoading() {
         }
       />
       <Section title={list("custom")}>
-        <CardGrid label={list("custom")} loading loadingCards={2}>
+        <CardGrid
+          label={list("custom")}
+          minColumnWidth="small"
+          loading
+          loadingCards={2}
+        >
           {[]}
         </CardGrid>
       </Section>
       <Section title={list("builtin")}>
-        <CardGrid label={list("builtin")} loading loadingCards={5}>
+        <CardGrid
+          label={list("builtin")}
+          minColumnWidth="small"
+          loading
+          loadingCards={5}
+        >
           {[]}
         </CardGrid>
       </Section>
