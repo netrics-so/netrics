@@ -1,0 +1,245 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "@/lib/api";
+import { mountI18n } from "@/lib/i18n/test-render";
+import { workspaceDe } from "@/messages/workspace/de";
+import { workspaceEn } from "@/messages/workspace/en";
+
+import { PairingForm } from "./pairing-form";
+import { usePairing } from "./use-pairing";
+
+/*
+ * The pairing form (spec "Pair a screen"), shared by the Screens flyout
+ * and /devices/approve: Code, Workspace (only when the person can pair in
+ * more than one), Show and Name, each found by its label; a wrong code
+ * after Pair screen is the Code field's error with the focus on it.
+ */
+
+const lookupPairing = vi.fn();
+const approveDevice = vi.fn();
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  lookupPairing: (...args: unknown[]) => lookupPairing(...args) as unknown,
+  approveDevice: (...args: unknown[]) => approveDevice(...args) as unknown,
+}));
+
+const LOBBY = "00000000-0000-4000-8000-0000000000d1";
+const SALES = "00000000-0000-4000-8000-0000000000d2";
+const DASHBOARDS = [
+  { id: LOBBY, name: "Lobby" },
+  { id: SALES, name: "Sales" },
+];
+const WORKSPACES = [
+  { id: "w1", name: "Acme" },
+  { id: "w2", name: "Beta" },
+];
+
+function Form({
+  workspaces,
+  initialCode,
+  chosen = "w1",
+}: {
+  workspaces?: { id: string; name: string }[];
+  initialCode?: string;
+  chosen?: string;
+}) {
+  const pairing = usePairing({
+    workspaceId: "w1",
+    initialDashboardId: LOBBY,
+    ...(initialCode ? { initialCode } : {}),
+  });
+  return (
+    <>
+      <PairingForm
+        id="pairing"
+        pairing={pairing}
+        dashboards={DASHBOARDS}
+        workspaceId="w1"
+        workspaceName={
+          workspaces?.find((workspace) => workspace.id === chosen)?.name ??
+          "Acme"
+        }
+        {...(workspaces
+          ? { workspaces, onWorkspaceChange: () => undefined }
+          : {})}
+        onSubmit={() => void pairing.submit()}
+      />
+      <button type="submit" form="pairing">
+        Pair
+      </button>
+    </>
+  );
+}
+
+let unmount: (() => Promise<void>) | null = null;
+beforeEach(() => {
+  lookupPairing.mockReset();
+  approveDevice.mockReset();
+  lookupPairing.mockResolvedValue({ pairing: { platform: "tvos" } });
+});
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+});
+
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+/** The control a visible label names (its `for`). */
+const field = (label: string) => {
+  const element = [...document.querySelectorAll("label")].find(
+    (candidate) => candidate.textContent?.trim() === label,
+  );
+  const id = element?.getAttribute("for");
+  return id ? document.getElementById(id) : null;
+};
+const describedBy = (element: Element) =>
+  (element.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+
+describe("PairingForm", () => {
+  it("has Code, Show and Name by their labels, in both languages; no Workspace with one workspace", async () => {
+    for (const [locale, catalog] of [
+      ["en", workspaceEn],
+      ["de", workspaceDe],
+    ] as const) {
+      const t = catalog.devices.pairing;
+      ({ unmount } = await mountI18n(<Form initialCode="acde fghj" />, locale));
+      await settle();
+      const code = field(t.code) as HTMLInputElement;
+      expect(code.value).toBe("ACDE-FGHJ");
+      expect(code.getAttribute("data-variant")).toBe("code");
+      expect(code.placeholder).toBe("XXXX-XXXX");
+      expect(code.getAttribute("autocapitalize")).toBe("characters");
+      expect(code.getAttribute("spellcheck")).toBe("false");
+      expect(field(t.show)?.textContent).toContain("Lobby");
+      const name = field(t.name) as HTMLInputElement;
+      // Suggested from the platform the code's device reported.
+      expect(name.value).toBe("Apple TV");
+      expect(describedBy(name)).toContain(t.nameDescription);
+      expect(field(t.workspace)).toBeNull();
+      await unmount();
+      unmount = null;
+    }
+  });
+
+  it("offers the Workspace select only with more than one workspace", async () => {
+    const t = workspaceEn.devices.pairing;
+    ({ unmount } = await mountI18n(<Form workspaces={[WORKSPACES[0]!]} />));
+    expect(field(t.workspace)).toBeNull();
+    await unmount();
+
+    ({ unmount } = await mountI18n(
+      <Form workspaces={WORKSPACES} chosen="w2" />,
+    ));
+    // The chosen one is also said in words next to the button.
+    expect(document.body.textContent).toContain(
+      t.target.replace("{workspace}", "Beta"),
+    );
+    const workspace = field(t.workspace)!;
+    expect(workspace.textContent).toContain("Acme");
+    // Before Show: the dashboards are the chosen workspace's.
+    expect(
+      workspace.compareDocumentPosition(field(t.show)!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("always says which workspace gets the screen and to pair only a screen in sight (I1)", async () => {
+    for (const [locale, catalog] of [
+      ["en", workspaceEn],
+      ["de", workspaceDe],
+    ] as const) {
+      const t = catalog.devices.pairing;
+      ({ unmount } = await mountI18n(<Form />, locale));
+      const text = document.querySelector("form")!.textContent!;
+      expect(text).toContain(t.target.replace("{workspace}", "Acme"));
+      expect(text).toContain(t.caution);
+      // After the fields: next to the button.
+      const name = field(t.name)!;
+      const caution = [...document.querySelectorAll("p")].find(
+        (p) => p.textContent === t.caution,
+      )!;
+      expect(
+        name.compareDocumentPosition(caution) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      await unmount();
+      unmount = null;
+    }
+  });
+
+  it("a code from the link that the lookup rejects takes the focus while nothing else has it (M3)", async () => {
+    const t = workspaceEn.devices.pairing;
+    lookupPairing.mockRejectedValue(new ApiError(404, "pairing_not_found"));
+    ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />));
+    await settle();
+    const code = field(t.code) as HTMLInputElement;
+    expect(describedBy(code)).toContain(t.codeInvalid);
+    expect(document.activeElement).toBe(code);
+  });
+
+  it("after a dashboard or another failure the focus is back where it was (M4)", async () => {
+    const t = workspaceEn.devices.pairing;
+    ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />));
+    await settle();
+    const name = field(t.name) as HTMLInputElement;
+    name.focus();
+    approveDevice.mockRejectedValueOnce(
+      new ApiError(404, "dashboard_not_found"),
+    );
+    await act(async () =>
+      document.querySelector<HTMLFormElement>("form")!.requestSubmit(),
+    );
+    await settle();
+    // The Show field is the one that has the problem.
+    expect(document.activeElement).toBe(field(t.show));
+    name.focus();
+    approveDevice.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await act(async () =>
+      document.querySelector<HTMLFormElement>("form")!.requestSubmit(),
+    );
+    await settle();
+    expect(document.activeElement).toBe(name);
+  });
+
+  it("a wrong code after Pair screen is the Code field's error, with the focus on it", async () => {
+    const t = workspaceEn.devices.pairing;
+    ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />));
+    await settle();
+    const name = field(t.name) as HTMLInputElement;
+    name.focus();
+    approveDevice.mockRejectedValue(new ApiError(404, "pairing_not_found"));
+    await act(async () =>
+      document.querySelector<HTMLFormElement>("form")!.requestSubmit(),
+    );
+    await settle();
+    const code = field(t.code) as HTMLInputElement;
+    expect(code.getAttribute("aria-invalid")).toBe("true");
+    expect(describedBy(code)).toContain(t.codeInvalid);
+    expect(document.activeElement).toBe(code);
+    // The other fields keep what was there.
+    expect(name.value).toBe("Apple TV");
+    expect(code.value).toBe("ACDE-FGHJ");
+  });
+
+  it("another failure shows as the form's alert and keeps the input", async () => {
+    ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />));
+    await settle();
+    approveDevice.mockRejectedValue(new TypeError("Failed to fetch"));
+    await act(async () =>
+      document.querySelector<HTMLFormElement>("form")!.requestSubmit(),
+    );
+    await settle();
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    expect(
+      (field(workspaceEn.devices.pairing.code) as HTMLInputElement).value,
+    ).toBe("ACDE-FGHJ");
+  });
+});

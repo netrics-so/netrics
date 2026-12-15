@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { PageState, type PageStateKind } from "./page-state";
 
-const KINDS: PageStateKind[] = ["error", "no-access", "not-found"];
+const KINDS: PageStateKind[] = ["error", "no-access", "not-found", "success"];
 
 /** The root element's opening tag. */
 const root = (html: string) => html.slice(0, html.indexOf(">") + 1);
@@ -41,6 +41,23 @@ describe("PageState", () => {
     expect(alert![1]).toMatch(/^<h1[^>]*>Failed<\/h1><p[^>]*>Why<\/p>$/);
     expect(alert![1]).not.toContain("Try again");
     expect(alert![1]).not.toContain("abc");
+  });
+
+  it("success: title and description are a polite status, in the ok colours", () => {
+    const html = renderToStaticMarkup(
+      <PageState
+        kind="success"
+        title="Lobby left is paired"
+        description="It shows Sales within a minute."
+        action={<a href="/screens">Open Screens</a>}
+      />,
+    );
+    expect(html).not.toContain('role="alert"');
+    const status = html.match(/<div[^>]*role="status"[^>]*>(.*?)<\/div>/);
+    expect(status).not.toBeNull();
+    expect(status![1]).toContain("Lobby left is paired");
+    expect(status![1]).not.toContain("Open Screens");
+    expect(html).toMatch(/data-slot="page-state-icon"[^>]*bg-ok-tint/);
   });
 
   it("no-access and not-found are not alerts", () => {
@@ -161,7 +178,7 @@ describe("PageState", () => {
       expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
       return html.match(/<svg[^>]*class="([^"]*)"/)![1];
     });
-    expect(new Set(icons).size).toBe(3);
+    expect(new Set(icons).size).toBe(KINDS.length);
   });
 
   it("lets error.tsx focus the title after a retry (tabIndex -1, no ring)", () => {

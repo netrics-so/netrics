@@ -8,7 +8,7 @@ import {
   type NavKey,
   type NavPermissions,
 } from "@/lib/app-nav";
-import { connectTvHref } from "@/lib/device-platform";
+import { pairHref } from "@/lib/build-links";
 import type { ThemePreference } from "@/lib/preferences";
 
 import type { Command } from "./registry";
@@ -129,12 +129,7 @@ export function builtInCommands(ctx: BuiltInContext): Command[] {
       ),
     permissions.viewDevices &&
       permissions.manageDevices === true &&
-      action(
-        "pair-screen",
-        "pairScreen",
-        "screen",
-        go(connectTvHref(workspaceId)),
-      ),
+      action("pair-screen", "pairScreen", "screen", go(pairHref(workspaceId))),
     permissions.addMembers === true &&
       action("invite", "invite", "team", go(`${at("team")}${INVITE_HASH}`)),
     ...THEMES.filter(({ theme }) => theme !== ctx.theme).map(({ theme, key }) =>

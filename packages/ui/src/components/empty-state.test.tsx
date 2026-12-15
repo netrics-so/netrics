@@ -36,4 +36,24 @@ describe("EmptyState", () => {
       /<p class="[^"]*\bbreak-words\b[^"]*">Nothing here<\/p>/,
     );
   });
+
+  it("puts two actions side by side in a row that wraps, centred, within the box", () => {
+    const html = renderToStaticMarkup(
+      <EmptyState
+        icon="inbox"
+        title="Nothing here"
+        action={
+          <>
+            <button type="button">Weiteren koppeln</button>
+            <button type="button">Bildschirme öffnen</button>
+          </>
+        }
+      />,
+    );
+    const row = html.match(/<div class="([^"]*)"><button/);
+    expect(row).not.toBeNull();
+    for (const name of ["flex-wrap", "justify-center", "max-w-full"])
+      expect(row![1]!.split(" ")).toContain(name);
+    expect(html.match(/<button/g)).toHaveLength(2);
+  });
 });

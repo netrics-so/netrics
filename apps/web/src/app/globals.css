@@ -677,50 +677,6 @@ button.danger:hover:not(:disabled) {
   cursor: crosshair;
 }
 
-/* Approving a TV (/devices/approve, #307): the code as the TV shows it,
-   and an unmistakable confirmation. */
-input.pairing-code-input {
-  padding: 12px 14px;
-  font-family: var(--font-mono);
-  font-size: var(--size-26);
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--accent-text);
-}
-
-input.pairing-code-input::placeholder {
-  color: var(--muted);
-}
-
-.pairing-done {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.pairing-done-mark {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  color: var(--accent-fill);
-}
-
-.pairing-done p {
-  margin: 0;
-}
-
-.pairing-done-title {
-  font-size: var(--size-20);
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
-.pairing-done-text {
-  font-size: var(--size-14);
-  color: var(--text-2);
-}
-
 /* Inline checkbox with its label text (e.g. workspace creation). */
 .checkbox {
   display: flex;

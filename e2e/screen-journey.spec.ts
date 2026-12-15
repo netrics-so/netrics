@@ -1,14 +1,25 @@
-import { expect, test, type Response } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page, type Response } from "@playwright/test";
 import postgres from "postgres";
+import { authDe } from "../apps/web/src/messages/auth/de.ts";
+import { authEn } from "../apps/web/src/messages/auth/en.ts";
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { screenDe } from "../apps/web/src/messages/screen/de.ts";
 import { screenEn } from "../apps/web/src/messages/screen/en.ts";
-import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
-import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { screensDe } from "../apps/web/src/messages/screens/de.ts";
+import { screensEn } from "../apps/web/src/messages/screens/en.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { API, ORIGIN } from "./support/origin.ts";
-import { watchPairings } from "./support/pairing.ts";
+import {
+  approvePairing,
+  pairingLabels,
+  pendingPairing,
+  watchPairings,
+} from "./support/pairing.ts";
+import { gotoReady } from "./support/ready.ts";
+import { choose, optionsOf } from "./support/select.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
   installWithUpdate,
@@ -16,16 +27,46 @@ import {
   ownerUrl,
   publishedMeasureName,
 } from "./support/store-template.ts";
+import { becomeRole } from "./support/viewer.ts";
 
 const catalogs = (locale: Locale) => ({
   update: (locale === "de" ? dashboardsDe : dashboardsEn)
     .storeUpdate as (typeof dashboardsEn)["storeUpdate"],
   kiosk: (locale === "de" ? screenDe : screenEn).screen
     .kiosk as (typeof screenEn)["screen"]["kiosk"],
-  approval: (locale === "de" ? workspaceDe : workspaceEn)
-    .deviceApproval as (typeof workspaceEn)["deviceApproval"],
+  approval: pairingLabels(locale),
   data: labels(locale),
 });
+
+const screensText = (locale: Locale) =>
+  (locale === "de" ? screensDe : screensEn).screens as typeof screensEn.screens;
+
+const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A dashboard named `name` (no project, so every picker offers it). */
+async function createDashboard(
+  page: Page,
+  workspaceId: string,
+  name: string,
+): Promise<string> {
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    { headers: { origin: ORIGIN }, data: { name } },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  return ((await created.json()) as { dashboard: { id: string } }).dashboard.id;
+}
+
+/**
+ * The notice the shell shows (its search pill), by its text: the one in
+ * sight (the pill is drawn twice, one copy hidden at any size).
+ */
+const notice = (page: Page, text: string) =>
+  page
+    .getByTestId("notice")
+    .filter({ hasText: text })
+    .locator("visible=true")
+    .first();
 
 const isDashboardPoll = (response: Response) =>
   response.url().includes("/v1/device/dashboard");
@@ -99,15 +140,13 @@ test("a paired browser screen plays offline and changes only on publish or swap"
     await kiosk.goto("/kiosk");
     const code = (await kiosk.getByLabel(k.pairingCode).textContent())!.trim();
 
-    await page.goto(`/devices/approve?code=${encodeURIComponent(code)}`);
-    const picker = page.locator("#pairing-dashboard option");
-    await expect(picker).toContainText(["App portfolio"]);
-    await page.locator("#pairing-dashboard").selectOption(dashboardId);
-    await page.locator("#pairing-name").fill("Lobby");
-    await page.getByRole("button", { name: a.connect }).click();
-    await expect(
-      page.getByText(fill(a.connected, { name: "Lobby" })),
-    ).toBeVisible();
+    // The TV's QR code lands on /devices/approve?code= (spec "Pair a
+    // screen"): the app's dashboard is offered there.
+    await approvePairing(page, locale, {
+      code,
+      dashboardName: "App portfolio",
+      name: "Lobby",
+    });
 
     const original = kiosk.getByText("My downloads").first();
     await expect(original).toBeVisible();
@@ -320,10 +359,9 @@ test("a paired browser screen plays offline and changes only on publish or swap"
     // Gone from the approval picker. The page needs no code to list it,
     // so no second screen is paired for this.
     await page.goto("/devices/approve");
-    await expect(page.locator("#pairing-dashboard")).toBeVisible();
-    await expect(
-      page.locator("#pairing-dashboard option", { hasText: "App portfolio" }),
-    ).toHaveCount(0);
+    const show = page.getByRole("combobox", { name: a.show, exact: true });
+    await hydrated(show);
+    expect(await optionsOf(show)).not.toContain("App portfolio");
   } finally {
     // release() reports its own failure without replacing the journey's.
     try {
@@ -332,4 +370,275 @@ test("a paired browser screen plays offline and changes only on publish or swap"
       await kioskContext.close();
     }
   }
+});
+
+/*
+ * Pairing a screen (stage 3, plan Task 12; spec "Pair a screen"): in the
+ * workspace it is a flyout on Screens (`?pair=1&dashboard=&code=`); a TV's
+ * QR code lands on /devices/approve?code=. Each case pairs with a code
+ * made the way a TV makes one (pendingPairing), dated back out of the rate
+ * limit's window when done; the wrong code is the tests' fake fixture.
+ */
+
+test("Pair screen on Screens opens the flyout; a wrong code is the Code field's error with focus on it; a right one closes it with the notice and the new row is in the table", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const p = pairingLabels(locale);
+  const s = screensText(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await createDashboard(page, workspaceId, "Lobby wall");
+  const pending = await pendingPairing(page);
+  try {
+    await gotoReady(page, `/workspaces/${workspaceId}/screens`);
+    // The header's (the empty state offers it too).
+    const pair = page.getByRole("link", { name: s.pairScreen }).first();
+    await hydrated(pair);
+    await pair.click();
+    await expect(page).toHaveURL(/\/screens\?pair=1$/);
+    const flyout = page.getByRole("dialog", { name: p.flyoutTitle });
+    await expect(flyout).toBeVisible();
+    const code = flyout.getByLabel(p.code, { exact: true });
+    await expect(code).toBeFocused();
+
+    // Lower case with a space is the same code, shown as the TV shows it.
+    await code.fill("acde fghj");
+    await expect(code).toHaveValue("ACDE-FGHJ");
+    const name = flyout.getByLabel(p.name, { exact: true });
+    await name.fill("Lobby left");
+    await flyout.getByRole("button", { name: p.pair, exact: true }).click();
+    await expect(code).toHaveAttribute("aria-invalid", "true");
+    await expect(code).toHaveAccessibleDescription(
+      new RegExp(escape(p.codeInvalid)),
+    );
+    await expect(code).toBeFocused();
+    await expect(name).toHaveValue("Lobby left");
+
+    // The code the screen shows: paired.
+    await code.fill(pending.code.toLowerCase());
+    await choose(
+      flyout.getByRole("combobox", { name: p.show, exact: true }),
+      "Lobby wall",
+    );
+    await flyout.getByRole("button", { name: p.pair, exact: true }).click();
+    await expect(flyout).toHaveCount(0);
+    await expect(
+      notice(
+        page,
+        fill(p.paired, { name: "Lobby left", dashboard: "Lobby wall" }),
+      ),
+    ).toBeVisible();
+    await expect(page).toHaveURL(
+      new RegExp(`/workspaces/${workspaceId}/screens$`),
+    );
+    const row = page
+      .getByRole("table", { name: s.tableLabel })
+      .getByRole("link", { name: /^Lobby left/ });
+    await expect(row).toBeVisible();
+    await expect(row).toBeFocused();
+  } finally {
+    await pending.release();
+  }
+});
+
+test("…/screens?pair=1&dashboard=<id>&code=<code> opens it filled", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const p = pairingLabels(locale);
+  const s = screensText(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await createDashboard(page, workspaceId, "Lobby wall");
+  const sales = await createDashboard(page, workspaceId, "Sales wall");
+  const pending = await pendingPairing(page);
+  try {
+    await page.goto(
+      `/workspaces/${workspaceId}/screens?pair=1&dashboard=${sales}&code=${encodeURIComponent(pending.code)}`,
+    );
+    const flyout = page.getByRole("dialog", { name: p.flyoutTitle });
+    const pair = flyout.getByRole("button", { name: p.pair, exact: true });
+    await hydrated(pair);
+    await expect(flyout.getByLabel(p.code, { exact: true })).toHaveValue(
+      pending.code,
+    );
+    // Read, then out of the address bar; the other parameters stay.
+    await expect(page).not.toHaveURL(/code=/);
+    await expect(page).toHaveURL(/[?&]pair=1/);
+    await expect(
+      flyout.getByText(fill(p.target, { workspace: `Journey ${locale}` }), {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(flyout.getByText(p.caution, { exact: true })).toBeVisible();
+    await expect(
+      flyout.getByRole("combobox", { name: p.show, exact: true }),
+    ).toHaveText("Sales wall");
+    // Suggested by the platform the code's device reported.
+    await expect(flyout.getByLabel(p.name, { exact: true })).toHaveValue(
+      "Apple TV",
+    );
+    await pair.click();
+    await expect(flyout).toHaveCount(0);
+    // Opened by a direct load: closing wrote the parameters away.
+    await expect(page).not.toHaveURL(/pair=|code=|dashboard=/);
+    const row = page
+      .getByRole("table", { name: s.tableLabel })
+      .getByRole("row")
+      .filter({ has: page.getByRole("link", { name: /^Apple TV/ }) });
+    await expect(row).toContainText("Sales wall");
+  } finally {
+    await pending.release();
+  }
+});
+
+test("a member without devices:manage who opens ?pair=1 gets no flyout and a notice", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const p = pairingLabels(locale);
+  const s = screensText(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  // An editor has devices:view (a viewer gets the no-access page).
+  await becomeRole(workspaceId, "editor");
+  await page.goto(`/workspaces/${workspaceId}/screens?pair=1&code=ACDE-FGHJ`);
+  await hydrated(page.getByTestId("pair-screen").first());
+  await expect(notice(page, s.cannotManage)).toBeVisible();
+  await expect(page.getByRole("dialog", { name: p.flyoutTitle })).toHaveCount(
+    0,
+  );
+  await expect(page).not.toHaveURL(/pair=|code=/);
+  await expect(
+    page.getByRole("button", { name: s.pairScreen }),
+  ).toHaveAttribute("aria-disabled", "true");
+});
+
+test("/devices/approve?code= pairs and ends on Open Screens", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const p = pairingLabels(locale);
+  const s = screensText(locale);
+  const workspace = `Journey ${locale}`;
+  const { workspaceId } = await startWorkspace(page, locale);
+  await createDashboard(page, workspaceId, "Lobby wall");
+  const pending = await pendingPairing(page);
+  try {
+    await page.goto(
+      `/devices/approve?code=${encodeURIComponent(pending.code)}`,
+    );
+    const code = page.getByLabel(p.code, { exact: true });
+    const pair = page.getByRole("button", { name: p.pair, exact: true });
+    await hydrated(pair);
+    await expect(code).toHaveValue(pending.code);
+    // Read, then out of the address bar as the page loads (M1).
+    await expect(page).not.toHaveURL(/code=/);
+    // Where the screen goes, and the caution, above the button (I1).
+    await expect(
+      page.getByText(fill(p.target, { workspace }), { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(p.caution, { exact: true })).toBeVisible();
+    await choose(
+      page.getByRole("combobox", { name: p.show, exact: true }),
+      "Lobby wall",
+    );
+    // A typed name makes the form dirty (its leave guard arms).
+    await page.getByLabel(p.name, { exact: true }).fill("Lobby left");
+    await pair.click();
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: fill(p.approve.doneTitle, { name: "Lobby left" }),
+      }),
+    ).toBeVisible();
+    await expect(page.getByRole("status")).toContainText(
+      fill(p.approve.doneText, { workspace, dashboard: "Lobby wall" }),
+    );
+    const open = page.getByRole("link", { name: p.approve.openScreens });
+    await expect(open).toBeFocused();
+    await expect(open).toHaveAttribute(
+      "href",
+      `/workspaces/${workspaceId}/screens`,
+    );
+
+    // Back and a reload never offer the spent code again.
+    await page.goBack();
+    await expect(page).not.toHaveURL(/code=/);
+    await page.reload();
+    await expect(page).not.toHaveURL(/code=/);
+    await expect(page.getByLabel(p.code, { exact: true })).toHaveValue("");
+
+    await page.goto(`/workspaces/${workspaceId}/screens`);
+    await expect(
+      page
+        .getByRole("table", { name: s.tableLabel })
+        .getByRole("link", { name: /^Lobby left/ }),
+    ).toBeVisible();
+  } finally {
+    await pending.release();
+  }
+});
+
+test("signed out, /devices/approve?code= goes to sign-in and back to the same approval", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const p = pairingLabels(locale);
+  const auth = (locale === "de" ? authDe : authEn) as typeof authEn;
+  // An account that can pair, made on the journey's own page.
+  const id = randomUUID();
+  const email = `e2e-${id}@example.com`;
+  const password = `e2e-password-${id}`;
+  const headers = { origin: ORIGIN };
+  const signUp = await page.request.post("/api/auth/sign-up/email", {
+    headers,
+    data: { name: "Pairing " + locale, email, password },
+  });
+  expect(signUp.status(), await signUp.text()).toBe(200);
+  const made = await page.request.post("/v1/workspaces", {
+    headers,
+    data: { name: "Pairing " + locale },
+  });
+  expect(made.status(), await made.text()).toBe(200);
+
+  // The fake fixture code: nothing is paired, the round trip is the case.
+  const context = await browser.newContext({
+    locale: locale === "de" ? "de-DE" : "en-US",
+  });
+  try {
+    const signedOut = await context.newPage();
+    await signedOut.goto("/devices/approve?code=ACDE-FGHJ");
+    await expect(signedOut).toHaveURL(/\/login\?next=/);
+    expect(new URL(signedOut.url()).searchParams.get("next")).toBe(
+      "/devices/approve?code=ACDE-FGHJ",
+    );
+    // Through the sign-in form, which follows `next`.
+    const submit = signedOut.getByRole("button", {
+      name: auth.login.submit,
+      exact: true,
+    });
+    await hydrated(submit);
+    await signedOut.getByLabel(auth.authFields.email).fill(email);
+    await signedOut
+      .getByLabel(auth.authFields.password, { exact: true })
+      .fill(password);
+    await submit.click();
+    const code = signedOut.getByLabel(p.code, { exact: true });
+    await expect(code).toHaveValue("ACDE-FGHJ");
+    await expect(signedOut).toHaveURL(/\/devices\/approve$/);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a viewer who opens a pairing link gets no access and the code leaves the address bar", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { workspaceId } = await startWorkspace(page, locale);
+  await becomeRole(workspaceId, "viewer");
+  await page.goto(`/workspaces/${workspaceId}/screens?pair=1&code=ACDE-FGHJ`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page).not.toHaveURL(/code=/);
+  await expect(page).toHaveURL(/[?&]pair=1/);
 });

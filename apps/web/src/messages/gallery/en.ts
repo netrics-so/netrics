@@ -933,6 +933,12 @@ export const galleryEn = {
       notFoundDescription:
         "It may have been deleted, or the link is incomplete: stripe-production-eu-west-subscriptions-invoices-archive-2026",
       notFoundBack: "Back to Connected",
+      success: "Success",
+      successTitle: "Lobby left is paired",
+      successDescription:
+        "It shows Sales within a minute. Change what it shows under Screens.",
+      successAction: "Open Screens",
+      successSecondary: "Pair another",
     },
     mediaCards: {
       heading: "Media cards",
