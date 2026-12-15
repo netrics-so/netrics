@@ -79,6 +79,7 @@ function item(
     },
     update: null,
     updateHref: null,
+    archivedAs: null,
     ...overrides,
   };
 }
@@ -263,36 +264,149 @@ describe("DashboardsGrid", () => {
     expect(window.history.length).toBe(entries);
   });
 
-  it("shows Update available and Archived tiles while some exist; an archived original's menu only switches back", async () => {
+  it("shows Update available and Archived tiles while some exist; archived dashboards are muted, open read-only and switch back where an update names them", async () => {
     const update = item(4, "App portfolio", {
       update: "available",
       updateHref: "/u/4",
     });
-    const archived = item(5, "Games (archived 2026-12-14)", {
+    const original = item(5, "Games (archived 2026-12-14)", {
       archivedAt: ago(100),
       updateHref: "/u/5",
+      archivedAs: "original",
     });
-    await mount({ items: [...ITEMS, update, archived] });
+    const copy = item(6, "Games", {
+      archivedAt: ago(200),
+      updateHref: "/u/5",
+      archivedAs: "copy",
+    });
+    const older = item(7, "Games (archived 2026-11-01)", {
+      archivedAt: ago(300),
+      archivedAs: "other",
+    });
+    await mount({ items: [...ITEMS, update, original, copy, older] });
     expect(tile(t.tiles.update)?.textContent).toContain("1");
-    expect(tile(t.tiles.archived)?.textContent).toContain("1");
-    expect(names()).not.toContain(archived.name);
+    expect(tile(t.tiles.archived)?.textContent).toContain("3");
+    expect(names()).not.toContain(original.name);
     expect(await openMenu("App portfolio")).toContain(t.menu.review);
     await act(async () => tile(t.tiles.archived)!.click());
-    expect(names()).toEqual([archived.name]);
-    expect(await openMenu(archived.name)).toEqual([t.menu.switchBack]);
-    const back = [
+    expect(names()).toEqual([original.name, copy.name, older.name]);
+    // Muted, with why: no link, the reason inside the card.
+    const card = cardOf(original.name);
+    expect(card.getAttribute("data-disabled")).toBe("true");
+    expect(card.querySelector("a")).toBeNull();
+    expect(card.textContent).toContain(dashboardsEn.storeUpdate.studioArchived);
+    expect(cardOf(copy.name).textContent).toContain(
+      dashboardsEn.storeUpdate.studioArchivedCopy,
+    );
+    expect(cardOf(older.name).textContent).toContain(t.card.archivedOther);
+    expect(await openMenu(original.name)).toEqual([
+      t.menu.open,
+      t.menu.switchBack,
+    ]);
+    const entries = [
       ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
-    ][0]!;
-    expect(back.getAttribute("href")).toBe("/u/5");
+    ];
+    expect(entries[0]!.getAttribute("href")).toBe(
+      `/workspaces/${WS}/dashboards/${original.id}`,
+    );
+    expect(entries[1]!.getAttribute("href")).toBe("/u/5");
   });
 
-  it("?show=archived without archived dashboards and ?show=nope show All", async () => {
+  it("an archived dashboard no update names opens read-only only; a viewer's archived menu is Open alone", async () => {
+    const original = item(5, "Games (archived 2026-12-14)", {
+      archivedAt: ago(100),
+      updateHref: "/u/5",
+      archivedAs: "original",
+    });
+    const older = item(7, "Games (archived 2026-11-01)", {
+      archivedAt: ago(300),
+      archivedAs: "other",
+    });
+    await mount({
+      items: [...ITEMS, original, older],
+      query: "?show=archived",
+    });
+    expect(await openMenu(older.name)).toEqual([t.menu.open]);
+    await unmount?.();
+    await mount({
+      items: [...ITEMS, original],
+      can: VIEWER,
+      createReason: REASON,
+      query: "?show=archived",
+    });
+    expect(await openMenu(original.name)).toEqual([t.menu.open]);
+  });
+
+  it("says when the template installs could not be read, and still lists every dashboard", async () => {
+    const archived = item(5, "Games (archived 2026-12-14)", {
+      archivedAt: ago(100),
+      archivedAs: "other",
+    });
+    await mount({ items: [...ITEMS, archived], installsFailed: true });
+    const banner = document.querySelector<HTMLElement>(
+      '[data-testid="installs-failed"]',
+    );
+    expect(banner?.textContent).toContain(t.installsFailed.title);
+    expect(names()).toEqual(["Lobby", "Sales", "Brand"]);
+    expect(tile(t.tiles.archived)?.textContent).toContain("1");
+    await unmount?.();
+    await mount();
+    expect(
+      document.querySelector('[data-testid="installs-failed"]'),
+    ).toBeNull();
+  });
+
+  it("with only archived dashboards, All shows the real empty state and the Archived tile stays", async () => {
+    const archived = item(5, "Games (archived 2026-12-14)", {
+      archivedAt: ago(100),
+      archivedAs: "other",
+    });
+    await mount({ items: [archived] });
+    expect(emptyState()!.textContent).toContain(t.empty.title);
+    expect(buttonNamed(emptyState()!, t.clearFilters)).toBeUndefined();
+    expect(tile(t.tiles.archived)?.textContent).toContain("1");
+    await act(async () => tile(t.tiles.archived)!.click());
+    expect(names()).toEqual([archived.name]);
+  });
+
+  it("the header's menu leads to the two template pages", async () => {
+    await mount();
+    const more = [
+      ...header().querySelectorAll<HTMLElement>("button[aria-haspopup]"),
+    ].find((button) => button.getAttribute("aria-label") === t.moreActions);
+    expect(more).toBeDefined();
+    await act(async () => {
+      more!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      more!.click();
+    });
+    await settle();
+    const entries = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ];
+    expect(
+      entries.map((entry) => [entry.textContent, entry.getAttribute("href")]),
+    ).toEqual([
+      [dashboardsEn.storeTemplate.title, `/workspaces/${WS}/dashboards/stores`],
+      [
+        dashboardsEn.developerTemplate.title,
+        `/workspaces/${WS}/dashboards/developer`,
+      ],
+    ]);
+  });
+
+  it("?show=archived without archived dashboards and ?show=nope show All, and leave the URL in place", async () => {
     await mount({ query: "?show=archived" });
     expect(tile(t.tiles.all)?.getAttribute("aria-pressed")).toBe("true");
     expect(names()).toEqual(["Lobby", "Sales", "Brand"]);
+    await settle();
+    expect(window.location.search).toBe("");
     await unmount?.();
-    await mount({ query: "?show=nope&sort=nope" });
-    expect(names()).toEqual(["Lobby", "Sales", "Brand"]);
+    const entries = window.history.length;
+    await mount({ query: "?show=nope&sort=nope&q=lob" });
+    expect(names()).toEqual(["Lobby"]);
+    await settle();
+    expect(window.location.search).toBe("?q=lob");
+    expect(window.history.length).toBe(entries);
   });
 
   it("a menu holds Open in Studio, TV mode, Duplicate and Delete for an owner", async () => {
@@ -435,7 +549,8 @@ describe("DashboardsGrid", () => {
     await answer(t.deleteConfirm);
     expect(deleteDashboard).toHaveBeenCalledTimes(1);
     expect(deleteDashboard).toHaveBeenCalledWith(WS, lobby.id);
-    expect(notices.map((notice) => notice.title)).toContain("Lobby deleted");
+    expect(notices.map((notice) => notice.title)).toContain("Deleting Lobby…");
+    expect(updates.map((notice) => notice.title)).toContain("Lobby deleted");
     expect(refresh).toHaveBeenCalled();
   });
 

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { can } from "@netrics/domain";
 import { Page } from "@netrics/ui/components/page";
 
-import { listDashboards, listProjects, listTemplateInstalls } from "@/lib/api";
+import { listDashboards, listProjects, readTemplateInstalls } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { getT } from "@/lib/i18n/server";
 import {
@@ -55,12 +55,12 @@ export default async function DashboardsPage({ params }: DashboardsPageProps) {
         archived: "include",
       }),
       listProjects(forwarded, workspaceId),
-      // Updates are an extra: the page works without them.
-      listTemplateInstalls(forwarded, workspaceId),
+      // Updates are an extra: the page works without them, and says so.
+      readTemplateInstalls(forwarded, workspaceId),
       getT("workspace.viewerHint"),
     ]);
   const scope = projectScope(membership.activeProjectId, projects);
-  const items = dashboardItems(listed, installs, workspaceId);
+  const items = dashboardItems(listed, installs.installs, workspaceId);
   // Under "All projects", an empty page says what archived projects hide
   // (#640) instead of suggesting there is nothing.
   const hiddenInArchived =
@@ -91,6 +91,7 @@ export default async function DashboardsPage({ params }: DashboardsPageProps) {
         // Every role but the viewer creates dashboards.
         createReason={create ? null : viewerHint("text")}
         projects={{ active, archived: projects.length - active }}
+        installsFailed={installs.failed}
       />
     </Page>
   );

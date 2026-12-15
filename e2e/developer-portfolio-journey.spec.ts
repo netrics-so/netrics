@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import type { Locale } from "./support/labels.ts";
+import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
@@ -78,13 +79,19 @@ test("the Developer portfolio installs with an overview and a slide per project"
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { developerTemplate: d } = catalog(locale);
+  const { developerTemplate: d, dashboardsPage: list } = catalog(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   await seed(workspaceId);
 
-  // The template's page (the Templates index, which will link it, is
-  // plan Task 21's; the Dashboards list no longer holds a templates row).
-  await page.goto(`/workspaces/${workspaceId}/dashboards/developer`);
+  // The Dashboards list's header menu leads to the template (until plan
+  // Task 21's Templates index takes its place).
+  await gotoReady(page, `/workspaces/${workspaceId}/dashboards`);
+  await page
+    .getByTestId("content")
+    .getByRole("button", { name: list.moreActions })
+    .locator("visible=true")
+    .click();
+  await page.getByRole("menuitem", { name: d.title }).click();
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${workspaceId}/dashboards/developer$`),
   );

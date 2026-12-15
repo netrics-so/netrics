@@ -75,11 +75,12 @@ describe("DashboardCard", () => {
     expect(card.querySelector("h3")?.textContent).toBe("Office wall");
   });
 
-  it("draws the first slide, hidden from screen readers, and says the slide count in words", async () => {
+  it("draws the first slide, hidden from screen readers, and says the slide count once, in words", async () => {
     const card = await mount(data());
     const thumbnail = card.querySelector('[aria-hidden="true"]');
     expect(thumbnail).not.toBeNull();
-    expect(thumbnail!.textContent).toContain("3 slides");
+    expect(thumbnail!.textContent).not.toContain("3 slides");
+    expect(card.textContent!.split("3 slides")).toHaveLength(2);
     // In the description, outside the hidden picture.
     const visible = [...card.querySelectorAll("div")].filter(
       (element) =>

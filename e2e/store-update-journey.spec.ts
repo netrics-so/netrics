@@ -268,7 +268,11 @@ test("a customer reviews and applies a store-template update", async ({
   await expect(archived).toBeVisible();
   await expect(grid.getByRole("article")).toHaveCount(1);
   await archived.getByRole("button", { name: /./ }).click();
-  await expect(page.getByRole("menuitem")).toHaveText([listT.menu.switchBack]);
+  // Opened read-only from its menu, or back to its update.
+  await expect(page.getByRole("menuitem")).toHaveText([
+    listT.menu.open,
+    listT.menu.switchBack,
+  ]);
   await page.getByRole("menuitem", { name: listT.menu.switchBack }).click();
   await expect(page).toHaveURL(updatePath);
 

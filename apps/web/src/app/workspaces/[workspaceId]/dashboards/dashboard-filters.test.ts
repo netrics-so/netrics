@@ -40,6 +40,7 @@ function item(
     },
     update: null,
     updateHref: null,
+    archivedAs: null,
     ...rest,
   };
 }
@@ -51,6 +52,7 @@ const ITEMS = [
   item("App portfolio", { update: "available", updateHref: "/u/1" }),
   item("Games (archived 2026-12-14)", {
     archivedAt: "2026-12-14T10:00:00.000Z",
+    archivedAs: "original",
     updateHref: "/u/2",
   }),
 ];
@@ -124,14 +126,27 @@ describe("filterDashboards", () => {
     ).toEqual(["App portfolio", "Sales"]);
   });
 
-  it("shows archived originals only under Archived; every other filter hides them", () => {
+  it("shows every archived dashboard only under Archived; every other filter hides them", () => {
+    const items = [
+      ...ITEMS,
+      item("Games", {
+        archivedAt: "2026-12-14T10:00:00.000Z",
+        archivedAs: "copy",
+      }),
+      item("Old original", {
+        archivedAt: "2026-11-01T10:00:00.000Z",
+        archivedAs: "other",
+      }),
+    ];
+    const archived = ["Games", "Games (archived 2026-12-14)", "Old original"];
     expect(
-      names(filterDashboards(ITEMS, "archived", "", "name", "en")),
-    ).toEqual(["Games (archived 2026-12-14)"]);
+      names(filterDashboards(items, "archived", "", "name", "en")),
+    ).toEqual(archived);
     for (const show of ["all", "onscreens", "notshown", "update"] as const)
-      expect(
-        names(filterDashboards(ITEMS, show, "", "name", "en")),
-      ).not.toContain("Games (archived 2026-12-14)");
+      for (const name of archived)
+        expect(
+          names(filterDashboards(items, show, "", "name", "en")),
+        ).not.toContain(name);
   });
 
   it("shows the dashboards with an update under Update available", () => {
@@ -263,37 +278,90 @@ describe("dashboardItems", () => {
     });
   });
 
-  it("marks an update's copy and leads an archived original to its update; archived copies are left out", () => {
-    const update = {
-      dashboards: [
-        {
-          originalId: "orig",
-          copyId: "copy",
-          swappedAt: null,
-          swappedBackAt: null,
-        },
-      ],
-    } as unknown as StoreInstall["openUpdate"];
+  const archivedAt = "2026-12-14T10:00:00.000Z";
+  const entry = (
+    originalId: string,
+    copyId: string,
+    swappedAt: string | null,
+    swappedBackAt: string | null,
+  ) =>
+    ({
+      dashboards: [{ originalId, copyId, swappedAt, swappedBackAt }],
+    }) as unknown as StoreInstall["openUpdate"];
+
+  it("marks an update's copy and leads an archived original to its update", () => {
     const items = dashboardItems(
       [
         item("Copy", { id: "copy" }),
-        item("Original", {
-          id: "orig",
-          archivedAt: "2026-12-14T10:00:00.000Z",
-        }),
-        item("Old copy", {
-          id: "other",
-          archivedAt: "2026-12-14T10:00:00.000Z",
+        item("Original", { id: "orig", archivedAt }),
+      ],
+      [
+        install({
+          openUpdate: entry("orig", "copy", null, null),
+          template: "developer",
         }),
       ],
-      [install({ openUpdate: update, template: "developer" })],
       WS,
     );
+    const href = "/workspaces/ws-1/dashboards/developer/updates/req-1";
     expect(
-      items.map((entry) => [entry.name, entry.update, entry.updateHref]),
+      items.map((entry) => [
+        entry.name,
+        entry.update,
+        entry.updateHref,
+        entry.archivedAs,
+      ]),
     ).toEqual([
-      ["Copy", "copy", "/workspaces/ws-1/dashboards/developer/updates/req-1"],
-      ["Original", null, "/workspaces/ws-1/dashboards/developer/updates/req-1"],
+      ["Copy", "copy", href, null],
+      ["Original", null, href, "original"],
+    ]);
+  });
+
+  it("keeps the archived copy after switching back, with the way to its update", () => {
+    const [copy] = dashboardItems(
+      [item("Games", { id: "copy", archivedAt })],
+      [
+        install({
+          lastUpdate: entry("orig", "copy", archivedAt, archivedAt),
+        }),
+      ],
+      WS,
+    );
+    expect(copy).toMatchObject({
+      name: "Games",
+      archivedAs: "copy",
+      update: null,
+      updateHref: "/workspaces/ws-1/dashboards/stores/updates/req-1",
+    });
+  });
+
+  it("keeps an original of an older update that the install no longer names", () => {
+    const [old] = dashboardItems(
+      [item("Games (archived 2026-11-01)", { id: "older", archivedAt })],
+      [install({ lastUpdate: entry("orig", "copy", archivedAt, null) })],
+      WS,
+    );
+    expect(old).toMatchObject({
+      archivedAs: "other",
+      update: null,
+      updateHref: null,
+    });
+  });
+
+  it("keeps every archived dashboard when the install list could not be read", () => {
+    const items = dashboardItems(
+      [
+        item("Lobby"),
+        item("Original", { id: "orig", archivedAt }),
+        item("Copy", { id: "copy", archivedAt }),
+      ],
+      [],
+      WS,
+    );
+    expect(items.map((entry) => [entry.name, entry.archivedAs])).toEqual([
+      ["Lobby", null],
+      ["Original", "other"],
+      ["Copy", "other"],
     ]);
   });
 

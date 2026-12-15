@@ -2084,8 +2084,47 @@ export function listStoreTemplateInstalls(
 }
 /**
  * The installs of both templates (server), each Developer Portfolio
- * install marked with its template, so update links lead to its review.
- * A list that cannot be read is left out: pages work without updates.
+ * install marked with its template, so update links lead to its review,
+ * and whether a list could not be read (`failed`): a page that shows what
+ * the installs say about its dashboards tells the reader instead of
+ * acting as if there were none.
+ */
+export async function readTemplateInstalls(
+  forwarded: Headers,
+  workspaceId: string,
+): Promise<{
+  installs: (StoreTemplateInstallList["installs"][number] & {
+    template?: "developer";
+  })[];
+  failed: boolean;
+}> {
+  let failed = false;
+  const [stores, developer] = await Promise.all(
+    (["stores", "developer"] as const).map((template) =>
+      listStoreTemplateInstalls(forwarded, workspaceId, template).then(
+        ({ installs }) => installs,
+        () => {
+          failed = true;
+          return [];
+        },
+      ),
+    ),
+  );
+  return {
+    installs: [
+      ...stores!,
+      ...developer!.map((install) => ({
+        ...install,
+        template: "developer" as const,
+      })),
+    ],
+    failed,
+  };
+}
+
+/**
+ * The installs of both templates (readTemplateInstalls); a list that
+ * cannot be read is left out: pages work without updates.
  */
 export async function listTemplateInstalls(
   forwarded: Headers,
@@ -2095,21 +2134,7 @@ export async function listTemplateInstalls(
     template?: "developer";
   })[]
 > {
-  const [stores, developer] = await Promise.all(
-    (["stores", "developer"] as const).map((template) =>
-      listStoreTemplateInstalls(forwarded, workspaceId, template).then(
-        ({ installs }) => installs,
-        () => [],
-      ),
-    ),
-  );
-  return [
-    ...stores!,
-    ...developer!.map((install) => ({
-      ...install,
-      template: "developer" as const,
-    })),
-  ];
+  return (await readTemplateInstalls(forwarded, workspaceId)).installs;
 }
 /** The same list in the browser, to reload it after a change. */
 export function readStoreTemplateInstalls(

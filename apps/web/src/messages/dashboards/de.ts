@@ -334,7 +334,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     count: "{count, plural, one {# Dashboard} other {# Dashboards}}",
     countOf: "{shown} von {total}",
     card: {
-      slides: "{count, plural, one {# Folie} other {# Folien}}",
+      archivedOther:
+        "Von einem Vorlagen-Update archiviert. Es ist schreibgeschützt.",
       description:
         "{count, plural, one {# Folie} other {# Folien}} · Geändert {time}",
       onScreens:
@@ -342,8 +343,14 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       notShown: "Nicht gezeigt",
       archived: "Archiviert",
     },
+    moreActions: "Weitere Aktionen",
+    installsFailed: {
+      title: "Vorlagen-Updates konnten nicht geladen werden",
+      text: "Alle Dashboards sind aufgeführt; welche Vorlage ein Update hat und der Weg zurück für archivierte erscheinen wieder, sobald sie laden. Lade die Seite neu, um es noch einmal zu versuchen.",
+    },
     menuLabel: "Aktionen für {name}",
     menu: {
+      open: "Öffnen",
       studio: "Im Studio öffnen",
       tv: "TV-Modus",
       review: "Update prüfen",
@@ -354,6 +361,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     duplicating: "{name} wird dupliziert …",
     duplicated: "{name} dupliziert",
     open: "Öffnen",
+    deleting: "{name} wird gelöscht …",
     deleteTitle: "{name} löschen?",
     deleteOnScreens:
       "{count, plural, one {Der Bildschirm, der es zeigt, zeigt dann nichts mehr.} other {Die # Bildschirme, die es zeigen, zeigen dann nichts mehr.}} Das lässt sich nicht rückgängig machen.",

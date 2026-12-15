@@ -43,6 +43,12 @@ export type DashboardCardProps = {
   locale: string;
   /** 3 under the page's heading (the default), 2 where the grid is the page's first level. */
   headingLevel?: 2 | 3;
+  /**
+   * Muted and without its link (an archived dashboard, opened read-only
+   * from its menu); `disabledReason` says why inside the card.
+   */
+  disabled?: boolean;
+  disabledReason?: string;
 } & MenuProps &
   NativeAttributes;
 
@@ -63,7 +69,7 @@ function drawingOf(dashboard: DashboardCardData): SlideDrawing {
 /**
  * A dashboard in the Dashboards grid (spec "Dashboards"): a MediaCard
  * whose picture is its first slide in its theme's colours (the accent
- * included), with the slide count as its badge; the name is the card's
+ * included); the name is the card's
  * one link (the dashboard's page); the description says the slide count
  * in words (the picture is hidden from screen readers) and when it was
  * last changed (relative, the absolute time as its title); the chips say
@@ -79,6 +85,8 @@ export function DashboardCard({
   headingLevel = 3,
   menu,
   menuLabel,
+  disabled = false,
+  disabledReason,
   ...native
 }: DashboardCardProps) {
   const t = useT("dashboardsPage.card");
@@ -87,7 +95,6 @@ export function DashboardCard({
   const theme = dashboard.theme.builtin
     ? builtinThemeName(dashboard.theme.builtin, locale as Locale)
     : dashboard.theme.name;
-  const slides = t("slides", { count: dashboard.slideCount });
   const menuProps =
     menu && menuLabel ? { menu, menuLabel } : ({} as Record<string, never>);
   return (
@@ -95,9 +102,14 @@ export function DashboardCard({
       {...native}
       {...menuProps}
       headingLevel={headingLevel}
-      media={<SlideThumbnail {...drawing} badge={slides} />}
+      // The slide count once, in the description (the picture is hidden
+      // from screen readers anyway).
+      media={<SlideThumbnail {...drawing} />}
       title={dashboard.name}
       render={<Link href={href} />}
+      {...(disabled
+        ? { disabled: true, ...(disabledReason ? { disabledReason } : {}) }
+        : {})}
       description={
         <TextWithTime
           format={(time) =>

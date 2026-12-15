@@ -324,15 +324,21 @@ export const dashboardsEn = {
     count: "{count, plural, one {# dashboard} other {# dashboards}}",
     countOf: "{shown} of {total}",
     card: {
-      slides: "{count, plural, one {# slide} other {# slides}}",
+      archivedOther: "Archived by a template update. It is read-only.",
       description:
         "{count, plural, one {# slide} other {# slides}} · Changed {time}",
       onScreens: "{count, plural, one {On # screen} other {On # screens}}",
       notShown: "Not shown",
       archived: "Archived",
     },
+    moreActions: "More actions",
+    installsFailed: {
+      title: "Template updates could not be loaded",
+      text: "Every dashboard is listed; which template has an update, and the way back for archived ones, show again once they load. Reload the page to try again.",
+    },
     menuLabel: "Actions for {name}",
     menu: {
+      open: "Open",
       studio: "Open in Studio",
       tv: "TV mode",
       review: "Review update",
@@ -343,6 +349,7 @@ export const dashboardsEn = {
     duplicating: "Duplicating {name}…",
     duplicated: "Duplicated {name}",
     open: "Open",
+    deleting: "Deleting {name}…",
     deleteTitle: "Delete {name}?",
     deleteOnScreens:
       "{count, plural, one {The screen that shows it will show nothing.} other {The # screens that show it will show nothing.}} This can’t be undone.",

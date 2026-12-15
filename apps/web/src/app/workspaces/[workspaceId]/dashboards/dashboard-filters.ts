@@ -26,12 +26,16 @@ export type DashboardSort = "changed" | "name" | "screens";
 /**
  * A dashboard as the list shows it: what the card draws, whether a
  * template update concerns it ("available": an update to review; "copy":
- * the update's copy, not on the screens yet) and where that update is
- * reviewed (also an archived original's way back).
+ * the update's copy, not on the screens yet), where that update is
+ * reviewed (also an archived dashboard's way back), and what an archived
+ * dashboard is: an update's original kept while its copy is on the
+ * screens, the copy archived by switching back, or one the installs no
+ * longer name (an older update's, or any while they cannot be read).
  */
 export type DashboardItem = DashboardCardData & {
   update: "available" | "copy" | null;
   updateHref: string | null;
+  archivedAs: "original" | "copy" | "other" | null;
 };
 
 /** The tiles, in their order. */
@@ -175,31 +179,36 @@ export function dashboardCounts(
 
 /**
  * The list's dashboards with what template updates say about them
- * (11E): "Update available" with the review's URL, an update's copy, an
- * archived original with the way back to its update. An archived
- * dashboard that is not an update's original (the copy after switching
- * back) is left out: its update page offers it again.
+ * (11E): "Update available" with the review's URL, an update's copy, and
+ * every archived dashboard with the way to its update when one names it
+ * (the original kept while its copy is on the screens, the copy archived
+ * by switching back). An archived dashboard no install names any more
+ * (an older update's original, or every one while the installs cannot
+ * be read) stays in the list too: nowhere else lists it.
  */
 export function dashboardItems(
   dashboards: readonly DashboardListResponse["dashboards"][number][],
   installs: readonly StoreInstall[],
   workspaceId: string,
 ): DashboardItem[] {
-  return dashboards.flatMap((dashboard): DashboardItem[] => {
+  return dashboards.map((dashboard): DashboardItem => {
     const note = installs.length ? studioUpdateNote(installs, dashboard) : null;
-    if (dashboard.archivedAt !== null && note?.kind !== "archived") return [];
     const install = note
       ? installs.find((entry) => entry.requestId === note.requestId)
       : undefined;
-    return [
-      {
-        ...dashboard,
-        update:
-          note?.kind === "available" || note?.kind === "copy"
-            ? note.kind
-            : null,
-        updateHref: install ? installUpdatePath(workspaceId, install) : null,
-      },
-    ];
+    return {
+      ...dashboard,
+      update:
+        note?.kind === "available" || note?.kind === "copy" ? note.kind : null,
+      updateHref: install ? installUpdatePath(workspaceId, install) : null,
+      archivedAs:
+        dashboard.archivedAt === null
+          ? null
+          : note?.kind === "archived"
+            ? "original"
+            : note?.kind === "archivedCopy"
+              ? "copy"
+              : "other",
+    };
   });
 }

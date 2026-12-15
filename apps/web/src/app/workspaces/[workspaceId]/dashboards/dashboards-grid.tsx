@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { CardGrid } from "@netrics/ui/components/card-grid";
 import {
@@ -34,7 +35,9 @@ import { useFlyoutParam } from "@/components/page/use-flyout-param";
 import { useListQuery } from "@/components/page/use-list-query";
 import { workspacePath } from "@/lib/app-nav";
 import {
+  appPortfolioHref,
   dashboardHref,
+  developerPortfolioHref,
   newDashboardHref,
   type NewDashboardChoice,
 } from "@/lib/build-links";
@@ -127,6 +130,11 @@ export type DashboardsGridProps = {
   createReason: string | null;
   /** The workspace's projects, for the line under the grid. */
   projects: { active: number; archived: number };
+  /**
+   * The template installs could not be read: no dashboard says whether
+   * an update concerns it, and the page says so.
+   */
+  installsFailed?: boolean;
 };
 
 export function DashboardsGrid({
@@ -138,8 +146,12 @@ export function DashboardsGrid({
   can,
   createReason,
   projects,
+  installsFailed = false,
 }: DashboardsGridProps) {
   const t = useT("dashboardsPage");
+  const updatesT = useT("storeUpdate");
+  const storesT = useT("storeTemplate");
+  const developerT = useT("developerTemplate");
   const common = useT("common");
   const locale = useLocale();
   const actions = useDashboardActions(workspaceId);
@@ -179,6 +191,23 @@ export function DashboardsGrid({
   const number = new Intl.NumberFormat(locale);
   const filtered = show !== "all" || q.trim() !== "";
   const hasDashboards = counts.all + counts.archived > 0;
+
+  // A tile, order or search the page does not offer (`?show=nope`,
+  // `?show=archived` without archived dashboards): shown as the default
+  // and written away in place, so the URL says what the page shows.
+  const params = useSearchParams();
+  const canonical = dashboardQueryParams({ ...query, show });
+  const stale =
+    (params.get("show") ?? null) !== canonical.show ||
+    (params.get("sort") ?? null) !== canonical.sort;
+  // Only when the URL is stale; `change` replaces the entry.
+  const latest = useRef({ query, show, change });
+  latest.current = { query, show, change };
+  useEffect(() => {
+    if (!stale) return;
+    const { query: now, show: shownTile, change: write } = latest.current;
+    write({ ...now, show: shownTile });
+  }, [stale]);
 
   // After a delete: the card whose link takes the focus once the list
   // read again no longer holds the deleted one (null: New dashboard).
@@ -247,15 +276,25 @@ export function DashboardsGrid({
 
   function menuOf(entry: DashboardItem): ReactNode | undefined {
     const href = dashboardHref(workspaceId, entry.id);
+    // An archived dashboard: opened read-only (its card has no link), and
+    // back to its update when one names it (the old archived section's
+    // "Switch back").
     if (entry.archivedAt !== null)
-      return can.edit && entry.updateHref ? (
-        <DropdownMenuItem
-          icon="refresh"
-          render={<Link href={entry.updateHref} />}
-        >
-          {t("menu.switchBack")}
-        </DropdownMenuItem>
-      ) : undefined;
+      return (
+        <>
+          <DropdownMenuItem icon="show" render={<Link href={href} />}>
+            {t("menu.open")}
+          </DropdownMenuItem>
+          {can.edit && entry.updateHref ? (
+            <DropdownMenuItem
+              icon="refresh"
+              render={<Link href={entry.updateHref} />}
+            >
+              {t("menu.switchBack")}
+            </DropdownMenuItem>
+          ) : null}
+        </>
+      );
     return (
       <>
         {can.edit ? (
@@ -301,45 +340,48 @@ export function DashboardsGrid({
     );
   }
 
-  const empty = !hasDashboards ? (
-    projectName !== null ? (
-      <EmptyState
-        icon="dashboard"
-        title={t("emptyProject.title", { project: projectName })}
-        description={
-          can.create ? t("emptyProject.text") : t("emptyProject.readOnly")
-        }
-        {...(can.create ? { action: newDashboard() } : {})}
-      />
+  // No dashboard but archived ones: All is the real empty state, with the
+  // Archived tile still offered above it.
+  const empty =
+    counts.all === 0 && show === "all" ? (
+      projectName !== null ? (
+        <EmptyState
+          icon="dashboard"
+          title={t("emptyProject.title", { project: projectName })}
+          description={
+            can.create ? t("emptyProject.text") : t("emptyProject.readOnly")
+          }
+          {...(can.create ? { action: newDashboard() } : {})}
+        />
+      ) : (
+        <EmptyState
+          icon="dashboard"
+          title={t("empty.title")}
+          description={
+            hiddenInArchived > 0
+              ? t("empty.hiddenInArchived", { count: hiddenInArchived })
+              : can.create
+                ? t("empty.text")
+                : t("empty.readOnly")
+          }
+          {...(can.create ? { action: newDashboard() } : {})}
+        />
+      )
     ) : (
       <EmptyState
-        icon="dashboard"
-        title={t("empty.title")}
-        description={
-          hiddenInArchived > 0
-            ? t("empty.hiddenInArchived", { count: hiddenInArchived })
-            : can.create
-              ? t("empty.text")
-              : t("empty.readOnly")
+        icon="search"
+        title={t("filteredTitle")}
+        description={t("filteredDescription")}
+        action={
+          <Button
+            variant="secondary"
+            onClick={() => change({ ...query, show: "all", q: "" })}
+          >
+            {t("clearFilters")}
+          </Button>
         }
-        {...(can.create ? { action: newDashboard() } : {})}
       />
-    )
-  ) : (
-    <EmptyState
-      icon="search"
-      title={t("filteredTitle")}
-      description={t("filteredDescription")}
-      action={
-        <Button
-          variant="secondary"
-          onClick={() => change({ ...query, show: "all", q: "" })}
-        >
-          {t("clearFilters")}
-        </Button>
-      }
-    />
-  );
+    );
 
   return (
     <>
@@ -356,7 +398,32 @@ export function DashboardsGrid({
             : t("description", { count: counts.all })
         }
         primaryAction={newDashboard(NEW_DASHBOARD)}
+        // Interim (plan Task 13 review, I2): the two template pages the
+        // old templates row linked. Task 21 replaces both with "Browse
+        // templates", which opens its Templates index.
+        menuActions={[
+          {
+            label: storesT("title"),
+            icon: "template",
+            render: <Link href={appPortfolioHref(workspaceId)} />,
+          },
+          {
+            label: developerT("title"),
+            icon: "template",
+            render: <Link href={developerPortfolioHref(workspaceId)} />,
+          },
+        ]}
+        moreLabel={t("moreActions")}
       />
+      {installsFailed ? (
+        <Banner
+          tone="warning"
+          title={t("installsFailed.title")}
+          data-testid="installs-failed"
+        >
+          {t("installsFailed.text")}
+        </Banner>
+      ) : null}
       {hasDashboards ? (
         <>
           <StatTileGroup label={t("tilesLabel")}>
@@ -430,6 +497,17 @@ export function DashboardsGrid({
               headingLevel={3}
               menu={menu}
               menuLabel={t("menuLabel", { name: entry.name })}
+              {...(entry.archivedAt !== null
+                ? {
+                    disabled: true,
+                    disabledReason:
+                      entry.archivedAs === "original"
+                        ? updatesT("studioArchived")
+                        : entry.archivedAs === "copy"
+                          ? updatesT("studioArchivedCopy")
+                          : t("card.archivedOther"),
+                  }
+                : {})}
             />
           );
         })}
