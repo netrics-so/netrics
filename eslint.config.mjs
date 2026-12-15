@@ -380,14 +380,11 @@ export const LEGACY_WEB = [
     "dashboards/developer/page.tsx", // stage 3
     "dashboards/developer/products/\\[requestId\\]/developer-products.tsx", // stage 3
     "dashboards/developer/products/\\[requestId\\]/page.tsx", // stage 3
-    "dashboards/developer/updates/\\[requestId\\]/page.tsx", // stage 3
     "dashboards/stores/page.tsx", // stage 3
     "dashboards/stores/store-install-editor.tsx", // stage 3
     "dashboards/stores/store-product-identity.tsx", // stage 3
     "dashboards/stores/store-product-links.tsx", // stage 3
     "dashboards/stores/store-template-form.tsx", // stage 3
-    "dashboards/stores/updates/\\[requestId\\]/page.tsx", // stage 3
-    "dashboards/stores/updates/\\[requestId\\]/store-update-review.tsx", // stage 3
     "settings/themes/\\[themeId\\]/page.tsx", // stage 3
     "settings/themes/\\[themeId\\]/theme-editor.tsx", // stage 3
     // The workspace's settings (stage 4).

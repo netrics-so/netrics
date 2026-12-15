@@ -58,6 +58,11 @@ export type StoreUpdateReviewProps = {
   canSwap: boolean;
   /** data:publish: the drafts can be published from here in one step. */
   canPublish?: boolean;
+  /**
+   * "Change apps" (an App Portfolio the role may edit): the install's
+   * scope page, offered beside the review. Read by the frame only.
+   */
+  changeAppsHref?: string | null;
 };
 
 /**

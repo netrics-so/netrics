@@ -83,6 +83,7 @@ export function ProgressView({
   previous = false,
   announcement = null,
   focusRef,
+  withSteps = true,
 }: {
   workspaceId: string;
   update: StoreTemplateUpdate;
@@ -105,6 +106,8 @@ export function ProgressView({
   announcement?: Announcement | null;
   /** Takes focus after a step succeeds. */
   focusRef?: Ref<HTMLDivElement>;
+  /** Its own list of steps; false inside the frame, whose Stepper shows them. */
+  withSteps?: boolean;
 }) {
   const t = useT("storeUpdate"),
     locale = useLocale();
@@ -117,7 +120,7 @@ export function ProgressView({
       tabIndex={-1}
     >
       {previous ? null : <StatusLine announcement={announcement} />}
-      {previous ? null : <Steps current={current} />}
+      {previous || !withSteps ? null : <Steps current={current} />}
       {previous ? null : (
         <section className="card store-update-stage">
           <h2>{t("steps.publish")}</h2>

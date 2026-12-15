@@ -24,10 +24,8 @@ import {
   storeUpdatePath,
   type Decisions,
 } from "@/lib/store-updates";
-import {
-  ReviewView,
-  withChoice,
-} from "./updates/[requestId]/store-update-review";
+import { withChoice } from "./updates/[requestId]/update/decisions";
+import { ReviewView } from "./updates/[requestId]/update/review-view";
 import type { IdentityGuard } from "./store-product-identity";
 
 type Choice = {
@@ -884,6 +882,9 @@ export function ScopeReview({
       <p>{connections.join(" · ")}</p>
       <p>{app ?? t("portfolio")}</p>
       {changes ? (
+        // The rebuilt review's package Cards sit inside this legacy card
+        // until Task 24 rebuilds the form (the Apps tab of an installed
+        // App Portfolio); left as it is here on purpose.
         <ReviewView
           scopeChange
           plan={plan}

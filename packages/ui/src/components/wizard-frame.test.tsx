@@ -166,6 +166,39 @@ describe("WizardFrame", () => {
   });
 });
 
+describe("WizardFrame without actions", () => {
+  it("renders no footer bar while there is nothing in it (a step whose actions are its own)", async () => {
+    const { rerender } = await mount(
+      <WizardFrame
+        title="Update App portfolio"
+        back={<a href="/dashboards">Back</a>}
+        stepper={null}
+        footer={null}
+        footerStart={null}
+      >
+        <p>Step</p>
+      </WizardFrame>,
+    );
+    expect(document.querySelector('[data-slot="wizard-footer"]')).toBe(null);
+    // An action at the start alone still gets the bar.
+    await rerender(
+      <WizardFrame
+        title="Update App portfolio"
+        back={<a href="/dashboards">Back</a>}
+        stepper={null}
+        footer={null}
+        footerStart={<a href="/apps">Change apps</a>}
+      >
+        <p>Step</p>
+      </WizardFrame>,
+    );
+    expect(slot("wizard-footer")).not.toBe(null);
+    expect(
+      document.querySelector('[data-slot="wizard-footer-start"]'),
+    ).not.toBe(null);
+  });
+});
+
 describe("WizardFrame focus", () => {
   it("moves the focus to the h1 when the step changes, not on the first render", async () => {
     const { rerender } = await mount(frame("column", "connect"));

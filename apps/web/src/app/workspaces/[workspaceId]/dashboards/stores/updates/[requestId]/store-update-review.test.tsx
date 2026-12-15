@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { act, useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   StoreTemplatePlan,
   StoreTemplateUpdate,
@@ -9,11 +10,19 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ApiError } from "@/lib/api";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
-import { click } from "@/test/interact";
-import { byRole, queryByRole } from "@/test/roles";
+import { click, settle } from "@/test/interact";
+import {
+  accessibleDescription,
+  accessibleName,
+  allByRole,
+  byRole,
+  hasText,
+  queryByRole,
+} from "@/test/roles";
 import {
   applyReviewed,
   missingDecisions,
+  type Decisions,
   type StoreInstall,
 } from "@/lib/store-updates";
 
@@ -23,7 +32,13 @@ import {
   StoreUpdateReview,
   confirmSwap,
   swapConfirmation,
+  withChoice,
 } from "./store-update-review";
+
+// A case that fails before its unmount leaves nothing for the next one.
+afterEach(() => {
+  document.body.innerHTML = "";
+});
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -31,9 +46,22 @@ vi.mock("next/navigation", () => ({
 
 // What depends on the drafts: still loading, so nothing is published.
 const readImpact = vi.hoisted(() => vi.fn(() => new Promise<never>(() => {})));
+// The review's requests (the frame's cases set them).
+const api = vi.hoisted(() => ({
+  getStoreTemplatePlan: vi.fn(
+    (..._: unknown[]): Promise<unknown> => new Promise<never>(() => {}),
+  ),
+  applyStoreTemplateUpdate: vi.fn(
+    (..._: unknown[]): Promise<unknown> => new Promise<never>(() => {}),
+  ),
+  readStoreTemplateInstalls: vi.fn(
+    (..._: unknown[]): Promise<unknown> => new Promise<never>(() => {}),
+  ),
+}));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   readStoreTemplateDraftsImpact: readImpact,
+  ...api,
 }));
 
 const W = "00000000-0000-4000-8000-000000000001";
@@ -189,63 +217,161 @@ const review = (
     />,
     locale,
   );
-const applyButton = (html: string) =>
-  html.slice(html.lastIndexOf("<button", html.indexOf("Apply as drafts")));
+/** The review as the install form renders it, holding its decisions. */
+function Reviewing({
+  initial = {},
+  ...props
+}: Partial<Parameters<typeof ReviewView>[0]> & { initial?: Decisions }) {
+  const [decisions, setDecisions] = useState<Decisions>(initial);
+  return (
+    <ReviewView
+      plan={plan}
+      decisions={decisions}
+      onDecide={(ref, choice) =>
+        setDecisions((current) => withChoice(current, ref, choice))
+      }
+      onApply={() => {}}
+      pending={false}
+      notice={null}
+      error={null}
+      {...props}
+    />
+  );
+}
 
 describe("reviewing a store-template update (11E)", () => {
-  it("needs a decision for every conflict and proposed removal before applying", () => {
+  it("Apply as drafts is disabled with its reason while a decision is missing and the issue list links to each missing item", async () => {
     expect(missingDecisions(plan, {})).toEqual(ASKED);
     expect(
       missingDecisions(plan, { ...allDecided, [ASKED[2]!]: "template" }),
     ).toEqual([ASKED[2]]);
     expect(missingDecisions(plan, allDecided)).toEqual([]);
 
-    const undecided = review();
+    const onApply = vi.fn();
+    const view = await mountI18n(<Reviewing onApply={onApply} />);
     // Nothing is chosen for the customer.
-    expect(undecided).not.toContain("checked");
-    expect(applyButton(undecided)).toMatch(/^<button[^>]*disabled/);
-    expect(undecided).toContain("0 of 3 decided");
-    expect(undecided).toContain(
-      "Make a choice for every item under “Your choice”",
+    expect(
+      allByRole("radio").filter(
+        (radio) => radio.getAttribute("aria-checked") === "true",
+      ),
+    ).toEqual([]);
+    const apply = byRole("button", "Apply as drafts");
+    expect(apply.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(apply)).toContain(
+      "Decide on 3 more items first.",
     );
-    const decided = review({ decisions: allDecided });
-    expect(applyButton(decided)).not.toMatch(/^<button[^>]*disabled/);
-    expect(decided).toContain("3 of 3 decided");
+    expect(hasText("0 of 3 decided")).toBe(true);
+    // "Before you continue" names each item without a decision, with its
+    // record, each a link to its radio group.
+    const issues = byRole("group", "Before you continue");
+    const links = allByRole("link", undefined, issues);
+    expect(links).toHaveLength(3);
+    const groups = links.map((link) =>
+      document.getElementById(link.getAttribute("href")!.slice(1))!,
+    );
+    expect(groups.map((group) => group.getAttribute("role"))).toEqual([
+      "radiogroup",
+      "radiogroup",
+      "radiogroup",
+    ]);
+    expect(links.map((link) => link.textContent)).toEqual(
+      ["App downloads", "Apple downloads", "App portfolio"].map(
+        (record, index) =>
+          `Choose what happens to ${accessibleName(groups[index]!)} in ${record}.`,
+      ),
+    );
+    await click(links[2]!);
+    expect(document.activeElement?.closest('[role="radiogroup"]')).toBe(
+      groups[2],
+    );
+    // A click on the disabled button applies nothing.
+    await click(apply);
+    expect(onApply).not.toHaveBeenCalled();
+
+    await click(byRole("radio", "Keep mine", groups[0]));
+    await click(byRole("radio", "Use the template’s version", groups[1]));
+    await click(byRole("radio", "Keep", groups[2]));
+    expect(hasText("3 of 3 decided")).toBe(true);
+    expect(queryByRole("group", "Before you continue")).toBeNull();
+    // The button is drawn anew once it has no reason to give.
+    const ready = byRole("button", "Apply as drafts");
+    expect(ready.getAttribute("aria-disabled")).toBeNull();
+    await click(ready);
+    expect(onApply).toHaveBeenCalledOnce();
+    await view.unmount();
   });
 
-  it("groups the items and says why the customer is asked", () => {
-    const html = review();
-    for (const group of [
-      "Your choice",
-      "Proposed for removal",
-      "From the template",
-      "Kept from you",
-    ])
-      expect(html).toContain(group);
-    expect(html).toContain("Use the template’s version");
-    expect(html).toContain("Keep mine");
-    expect(html).toContain(" Remove</label>");
-    expect(html).toContain(" Keep</label>");
+  it("groups the items and says why the customer is asked", async () => {
+    const view = await mountI18n(<Reviewing />);
+    for (const group of ["Your choice", "Proposed for removal"])
+      expect(allByRole("heading", group).length).toBeGreaterThan(0);
     // Item text from the value: names, kinds, aggregations; never JSON.
-    expect(html).toContain("Measure Downloads (v2) · Sum");
-    expect(html).toContain("Calculate a column · Store name (v2)");
-    expect(html).toContain("Yours: Calculate a column · Store");
-    expect(html).toContain("Widget Ratings · Table");
-    expect(html).toContain("Widget My note · Text");
-    expect(html).not.toContain("{&quot;");
-    expect(html).not.toContain("ref:");
-    // Why: the measure brings back data the customer removed.
-    expect(html).toContain(
+    const step = byRole("radiogroup", "Calculate a column · Store name (v2)");
+    expect(
+      allByRole("radio", undefined, step).map((radio) => accessibleName(radio)),
+    ).toEqual(["Use the template’s version", "Keep mine"]);
+    // Each side's version under its answer, labelled.
+    expect(
+      allByRole("radio", undefined, step).map((radio) =>
+        accessibleDescription(radio),
+      ),
+    ).toEqual([
+      "Template: Calculate a column · Store name (v2)",
+      "Yours: Calculate a column · Store",
+    ]);
+    const removal = byRole("radiogroup", "Widget Ratings · Table");
+    expect(
+      allByRole("radio", undefined, removal).map((radio) =>
+        accessibleName(radio),
+      ),
+    ).toEqual(["Remove", "Keep"]);
+    expect(hasText("{&quot;")).toBe(false);
+    expect(hasText("ref:")).toBe(false);
+    // Why: the measure brings back data the customer removed; each group
+    // is described by it.
+    expect(
+      accessibleDescription(byRole("radiogroup", /^Measure Average downloads/)),
+    ).toBe(
       "Taking the template’s version brings back Downloads, all stores, which you removed from these measures.",
     );
-    expect(html).toContain("You and the template both changed this.");
-    expect(html).toContain("The new template no longer has this.");
-    // Scope parts are only counted, and the unpublished draft is noted.
-    expect(html).toContain("1 part follows your app selection");
-    expect(html).toContain("Includes your unpublished changes");
-    expect(html).toContain(
-      "1 measure changed, 1 added · 1 step changed · 1 widget added, 1 removed · 2 need your choice · 1 proposed for removal",
+    expect(accessibleDescription(step)).toBe(
+      "You and the template both changed this.",
     );
+    // Why it is asked stands above the answers, read before choosing.
+    const why = document.getElementById(
+      step.getAttribute("aria-describedby")!,
+    )!;
+    expect(
+      why.compareDocumentPosition(step) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(accessibleDescription(removal)).toContain(
+      "The new template no longer has this.",
+    );
+    // The details: what the template changes and what is kept from you.
+    const details = byRole("button", "Show the changes in detail (2)");
+    expect(details.closest("details")?.open).toBe(false);
+    const inDetails = details.closest("details")!;
+    expect(byRole("heading", "From the template", inDetails)).toBeTruthy();
+    expect(byRole("heading", "Kept from you", inDetails)).toBeTruthy();
+    expect(hasText("Widget My note · Text", inDetails)).toBe(true);
+    expect(
+      hasText(
+        "Measure Downloads (v2) · Sum · changed",
+        byRole("button", "Show the changes in detail (1)").closest("details")!,
+      ),
+    ).toBe(true);
+    // Scope parts are only counted, and the unpublished draft is noted.
+    expect(hasText("1 part follows your app selection")).toBe(true);
+    expect(hasText("Includes your unpublished changes")).toBe(true);
+    expect(
+      hasText(
+        "1 measure changed, 1 added · 1 step changed · 1 widget added, 1 removed · 2 need your choice · 1 proposed for removal",
+      ),
+    ).toBe(true);
+    // One record without anything to show is left out.
+    expect(hasText("Downloads, all stores")).toBe(true); // named by the why
+    expect(allByRole("heading", "Downloads, all stores")).toEqual([]);
+    await view.unmount();
   });
 
   it("sends the chosen decisions with the plan basis", async () => {
@@ -631,7 +757,8 @@ describe("publishing, copying and swapping an update (11E)", () => {
         canSwap
       />,
     );
-    expect(html).toContain("Updates aren’t available for this dashboard.");
+    expect(html).toContain("Updates aren’t available for this dashboard");
+    expect(html).toContain("It was set up before templates had versions");
     expect(html).not.toContain("Apply as drafts");
   });
 });
@@ -845,24 +972,47 @@ describe("template update review in customer language (#625)", () => {
     ],
   };
 
-  it("summarises each record and keeps the item list behind a disclosure (en)", () => {
-    const html = review({ plan: ratings });
-    expect(html).toContain(
-      "From the template: 3 new columns and 1 new processing step",
-    );
-    expect(html).toContain("Your own change stays as it is.");
-    const details = html.slice(html.indexOf("<details"));
-    expect(details).toContain(
-      "<summary>Show the changes in detail (5)</summary>",
-    );
-    // A line that reads the same is listed once, with how often.
+  it("summarises each record and keeps the item list behind a disclosure (en)", async () => {
+    const view = await mountI18n(<Reviewing plan={ratings} />);
+    const card = byRole("heading", "Ratings").closest("section")!;
     expect(
-      details.split("Calculate a column · Rating country · added").length - 1,
-    ).toBe(1);
-    expect(details).toContain("×2");
-    expect(html.indexOf("Calculate a column")).toBeGreaterThan(
-      html.indexOf("<details"),
+      hasText(
+        "From the template: 3 new columns and 1 new processing step",
+        card,
+      ),
+    ).toBe(true);
+    expect(hasText("Your own change stays as it is.", card)).toBe(true);
+    const summary = byRole("button", "Show the changes in detail (5)", card);
+    const details = summary.closest("details")!;
+    expect(details.open).toBe(false);
+    // A line that reads the same is listed once, with how often.
+    const lines = allByRole("listitem", undefined, details).map(
+      (item) => item.textContent,
     );
+    expect(
+      lines.filter((line) =>
+        line?.startsWith("Calculate a column · Rating country · added"),
+      ),
+    ).toEqual(["Calculate a column · Rating country · added ×2"]);
+    // The items only behind the disclosure.
+    expect(card.textContent!.replace(details.textContent!, "")).not.toContain(
+      "Calculate a column",
+    );
+    await view.unmount();
+  });
+
+  it("a record without decisions shows no radio group", async () => {
+    const view = await mountI18n(<Reviewing plan={ratings} />);
+    const card = byRole("heading", "Ratings").closest("section")!;
+    expect(card.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(allByRole("radiogroup")).toEqual([]);
+    // Nothing to decide: Apply is enabled, no "Before you continue".
+    expect(hasText("Nothing needs your choice.")).toBe(true);
+    expect(queryByRole("group", "Before you continue")).toBeNull();
+    expect(
+      byRole("button", "Apply as drafts").getAttribute("aria-disabled"),
+    ).toBeNull();
+    await view.unmount();
   });
 
   it("summarises each record in German", () => {
@@ -942,26 +1092,42 @@ describe("fewer steps for an update (#783)", () => {
     expect(html).not.toContain("5 → 5");
   });
 
-  it("keeps the previous update's finished steps out of the new review", () => {
-    const html = page(
-      install({
-        templateVersion: 2,
-        latestVersion: 3,
-        updateAvailable: true,
-        summary: plan.summary,
-        lastUpdate: applied({
-          drafts: [],
-          dashboards: [
-            entry({ copyId: COPY, swappedAt: "2026-11-14T11:00:00.000Z" }),
-          ],
-        }),
-      }),
+  it("keeps the previous update's finished steps behind a disclosure above the new review", async () => {
+    const view = await mountI18n(
+      <StoreUpdateReview
+        workspaceId={W}
+        install={install({
+          templateVersion: 2,
+          latestVersion: 3,
+          updateAvailable: true,
+          summary: plan.summary,
+          lastUpdate: applied({
+            drafts: [],
+            dashboards: [
+              entry({ copyId: COPY, swappedAt: "2026-11-14T11:00:00.000Z" }),
+            ],
+          }),
+        })}
+        screens={null}
+        dashboardNames={{}}
+        canCopy
+        canSwap
+      />,
     );
-    const previous = html.indexOf('<details class="store-update-previous">');
-    expect(previous).toBeGreaterThan(html.indexOf("Loading the update…"));
-    // Its steps only inside the disclosure, after the review.
-    expect(html.indexOf("Switch back</button>")).toBeGreaterThan(previous);
-    expect(html).toContain("Previous update: switch back or use it again");
+    const previous = byRole(
+      "button",
+      "Previous update: switch back or use it again",
+    ).closest("details")!;
+    expect(previous.open).toBe(false);
+    // Its steps only inside the disclosure, above the review.
+    expect(byRole("button", "Switch back", previous)).toBeTruthy();
+    const review = byRole("heading", "Review the changes");
+    expect(
+      previous.compareDocumentPosition(review) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(hasText("Loading the update…")).toBe(true);
+    await view.unmount();
   });
 
   it("offers to publish every draft in order, for those who may publish", () => {
@@ -1082,32 +1248,290 @@ describe("fewer steps for an update (#783)", () => {
     ],
   };
 
-  it("decides a slide's widgets with the slide, and offers all at once", () => {
-    const html = review({ plan: slidePlan });
+  it("decides a slide's widgets with the slide, and offers all at once", async () => {
+    const view = await mountI18n(<Reviewing plan={slidePlan} />);
     // The slide and the clock elsewhere: two decisions, not four.
-    expect(html).toContain("0 of 2 decided");
-    expect(html).toContain(
+    expect(hasText("0 of 2 decided")).toBe(true);
+    expect(allByRole("radiogroup")).toHaveLength(2);
+    expect(allByRole("radio")).toHaveLength(4);
+    expect(
+      accessibleDescription(byRole("radiogroup", "Slide Old app")),
+    ).toContain(
       "Decided with its 2 widgets: Widget Downloads · Measure and Widget Ratings · Measure",
     );
-    expect(html.match(/type="radio"/g)).toHaveLength(4);
-    expect(html).toContain(">Remove all suggested</button>");
-    expect(html).toContain(">Keep all</button>");
+    const bulk = byRole("group", "2 parts proposed for removal");
+    expect(byRole("button", "Remove all suggested", bulk)).toBeTruthy();
+    expect(byRole("button", "Keep all", bulk)).toBeTruthy();
+    await view.unmount();
     // Decided together: the slide's choice counts once it covers its
     // widgets too.
-    const slideOnly = review({
-      plan: slidePlan,
-      decisions: { "dashboard:portfolio#slide:app:a": "remove" },
-    });
-    expect(slideOnly).toContain("0 of 2 decided");
-    const together = review({
-      plan: slidePlan,
-      decisions: Object.fromEntries(
+    const slideOnly = await mountI18n(
+      <Reviewing
+        plan={slidePlan}
+        initial={{ "dashboard:portfolio#slide:app:a": "remove" }}
+      />,
+    );
+    expect(hasText("0 of 2 decided")).toBe(true);
+    await slideOnly.unmount();
+    const together = await mountI18n(
+      <Reviewing
+        plan={slidePlan}
+        initial={Object.fromEntries(
+          slidePlan.records[0]!.items.map((item) => [item.ref, "keep"]),
+        )}
+      />,
+    );
+    expect(hasText("2 of 2 decided")).toBe(true);
+    await together.unmount();
+    expect(review({ plan: slidePlan }, "de")).toContain(
+      "Alle vorgeschlagenen entfernen",
+    );
+  });
+
+  it("Keep all answers every suggested removal", async () => {
+    const decided: Decisions[] = [];
+    function Watched() {
+      const [decisions, setDecisions] = useState<Decisions>({});
+      decided.push(decisions);
+      return (
+        <ReviewView
+          plan={slidePlan}
+          decisions={decisions}
+          onDecide={(ref, choice) =>
+            setDecisions((current) => withChoice(current, ref, choice))
+          }
+          onApply={() => {}}
+          pending={false}
+          notice={null}
+          error={null}
+        />
+      );
+    }
+    const view = await mountI18n(<Watched />);
+    await click(byRole("button", "Keep all"));
+    // Every item proposed for removal, the slide's widgets included.
+    expect(decided.at(-1)).toEqual(
+      Object.fromEntries(
         slidePlan.records[0]!.items.map((item) => [item.ref, "keep"]),
       ),
-    });
-    expect(together).toContain("2 of 2 decided");
-    expect(review({ plan: slidePlan }, "de")).toContain(
-      ">Alle vorgeschlagenen entfernen</button>",
     );
+    for (const group of allByRole("radiogroup"))
+      expect(byRole("radio", "Keep", group).getAttribute("aria-checked")).toBe(
+        "true",
+      );
+    expect(hasText("2 of 2 decided")).toBe(true);
+    expect(queryByRole("group", "Before you continue")).toBeNull();
+    await click(byRole("button", "Remove all suggested"));
+    for (const group of allByRole("radiogroup"))
+      expect(
+        byRole("radio", "Remove", group).getAttribute("aria-checked"),
+      ).toBe("true");
+    await view.unmount();
+  });
+});
+
+describe("the update's frame: a Stepper of server state, no ?step= (Task 27)", () => {
+  const reviewing: StoreInstall = {
+    requestId: REQUEST,
+    name: "App portfolio",
+    templateVersion: 1,
+    latestVersion: 2,
+    newerVersion: true,
+    updateAvailable: true,
+    summary: plan.summary,
+    error: null,
+    dashboardIds: [ORIGINAL],
+    modelIds: [MODEL],
+    preparationIds: [],
+    openUpdate: null,
+    lastUpdate: null,
+  };
+  const frame = () => (
+    <StoreUpdateReview
+      workspaceId={W}
+      install={reviewing}
+      screens={null}
+      dashboardNames={{}}
+      canCopy
+      canSwap
+    />
+  );
+  const stepper = () => byRole("navigation", "Update steps");
+  const currentStep = () =>
+    stepper().querySelector('[aria-current="step"]')?.textContent ?? "";
+
+  it("marks Review current, its steps no links, and the URL has no step parameter after Apply as drafts", async () => {
+    const applying = applied();
+    api.getStoreTemplatePlan.mockResolvedValue(plan);
+    api.applyStoreTemplateUpdate.mockResolvedValue(applying);
+    api.readStoreTemplateInstalls.mockResolvedValue({
+      installs: [{ ...reviewing, openUpdate: applying, lastUpdate: applying }],
+    });
+    const view = await mountI18n(frame());
+    expect(currentStep()).toContain("Review");
+    expect(allByRole("link", undefined, stepper())).toEqual([]);
+    expect(byRole("heading", "Update App portfolio")).toBeTruthy();
+    for (const radio of allByRole("radio", "Use the template’s version"))
+      await click(radio);
+    await click(byRole("radio", "Keep"));
+    const apply = byRole("button", "Apply as drafts");
+    expect(apply.getAttribute("aria-disabled")).toBeNull();
+    // Clicked twice: applied once.
+    await act(async () => {
+      apply.click();
+      apply.click();
+    });
+    await settle(30);
+    expect(api.applyStoreTemplateUpdate).toHaveBeenCalledOnce();
+    expect(window.location.search).not.toContain("step");
+    // On to Publish: Review done, still no link.
+    expect(currentStep()).toContain("Publish");
+    expect(allByRole("link", undefined, stepper())).toEqual([]);
+    expect(queryByRole("button", "Apply as drafts")).toBeNull();
+    await view.unmount();
+  });
+
+  it("keeps every decision when applying fails", async () => {
+    api.getStoreTemplatePlan.mockResolvedValue(plan);
+    api.applyStoreTemplateUpdate.mockRejectedValue(
+      new ApiError(500, "internal_error"),
+    );
+    const view = await mountI18n(frame());
+    await click(allByRole("radio", "Keep mine")[0]!);
+    const before = allByRole("radio").filter(
+      (radio) => radio.getAttribute("aria-checked") === "true",
+    );
+    expect(before).toHaveLength(1);
+    await click(allByRole("radio", "Use the template’s version")[1]!);
+    await click(byRole("radio", "Keep"));
+    await click(byRole("button", "Apply as drafts"));
+    expect(byRole("alert")).toBeTruthy();
+    expect(
+      allByRole("radio").filter(
+        (radio) => radio.getAttribute("aria-checked") === "true",
+      ),
+    ).toHaveLength(3);
+    expect(currentStep()).toContain("Review");
+    await view.unmount();
+  });
+
+  it("sends the changed decision when Apply is tried again after a failure", async () => {
+    const applying = applied();
+    api.getStoreTemplatePlan.mockResolvedValue(plan);
+    api.applyStoreTemplateUpdate
+      .mockReset()
+      .mockRejectedValueOnce(new ApiError(500, "internal_error"))
+      .mockResolvedValue(applying);
+    api.readStoreTemplateInstalls.mockResolvedValue({
+      installs: [{ ...reviewing, openUpdate: applying, lastUpdate: applying }],
+    });
+    const view = await mountI18n(frame());
+    for (const radio of allByRole("radio", "Use the template’s version"))
+      await click(radio);
+    await click(byRole("radio", "Keep"));
+    await click(byRole("button", "Apply as drafts"));
+    expect(byRole("alert")).toBeTruthy();
+    // Changed after the failure: the retry sends the new choice.
+    await click(allByRole("radio", "Keep mine")[0]!);
+    await click(byRole("button", "Apply as drafts"));
+    expect(api.applyStoreTemplateUpdate).toHaveBeenCalledTimes(2);
+    const sent = (call: number) =>
+      (
+        api.applyStoreTemplateUpdate.mock.calls[call]![2] as {
+          decisions: { ref: string; choice: string }[];
+        }
+      ).decisions;
+    expect(sent(0)).toContainEqual({ ref: ASKED[0], choice: "template" });
+    expect(sent(1)).toEqual([
+      { ref: ASKED[0], choice: "customer" },
+      { ref: ASKED[1], choice: "template" },
+      { ref: ASKED[2], choice: "keep" },
+    ]);
+    expect(currentStep()).toContain("Publish");
+    await view.unmount();
+  });
+
+  it("offers Try again when the plan cannot be loaded, and shows the plan once it loads", async () => {
+    api.getStoreTemplatePlan
+      .mockReset()
+      .mockRejectedValueOnce(new ApiError(500, "internal_error"))
+      .mockResolvedValue(plan);
+    const view = await mountI18n(frame());
+    const alert = byRole("alert");
+    expect(allByRole("radiogroup")).toEqual([]);
+    // Apply says why it cannot be used.
+    const apply = byRole("button", "Apply as drafts");
+    expect(apply.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(apply)).toBe(
+      "The update couldn’t be loaded. Try again first.",
+    );
+    await click(byRole("button", "Try again", alert));
+    expect(api.getStoreTemplatePlan).toHaveBeenCalledTimes(2);
+    expect(queryByRole("alert")).toBeNull();
+    expect(allByRole("radiogroup")).toHaveLength(3);
+    expect(byRole("group", "Before you continue")).toBeTruthy();
+    await view.unmount();
+  });
+
+  it("has no footer bar while an applied update's steps hold their own actions", async () => {
+    const open = applied();
+    const view = await mountI18n(
+      <StoreUpdateReview
+        workspaceId={W}
+        install={{ ...reviewing, openUpdate: open, lastUpdate: open }}
+        screens={null}
+        dashboardNames={{}}
+        canCopy
+        canSwap
+        changeAppsHref="/apps"
+      />,
+    );
+    expect(currentStep()).toContain("Publish");
+    expect(document.querySelector('[data-slot="wizard-footer"]')).toBeNull();
+    // An update comes first: no "Change apps" while one is open.
+    expect(queryByRole("link", "Change apps")).toBeNull();
+    await view.unmount();
+  });
+
+  it("offers Change apps once the update is finished or up to date", async () => {
+    const swapped = applied({
+      drafts: [],
+      dashboards: [
+        entry({ copyId: COPY, swappedAt: "2026-11-14T11:00:00.000Z" }),
+      ],
+    });
+    const finished = await mountI18n(
+      <StoreUpdateReview
+        workspaceId={W}
+        install={{
+          ...reviewing,
+          updateAvailable: false,
+          lastUpdate: swapped,
+        }}
+        screens={null}
+        dashboardNames={{}}
+        canCopy
+        canSwap
+        changeAppsHref="/apps"
+      />,
+    );
+    expect(byRole("link", "Change apps").getAttribute("href")).toBe("/apps");
+    await finished.unmount();
+    const upToDate = await mountI18n(
+      <StoreUpdateReview
+        workspaceId={W}
+        install={{ ...reviewing, updateAvailable: false }}
+        screens={null}
+        dashboardNames={{}}
+        canCopy
+        canSwap
+        changeAppsHref="/apps"
+      />,
+    );
+    expect(hasText("This dashboard is up to date with its template.")).toBe(
+      true,
+    );
+    expect(byRole("link", "Change apps").getAttribute("href")).toBe("/apps");
+    await upToDate.unmount();
   });
 });
