@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dashboardHref,
   goalHref,
   newDashboardHref,
   onScreensHref,
@@ -53,6 +54,13 @@ describe("build-links", () => {
     expect(goalHref("w1", "g1")).toBe(`${W}/goals?goal=g1`);
     expect(goalHref("w1", "new")).toBe(`${W}/goals?goal=new`);
     expect(templatesHref("w1")).toBe(`${W}/templates`);
+  });
+
+  it("dashboardHref: the dashboard's own page", () => {
+    expect(dashboardHref("w1", "d1")).toBe(`${W}/dashboards/d1`);
+    expect(dashboardHref("w 1", "d/1")).toBe(
+      "/workspaces/w%201/dashboards/d%2F1",
+    );
   });
 
   it("themeHref: the theme's editor under settings", () => {

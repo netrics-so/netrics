@@ -1,0 +1,578 @@
+"use client";
+
+import { Button } from "@netrics/ui/components/button";
+import {
+  chipLeastWidth,
+  DataTable,
+  DataTableName,
+  type DataTableColumn,
+  type SortState,
+} from "@netrics/ui/components/data-table";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@netrics/ui/components/dropdown-menu";
+import { EmptyState } from "@netrics/ui/components/empty-state";
+import { PageHeader } from "@netrics/ui/components/page-header";
+import { Spinner } from "@netrics/ui/components/spinner";
+import {
+  StatTile,
+  StatTileGroup,
+  type StatTileTone,
+} from "@netrics/ui/components/stat-tile";
+import { Toolbar } from "@netrics/ui/components/toolbar";
+import { sortRows } from "@netrics/ui/lib/sort-rows";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+
+import {
+  ScreenStatusChip,
+  screenStatusLabels,
+} from "@/components/build/screen-status-chip";
+import { useConfirmation } from "@/components/confirm-dialog";
+import {
+  RELATIVE_TIME_LEAST_WIDTH,
+  RelativeTime,
+} from "@/components/page/relative-time";
+import { ShallowLink } from "@/components/page/shallow-link";
+import { useFlyoutParam } from "@/components/page/use-flyout-param";
+import { useListQuery } from "@/components/page/use-list-query";
+import { apiErrorMessage, revokeDevice } from "@/lib/api";
+import { dashboardHref, screenHref } from "@/lib/build-links";
+import { connectTvHref } from "@/lib/device-platform";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { useNotify } from "@/lib/notify/notify-provider";
+import { projectScope } from "@/lib/project-scope";
+import type { ScreenState } from "@/lib/screens";
+
+import {
+  filterScreens,
+  parseScreenQuery,
+  parseScreenSort,
+  SCREEN_SHOWS,
+  screenCounts,
+  screenQueryParams,
+  type ScreenShow,
+  type ScreenSort,
+} from "./screen-filters";
+import { ScreenFlyout } from "./screen-flyout";
+import { withRevoked, type ScreenRow } from "./screen-rows";
+
+/*
+ * The Screens list's client parts (spec "Screens", the list page): the
+ * header with "3 of 5 online" and Pair screen, the filter tiles (All,
+ * Online, Offline, and Revoked while any exists), the toolbar with the
+ * search, the table, and a screen's flyout. The server page loads the
+ * workspace's screens as serialisable rows; the list is whole, so tiles,
+ * search and sort run here. The tiles count the whole list (the Build
+ * area's rule); the toolbar's count says what the search leaves.
+ *
+ * Tile, search and sort are URL state written in place (useListQuery,
+ * `?show=&q=&sort=`); a screen's flyout is URL state pushed
+ * (useFlyoutParam, `?screen=<id>`): the row's link and Edit in its menu
+ * open it, Back closes it, a reload keeps it, and an id that no longer
+ * exists shows the list with an error notice and drops the parameter.
+ *
+ * Revoke asks first (useConfirmation), then shows the screen revoked at
+ * once (withRevoked, #835): it leaves the tile it was under, the Revoked
+ * tile counts it, and the focus moves to the next row's link (or Pair
+ * screen) while the page's data reloads.
+ */
+
+const TILE_TONES: Record<ScreenShow, StatTileTone> = {
+  all: "default",
+  online: "ok",
+  offline: "error",
+  revoked: "default",
+};
+
+/** Status sorts the problems first: offline, away, online, revoked. */
+const STATUS_ORDER: Record<ScreenState, number> = {
+  offline: 0,
+  away: 1,
+  online: 2,
+  revoked: 3,
+};
+
+type ScreenDashboard = { id: string; name: string; projectId: string | null };
+
+/** The columns; the same for the table and its skeleton. */
+function useColumns(): DataTableColumn<ScreenRow>[] {
+  const t = useT("screens");
+  const locale = useLocale();
+  return useMemo(
+    () => [
+      {
+        id: "name",
+        label: t("columns.screen"),
+        role: "primary",
+        priority: "always",
+        // A long name is cut here (whole in its title and the flyout) so
+        // the dashboard's name keeps a share of the row.
+        maxWidth: 20,
+        cell: (row) => (
+          <DataTableName
+            title={row.name}
+            description={row.platform ?? undefined}
+          />
+        ),
+        sortValue: (row) => row.name,
+      },
+      {
+        id: "status",
+        label: t("columns.status"),
+        role: "status",
+        // The longest words a chip can say ("Last opened …"): on a phone
+        // the chip goes under the name (#1180).
+        minWidth: chipLeastWidth(screenStatusLabels(t)),
+        cell: (row) => (
+          <ScreenStatusChip
+            state={row.state}
+            lastSeenAt={row.lastSeenAt}
+            locale={locale}
+          />
+        ),
+        sortValue: (row) => STATUS_ORDER[row.state],
+      },
+      {
+        id: "dashboard",
+        label: t("columns.dashboard"),
+        width: "fill",
+        minWidth: 10,
+        // Stacked rows say it in their phoneDetail.
+        omittable: true,
+        cell: (row) =>
+          row.dashboard ? (
+            row.dashboard.name
+          ) : (
+            <span className="text-ink-muted">{t("noDashboard")}</span>
+          ),
+        truncate: (row) => row.dashboard?.name ?? t("noDashboard"),
+      },
+      {
+        id: "lastSeen",
+        label: t("columns.lastSeen"),
+        minWidth: RELATIVE_TIME_LEAST_WIDTH,
+        omittable: true,
+        // A handheld's chip already says when it was last opened: once.
+        cell: (row) =>
+          row.state === "away" ? null : (
+            <RelativeTime value={row.lastSeenAt} locale={locale} />
+          ),
+        sortValue: (row) =>
+          row.lastSeenAt === null ? null : Date.parse(row.lastSeenAt),
+      },
+      // App and Display: facts for a wide window, the first to give way,
+      // and left off the row's line then (each screen's flyout has them):
+      // a narrow row stays name, status, dashboard and last seen.
+      {
+        id: "app",
+        label: t("columns.app"),
+        priority: "low",
+        omittable: true,
+        cell: (row) => row.app ?? "—",
+      },
+      {
+        id: "display",
+        label: t("columns.display"),
+        priority: "low",
+        omittable: true,
+        cell: (row) => row.display ?? "—",
+      },
+    ],
+    [t, locale],
+  );
+}
+
+function useSortLabels() {
+  const t = useT("screens");
+  return {
+    label: t("sortBy.label"),
+    ascending: t("sortBy.ascending"),
+    descending: t("sortBy.descending"),
+  };
+}
+
+/** Pair screen: a link while pairing is the separate page (until Task 12). */
+function PairScreen({
+  workspaceId,
+  reason,
+  testId,
+}: {
+  workspaceId: string;
+  /** Why the role cannot pair; null when it can. */
+  reason: string | null;
+  testId?: string;
+}) {
+  const t = useT("screens");
+  return reason === null ? (
+    <Button icon="plus" asChild>
+      <Link href={connectTvHref(workspaceId)} data-testid={testId}>
+        {t("pairScreen")}
+      </Link>
+    </Button>
+  ) : (
+    <Button icon="plus" disabled disabledReason={reason} data-testid={testId}>
+      {t("pairScreen")}
+    </Button>
+  );
+}
+
+export function ScreensTable({
+  workspaceId,
+  rows: given,
+  manageReason,
+  dashboards,
+  projects,
+  activeProjectId,
+}: {
+  workspaceId: string;
+  rows: ScreenRow[];
+  /** Why the role cannot pair, change or revoke screens; null when it can. */
+  manageReason: string | null;
+  /** Every dashboard, for the flyout's dashboard choice (#573). */
+  dashboards: ScreenDashboard[];
+  projects: ReadonlyArray<{ id: string; archivedAt: string | null }>;
+  activeProjectId: string | null;
+}) {
+  const t = useT("screens");
+  const common = useT("common");
+  const locale = useLocale();
+  const router = useRouter();
+  const notify = useNotify();
+  const confirm = useConfirmation();
+  const canManage = manageReason === null;
+  const columns = useColumns();
+  const sortLabels = useSortLabels();
+
+  // Screens revoked on this page, shown revoked until the data says so.
+  const [revokedHere, setRevokedHere] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const rows = useMemo(
+    () => withRevoked(given, revokedHere, Date.now()),
+    [given, revokedHere],
+  );
+  const markRevoked = (id: string) =>
+    setRevokedHere((current) => new Set(current).add(id));
+
+  const { query, change, type } = useListQuery(
+    (params) => ({
+      ...parseScreenQuery({
+        show: params.get("show") ?? undefined,
+        q: params.get("q") ?? undefined,
+      }),
+      sort: parseScreenSort(params.get("sort") ?? undefined),
+    }),
+    screenQueryParams,
+  );
+  const flyout = useFlyoutParam("screen", {
+    valid: (id) => given.some((row) => row.id === id),
+    invalidNotice: t("notFound"),
+  });
+
+  const counts = useMemo(() => screenCounts(rows), [rows]);
+  // Revoked only while one exists: `?show=revoked` without one is All.
+  const show: ScreenShow =
+    query.show === "revoked" && counts.revoked === 0 ? "all" : query.show;
+  const q = useDeferredValue(query.q);
+  const shown = useMemo(() => filterScreens(rows, show, q), [rows, show, q]);
+  const sort: ScreenSort = query.sort;
+  const sorted = useMemo(() => {
+    const column = columns.find((c) => c.id === sort.columnId);
+    return column?.sortValue
+      ? sortRows(shown, column.sortValue, sort.direction, locale)
+      : shown;
+  }, [columns, shown, sort, locale]);
+  const number = new Intl.NumberFormat(locale);
+  const filtered = show !== "all" || q.trim() !== "";
+  const tiles = SCREEN_SHOWS.filter(
+    (tile) => tile !== "revoked" || counts.revoked > 0,
+  );
+
+  // One request at a time from the rows: a double click revokes once.
+  const busy = useRef(false);
+  // After a revoke: the row whose link takes the focus once the revoked
+  // one has left the list (null: Pair screen).
+  const [refocus, setRefocus] = useState<{
+    gone: string;
+    next: string | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!refocus || sorted.some((row) => row.id === refocus.gone)) return;
+    setRefocus(null);
+    const target = refocus.next
+      ? document.querySelector<HTMLElement>(
+          `a[data-screen-id="${CSS.escape(refocus.next)}"]:not([aria-hidden="true"])`,
+        )
+      : document.querySelector<HTMLElement>(
+          '[data-slot="page-header"] [data-testid="pair-screen"]',
+        );
+    target?.focus();
+  }, [sorted, refocus]);
+
+  async function revoke(row: ScreenRow) {
+    if (busy.current || !canManage) return;
+    busy.current = true;
+    try {
+      const sure = await confirm.ask({
+        title: t("revokeTitle", { name: row.name }),
+        text: t("revokeText"),
+        confirm: t("revokeConfirm"),
+        cancel: common("cancel"),
+        destructive: true,
+      });
+      if (!sure) return;
+      await revokeDevice(workspaceId, row.id);
+      // The focus was on the row's menu, which leaves with the row: it
+      // moves to the next row's link (or the one before), else Pair screen.
+      const at = sorted.findIndex((other) => other.id === row.id);
+      const next = sorted[at + 1] ?? sorted[at - 1] ?? null;
+      setRefocus({ gone: row.id, next: next?.id ?? null });
+      markRevoked(row.id);
+      notify({ kind: "success", title: t("revoked", { name: row.name }) });
+      router.refresh();
+    } catch (cause) {
+      notify({ kind: "error", title: apiErrorMessage(cause, locale) });
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  const hasScreens = rows.length > 0;
+  const empty = !hasScreens ? (
+    <EmptyState
+      icon="screen"
+      title={t("emptyTitle")}
+      description={canManage ? t("emptyDescription") : t("emptyViewer")}
+      action={
+        canManage ? (
+          <PairScreen workspaceId={workspaceId} reason={null} />
+        ) : undefined
+      }
+    />
+  ) : (
+    <EmptyState
+      icon="search"
+      title={t("filteredTitle")}
+      description={t("filteredDescription")}
+      action={
+        <Button
+          variant="secondary"
+          onClick={() => change({ ...query, show: "all", q: "" })}
+        >
+          {t("clearFilters")}
+        </Button>
+      }
+    />
+  );
+
+  const open = flyout.value
+    ? (rows.find((row) => row.id === flyout.value) ?? null)
+    : null;
+
+  return (
+    <>
+      <PageHeader
+        title={t("title")}
+        description={
+          counts.all === 0
+            ? t("descriptionNone")
+            : t("description", {
+                online: number.format(counts.online),
+                total: number.format(counts.all),
+              })
+        }
+        primaryAction={
+          <PairScreen
+            workspaceId={workspaceId}
+            reason={manageReason}
+            testId="pair-screen"
+          />
+        }
+      />
+      {hasScreens ? (
+        <>
+          <StatTileGroup label={t("tilesLabel")}>
+            {tiles.map((tile) => (
+              <StatTile
+                key={tile}
+                label={t(`tiles.${tile}`)}
+                value={number.format(counts[tile])}
+                description={t(`tileDescriptions.${tile}`)}
+                tone={TILE_TONES[tile]}
+                pressed={show === tile}
+                // A single choice: pressing the chosen tile again is All.
+                onPressedChange={(on) =>
+                  change({ ...query, show: on ? tile : "all" })
+                }
+              />
+            ))}
+          </StatTileGroup>
+          <Toolbar
+            label={t("toolbarLabel")}
+            search={{
+              value: query.q,
+              onValueChange: (next) => type({ ...query, q: next }),
+              label: t("searchLabel"),
+              placeholder: t("searchPlaceholder"),
+              clearLabel: t("clearSearch"),
+            }}
+            count={
+              filtered
+                ? t("countOf", {
+                    shown: number.format(shown.length),
+                    total: number.format(
+                      show === "revoked" ? counts.revoked : counts.all,
+                    ),
+                  })
+                : t("count", { count: counts.all })
+            }
+          />
+        </>
+      ) : null}
+      <DataTable<ScreenRow>
+        label={t("tableLabel")}
+        sortByLabels={sortLabels}
+        columns={columns}
+        rows={sorted}
+        rowKey={(row) => row.id}
+        locale={locale}
+        sort={sort}
+        onSortChange={(next: SortState) =>
+          change({
+            ...query,
+            sort: parseScreenSort(
+              `${next.direction === "desc" ? "-" : ""}${next.columnId}`,
+            ),
+          })
+        }
+        rowLink={(row, content) => (
+          <ShallowLink
+            href={screenHref(workspaceId, row.id)}
+            data-screen-id={row.id}
+          >
+            {content}
+          </ShallowLink>
+        )}
+        rowMenu={(row) => (
+          <>
+            <DropdownMenuItem
+              icon="pencil"
+              render={<ShallowLink href={screenHref(workspaceId, row.id)} />}
+            >
+              {canManage && row.state !== "revoked"
+                ? t("menu.edit")
+                : t("menu.view")}
+            </DropdownMenuItem>
+            {row.dashboard ? (
+              <DropdownMenuItem
+                icon="dashboard"
+                render={
+                  <Link href={dashboardHref(workspaceId, row.dashboard.id)} />
+                }
+              >
+                {t("menu.openDashboard")}
+              </DropdownMenuItem>
+            ) : null}
+            {canManage && row.state !== "revoked" ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  icon="close"
+                  tone="danger"
+                  onClick={() => void revoke(row)}
+                >
+                  {t("menu.revoke")}
+                </DropdownMenuItem>
+              </>
+            ) : null}
+          </>
+        )}
+        rowMenuLabel={(row) => t("menuLabel", { name: row.name })}
+        // Stacked rows: the dashboard and when it was last seen (a
+        // handheld's time is in its chip), the second line under name and
+        // status (spec "Screens", Phone).
+        phoneDetail={(row) => (
+          <>
+            {row.dashboard?.name ?? t("noDashboard")}
+            {row.lastSeenAt && row.state !== "away" ? (
+              <>
+                {" · "}
+                <RelativeTime value={row.lastSeenAt} locale={locale} />
+              </>
+            ) : null}
+          </>
+        )}
+        empty={empty}
+      />
+      <ScreenFlyout
+        workspaceId={workspaceId}
+        screen={open}
+        open={open !== null}
+        onOpenChange={(next) => (next ? undefined : flyout.close())}
+        canManage={canManage}
+        dashboards={dashboards}
+        scope={projectScope(activeProjectId, projects)}
+        onRevoked={markRevoked}
+      />
+      {confirm.dialog}
+    </>
+  );
+}
+
+/**
+ * The Screens list while it loads, shaped like the page so nothing jumps
+ * when it arrives: the tiles without figures, the toolbar and the
+ * table's skeleton rows.
+ */
+export function ScreensTableSkeleton() {
+  const t = useT("screens");
+  const columns = useColumns();
+  const sortLabels = useSortLabels();
+  return (
+    <>
+      <StatTileGroup
+        label={t("tilesLabel")}
+        // The loaded group's shape on a phone (its tiles are filters).
+        phoneLayout="compact"
+        aria-busy="true"
+      >
+        {(["all", "online", "offline"] as const).map((tile) => (
+          <StatTile
+            key={tile}
+            label={t(`tiles.${tile}`)}
+            value="–"
+            description={t(`tileDescriptions.${tile}`)}
+            tone={TILE_TONES[tile]}
+          />
+        ))}
+      </StatTileGroup>
+      <Toolbar
+        label={t("toolbarLabel")}
+        search={{
+          value: "",
+          onValueChange: () => {},
+          label: t("searchLabel"),
+          placeholder: t("searchPlaceholder"),
+          clearLabel: t("clearSearch"),
+        }}
+        actions={<Spinner label={t("loading")} />}
+      />
+      <DataTable<ScreenRow>
+        label={t("tableLabel")}
+        sortByLabels={sortLabels}
+        columns={columns}
+        rows={[]}
+        rowKey={(row) => row.id}
+        // The menu column too, so the rows keep their shape.
+        rowMenu={() => null}
+        rowMenuLabel={() => ""}
+        loading
+        loadingRows={5}
+        empty={null}
+      />
+    </>
+  );
+}

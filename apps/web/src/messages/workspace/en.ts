@@ -70,8 +70,6 @@ export const workspaceEn = {
     },
     dashboardCount:
       "{count, plural, =0 {No dashboards yet} one {# dashboard} other {# dashboards}}",
-    screenCount:
-      "{total, plural, =0 {No screens yet} one {# screen · {online} online} other {# screens · {online} online}}",
     sourceCount:
       "{count, plural, =0 {No sources yet} one {# source} other {# sources}}",
     home: {

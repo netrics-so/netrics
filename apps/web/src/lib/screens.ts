@@ -1,81 +1,143 @@
-import type { Dashboard, Device } from "@netrics/contracts";
-import {
-  BUILTIN_THEMES,
-  DEFAULT_THEME_KEY,
-  SCREEN_FORMATS,
-  type ThemeTokens,
-} from "@netrics/domain";
+import type {
+  Dashboard,
+  DashboardListResponse,
+  Device,
+  WorkspaceTheme,
+} from "@netrics/contracts";
+import { SCREEN_FORMATS, type WidgetType } from "@netrics/domain";
+import type {
+  SlideColors,
+  SlideStub,
+} from "@netrics/ui/components/slide-thumbnail";
 
 import { isScreenOnline } from "./app-nav";
+import { isHandheld } from "./device-platform";
 import { resolveDashboardTheme } from "./studio-theme";
 
-// The Screens page (#303): what a screen card shows, worked out on the
-// server from the device list and the dashboards the screens show.
-
-/** One widget of the previewed slide, in percent of the slide. */
-export interface PreviewStub {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  /** Text and image widgets are drawn quieter than data widgets. */
-  quiet: boolean;
-}
+// What the Build pages say about screens (stage 3, spec "Screens"): a
+// screen's state, and the schematic of the slide a dashboard starts with,
+// for SlideThumbnail on screens and dashboard cards alike.
 
 /**
- * A screen's thumbnail: the assigned dashboard's first slide as a
- * schematic in its theme's colours, without live data.
+ * A screen as the pages name it. "away": an iPad or iPhone that is not
+ * open now; it is not expected to be on all the time, so it is not
+ * offline (#406).
  */
-export interface ScreenPreview {
-  background: string;
-  surface: string;
-  border: string;
-  muted: string;
-  /** The slide's shape ("16 / 9"), from the dashboard's primary format. */
-  aspectRatio: string;
-  /** Narrower than 16:9: the slide fits the thumbnail's height. */
-  tall: boolean;
-  stubs: PreviewStub[];
-}
+export type ScreenState = "online" | "offline" | "away" | "revoked";
 
-const round = (value: number) => Math.round(value * 1000) / 1000;
-
-/** The slide a screen starts with: the first enabled one, else the first. */
-export function firstSlide(
-  dashboard: Pick<Dashboard, "slides">,
-): Dashboard["slides"][number] | null {
-  const slides = dashboard.slides.toSorted((a, b) => a.position - b.position);
-  return slides.find((slide) => slide.enabled) ?? slides[0] ?? null;
-}
+/** Before #406 a handheld said what it was only in its app version. */
+const HANDHELD_APP = /^(ipados|ios)(?=\s|$)/i;
 
 /**
- * The thumbnail of a dashboard: its first slide's widgets as placed in its
- * primary format, in its theme (a custom theme when given, else its
- * built-in). Without a dashboard: an empty netrics Dark slide.
+ * Revoked, else online when seen within the online window (15 minutes,
+ * as the shell and the Overview count), else away for a handheld and
+ * offline for anything else.
  */
-export function screenPreview(
-  dashboard: Pick<Dashboard, "slides" | "settings" | "primaryFormat"> | null,
-  customTheme: { name: string; tokens: ThemeTokens } | null = null,
-): ScreenPreview {
-  const tokens = dashboard
-    ? resolveDashboardTheme(dashboard.settings, customTheme).tokens
-    : BUILTIN_THEMES[DEFAULT_THEME_KEY].tokens;
-  const format = SCREEN_FORMATS[dashboard?.primaryFormat ?? "16x9"];
-  const slide = dashboard ? firstSlide(dashboard) : null;
+export function screenState(
+  device: Pick<Device, "platform" | "lastSeenAt" | "revokedAt" | "heartbeat">,
+  now: number,
+): ScreenState {
+  if (device.revokedAt !== null) return "revoked";
+  if (isScreenOnline(device, now)) return "online";
+  const handheld =
+    isHandheld(device.platform) ||
+    (device.platform === null &&
+      device.heartbeat !== null &&
+      HANDHELD_APP.test(device.heartbeat.appVersion.trim()));
+  return handheld ? "away" : "offline";
+}
+
+/** A slide as SlideThumbnail draws it (its props but the badge and overlay). */
+export type SlideDrawing = {
+  /** The primary format's width over its height (16 / 9, 9 / 16). */
+  aspectRatio: number;
+  colors: SlideColors;
+  stubs: SlideStub[];
+};
+
+type DashboardSummary = DashboardListResponse["dashboards"][number];
+
+/** What a widget's stub shows inside: a line, bars, text or nothing. */
+function stubOf(type: WidgetType | string): Pick<SlideStub, "kind" | "quiet"> {
+  switch (type) {
+    case "line":
+      return { kind: "chart" };
+    case "bar":
+      return { kind: "bars" };
+    case "text":
+      return { kind: "text", quiet: true };
+    case "image":
+      return { kind: "plain", quiet: true };
+    case "table":
+    case "rows":
+    case "items":
+    case "review":
+      return { kind: "text" };
+    default:
+      return { kind: "plain" };
+  }
+}
+
+/** Percent, to three decimals: the same markup on server and client. */
+const percent = (part: number, whole: number) =>
+  Math.round((part / whole) * 100_000) / 1000;
+
+/**
+ * The slide a dashboard starts with, drawn as SlideThumbnail draws it:
+ * the widgets of its first enabled slide on its primary format's grid,
+ * in percent, in its theme's colours with its accent. One function for
+ * the dashboard list's `preview` (which the server builds by the same
+ * rule, apps/server/src/dashboards/summaries.ts) and for a full
+ * dashboard (with its custom theme, `theme`, when it has one; without it
+ * the built-in it names, as the server falls back). Null for a dashboard
+ * without a slide; an empty slide when none is enabled.
+ */
+export function slideStubs(
+  source: DashboardSummary | Dashboard,
+  theme?: WorkspaceTheme | null,
+): SlideDrawing | null {
+  const format = SCREEN_FORMATS[source.primaryFormat] ?? SCREEN_FORMATS["16x9"];
+  const aspectRatio = format.reference.width / format.reference.height;
+  const place = (
+    widgets: readonly {
+      type: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }[],
+  ) =>
+    widgets.map((widget): SlideStub => ({
+      left: percent(widget.x, format.columns),
+      top: percent(widget.y, format.rows),
+      width: percent(widget.w, format.columns),
+      height: percent(widget.h, format.rows),
+      ...stubOf(widget.type),
+    }));
+  if ("preview" in source) {
+    if (source.slideCount === 0) return null;
+    const { background, surface, border, widgets } = source.preview;
+    return {
+      aspectRatio,
+      colors: { background, surface, border, accent: source.accent },
+      stubs: place(widgets),
+    };
+  }
+  if (source.slides.length === 0) return null;
+  const custom = theme && source.settings.themeId === theme.id ? theme : null;
+  const tokens = resolveDashboardTheme(source.settings, custom).tokens;
+  const first = source.slides
+    .filter((slide) => slide.enabled)
+    .toSorted((a, b) => a.position - b.position)[0];
   return {
-    background: tokens.background,
-    surface: tokens.surface,
-    border: tokens.border,
-    muted: tokens.muted,
-    aspectRatio: `${format.reference.width} / ${format.reference.height}`,
-    tall: format.reference.width / format.reference.height < 16 / 9,
-    stubs: (slide?.widgets ?? []).map((widget) => ({
-      left: round((widget.x / format.columns) * 100),
-      top: round((widget.y / format.rows) * 100),
-      width: round((widget.w / format.columns) * 100),
-      height: round((widget.h / format.rows) * 100),
-      quiet: widget.type === "text" || widget.type === "image",
-    })),
+    aspectRatio,
+    colors: {
+      background: tokens.background,
+      surface: tokens.surface,
+      border: tokens.border,
+      accent: tokens.accent,
+    },
+    stubs: place(first?.widgets ?? []),
   };
 }
 
@@ -90,25 +152,6 @@ export function assignedDashboardIds(
         .flatMap((device) => (device.dashboardId ? [device.dashboardId] : [])),
     ),
   ];
-}
-
-export interface ScreenCounts {
-  /** Screens not revoked. */
-  total: number;
-  online: number;
-  revoked: number;
-}
-
-export function countScreens(
-  devices: readonly Pick<Device, "lastSeenAt" | "revokedAt">[],
-  now: number = Date.now(),
-): ScreenCounts {
-  const revoked = devices.filter((device) => device.revokedAt !== null).length;
-  return {
-    total: devices.length - revoked,
-    online: devices.filter((device) => isScreenOnline(device, now)).length,
-    revoked,
-  };
 }
 
 /**

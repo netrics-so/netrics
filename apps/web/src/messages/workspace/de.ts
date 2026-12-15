@@ -72,8 +72,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     },
     dashboardCount:
       "{count, plural, =0 {Noch keine Dashboards} one {# Dashboard} other {# Dashboards}}",
-    screenCount:
-      "{total, plural, =0 {Noch keine Bildschirme} one {# Bildschirm · {online} online} other {# Bildschirme · {online} online}}",
     sourceCount:
       "{count, plural, =0 {Noch keine Quellen} one {# Quelle} other {# Quellen}}",
     home: {

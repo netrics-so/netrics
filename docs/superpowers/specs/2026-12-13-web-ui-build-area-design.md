@@ -231,7 +231,7 @@ Reused as they are (`packages/ui/README.md`, "Page patterns"): the list page
 (`useUrlState`, `ShallowLink`, `HashRedirect`), `GuardedFlyout`,
 `useConfirmation`, the notice API.
 
-Two patterns are new in this stage and join that README section, and one
+Three patterns are new in this stage and join that README section, and one
 existing rule gets an exception:
 
 - **Card grid page.** The list page with a grid of `MediaCard`s in place of
@@ -243,6 +243,13 @@ existing rule gets an exception:
   tab stop, as in a table row. Empty and filtered-empty use `EmptyState` in
   the grid's place. The grid's columns come from one minimum column width;
   a page sets no breakpoint for it.
+- **Filter tiles and the search.** A Build list's filter tiles count the
+  whole list, whatever the search (Screens' `screenCounts`, Dashboards'
+  `dashboardCounts`); the toolbar's count says what the search leaves
+  ("1 of 4"), and a header figure ("2 of 4 online") is always the whole
+  list's. The Data area's Connected page counts its tiles under the
+  search (`sourceCounts(rows, search)`): the existing exception, to
+  reconcile at the stage's close-out (Task 29), not changed before.
 - **Flyout as URL state.** A flyout that creates or edits a named thing is
   opened by a query parameter of its list page (`?goal=<id>`, `?goal=new`),
   written without a navigation (`ShallowLink`, or the app's
@@ -771,7 +778,8 @@ the screen's flyout.
   menu: Edit, Open dashboard, Revoke (danger). Sort by name (default,
   active first), status, last seen.
 - A screen revoked on this page shows revoked at once (today's
-  `withRevoked` and `countsWithRevoked`, kept).
+  `withRevoked`, kept; the tiles and the header count the rows it
+  returns, so no separate count correction is needed).
 
 Screen flyout (`GuardedFlyout`, title the screen's name, description its
 status and platform, icon a `SlideThumbnail` of what it shows with "Offline"
@@ -867,7 +875,7 @@ widget journeys that pair a kiosk on the way. They move onto one helper,
 | Update                      | – (the step is server state)                                                                                 |
 | Goals                       | `?show=`, `?q=`, `?goal=new\|<id>`                                                                           |
 | Themes                      | `?new=1`                                                                                                     |
-| Screens                     | `?show=`, `?q=`, `?screen=<id>`, `?pair=1&dashboard=&code=`                                                  |
+| Screens                     | `?show=`, `?q=`, `?sort=`, `?screen=<id>`, `?pair=1&dashboard=&code=`                                        |
 
 Unknown values fall back to the default (the Data area's rule); the display
 mode of the dashboard page stays a per-browser preference, not URL state.
