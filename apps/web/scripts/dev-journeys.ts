@@ -1,74 +1,130 @@
 /**
  * One journey per area against `next dev` (#1241). CI otherwise renders
  * production builds only, and some crashes happen in development alone
- * (#1227: React Flight hands a client component a lazy element there).
- * `pnpm web:dev-smoke` covers the gallery; this covers pages behind a
- * session, which need the API and a migrated database.
+ * (#1227). `pnpm web:dev-smoke` covers the gallery; this covers pages
+ * behind a session, which need the API and a migrated database.
  *
- * Starts `next dev` on the journeys' web port (NETRICS_E2E_WEB_PORT,
- * default 3000), runs the Playwright project in playwright.dev.config.ts
- * (e2e/dev-mode: Build, Data, Admin; its config starts the built API),
- * and fails when a journey fails (an HTTP 5xx, Next's error overlay, an
- * error boundary) or when the server logged an error (`⨯`). next dev and
- * Playwright each run in a process group of their own, killed at the end
- * and on SIGINT or SIGTERM (scripts/dev-server.ts); Playwright gets a
- * SIGINT first, so that it stops the API it started.
+ * It never attaches to anything it did not start:
+ * - Database: refused unless DATABASE_URL and DATABASE_MIGRATION_URL
+ *   name the same database and that name marks it as throwaway
+ *   (`netrics_dev`, `netrics_e2e…`, `netrics_test…`, `netrics_s<n>…`;
+ *   e2e/support/owner-db.ts): the journeys create accounts, workspaces
+ *   and a project.
+ * - Ports: two free ports picked now, one for the built API and one for
+ *   next dev, both started here; their URLs go to both servers and to
+ *   Playwright (NETRICS_E2E_WEB_PORT, NETRICS_E2E_API_PORT and the
+ *   servers' BETTER_AUTH_URL, WEB_ORIGIN, NETRICS_API_URL, overriding
+ *   any set). Playwright starts no server (playwright.dev.config.ts).
+ * - Ready means: the health URL answers, a process of the server's own
+ *   group listens on its port (lsof), and the server has not exited.
  *
- * Run from the repository root after `pnpm build` and `pnpm db:migrate`,
- * with the e2e environment (DATABASE_URL and the rest, as `pnpm e2e`):
- * `pnpm web:dev-journeys`. Extra arguments go to `playwright test`.
+ * Then it runs playwright.dev.config.ts (e2e/dev-mode: Build, Data,
+ * Admin) and fails when a journey fails (an HTTP 5xx, a page error,
+ * Next's error overlay, an error boundary), when a server exited during
+ * the run, or when next dev logged a server error (`⨯`).
+ *
+ * Every process runs in a process group of its own, printed at start and
+ * killed at the end, on failure, on SIGINT or SIGTERM (a second signal:
+ * SIGKILL at once) and on an uncaught error (scripts/dev-server.ts).
+ * After a SIGKILL of this script: `kill -KILL -<pgid>` for each printed
+ * group.
+ *
+ * Run from the repository root after `pnpm build` and `pnpm db:migrate`
+ * of that database: `pnpm web:dev-journeys`. Extra arguments go to
+ * `playwright test`.
  */
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
-import { repoDir, spawnGroup, startDevServer } from "./dev-server.ts";
+import {
+  freePort,
+  repoDir,
+  spawnGroup,
+  startDevServer,
+  waitForOwnServer,
+} from "./dev-server.ts";
 
-const webPort = Number(process.env.NETRICS_E2E_WEB_PORT ?? 3000);
-const apiPort = Number(process.env.NETRICS_E2E_API_PORT ?? 3001);
 const started = Date.now();
 const seconds = () => `${Math.round((Date.now() - started) / 1000)} s`;
-
-const dev = startDevServer({
-  port: webPort,
-  host: "localhost",
-  env: {
-    NETRICS_API_URL:
-      process.env.NETRICS_API_URL ?? `http://localhost:${apiPort}`,
-  },
-});
+console.log(`dev journeys: runner pid ${process.pid}`);
 
 const failures: string[] = [];
+let devOutput = "";
 try {
-  await dev.ready();
-  console.log(`next dev ready on ${dev.origin} after ${seconds()}`);
-  const playwright = spawnGroup(
+  // The e2e seeds' own guard (#1094), imported at run time: it lives
+  // outside this app's TypeScript project.
+  const { throwawayOwnerUrl } = (await import(
+    pathToFileURL(path.join(repoDir, "e2e/support/owner-db.ts")).href
+  )) as { throwawayOwnerUrl: () => string };
+  throwawayOwnerUrl();
+  const apiPort = await freePort();
+  let webPort = await freePort();
+  while (webPort === apiPort) webPort = await freePort();
+  const api = `http://localhost:${apiPort}`;
+  const web = `http://localhost:${webPort}`;
+  const ports = {
+    NETRICS_E2E_WEB_PORT: String(webPort),
+    NETRICS_E2E_API_PORT: String(apiPort),
+    BETTER_AUTH_URL: api,
+    WEB_ORIGIN: web,
+    NETRICS_API_URL: api,
+  };
+
+  const server = spawnGroup(
+    "API",
     process.execPath,
-    [
-      path.join(repoDir, "node_modules/@playwright/test/cli.js"),
-      "test",
-      "--config",
-      "playwright.dev.config.ts",
-      ...process.argv.slice(2),
-    ],
-    // At SIGINT, Playwright stops the API it started (its own group).
-    { cwd: repoDir, stdio: "inherit", first: "SIGINT" },
+    [path.join(repoDir, "apps/server/dist/index.js")],
+    {
+      cwd: repoDir,
+      env: { ...process.env, ...ports, PORT: String(apiPort) },
+      stdio: "pipe",
+    },
   );
-  const code = await new Promise<number>((resolve) =>
-    playwright.child.once("exit", (exitCode) => resolve(exitCode ?? 1)),
-  );
-  playwright.stop();
-  if (code !== 0) failures.push(`the journeys failed (exit code ${code})`);
-  // Errors React or Next logged while rendering, even where the page was
-  // rescued on the client.
-  for (const line of dev.serverErrors()) failures.push(`server: ${line}`);
+  const dev = startDevServer({ port: webPort, host: "localhost", env: ports });
+  try {
+    await waitForOwnServer("API", server, apiPort, `${api}/health/live`);
+    await dev.ready();
+    console.log(`API on ${api}, next dev on ${web}, ready after ${seconds()}`);
+    const playwright = spawnGroup(
+      "Playwright",
+      process.execPath,
+      [
+        path.join(repoDir, "node_modules/@playwright/test/cli.js"),
+        "test",
+        "--config",
+        "playwright.dev.config.ts",
+        ...process.argv.slice(2),
+      ],
+      {
+        cwd: repoDir,
+        env: { ...process.env, ...ports, NETRICS_DEV_JOURNEYS_RUN: "1" },
+        stdio: "inherit",
+      },
+    );
+    const code = await new Promise<number>((resolve) =>
+      playwright.child.once("exit", (exitCode) => resolve(exitCode ?? 1)),
+    );
+    await playwright.stop();
+    if (code !== 0) failures.push(`the journeys failed (exit code ${code})`);
+    for (const [label, group] of [
+      ["API", server],
+      ["next dev", dev],
+    ] as const)
+      if (group.exited()) failures.push(`${label} exited during the run`);
+    // Errors React or Next logged while rendering, even where the page
+    // was rescued on the client.
+    for (const line of dev.serverErrors()) failures.push(`server: ${line}`);
+  } finally {
+    devOutput = dev.output();
+    await Promise.all([dev.stop(), server.stop()]);
+  }
 } catch (error) {
   failures.push(String(error));
-} finally {
-  dev.stop();
 }
 
 if (failures.length > 0) {
   console.error(
-    `next dev failed:\n${failures.join("\n")}\n\n--- next dev output ---\n${dev.output()}`,
+    `next dev journeys failed:\n${failures.join("\n")}\n\n--- next dev output ---\n${devOutput}`,
   );
   process.exit(1);
 }

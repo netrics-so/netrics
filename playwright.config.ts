@@ -18,21 +18,6 @@ import { API, API_PORT, ORIGIN, WEB_PORT } from "./e2e/support/origin.ts";
 // The certificate is made again before it expires; restart such an API then.
 ensureCustomApiCertificate();
 
-/** The built API, as the journeys and the development-mode journeys use it. */
-export const apiServer = {
-  command: "node apps/server/dist/index.js",
-  url: `${API}/health/live`,
-  env: {
-    PORT: String(API_PORT),
-    BETTER_AUTH_URL: process.env.BETTER_AUTH_URL ?? API,
-    WEB_ORIGIN: process.env.WEB_ORIGIN ?? ORIGIN,
-    NETRICS_CUSTOM_API_PRIVATE_HOSTS: "127.0.0.1",
-    NODE_EXTRA_CA_CERTS: CUSTOM_API_TLS.cert,
-  },
-  reuseExistingServer: !process.env.CI,
-  timeout: 120_000,
-};
-
 /**
  * Browser journeys against the real web app and API (#570). Locally, a
  * running `pnpm dev` (web :3000, api :3001) is reused; otherwise, and always
@@ -79,7 +64,19 @@ export default defineConfig({
     },
   ],
   webServer: [
-    apiServer,
+    {
+      command: "node apps/server/dist/index.js",
+      url: `${API}/health/live`,
+      env: {
+        PORT: String(API_PORT),
+        BETTER_AUTH_URL: process.env.BETTER_AUTH_URL ?? API,
+        WEB_ORIGIN: process.env.WEB_ORIGIN ?? ORIGIN,
+        NETRICS_CUSTOM_API_PRIVATE_HOSTS: "127.0.0.1",
+        NODE_EXTRA_CA_CERTS: CUSTOM_API_TLS.cert,
+      },
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
     {
       // Idle connections stay open longer than a journey (#897, see
       // e2e/support/keep-alive.ts); a reused `pnpm dev` keeps Node's 5 s.

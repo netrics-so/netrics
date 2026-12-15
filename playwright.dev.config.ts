@@ -1,26 +1,40 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { apiServer } from "./playwright.config.ts";
 import { ORIGIN } from "./e2e/support/origin.ts";
+import { throwawayOwnerUrl } from "./e2e/support/owner-db.ts";
 
 /**
  * One journey per area (Build, Data, Admin) against `next dev` (#1241):
- * crashes that exist only in development mode (#1227). Run it through
- * `pnpm web:dev-journeys` (apps/web/scripts/dev-journeys.ts), which starts
- * `next dev` on the journeys' web port, kills it afterwards and fails on
- * a server error in its output too. This config starts the built API
- * only, as `pnpm e2e` does (same database, seed and sign-in).
+ * crashes that exist only in development mode (#1227). Only through
+ * `pnpm web:dev-journeys` (apps/web/scripts/dev-journeys.ts): it checks
+ * the database is a throwaway one, starts the built API and next dev on
+ * free ports of its own and passes them here (NETRICS_E2E_WEB_PORT,
+ * NETRICS_E2E_API_PORT), so this config starts no server and never
+ * reuses one. Run directly, it refuses.
  *
  * English only, one journey per worker: the first request of a route
  * compiles it, so the timeouts allow for that.
  */
+if (process.env.NETRICS_DEV_JOURNEYS_RUN !== "1")
+  throw new Error(
+    "Run the development-mode journeys with `pnpm web:dev-journeys`: it starts their own servers on free ports (#1241).",
+  );
+// The seeds write as the owner of a throwaway database only.
+throwawayOwnerUrl();
+
 export default defineConfig({
   testDir: "e2e/dev-mode",
   testMatch: "**/*.dev.spec.ts",
+  outputDir: "test-results/dev-mode",
   workers: 3,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: [["list"]],
+  reporter: process.env.CI
+    ? [
+        ["list"],
+        ["html", { open: "never", outputFolder: "playwright-report/dev-mode" }],
+      ]
+    : [["list"]],
   timeout: 300_000,
   expect: { timeout: 60_000 },
   use: {
@@ -32,5 +46,4 @@ export default defineConfig({
   projects: [
     { name: "en", use: { ...devices["Desktop Chrome"], locale: "en-US" } },
   ],
-  webServer: [apiServer],
 });

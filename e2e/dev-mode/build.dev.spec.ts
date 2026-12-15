@@ -5,9 +5,21 @@ import { watchDevErrors } from "./dev-check.ts";
 
 /*
  * The Build area in `next dev` (#1241): the Dashboards list, a dashboard's
- * page (its header with actions), a dialog from that header, and Back.
- * Enough to render the area's server components that hand elements to
- * client components, which `next dev` alone hands over lazily (#1227).
+ * page (its header with actions), a question from that header, and Back.
+ *
+ * LEGACY SELECTORS. Today's Build pages are the old ones: no PageHeader,
+ * and no element built in a server component is handed to a client
+ * component on this path yet, so this journey proves only that the
+ * area's server components render in development and nothing logs an
+ * error. It becomes the hand-over check once the pages are rebuilt on
+ * @netrics/ui. Its selectors are the old pages' English control names
+ * ("Delete" by `.first()`, the dashboard's link by its name): the
+ * rebuild of the Build plan (docs/superpowers/plans/
+ * 2026-12-13-web-ui-build-area.md) Task 13 (Dashboards list), Task 14
+ * (Create dashboard flyout) and Task 16 (Dashboard page) is expected to
+ * break them. A failure here right after one of those tasks is not a
+ * regression: rewrite the steps with the new pages' roles and catalog
+ * names (and keep one header action and one flyout).
  */
 test("Build: Dashboards, a dashboard, its Delete question, Back", async ({
   page,

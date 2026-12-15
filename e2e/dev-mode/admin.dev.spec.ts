@@ -6,6 +6,18 @@ import { watchDevErrors } from "./dev-check.ts";
 /*
  * The Admin area in `next dev` (#1241): Team, Projects (a list with a
  * form), a new project, the workspace's settings, and Back.
+ *
+ * LEGACY SELECTORS. Today's Admin pages are the old ones (no PageHeader,
+ * no element handed from a server to a client component on this path),
+ * so this journey proves only that the area's server components render
+ * in development and nothing logs an error. Its selectors are the old
+ * pages' English names and positions (the first textbox, "Create
+ * project", "Rename Dev mode"). Stage 4 of the redesign (Admin area,
+ * docs/superpowers/specs/2026-12-06-web-ui-redesign-design.md,
+ * "Stages"; no plan yet) rebuilds Team, Projects and Settings and is
+ * expected to break them. A failure here right after that is not a
+ * regression: rewrite the steps with the new pages' roles and catalog
+ * names (and add one header action and one flyout).
  */
 test("Admin: Team, Projects, a new project, Settings, Back", async ({
   page,

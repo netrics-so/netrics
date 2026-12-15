@@ -14,13 +14,17 @@ import { ORIGIN } from "../support/origin.ts";
  * dev's output.
  */
 
+/** Whole texts (anchored), so a row's own error message never matches. */
 const ERROR_TEXTS = [
-  workspaceEn.workspace.routeStates.errorTitle,
+  new RegExp(`^${workspaceEn.workspace.routeStates.errorTitle}$`),
   // Next's fallbacks without a boundary of the app's own.
-  "Application error",
-  "Internal Server Error",
-  "Unhandled Runtime Error",
+  /^Application error: a (client|server)-side exception has occurred/,
+  /^Internal Server Error\.?$/,
+  /^Unhandled Runtime Error$/,
 ];
+
+/** A window error browsers raise for layout loops: harmless, not a crash. */
+const BENIGN_PAGE_ERROR = /^ResizeObserver loop/;
 
 /** Watches `page` from now on; `healthy(step)` fails on anything seen. */
 export function watchDevErrors(page: Page) {
@@ -31,12 +35,20 @@ export function watchDevErrors(page: Page) {
         `${response.status()} ${response.request().method()} ${response.url()}`,
       );
   });
-  page.on("pageerror", (error) => seen.push(`page error: ${error.message}`));
+  page.on("pageerror", (error) => {
+    if (!BENIGN_PAGE_ERROR.test(error.message))
+      seen.push(`page error: ${error.message}`);
+  });
   return {
     /** Asserts that nothing failed up to `step` (a name for the report). */
     async healthy(step: string) {
-      // Let the step's requests and renders finish.
-      await page.waitForLoadState("load");
+      // Let the step settle first (a soft navigation has no load event):
+      // no request for 500 ms, then one more frame. Absence asserted at
+      // once would pass before a late overlay or boundary renders.
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(resolve)),
+      );
       expect(seen, `${step}: failed requests or page errors`).toEqual([]);
       // The overlay and its badge live in next dev's own shadow root,
       // which these locators pierce.

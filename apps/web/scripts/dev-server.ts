@@ -1,13 +1,26 @@
 /**
- * `next dev` for the development-mode checks (#1227, #1241):
+ * Processes for the development-mode checks (#1227, #1241):
  * `pnpm web:dev-smoke` (the gallery) and `pnpm web:dev-journeys` (one
- * journey per area). The server runs in a process group of its own, its
- * output kept; stopping it kills that group only, never another process
- * of the machine. Every group started here is also killed when this
- * process is interrupted or terminated (Ctrl-C, a cancelled CI job) and
- * when it exits.
+ * journey per area).
+ *
+ * Every process a run starts goes through `spawnGroup`: a process group
+ * of its own (`detached`), its PID printed, and the group known here.
+ * Nothing else is ever signalled: no process is found by name or pattern.
+ * Stopping kills the known groups and the groups of their descendants
+ * (found by parentage at that moment, so a browser Playwright started in
+ * a group of its own goes too); never the runner's own group.
+ *
+ * - Normal end and failure: the caller stops its groups; whatever is left
+ *   is killed with SIGKILL as this process exits.
+ * - SIGINT or SIGTERM: SIGTERM to every group, SIGKILL to what is still
+ *   there after STOP_GRACE_MS, then exit (130 or 143). A second signal
+ *   meanwhile kills every group with SIGKILL at once and exits.
+ * - An uncaught exception or rejection: SIGKILL to every group, exit 1.
+ * - A SIGKILL of the runner itself cannot be caught: its groups stay.
+ *   The runner prints each group's PID as it starts it; kill them with
+ *   `kill -KILL -<pgid> …` (the minus sign: the whole group).
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,116 +31,270 @@ export const webDir = path.resolve(
 );
 export const repoDir = path.resolve(webDir, "../..");
 
-/** A port nothing listens on now. */
+/** How long the groups get after SIGTERM before SIGKILL (env: tests). */
+export const STOP_GRACE_MS =
+  Number(process.env.NETRICS_DEV_STOP_GRACE_MS) || 5_000;
+
+/** A port nothing listens on now (the system picks it). */
 export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(0, () => {
       const { port } = server.address() as { port: number };
       server.close(() => resolve(port));
     });
   });
 }
 
-/**
- * The process groups this process started and has not stopped yet, each
- * with the signal its leader gets first to clean up after itself (none:
- * the group is killed at once).
- */
-const groups = new Map<
-  number,
-  { child: ChildProcess; first?: NodeJS.Signals }
->();
-function killGroup(pid: number) {
+/** The process groups this run started and has not seen end yet. */
+const groups = new Map<number, { label: string; child: ChildProcess }>();
+
+/** This process's own group: never signalled. */
+function ownGroup(): number | null {
   try {
-    process.kill(-pid, "SIGTERM");
+    return Number(
+      execFileSync("ps", ["-o", "pgid=", "-p", String(process.pid)], {
+        encoding: "utf8",
+      }).trim(),
+    );
   } catch {
-    // Already gone.
+    return null;
   }
-}
-/** Lets every leader that asked for it clean up (10 s at most), then kills every group. */
-async function stopAll() {
-  const leaders = [...groups.values()].filter(
-    ({ child, first }) => first && child.exitCode === null,
-  );
-  await Promise.all(
-    leaders.map(
-      ({ child, first }) =>
-        new Promise<void>((resolve) => {
-          const done = setTimeout(resolve, 10_000);
-          child.once("exit", () => {
-            clearTimeout(done);
-            resolve();
-          });
-          child.kill(first);
-        }),
-    ),
-  );
-  for (const pid of groups.keys()) killGroup(pid);
-  groups.clear();
-}
-let hooked = false;
-function stopAllOnExit() {
-  if (hooked) return;
-  hooked = true;
-  for (const signal of ["SIGINT", "SIGTERM"] as const)
-    process.once(signal, () => {
-      void stopAll().then(() => process.exit(signal === "SIGINT" ? 130 : 143));
-    });
-  process.once("exit", () => {
-    for (const pid of groups.keys()) killGroup(pid);
-  });
 }
 
 /**
- * Starts `command` in a process group of its own (`detached`), which this
- * process kills when it is interrupted, terminated or exits. `first`: the
- * signal the leader gets before that, to clean up what it started
- * outside its group (Playwright stops its web servers at SIGINT). Answers
- * the child and `stop`, which kills the group now (idempotent).
+ * The known groups plus the groups of every descendant of their members,
+ * from one snapshot of the process table (by parentage only).
+ */
+function groupsToKill(): number[] {
+  const known = new Set(groups.keys());
+  const result = new Set(known);
+  let table: { pid: number; ppid: number; pgid: number }[] = [];
+  try {
+    table = execFileSync("ps", ["-A", "-o", "pid=,ppid=,pgid="], {
+      encoding: "utf8",
+    })
+      .split("\n")
+      .map((line) => line.trim().split(/\s+/).map(Number))
+      .filter((row) => row.length === 3 && row.every(Number.isFinite))
+      .map(([pid, ppid, pgid]) => ({ pid: pid!, ppid: ppid!, pgid: pgid! }));
+  } catch {
+    // No ps: the known groups only.
+  }
+  const children = new Map<number, number[]>();
+  for (const row of table)
+    children.set(row.ppid, [...(children.get(row.ppid) ?? []), row.pid]);
+  const pgidOf = new Map(table.map((row) => [row.pid, row.pgid]));
+  const queue = table.filter((row) => known.has(row.pgid)).map((r) => r.pid);
+  const seen = new Set<number>();
+  while (queue.length > 0) {
+    const pid = queue.pop()!;
+    if (seen.has(pid)) continue;
+    seen.add(pid);
+    const pgid = pgidOf.get(pid);
+    if (pgid !== undefined) result.add(pgid);
+    queue.push(...(children.get(pid) ?? []));
+  }
+  const own = ownGroup();
+  return [...result].filter((pgid) => pgid > 1 && pgid !== own);
+}
+
+function signalGroups(pgids: number[], signal: NodeJS.Signals) {
+  for (const pgid of pgids) {
+    try {
+      process.kill(-pgid, signal);
+    } catch {
+      // Already gone.
+    }
+  }
+}
+
+function alive(pgid: number): boolean {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** SIGTERM to every group, SIGKILL after `graceMs` to what is left. */
+export async function stopAllGroups(graceMs = STOP_GRACE_MS): Promise<void> {
+  const pgids = groupsToKill();
+  signalGroups(pgids, "SIGTERM");
+  const until = Date.now() + graceMs;
+  while (pgids.some(alive) && Date.now() < until)
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  signalGroups(pgids.filter(alive), "SIGKILL");
+  groups.clear();
+}
+
+/** SIGKILL to every group at once (synchronous: safe in `exit`). */
+function killAllGroups() {
+  if (groups.size === 0) return;
+  signalGroups(groupsToKill(), "SIGKILL");
+  groups.clear();
+}
+
+let installed = false;
+let signals = 0;
+function installHandlers() {
+  if (installed) return;
+  installed = true;
+  for (const signal of ["SIGINT", "SIGTERM"] as const)
+    // `on`, not `once`: a second signal must find a handler too.
+    process.on(signal, () => {
+      signals += 1;
+      const code = signal === "SIGINT" ? 130 : 143;
+      if (signals > 1) {
+        console.error(`${signal} again: killing every process group now.`);
+        killAllGroups();
+        process.exit(code);
+      }
+      console.error(`${signal}: stopping every process group.`);
+      void stopAllGroups().then(() => process.exit(code));
+    });
+  const crash = (error: unknown) => {
+    console.error(error);
+    killAllGroups();
+    process.exit(1);
+  };
+  process.on("uncaughtException", crash);
+  process.on("unhandledRejection", crash);
+  process.on("exit", killAllGroups);
+}
+
+export type Group = {
+  child: ChildProcess;
+  /** The group's id (the leader's PID). */
+  pgid: number;
+  /** Everything it printed so far (`stdio: "pipe"`). */
+  output(): string;
+  /** Whether the leader has exited. */
+  exited(): boolean;
+  /** SIGTERM to the group, SIGKILL after the grace time. */
+  stop(graceMs?: number): Promise<void>;
+};
+
+/**
+ * Starts `command` as the leader of a process group of its own and
+ * prints its PID. `stdio: "pipe"` keeps its output (also echoed when
+ * `echo` is set); "inherit" passes it through.
  */
 export function spawnGroup(
+  label: string,
   command: string,
   args: string[],
   options: {
     cwd: string;
     env?: NodeJS.ProcessEnv;
     stdio: "inherit" | "pipe";
-    first?: NodeJS.Signals;
   },
-): { child: ChildProcess; stop(): void } {
-  stopAllOnExit();
+): Group {
+  installHandlers();
   const child = spawn(command, args, {
     cwd: options.cwd,
     env: options.env ?? process.env,
     stdio: options.stdio === "pipe" ? ["ignore", "pipe", "pipe"] : "inherit",
     detached: true,
   });
-  const pid = child.pid;
-  if (pid) groups.set(pid, { child, first: options.first });
+  const pgid = child.pid;
+  if (!pgid) throw new Error(`${label} did not start`);
+  groups.set(pgid, { label, child });
+  console.log(`${label}: process group ${pgid}`);
+  let output = "";
+  child.stdout?.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  child.stderr?.on("data", (chunk: Buffer) => (output += chunk.toString()));
   return {
     child,
-    stop() {
-      if (pid && groups.delete(pid)) killGroup(pid);
+    pgid,
+    output: () => output,
+    exited: () => child.exitCode !== null || child.signalCode !== null,
+    async stop(graceMs = STOP_GRACE_MS) {
+      if (!groups.has(pgid)) return;
+      signalGroups([pgid], "SIGTERM");
+      const until = Date.now() + graceMs;
+      while (alive(pgid) && Date.now() < until)
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      if (alive(pgid)) signalGroups([pgid], "SIGKILL");
+      groups.delete(pgid);
     },
   };
 }
 
-export type DevServer = {
+/**
+ * Whether a process of group `pgid` listens on TCP `port` (lsof and ps,
+ * both on macOS and the CI runners): the server answering there is the
+ * one this run started, not another app that holds the port.
+ */
+export function ownsPort(port: number, pgid: number): boolean {
+  let listing: string;
+  try {
+    listing = execFileSync(
+      "lsof",
+      ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"],
+      { encoding: "utf8" },
+    );
+  } catch {
+    return false; // lsof exits 1 when nothing listens.
+  }
+  const pids = listing.split("\n").filter(Boolean);
+  return pids.some((pid) => {
+    try {
+      return (
+        Number(
+          execFileSync("ps", ["-o", "pgid=", "-p", pid], {
+            encoding: "utf8",
+          }).trim(),
+        ) === pgid
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * Waits until `url` answers OK and a process of `group` listens on
+ * `port`; throws when the group's leader exits first or after `ms`.
+ */
+export async function waitForOwnServer(
+  label: string,
+  group: Group,
+  port: number,
+  url: string,
+  ms = 120_000,
+): Promise<void> {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    if (group.exited())
+      throw new Error(
+        `${label} exited before it was ready:\n${group.output()}`,
+      );
+    let ok = false;
+    try {
+      ok = (await fetch(url)).ok;
+    } catch {
+      // Not listening yet.
+    }
+    if (ok && ownsPort(port, group.pgid) && !group.exited()) return;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(
+    `${label} was not ready on port ${port} within ${ms / 1000} s`,
+  );
+}
+
+export type DevServer = Group & {
   origin: string;
-  child: ChildProcess;
-  /** Everything the server printed so far. */
-  output(): string;
   /** The lines of a server error (`⨯`) React or Next logged so far. */
   serverErrors(): string[];
-  /** Waits for /healthz, or throws after `ms`. */
+  /** Waits until this run's next dev answers on its port. */
   ready(ms?: number): Promise<void>;
-  /** Kills the server's process group (idempotent). */
-  stop(): void;
 };
 
-/** `next dev` on `port` (next dev starts a server process of its own). */
+/** `next dev` on `port` (it starts a server process of its own). */
 export function startDevServer({
   port,
   host = "127.0.0.1",
@@ -138,8 +305,8 @@ export function startDevServer({
   host?: string;
   env?: Record<string, string>;
 }): DevServer {
-  let output = "";
-  const { child, stop } = spawnGroup(
+  const group = spawnGroup(
+    "next dev",
     process.execPath,
     [
       path.join(webDir, "node_modules/next/dist/bin/next"),
@@ -153,32 +320,17 @@ export function startDevServer({
       stdio: "pipe",
     },
   );
-  child.stdout?.on("data", (chunk: Buffer) => (output += chunk.toString()));
-  child.stderr?.on("data", (chunk: Buffer) => (output += chunk.toString()));
   const origin = `http://${host}:${port}`;
   return {
+    ...group,
     origin,
-    child,
-    output: () => output,
     serverErrors: () =>
-      output
+      group
+        .output()
         .split("\n")
         .filter((line) => line.includes("⨯"))
         .map((line) => line.trim()),
-    async ready(ms = 120_000) {
-      const until = Date.now() + ms;
-      while (Date.now() < until) {
-        if (child.exitCode !== null) throw new Error("next dev exited early");
-        try {
-          const response = await fetch(`${origin}/healthz`);
-          if (response.ok) return;
-        } catch {
-          // Not listening yet.
-        }
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
-      throw new Error(`next dev was not ready within ${ms / 1000} s`);
-    },
-    stop,
+    ready: (ms) =>
+      waitForOwnServer("next dev", group, port, `${origin}/healthz`, ms),
   };
 }

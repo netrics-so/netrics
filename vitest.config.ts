@@ -50,6 +50,10 @@ export default defineConfig({
       "*.test.ts",
       // The visual checks' suites (e2e/visual/suite.ts).
       "e2e/visual/*.test.ts",
+      // The e2e database guard (#1094, #1241).
+      "e2e/support/*.test.ts",
+      // The development-mode checks' process groups (#1241).
+      "apps/web/scripts/*.test.ts",
     ],
   },
 });
