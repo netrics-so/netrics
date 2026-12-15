@@ -4,10 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Device } from "@netrics/contracts";
 
+import { pairHref } from "@/lib/build-links";
 import { mountI18n } from "@/lib/i18n/test-render";
 import type { ScreenState } from "@/lib/screens";
 import { screensDe } from "@/messages/screens/de";
 import { screensEn } from "@/messages/screens/en";
+import { commonEn } from "@/messages/common/en";
+import { workspaceEn } from "@/messages/workspace/en";
 
 import type { ScreenRow } from "./screen-rows";
 import { ScreensTable } from "./screens-table";
@@ -21,9 +24,13 @@ vi.mock("next/navigation", () => ({
 }));
 
 const revokeDevice = vi.fn();
+const approveDevice = vi.fn();
+const lookupPairing = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   revokeDevice: (...args: unknown[]) => revokeDevice(...args) as unknown,
+  approveDevice: (...args: unknown[]) => approveDevice(...args) as unknown,
+  lookupPairing: (...args: unknown[]) => lookupPairing(...args) as unknown,
 }));
 
 const notify = vi.fn();
@@ -34,6 +41,7 @@ vi.mock("@/lib/notify/notify-provider", async (original) => ({
 
 const t = screensEn.screens;
 const de = screensDe.screens;
+const pairing = workspaceEn.devices.pairing;
 const REASON = "Only owners and admins pair and change screens.";
 const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -95,6 +103,9 @@ beforeEach(() => {
   push.mockReset();
   refresh.mockReset();
   revokeDevice.mockReset();
+  approveDevice.mockReset();
+  lookupPairing.mockReset();
+  lookupPairing.mockResolvedValue({ pairing: { platform: "web" } });
   notify.mockReset();
 });
 afterEach(async () => {
@@ -247,11 +258,90 @@ describe("ScreensTable", () => {
     expect(kitchen.textContent).toContain(t.noDashboard);
   });
 
-  it("Pair screen leads to pairing in this workspace", async () => {
-    await mount();
+  it("Pair screen opens the pairing flyout in place (?pair=1), its filters kept", async () => {
+    await mount({ query: "?show=offline" });
     const pair = buttonNamed(header(), t.pairScreen)!;
     expect(pair.tagName).toBe("A");
-    expect(pair.getAttribute("href")).toBe("/devices/approve?workspace=w1");
+    expect(pair.getAttribute("href")).toBe(
+      "/workspaces/w1/screens?show=offline&pair=1",
+    );
+    const entries = window.history.length;
+    await act(async () => pair.click());
+    // Pushed (Back closes it), no navigation.
+    expect(window.history.length).toBe(entries + 1);
+    expect(push).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("?show=offline&pair=1");
+    // The router renders the page again for the new URL.
+    await act(async () => serve([...ROWS]));
+    await settle();
+    const flyout = document.querySelector<HTMLElement>('[data-slot="flyout"]');
+    expect(flyout?.textContent).toContain(pairing.flyoutTitle);
+    // On the Code field.
+    expect(document.activeElement?.getAttribute("data-variant")).toBe("code");
+    await unmount?.();
+    unmount = null;
+    await mount();
+    expect(buttonNamed(header(), t.pairScreen)!.getAttribute("href")).toBe(
+      pairHref("w1"),
+    );
+  });
+
+  it("?pair=1&dashboard=&code= opens the flyout filled; closing drops all three", async () => {
+    await mount({ query: "?pair=1&dashboard=dash-sales&code=acde%20fghj" });
+    await settle();
+    const flyout = document.querySelector<HTMLElement>('[data-slot="flyout"]')!;
+    expect(flyout.textContent).toContain(pairing.flyoutTitle);
+    const code = flyout.querySelector<HTMLInputElement>(
+      'input[data-variant="code"]',
+    )!;
+    expect(code.value).toBe("ACDE-FGHJ");
+    expect(flyout.textContent).toContain("Sales");
+    // Loaded with it (no entry of the page's own below): closing writes
+    // it away in place.
+    await act(async () => buttonNamed(flyout, commonEn.common.cancel)!.click());
+    await settle(400);
+    expect(window.location.search).toBe("");
+  });
+
+  it("a role without devices:manage who opens ?pair=1 gets no flyout and a notice (Review Focus 3)", async () => {
+    await mount({ query: "?pair=1&code=ACDE-FGHJ", manageReason: REASON });
+    await settle();
+    expect(document.querySelector('[data-slot="flyout"]')).toBeNull();
+    expect(window.location.search).toBe("");
+    expect(notify).toHaveBeenCalledWith({
+      kind: "error",
+      title: t.cannotManage,
+    });
+  });
+
+  it("a screen paired in the flyout: the new row shows after the refresh and its link takes the focus", async () => {
+    approveDevice.mockResolvedValue({ device: { id: "d6", name: "Atrium" } });
+    await mount({ query: "?pair=1&code=ACDE-FGHJ" });
+    await settle();
+    const flyout = document.querySelector<HTMLElement>('[data-slot="flyout"]')!;
+    const name = [...flyout.querySelectorAll("label")].find(
+      (label) => label.textContent?.trim() === pairing.name,
+    )!;
+    const input = document.getElementById(name.getAttribute("for")!)!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, "Atrium");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => flyout.querySelector("form")!.requestSubmit());
+    await settle(400);
+    expect(refresh).toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith({
+      kind: "success",
+      title: "Atrium is paired. It shows Lobby within a minute.",
+    });
+    expect(window.location.search).toBe("");
+    await act(async () => serve([...ROWS, row("d6", "Atrium", "online")]));
+    await settle();
+    expect(names()).toContain("Atrium");
+    expect(document.activeElement?.getAttribute("data-screen-id")).toBe("d6");
   });
 
   it("shows only the revoked screens under Revoked, and no Revoked tile without one", async () => {
@@ -283,7 +373,7 @@ describe("ScreensTable", () => {
     expect(empty.textContent).toContain(t.emptyTitle);
     expect(empty.textContent).toContain(t.emptyDescription);
     expect(buttonNamed(empty, t.pairScreen)?.getAttribute("href")).toBe(
-      "/devices/approve?workspace=w1",
+      pairHref("w1"),
     );
     expect(tile(t.tiles.all)).toBeUndefined();
     expect(header().textContent).toContain(t.descriptionNone);

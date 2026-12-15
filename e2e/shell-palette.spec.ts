@@ -13,6 +13,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { pairingLabels } from "./support/pairing.ts";
 import { startWorkspace } from "./support/session.ts";
 import { gotoReady } from "./support/ready.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
@@ -443,6 +444,23 @@ test("Cmd/Ctrl+K inside a text field opens the palette", async ({
   await page.keyboard.press("Escape");
   await expect(email).toBeFocused();
   await expect(email).toHaveValue("someone@example.com");
+});
+
+test("Pair a screen opens the Screens flyout", async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const p = pairingLabels(locale);
+  const workspaceId = await start(page, locale);
+  await openByKey(page);
+  await field(page).fill(`>${t.palette.actions.pairScreen}`);
+  await option(page, t.palette.actions.pairScreen).click();
+  await expect(palette(page)).toHaveCount(0);
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/screens\\?pair=1$`),
+  );
+  const flyout = page.getByRole("dialog", { name: p.flyoutTitle });
+  await expect(flyout).toBeVisible();
+  await expect(flyout.getByLabel(p.code, { exact: true })).toBeFocused();
 });
 
 test("a restricted member does not see what they may not do", async ({

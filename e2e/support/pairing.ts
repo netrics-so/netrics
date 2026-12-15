@@ -1,8 +1,20 @@
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import postgres from "postgres";
+import { screensDe } from "../../apps/web/src/messages/screens/de.ts";
+import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
+import { workspaceDe } from "../../apps/web/src/messages/workspace/de.ts";
+import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
+import { hydrated } from "./hydrated.ts";
+import type { Locale } from "./labels.ts";
 // API: the API itself, as screens reach it (not through the web app).
 import { API, ORIGIN } from "./origin.ts";
 import { ownerUrl } from "./owner-db.ts";
+import { choose } from "./select.ts";
 
 /**
  * Screen pairing in the journeys (#1250). The server allows 10 pairings per
@@ -150,4 +162,119 @@ export async function pairScreen(
     };
     return body.dashboard?.id ?? null;
   };
+}
+
+/** The pairing form's words in `locale` (the `workspace` catalog). */
+export function pairingLabels(locale: Locale) {
+  return (locale === "de" ? workspaceDe : workspaceEn).devices
+    .pairing as typeof workspaceEn.devices.pairing;
+}
+
+const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Fills the pairing form in `scope` (the flyout, or the approval page's
+ * main) by its labels: the code, the dashboard by its visible name (null:
+ * "No dashboard"; left out: the one it starts on) and the name.
+ */
+async function fillPairing(
+  scope: Page | Locator,
+  locale: Locale,
+  options: { code?: string; dashboardName?: string | null; name?: string },
+): Promise<void> {
+  const t = pairingLabels(locale);
+  if (options.code !== undefined)
+    await scope.getByLabel(t.code, { exact: true }).fill(options.code);
+  if (options.dashboardName !== undefined)
+    await choose(
+      scope.getByRole("combobox", { name: t.show, exact: true }),
+      options.dashboardName ?? t.noDashboard,
+    );
+  if (options.name !== undefined)
+    await scope.getByLabel(t.name, { exact: true }).fill(options.name);
+}
+
+/**
+ * Pairs a screen on /devices/approve?code=, the page a TV's QR code
+ * opens (spec "Pair a screen"): fills the form by its labels (the code
+ * comes from the URL), submits and waits for the done state. For a
+ * person who can pair in one workspace (the journeys' own).
+ */
+export async function approvePairing(
+  page: Page,
+  locale: Locale,
+  options: { code: string; dashboardName?: string | null; name?: string },
+): Promise<void> {
+  const t = pairingLabels(locale);
+  await page.goto(`/devices/approve?code=${encodeURIComponent(options.code)}`);
+  const pair = page.getByRole("button", { name: t.pair, exact: true });
+  await hydrated(pair);
+  await fillPairing(page, locale, {
+    ...(options.dashboardName !== undefined
+      ? { dashboardName: options.dashboardName }
+      : {}),
+    ...(options.name !== undefined ? { name: options.name } : {}),
+  });
+  await pair.click();
+  const title = t.approve.doneTitle;
+  await expect(
+    page.getByRole("status").filter({
+      hasText: options.name
+        ? title.replace("{name}", options.name)
+        : new RegExp(escape(title).replace("\\{name\\}", ".+")),
+    }),
+  ).toBeVisible();
+}
+
+/**
+ * Pairs a screen from Screens (…/screens?pair=1, the flyout): fills the
+ * form by its labels, submits and waits for the flyout to close and the
+ * new screen's row (by `name`) to be in the table.
+ */
+export async function pairInWorkspace(
+  page: Page,
+  locale: Locale,
+  options: {
+    workspaceId: string;
+    code: string;
+    dashboardName?: string | null;
+    name?: string;
+  },
+): Promise<void> {
+  const t = pairingLabels(locale);
+  const screens = (locale === "de" ? screensDe : screensEn)
+    .screens as typeof screensEn.screens;
+  await page.goto(`/workspaces/${options.workspaceId}/screens?pair=1`);
+  const flyout = page.getByRole("dialog", { name: t.flyoutTitle });
+  const pair = flyout.getByRole("button", { name: t.pair, exact: true });
+  await hydrated(pair);
+  await fillPairing(flyout, locale, options);
+  await pair.click();
+  await expect(flyout).toHaveCount(0);
+  if (options.name)
+    await expect(
+      page
+        .getByRole("table", { name: screens.tableLabel })
+        .getByRole("link", { name: new RegExp(`^${escape(options.name)}`) }),
+    ).toBeVisible();
+}
+
+/**
+ * A code waiting for approval, made the way a TV makes one (no browser
+ * screen needed): for journeys that pair through the form. `release()`
+ * dates it back out of the rate limit's window (releasePairings); call it
+ * in a `finally`. It never throws.
+ */
+export async function pendingPairing(
+  page: Page,
+): Promise<{ code: string; release: () => Promise<void> }> {
+  const created = await page.request.post(`${API}/v1/device/pairings`, {
+    data: { platform: { os: "tvos", osVersion: "27.0" } },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+  const { pairingId, code } = (await created.json()) as {
+    pairingId: string;
+    code: string;
+  };
+  return { code, release: () => releaseReported([pairingId]) };
 }

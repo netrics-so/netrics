@@ -178,29 +178,56 @@ export const workspaceEn = {
       ios: "iPhone",
       web: "Browser",
     },
-  },
-  deviceApproval: {
-    pageTitle: "Connect a TV · netrics",
-    title: "Connect a TV",
-    subtitle: "Enter the code shown on the TV and choose what it should show.",
-    notAllowed:
-      "Only workspace owners and admins can connect TVs. Ask one of them to enter the code, or to make you an admin.",
-    connected: "{name} is connected.",
-    showsSoon: "The TV shows the dashboard in a few seconds.",
-    code: "Code on the TV",
-    workspace: "Workspace",
-    dashboard: "Dashboard",
-    noDashboard: "None yet",
-    name: "Name of the TV",
-    nameExample: "For example “Office lobby”.",
-    names: {
-      tvos: "Apple TV",
-      ipados: "iPad",
-      ios: "iPhone",
-      web: "Browser",
+    /**
+     * Pairing a screen (spec "Pair a screen"): the form in the Screens
+     * flyout (`?pair=1`) and on /devices/approve, where a TV's QR code
+     * lands. The code may be shown in its field; it is never put in a
+     * message.
+     */
+    pairing: {
+      code: "Code",
+      codeRequired: "Enter the code the screen shows.",
+      codeIncomplete:
+        "A code has eight characters, as the screen shows them: XXXX-XXXX.",
+      codeInvalid:
+        "This code is wrong, has expired or was already used. Check the code the screen shows now: it shows a new one every 10 minutes.",
+      show: "Show",
+      noDashboard: "No dashboard",
+      searchDashboards: "Search dashboards",
+      noDashboardMatches: "No dashboard matches.",
+      dashboardGone: "This dashboard is no longer available.",
+      name: "Name",
+      nameDescription: "For example “Lobby left”.",
+      nameRequired: "Give the screen a name.",
+      workspace: "Workspace",
+      pair: "Pair screen",
+      flyoutTitle: "Pair a screen",
+      flyoutDescription:
+        "Enter the code your TV or browser screen shows, and choose what it shows.",
+      paired: "{name} is paired. It shows {dashboard} within a minute.",
+      pairedNoDashboard:
+        "{name} is paired. Choose what it shows in its settings.",
+      discardTitle: "Discard this pairing?",
+      discardText: "The code and what you chose are not kept.",
+      discard: "Discard",
+      keepEditing: "Keep pairing",
+      approve: {
+        pageTitle: "Pair a screen · netrics",
+        title: "Pair a screen",
+        description:
+          "Enter the code your TV or browser screen shows, then choose what it shows.",
+        noAccessTitle: "You can’t pair screens",
+        noAccessDescription:
+          "Only workspace owners and admins pair screens. Ask one of them to enter the code, or to make you an admin.",
+        back: "Back to netrics",
+        doneTitle: "{name} is paired",
+        doneText: "It shows {dashboard} within a minute.",
+        doneTextNoDashboard:
+          "It shows nothing yet: choose a dashboard in its settings on Screens.",
+        openScreens: "Open Screens",
+        pairAnother: "Pair another",
+      },
     },
-    connecting: "Connecting…",
-    connect: "Connect TV",
   },
   connections: {
     apps: {

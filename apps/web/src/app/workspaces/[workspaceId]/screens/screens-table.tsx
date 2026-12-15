@@ -39,11 +39,12 @@ import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
 import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
+import { useUrlState } from "@/components/page/use-url-state";
 import { apiErrorMessage, revokeDevice } from "@/lib/api";
 import { dashboardHref, screenHref } from "@/lib/build-links";
-import { connectTvHref } from "@/lib/device-platform";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { pickableDashboards } from "@/lib/project-pickers";
 import { projectScope } from "@/lib/project-scope";
 import type { ScreenState } from "@/lib/screens";
 
@@ -57,6 +58,7 @@ import {
   type ScreenShow,
   type ScreenSort,
 } from "./screen-filters";
+import { PairFlyout } from "./pair-flyout";
 import { ScreenFlyout } from "./screen-flyout";
 import { withRevoked, type ScreenRow } from "./screen-rows";
 
@@ -195,13 +197,17 @@ function useSortLabels() {
   };
 }
 
-/** Pair screen: a link while pairing is the separate page (until Task 12). */
+/**
+ * Pair screen: opens the pairing flyout (`?pair=1`) in place, a history
+ * entry of its own; disabled with its reason for a role that cannot pair.
+ */
 function PairScreen({
-  workspaceId,
+  href,
   reason,
   testId,
 }: {
-  workspaceId: string;
+  /** The page with the pairing flyout open (its filters kept). */
+  href: string;
   /** Why the role cannot pair; null when it can. */
   reason: string | null;
   testId?: string;
@@ -209,9 +215,9 @@ function PairScreen({
   const t = useT("screens");
   return reason === null ? (
     <Button icon="plus" asChild>
-      <Link href={connectTvHref(workspaceId)} data-testid={testId}>
+      <ShallowLink href={href} data-testid={testId}>
         {t("pairScreen")}
-      </Link>
+      </ShallowLink>
     </Button>
   ) : (
     <Button icon="plus" disabled disabledReason={reason} data-testid={testId}>
@@ -287,6 +293,34 @@ export function ScreensTable({
     valid: (id) => given.some((row) => row.id === id),
     invalidNotice: t("notFound"),
   });
+  // Pairing (`?pair=1&dashboard=&code=`): only for a role that may pair;
+  // anyone else who opens such a link gets the list and a notice.
+  const pair = useFlyoutParam("pair", {
+    also: ["dashboard", "code"],
+    valid: (value) => canManage && value === "1",
+    ...(canManage ? {} : { invalidNotice: t("cannotManage") }),
+  });
+  const url = useUrlState();
+  const pairing = pair.value !== null;
+  const pairInitial = {
+    ...(url.get("code") ? { code: url.get("code")! } : {}),
+    ...(url.get("dashboard") ? { dashboardId: url.get("dashboard")! } : {}),
+  };
+  // What a new screen may show: the active project's and unassigned
+  // dashboards (#573), as the screen flyout's choice.
+  const scope = useMemo(
+    () => projectScope(activeProjectId, projects),
+    [activeProjectId, projects],
+  );
+  const pairDashboards = useMemo(
+    () =>
+      pickableDashboards(dashboards, scope, null).map(({ id, name }) => ({
+        id,
+        name,
+      })),
+    [dashboards, scope],
+  );
+  const pairHref = pair.href("1");
 
   const counts = useMemo(() => screenCounts(rows), [rows]);
   // Revoked only while one exists: `?show=revoked` without one is All.
@@ -317,6 +351,27 @@ export function ScreensTable({
     (row) => row.id,
     focusTargetAfterRevoke,
   );
+  // After pairing: the new screen's row link takes the focus once the
+  // page's data has it and the flyout is closed, unless the person has
+  // moved on. Not moved on: the focus is still in the closing flyout, on
+  // Pair screen (where the flyout hands it back) or nowhere.
+  const [pairedHere, setPairedHere] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pairedHere || pairing) return;
+    if (!given.some((row) => row.id === pairedHere)) return;
+    setPairedHere(null);
+    const active = document.activeElement;
+    const movedOn =
+      active !== null &&
+      active !== document.body &&
+      !active.closest('[data-testid="pair-screen"], [role="dialog"]');
+    if (movedOn) return;
+    document
+      .querySelector<HTMLElement>(
+        `a[data-screen-id="${CSS.escape(pairedHere)}"]:not([aria-hidden="true"])`,
+      )
+      ?.focus();
+  }, [pairedHere, pairing, given]);
 
   /**
    * A screen revoked (from its row's menu or its flyout): shown revoked
@@ -361,9 +416,7 @@ export function ScreensTable({
       title={t("emptyTitle")}
       description={canManage ? t("emptyDescription") : t("emptyViewer")}
       action={
-        canManage ? (
-          <PairScreen workspaceId={workspaceId} reason={null} />
-        ) : undefined
+        canManage ? <PairScreen href={pairHref} reason={null} /> : undefined
       }
     />
   ) : (
@@ -400,7 +453,7 @@ export function ScreensTable({
         }
         primaryAction={
           <PairScreen
-            workspaceId={workspaceId}
+            href={pairHref}
             reason={manageReason}
             testId="pair-screen"
           />
@@ -525,7 +578,7 @@ export function ScreensTable({
         workspaceId={workspaceId}
         row={open}
         dashboards={dashboards}
-        scope={projectScope(activeProjectId, projects)}
+        scope={scope}
         canManage={canManage}
         onOpenChange={(next) => (next ? undefined : flyout.close())}
         onRevoked={(id) => {
@@ -533,6 +586,19 @@ export function ScreensTable({
           if (row) revoked(row);
         }}
       />
+      {canManage ? (
+        <PairFlyout
+          workspaceId={workspaceId}
+          open={pairing}
+          onOpenChange={(next) => (next ? undefined : pair.close())}
+          dashboards={pairDashboards}
+          initial={pairInitial}
+          onPaired={(screen) => {
+            setPairedHere(screen.deviceId);
+            router.refresh();
+          }}
+        />
+      ) : null}
       {confirm.dialog}
     </>
   );

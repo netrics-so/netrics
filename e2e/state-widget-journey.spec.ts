@@ -7,12 +7,10 @@ import { screenDe } from "../apps/web/src/messages/screen/de.ts";
 import { screenEn } from "../apps/web/src/messages/screen/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
-import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
-import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { createModel } from "./support/api.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
-import { watchPairings } from "./support/pairing.ts";
+import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
 const catalogs = (locale: Locale) => {
@@ -28,10 +26,6 @@ const catalogs = (locale: Locale) => {
     save: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
       .save,
     kiosk: screen.kiosk,
-    approval: (
-      (de ? workspaceDe : workspaceEn)
-        .deviceApproval as (typeof workspaceEn)["deviceApproval"]
-    ).connect,
   };
 };
 
@@ -236,11 +230,11 @@ test("a state widget is added, configured and played on a screen", async ({
     const code = (await kiosk
       .getByLabel(t.kiosk.pairingCode)
       .textContent())!.trim();
-    await page.goto(`/devices/approve?code=${encodeURIComponent(code)}`);
-    await page.locator("#pairing-dashboard").selectOption(dashboardId);
-    await page.locator("#pairing-name").fill("Operations");
-    await page.getByRole("button", { name: t.approval }).click();
-    await expect(page.getByText("Operations").first()).toBeVisible();
+    await approvePairing(page, locale, {
+      code,
+      dashboardName: "Operations",
+      name: "Operations",
+    });
     const served = await asked;
     expect(served.url()).toContain("features=measure_split,items,state");
     // Paired, the kiosk speaks the payload's language (the workspace's

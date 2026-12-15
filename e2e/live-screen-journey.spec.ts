@@ -3,9 +3,8 @@ import { expect, test } from "@playwright/test";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { screenEn } from "../apps/web/src/messages/screen/en.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
-import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { ORIGIN } from "./support/origin.ts";
-import { watchPairings } from "./support/pairing.ts";
+import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { startWorkspace } from "./support/session.ts";
 
 /**
@@ -27,7 +26,6 @@ test("a Studio save reaches an open screen within seconds", async ({
   test.skip(testInfo.project.name !== "en", "German label: unit tests");
   const studio = studioEn.studio as (typeof studioEn)["studio"];
   const kioskText = screenEn.screen.kiosk;
-  const connect = workspaceEn.deviceApproval.connect;
   page.on("dialog", (dialog) => {
     throw new Error(`native dialog: ${dialog.message()}`);
   });
@@ -56,11 +54,11 @@ test("a Studio save reaches an open screen within seconds", async ({
     const code = (await kiosk
       .getByLabel(kioskText.pairingCode)
       .textContent())!.trim();
-    await page.goto(`/devices/approve?code=${encodeURIComponent(code)}`);
-    await page.locator("#pairing-dashboard").selectOption(dashboardId);
-    await page.locator("#pairing-name").fill("Lobby");
-    await page.getByRole("button", { name: connect }).click();
-    await expect(page.getByText("Lobby").first()).toBeVisible();
+    await approvePairing(page, "en", {
+      code,
+      dashboardName: "Lobby wall",
+      name: "Lobby",
+    });
 
     const header = kiosk.locator(".studio-header");
     await expect(header).toContainText("Morning");
