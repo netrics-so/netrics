@@ -516,6 +516,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     remove: "Entfernen",
     keep: "Behalten",
     detach: "Ablösen (bleibt unter Daten & Kennzahlen)",
+    templateValue: "Vorlage: {text}",
+    yourValue: "Deine: {text}",
     absent: "entfernt",
     change: {
       added: "hinzugefügt",

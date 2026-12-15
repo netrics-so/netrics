@@ -35,6 +35,34 @@ describe("RadioGroup", () => {
     ).toHaveLength(1);
   });
 
+  it("puts the description under the label, before the options, with descriptionPlacement start", () => {
+    const html = (placement?: "start" | "end") =>
+      renderToStaticMarkup(
+        <RadioGroup
+          label="Widget Downloads"
+          description="You and the template both changed this."
+          descriptionPlacement={placement}
+          options={OPTIONS}
+          value={null}
+          onValueChange={noop}
+        />,
+      );
+    const before = (markup: string) =>
+      markup.indexOf("You and the template") <
+      markup.indexOf('role="radiogroup"');
+    expect(before(html("start"))).toBe(true);
+    expect(before(html())).toBe(false);
+    expect(before(html("end"))).toBe(false);
+    // Still the group's description, wherever it stands.
+    const start = html("start");
+    const describedBy = start
+      .match(/role="radiogroup"[^>]*/)?.[0]
+      .match(/aria-describedby="([^"]*)"/)?.[1];
+    expect(start).toMatch(
+      new RegExp(`id="${describedBy}"[^>]*>You and the template`),
+    );
+  });
+
   it("names each radio by its label and links its description", () => {
     const html = renderToStaticMarkup(
       <RadioGroup

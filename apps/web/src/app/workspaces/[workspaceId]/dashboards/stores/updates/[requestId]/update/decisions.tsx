@@ -67,14 +67,13 @@ export function Decision({
       ? t("absent")
       : describe(itemSubject(item.ref, item.next));
   const label = describe(itemSubject(item.ref, itemValue(item)));
-  // A conflict shows a version under its answer where the two read
-  // differently, unless it reads as the group's name already (the
-  // template's version usually does).
+  // A conflict shows both versions, each under its answer and labelled,
+  // where they read differently.
   const versions: Partial<Record<Choice, string>> =
     item.outcome === "choose" && ours !== theirs
       ? {
-          ...(theirs !== label ? { template: theirs } : {}),
-          ...(ours !== label ? { customer: ours } : {}),
+          template: t("templateValue", { text: theirs }),
+          customer: t("yourValue", { text: ours }),
         }
       : {};
   const reason =
@@ -97,8 +96,10 @@ export function Decision({
     <RadioGroup
       id={id}
       label={label}
-      // Two sentences: why it is asked, then what goes along with it.
+      // Two sentences: why it is asked, then what goes along with it; read
+      // before the answers.
       description={widgets ? `${reason} ${widgets}` : reason}
+      descriptionPlacement="start"
       options={choices.map(([choice, answer]) => ({
         value: choice,
         label: answer,

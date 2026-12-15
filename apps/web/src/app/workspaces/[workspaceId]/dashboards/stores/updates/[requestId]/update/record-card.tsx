@@ -82,7 +82,6 @@ export function RecordReview({
       title={record.name}
       {...(changes ? { description: changes } : {})}
       actions={<RecordChips record={record} />}
-      data-testid="update-record"
     >
       {kept ? (
         <p className="m-0 text-[13px] leading-5 text-ink-muted">
@@ -137,10 +136,7 @@ export function RecordReview({
         </ItemGroup>
       ) : null}
       {details ? (
-        <Disclosure
-          label={t("changes.details", { count: details })}
-          data-testid="record-details"
-        >
+        <Disclosure label={t("changes.details", { count: details })}>
           {groups.template.length ? (
             <DetailGroup
               title={t("groups.template")}
@@ -214,7 +210,6 @@ function RecordRemoval({
       title={record.name}
       description={t("why.scopeRemoval")}
       actions={<RecordChips record={record} />}
-      data-testid="update-record"
     >
       <Checkbox
         id={id}

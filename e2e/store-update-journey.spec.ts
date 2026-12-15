@@ -41,7 +41,7 @@ test("a customer reviews and applies a store-template update", async ({
   const u = updateLabels(locale),
     listT = listLabels(locale),
     data = labels(locale),
-    { stay } = (locale === "de" ? commonDe : commonEn).common;
+    { stay, leave } = (locale === "de" ? commonDe : commonEn).common;
   const name = "App portfolio";
 
   const { workspaceId } = await startWorkspace(page, locale);
@@ -127,10 +127,12 @@ test("a customer reviews and applies a store-template update", async ({
   await expect(page).toHaveURL(updatePath);
   await expect(currentStep).toContainText(u.stepper.review);
   await expect(stepper.getByRole("link")).toHaveCount(0);
-  // At 1280 px the Stepper spans the frame, every name whole (German has
-  // the longest).
+  // At 1280 px the Stepper keeps to the step's column, every name whole
+  // (German has the longest).
   await page.setViewportSize({ width: 1280, height: 800 });
-  expect((await stepper.boundingBox())!.width).toBeGreaterThan(900);
+  const stepperWidth = (await stepper.boundingBox())!.width;
+  expect(stepperWidth).toBeGreaterThan(600);
+  expect(stepperWidth).toBeLessThanOrEqual(720);
   for (const step of await stepper.getByRole("listitem").all())
     expect(
       await step.evaluate((item) =>
@@ -156,10 +158,9 @@ test("a customer reviews and applies a store-template update", async ({
       }),
     ),
   ).toBeVisible();
-  // The disclosure's summary has no role of its own: found by its test id.
+  // A disclosure's summary has no role of its own: found by its text.
   const details = page
-    .getByTestId("record-details")
-    .filter({ hasText: fill(u.changes.details, { count: "1" }) })
+    .getByText(fill(u.changes.details, { count: "1" }), { exact: true })
     .first();
   // Closed: its lines are hidden until it is opened.
   const detailLine = page
@@ -219,6 +220,24 @@ test("a customer reviews and applies a store-template update", async ({
     await expect(page).toHaveURL(updatePath);
     await expect(decided).toHaveCount(choices);
   }
+  // Leave goes back past the page (it pushes no states of its own) to the
+  // Dashboards list it was opened from; the decisions are gone.
+  await page.goBack();
+  const leaving = page.getByRole("alertdialog");
+  await leaving.getByRole("button", { name: leave, exact: true }).click();
+  await expect(page).toHaveURL(`/workspaces/${workspaceId}/dashboards`);
+  await page.goto(updatePath);
+  await expect(issues.getByRole("link")).toHaveCount(1);
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+  for (const choice of await page
+    .getByRole("radio", { name: u.useTemplate })
+    .all())
+    await choice.check();
+  for (const removal of await page
+    .getByRole("radio", { name: u.keep, exact: true })
+    .all())
+    await removal.check();
+  await expect(issues).toHaveCount(0);
   await expect(apply).toBeEnabled();
   await apply.click();
   // Applied: focus moves to the progress, which says what happened.
@@ -365,8 +384,7 @@ test("a customer reviews and applies a store-template update", async ({
   // The update is reviewed anew; the switched-back one waits below it,
   // behind a disclosure (#783).
   await expect(page.getByRole("button", { name: u.apply })).toBeVisible();
-  const previous = page.getByTestId("previous-update");
-  await expect(previous).toHaveText(u.previousUpdate);
+  const previous = page.getByText(u.previousUpdate, { exact: true });
   await expect(page.getByText(u.progress.switchedBack)).toBeHidden();
   await previous.click();
   await expect(page.getByText(u.progress.switchedBack)).toBeVisible();

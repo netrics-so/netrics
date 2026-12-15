@@ -310,13 +310,15 @@ describe("reviewing a store-template update (11E)", () => {
     expect(
       allByRole("radio", undefined, step).map((radio) => accessibleName(radio)),
     ).toEqual(["Use the template’s version", "Keep mine"]);
-    // The customer's version under its answer; the template's is the
-    // group's name.
+    // Each side's version under its answer, labelled.
     expect(
       allByRole("radio", undefined, step).map((radio) =>
         accessibleDescription(radio),
       ),
-    ).toEqual(["", "Calculate a column · Store"]);
+    ).toEqual([
+      "Template: Calculate a column · Store name (v2)",
+      "Yours: Calculate a column · Store",
+    ]);
     const removal = byRole("radiogroup", "Widget Ratings · Table");
     expect(
       allByRole("radio", undefined, removal).map((radio) =>
@@ -335,6 +337,13 @@ describe("reviewing a store-template update (11E)", () => {
     expect(accessibleDescription(step)).toBe(
       "You and the template both changed this.",
     );
+    // Why it is asked stands above the answers, read before choosing.
+    const why = document.getElementById(
+      step.getAttribute("aria-describedby")!,
+    )!;
+    expect(
+      why.compareDocumentPosition(step) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(accessibleDescription(removal)).toContain(
       "The new template no longer has this.",
     );
@@ -1404,5 +1413,125 @@ describe("the update's frame: a Stepper of server state, no ?step= (Task 27)", (
     ).toHaveLength(3);
     expect(currentStep()).toContain("Review");
     await view.unmount();
+  });
+
+  it("sends the changed decision when Apply is tried again after a failure", async () => {
+    const applying = applied();
+    api.getStoreTemplatePlan.mockResolvedValue(plan);
+    api.applyStoreTemplateUpdate
+      .mockReset()
+      .mockRejectedValueOnce(new ApiError(500, "internal_error"))
+      .mockResolvedValue(applying);
+    api.readStoreTemplateInstalls.mockResolvedValue({
+      installs: [{ ...reviewing, openUpdate: applying, lastUpdate: applying }],
+    });
+    const view = await mountI18n(frame());
+    for (const radio of allByRole("radio", "Use the template’s version"))
+      await click(radio);
+    await click(byRole("radio", "Keep"));
+    await click(byRole("button", "Apply as drafts"));
+    expect(byRole("alert")).toBeTruthy();
+    // Changed after the failure: the retry sends the new choice.
+    await click(allByRole("radio", "Keep mine")[0]!);
+    await click(byRole("button", "Apply as drafts"));
+    expect(api.applyStoreTemplateUpdate).toHaveBeenCalledTimes(2);
+    const sent = (call: number) =>
+      (
+        api.applyStoreTemplateUpdate.mock.calls[call]![2] as {
+          decisions: { ref: string; choice: string }[];
+        }
+      ).decisions;
+    expect(sent(0)).toContainEqual({ ref: ASKED[0], choice: "template" });
+    expect(sent(1)).toEqual([
+      { ref: ASKED[0], choice: "customer" },
+      { ref: ASKED[1], choice: "template" },
+      { ref: ASKED[2], choice: "keep" },
+    ]);
+    expect(currentStep()).toContain("Publish");
+    await view.unmount();
+  });
+
+  it("offers Try again when the plan cannot be loaded, and shows the plan once it loads", async () => {
+    api.getStoreTemplatePlan
+      .mockReset()
+      .mockRejectedValueOnce(new ApiError(500, "internal_error"))
+      .mockResolvedValue(plan);
+    const view = await mountI18n(frame());
+    const alert = byRole("alert");
+    expect(allByRole("radiogroup")).toEqual([]);
+    // Apply says why it cannot be used.
+    const apply = byRole("button", "Apply as drafts");
+    expect(apply.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(apply)).toBe(
+      "The update couldn’t be loaded. Try again first.",
+    );
+    await click(byRole("button", "Try again", alert));
+    expect(api.getStoreTemplatePlan).toHaveBeenCalledTimes(2);
+    expect(queryByRole("alert")).toBeNull();
+    expect(allByRole("radiogroup")).toHaveLength(3);
+    expect(byRole("group", "Before you continue")).toBeTruthy();
+    await view.unmount();
+  });
+
+  it("has no footer bar while an applied update's steps hold their own actions", async () => {
+    const open = applied();
+    const view = await mountI18n(
+      <StoreUpdateReview
+        workspaceId={W}
+        install={{ ...reviewing, openUpdate: open, lastUpdate: open }}
+        screens={null}
+        dashboardNames={{}}
+        canCopy
+        canSwap
+        changeAppsHref="/apps"
+      />,
+    );
+    expect(currentStep()).toContain("Publish");
+    expect(document.querySelector('[data-slot="wizard-footer"]')).toBeNull();
+    // An update comes first: no "Change apps" while one is open.
+    expect(queryByRole("link", "Change apps")).toBeNull();
+    await view.unmount();
+  });
+
+  it("offers Change apps once the update is finished or up to date", async () => {
+    const swapped = applied({
+      drafts: [],
+      dashboards: [
+        entry({ copyId: COPY, swappedAt: "2026-11-14T11:00:00.000Z" }),
+      ],
+    });
+    const finished = await mountI18n(
+      <StoreUpdateReview
+        workspaceId={W}
+        install={{
+          ...reviewing,
+          updateAvailable: false,
+          lastUpdate: swapped,
+        }}
+        screens={null}
+        dashboardNames={{}}
+        canCopy
+        canSwap
+        changeAppsHref="/apps"
+      />,
+    );
+    expect(byRole("link", "Change apps").getAttribute("href")).toBe("/apps");
+    await finished.unmount();
+    const upToDate = await mountI18n(
+      <StoreUpdateReview
+        workspaceId={W}
+        install={{ ...reviewing, updateAvailable: false }}
+        screens={null}
+        dashboardNames={{}}
+        canCopy
+        canSwap
+        changeAppsHref="/apps"
+      />,
+    );
+    expect(hasText("This dashboard is up to date with its template.")).toBe(
+      true,
+    );
+    expect(byRole("link", "Change apps").getAttribute("href")).toBe("/apps");
+    await upToDate.unmount();
   });
 });

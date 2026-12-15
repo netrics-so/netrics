@@ -882,6 +882,9 @@ export function ScopeReview({
       <p>{connections.join(" · ")}</p>
       <p>{app ?? t("portfolio")}</p>
       {changes ? (
+        // The rebuilt review's package Cards sit inside this legacy card
+        // until Task 24 rebuilds the form (the Apps tab of an installed
+        // App Portfolio); left as it is here on purpose.
         <ReviewView
           scopeChange
           plan={plan}

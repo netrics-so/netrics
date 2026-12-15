@@ -501,6 +501,8 @@ export const dashboardsEn = {
     remove: "Remove",
     keep: "Keep",
     detach: "Detach (kept in Data & measures)",
+    templateValue: "Template: {text}",
+    yourValue: "Yours: {text}",
     absent: "removed",
     change: { added: "added", changed: "changed", removed: "removed" },
     why: {

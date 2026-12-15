@@ -114,6 +114,16 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
     </Button>
   );
 
+  // "Change apps" (an App Portfolio the role may edit) where changing
+  // the apps works: beside the review, and once the update is up to date
+  // or finished. While an update is open the scope page says it comes
+  // first, so the link is not offered then.
+  const changeApps = props.changeAppsHref ? (
+    <Button variant="secondary" size="small" asChild>
+      <Link href={props.changeAppsHref}>{t("changeApps")}</Link>
+    </Button>
+  ) : null;
+
   if (stage === "unavailable" || stage === "upToDate")
     return (
       <Page width="full">
@@ -125,7 +135,7 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
             description={t("unavailable")}
           />
         ) : (
-          <EmptyState icon="check" title={t("upToDate")} />
+          <EmptyState icon="check" title={t("upToDate")} action={changeApps} />
         )}
       </Page>
     );
@@ -172,8 +182,16 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
       }
       back={back}
       stepper={stepper}
-      stepperWidth="full"
-      footerStart={progress ? <Decided progress={progress} /> : null}
+      // The Stepper keeps to the column the step uses, so it reads with
+      // the step at every width.
+      stepperWidth="column"
+      footerStart={
+        progress ? (
+          <Decided progress={progress} />
+        ) : stage === "finished" ? (
+          changeApps
+        ) : null
+      }
       footer={
         stage === "review" ? (
           <ApplyButton
@@ -190,7 +208,6 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
           />
         ) : null
       }
-      data-testid="store-update"
     >
       {confirmation.dialog}
       {impactConfirmation.dialog}
@@ -209,10 +226,7 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
             // The previous update's finished steps never stand in the
             // new review (#783): only its switch back, behind a
             // disclosure above it.
-            <Disclosure
-              label={t("previousUpdate")}
-              data-testid="previous-update"
-            >
+            <Disclosure label={t("previousUpdate")}>
               <ProgressView
                 workspaceId={workspaceId}
                 update={install.lastUpdate}
@@ -229,11 +243,7 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
           ) : null}
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <Heading>{t("reviewTitle")}</Heading>
-            {props.changeAppsHref ? (
-              <Button variant="secondary" size="small" asChild>
-                <Link href={props.changeAppsHref}>{t("changeApps")}</Link>
-              </Button>
-            ) : null}
+            {changeApps}
           </div>
           {plan ? (
             <ReviewContent
