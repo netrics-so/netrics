@@ -89,7 +89,8 @@ export type ColorFieldProps = {
  *   swatch keeps the last valid colour and the text field is invalid,
  *   with `invalidLabel` as its message unless `error` is set.
  * - A new, different `value` from the page (a Reload, a save the server
- *   tidied) replaces the text, also one the page keeps (it hears the new
+ *   tidied; not a late echo of the colour this field reported last)
+ *   replaces the text, also one the page keeps (it hears the new
  *   text through `onTextChange` and shows the value until it follows):
  *   value and text never disagree. Setting the same `value` again is no
  *   change React passes on, so a page that puts the stored colour back
@@ -139,9 +140,16 @@ export function ColorField({
   // the page, unless the text names that colour already (it came from
   // here): the two never disagree. Reported below.
   const [followed, setFollowed] = useState(0);
+  // The last colour this field reported: the page's echo of it (late,
+  // after a transition or a debounce) is not a new colour from outside,
+  // so it never overwrites what was typed since.
+  const [reported, setReported] = useState<string | null>(null);
   if (value !== shown) {
     setShown(value);
-    if (parseHex(controlled ? (override ?? ownText) : kept) !== value) {
+    if (
+      value !== reported &&
+      parseHex(controlled ? (override ?? ownText) : kept) !== value
+    ) {
       if (controlled) setOverride(value);
       else setKept(value);
       setFollowed((n) => n + 1);
@@ -181,9 +189,14 @@ export function ColorField({
     onTextChange?.(next, parseHex(next));
   }
 
+  function emit(hex: string) {
+    setReported(hex);
+    onValueChange(hex);
+  }
+
   function take(hex: string) {
     if (hex !== text) write(hex);
-    if (hex !== value) onValueChange(hex);
+    if (hex !== value) emit(hex);
   }
 
   function edit(next: string) {
@@ -193,7 +206,7 @@ export function ColorField({
     if (hex && fromPaste) take(hex);
     else {
       write(next);
-      if (hex && isFullHex(next) && hex !== value) onValueChange(hex);
+      if (hex && isFullHex(next) && hex !== value) emit(hex);
     }
   }
 

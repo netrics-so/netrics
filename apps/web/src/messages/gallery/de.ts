@@ -1023,6 +1023,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       table: "In einer Tabellenzelle",
       tableGoal: "Ziel",
       tableProgress: "Fortschritt",
+      dataTable: "In einer DataTable-Spalte",
       subscribers: "Neue Abonnentinnen und Abonnenten",
       subscribersText: "83 %",
       revenue: "Monatsumsatz",

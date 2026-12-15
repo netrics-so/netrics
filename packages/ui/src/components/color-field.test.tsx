@@ -435,4 +435,58 @@ describe("ColorField", () => {
       expect(onTextChange).toHaveBeenLastCalledWith("#000000", "#000000");
     });
   });
+
+  describe("a page that echoes the colour late", () => {
+    it("an echo of an earlier colour does not overwrite what was typed since", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        function Echo() {
+          const [value, setValue] = useState("#336699");
+          return (
+            <ColorField
+              label="Accent"
+              pickerLabel="Pick Accent"
+              value={value}
+              // A transition or a debounce: the page takes the colour later.
+              onValueChange={(next) => setTimeout(() => setValue(next), 50)}
+            />
+          );
+        }
+        await mount(<Echo />);
+        await setValue(text(), "#123456");
+        await type(text(), "7");
+        expect(text().value).toBe("#1234567");
+        await act(async () => {
+          vi.advanceTimersByTime(100);
+        });
+        await settle();
+        expect(text().value).toBe("#1234567");
+        expect(swatchColor()).toBe("#123456");
+        expect(text().getAttribute("aria-invalid")).toBe("true");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("a colour the field did not report still replaces the text (Reload)", async () => {
+      const view = await mount(
+        <ColorField
+          label="Accent"
+          pickerLabel="Pick Accent"
+          value="#336699"
+          onValueChange={() => {}}
+        />,
+      );
+      await setValue(text(), "#12");
+      await view.rerender(
+        <ColorField
+          label="Accent"
+          pickerLabel="Pick Accent"
+          value="#000000"
+          onValueChange={() => {}}
+        />,
+      );
+      expect(text().value).toBe("#000000");
+    });
+  });
 });

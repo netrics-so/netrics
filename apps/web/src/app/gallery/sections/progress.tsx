@@ -3,11 +3,13 @@ import { ProgressBar } from "@netrics/ui/components/progress-bar";
 import { getT } from "@/lib/i18n/server";
 
 import { GalleryGroup, GalleryNarrow, GallerySection } from "../section";
+import { GoalsTable } from "./progress-examples";
 
 /**
  * ProgressBar as Goals uses it: 0, 37, 100 and 140 %, below 0 and
  * unknown (each with its value text), small beside medium, in a table
- * cell, and a long value text in a narrow box. Reached is `tone="ok"`.
+ * cell (a column sized by its content), in a DataTable's default column
+ * as Goals has it, and a long value text in a narrow box. Reached is `tone="ok"`.
  */
 export async function ProgressSection() {
   const t = await getT("gallery.progress");
@@ -79,7 +81,7 @@ export async function ProgressSection() {
               <th scope="col" className="py-2 pe-4 text-start font-semibold">
                 {t("tableGoal")}
               </th>
-              <th scope="col" className="w-2/5 py-2 text-start font-semibold">
+              <th scope="col" className="py-2 text-start font-semibold">
                 {t("tableProgress")}
               </th>
             </tr>
@@ -103,6 +105,9 @@ export async function ProgressSection() {
             ))}
           </tbody>
         </table>
+      </GalleryGroup>
+      <GalleryGroup label={t("dataTable")}>
+        <GoalsTable />
       </GalleryGroup>
       <GalleryNarrow label={t("long")}>
         <div className="w-full">

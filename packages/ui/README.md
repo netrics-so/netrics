@@ -422,13 +422,15 @@ container and how baselines are made.
   of the text with the colour it names, null while it names none (empty
   is none). A new, different `value` from the page (Reload, a save the
   server tidied) replaces the text, also one the page keeps: the two
-  never disagree. Setting the same `value` again is no change React
+  never disagree. A late echo of the colour the field reported last (a
+  page that takes it after a transition or a debounce) is not a new
+  colour: it never overwrites what was typed since. Setting the same `value` again is no change React
   passes on, so a page that resets or discards keeps the text (`text`
   with `onTextChange`) and puts the stored colour back in both. Every
   page with an editable colour does this:
 
   ```tsx
-  <ColorField value={values[t]} text={drafts[t]} onTextChange={(text) => setDrafts({ ...drafts, [t]: text })} onValueChange={(v) => setValues({ ...values, [t]: v })} … />
+  <ColorField value={values[t]} text={drafts[t]} onTextChange={(text) => setDrafts((d) => ({ ...d, [t]: text }))} onValueChange={(v) => setValues((x) => ({ ...x, [t]: v }))} … />
   const saveBlockedReason = THEME_COLOR_TOKENS.some((t) => parseHex(drafts[t]) === null) ? m.colourInvalid : null; // Save disabled while invalid
   const dirty = THEME_COLOR_TOKENS.some((t) => values[t] !== stored[t] || parseHex(drafts[t]) !== stored[t]); // unfinished edits count
   const reset = (colours) => { setValues(colours); setDrafts(colours); }; // Reset to base: reset(base); Discard: reset(stored)
@@ -571,8 +573,12 @@ container and how baselines are made.
 - `ProgressBar` is a value as a share of a whole (a goal's progress):
   a rounded track with a fill and the value in words (`valueText`). One
   layout for a column, so every track has the same length and place
-  whatever its text (Goals' Progress compares them): the bar is its own
-  size container. From 10 rem the track is followed by a slot of one
+  whatever its text (Goals' Progress compares them): a size container
+  inside the bar decides it. The bar itself is 12 rem wide where its
+  place sizes to its content (a DataTable's default "content" column
+  takes it as it is, 14 rem with the cell's padding; a "fill" column
+  needs `minWidth: 14`) and down to 1 rem where there is no room, so a
+  column never collapses to its header's width. From 10 rem the track is followed by a slot of one
   width (7 tabular figures and a tick's room): a text of up to 7
   characters ("83 %", "1,000 %") sits in it, right-aligned; a longer one
   ("Keine Daten") goes under the track, ending with the slot; without a

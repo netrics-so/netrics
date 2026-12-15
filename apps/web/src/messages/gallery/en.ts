@@ -1005,6 +1005,7 @@ export const galleryEn = {
       table: "In a table cell",
       tableGoal: "Goal",
       tableProgress: "Progress",
+      dataTable: "In a DataTable column",
       subscribers: "New subscribers",
       subscribersText: "83%",
       revenue: "Monthly revenue",

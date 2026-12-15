@@ -137,11 +137,37 @@ describe("ProgressBar", () => {
       };
     };
 
-    it("the bar is its own size container, so a column decides once for all its rows", () => {
+    it("a container inside the bar decides the layout, so a column decides once for all its rows", () => {
       for (const ui of Object.values(cases)) {
-        const { root } = parts(ui);
-        expect(root.className).toMatch(/(^|\s)@container(\s|$)/);
+        const { root, grid } = parts(ui);
+        // Not the root: a container has no width of its own (inline-size
+        // containment), and the root must have one.
+        expect(root.className).not.toMatch(/(^|\s)@container(\s|$)/);
+        expect(grid.parentElement!.className).toMatch(/(^|\s)@container(\s|$)/);
       }
+    });
+
+    it("has a width of its own for a shrink-to-fit place (a DataTable content column): 12 rem preferred, 1 rem least", () => {
+      const { root } = parts(cases.percent);
+      const size = root.querySelector<HTMLElement>(
+        '[data-slot="progress-bar-size"]',
+      )!;
+      expect(size.getAttribute("aria-hidden")).toBe("true");
+      // Invisible and no height: it only gives the bar its widths.
+      expect(size.className).toMatch(/\bh-0\b/);
+      expect(size.className).toContain("invisible");
+      // Twelve 1 rem pieces with a break between each: as wide as 12 rem
+      // when there is room (max-content), as narrow as 1 rem when not
+      // (min-content), so a table column takes 12 rem and a phone's cell
+      // can still be narrower.
+      const pieces = size.querySelectorAll("span");
+      expect(pieces).toHaveLength(12);
+      for (const piece of pieces)
+        expect(piece.className).toBe("inline-block w-4");
+      expect(size.querySelectorAll("wbr")).toHaveLength(11);
+      // The sizer and the container share the bar's one grid cell.
+      expect(root.className).toMatch(/(^|\s)grid(\s|$)/);
+      expect(size.className).toContain("col-start-1 row-start-1");
     });
 
     it("every case has the same grid and the same track: the slot's column is kept, also empty", () => {

@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
@@ -56,8 +58,10 @@ function percentOf(value: number): number {
  * on the motion tokens: with reduced motion it does not animate.
  *
  * One layout for a column (Goals' Progress), so every track has the
- * same length and place whatever its text: the bar is its own size
- * container, and the rows of a column are equally wide. From 10 rem the
+ * same length and place whatever its text: a size container inside the
+ * bar decides, and the rows of a column are equally wide. The bar is 12
+ * rem wide where its place sizes to its content (a DataTable "content"
+ * column) and down to 1 rem where there is no room. From 10 rem the
  * track is followed by a slot of one width (7 tabular figures and a
  * tick's room); a text of up to 7 characters sits in it, right-aligned;
  * a longer one ("Keine Daten") goes under the track, ending with the
@@ -103,73 +107,93 @@ export function ProgressBar({
       data-tone={tone}
       data-unknown={unknown ? "" : undefined}
       data-long={long ? "" : undefined}
-      // Its own size container: every bar of a column has the same width,
-      // so the whole column takes one layout.
-      className="@container min-w-0"
+      className="grid min-w-0"
     >
+      {/* The bar's own widths, for a place that sizes to its content (a
+          DataTable content column): twelve 1 rem pieces with a break
+          between each, so 12 rem when there is room (the slot layout
+          holds) and down to 1 rem when there is not (a phone's cell).
+          Invisible, no height. The container below has no width of its
+          own (inline-size containment). */}
       <span
-        data-slot="progress-bar-grid"
-        className={cn(
-          "grid grid-cols-1 items-center gap-y-1",
-          // From 10 rem: the track, then the slot's column, kept also when
-          // it is empty or the text goes under (equal tracks in a column).
-          // The slot: 7 tabular figures and the tick's room (14 + 4 px).
-          "@min-[10rem]:grid-cols-[minmax(0,1fr)_calc(7ch+1.125rem)] @min-[10rem]:gap-x-3",
-          // The slot's font on the grid: `ch` follows it, so the slot is
-          // one width whatever the text and its weight.
-          "font-[560] tabular-nums",
-          size === "small" ? "text-[13px] leading-5" : "text-sm leading-5",
-        )}
+        aria-hidden="true"
+        data-slot="progress-bar-size"
+        className="invisible col-start-1 row-start-1 block h-0 overflow-hidden"
       >
+        {Array.from({ length: 12 }, (_, i) => (
+          <Fragment key={i}>
+            {i > 0 ? <wbr /> : null}
+            <span className="inline-block w-4" />
+          </Fragment>
+        ))}
+      </span>
+      {/* A size container: every bar of a column has the same width, so
+          the whole column takes one layout. */}
+      <span className="@container col-start-1 row-start-1 block min-w-0">
         <span
-          data-slot="progress-bar-track"
+          data-slot="progress-bar-grid"
           className={cn(
-            "relative col-start-1 row-start-1 block overflow-hidden rounded-full",
-            size === "small" ? "h-1.5" : "h-2",
-            // Unknown: a dashed edge at 3:1 (--ink-faint), seen at 6 px too.
-            unknown ? "border border-dashed border-ink-faint" : "bg-line",
+            "grid grid-cols-1 items-center gap-y-1",
+            // From 10 rem: the track, then the slot's column, kept also when
+            // it is empty or the text goes under (equal tracks in a column).
+            // The slot: 7 tabular figures and the tick's room (14 + 4 px).
+            "@min-[10rem]:grid-cols-[minmax(0,1fr)_calc(7ch+1.125rem)] @min-[10rem]:gap-x-3",
+            // The slot's font on the grid: `ch` follows it, so the slot is
+            // one width whatever the text and its weight.
+            "font-[560] tabular-nums",
+            size === "small" ? "text-[13px] leading-5" : "text-sm leading-5",
           )}
         >
-          {unknown ? null : (
-            <span
-              data-slot="progress-bar-fill"
-              className={cn(
-                "absolute inset-y-0 start-0 block rounded-full",
-                "transition-[width] duration-slow ease-standard",
-                tone === "ok" ? "bg-ok" : "bg-accent",
-              )}
-              style={{ width: `${Number((width * 100).toFixed(3))}%` }}
-            />
-          )}
-        </span>
-        {valueText ? (
           <span
-            data-slot="progress-bar-value"
+            data-slot="progress-bar-track"
             className={cn(
-              // Narrower than 10 rem: every text on its own line under the
-              // track, at the start.
-              "col-start-1 row-start-2 justify-start",
-              "flex min-w-0 items-center gap-1",
-              long
-                ? // Under the track at every width, ending with the slot.
-                  "break-words @min-[10rem]:col-span-2 @min-[10rem]:justify-end @min-[10rem]:text-end"
-                : "whitespace-nowrap @min-[10rem]:col-start-2 @min-[10rem]:row-start-1 @min-[10rem]:justify-end",
-              unknown ? "text-ink-muted" : "text-ink",
+              "relative col-start-1 row-start-1 block overflow-hidden rounded-full",
+              size === "small" ? "h-1.5" : "h-2",
+              // Unknown: a dashed edge at 3:1 (--ink-faint), seen at 6 px too.
+              unknown ? "border border-dashed border-ink-faint" : "bg-line",
             )}
           >
-            {tone === "ok" && !unknown ? (
-              <Icon
-                name="check"
-                size={14}
-                strokeWidth={2.5}
-                className="shrink-0 text-ok"
+            {unknown ? null : (
+              <span
+                data-slot="progress-bar-fill"
+                className={cn(
+                  "absolute inset-y-0 start-0 block rounded-full",
+                  "transition-[width] duration-slow ease-standard",
+                  tone === "ok" ? "bg-ok" : "bg-accent",
+                )}
+                style={{ width: `${Number((width * 100).toFixed(3))}%` }}
               />
-            ) : null}
-            <span className={cn("min-w-0", unknown && "font-normal")}>
-              {valueText}
-            </span>
+            )}
           </span>
-        ) : null}
+          {valueText ? (
+            <span
+              data-slot="progress-bar-value"
+              className={cn(
+                // Narrower than 10 rem: every text on its own line under the
+                // track, at the start.
+                "col-start-1 row-start-2 justify-start",
+                "flex min-w-0 items-center gap-1",
+                long
+                  ? // Under the track at every width, ending with the slot.
+                    "break-words @min-[10rem]:col-span-2 @min-[10rem]:justify-end @min-[10rem]:text-end"
+                  : "whitespace-nowrap @min-[10rem]:col-start-2 @min-[10rem]:row-start-1 @min-[10rem]:justify-end",
+                unknown ? "text-ink-muted" : "text-ink",
+              )}
+            >
+              {tone === "ok" && !unknown ? (
+                <Icon
+                  name="check"
+                  size={14}
+                  strokeWidth={2.5}
+                  className="shrink-0 text-ok"
+                />
+              ) : null}
+              <span className={cn("min-w-0", unknown && "font-normal")}>
+                {valueText}
+              </span>
+            </span>
+          ) : null}
+        </span>
       </span>
     </div>
   );
