@@ -42,7 +42,11 @@ import type { AreaSeed } from "./area-page.ts";
  *   or wraps them.
  * - `goals`: a demo source with a steady 1,200 visitors a day and three
  *   goals this month: "Visitors" (target 1,000: reached), "Visitor
- *   stretch" (3,000: running) and "Signups" (no data).
+ *   stretch" (3,000: running) and "Signups" (no data); and an Apple Ads
+ *   source with €620 of ad spend in Germany today, the one day of the
+ *   month it has (so the month's sum is the same whatever the date), for
+ *   an amount goal with a filter: "Ad spend Germany" (€1,000 in EUR only,
+ *   country DE: running).
  * - `theme`: a custom theme "Signal" (from netrics Dark), shown by Brand.
  * - `installs` (template installs, each through the API with its store
  *   connections stored as set up, no network):
@@ -89,7 +93,12 @@ export type BuildWorkspace = AreaSeed & {
     scoped: string;
     revoked: string;
   } | null;
-  goals: { reached: string; running: string; noData: string } | null;
+  goals: {
+    reached: string;
+    running: string;
+    noData: string;
+    amount: string;
+  } | null;
   themeId: string | null;
   /**
    * Template installs by their request id (`…/installs/{requestId}`), not
@@ -139,6 +148,8 @@ export function buildNames(locale: Locale = "en") {
     goalReached: de ? "Besucher" : "Visitors",
     goalRunning: de ? "Besucher-Ziel" : "Visitor stretch",
     goalNoData: de ? "Anmeldungen" : "Signups",
+    adsSource: de ? "Suchanzeigen" : "Search ads",
+    goalAmount: de ? "Werbeausgaben Deutschland" : "Ad spend Germany",
   };
 }
 
@@ -411,10 +422,47 @@ export async function seedBuildWorkspace(
             target,
           })
         ).goal.id;
+      // The amount goal's source: Apple Ads with one day of spend, today
+      // (the seed's day), so the month's sum is that day's whatever the
+      // date.
+      const [ads] = await sql<{ id: string }[]>`
+        insert into connections
+          (workspace_id, connector_id, name, setup_pending)
+        values (${workspaceId}, 'apple-ads', ${names.adsSource}, false)
+        returning id`;
+      const adsId = ads!.id;
+      await sql`
+        insert into connection_state (connection_id, workspace_id,
+          backfilled_datasets, last_success_at, poll_interval_seconds,
+          next_due_at)
+        values (${adsId}, ${workspaceId}, '{}'::jsonb,
+          ${ago(10 * MINUTE)}, 31536000, now() + interval '10 years')`;
+      await sql`
+        insert into observations
+          (workspace_id, connection_id, metric_definition_id, dimensions,
+           source_timestamp, value)
+        select ${workspaceId}, ${adsId}, m.id,
+          ${sql.json({ resource: "app-1", campaign: "c-1", country: "DE", currency: "EUR" })},
+          ${new Date(today)}, 62000
+        from metric_definitions m
+        where m.connector_id = 'apple-ads' and m.key = 'apple_ads.spend'`;
+      const amount = (
+        await send<{ goal: { id: string } }>(page, "POST", `${ws}/goals`, {
+          name: names.goalAmount,
+          connectionId: adsId,
+          metricKey: "apple_ads.spend",
+          aggregation: "sum",
+          period: "this_month",
+          dimensions: { country: "DE", currency: "EUR" },
+          // €1,000 in cents.
+          target: 100_000,
+        })
+      ).goal.id;
       goals = {
         reached: await goal(names.goalReached, "demo.visitors", "last", 1_000),
         running: await goal(names.goalRunning, "demo.visitors", "last", 3_000),
         noData: await goal(names.goalNoData, "demo.signups", undefined, 500),
+        amount,
       };
     }
 

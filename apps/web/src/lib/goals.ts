@@ -1,4 +1,8 @@
-import type { Goal, WorkspaceMetric } from "@netrics/contracts";
+import {
+  metricWidgetOptionsSchema,
+  type Goal,
+  type WorkspaceMetric,
+} from "@netrics/contracts";
 import {
   CURRENCY_DIMENSION,
   amountCurrency,
@@ -6,6 +10,8 @@ import {
   isGoalAggregation,
   type Locale,
 } from "@netrics/domain";
+
+import type { DataWidget } from "./studio-widgets";
 
 // The Goals page (ADR 0019 section 4, #335): which metrics can be a goal,
 // and the target in display units (major units, percent) as the form shows
@@ -134,5 +140,56 @@ export function goalNumbers(
   return {
     value: formatGoalNumber(goal.current?.value ?? null, unit, locale),
     target: formatGoalNumber(goal.target, unit, locale),
+  };
+}
+
+/**
+ * A goal's metric binding as the Studio inspector's pure patches
+ * (lib/studio-inspector) edit it: a metric widget.
+ */
+export type GoalBinding = Extract<DataWidget, { type: "metric" }>;
+
+const BINDING_BASE = {
+  id: "00000000-0000-4000-8000-000000000000",
+  type: "metric",
+  x: 0,
+  y: 0,
+  w: 3,
+  h: 2,
+  title: null,
+  options: metricWidgetOptionsSchema.parse({}),
+} as const;
+
+/** A goal's binding, or a first one for a new goal; null without metrics. */
+export function initialBinding(
+  goal: Goal | null,
+  metrics: readonly WorkspaceMetric[],
+): GoalBinding | null {
+  if (goal) {
+    return {
+      ...BINDING_BASE,
+      connectionId: goal.connectionId,
+      metricKey: goal.metricKey,
+      aggregation: goal.aggregation,
+      period: goal.period,
+      dimensions: goal.dimensions,
+      displayCurrency: goal.displayCurrency,
+      resourceName: goal.resourceName,
+      allResourcesName: goal.allResourcesName,
+    };
+  }
+  const first = goalMetrics(metrics)[0];
+  const aggregation = first?.aggregations.find(isGoalAggregation);
+  if (!first || !aggregation) return null;
+  return {
+    ...BINDING_BASE,
+    connectionId: first.connectionId,
+    metricKey: first.key,
+    aggregation,
+    period: "this_month",
+    dimensions: {},
+    displayCurrency: null,
+    resourceName: null,
+    allResourcesName: null,
   };
 }

@@ -391,8 +391,6 @@ export const LEGACY_WEB = [
     "dashboards/stores/store-template-form.tsx", // stage 3
     "dashboards/stores/updates/\\[requestId\\]/page.tsx", // stage 3
     "dashboards/stores/updates/\\[requestId\\]/store-update-review.tsx", // stage 3
-    "goals/goals-view.tsx", // stage 3
-    "goals/page.tsx", // stage 3
     "settings/themes/\\[themeId\\]/page.tsx", // stage 3
     "settings/themes/\\[themeId\\]/theme-editor.tsx", // stage 3
     // The workspace's settings (stage 4).

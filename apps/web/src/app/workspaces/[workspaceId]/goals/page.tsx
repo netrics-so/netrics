@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Page } from "@netrics/ui/components/page";
 
-import "@/app/styles/goals.css";
 import {
   getCurrencyConversion,
   getWorkspace,
   listGoals,
   listWorkspaceMetrics,
-  listWorkspaces,
 } from "@/lib/api";
+import { workspacePath } from "@/lib/app-nav";
+import { goalMetrics } from "@/lib/goals";
 import { getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
+import { requireRouteAccess } from "@/lib/route-access";
 
-import { GoalsView } from "./goals-view";
+import { GoalsList } from "./goals-table";
 
 export const dynamic = "force-dynamic";
 
@@ -28,29 +28,47 @@ interface GoalsPageProps {
 }
 
 /**
- * The workspace's goals (ADR 0019 section 4, #335) with their progress in
- * the current period. Viewers read; editors create and edit; owners and
- * admins delete.
+ * The workspace's goals (ADR 0019 section 4, #335; spec "Goals", the list
+ * page) with their progress in the current period. Viewers read (a row
+ * opens its goal read-only); editors create and edit; owners and admins
+ * delete. A role without dashboards:view gets the no-access state. The
+ * table, its filters and the goal flyout are the client's (GoalsList).
  */
 export default async function GoalsPage({ params }: GoalsPageProps) {
   const { workspaceId } = await params;
-  const { forwarded } = await requireSession();
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership || !can(membership.role, "dashboards:view")) {
-    notFound();
-  }
+  const access = await requireRouteAccess(
+    workspaceId,
+    "dashboards:view",
+    workspacePath(workspaceId),
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded, membership } = access;
   const role = membership.role;
-  const [{ goals }, { metrics }, workspace, conversion] = await Promise.all([
-    listGoals(forwarded, workspaceId),
-    listWorkspaceMetrics(forwarded, workspaceId),
-    getWorkspace(forwarded, workspaceId),
-    getCurrencyConversion(forwarded, workspaceId),
-  ]);
+  const [{ goals }, { metrics }, workspace, conversion, t, page, viewerHint] =
+    await Promise.all([
+      listGoals(forwarded, workspaceId),
+      listWorkspaceMetrics(forwarded, workspaceId),
+      getWorkspace(forwarded, workspaceId),
+      getCurrencyConversion(forwarded, workspaceId),
+      getT("goals.list"),
+      getT("goals"),
+      getT("workspace.viewerHint"),
+    ]);
+
+  const create = can(role, "dashboards:create");
+  const remove = can(role, "dashboards:delete");
+  // Why New goal is disabled: the role first, then the workspace's metrics.
+  const createReason = !create
+    ? role === "viewer"
+      ? viewerHint("text")
+      : t("cannotCreate")
+    : goalMetrics(metrics).length === 0
+      ? page("noMetrics")
+      : null;
 
   return (
-    <div className="area-page goals-page">
-      <GoalsView
+    <Page width="full">
+      <GoalsList
         workspaceId={workspaceId}
         goals={goals}
         metrics={metrics}
@@ -59,10 +77,18 @@ export default async function GoalsPage({ params }: GoalsPageProps) {
           displayCurrency: workspace?.workspace.displayCurrency ?? null,
           convertible: conversion.enabled ? conversion.currencies : [],
         }}
-        canCreate={can(role, "dashboards:create")}
-        canEdit={can(role, "dashboards:update")}
-        canDelete={can(role, "dashboards:delete")}
+        can={{
+          create,
+          edit: can(role, "dashboards:update"),
+          remove,
+          createReason,
+          removeReason: remove
+            ? null
+            : role === "viewer"
+              ? viewerHint("text")
+              : t("cannotDelete"),
+        }}
       />
-    </div>
+    </Page>
   );
 }

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { WorkspaceMetric } from "@netrics/contracts";
+import type { Goal, WorkspaceMetric } from "@netrics/contracts";
 
 import {
   formatGoalNumber,
   goalMetrics,
   goalNumbers,
+  initialBinding,
   progressPercent,
   targetFromDisplay,
   targetToDisplay,
@@ -118,5 +119,47 @@ describe("targets in display units", () => {
         "en",
       ),
     ).toEqual({ value: "$123.45", target: "$10,000" });
+  });
+});
+
+describe("a goal's binding (moved from the goal form)", () => {
+  it("is the goal's own, or a first one for a new goal", () => {
+    const goal: Goal = {
+      id: "00000000-0000-4000-8000-000000000010",
+      name: "Signups DE",
+      connectionId: "00000000-0000-4000-8000-000000000001",
+      metricKey: "demo.signups",
+      aggregation: "sum",
+      period: "this_week",
+      dimensions: { country: "DE" },
+      displayCurrency: null,
+      target: 10,
+      version: 1,
+      resourceName: null,
+      allResourcesName: "All sites",
+      current: null,
+      dashboards: [],
+      createdAt: "2026-12-01T10:00:00.000Z",
+      updatedAt: "2026-12-01T10:00:00.000Z",
+    };
+    expect(initialBinding(goal, [])).toMatchObject({
+      type: "metric",
+      metricKey: "demo.signups",
+      period: "this_week",
+      dimensions: { country: "DE" },
+      allResourcesName: "All sites",
+    });
+    expect(
+      initialBinding(null, [
+        metric({ key: "low", better: "lower" }),
+        metric({ key: "b", kind: "gauge", aggregations: ["avg", "last"] }),
+      ]),
+    ).toMatchObject({
+      metricKey: "b",
+      aggregation: "last",
+      period: "this_month",
+      dimensions: {},
+    });
+    expect(initialBinding(null, [metric({ better: "lower" })])).toBeNull();
   });
 });

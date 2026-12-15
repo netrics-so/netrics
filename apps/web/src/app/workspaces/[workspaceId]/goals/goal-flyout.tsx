@@ -1,0 +1,726 @@
+"use client";
+
+import type { Goal, WorkspaceMetric } from "@netrics/contracts";
+import {
+  CURRENCY_DIMENSION,
+  DEFAULT_RESOURCE_NOUN,
+  GOAL_LIMITS,
+  GOAL_PERIODS,
+  RESOURCE_DIMENSION,
+  aggregationName,
+  allResourcesName,
+  isGoalAggregation,
+  periodLabel,
+} from "@netrics/domain";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
+import { Field } from "@netrics/ui/components/field";
+import { FieldGroup } from "@netrics/ui/components/field-group";
+import { Icon } from "@netrics/ui/components/icon";
+import { IconButton } from "@netrics/ui/components/icon-button";
+import { Input } from "@netrics/ui/components/input";
+import { Select, type SelectOption } from "@netrics/ui/components/select";
+import { useId, useRef, useState, type FormEvent } from "react";
+
+import { useConfirmation } from "@/components/confirm-dialog";
+import { GuardedFlyout } from "@/components/guarded-flyout";
+import {
+  useCurrencies,
+  useDimensionValues,
+  useResources,
+} from "@/components/studio-editor/use-metric-choices";
+import type { StudioCurrency } from "@/components/studio-editor/widget-panel";
+import { metricPickerLabel } from "@/lib/format-metric";
+import { goalMetrics, type GoalBinding } from "@/lib/goals";
+import { useLocale, useT } from "@/lib/i18n/client";
+import {
+  bindMetricPatch,
+  connectionsForType,
+  currencyChoiceOf,
+  currencyPatch,
+  dimensionLabel,
+  dimensionPatch,
+  filterDimensions,
+  findMetric,
+  metricIdOf,
+  metricsForType,
+  resourcePatch,
+} from "@/lib/studio-inspector";
+import {
+  choiceValue,
+  currencyOptionLabel,
+  needsCurrency,
+} from "@/lib/tile-currency";
+import {
+  allResourcesOption,
+  offersResourceChoice,
+  resourceFieldLabel,
+  resourceOptionLabel,
+} from "@/lib/tile-resource";
+
+import { MAX_GOAL_FILTERS, useGoalForm, type GoalForm } from "./use-goal-form";
+
+/** The Resource select's value for "all of them" (a Select value is text). */
+const ALL_RESOURCES = "__all__";
+
+/*
+ * The goal flyout of the Goals page (spec "Goals"): create or edit one
+ * goal, as URL state of the list (`?goal=new|<id>`, the table's
+ * useFlyoutParam). It stays mounted while the page shows, so it can slide
+ * in and out and its GuardedFlyout keeps the work it holds: each opening
+ * starts a new draft (useGoalForm), the last goal stays in sight while
+ * it closes.
+ *
+ * Fields in the spec's order: Name; the metric binding (Source, Metric,
+ * the app or site where the metric has resources, Aggregation where it
+ * has more than one a goal can use); Currency for an amount; Filters on
+ * the metric's other dimensions (at most ten in all); Period; Target, in
+ * its unit. They are driven by the Studio inspector's pure patches and
+ * its loading hooks, imported where they are. A role that may not edit
+ * sees every field read-only and no Save.
+ */
+export function GoalFlyout({
+  workspaceId,
+  goal,
+  metrics,
+  currency,
+  can,
+  removeReason,
+  onOpenChange,
+  onSaved,
+  onDelete,
+}: {
+  workspaceId: string;
+  /** The goal shown; "new" for a new one; null while closed. */
+  goal: Goal | "new" | null;
+  metrics: readonly WorkspaceMetric[];
+  /** The workspace's display currency and what amounts convert into. */
+  currency: StudioCurrency;
+  can: { edit: boolean; remove: boolean };
+  /** Why Delete is disabled, when it is (a role without dashboards:delete). */
+  removeReason?: string | undefined;
+  onOpenChange: (open: boolean) => void;
+  /** Saved: the page closes the flyout and reads the list again. */
+  onSaved: (goal: Goal, created: boolean) => void;
+  onDelete: (goal: Goal) => void;
+}) {
+  const t = useT("goals.flyout");
+  const common = useT("common");
+  const locale = useLocale();
+  const confirm = useConfirmation();
+  const formId = `${useId()}goal`;
+  const open = goal !== null;
+
+  // Each opening is a new draft; the last goal stays while it closes.
+  const [session, setSession] = useState(0);
+  const [wasOpen, setWasOpen] = useState(open);
+  const [shown, setShown] = useState<Goal | "new">(goal ?? "new");
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setSession((count) => count + 1);
+  }
+  if (goal !== null && goal !== shown) setShown(goal);
+  const current = goal ?? shown;
+  const existing = current === "new" ? null : current;
+
+  const form = useGoalForm({ workspaceId, goal: existing, metrics, session });
+  const readOnly = !can.edit;
+  const dirty = !readOnly && form.dirty;
+  const asking = useRef(false);
+
+  async function askToDiscard() {
+    if (asking.current || form.saving) return;
+    asking.current = true;
+    const discard = await confirm.ask({
+      title: t("discardTitle"),
+      text: t("discardText"),
+      confirm: t("discard"),
+      cancel: t("keepEditing"),
+      destructive: true,
+    });
+    asking.current = false;
+    if (discard) onOpenChange(false);
+  }
+  const requestClose = () =>
+    form.saving ? undefined : dirty ? void askToDiscard() : onOpenChange(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (readOnly) return;
+    const saved = await form.save();
+    if (saved) onSaved(saved, existing === null);
+  }
+
+  const metric = form.binding ? findMetric(metrics, form.binding) : undefined;
+  const description = existing
+    ? metric
+      ? t("editDescription", {
+          metric: metric.name,
+          source: metric.connectionName,
+        })
+      : undefined
+    : t("newDescription");
+
+  return (
+    <>
+      <GuardedFlyout
+        open={open}
+        // Closed this way only when nothing is unsaved, or after Leave at
+        // browser Back (GuardedFlyout): no second question.
+        onOpenChange={(next) =>
+          next || form.saving ? undefined : onOpenChange(false)
+        }
+        title={existing ? existing.name : t("newTitle")}
+        {...(description ? { description } : {})}
+        icon={<Icon name="goal" size={18} />}
+        closeLabel={common("close")}
+        dirty={dirty}
+        onDiscardRequest={() => void askToDiscard()}
+        data-testid="goal-flyout"
+        footerStart={
+          existing && can.edit ? (
+            <Button
+              variant="ghost"
+              icon="trash"
+              disabled={form.saving || !can.remove}
+              {...(!can.remove && removeReason
+                ? { disabledReason: removeReason }
+                : {})}
+              onClick={() => onDelete(existing)}
+            >
+              {t("delete")}
+            </Button>
+          ) : undefined
+        }
+        footer={
+          readOnly ? (
+            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+              {common("close")}
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                disabled={form.saving}
+                onClick={requestClose}
+              >
+                {common("cancel")}
+              </Button>
+              <Button type="submit" form={formId} loading={form.saving}>
+                {existing ? t("save") : t("create")}
+              </Button>
+            </>
+          )
+        }
+      >
+        <form
+          id={formId}
+          className="flex min-w-0 flex-col gap-5"
+          onSubmit={(event) => void submit(event)}
+          noValidate
+        >
+          {form.conflict ? (
+            <Banner
+              tone="warning"
+              role="alert"
+              title={t("conflictTitle")}
+              action={
+                <Button variant="secondary" size="small" onClick={form.reload}>
+                  {t("reload")}
+                </Button>
+              }
+            >
+              {t("conflictText")}
+            </Banner>
+          ) : null}
+          {form.error ? (
+            <Banner tone="error" role="alert" title={form.error} />
+          ) : null}
+          <GoalFields
+            key={`${session}|${existing?.id ?? "new"}`}
+            workspaceId={workspaceId}
+            form={form}
+            metrics={metrics}
+            currency={currency}
+            readOnly={readOnly}
+            locale={locale}
+          />
+        </form>
+      </GuardedFlyout>
+      {confirm.dialog}
+    </>
+  );
+}
+
+/** The binding's filters without one dimension's (dimensionPatch). */
+function withoutDimension(
+  binding: GoalBinding,
+  dimension: string,
+): Record<string, string> {
+  return (
+    dimensionPatch(binding, dimension, null) as {
+      dimensions: Record<string, string>;
+    }
+  ).dimensions;
+}
+
+type FilterRow = { dimension: string; value: string | null };
+
+/** The flyout's fields; keyed by the opening, so filter rows start anew. */
+function GoalFields({
+  workspaceId,
+  form,
+  metrics,
+  currency,
+  readOnly,
+  locale,
+}: {
+  workspaceId: string;
+  form: GoalForm;
+  metrics: readonly WorkspaceMetric[];
+  currency: StudioCurrency;
+  readOnly: boolean;
+  locale: ReturnType<typeof useLocale>;
+}) {
+  const t = useT("goals.flyout");
+  const { binding } = form;
+  const metric = binding ? findMetric(metrics, binding) : undefined;
+  const resources = useResources(workspaceId, metric);
+  const noun = resources.noun ?? DEFAULT_RESOURCE_NOUN;
+  const resourceId = binding?.dimensions[RESOURCE_DIMENSION] ?? null;
+  const perCurrency = needsCurrency(metric);
+  const currencies = useCurrencies(
+    workspaceId,
+    perCurrency ? metric : undefined,
+    binding?.period ?? "this_month",
+    resourceId,
+  );
+  // Filter rows chosen but without a value yet; the values live in the
+  // binding's dimensions.
+  const [pending, setPending] = useState<string[]>([]);
+
+  if (!binding) return null;
+  const patch = (next: object | null) => {
+    if (next) form.patch(next as Partial<GoalBinding>);
+  };
+
+  // Source and metric: the metrics a goal can follow, by connection.
+  const candidates = goalMetrics(metricsForType(metrics, "metric"));
+  const connections = connectionsForType(candidates, "metric");
+  const ofConnection = candidates.filter(
+    (candidate) => candidate.connectionId === binding.connectionId,
+  );
+  const sourceOptions: ComboboxOption[] = connections.map((connection) => ({
+    value: connection.id,
+    label: connection.name,
+  }));
+  const metricOptions: ComboboxOption[] = ofConnection.map((candidate) => ({
+    value: metricIdOf(candidate),
+    label: metricPickerLabel(candidate, locale),
+  }));
+  const bind = (next: WorkspaceMetric | undefined) => {
+    if (!next) return;
+    setPending([]);
+    patch(bindMetricPatch(binding, next));
+  };
+
+  const aggregations = (metric?.aggregations ?? [binding.aggregation]).filter(
+    isGoalAggregation,
+  );
+
+  // Filters: every dimension filtered but the resource and the currency
+  // (fields of their own), in the binding's order, then the rows chosen
+  // without a value yet.
+  const choosable = metric ? filterDimensions(metric, binding) : [];
+  const nameOf = (dimension: string) =>
+    metric?.dimensionNames?.[dimension] ?? dimensionLabel(dimension);
+  const filtered = Object.keys(binding.dimensions).filter(
+    (dimension) =>
+      dimension !== RESOURCE_DIMENSION && dimension !== CURRENCY_DIMENSION,
+  );
+  const rows: FilterRow[] = [
+    ...filtered.map((dimension) => ({
+      dimension,
+      value: binding.dimensions[dimension] ?? null,
+    })),
+    ...pending
+      .filter((dimension) => !filtered.includes(dimension))
+      .map((dimension) => ({ dimension, value: null })),
+  ];
+  const used = new Set(rows.map((row) => row.dimension));
+  const free = choosable.filter((dimension) => !used.has(dimension));
+  const total =
+    Object.keys(binding.dimensions).length + (rows.length - filtered.length);
+  const addReason =
+    total >= MAX_GOAL_FILTERS
+      ? t("tooManyFilters")
+      : free.length === 0
+        ? t("everyDimension")
+        : null;
+
+  function setRow(index: number, next: FilterRow) {
+    const row = rows[index]!;
+    let dimensions = binding!.dimensions;
+    if (row.dimension !== next.dimension || next.value === null)
+      dimensions = withoutDimension(binding!, row.dimension);
+    if (next.value !== null)
+      dimensions = { ...dimensions, [next.dimension]: next.value };
+    form.patch({ dimensions });
+    setPending((list) => {
+      const others = list.filter(
+        (dimension) =>
+          dimension !== row.dimension && dimension !== next.dimension,
+      );
+      return next.value === null ? [...others, next.dimension] : others;
+    });
+  }
+  function removeRow(index: number) {
+    const row = rows[index]!;
+    setPending((list) =>
+      list.filter((dimension) => dimension !== row.dimension),
+    );
+    if (row.value !== null)
+      form.patch({
+        dimensions: withoutDimension(binding!, row.dimension),
+      });
+  }
+
+  // Currency: one currency exactly (its total this period) or every
+  // amount converted into one; a goal never follows the workspace's.
+  const choice = currencyChoiceOf(binding);
+  const currencyOptions: SelectOption[] = [
+    ...currency.convertible.map((code) => ({
+      value: `convert:${code}`,
+      label: t("convertedTo", { currency: code }),
+    })),
+    ...(choice.kind === "only" &&
+    !currencies.totals?.some((option) => option.currency === choice.currency)
+      ? [{ value: choiceValue(choice), label: choice.currency }]
+      : []),
+    ...(currencies.totals ?? []).map((option) => ({
+      value: `only:${option.currency}`,
+      label: currencyOptionLabel(option, locale),
+    })),
+  ];
+
+  const resourceOptions: SelectOption[] = [
+    { value: ALL_RESOURCES, label: allResourcesOption(noun, locale) },
+    ...(resourceId &&
+    !resources.resources?.some((resource) => resource.id === resourceId)
+      ? [{ value: resourceId, label: binding.resourceName ?? resourceId }]
+      : []),
+    ...(resources.resources ?? []).map((resource) => ({
+      value: resource.id,
+      label: resourceOptionLabel(resource),
+    })),
+  ];
+
+  const unitText =
+    form.unit.kind === "currency"
+      ? form.unit.currency
+      : form.unit.kind === "percent"
+        ? "%"
+        : null;
+
+  return (
+    <>
+      <Field
+        label={t("name")}
+        {...(form.errors.name ? { error: form.errors.name } : {})}
+      >
+        <Input
+          name="name"
+          autoComplete="off"
+          required
+          maxLength={GOAL_LIMITS.nameLength}
+          placeholder={readOnly ? undefined : t("namePlaceholder")}
+          value={form.name}
+          readOnly={readOnly}
+          onChange={(event) => form.setName(event.target.value)}
+        />
+      </Field>
+      <Field label={t("source")}>
+        <Combobox
+          options={sourceOptions}
+          value={binding.connectionId}
+          onValueChange={(id) =>
+            bind(candidates.find((candidate) => candidate.connectionId === id))
+          }
+          labelOf={() => metric?.connectionName ?? null}
+          unavailableLabel={t("unavailable")}
+          searchLabel={t("searchSources")}
+          emptyLabel={t("noSource")}
+          readOnly={readOnly}
+        />
+      </Field>
+      <Field
+        label={t("metric")}
+        {...(metric?.description ? { description: metric.description } : {})}
+      >
+        <Combobox
+          options={metricOptions}
+          value={metricIdOf({
+            connectionId: binding.connectionId,
+            key: binding.metricKey,
+          })}
+          onValueChange={(id) =>
+            bind(ofConnection.find((candidate) => metricIdOf(candidate) === id))
+          }
+          labelOf={() => (metric ? metricPickerLabel(metric, locale) : null)}
+          unavailableLabel={t("unavailable")}
+          searchLabel={t("searchMetrics")}
+          emptyLabel={t("noMetric")}
+          readOnly={readOnly}
+        />
+      </Field>
+      {offersResourceChoice(resources.resources) ||
+      resources.error ||
+      resourceId ? (
+        <Field
+          label={resourceFieldLabel(noun)}
+          {...(resources.error ? { error: resources.error } : {})}
+        >
+          <Select
+            options={resourceOptions}
+            value={resourceId ?? ALL_RESOURCES}
+            disabled={!resources.resources && !readOnly}
+            readOnly={readOnly}
+            onValueChange={(value) => {
+              const picked =
+                resources.resources?.find((option) => option.id === value) ??
+                null;
+              patch(
+                resourcePatch(
+                  binding,
+                  picked,
+                  allResourcesName(
+                    noun,
+                    resources.resources?.length ?? 0,
+                    locale,
+                  ),
+                ),
+              );
+            }}
+          />
+        </Field>
+      ) : null}
+      {aggregations.length > 1 ? (
+        <Field label={t("aggregation")}>
+          <Select
+            options={aggregations.map((option) => ({
+              value: option,
+              label: metric ? aggregationName(option, metric, locale) : option,
+            }))}
+            value={binding.aggregation}
+            readOnly={readOnly}
+            onValueChange={(value) => {
+              if (value && isGoalAggregation(value))
+                form.patch({ aggregation: value });
+            }}
+          />
+        </Field>
+      ) : null}
+      {perCurrency ? (
+        <Field
+          label={t("currency")}
+          {...(form.errors.currency
+            ? { error: form.errors.currency }
+            : {
+                description:
+                  currencies.error ??
+                  (currencies.totals === null && !readOnly
+                    ? t("currencyLoading")
+                    : currency.convertible.length > 0
+                      ? t("currencyHelpConverted")
+                      : t("currencyHelp")),
+              })}
+        >
+          <Select
+            options={currencyOptions}
+            value={choice.kind === "workspace" ? null : choiceValue(choice)}
+            placeholder={t("currencyPlaceholder")}
+            required
+            readOnly={readOnly}
+            onValueChange={(value) => {
+              const [kind, code] = (value ?? "").split(":");
+              if ((kind === "only" || kind === "convert") && code)
+                patch(currencyPatch(binding, { kind, currency: code }));
+            }}
+          />
+        </Field>
+      ) : null}
+      {rows.length > 0 || (!readOnly && choosable.length > 0) ? (
+        <FieldGroup
+          label={t("filters")}
+          {...(form.errors.filters
+            ? { error: form.errors.filters }
+            : { description: t("filtersHelp") })}
+        >
+          <div className="flex min-w-0 flex-col gap-3">
+            {rows.map((row, index) => (
+              <FilterRowFields
+                key={row.dimension}
+                workspaceId={workspaceId}
+                binding={binding}
+                row={row}
+                number={index + 1}
+                dimensions={[row.dimension, ...free]}
+                nameOf={nameOf}
+                readOnly={readOnly}
+                onChange={(next) => setRow(index, next)}
+                onRemove={() => removeRow(index)}
+              />
+            ))}
+            {readOnly ? null : (
+              <div>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  icon="plus"
+                  disabled={addReason !== null}
+                  {...(addReason ? { disabledReason: addReason } : {})}
+                  onClick={() => {
+                    const next = free[0];
+                    if (next) setPending((list) => [...list, next]);
+                  }}
+                >
+                  {t("addFilter")}
+                </Button>
+              </div>
+            )}
+          </div>
+        </FieldGroup>
+      ) : null}
+      <Field label={t("period")}>
+        <Select
+          options={GOAL_PERIODS.map((period) => ({
+            value: period,
+            label: periodLabel(period, locale),
+          }))}
+          value={binding.period}
+          readOnly={readOnly}
+          onValueChange={(value) => {
+            if (value) form.patch({ period: value as GoalBinding["period"] });
+          }}
+        />
+      </Field>
+      <Field
+        label={unitText ? t("targetIn", { unit: unitText }) : t("target")}
+        {...(form.errors.target
+          ? { error: form.errors.target }
+          : {
+              description:
+                binding.aggregation === "last"
+                  ? t("targetHelpLast")
+                  : t("targetHelp"),
+            })}
+      >
+        <Input
+          name="target"
+          inputMode="decimal"
+          autoComplete="off"
+          required
+          value={form.targetText}
+          readOnly={readOnly}
+          onChange={(event) => form.setTargetText(event.target.value)}
+        />
+      </Field>
+    </>
+  );
+}
+
+/** One filter: the dimension, its value (the ten largest, or typed). */
+function FilterRowFields({
+  workspaceId,
+  binding,
+  row,
+  number,
+  dimensions,
+  nameOf,
+  readOnly,
+  onChange,
+  onRemove,
+}: {
+  workspaceId: string;
+  binding: GoalBinding;
+  row: FilterRow;
+  number: number;
+  /** This row's dimension first, then those no other row filters. */
+  dimensions: readonly string[];
+  nameOf: (dimension: string) => string;
+  readOnly: boolean;
+  onChange: (row: FilterRow) => void;
+  onRemove: () => void;
+}) {
+  const t = useT("goals.flyout");
+  const [search, setSearch] = useState("");
+  const { values, error } = useDimensionValues(
+    workspaceId,
+    binding,
+    row.dimension,
+  );
+  const needle = search.trim().toLocaleLowerCase();
+  const options: ComboboxOption[] = (values ?? [])
+    .filter(
+      (value) =>
+        needle === "" ||
+        value.label.toLocaleLowerCase().includes(needle) ||
+        value.key.toLocaleLowerCase().includes(needle),
+    )
+    .map((value) => ({ value: value.key, label: value.label }));
+  return (
+    <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-start gap-2">
+      <Field label={t("filterDimension", { number })} labelHidden>
+        <Select
+          options={dimensions.map((dimension) => ({
+            value: dimension,
+            label: nameOf(dimension),
+          }))}
+          value={row.dimension}
+          readOnly={readOnly}
+          onValueChange={(dimension) => {
+            if (dimension && dimension !== row.dimension)
+              onChange({ dimension, value: null });
+          }}
+        />
+      </Field>
+      <Field label={t("filterValue", { number })} labelHidden>
+        <Combobox
+          options={options}
+          value={row.value}
+          onValueChange={(value) =>
+            onChange({ dimension: row.dimension, value })
+          }
+          search={{ value: search, onValueChange: setSearch }}
+          loading={values === null && error === null}
+          loadingLabel={t("valuesLoading")}
+          statusLabel={t("valuesStatus", { count: values?.length ?? 0 })}
+          {...(error ? { loadError: { label: error } } : {})}
+          createOption={(text) =>
+            text.trim() ? { value: text.trim(), label: text.trim() } : null
+          }
+          createLabel={(label) => t("useValue", { value: label })}
+          // A saved value not among the ten reads as itself.
+          labelOf={(key) =>
+            values?.find((value) => value.key === key)?.label ?? key
+          }
+          placeholder={t("valuePlaceholder")}
+          searchLabel={t("searchValues")}
+          emptyLabel={t("noValue")}
+          readOnly={readOnly}
+        />
+      </Field>
+      {readOnly ? (
+        <span />
+      ) : (
+        <IconButton
+          icon="close"
+          variant="ghost"
+          label={t("removeFilter", { number })}
+          onClick={onRemove}
+        />
+      )}
+    </div>
+  );
+}
