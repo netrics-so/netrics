@@ -10,9 +10,10 @@ import { useUrlState } from "./use-url-state";
  * and page, read from the URL and kept as state so typing stays
  * immediate, written back without a navigation (useUrlState().shallow,
  * which keeps the leave guard's marks). One rule for every list
- * (packages/ui README, "Page patterns"): a filter, the search and the
- * sort replace the entry; a page pushes one, so Back returns to the
- * previous page. Typing waits SEARCH_WRITE_MS before it is written; a
+ * (packages/ui README, "Page patterns"): every change replaces the entry
+ * (a filter, the search, the sort and the page alike), so Back leaves
+ * the list in one press and a dirty editor's guard keeps its marks.
+ * Typing waits SEARCH_WRITE_MS before it is written; a
  * search still waiting is written at once when the focus moves or a
  * click lands anywhere (to open a row: Back finds the list as it was)
  * and when the document goes away (a reload, another site). A change
@@ -25,8 +26,8 @@ export const SEARCH_WRITE_MS = 250;
 export type ListQuery<Q> = {
   /** The query the list shows (ahead of the URL while typing). */
   query: Q;
-  /** Shows and writes `next` now: replace (a filter, sort) or push (a page). */
-  change(next: Q, mode?: "replace" | "push"): void;
+  /** Shows and writes `next` now, in place of the current entry. */
+  change(next: Q): void;
   /** Shows `next` now and writes it once typing pauses. */
   type(next: Q): void;
   /** Writes a search still waiting, now. */
@@ -55,11 +56,11 @@ export function useListQuery<Q>(
   toParamsRef.current = toParams;
   const waiting = useRef<ReturnType<typeof setTimeout> | null>(null);
   const write = useCallback(
-    (next: Q, mode: "replace" | "push" = "replace") => {
+    (next: Q) => {
       if (waiting.current !== null) clearTimeout(waiting.current);
       waiting.current = null;
       known.current = JSON.stringify(next);
-      shallow(toParamsRef.current(next), mode);
+      shallow(toParamsRef.current(next), "replace");
     },
     [shallow],
   );
@@ -89,10 +90,10 @@ export function useListQuery<Q>(
   );
 
   const change = useCallback(
-    (next: Q, mode: "replace" | "push" = "replace") => {
+    (next: Q) => {
       setQuery(next);
       latest.current = next;
-      write(next, mode);
+      write(next);
     },
     [write],
   );

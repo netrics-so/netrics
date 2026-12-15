@@ -11,11 +11,11 @@ import { allByRole, byRole, hasText, queryByRole } from "@/test/roles";
 import { ConnectionRunsTable } from "./connection-runs-table";
 import { clampedRunsPage, connectionRunsHref, runsPageOf } from "./runs-page";
 
-const push = vi.fn();
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
-  useRouter: () => ({ push, replace: () => {}, refresh: () => {} }),
+  useRouter: () => ({ push: () => {}, replace, refresh: () => {} }),
 }));
 
 // The Sync tab's run history (plan Task 14): paged on the server, 25 to a
@@ -53,7 +53,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmount?.();
   unmount = null;
-  push.mockReset();
+  replace.mockReset();
   vi.useRealTimers();
   document.body.innerHTML = "";
   window.history.replaceState(null, "", "/");
@@ -132,7 +132,8 @@ describe("the Sync tab's runs (plan Task 14)", () => {
     const next = byRole("link", "Next", pages);
     expect(next.getAttribute("href")).toBe(`${BASE}?tab=sync&page=3`);
     await click(next);
-    expect(push).toHaveBeenCalledWith(`${BASE}?tab=sync&page=3`, {
+    // A page replaces the entry, as a filter does (#1239).
+    expect(replace).toHaveBeenCalledWith(`${BASE}?tab=sync&page=3`, {
       scroll: false,
     });
     const previous = byRole("link", "Previous", pages);

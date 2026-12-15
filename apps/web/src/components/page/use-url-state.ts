@@ -58,10 +58,10 @@ export type UrlState = {
    * after the write (#1152). Applies to the URL as it is now, so a
    * delayed write never undoes another one. The URL's fragment is kept.
    *
-   * The rule (packages/ui README, "Page patterns"): what narrows or
-   * orders a list (filters, search, sort) replaces, so typing leaves no
-   * trail; opening a named thing (a flyout, a tab that is a place) and
-   * a list's page push, so Back and Forward reach them.
+   * The rule (packages/ui README, "Page patterns"): what narrows,
+   * orders or pages a list (filters, search, sort, page) replaces, so
+   * typing and paging leave no trail; opening a named thing (a flyout, a
+   * tab that is a place) pushes, so Back and Forward reach it.
    */
   shallow(
     changes: Record<string, string | null>,

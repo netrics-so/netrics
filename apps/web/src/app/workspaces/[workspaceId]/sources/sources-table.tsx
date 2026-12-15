@@ -447,7 +447,7 @@ export function ConnectedList({
               link={(n, props) => (
                 <PageLink
                   href={href({ page: n === 1 ? null : String(n) })}
-                  onFollow={() => change({ ...query, page: n }, "push")}
+                  onFollow={() => change({ ...query, page: n })}
                   {...props}
                 />
               )}
