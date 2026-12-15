@@ -13,7 +13,7 @@ import { settingsDe } from "@/messages/settings/de";
 import { settingsEn } from "@/messages/settings/en";
 
 import type { ThemeCard } from "./theme-rows";
-import { ThemesGrid } from "./themes-grid";
+import { NAVIGATION_GIVE_UP_MS, ThemesGrid } from "./themes-grid";
 
 const push = vi.fn();
 const refresh = vi.fn();
@@ -342,5 +342,48 @@ describe("ThemesGrid", () => {
     expect(list(t.custom)).toBeNull();
     const header = document.querySelector('[data-slot="page-header"]')!;
     expect(document.activeElement).toBe(buttons(header, t.newTheme)[0]);
+  });
+
+  it("lets the cards act again when the page is restored from the back/forward cache", async () => {
+    createTheme.mockResolvedValue({ theme: { id: ID(7) } });
+    await mount();
+    const buttonsOf = () =>
+      cards(t.builtin).map((card) => card.querySelector("button")!);
+    await act(async () => buttonsOf()[0]!.click());
+    await settle();
+    expect(buttonsOf()[1]!.disabled).toBe(true);
+    await act(async () => {
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      );
+    });
+    expect(buttonsOf()[1]!.disabled).toBe(false);
+    await act(async () => buttonsOf()[1]!.click());
+    await settle();
+    expect(createTheme).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives a navigation that never lands up after its time, and the cards act again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      createTheme.mockResolvedValue({ theme: { id: ID(7) } });
+      await mount();
+      const second = () => cards(t.builtin)[1]!.querySelector("button")!;
+      await act(async () =>
+        cards(t.builtin)[0]!.querySelector("button")!.click(),
+      );
+      await settle();
+      expect(push).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        vi.advanceTimersByTime(NAVIGATION_GIVE_UP_MS - 100);
+      });
+      expect(second().disabled).toBe(true);
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(second().disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

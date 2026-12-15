@@ -13,7 +13,7 @@ import { Section } from "@netrics/ui/components/section";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
@@ -26,6 +26,12 @@ import { copyName } from "@/lib/theme-name";
 
 import { NewThemeFlyout } from "./new-theme-flyout";
 import { contrastChip, type ThemeCard } from "./theme-rows";
+
+/**
+ * How long Customize waits for the editor to open before it takes the
+ * navigation as failed and lets the cards act again.
+ */
+export const NAVIGATION_GIVE_UP_MS = 15_000;
 
 /**
  * The Themes page (spec "Themes", the card grid page): its header with
@@ -69,11 +75,31 @@ export function ThemesGrid({
     ...(readOnlyReason ? { invalidNotice: readOnlyReason } : {}),
   });
   // One request at a time from the cards: a double click sends once.
-  // Customize keeps it until the editor has opened (the transition), so
-  // no other Customize makes a second copy meanwhile.
+  // After a successful Customize nothing releases it: the route change to
+  // the editor unmounts this grid, so no other Customize makes a second
+  // copy meanwhile. Two ways the page can stay with the navigation gone
+  // are covered by `release`: the page restored from the back/forward
+  // cache, and a navigation that never lands (a hard-load fallback that
+  // failed or was stopped), given up after NAVIGATION_GIVE_UP_MS.
   const busy = useRef(false);
   const [customizing, setCustomizing] = useState<string | null>(null);
-  const [, startNavigation] = useTransition();
+  const giveUp = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const release = useCallback(() => {
+    if (giveUp.current) clearTimeout(giveUp.current);
+    giveUp.current = null;
+    busy.current = false;
+    setCustomizing(null);
+  }, []);
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) release();
+    };
+    window.addEventListener("pageshow", restored);
+    return () => {
+      window.removeEventListener("pageshow", restored);
+      if (giveUp.current) clearTimeout(giveUp.current);
+    };
+  }, [release]);
   // After a delete: the card that takes the focus once the list no longer
   // shows the deleted one (null: the page's New theme).
   const [refocus, setRefocus] = useState<{
@@ -111,16 +137,17 @@ export function ThemesGrid({
         ...(theme.kind === "custom" ? { tokens: theme.tokens } : {}),
       });
       if (open) {
-        // Busy until the page leaves: no finally releases it.
-        startNavigation(() => router.push(themeHref(workspaceId, made.id)));
+        // Busy until the page leaves (no finally releases it), or until
+        // the navigation is given up.
+        router.push(themeHref(workspaceId, made.id));
+        giveUp.current = setTimeout(release, NAVIGATION_GIVE_UP_MS);
         return;
       }
       notify({ kind: "success", title: list("duplicated", { name }) });
       router.refresh();
       busy.current = false;
     } catch (cause) {
-      busy.current = false;
-      setCustomizing(null);
+      release();
       notify({ kind: "error", title: apiErrorMessage(cause, locale) });
     }
   }
