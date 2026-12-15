@@ -326,3 +326,39 @@ describe("I-A: a guard mounted on only some states of a route", () => {
     expect(formShown()).toBeNull();
   });
 });
+
+describe("#1267: a Leave at Back leaves nothing behind its page", () => {
+  it("the wait for the Back (no Navigation API) is cleared when the last guard goes", async () => {
+    await startPage(<ItemsPage />, "/items");
+    await act(async () => pushPageState("/items?item=1"));
+    await still();
+    await act(async () => forms.setDirty(true));
+    await still();
+    await back();
+    expect(question()).toContain("Leave form item 1?");
+    // The wait's 500 ms, made long enough that it cannot end by itself
+    // before the page is gone, whatever the machine's load.
+    const realSetTimeout = globalThis.setTimeout;
+    const waits: ReturnType<typeof setTimeout>[] = [];
+    const set = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+      run: () => void,
+      ms?: number,
+    ) => {
+      const id = realSetTimeout(run, ms === 500 ? 60_000 : ms);
+      if (ms === 500) waits.push(id);
+      return id;
+    }) as typeof setTimeout);
+    const cleared = vi.spyOn(globalThis, "clearTimeout");
+    try {
+      await answer("Leave");
+      expect(waits).toHaveLength(1);
+      await unmount?.();
+      unmount = null;
+      expect(cleared).toHaveBeenCalledWith(waits[0]);
+    } finally {
+      set.mockRestore();
+      cleared.mockRestore();
+      for (const id of waits) clearTimeout(id);
+    }
+  });
+});

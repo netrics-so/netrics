@@ -42,8 +42,23 @@ export function HashFocus({ ids }: { ids: readonly string[] }) {
       target.scrollIntoView({ block: "start" });
       focusable.focus({ preventScroll: true });
     }
+    // Pending frames and timers, cleared when it is gone: one that ran
+    // later would find no page, or no `window` at all in a test (#1267).
+    const frames = new Set<number>();
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    function later(run: () => void) {
+      const frame = requestAnimationFrame(() => {
+        frames.delete(frame);
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          run();
+        }, 0);
+        timers.add(timer);
+      });
+      frames.add(frame);
+    }
     // After the router has written the URL and painted.
-    const soon = () => requestAnimationFrame(() => setTimeout(land, 0));
+    const soon = () => later(land);
     function onClick(event: MouseEvent) {
       const anchor = (event.target as Element | null)?.closest?.("a[href]");
       if (!(anchor instanceof HTMLAnchorElement)) return;
@@ -53,11 +68,9 @@ export function HashFocus({ ids }: { ids: readonly string[] }) {
     }
     // The leave guard's listener runs in the same popstate, before land.
     const onPop = () =>
-      requestAnimationFrame(() =>
-        setTimeout(() => {
-          if (!lastPopWasLeaveGuards()) land();
-        }, 0),
-      );
+      later(() => {
+        if (!lastPopWasLeaveGuards()) land();
+      });
     soon();
     window.addEventListener("hashchange", soon);
     window.addEventListener("popstate", onPop);
@@ -66,6 +79,8 @@ export function HashFocus({ ids }: { ids: readonly string[] }) {
       window.removeEventListener("hashchange", soon);
       window.removeEventListener("popstate", onPop);
       document.removeEventListener("click", onClick);
+      for (const frame of frames) cancelAnimationFrame(frame);
+      for (const timer of timers) clearTimeout(timer);
     };
   }, [key]);
   return null;
