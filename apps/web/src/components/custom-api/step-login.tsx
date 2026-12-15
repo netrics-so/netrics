@@ -11,8 +11,8 @@ import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
 import { RadioGroup } from "@netrics/ui/components/radio-group";
+import { SecretInput } from "@netrics/ui/components/secret-input";
 
-import { SecretInput } from "@/components/secret-input";
 import {
   credentialNames,
   defaultAuth,
@@ -93,6 +93,7 @@ function SecretField({
   onChange: (name: string, value: string | undefined) => void;
 }) {
   const t = useT("customApi.login");
+  const common = useT("common");
   const issue = useFieldIssue(id);
   if (saved)
     return (
@@ -130,6 +131,7 @@ function SecretField({
       ) : (
         <SecretInput
           id={id}
+          revealLabel={common("showSecret", { label })}
           value={value}
           onBlur={issue.onBlur}
           onChange={(event) => onChange(name, event.target.value)}

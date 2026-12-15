@@ -20,6 +20,7 @@ import { Card } from "@netrics/ui/components/card";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { KeyValueList } from "@netrics/ui/components/key-value-list";
+import { SecretInput } from "@netrics/ui/components/secret-input";
 
 import { apiErrorMessage, updateConnection } from "@/lib/api";
 import { startCustomOAuth } from "@/lib/custom-api";
@@ -30,8 +31,6 @@ import { useKeepFocus } from "@/lib/keep-focus";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { useSourcesChanged } from "@/lib/sources-changed";
-
-import { SecretInput } from "@/components/secret-input";
 
 import type { SecretEntry } from "./step-login";
 
@@ -339,6 +338,7 @@ export function CustomApiConnectionLogin({
               ) : (
                 <SecretInput
                   id={`custom-api-connection-secret-${name}`}
+                  revealLabel={common("showSecret", { label })}
                   readOnly={pending}
                   aria-busy={pending || undefined}
                   value={values[name] ?? ""}

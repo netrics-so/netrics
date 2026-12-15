@@ -9,6 +9,7 @@ import {
   ReadOnlyStates,
   RemoteChoices,
   SearchableChoices,
+  SecretStates,
   SourceForm,
   TimeZoneSelect,
 } from "./form-examples";
@@ -16,7 +17,8 @@ import {
 /**
  * The form components in one section, as a create flyout would use them:
  * the same form empty and filled in side by side, then the field states,
- * the choice controls, and long text in a narrow box.
+ * the choice controls, the secret fields, the form parts, and long text in
+ * a narrow box.
  */
 export async function FormSection() {
   const t = await getT("gallery.form");
@@ -35,6 +37,9 @@ export async function FormSection() {
       </GalleryGroup>
       <GalleryGroup label={t("choices")}>
         <ChoiceStates />
+      </GalleryGroup>
+      <GalleryGroup label={t("secrets")}>
+        <SecretStates />
       </GalleryGroup>
       <GalleryGroup label={t("parts")}>
         <FormParts />
