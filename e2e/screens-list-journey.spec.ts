@@ -217,13 +217,14 @@ test("no screens: the empty state with Pair screen", async ({
   await expect(content.getByText(t.emptyTitle, { exact: true })).toBeVisible();
   await expect(content.getByText(t.emptyDescription)).toBeVisible();
   await expect(page.getByRole("group", { name: t.tilesLabel })).toHaveCount(0);
-  // The header's and the empty state's: both lead to pairing here.
+  // The header's and the empty state's: both open the pairing flyout
+  // here (`?pair=1`).
   const pairs = content.getByRole("link", { name: t.pairScreen });
   await expect(pairs).toHaveCount(2);
   for (const pair of await pairs.all())
     await expect(pair).toHaveAttribute(
       "href",
-      `/devices/approve?workspace=${workspaceId}`,
+      `/workspaces/${workspaceId}/screens?pair=1`,
     );
   await expect(
     content.getByText(t.descriptionNone, { exact: true }),

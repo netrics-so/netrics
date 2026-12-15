@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { workspaceAreas, type NavPermissions } from "@/lib/app-nav";
-import { connectTvHref } from "@/lib/device-platform";
+import { pairHref } from "@/lib/build-links";
 
 import { builtInCommands, type BuiltInContext } from "./built-in";
 
@@ -145,7 +145,9 @@ describe("builtInCommands: actions", () => {
     expect(run("action:create-dashboard")).toBe(
       `/workspaces/${W}/dashboards#new-dashboard`,
     );
-    expect(run("action:pair-screen")).toBe(connectTvHref(W));
+    // The Screens page with the pairing flyout open (plan Task 12).
+    expect(run("action:pair-screen")).toBe(pairHref(W));
+    expect(run("action:pair-screen")).toBe(`/workspaces/${W}/screens?pair=1`);
     expect(run("action:invite")).toBe(`/workspaces/${W}/team#invite-email`);
   });
 

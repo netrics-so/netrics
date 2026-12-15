@@ -66,6 +66,11 @@ export function pairHref(
   });
 }
 
+/** The Screens list. */
+export function screensHref(workspaceId: string): string {
+  return workspacePath(workspaceId, "screens");
+}
+
 /** The Screens list with one screen's flyout open. */
 export function screenHref(workspaceId: string, deviceId: string): string {
   return withQuery(workspacePath(workspaceId, "screens"), { screen: deviceId });
