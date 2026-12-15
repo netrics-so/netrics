@@ -71,6 +71,8 @@
   --color-selected: var(--selected);
   --color-on-selected: var(--on-selected);
   --color-on-selected-muted: var(--on-selected-muted);
+  --color-system-selected: var(--system-selected);
+  --color-system-on-selected: var(--system-on-selected);
   --color-scrim: var(--scrim);
 
   --shadow-layer: var(--shadow-layer);

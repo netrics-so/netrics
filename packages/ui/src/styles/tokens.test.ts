@@ -60,6 +60,8 @@ const SHARED_TOKENS = [
   "--z-notice",
   "--z-layer",
   "--focus-ring-width",
+  "--system-selected",
+  "--system-on-selected",
 ] as const;
 
 interface Rule {
@@ -214,6 +216,11 @@ describe("tokens.css", () => {
     expect(dark.get("--on-accent")).toBe("var(--on-ink)");
   });
 
+  it("names the system's selected-item colours for forced colours", () => {
+    expect(light.get("--system-selected")).toBe("SelectedItem");
+    expect(light.get("--system-on-selected")).toBe("SelectedItemText");
+  });
+
   it("stacks layers and popups on one level, the notice bar under them", () => {
     // One level: the later-opened paints above (portal order), so a popup
     // left open under a palette or modal dims with the page.
@@ -295,6 +302,9 @@ describe("tokens.css", () => {
     // line read on it, its tone's dot (the on-ink shades) shows on it,
     // and the fill is far from what is beside it: a resting tile
     // (--background), a hovered one (--subtle), the page's surface.
+    // A pressed tile does not change under the pointer (fix round 3), so
+    // its hover fill is --selected itself and these pairs cover it too;
+    // stat-tile.test.tsx checks it has no hover class.
     pairs.push(
       ["--on-selected", "--selected", 4.5],
       ["--on-selected-muted", "--selected", 4.5],

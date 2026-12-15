@@ -51,10 +51,18 @@ const DOT: Record<Exclude<StatTileTone, "default">, string> = {
 
 /** The tone's dot on a pressed (inverted, ink) tile: the on-ink shades. */
 const DOT_ON_SELECTED: Record<Exclude<StatTileTone, "default">, string> = {
-  ok: "bg-ok-on-ink",
-  warning: "bg-warn-on-ink",
-  error: "bg-bad-on-ink",
+  ok: "bg-ok-on-ink forced-colors:bg-system-on-selected",
+  warning: "bg-warn-on-ink forced-colors:bg-system-on-selected",
+  error: "bg-bad-on-ink forced-colors:bg-system-on-selected",
 };
+
+/**
+ * A pressed tile's own colours in forced colours (Windows high contrast),
+ * where the ink fill would give way to the system's button colours and a
+ * pressed tile look like a resting one: the system's selected item and
+ * its text instead (#1192 fix round 3).
+ */
+const FORCED_SELECTED_TEXT = "forced-colors:text-system-on-selected";
 
 // Compact (tile-compact: in a group laid out compact, below 720 px): one
 // line of 44 px or more: the tone's dot, the label, then the figure; the
@@ -180,12 +188,18 @@ export function StatTile({
         // Focus is the only 2 px outline (outside, with a gap), pressed
         // or not.
         "outline-none focus-visible:focus-ring",
-        // Pressed: inverted (the ink fill, light text), a little lighter
-        // under the pointer. Resting: the faint --subtle under the
-        // pointer, nowhere near the pressed fill. Nothing moves: the
-        // same weight and the same parts in both states.
+        // Pressed: inverted (the ink fill, light text); the current
+        // choice, it does not change under the pointer, so its text and
+        // dot keep their contrast. In forced colours: the system's
+        // selected item. Resting: the faint --subtle under the pointer,
+        // nowhere near the pressed fill. Nothing moves: the same weight
+        // and the same parts in both states.
         pressed
-          ? "bg-selected text-on-selected hover:bg-selected/88"
+          ? cn(
+              "bg-selected text-on-selected",
+              "forced-colors:[forced-color-adjust:none] forced-colors:bg-system-selected",
+              FORCED_SELECTED_TEXT,
+            )
           : "hover:bg-subtle",
         className,
       )}
@@ -195,12 +209,24 @@ export function StatTile({
       <span className="flex min-w-0 items-start justify-between gap-2 tile-compact:contents">
         {/* A whole-pixel line (20 px, not the inherited 19.5), so a row
             of tiles never puts what follows on a half pixel. */}
-        <span className={cn(LABEL, "leading-5", pressed && "text-on-selected")}>
+        <span
+          className={cn(
+            LABEL,
+            "leading-5",
+            pressed && ["text-on-selected", FORCED_SELECTED_TEXT],
+          )}
+        >
           <Dot tone={tone} pressed={pressed} />
           <Truncate className={LABEL_TEXT}>{label}</Truncate>
         </span>
       </span>
-      <span className={cn(VALUE, "block", pressed && "text-on-selected")}>
+      <span
+        className={cn(
+          VALUE,
+          "block",
+          pressed && ["text-on-selected", FORCED_SELECTED_TEXT],
+        )}
+      >
         <Truncate text={valueText}>{value}</Truncate>
       </span>
       {footer ? (
@@ -209,7 +235,10 @@ export function StatTile({
         <span
           id={footerId}
           aria-hidden="true"
-          className={cn(FOOTER, pressed && "text-on-selected-muted")}
+          className={cn(
+            FOOTER,
+            pressed && ["text-on-selected-muted", FORCED_SELECTED_TEXT],
+          )}
         >
           {footer}
         </span>

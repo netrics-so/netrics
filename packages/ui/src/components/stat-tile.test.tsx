@@ -220,9 +220,10 @@ describe("StatTile pressed look (#1192: inverted)", () => {
     expect(rootClasses(off)).not.toContain("bg-selected");
     expect(off).not.toContain("on-selected");
     // A resting tile's hover is the faint --subtle, never the pressed
-    // fill; a pressed one dims a little under the pointer.
+    // fill; a pressed one (the current choice) does not change under the
+    // pointer, so its text and dot keep their contrast (fix round 3).
     expect(rootClasses(off)).toContain("hover:bg-subtle");
-    expect(rootClasses(on)).not.toContain("hover:bg-subtle");
+    expect(rootClasses(on).filter((c) => c.startsWith("hover:"))).toEqual([]);
   });
 
   it("toggling moves nothing: the same weight, no mark that comes and goes", () => {
@@ -243,6 +244,24 @@ describe("StatTile pressed look (#1192: inverted)", () => {
     expect(
       tile(true, "error").match(/data-slot="stat-tile-dot"/g),
     ).toHaveLength(1);
+  });
+
+  it("in forced colours a pressed tile is the system's selected item, its text, line and dot in the selected text colour", () => {
+    const on = tile(true, "error");
+    expect(rootClasses(on)).toEqual(
+      expect.arrayContaining([
+        "forced-colors:[forced-color-adjust:none]",
+        "forced-colors:bg-system-selected",
+        "forced-colors:text-system-on-selected",
+      ]),
+    );
+    // Every part that sets its own colour follows it there.
+    expect(
+      on.match(/forced-colors:text-system-on-selected/g)!.length,
+    ).toBeGreaterThanOrEqual(4);
+    expect(on).toContain("forced-colors:bg-system-on-selected");
+    // A resting tile keeps the system's own colours.
+    expect(tile(false, "error")).not.toContain("system-");
   });
 
   it("focus stays the 2 px ring outside the tile, pressed or not", () => {
