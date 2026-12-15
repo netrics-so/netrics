@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
 import { releaseHistoryGuard, useLeaveGuard } from "@/lib/leave-guard";
@@ -75,6 +76,71 @@ describe("HashFocus", () => {
     await frames();
     expect(document.activeElement?.textContent).toBe("Danger zone");
   });
+
+  // #1267: the work it schedules (a frame, then a timer) must not run once
+  // it is gone: a test's environment may be torn down by then. The page
+  // stays (it is outside the root), so work that ran would move the focus.
+  it.each([
+    { when: "opening on the hash", settled: false, start: () => {} },
+    {
+      when: "a link to it",
+      settled: true,
+      start: () => document.querySelector<HTMLAnchorElement>("a")!.click(),
+    },
+    {
+      when: "Back or Forward",
+      settled: true,
+      start: () => window.dispatchEvent(new PopStateEvent("popstate")),
+    },
+    {
+      when: "a hash change",
+      settled: true,
+      start: () => window.dispatchEvent(new HashChangeEvent("hashchange")),
+    },
+  ])(
+    "unmounted while $when is pending: nothing runs afterwards",
+    ({ settled, start }) => {
+      vi.useFakeTimers({
+        toFake: [
+          "setTimeout",
+          "clearTimeout",
+          "requestAnimationFrame",
+          "cancelAnimationFrame",
+        ],
+      });
+      try {
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        window.history.replaceState(null, "", "/#danger-zone");
+        document.body.innerHTML =
+          '<a href="#danger-zone">Delete…</a>' +
+          '<section id="danger-zone"><h2>Danger zone</h2></section>';
+        (
+          globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+        ).IS_REACT_ACT_ENVIRONMENT = true;
+        const container = document.createElement("div");
+        document.body.append(container);
+        const root = createRoot(container);
+        act(() => root.render(<HashFocus ids={["danger-zone"]} />));
+        if (settled) {
+          // The landing on mount is done; the focus goes back.
+          act(() => vi.runAllTimers());
+          expect(scrolled).toHaveBeenCalledOnce();
+          (document.activeElement as HTMLElement).blur();
+          scrolled.mockClear();
+        }
+        start();
+        expect(vi.getTimerCount()).toBeGreaterThan(0);
+        act(() => root.unmount());
+        expect(vi.getTimerCount()).toBe(0);
+        expect(() => vi.runAllTimers()).not.toThrow();
+        expect(scrolled).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(document.body);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("a leave guard's own history step (its extra entry taken back) moves no focus", async () => {
     Element.prototype.scrollIntoView = () => {};
