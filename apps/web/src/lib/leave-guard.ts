@@ -266,11 +266,33 @@ export function leavesPage(
  *   history (its family), so it may land before the tab or filter the
  *   reader came from: a form on one tab reached from another tab that
  *   held a guard lands on the page before; an item editor opened over a
- *   filtered list lands on the list without the filter.
+ *   filtered list lands on the list without a filter that was pushed
+ *   above it (a filter written in place stays).
  * - A Leave that lands on an entry of the page the module cannot place
  *   (made before the module loaded, or by a raw write): the editor is
  *   still shown with its work. Untouched, the next Back leaves without
- *   a second question; once the reader types or clicks, it asks again.
+ *   a second question. After such a Leave the guard arms again on a
+ *   key, a pointer press, an `input` event, or the form turning clean
+ *   and then dirty; not on focus alone, and not when code changes a
+ *   form that stays dirty (that change goes with the next untouched
+ *   Back).
+ * - A key press or a click while a slow page still shows the form just
+ *   left arms the guard for it once more; the form then unmounts and
+ *   one entry is left: one Back shows the same view once.
+ * - A jump through the browser's history list while dirty is not asked
+ *   about (Back cannot be cancelled, and the module only learns of it
+ *   afterwards). To another page: the work is gone. To an earlier entry
+ *   of the same page: the work is still shown and the next untouched
+ *   Back leaves without a question. A Forward press after such a jump
+ *   can do nothing.
+ * - Without the Navigation API, a Leave whose traversal takes over
+ *   500 ms (a slow full load of an earlier document's page) is taken
+ *   for having nothing below: `onLeaveInPlace` runs as well, and the
+ *   reader lands one entry further back.
+ * - Without the Navigation API, a router entry above the work that
+ *   shows the floor's URL (a tab link back to the first tab) is taken
+ *   for the floor: the question comes one Back early. Stay keeps
+ *   everything.
  * - Forward after a Leave can reach a state the reader saved past: the
  *   clean create form of a flyout that had moved to what it made.
  *
@@ -1357,7 +1379,23 @@ function stayInPlace(target: HistoryGuard, href: string) {
  * (`confirmLeave()`), registered here. Render the returned dialog.
  * With `{ history: true }` browser Back asks too (see the sentinel above).
  *
- * Three rules for pages (packages/ui README, "Page patterns"):
+ * For implementers, in three sentences:
+ * - Put `useLeaveGuard(dirty, …, { history: true })` in the component
+ *   that holds the work and keep that component mounted across every
+ *   state the page pushes (no `key` by tab, no skeleton swap); change
+ *   the URL only through the module's helpers or the router on the same
+ *   path, never a raw `history.pushState` / `replaceState`.
+ * - After a save, just turn clean and navigate as you like; never call
+ *   `releaseHistoryGuard` or step back after a save, and use `entryKey`
+ *   only for a component that stays mounted while the URL changes what
+ *   it shows (a wizard's step, Data & measures' model).
+ * - Leave from a page guard goes back past every state of the page that
+ *   led to the form, so a test should expect the page or the list
+ *   before it, not the previous tab or a pushed filter, and a
+ *   `GuardedFlyout` always closes in place.
+ *
+ * The three rules for pages, in full (packages/ui README, "Page
+ * patterns"):
  * 1. Every URL change a page makes itself goes through this module
  *    (`useUrlState().shallow`, `ShallowLink`, `useFlyoutParam`,
  *    `pushPageState` / `replacePageState`), never a raw
@@ -1377,7 +1415,8 @@ function stayInPlace(target: HistoryGuard, href: string) {
  *    before the tab or filter the reader came from (a whole-page editor
  *    leaves its page; a form on one tab leaves the form and lands on the
  *    tab before or on the page before; an item editor opened over a
- *    filtered list lands on the list without the filter); a
+ *    filtered list lands on the list without a filter that was pushed
+ *    above it, while a filter written in place stays); a
  *    `GuardedFlyout` closes in place. Only a component that stays
  *    mounted while the URL changes what it holds passes `entryKey`
  *    (Data & measures' workspace, a wizard's `?step=`).

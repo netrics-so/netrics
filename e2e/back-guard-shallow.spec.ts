@@ -604,3 +604,47 @@ test.describe("fix round 4: typing never moves the page; entries of an earlier d
     await savedReloadedTypedBack(page, testInfo.project.name as Locale, false);
   });
 });
+
+/**
+ * Entries above unsaved work that the module did not make and cannot
+ * mark (in-page anchors): the guard's extra entry stays live below them
+ * (fix round 5, C-X1's class). Back walks the anchors, then the guard's
+ * own entry, then asks.
+ */
+async function anchorsAboveUnsavedWork(page: Page, locale: Locale) {
+  const t = text(locale);
+  await page.goto(`/gallery/page-frame?theme=light&locale=${locale}`);
+  await openGallery(page, locale, "&galleryEditor=1");
+  const notes = page.getByRole("textbox", { name: t.editorNotes });
+  await notes.fill("A note");
+  await page.evaluate(() => (window.location.hash = "#s1"));
+  await page.evaluate(() => (window.location.hash = "#s2"));
+  await expect(page).toHaveURL(/#s2$/);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/#s1$/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/#s/);
+  await expect(questions(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(questions(page)).toHaveCount(1);
+  await expect(page).toHaveURL(/\/gallery\?/);
+  await questions(page)
+    .getByRole("button", { name: common(locale).stay })
+    .click();
+  await expect(notes).toHaveValue("A note");
+  await expect(page).toHaveURL(/\/gallery\?/);
+}
+
+test.describe("fix round 5: entries above unsaved work that the guard did not make", () => {
+  test("unsaved notes, two in-page anchors, then Back three times: the third asks; Stay keeps the notes", async ({
+    page,
+  }, testInfo) => {
+    await anchorsAboveUnsavedWork(page, testInfo.project.name as Locale);
+  });
+
+  test("the same without the Navigation API", async ({ page }, testInfo) => {
+    await withoutNavigationApi(page);
+    await anchorsAboveUnsavedWork(page, testInfo.project.name as Locale);
+  });
+});
