@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
+import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { type Locale } from "./support/labels.ts";
@@ -7,11 +9,12 @@ import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import { becomeViewer } from "./support/viewer.ts";
 
-// A viewer learns why actions are missing (#636): on the home and
-// Dashboards pages and on a dashboard's own page, a short note names the
-// role and who can change it, with a link to the Team page. Owners see no
-// such note. The Connected list says it on its disabled Add source
-// instead (connected-list-journey.spec.ts).
+// A viewer learns why actions are missing (#636): on the home page and
+// on a dashboard's own page, a short note names the role and who can
+// change it, with a link to the Team page. Owners see no such note. The
+// Connected list says it on its disabled Add source instead
+// (connected-list-journey.spec.ts), the Dashboards list on its disabled
+// New dashboard (spec "Decided in the owner's name").
 
 function hint(locale: Locale) {
   return (locale === "de" ? workspaceDe : workspaceEn).workspace.viewerHint;
@@ -37,7 +40,19 @@ test("viewers see why actions are missing", async ({ page }, testInfo) => {
     .dashboard.id;
 
   await becomeViewer(workspaceId);
-  for (const area of ["", "/dashboards", `/dashboards/${dashboardId}`]) {
+  // The Dashboards list: the reason is on its disabled New dashboard.
+  await page.goto(`/workspaces/${workspaceId}/dashboards`);
+  const newDashboard = page
+    .getByTestId("content")
+    .getByRole("button", {
+      name: (locale === "de" ? dashboardsDe : dashboardsEn).dashboardsPage
+        .newDashboard,
+    })
+    .first();
+  await expect(newDashboard).toHaveAttribute("aria-disabled", "true");
+  await expect(newDashboard).toHaveAccessibleDescription(t.text);
+  await expect(note).toHaveCount(0);
+  for (const area of ["", `/dashboards/${dashboardId}`]) {
     await page.goto(`/workspaces/${workspaceId}${area}`);
     await expect(note).toBeVisible();
   }

@@ -19,6 +19,9 @@ const pluralBranch = (message: string, branch: string) =>
 const updateLabels = (locale: Locale) =>
   (locale === "de" ? dashboardsDe : dashboardsEn)
     .storeUpdate as (typeof dashboardsEn)["storeUpdate"];
+const listLabels = (locale: Locale) =>
+  (locale === "de" ? dashboardsDe : dashboardsEn)
+    .dashboardsPage as (typeof dashboardsEn)["dashboardsPage"];
 
 /**
  * Template updates (11E) in the browser, in English and in German: the
@@ -33,6 +36,7 @@ test("a customer reviews and applies a store-template update", async ({
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const u = updateLabels(locale),
+    listT = listLabels(locale),
     data = labels(locale);
   const name = "App portfolio";
 
@@ -94,13 +98,15 @@ test("a customer reviews and applies a store-template update", async ({
     return text;
   };
 
-  // 1. The dashboard says an update is available; the badge opens it.
+  // 1. The dashboard's card says an update is available; Review update in
+  // its menu opens it.
   await page.goto(`/workspaces/${workspaceId}/dashboards`);
-  const badge = page.getByRole("link", {
-    name: fill(u.badgeNamed, { name }),
-  });
-  await expect(badge).toHaveText(u.badge);
-  await badge.click();
+  const card = page.getByRole("article", { name, exact: true });
+  await expect(card.getByText(u.badge, { exact: true })).toBeVisible();
+  await card
+    .getByRole("button", { name: fill(listT.menuLabel, { name }) })
+    .click();
+  await page.getByRole("menuitem", { name: listT.menu.review }).click();
   await expect(page).toHaveURL(updatePath);
   await expect(
     page.getByRole("heading", { level: 1, name: fill(u.title, { name }) }),
@@ -246,23 +252,24 @@ test("a customer reviews and applies a store-template update", async ({
   );
   await expect(page.getByText(u.studioArchived)).toBeVisible();
 
-  // 7. The original is archived: not in the grid, in its own section,
-  // under a dated name; the copy on the screens keeps the name (#783).
+  // 7. The original is archived: not in the grid, under its own tile,
+  // with a dated name; the copy on the screens keeps the name (#783).
   await page.goto(`/workspaces/${workspaceId}/dashboards`);
-  const grid = page.getByRole("list", {
-    name: (locale === "de" ? dashboardsDe : dashboardsEn).dashboardsPage.list,
-  });
+  const grid = page.getByRole("list", { name: listT.list });
   await expect(grid.getByText(name, { exact: true })).toHaveCount(1);
-  const archived = page.locator("details.dashboards-archived");
-  await archived.locator("summary").click();
-  await expect(
-    archived.getByText(
-      new RegExp(
-        `^${name} \\((?:archived|archiviert) \\d{4}-\\d{2}-\\d{2}\\)$`,
-      ),
-    ),
-  ).toBeVisible();
-  await archived.getByRole("link", { name: u.switchBackLink }).click();
+  await page
+    .getByRole("group", { name: listT.tilesLabel })
+    .getByRole("button", { name: new RegExp(`^${listT.tiles.archived}`) })
+    .click();
+  const archivedName = new RegExp(
+    `^${name} \\((?:archived|archiviert) \\d{4}-\\d{2}-\\d{2}\\)$`,
+  );
+  const archived = grid.getByRole("article", { name: archivedName });
+  await expect(archived).toBeVisible();
+  await expect(grid.getByRole("article")).toHaveCount(1);
+  await archived.getByRole("button", { name: /./ }).click();
+  await expect(page.getByRole("menuitem")).toHaveText([listT.menu.switchBack]);
+  await page.getByRole("menuitem", { name: listT.menu.switchBack }).click();
   await expect(page).toHaveURL(updatePath);
 
   // 8. Switch back: the original returns, the update is offered again.
@@ -424,10 +431,9 @@ test("a data-only update finishes and offers nothing empty afterwards", async ({
   await page.goto(updatePath);
   await expect(page.getByText(u.upToDate)).toBeVisible();
   await page.goto(`/workspaces/${workspaceId}/dashboards`);
-  await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: fill(u.badgeNamed, { name }) }),
-  ).toHaveCount(0);
+  const card = page.getByRole("article", { name, exact: true });
+  await expect(card).toBeVisible();
+  await expect(card.getByText(u.badge, { exact: true })).toHaveCount(0);
   await page.goto(`/workspaces/${workspaceId}/data`);
   await expect(
     page.getByRole("region", { name: fill(u.dataBanner, { name }) }),

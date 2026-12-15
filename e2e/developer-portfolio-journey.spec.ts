@@ -82,8 +82,9 @@ test("the Developer portfolio installs with an overview and a slide per project"
   const { workspaceId } = await startWorkspace(page, locale);
   await seed(workspaceId);
 
-  await page.goto(`/workspaces/${workspaceId}/dashboards`);
-  await page.getByRole("link", { name: new RegExp(d.title) }).click();
+  // The template's page (the Templates index, which will link it, is
+  // plan Task 21's; the Dashboards list no longer holds a templates row).
+  await page.goto(`/workspaces/${workspaceId}/dashboards/developer`);
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${workspaceId}/dashboards/developer$`),
   );

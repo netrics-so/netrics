@@ -1,14 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { NEW_DASHBOARD_HASH } from "@/app/workspaces/[workspaceId]/dashboards/dashboards-browser";
 import { workspaceAreas, type NavPermissions } from "@/lib/app-nav";
 import { connectTvHref } from "@/lib/device-platform";
 
-import {
-  builtInCommands,
-  CREATE_DASHBOARD_HASH,
-  type BuiltInContext,
-} from "./built-in";
+import { builtInCommands, type BuiltInContext } from "./built-in";
 
 const W = "11111111-2222-3333-4444-555555555555";
 const OWNER: NavPermissions = {
@@ -148,9 +143,8 @@ describe("builtInCommands: actions", () => {
     };
     expect(run("action:add-source")).toBe(`/workspaces/${W}/connections/new`);
     expect(run("action:create-dashboard")).toBe(
-      `/workspaces/${W}/dashboards${NEW_DASHBOARD_HASH}`,
+      `/workspaces/${W}/dashboards#new-dashboard`,
     );
-    expect(CREATE_DASHBOARD_HASH).toBe(NEW_DASHBOARD_HASH);
     expect(run("action:pair-screen")).toBe(connectTvHref(W));
     expect(run("action:invite")).toBe(`/workspaces/${W}/team#invite-email`);
   });

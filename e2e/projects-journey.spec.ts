@@ -172,18 +172,21 @@ test("projects are easy to find and assignments confirm", async ({
   ).toBeVisible();
 
   await page.goto(`/workspaces/${workspaceId}/dashboards`);
-  await expect(page.locator(".dashboards-projects")).toContainText(
+  const content = page.getByTestId("content");
+  const projectsLine = content.getByText(
     locale === "de"
       ? "Projekte: keine aktiven · 1 archiviert."
       : "Projects: none active · 1 archived.",
   );
-  await expect(page.locator(".dashboards-empty")).toContainText(
-    locale === "de"
-      ? "1 Dashboard liegt in einem archivierten Projekt."
-      : "1 dashboard is in an archived project.",
-  );
-  await page
-    .locator(".dashboards-projects")
+  await expect(projectsLine).toBeVisible();
+  await expect(
+    content.getByText(
+      locale === "de"
+        ? "1 Dashboard liegt in einem archivierten Projekt."
+        : "1 dashboard is in an archived project.",
+    ),
+  ).toBeVisible();
+  await content
     .getByRole("link", { name: t.dashboards.projects.summary })
     .click();
   await expect(page).toHaveURL(

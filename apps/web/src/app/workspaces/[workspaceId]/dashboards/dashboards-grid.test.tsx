@@ -1,0 +1,480 @@
+// @vitest-environment jsdom
+import { act, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { mountI18n } from "@/lib/i18n/test-render";
+import { dashboardsDe } from "@/messages/dashboards/de";
+import { dashboardsEn } from "@/messages/dashboards/en";
+
+import type { DashboardItem } from "./dashboard-filters";
+import { DashboardsGrid, type DashboardsGridProps } from "./dashboards-grid";
+
+const push = vi.fn();
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useRouter: () => ({ push, replace: vi.fn(), refresh }),
+}));
+
+const duplicateDashboard = vi.fn();
+const deleteDashboard = vi.fn();
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  duplicateDashboard: (...args: unknown[]) =>
+    duplicateDashboard(...args) as unknown,
+  deleteDashboard: (...args: unknown[]) => deleteDashboard(...args) as unknown,
+}));
+
+type Notice = {
+  kind: string;
+  title: string;
+  action?: { label: string; onAction(): void };
+};
+const notices: Notice[] = [];
+const updates: Notice[] = [];
+vi.mock("@/lib/notify/notify-provider", async (original) => ({
+  ...(await original<typeof import("@/lib/notify/notify-provider")>()),
+  useNotify: () => (notice: Notice) => {
+    notices.push(notice);
+    return {
+      update: (next: Notice) => updates.push(next),
+      dismiss: () => {},
+    };
+  },
+}));
+
+const t = dashboardsEn.dashboardsPage;
+const de = dashboardsDe.dashboardsPage;
+const REASON =
+  "You can view this workspace. An owner or admin can change your role.";
+const WS = "w1";
+const NOW = Date.now();
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+function item(
+  n: number,
+  name: string,
+  overrides: Partial<DashboardItem> = {},
+): DashboardItem {
+  return {
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    name,
+    projectId: null,
+    version: 1,
+    tileCount: 1,
+    slideCount: 2,
+    widgetCount: 1,
+    updatedAt: ago(n * 10),
+    archivedAt: null,
+    theme: { builtin: "netrics_dark", id: null, name: "netrics Dark" },
+    accent: "#e5572f",
+    primaryFormat: "16x9",
+    screenCount: 0,
+    preview: {
+      background: "#07090c",
+      surface: "#11141a",
+      border: "#23272e",
+      widgets: [{ type: "metric", x: 0, y: 0, w: 3, h: 2 }],
+    },
+    update: null,
+    updateHref: null,
+    ...overrides,
+  };
+}
+
+const lobby = item(1, "Lobby", { screenCount: 2 });
+const sales = item(2, "Sales");
+const brand = item(3, "Brand", { screenCount: 1 });
+const ITEMS = [lobby, sales, brand];
+
+const OWNER = { create: true, edit: true, remove: true };
+const VIEWER = { create: false, edit: false, remove: false };
+
+let unmount: (() => Promise<void>) | null = null;
+beforeEach(() => {
+  push.mockReset();
+  refresh.mockReset();
+  duplicateDashboard.mockReset();
+  deleteDashboard.mockReset();
+  notices.length = 0;
+  updates.length = 0;
+});
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  window.history.replaceState(null, "", "/");
+});
+
+let serve: (items: DashboardItem[]) => void = () => {};
+/** The server page's part: the list it renders, which a refresh renews. */
+function Page(props: DashboardsGridProps) {
+  const [items, setItems] = useState(props.items);
+  serve = setItems;
+  return <DashboardsGrid {...props} items={items} />;
+}
+
+async function mount(
+  options: Partial<DashboardsGridProps> & {
+    query?: string;
+    locale?: "en" | "de";
+  } = {},
+) {
+  const { query = "", locale = "en", ...props } = options;
+  window.history.replaceState(null, "", `/workspaces/${WS}/dashboards${query}`);
+  ({ unmount } = await mountI18n(
+    <Page
+      workspaceId={WS}
+      items={ITEMS}
+      projectName={null}
+      hiddenInArchived={0}
+      can={OWNER}
+      createReason={null}
+      projects={{ active: 1, archived: 0 }}
+      {...props}
+    />,
+    locale,
+  ));
+}
+
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  });
+
+const grid = () =>
+  document.querySelector<HTMLElement>(`ul[aria-label="${t.list}"]`);
+const cards = () => [
+  ...(grid()?.querySelectorAll<HTMLElement>("article") ?? []),
+];
+const names = () =>
+  cards().map((card) => card.querySelector("h3")!.textContent);
+const cardOf = (name: string) =>
+  cards().find((card) => card.querySelector("h3")!.textContent === name)!;
+const linkOf = (name: string) => cardOf(name).querySelector("a")!;
+const tile = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>("button[aria-pressed]")].find(
+    (button) => button.textContent?.startsWith(label),
+  );
+const header = () => document.querySelector<HTMLElement>("header")!;
+const buttonNamed = (root: ParentNode, name: string) =>
+  [...root.querySelectorAll<HTMLElement>("button, a")].find(
+    (element) =>
+      element.textContent === name ||
+      element.getAttribute("aria-label") === name,
+  );
+const describedBy = (element: HTMLElement) =>
+  (element.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+const emptyState = () =>
+  document.querySelector<HTMLElement>('[data-slot="empty-state"]');
+
+async function openMenu(name: string): Promise<string[]> {
+  const card = cardOf(name);
+  await act(async () => {
+    card.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    card.dispatchEvent(new PointerEvent("pointerenter"));
+  });
+  const trigger = card.querySelector<HTMLElement>(
+    `button[aria-label="${t.menuLabel.replace("{name}", name)}"]`,
+  );
+  if (!trigger) return [];
+  await act(async () => {
+    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    trigger.click();
+  });
+  await settle();
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
+    (entry) => entry.textContent ?? "",
+  );
+}
+
+async function pick(label: string) {
+  const entry = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ].find((candidate) => candidate.textContent === label)!;
+  await act(async () => entry.click());
+  await settle();
+}
+
+const question = () =>
+  document.querySelector<HTMLElement>('[role="alertdialog"]');
+
+async function answer(label: string) {
+  const button = [...question()!.querySelectorAll<HTMLElement>("button")].find(
+    (candidate) => candidate.textContent === label,
+  )!;
+  await act(async () => button.click());
+  await settle();
+}
+
+describe("DashboardsGrid", () => {
+  it("shows the dashboards as cards, last changed first, under the tiles and the toolbar", async () => {
+    await mount({ projectName: "Mobile apps" });
+    expect(header().querySelector("h1")?.textContent).toBe("Dashboards");
+    expect(header().textContent).toContain("3 dashboards in Mobile apps");
+    expect(names()).toEqual(["Lobby", "Sales", "Brand"]);
+    expect(linkOf("Lobby").getAttribute("href")).toBe(
+      `/workspaces/${WS}/dashboards/${lobby.id}`,
+    );
+    expect(cardOf("Lobby").textContent).toContain("On 2 screens");
+    expect(cardOf("Sales").textContent).toContain("Not shown");
+    // The tiles count the whole list; Update and Archived only when some.
+    expect(tile(t.tiles.all)?.getAttribute("aria-pressed")).toBe("true");
+    expect(tile(t.tiles.all)?.textContent).toContain("3");
+    expect(tile(t.tiles.onscreens)?.textContent).toContain("2");
+    expect(tile(t.tiles.notshown)?.textContent).toContain("1");
+    expect(tile(t.tiles.update)).toBeUndefined();
+    expect(tile(t.tiles.archived)).toBeUndefined();
+    expect(document.body.textContent).toContain("3 dashboards");
+    // The projects line under the grid.
+    const projects = buttonNamed(document, t.projects.summary)!;
+    expect(projects.getAttribute("href")).toBe(
+      `/workspaces/${WS}/settings/projects`,
+    );
+  });
+
+  it("orders by name or screens from ?sort=, and filters by ?show= and ?q=", async () => {
+    await mount({ query: "?sort=name" });
+    expect(names()).toEqual(["Brand", "Lobby", "Sales"]);
+    await unmount?.();
+    await mount({ query: "?sort=screens&show=onscreens" });
+    expect(names()).toEqual(["Lobby", "Brand"]);
+    expect(document.body.textContent).toContain("2 of 3");
+    await unmount?.();
+    await mount({ query: "?q=sal" });
+    expect(names()).toEqual(["Sales"]);
+    // The tiles still count the whole list.
+    expect(tile(t.tiles.all)?.textContent).toContain("3");
+  });
+
+  it("a tile filters and writes ?show= in place, replacing the history entry", async () => {
+    await mount();
+    const entries = window.history.length;
+    await act(async () => tile(t.tiles.notshown)!.click());
+    expect(window.history.length).toBe(entries);
+    expect(window.location.search).toBe("?show=notshown");
+    expect(names()).toEqual(["Sales"]);
+    // The pressed tile again is All.
+    await act(async () => tile(t.tiles.notshown)!.click());
+    expect(window.location.search).toBe("");
+    expect(window.history.length).toBe(entries);
+  });
+
+  it("shows Update available and Archived tiles while some exist; an archived original's menu only switches back", async () => {
+    const update = item(4, "App portfolio", {
+      update: "available",
+      updateHref: "/u/4",
+    });
+    const archived = item(5, "Games (archived 2026-12-14)", {
+      archivedAt: ago(100),
+      updateHref: "/u/5",
+    });
+    await mount({ items: [...ITEMS, update, archived] });
+    expect(tile(t.tiles.update)?.textContent).toContain("1");
+    expect(tile(t.tiles.archived)?.textContent).toContain("1");
+    expect(names()).not.toContain(archived.name);
+    expect(await openMenu("App portfolio")).toContain(t.menu.review);
+    await act(async () => tile(t.tiles.archived)!.click());
+    expect(names()).toEqual([archived.name]);
+    expect(await openMenu(archived.name)).toEqual([t.menu.switchBack]);
+    const back = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ][0]!;
+    expect(back.getAttribute("href")).toBe("/u/5");
+  });
+
+  it("?show=archived without archived dashboards and ?show=nope show All", async () => {
+    await mount({ query: "?show=archived" });
+    expect(tile(t.tiles.all)?.getAttribute("aria-pressed")).toBe("true");
+    expect(names()).toEqual(["Lobby", "Sales", "Brand"]);
+    await unmount?.();
+    await mount({ query: "?show=nope&sort=nope" });
+    expect(names()).toEqual(["Lobby", "Sales", "Brand"]);
+  });
+
+  it("a menu holds Open in Studio, TV mode, Duplicate and Delete for an owner", async () => {
+    await mount();
+    expect(await openMenu("Lobby")).toEqual([
+      t.menu.studio,
+      t.menu.tv,
+      t.menu.duplicate,
+      t.menu.delete,
+    ]);
+    const entries = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ];
+    expect(entries[0]!.getAttribute("href")).toBe(
+      `/workspaces/${WS}/dashboards/${lobby.id}/studio`,
+    );
+    expect(entries[1]!.getAttribute("href")).toBe(
+      `/workspaces/${WS}/dashboards/${lobby.id}/tv`,
+    );
+  });
+
+  it("without dashboards shows the empty state with New dashboard, and no tiles", async () => {
+    await mount({ items: [] });
+    const empty = emptyState()!;
+    expect(empty.textContent).toContain(t.empty.title);
+    expect(empty.textContent).toContain(t.empty.text);
+    expect(buttonNamed(empty, t.newDashboard)?.getAttribute("href")).toBe(
+      `/workspaces/${WS}/dashboards?new=blank`,
+    );
+    expect(tile(t.tiles.all)).toBeUndefined();
+    expect(grid()).toBeNull();
+    expect(header().textContent).toContain("No dashboards yet");
+  });
+
+  it("an active project without dashboards names it; archived projects that hide some say so", async () => {
+    await mount({ items: [], projectName: "Mobile apps" });
+    expect(emptyState()!.textContent).toContain(
+      "No dashboards in Mobile apps yet",
+    );
+    expect(emptyState()!.textContent).toContain(t.emptyProject.text);
+    expect(buttonNamed(emptyState()!, t.newDashboard)).toBeDefined();
+    await unmount?.();
+    await mount({
+      items: [],
+      hiddenInArchived: 1,
+      projects: { active: 0, archived: 1 },
+    });
+    expect(emptyState()!.textContent).toContain(
+      "1 dashboard is in an archived project.",
+    );
+    expect(document.body.textContent).toContain(
+      "Projects: none active · 1 archived.",
+    );
+  });
+
+  it("a search that matches nothing offers Clear filters", async () => {
+    await mount({ query: "?show=onscreens&q=zzz" });
+    expect(names()).toEqual([]);
+    const empty = emptyState()!;
+    expect(empty.textContent).toContain(t.filteredTitle);
+    await act(async () => buttonNamed(empty, t.clearFilters)!.click());
+    expect(window.location.search).toBe("");
+    expect(names()).toEqual(["Lobby", "Sales", "Brand"]);
+  });
+
+  it("a viewer sees New dashboard disabled with its reason, a menu without Duplicate and Delete, and a read-only empty state", async () => {
+    await mount({ can: VIEWER, createReason: REASON });
+    const button = buttonNamed(header(), t.newDashboard)!;
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(describedBy(button)).toContain(REASON);
+    expect(await openMenu("Lobby")).toEqual([t.menu.tv]);
+    await unmount?.();
+    await mount({ can: VIEWER, createReason: REASON, items: [] });
+    expect(emptyState()!.textContent).toContain(t.empty.readOnly);
+    expect(buttonNamed(emptyState()!, t.newDashboard)).toBeUndefined();
+  });
+
+  it("?new=blank opens the create flyout; ?new=nope and a viewer's ?new=blank open nothing and say why", async () => {
+    await mount({ query: "?new=blank" });
+    expect(
+      document.querySelector<HTMLElement>('[role="dialog"]')?.textContent,
+    ).toContain(t.newDashboard);
+    await unmount?.();
+    await mount({ query: "?new=nope" });
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(notices.map((notice) => notice.title)).toContain(t.newGone);
+    expect(window.location.search).toBe("");
+    notices.length = 0;
+    await unmount?.();
+    await mount({ query: "?new=blank", can: VIEWER, createReason: REASON });
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(notices.map((notice) => notice.title)).toContain(REASON);
+  });
+
+  it("Duplicate runs once, tells it with Open, and refreshes the list", async () => {
+    let finish: (value: unknown) => void = () => {};
+    duplicateDashboard.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await mount();
+    await openMenu("Sales");
+    await pick(t.menu.duplicate);
+    // A second Duplicate while the first runs sends nothing.
+    await openMenu("Sales");
+    await pick(t.menu.duplicate);
+    expect(duplicateDashboard).toHaveBeenCalledTimes(1);
+    expect(duplicateDashboard).toHaveBeenCalledWith(WS, sales.id);
+    expect(notices[0]).toMatchObject({
+      kind: "progress",
+      title: "Duplicating Sales…",
+    });
+    await act(async () => {
+      finish({ dashboard: { ...sales, id: "copy-1", name: "Sales (copy)" } });
+    });
+    await settle();
+    expect(updates[0]).toMatchObject({
+      kind: "success",
+      title: "Duplicated Sales",
+    });
+    expect(updates[0]!.action?.label).toBe(t.open);
+    updates[0]!.action!.onAction();
+    expect(push).toHaveBeenCalledWith(`/workspaces/${WS}/dashboards/copy-1`);
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("Delete asks, naming how many screens will show nothing, then deletes once", async () => {
+    deleteDashboard.mockResolvedValue(undefined);
+    await mount();
+    await openMenu("Lobby");
+    await pick(t.menu.delete);
+    expect(question()!.textContent).toContain("Delete Lobby?");
+    expect(question()!.textContent).toContain(
+      "The 2 screens that show it will show nothing.",
+    );
+    await answer(t.deleteConfirm);
+    expect(deleteDashboard).toHaveBeenCalledTimes(1);
+    expect(deleteDashboard).toHaveBeenCalledWith(WS, lobby.id);
+    expect(notices.map((notice) => notice.title)).toContain("Lobby deleted");
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("after a delete the focus goes to the next card, the previous for the last, New dashboard when none is left", async () => {
+    deleteDashboard.mockResolvedValue(undefined);
+    await mount();
+    const remove = async (name: string, rest: DashboardItem[]) => {
+      await openMenu(name);
+      await pick(t.menu.delete);
+      await answer(t.deleteConfirm);
+      await act(async () => serve(rest));
+      await settle();
+    };
+    await remove("Sales", [lobby, brand]);
+    expect(document.activeElement).toBe(linkOf("Brand"));
+    await remove("Brand", [lobby]);
+    expect(document.activeElement).toBe(linkOf("Lobby"));
+    await remove("Lobby", []);
+    expect(document.activeElement?.textContent).toContain(t.newDashboard);
+  });
+
+  it("keeps the focus when the card is still there after the refresh", async () => {
+    deleteDashboard.mockResolvedValue(undefined);
+    await mount();
+    await openMenu("Sales");
+    await pick(t.menu.delete);
+    await answer(t.deleteConfirm);
+    // A refresh that does not have the delete yet: no move, and none later.
+    await act(async () => serve([...ITEMS]));
+    await settle();
+    await act(async () => serve([lobby, brand]));
+    await settle();
+    expect(document.activeElement).not.toBe(linkOf("Brand"));
+  });
+
+  it("speaks German", async () => {
+    await mount({ locale: "de", projectName: "Mobile Apps" });
+    expect(header().textContent).toContain("3 Dashboards in Mobile Apps");
+    expect(tile(de.tiles.onscreens)).toBeDefined();
+    expect(cardOf("Lobby").textContent).toContain("Auf 2 Bildschirmen");
+  });
+});

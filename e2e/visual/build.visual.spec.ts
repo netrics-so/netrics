@@ -4,7 +4,11 @@ import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
 import { hydrated } from "../support/hydrated.ts";
 import { fill } from "../support/labels.ts";
 import { CONTENT } from "./area-page.ts";
-import { checkBuildPage, openBuildPage } from "./build-page.ts";
+import {
+  checkBuildPage,
+  maskArchivedName,
+  openBuildPage,
+} from "./build-page.ts";
 import {
   seedBuildWorkspace,
   type BuildSeedOptions,
@@ -368,6 +372,48 @@ test.describe("screen-flyout-scoped", () => {
         { screens: true },
       );
       await screenFlyoutState(page, v, seed.names.screenScoped!, seed);
+    });
+  });
+});
+
+// Dashboards (Task 13): the project's dashboards as cards, last changed
+// first: Lobby on two screens, Sales on one (fixed to a country), Brand on
+// none since its screen was revoked, the iPad's long-named one, the
+// template install with an update ("Update available") and the updated
+// install's copy on the screens; the tiles with Update available and
+// Archived. And the Archived tile pressed: the updated install's archived
+// original alone, its dated name masked.
+test.describe("dashboards", () => {
+  forEachPageVariant((v) => {
+    test(`dashboards ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/dashboards`,
+        { screens: true, installs: ["update", "updated"] },
+      );
+      const cards = page.locator(`${CONTENT} [data-testid="dashboard-card"]`);
+      await expect(cards).toHaveCount(6);
+      // Hydrated: the tiles and menus answer, the times are the browser's.
+      await hydrated(cards.first().getByRole("link"));
+      await checkBuildPage(page, "dashboards", v);
+    });
+
+    test(`dashboards-archived ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/dashboards?show=archived`,
+        { installs: ["updated"] },
+      );
+      const cards = page.locator(`${CONTENT} [data-testid="dashboard-card"]`);
+      await expect(cards).toHaveCount(1);
+      await hydrated(cards.first().getByRole("link"));
+      await checkBuildPage(page, "dashboards-archived", v, {
+        mask: maskArchivedName(page),
+      });
     });
   });
 });
