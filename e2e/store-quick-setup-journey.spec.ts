@@ -221,7 +221,9 @@ test("publishes every draft of an update in order in one step", async ({
     name: data.impact.confirm,
     exact: true,
   });
-  await expect(dialog.getByText(data.impact.loading)).toBeVisible();
+  await expect(
+    dialog.getByRole("status").filter({ hasText: data.impact.loading }),
+  ).toBeVisible();
   await expect(confirm).toBeDisabled();
   release();
   await expect(confirm).toBeEnabled();
