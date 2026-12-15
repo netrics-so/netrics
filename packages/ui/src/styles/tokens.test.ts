@@ -62,6 +62,7 @@ const SHARED_TOKENS = [
   "--focus-ring-width",
   "--system-selected",
   "--system-on-selected",
+  "--system-outline",
 ] as const;
 
 interface Rule {
@@ -216,9 +217,10 @@ describe("tokens.css", () => {
     expect(dark.get("--on-accent")).toBe("var(--on-ink)");
   });
 
-  it("names the system's selected-item colours for forced colours", () => {
-    expect(light.get("--system-selected")).toBe("SelectedItem");
-    expect(light.get("--system-on-selected")).toBe("SelectedItemText");
+  it("names the system's colours for forced colours: the highlighted item (every engine draws it apart from a button) and the text colour for a focus ring", () => {
+    expect(light.get("--system-selected")).toBe("Highlight");
+    expect(light.get("--system-on-selected")).toBe("HighlightText");
+    expect(light.get("--system-outline")).toBe("CanvasText");
   });
 
   it("stacks layers and popups on one level, the notice bar under them", () => {

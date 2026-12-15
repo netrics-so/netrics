@@ -59,8 +59,8 @@ const DOT_ON_SELECTED: Record<Exclude<StatTileTone, "default">, string> = {
 /**
  * A pressed tile's own colours in forced colours (Windows high contrast),
  * where the ink fill would give way to the system's button colours and a
- * pressed tile look like a resting one: the system's selected item and
- * its text instead (#1192 fix round 3).
+ * pressed tile look like a resting one: the system's highlight and its
+ * text instead (#1192 fix rounds 3 and 4).
  */
 const FORCED_SELECTED_TEXT = "forced-colors:text-system-on-selected";
 
@@ -198,6 +198,9 @@ export function StatTile({
           ? cn(
               "bg-selected text-on-selected",
               "forced-colors:[forced-color-adjust:none] forced-colors:bg-system-selected",
+              // Its own colours keep the focus ring's too: the system's
+              // text colour, on the canvas around the tile.
+              "forced-colors:focus-visible:outline-system-outline",
               FORCED_SELECTED_TEXT,
             )
           : "hover:bg-subtle",

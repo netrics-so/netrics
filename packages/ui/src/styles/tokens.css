@@ -92,11 +92,15 @@
      box that must not paint beyond itself (focus-ring-inset). */
   --focus-ring-width: 2px;
   /* Forced colours (Windows high contrast): the system's colours for a
-     selected item, which a pressed toggle takes there so it is still
-     told from a resting one (a filter tile, #1192). Keywords, the same
-     in both themes: the system chooses them. */
-  --system-selected: SelectedItem;
-  --system-on-selected: SelectedItemText;
+     highlighted item, which a pressed toggle takes there so it is still
+     told from a resting one (a filter tile, #1192), and the system's text
+     colour for the focus ring around it. Highlight and HighlightText,
+     not SelectedItem: Chromium, WebKit and Firefox accept both pairs, but
+     WebKit draws SelectedItem as its ButtonFace, so a pressed tile would
+     look resting there. Keywords, the same in both themes. */
+  --system-selected: Highlight;
+  --system-on-selected: HighlightText;
+  --system-outline: CanvasText;
   /* A form field's border rings, drawn as inset box shadows: focused (the
      accent with a soft halo), invalid, invalid and focused. Shared by
      field-focus, field-invalid and field-autofill (styles.css). */

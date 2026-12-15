@@ -5,6 +5,7 @@ import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
 import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { clientRendered } from "./support/client-rendered.ts";
 import type { Locale } from "./support/labels.ts";
+import { expectForcedColourTiles } from "./support/forced-colours.ts";
 import { gotoReady } from "./support/ready.ts";
 import { seedDataWorkspace } from "./visual/data-seed.ts";
 
@@ -587,7 +588,7 @@ test.describe("filter tiles on a phone (#1187)", () => {
     expect(bottom).toBeLessThanOrEqual(600);
   });
 
-  test("in forced colours a pressed tile differs from a resting one (Windows high contrast)", async ({
+  test("in forced colours a pressed tile is the system's highlight, its focus ring CanvasText (Windows high contrast)", async ({
     page,
   }, testInfo) => {
     const locale = testInfo.project.name as Locale;
@@ -595,24 +596,7 @@ test.describe("filter tiles on a phone (#1187)", () => {
     await gotoReady(page, `/gallery?theme=light&locale=${locale}`);
     const group = page.getByTestId("gallery-filter-tiles");
     await group.scrollIntoViewIfNeeded();
-    const colours = await group.evaluate((element) =>
-      [...element.querySelectorAll("button")].map((button) => {
-        const label = button.querySelector('[data-slot="truncate"]')!;
-        return {
-          pressed: button.getAttribute("aria-pressed") === "true",
-          background: getComputedStyle(button).backgroundColor,
-          text: getComputedStyle(label).color,
-        };
-      }),
-    );
-    const pressed = colours.filter((tile) => tile.pressed);
-    const resting = colours.filter((tile) => !tile.pressed);
-    expect(pressed).toHaveLength(1);
-    expect(resting.length).toBeGreaterThan(0);
-    for (const tile of resting)
-      expect(tile.background).not.toBe(pressed[0]!.background);
-    // Its text in the system's selected text colour: not its fill.
-    expect(pressed[0]!.text).not.toBe(pressed[0]!.background);
+    await expectForcedColourTiles(page, group);
   });
 
   /**

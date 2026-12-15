@@ -253,6 +253,7 @@ describe("StatTile pressed look (#1192: inverted)", () => {
         "forced-colors:[forced-color-adjust:none]",
         "forced-colors:bg-system-selected",
         "forced-colors:text-system-on-selected",
+        "forced-colors:focus-visible:outline-system-outline",
       ]),
     );
     // Every part that sets its own colour follows it there.
