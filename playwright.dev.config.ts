@@ -1,3 +1,6 @@
+import { tmpdir } from "node:os";
+import path from "node:path";
+
 import { defineConfig, devices } from "@playwright/test";
 
 import { ORIGIN } from "./e2e/support/origin.ts";
@@ -22,17 +25,28 @@ if (process.env.NETRICS_DEV_JOURNEYS_RUN !== "1")
 // The seeds write as the owner of a throwaway database only.
 throwawayOwnerUrl();
 
+/*
+ * Traces, screenshots and the report go outside the repository: next dev
+ * (Turbopack) watches the whole workspace root, and on Linux the files
+ * Playwright writes there while a journey runs set off recompiles and
+ * full reloads under the journey (seen in CI). CI sets the folder to the
+ * runner's temp directory and uploads it on failure.
+ */
+const output =
+  process.env.NETRICS_DEV_JOURNEYS_OUTPUT ??
+  path.join(tmpdir(), "netrics-dev-journeys");
+
 export default defineConfig({
   testDir: "e2e/dev-mode",
   testMatch: "**/*.dev.spec.ts",
-  outputDir: "test-results/dev-mode",
+  outputDir: path.join(output, "test-results"),
   workers: 3,
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI
     ? [
         ["list"],
-        ["html", { open: "never", outputFolder: "playwright-report/dev-mode" }],
+        ["html", { open: "never", outputFolder: path.join(output, "report") }],
       ]
     : [["list"]],
   timeout: 300_000,

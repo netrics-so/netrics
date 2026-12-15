@@ -62,6 +62,8 @@ jobs:
           DATABASE_SCHEDULER_URL: postgres://netrics_scheduler:netrics_scheduler@localhost:5432/netrics_dev
           BETTER_AUTH_SECRET: netrics-dev-only-insecure-secret-000000
           NETRICS_EXCHANGE_RATES: "off"
+          # Outside the checkout: next dev watches the workspace root.
+          NETRICS_DEV_JOURNEYS_OUTPUT: ${{ runner.temp }}/dev-journeys
         # The script picks free ports for the API and next dev and passes
         # them on; it refuses a database not named as a throwaway one.
         run: |
@@ -74,9 +76,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dev-journeys-report
-          path: |
-            playwright-report/dev-mode/
-            test-results/dev-mode/
+          path: ${{ runner.temp }}/dev-journeys/
           retention-days: 14
       # The committed OpenAPI document must match the code (clients such as
       # the tvOS app are generated from it). Fix with `pnpm openapi`.
