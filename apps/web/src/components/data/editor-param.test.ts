@@ -133,7 +133,7 @@ describe("the list a deep link opens on (no ?section=)", () => {
   });
 
   it("matches the URLs other pages link with", () => {
-    // lib/compare-measure.ts and store-update-review.tsx link without it.
+    // lib/compare-measure.ts and the update review (update/progress-view.tsx) link without it.
     expect(sectionFromQuery(query(`model=${M}`))).toBe("models");
     expect(editorHref(W, { kind: "model", id: M }, "models")).toBe(
       `/workspaces/${W}/data?model=${M}`,

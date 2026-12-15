@@ -319,7 +319,7 @@ test("links from elsewhere open on the item's own list and close onto it", async
   const { workspaceId } = await startWorkspace(page, locale);
   const modelId = await seedModel(page, workspaceId, "Revenue");
   const base = `/workspaces/${workspaceId}/data`;
-  // As compare-measure.ts and store-update-review.tsx link: no section.
+  // As compare-measure.ts and the update review (update/progress-view.tsx) link: no section.
   await page.goto(`/workspaces/${workspaceId}/dashboards`);
   await gotoReady(page, `${base}?model=${modelId}`);
   // The editor is the page; its way back names the Models list.
