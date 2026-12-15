@@ -165,41 +165,16 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     },
   },
   devices: {
-    name: "Name",
-    dashboard: "Dashboard",
-    noDashboard: "Kein Dashboard",
-    confirmRevoke: "{name} widerrufen? Der TV zeigt sofort keine Daten mehr.",
-    confirm: "Bestätigen",
-    revoke: "Widerrufen",
-    orientation: "Ausrichtung",
     rotations: {
       r0: "Querformat",
       r90: "Hochformat 90°",
       r180: "Auf dem Kopf",
       r270: "Hochformat 270°",
     },
-    mode: "Modus",
     modes: {
       screen: "Bildschirm-Ansicht",
       scroll: "Scroll-Ansicht",
     },
-    appleTvMode: "Apple TV nutzt immer die Bildschirm-Ansicht.",
-    scopeTitle: "Fester Bereich",
-    scopeHelp:
-      "Leg fest, was dieser Bildschirm zeigen darf. Der Server wendet den Bereich auf jedes Widget des Bildschirms an; die Filter des Dashboards können ihn nur weiter einschränken.",
-    scopeNoFilters:
-      "Dieses Dashboard hat keine gemeinsamen Filter, daher zeigt der Bildschirm es wie gespeichert. Füg im Studio einen gemeinsamen Filter hinzu, um einen Bildschirm einzuschränken.",
-    scopeNoDashboard: "Wähl zuerst ein Dashboard.",
-    scopeLoading: "Filter des Dashboards werden geladen …",
-    scopeLoadFailed: "Die Filter des Dashboards konnten nicht geladen werden.",
-    scopeLimit: "{name} einschränken",
-    scopeFilterGone: "Dieser Filter ist nicht mehr auf dem Dashboard.",
-    scopeOlderWidgets:
-      "Ältere Widgets, die gemeinsamen Filtern nicht folgen können, werden auf einem Bildschirm mit festem Bereich nicht gezeigt.",
-    scopeSave: "Bereich speichern",
-    scopeRemove: "Bereich entfernen",
-    scopeDashboardChange:
-      "Wenn du das Dashboard wechselst, wird der feste Bereich dieses Bildschirms entfernt.",
     yes: "Ja",
     no: "Nein",
     platforms: {

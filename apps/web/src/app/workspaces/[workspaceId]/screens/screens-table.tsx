@@ -299,18 +299,41 @@ export function ScreensTable({
     gone: string;
     next: string | null;
   } | null>(null);
+  const flyoutOpen = flyout.value !== null;
   useEffect(() => {
-    if (!refocus || sorted.some((row) => row.id === refocus.gone)) return;
+    // Not while the flyout that revoked it is still open: it hands the
+    // focus back as it closes, and this move wins then.
+    if (!refocus || flyoutOpen || sorted.some((row) => row.id === refocus.gone))
+      return;
     setRefocus(null);
     const target = refocus.next
       ? document.querySelector<HTMLElement>(
           `a[data-screen-id="${CSS.escape(refocus.next)}"]:not([aria-hidden="true"])`,
         )
-      : document.querySelector<HTMLElement>(
-          '[data-slot="page-header"] [data-testid="pair-screen"]',
-        );
+      : // Pair screen is in the header and in its pinned bar: the one in
+        // reach (the other is inert).
+        ([
+          ...document.querySelectorAll<HTMLElement>(
+            '[data-testid="pair-screen"]',
+          ),
+        ].find((element) => !element.closest("[inert]")) ?? null);
     target?.focus();
-  }, [sorted, refocus]);
+  }, [sorted, refocus, flyoutOpen]);
+
+  /**
+   * A screen revoked (from its row's menu or its flyout): shown revoked
+   * at once, said, and the focus, which was on the row's menu or in the
+   * flyout and leaves with the row, moves to the next row's link (or the
+   * one before), else Pair screen.
+   */
+  function revoked(row: ScreenRow) {
+    const at = sorted.findIndex((other) => other.id === row.id);
+    const next = sorted[at + 1] ?? sorted[at - 1] ?? null;
+    setRefocus({ gone: row.id, next: next?.id ?? null });
+    markRevoked(row.id);
+    notify({ kind: "success", title: t("revoked", { name: row.name }) });
+    router.refresh();
+  }
 
   async function revoke(row: ScreenRow) {
     if (busy.current || !canManage) return;
@@ -325,14 +348,7 @@ export function ScreensTable({
       });
       if (!sure) return;
       await revokeDevice(workspaceId, row.id);
-      // The focus was on the row's menu, which leaves with the row: it
-      // moves to the next row's link (or the one before), else Pair screen.
-      const at = sorted.findIndex((other) => other.id === row.id);
-      const next = sorted[at + 1] ?? sorted[at - 1] ?? null;
-      setRefocus({ gone: row.id, next: next?.id ?? null });
-      markRevoked(row.id);
-      notify({ kind: "success", title: t("revoked", { name: row.name }) });
-      router.refresh();
+      revoked(row);
     } catch (cause) {
       notify({ kind: "error", title: apiErrorMessage(cause, locale) });
     } finally {
@@ -509,13 +525,15 @@ export function ScreensTable({
       />
       <ScreenFlyout
         workspaceId={workspaceId}
-        screen={open}
-        open={open !== null}
-        onOpenChange={(next) => (next ? undefined : flyout.close())}
-        canManage={canManage}
+        row={open}
         dashboards={dashboards}
         scope={projectScope(activeProjectId, projects)}
-        onRevoked={markRevoked}
+        canManage={canManage}
+        onOpenChange={(next) => (next ? undefined : flyout.close())}
+        onRevoked={(id) => {
+          const row = rows.find((candidate) => candidate.id === id);
+          if (row) revoked(row);
+        }}
       />
       {confirm.dialog}
     </>

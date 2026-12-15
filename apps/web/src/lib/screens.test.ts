@@ -14,6 +14,7 @@ import {
 
 import {
   assignedDashboardIds,
+  restricts,
   scopeSummary,
   screenState,
   slideStubs,
@@ -319,5 +320,21 @@ describe("scopeSummary", () => {
       ),
     ).toBe("paid: Yes");
     expect(scopeSummary([], null, words)).toBeNull();
+  });
+});
+
+describe("restricts", () => {
+  it("is false for nothing, an empty list and an open range", () => {
+    expect(restricts(null)).toBe(false);
+    expect(restricts({ kind: "values", values: [] })).toBe(false);
+    expect(restricts({ kind: "range", from: null, to: null })).toBe(false);
+  });
+
+  it("is true for a value, or a range with a start or an end", () => {
+    expect(restricts({ kind: "values", values: [null] })).toBe(true);
+    expect(restricts({ kind: "range", from: 1, to: null })).toBe(true);
+    expect(restricts({ kind: "range", from: null, to: "2026-01-01" })).toBe(
+      true,
+    );
   });
 });

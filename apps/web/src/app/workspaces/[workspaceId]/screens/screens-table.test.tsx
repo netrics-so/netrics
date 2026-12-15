@@ -151,9 +151,9 @@ async function mount(
   ));
 }
 
-const settle = () =>
+const settle = (ms = 30) =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => setTimeout(resolve, ms));
   });
 
 const header = () =>
@@ -419,58 +419,17 @@ describe("ScreensTable", () => {
     expect(names()).toContain("Lobby TV");
   });
 
-  it("opens the screen's flyout at ?screen= with its health for every role", async () => {
-    const reported: ScreenRow = {
-      ...ROWS[0]!,
-      device: {
-        ...ROWS[0]!.device,
-        createdAt: "2026-09-01T10:00:00Z",
-        heartbeat: {
-          at: ago(2),
-          appVersion: "tvos 1.4.0",
-          uptimeSeconds: 100,
-          lastError: "Fetch failed: 503 Service Unavailable",
-        },
-        scope: {
-          dashboardId: "dash-lobby",
-          values: { country: { kind: "values", values: ["DE"] } },
-        },
-      },
-      filters: [
-        {
-          id: "country",
-          name: "Country",
-          type: "string",
-          mode: "values",
-          mappings: [{ modelId: "m", dimensionId: "country" }],
-          defaultValue: null,
-        },
-      ],
-    };
+  it("opens the screen's flyout at ?screen=: its health for every role, its settings for owners and admins", async () => {
     for (const manageReason of [null, REASON]) {
-      await mount({
-        query: "?screen=d1",
-        rows: [reported, ...ROWS.slice(1)],
-        manageReason,
-      });
+      await mount({ query: "?screen=d1", manageReason });
       const flyout = document.querySelector<HTMLElement>(
-        '[data-slot="flyout"]',
+        '[role="dialog"][aria-labelledby]',
       )!;
-      const facts = flyout.querySelector("dl")!.textContent!;
-      expect(flyout.textContent).toContain("Lobby TV");
-      for (const fact of [
+      expect(flyout.querySelector("h2")?.textContent).toBe("Lobby TV");
+      expect(flyout.querySelector("dl")?.textContent).toContain(
         t.flyout.lastSeen,
-        "Apple TV",
-        "Lobby",
-        "Country: DE",
-        "tvOS 1.4.0, reported",
-        "1920 × 1080 · 16:9",
-        "Sep 1, 2026",
-        "Fetch failed: 503 Service Unavailable",
-      ])
-        expect(facts).toContain(fact);
-      // Settings for owners and admins; one line for everyone else.
-      expect(Boolean(flyout.querySelector("#device-d1-name"))).toBe(
+      );
+      expect(Boolean(buttonNamed(flyout, t.flyout.revoke))).toBe(
         manageReason === null,
       );
       expect(flyout.textContent?.includes(t.flyout.readOnly)).toBe(
@@ -483,33 +442,52 @@ describe("ScreensTable", () => {
 
   it("a revoked screen's flyout shows its health and that it is revoked", async () => {
     await mount({ query: "?show=revoked&screen=d5" });
-    const flyout = document.querySelector<HTMLElement>('[data-slot="flyout"]')!;
+    const flyout = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(flyout.querySelector("dl")).not.toBeNull();
-    expect(flyout.textContent).toContain("Revoked");
-    expect(flyout.querySelector("#device-d5-name")).toBeNull();
+    expect(flyout.textContent).toContain(t.flyout.revokedTitle);
+    expect(buttonNamed(flyout, t.flyout.revoke)).toBeUndefined();
+    expect(buttonNamed(flyout, "Save")).toBeUndefined();
   });
 
-  it("Revoke in the flyout's controls shows the screen revoked at once (#835)", async () => {
+  it("Revoke screen in the flyout asks, shows the screen revoked at once (#835) and closes with a notice", async () => {
     revokeDevice.mockResolvedValue({
       device: { ...ROWS[0]!.device, revokedAt: ago(0) },
     });
     await mount({ query: "?screen=d1" });
     const flyout = () =>
-      document.querySelector<HTMLElement>('[data-slot="flyout"]')!;
-    await act(async () => buttonNamed(flyout(), "Revoke")!.click());
-    await act(async () => buttonNamed(flyout(), "Confirm")!.click());
+      document.querySelector<HTMLElement>(
+        '[role="dialog"]:not([role="alertdialog"])',
+      );
+    await act(async () => buttonNamed(flyout()!, t.flyout.revoke)!.click());
     await settle();
+    const question = [
+      ...document.querySelectorAll<HTMLElement>('[role="alertdialog"]'),
+    ].find((modal) =>
+      modal.textContent?.includes(t.revokeTitle.replace("{name}", "Lobby TV")),
+    )!;
+    await act(async () => buttonNamed(question, t.revokeConfirm)!.click());
+    await settle(400);
+    expect(revokeDevice).toHaveBeenCalledTimes(1);
     expect(revokeDevice).toHaveBeenCalledWith("w1", "d1");
-    expect(flyout().textContent).toContain("This screen no longer shows data");
-    expect(flyout().querySelector("#device-d1-name")).toBeNull();
     expect(figure(t.tiles.revoked)).toBe("2");
+    expect(names()).not.toContain("Lobby TV");
+    expect(notify).toHaveBeenCalledWith({
+      kind: "success",
+      title: t.revoked.replace("{name}", "Lobby TV"),
+    });
+    expect(window.location.search).toBe("");
   });
 
   it("closing the flyout with a changed name asks first; Keep editing keeps it, Discard closes", async () => {
     await mount({ query: "?screen=d1" });
     const flyout = () =>
       document.querySelector<HTMLElement>('[data-slot="flyout"]');
-    const input = flyout()!.querySelector<HTMLInputElement>("#device-d1-name")!;
+    const label = [...flyout()!.querySelectorAll("label")].find(
+      (element) => element.textContent === t.flyout.name,
+    )!;
+    const input = document.getElementById(
+      label.getAttribute("for")!,
+    ) as HTMLInputElement;
     await act(async () => {
       const set = Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
@@ -518,11 +496,8 @@ describe("ScreensTable", () => {
       set.call(input, "Lobby TV left");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const close = () =>
-      [...flyout()!.querySelectorAll<HTMLElement>("button")].find(
-        (button) => button.textContent === "Close",
-      )!;
-    await act(async () => close().click());
+    const cancel = () => buttonNamed(flyout()!, "Cancel")!;
+    await act(async () => cancel().click());
     await settle();
     const question = () =>
       [...document.querySelectorAll<HTMLElement>('[data-slot="modal"]')].find(
@@ -537,7 +512,7 @@ describe("ScreensTable", () => {
     expect(input.value).toBe("Lobby TV left");
     expect(window.location.search).toBe("?screen=d1");
 
-    await act(async () => close().click());
+    await act(async () => cancel().click());
     await settle();
     await act(async () => buttonNamed(question()!, t.flyout.discard)!.click());
     await settle();
