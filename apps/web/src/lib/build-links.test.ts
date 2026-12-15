@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   appPortfolioHref,
   dashboardHref,
+  dashboardsHref,
   developerPortfolioHref,
   goalHref,
   newDashboardHref,
@@ -56,6 +57,11 @@ describe("build-links", () => {
     expect(goalHref("w1", "g1")).toBe(`${W}/goals?goal=g1`);
     expect(goalHref("w1", "new")).toBe(`${W}/goals?goal=new`);
     expect(templatesHref("w1")).toBe(`${W}/templates`);
+  });
+
+  it("dashboardsHref: the Dashboards list", () => {
+    expect(dashboardsHref("w1")).toBe(`${W}/dashboards`);
+    expect(dashboardsHref("w 1")).toBe("/workspaces/w%201/dashboards");
   });
 
   it("dashboardHref: the dashboard's own page", () => {

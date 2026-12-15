@@ -426,18 +426,35 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "{count, plural, one {Gilt auch für sein Widget: {names}} other {Gilt auch für seine # Widgets: {names}}}",
     title: "{name} aktualisieren",
     back: "Zurück zu den Dashboards",
-    roleCannot:
-      "Ein Bearbeiter, Admin oder Inhaber des Workspaces kann Vorlagen-Updates prüfen und anwenden.",
     versions: "Vorlagenversion {from} → {to}",
     appsChanged:
       "Vorlagenversion {version}: Die App-Folien folgen deinen Apps und ihren Einstellungen.",
+    unavailableTitle: "Für dieses Dashboard sind keine Updates verfügbar",
     unavailable:
-      "Für dieses Dashboard sind keine Updates verfügbar. Es wurde eingerichtet, bevor Vorlagen Versionen hatten, und eine seiner Store-Verbindungen wurde seitdem gelöscht. Deshalb kann netrics deine Änderungen nicht von denen der Vorlage unterscheiden. Das Dashboard funktioniert weiter wie bisher.",
+      "Es wurde eingerichtet, bevor Vorlagen Versionen hatten, und eine seiner Store-Verbindungen wurde seitdem gelöscht. Deshalb kann netrics deine Änderungen nicht von denen der Vorlage unterscheiden. Das Dashboard funktioniert weiter wie bisher.",
     upToDate: "Dieses Dashboard ist auf dem Stand seiner Vorlage.",
     scopeIntro:
       "Nichts ändert sich, bevor du es sagst. Was sich aus deinen Apps ergibt, wird aus deinen Apps neu erzeugt; wir fragen nur dort, wo du etwas geändert hast. Datenänderungen werden Entwürfe, die du in den Dateneinstellungen veröffentlichst; ein neuer App-Filter kommt als aktualisierte Dashboard-Kopie, die du vergleichst, bevor sie auf deine Bildschirme kommt.",
     intro:
       "Nichts ändert sich, bevor du es willst. Datenänderungen werden zu Entwürfen, die du in den Dateneinstellungen veröffentlichst. Dashboard-Änderungen kommen als aktualisierte Kopie, die du vergleichst, bevor sie auf deine Bildschirme kommt; dein Original wird archiviert, damit du zurückwechseln kannst.",
+    reviewTitle: "Änderungen prüfen",
+    stepper: {
+      label: "Schritte des Updates",
+      compact: "Schritt {current} von {total}",
+      finished: "Alle Schritte erledigt",
+      done: "erledigt",
+      upcoming: "noch nicht verfügbar",
+      review: "Prüfen",
+      publish: "Veröffentlichen",
+      copy: "Kopie erstellen",
+      compare: "Vergleichen",
+      switch: "Bildschirme wechseln",
+    },
+    issues: {
+      title: "Bevor du weitermachst",
+      decide: "Wähle, was mit {item} in {record} passiert.",
+      detach: "Bestätige, dass {record} abgelöst wird.",
+    },
     steps: {
       label: "Fortschritt",
       review: "Prüfen und anwenden",
@@ -499,8 +516,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     remove: "Entfernen",
     keep: "Behalten",
     detach: "Ablösen (bleibt unter Daten & Kennzahlen)",
-    templateValue: "Vorlage: {text}",
-    yourValue: "Deine: {text}",
     absent: "entfernt",
     change: {
       added: "hinzugefügt",
@@ -640,8 +655,10 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     decided: "{done} von {total} entschieden",
     apply: "Als Entwürfe anwenden",
     applying: "Wird angewendet …",
-    applyHint:
-      "Triff zuerst für jeden Eintrag unter „Deine Entscheidung“ und „Zum Entfernen vorgeschlagen“ eine Wahl.",
+    applyReason:
+      "{count, plural, one {Entscheide zuerst noch über # Eintrag.} other {Entscheide zuerst noch über # Einträge.}}",
+    applyReasonFailed:
+      "Das Update konnte nicht geladen werden. Versuch es zuerst erneut.",
     nothingToDecide: "Du musst nichts entscheiden.",
     reloaded:
       "Das Update hat sich geändert, seit du es geöffnet hast, deshalb wurde die Prüfung neu geladen. Prüf deine Entscheidungen und wende es dann erneut an.",

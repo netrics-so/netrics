@@ -411,7 +411,9 @@ container and how baselines are made.
   (`title`) with one line per open item (`items`: `id`, `label`,
   `target`). An item with a `target` (a control's id) is a link: a click
   or Enter calls `onReveal(target)`, where the caller opens what hides
-  the field (a collapsed part), then moves the focus to it: at once, or
+  the field (a collapsed part), then moves the focus to it (to a group
+  that cannot take the focus itself, such as a RadioGroup's `id`, its
+  first control in the tab order: the chosen radio, else the first): at once, or
   as soon as it shows when it shows only later (a render or a
   transition), for at most `REVEAL_FRAMES` frames. It never changes the URL or the
   history, also when the field cannot take the focus; a click with a
@@ -683,6 +685,13 @@ container and how baselines are made.
 - The step lives in the URL (`?step=`), owned by the page: the
   components know no router. The page never lets `?step=` resolve
   ahead of what is filled in, and a wizard ends on a "done" step.
+- One exception: a wizard whose step is state on the server, not the
+  person's progress through a form (a template update: Review, Publish,
+  Copy, Compare, Switch screens). It has no `?step=`: the page derives the
+  step from what the server says, its Stepper only shows progress, and
+  its done steps are not links (no `render`), since a URL could claim a
+  step that has not happened. It covers no wizard whose step is the
+  person's own progress.
 
 ## Page patterns
 
@@ -717,7 +726,9 @@ as they are.
 - **Wizard.** `WizardFrame` in place of a `Page`, its `Stepper` driven
   by `?step=`, which never resolves ahead of what is filled in (secrets
   stay in memory, so a reload may step back), ending on a "done" step.
-  A dirty wizard registers a leave guard.
+  A dirty wizard registers a leave guard. A wizard whose step is server
+  state (a template update) has no `?step=` and no step links (see
+  "Wizard").
 - **Editor frame.** A full-width `Page fill`: header with name, status
   and Save/Publish, then a `SplitPane` with the form or steps at the
   start and the live preview (`DataTable overflow="scroll"`) at the

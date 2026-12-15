@@ -512,3 +512,33 @@ function dashboardsVariants(
     });
   }
 }
+
+// The template update's Review step (Task 27): the App portfolio with an
+// update (seed `installs: ["update"]`) at its update page, nothing decided
+// yet: the frame with its Stepper on Review, the summary line, one Card per
+// record (the dashboard's conflict as a radio group, the measures' change
+// behind its disclosure), "Before you continue" linking the open decision,
+// and the footer with "Apply as drafts" disabled. The full reduced set of
+// variants (10 baselines).
+test.describe("update-review", () => {
+  forEachPageVariant((v) => {
+    test(`update-review ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) =>
+          `/workspaces/${s.workspaceId}/dashboards/stores/updates/${s.installs.update!.requestId}`,
+        { installs: ["update"] },
+      );
+      const u = dashboardsEn.storeUpdate;
+      // The plan is read on the client: its decisions are in.
+      await expect(
+        page.getByRole("group", { name: u.issues.title }),
+      ).toBeVisible();
+      await expect(page.getByRole("radiogroup")).not.toHaveCount(0);
+      await hydrated(page.getByRole("button", { name: u.apply }));
+      await checkBuildPage(page, "update-review", v, { wizard: true });
+    });
+  });
+});

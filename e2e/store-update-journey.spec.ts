@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { pairScreen } from "./support/pairing.ts";
@@ -37,7 +40,8 @@ test("a customer reviews and applies a store-template update", async ({
   const locale = testInfo.project.name as Locale;
   const u = updateLabels(locale),
     listT = listLabels(locale),
-    data = labels(locale);
+    data = labels(locale),
+    { stay } = (locale === "de" ? commonDe : commonEn).common;
   const name = "App portfolio";
 
   const { workspaceId } = await startWorkspace(page, locale);
@@ -112,8 +116,36 @@ test("a customer reviews and applies a store-template update", async ({
     page.getByRole("heading", { level: 1, name: fill(u.title, { name }) }),
   ).toBeVisible();
 
-  // 2. Review: each record says in a line what the template changes; the
-  // item list is behind a disclosure. The conflict waits for the choice.
+  // 2. Review, in the update's frame: its step is the update's state on
+  // the server, so the Stepper marks Review current, links nothing, and
+  // the URL has no ?step=; a reload shows the same step.
+  const stepper = page.getByRole("navigation", { name: u.stepper.label });
+  const currentStep = stepper.locator('[aria-current="step"]');
+  await expect(currentStep).toContainText(u.stepper.review);
+  await expect(stepper.getByRole("link")).toHaveCount(0);
+  await page.reload();
+  await expect(page).toHaveURL(updatePath);
+  await expect(currentStep).toContainText(u.stepper.review);
+  await expect(stepper.getByRole("link")).toHaveCount(0);
+  // At 1280 px the Stepper spans the frame, every name whole (German has
+  // the longest).
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect((await stepper.boundingBox())!.width).toBeGreaterThan(900);
+  for (const step of await stepper.getByRole("listitem").all())
+    expect(
+      await step.evaluate((item) =>
+        // A name cut short ends in an ellipsis (the package's Truncate).
+        [item, ...item.querySelectorAll("*")].some(
+          (element) =>
+            getComputedStyle(element).textOverflow === "ellipsis" &&
+            element.scrollWidth > element.clientWidth + 1,
+        ),
+      ),
+      `cut: ${await step.textContent()}`,
+    ).toBe(false);
+
+  // Each record says in a line what the template changes; the item list
+  // is behind a disclosure. The conflict waits for the choice.
   await expect(
     page.getByText(
       fill(u.changes.fromTemplate, {
@@ -124,9 +156,22 @@ test("a customer reviews and applies a store-template update", async ({
       }),
     ),
   ).toBeVisible();
-  await expect(
-    page.locator("details.store-update-details").first(),
-  ).not.toHaveAttribute("open");
+  // The disclosure's summary has no role of its own: found by its test id.
+  const details = page
+    .getByTestId("record-details")
+    .filter({ hasText: fill(u.changes.details, { count: "1" }) })
+    .first();
+  // Closed: its lines are hidden until it is opened.
+  const detailLine = page
+    .getByRole("listitem")
+    .filter({ hasText: new RegExp(` · ${u.change.changed}$`) })
+    .first();
+  await expect(detailLine).toBeHidden();
+  await hydrated(details);
+  await details.click();
+  await expect(detailLine).toBeVisible();
+  await details.click();
+  await expect(detailLine).toBeHidden();
   await expect(
     page.getByRole("heading", { name: u.groups.choose }),
   ).toBeVisible();
@@ -135,6 +180,19 @@ test("a customer reviews and applies a store-template update", async ({
   await expect(apply).toBeDisabled();
   for (const radio of await page.getByRole("radio").all())
     await expect(radio).not.toBeChecked();
+  // "Before you continue" names the missing decision; its link moves the
+  // focus to the decision's radio group.
+  const issues = page.getByRole("group", { name: u.issues.title });
+  const missing = issues.getByRole("link");
+  await expect(missing).toHaveCount(1);
+  await hydrated(missing);
+  await missing.click();
+  const focused = page.locator(":focus");
+  await expect(focused).toHaveRole("radio");
+  await expect(
+    page.getByRole("radiogroup").filter({ has: focused }),
+  ).toHaveCount(1);
+  await expect(page).toHaveURL(updatePath);
   for (const choice of await page
     .getByRole("radio", { name: u.useTemplate })
     .all())
@@ -143,6 +201,24 @@ test("a customer reviews and applies a store-template update", async ({
     .getByRole("radio", { name: u.keep, exact: true })
     .all())
     await removal.check();
+  await expect(issues).toHaveCount(0);
+  // Decided and not applied: leaving asks, by the back link and by the
+  // browser's Back; Stay keeps every choice.
+  const decided = page.getByRole("radio", { checked: true });
+  const choices = await decided.count();
+  expect(choices).toBeGreaterThan(0);
+  for (const leave of [
+    () => page.getByRole("link", { name: u.back }).click(),
+    () => page.goBack(),
+  ]) {
+    await leave();
+    const ask = page.getByRole("alertdialog");
+    await expect(ask).toBeVisible();
+    await ask.getByRole("button", { name: stay, exact: true }).click();
+    await expect(ask).toBeHidden();
+    await expect(page).toHaveURL(updatePath);
+    await expect(decided).toHaveCount(choices);
+  }
   await expect(apply).toBeEnabled();
   await apply.click();
   // Applied: focus moves to the progress, which says what happened.
@@ -289,9 +365,10 @@ test("a customer reviews and applies a store-template update", async ({
   // The update is reviewed anew; the switched-back one waits below it,
   // behind a disclosure (#783).
   await expect(page.getByRole("button", { name: u.apply })).toBeVisible();
-  const previous = page.locator("details.store-update-previous");
-  await expect(previous).not.toHaveAttribute("open");
-  await previous.locator("summary").click();
+  const previous = page.getByTestId("previous-update");
+  await expect(previous).toHaveText(u.previousUpdate);
+  await expect(page.getByText(u.progress.switchedBack)).toBeHidden();
+  await previous.click();
   await expect(page.getByText(u.progress.switchedBack)).toBeVisible();
   expect(await servedOnLobby()).toBe(dashboardId);
   await expect(

@@ -192,7 +192,11 @@ test("publishes every draft of an update in order in one step", async ({
     page.getByRole("status").filter({ hasText: u.done.applied }),
   ).toBeVisible();
   // Never "7 → 7": the update's own versions.
-  const versions = await page.locator(".store-update-versions").textContent();
+  // The line under the page's title (the update's frame).
+  const versionLine = new RegExp(
+    u.versions.replace("{from}", "\\d+").replace("{to}", "\\d+"),
+  );
+  const versions = await page.getByText(versionLine).textContent();
   expect(versions).not.toMatch(/(\d+) → \1\b/);
 
   // One confirmation for all drafts, then all of them, in order. The copy

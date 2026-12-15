@@ -412,18 +412,35 @@ export const dashboardsEn = {
       "{count, plural, one {Decided with its widget: {names}} other {Decided with its # widgets: {names}}}",
     title: "Update {name}",
     back: "Back to dashboards",
-    roleCannot:
-      "A workspace editor, admin or owner can review and apply template updates.",
     versions: "Template version {from} → {to}",
     appsChanged:
       "Template version {version}: the app slides follow your apps and their settings.",
+    unavailableTitle: "Updates aren’t available for this dashboard",
     unavailable:
-      "Updates aren’t available for this dashboard. It was set up before templates had versions, and a store connection it used was deleted since, so netrics can’t tell your changes from the template’s. The dashboard keeps working as it is.",
+      "It was set up before templates had versions, and a store connection it used was deleted since, so netrics can’t tell your changes from the template’s. The dashboard keeps working as it is.",
     upToDate: "This dashboard is up to date with its template.",
     scopeIntro:
       "Nothing changes until you say so. The parts that follow from your apps are regenerated from your apps; we only ask where you edited them. Data changes become drafts you publish in data settings; a new app filter arrives as an updated dashboard copy you compare before it goes on your screens.",
     intro:
       "Nothing changes until you say so. Data changes become drafts you publish in data settings. Dashboard changes arrive as an updated copy you compare before it goes on your screens; your original is archived, so you can switch back.",
+    reviewTitle: "Review the changes",
+    stepper: {
+      label: "Update steps",
+      compact: "Step {current} of {total}",
+      finished: "Every step done",
+      done: "done",
+      upcoming: "not yet",
+      review: "Review",
+      publish: "Publish",
+      copy: "Copy",
+      compare: "Compare",
+      switch: "Switch screens",
+    },
+    issues: {
+      title: "Before you continue",
+      decide: "Choose what happens to {item} in {record}.",
+      detach: "Confirm that {record} is detached.",
+    },
     steps: {
       label: "Progress",
       review: "Review and apply",
@@ -484,8 +501,6 @@ export const dashboardsEn = {
     remove: "Remove",
     keep: "Keep",
     detach: "Detach (kept in Data & measures)",
-    templateValue: "Template: {text}",
-    yourValue: "Yours: {text}",
     absent: "removed",
     change: { added: "added", changed: "changed", removed: "removed" },
     why: {
@@ -617,8 +632,9 @@ export const dashboardsEn = {
     decided: "{done} of {total} decided",
     apply: "Apply as drafts",
     applying: "Applying…",
-    applyHint:
-      "Make a choice for every item under “Your choice” and “Proposed for removal” first.",
+    applyReason:
+      "{count, plural, one {Decide on # more item first.} other {Decide on # more items first.}}",
+    applyReasonFailed: "The update couldn’t be loaded. Try again first.",
     nothingToDecide: "Nothing needs your choice.",
     reloaded:
       "The update changed since you opened it, so the review was reloaded. Check your choices, then apply again.",

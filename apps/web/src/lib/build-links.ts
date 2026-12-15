@@ -24,6 +24,11 @@ function withQuery(
   return search ? `${path}?${search}` : path;
 }
 
+/** The Dashboards list. */
+export function dashboardsHref(workspaceId: string): string {
+  return workspacePath(workspaceId, "dashboards");
+}
+
 /** The Dashboards list with the new dashboard flyout open (blank). */
 export function newDashboardHref(
   workspaceId: string,

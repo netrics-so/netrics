@@ -24,10 +24,8 @@ import {
   storeUpdatePath,
   type Decisions,
 } from "@/lib/store-updates";
-import {
-  ReviewView,
-  withChoice,
-} from "./updates/[requestId]/store-update-review";
+import { withChoice } from "./updates/[requestId]/update/decisions";
+import { ReviewView } from "./updates/[requestId]/update/review-view";
 import type { IdentityGuard } from "./store-product-identity";
 
 type Choice = {

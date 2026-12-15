@@ -34,13 +34,36 @@ export type IssueListProps = {
   className?: string;
 } & NativeAttributes;
 
+/** What can take the focus by itself (a control, a link, a tab stop). */
+const FOCUSABLE =
+  'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]';
+
+/**
+ * Where the focus goes for a target: the target, or, when it is a group
+ * that cannot take the focus itself (a RadioGroup's radiogroup), its first
+ * control in the tab order: the chosen radio, else the first one (the
+ * group's roving tab stop).
+ */
+function focusableIn(element: HTMLElement): HTMLElement {
+  if (element.matches(FOCUSABLE)) return element;
+  return (
+    [...element.querySelectorAll<HTMLElement>(FOCUSABLE)].find(
+      (candidate) =>
+        candidate.tabIndex >= 0 &&
+        !candidate.closest('[aria-hidden="true"]') &&
+        !(candidate as HTMLButtonElement).disabled,
+    ) ?? element
+  );
+}
+
 /**
  * Focuses the control an item points at, in view; false when it is gone
  * or cannot take the focus (hidden).
  */
 function focusTarget(id: string): boolean {
-  const element = document.getElementById(id);
-  if (!element) return false;
+  const target = document.getElementById(id);
+  if (!target) return false;
+  const element = focusableIn(target);
   element.focus({ preventScroll: true });
   // No smooth scroll: it would move under prefers-reduced-motion too.
   element.scrollIntoView?.({ block: "center" });
