@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { appendFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
+
 import { expect, type Page } from "@playwright/test";
 
 import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
@@ -26,8 +30,109 @@ const ERROR_TEXTS = [
 /** A window error browsers raise for layout loops: harmless, not a crash. */
 const BENIGN_PAGE_ERROR = /^ResizeObserver loop/;
 
+/** The modules a Turbopack update names (its `entries`' keys), at most 20. */
+function updatedModules(value: unknown, found = new Set<string>()) {
+  if (found.size >= 20 || value === null || typeof value !== "object")
+    return found;
+  for (const [key, inner] of Object.entries(value)) {
+    if (key === "entries" && inner && typeof inner === "object")
+      for (const id of Object.keys(inner)) found.add(id);
+    else updatedModules(inner, found);
+  }
+  return found;
+}
+
+/** A short form of a message on next dev's HMR socket, or null to skip it. */
+function hmrRecord(direction: "in" | "out", payload: string | Buffer) {
+  if (typeof payload !== "string") return null; // React's debug channel.
+  let message: Record<string, unknown>;
+  try {
+    message = JSON.parse(payload) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (direction === "out") {
+    // Why the page reloads, as the client tells next dev.
+    const event = String(message.event ?? "");
+    if (!/reload/.test(event)) return null;
+    return {
+      type: `client: ${event}`,
+      detail: [message.stackTrace, message.dependencyChain]
+        .filter(Boolean)
+        .map((part) => JSON.stringify(part))
+        .join(" "),
+    };
+  }
+  const type = String(message.type ?? "");
+  if (type === "reloadPage") return { type, detail: String(message.data) };
+  if (type === "turbopack-message") {
+    const updates = Array.isArray(message.data) ? message.data : [];
+    return {
+      type,
+      detail: updates
+        .map((update: Record<string, unknown>) => {
+          const resource = update.resource as { path?: string } | undefined;
+          const instruction = update.instruction as
+            { type?: string } | undefined;
+          const modules = [...updatedModules(update.instruction)];
+          return `${String(update.type)}${instruction?.type ? `/${instruction.type}` : ""} ${resource?.path ?? "?"}${modules.length ? ` [${modules.join(", ")}]` : ""}`;
+        })
+        .join("; "),
+    };
+  }
+  if (
+    [
+      "serverComponentChanges",
+      "serverOnlyChanges",
+      "clientChanges",
+      "middlewareChanges",
+      "staticParamsChanged",
+      "addedPage",
+      "removedPage",
+      "building",
+      "built",
+      "sync",
+      "turbopack-connected",
+    ].includes(type)
+  )
+    return { type, detail: "" };
+  return null;
+}
+
+/*
+ * What next dev's HMR socket said to each page and why each page reloaded
+ * (#1260: a reload loop of every journey). One JSON line per message in
+ * the run's folder (NETRICS_DEV_JOURNEYS_RUN_DIR, outside the repository),
+ * plus every document load; the runner summarises them.
+ */
+function recordHmr(page: Page) {
+  const dir = process.env.NETRICS_DEV_JOURNEYS_RUN_DIR;
+  if (!dir) return;
+  mkdirSync(path.join(dir, "hmr"), { recursive: true });
+  const file = path.join(dir, "hmr", `${randomUUID()}.jsonl`);
+  const write = (record: { type: string; detail: string }) =>
+    appendFileSync(
+      file,
+      `${JSON.stringify({ at: Date.now(), url: page.url(), ...record })}\n`,
+    );
+  page.on("websocket", (socket) => {
+    if (!socket.url().includes("/_next/")) return;
+    write({ type: "socket opened", detail: socket.url() });
+    socket.on("framereceived", (frame) => {
+      const record = hmrRecord("in", frame.payload);
+      if (record) write(record);
+    });
+    socket.on("framesent", (frame) => {
+      const record = hmrRecord("out", frame.payload);
+      if (record) write(record);
+    });
+  });
+  page.on("load", () => write({ type: "document load", detail: page.url() }));
+}
+
 /** Watches `page` from now on; `healthy(step)` fails on anything seen. */
 export function watchDevErrors(page: Page) {
+  recordHmr(page);
   const seen: string[] = [];
   page.on("response", (response) => {
     if (response.url().startsWith(ORIGIN) && response.status() >= 500)

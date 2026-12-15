@@ -51,7 +51,16 @@
  * own folder is made in (default: the system's temp folder).
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -64,6 +73,12 @@ import {
   waitForOwnServer,
   webDir,
 } from "./dev-server.ts";
+import {
+  diffSnapshots,
+  groupChanges,
+  snapshot,
+  type Change,
+} from "./tree-snapshot.ts";
 import { warmUp } from "./warm-up.ts";
 
 const started = Date.now();
@@ -118,7 +133,132 @@ function failedJourneys(file: string): string[] {
   }
 }
 
+/*
+ * Diagnostics for the reload loop (#1260): next dev recompiles over and
+ * over while the journeys run and every page reloads until the journeys
+ * time out. What triggers it is not known; a run records what it can see:
+ * - whether next dev started on an existing apps/web/.next/dev (a stale
+ *   one stopped a loop locally when deleted; CI's dev smoke check runs
+ *   next dev just before and leaves one);
+ * - every file of the repository written while the journeys ran
+ *   (tree-snapshot.ts; next dev watches the whole workspace root);
+ * - what next dev's HMR socket told each page and why each page reloaded
+ *   (e2e/dev-mode/dev-check.ts writes it to the run's folder);
+ * - one timeline of those with next dev's compile lines.
+ * A short summary is printed on every run, the whole of it on a failure
+ * (and in diagnostics.txt of the run's folder, kept on a failure).
+ */
+const devDir = path.join(webDir, ".next/dev");
+/** How apps/web/.next/dev looked before next dev started. */
+function devDirState(): string {
+  if (!existsSync(devDir)) return "absent";
+  const age = Math.round((Date.now() - statSync(devDir).mtimeMs) / 60_000);
+  let entries: string[] = [];
+  try {
+    entries = readdirSync(devDir).sort();
+  } catch {
+    // Unreadable: the age says enough.
+  }
+  return `present (last written ${age} min ago; ${entries.join(", ") || "empty"})`;
+}
+
+type HmrRecord = { at: number; url: string; type: string; detail: string };
+function hmrRecords(dir: string): HmrRecord[] {
+  const folder = path.join(dir, "hmr");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .flatMap((file) =>
+      readFileSync(path.join(folder, file), "utf8").split("\n").filter(Boolean),
+    )
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line) as HmrRecord];
+      } catch {
+        return [];
+      }
+    })
+    .sort((a, b) => a.at - b.at);
+}
+
+/** Counts of `values`, most first, as `value ×n`. */
+function tally(values: string[], limit = 15): string[] {
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([value, n]) => `${value} ×${n}`);
+}
+
+/** The summary (always printed) and the detail (on a failure). */
+function diagnose(input: {
+  devDirBefore: string;
+  from: number;
+  compiles: { at: number; text: string }[];
+  changes: Change[];
+  hmr: HmrRecord[];
+}): { summary: string[]; detail: string } {
+  const { devDirBefore, from, compiles, changes, hmr } = input;
+  const inTree = changes.filter((c) => !c.path.startsWith("apps/web/.next/"));
+  const documents = hmr.filter((r) => r.type === "document load").length;
+  const reloads = hmr.filter((r) => /^client: .*reload/.test(r.type));
+  const summary = [
+    `apps/web/.next/dev before next dev started: ${devDirBefore}`,
+    `files written in the repository while the journeys ran: ${changes.length} (${inTree.length} outside apps/web/.next)`,
+    `HMR: ${hmr.filter((r) => r.type !== "document load").length} messages, ${documents} document loads, ${reloads.length} reloads the client announced`,
+  ];
+  const t = (at: number) => `+${((at - from) / 1000).toFixed(1)} s`;
+  const timeline = [
+    ...compiles.map((line) => ({
+      at: line.at,
+      text: `next dev: ${line.text}`,
+    })),
+    ...changes
+      .filter((c) => c.mtimeMs !== undefined && c.mtimeMs >= from)
+      .map((c) => ({ at: c.mtimeMs!, text: `file ${c.kind}: ${c.path}` })),
+    ...hmr
+      .filter((r) => !["built", "building", "sync"].includes(r.type))
+      .map((r) => ({
+        at: r.at,
+        text: `page ${new URL(r.url || "about:blank").pathname}: ${r.type}${r.detail ? ` ${r.detail}` : ""}`,
+      })),
+  ]
+    .sort((a, b) => a.at - b.at)
+    .slice(0, 150)
+    .map((entry) => `${t(entry.at)} ${entry.text.slice(0, 400)}`);
+  const orNone = (lines: string[]) => (lines.length ? lines : ["(none)"]);
+  const reasons = hmr
+    .filter((r) => r.type === "reloadPage" || r.type.startsWith("client:"))
+    .map((r) => `${r.type} ${r.detail}`.slice(0, 400));
+  const updates = hmr
+    .filter((r) => r.type === "turbopack-message")
+    .map((r) => r.detail.slice(0, 400));
+  const detail = [
+    ...summary,
+    "",
+    "--- files written in the repository during the journeys (by folder) ---",
+    ...orNone(groupChanges(changes).slice(0, 40)),
+    "",
+    "--- outside apps/web/.next, each (first 50) ---",
+    ...orNone(inTree.slice(0, 50).map((c) => `${c.kind}: ${c.path}`)),
+    "",
+    "--- HMR messages by type ---",
+    ...orNone(tally(hmr.map((r) => r.type))),
+    "",
+    "--- why pages reloaded (reloadPage reasons, the client's reload events) ---",
+    ...orNone(tally(reasons)),
+    "",
+    "--- what Turbopack's updates named ---",
+    ...orNone(tally(updates)),
+    "",
+    "--- timeline from the journeys' start (first 150) ---",
+    ...orNone(timeline),
+  ].join("\n");
+  return { summary, detail };
+}
+
 const failures: string[] = [];
+let diagnosis: { summary: string[]; detail: string } | null = null;
 let journeys: string[] = [];
 let devOutput = "";
 let recompiles: string[] = [];
@@ -157,6 +297,7 @@ try {
       stdio: "pipe",
     },
   );
+  const devDirBefore = devDirState();
   const dev = startDevServer({ port: webPort, host: "localhost", env: ports });
   try {
     await waitForOwnServer("API", server, apiPort, `${api}/health/live`);
@@ -168,7 +309,8 @@ try {
     console.log(`warm-up done after ${seconds()}:\n  ${took.join("\n  ")}`);
 
     ran = true;
-    const mark = dev.output().length;
+    const treeBefore = snapshot(repoDir);
+    const from = Date.now();
     const report = path.join(runDir, "results.json");
     const playwright = spawnGroup(
       "Playwright",
@@ -196,12 +338,20 @@ try {
     );
     await playwright.stop();
     stage("the journeys' end");
-    recompiles = dev
-      .output()
-      .slice(mark)
-      .split("\n")
-      .filter((line) => /compil|reload|fast refresh/i.test(line))
-      .map((line) => line.trim());
+    const changes = diffSnapshots(treeBefore, snapshot(repoDir));
+    const compiles = dev
+      .lines()
+      .filter((line) => line.at >= from)
+      .filter((line) => /compil|reload|fast refresh/i.test(line.text))
+      .map((line) => ({ at: line.at, text: line.text.trim() }));
+    recompiles = compiles.map((line) => line.text);
+    diagnosis = diagnose({
+      devDirBefore,
+      from,
+      compiles,
+      changes,
+      hmr: hmrRecords(runDir),
+    });
     if (code !== 0) {
       journeys = failedJourneys(report);
       failures.push(
@@ -229,6 +379,7 @@ if (ran)
     `next dev recompiled ${recompiles.length} times while the journeys ran.`,
   );
 for (const line of rewrites) console.log(line);
+for (const line of diagnosis?.summary ?? []) console.log(line);
 
 if (failures.length > 0) {
   if (process.env.GITHUB_ACTIONS)
@@ -237,9 +388,12 @@ if (failures.length > 0) {
         journeys.length ? `Failed: ${journeys.join("; ")}.` : failures[0]
       }${ran ? ` Recompiles during the journeys: ${recompiles.length}.` : ""} Report: the dev-journeys-report artifact.`,
     );
+  if (diagnosis)
+    writeFileSync(path.join(runDir, "diagnostics.txt"), diagnosis.detail);
   console.error(
     `next dev journeys failed:\n${failures.join("\n")}\n\n` +
       `--- next dev's compile and reload lines during the journeys ---\n${recompiles.join("\n") || "(none)"}\n\n` +
+      (diagnosis ? `${diagnosis.detail}\n\n` : "") +
       `--- next dev output ---\n${devOutput}\n\nOutput kept in ${runDir}`,
   );
   process.exit(1);
