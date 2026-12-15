@@ -180,9 +180,7 @@ const question = (page: Page) => page.getByRole("alertdialog");
 /** Chooses the one option of an open Select or Combobox that matches. */
 async function chooseMatching(page: Page, control: Locator, name: RegExp) {
   await control.click();
-  const popup = page.locator(
-    '[data-slot="select-content"]:visible, [data-slot="combobox-content"]:visible',
-  );
+  const popup = page.getByRole("listbox");
   await popup.getByRole("option", { name }).click();
   await expect(popup).toHaveCount(0);
 }
@@ -201,10 +199,8 @@ test("New goal for a revenue metric needs a currency; with one it is created and
   const t = text(locale);
   const { workspaceId } = await seedGoals(page, locale);
   await openGoals(page, locale, goalsPath(workspaceId));
-  await page
-    .locator('[data-slot="page-header"]')
-    .getByRole("button", { name: t.list.newGoal })
-    .click();
+  // The header's copy: the pinned bar's is out of reach until it pins.
+  await page.getByRole("button", { name: t.list.newGoal, exact: true }).click();
   const sheet = flyout(page);
   await opened(sheet);
   await expect(page).toHaveURL(/[?&]goal=new/);
@@ -322,9 +318,10 @@ test("a viewer opens ?goal=new and gets nothing; a row opens read-only", async (
   await openGoals(page, locale, goalsPath(workspaceId, "?goal=new"));
   await expect(flyout(page)).toHaveCount(0);
   await expect(page).not.toHaveURL(/goal=/);
-  const newGoal = page
-    .locator('[data-slot="page-header"]')
-    .getByRole("button", { name: t.list.newGoal });
+  const newGoal = page.getByRole("button", {
+    name: t.list.newGoal,
+    exact: true,
+  });
   await expect(newGoal).toHaveAttribute("aria-disabled", "true");
   // No row menu: nothing to edit or delete.
   await expect(
@@ -419,6 +416,9 @@ test("Delete names the dashboards whose gauges use it", async ({
   await expect(question(page)).toHaveCount(0);
   await expect(rowLink(page, locale, names.visitors)).toHaveCount(0);
   await expect(bodyRows(table(page, locale))).toHaveCount(2);
+  // The focus goes on to the row that took its place (Visitors was last
+  // in English, before "Besucher-Ziel" in German: the stretch either way).
+  await expect(rowLink(page, locale, names.stretch)).toBeFocused();
 
   // A goal no gauge shows says so.
   await table(page, locale)
@@ -431,6 +431,18 @@ test("Delete names the dashboards whose gauges use it", async ({
   await expect(question(page)).toContainText(t.list.deleteNotUsed);
   await question(page).getByRole("button", { name: t.common.cancel }).click();
   await expect(bodyRows(table(page, locale))).toHaveCount(2);
+
+  // From its flyout: the focus goes to the row after it too.
+  await rowLink(page, locale, names.signups).click();
+  const sheet = flyout(page);
+  await opened(sheet);
+  await sheet.getByRole("button", { name: t.flyout.delete }).click();
+  await question(page)
+    .getByRole("button", { name: t.list.deleteConfirm })
+    .click();
+  await expect(sheet).toHaveCount(0);
+  await expect(bodyRows(table(page, locale))).toHaveCount(1);
+  await expect(rowLink(page, locale, names.stretch)).toBeFocused();
 });
 
 test("the Reached tile and a search are in the URL", async ({
@@ -510,7 +522,7 @@ test("at 375 px a row shows name, status below it, the bar and the value", async
   // The row's second line, seen only (the Progress and Value cells, given
   // way, tell assistive technology).
   const detail = row.getByTestId("goal-row-detail");
-  const bar = detail.locator('[data-slot="progress-bar"]');
+  const bar = detail.getByRole("progressbar", { includeHidden: true });
   const value = detail
     .getByText(
       formatMessage(locale, t.list.valueOfTarget, {

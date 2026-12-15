@@ -1,20 +1,23 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import type {
-  CreateGoalRequest,
-  Goal,
-  WorkspaceMetric,
+import {
+  createGoalRequestSchema,
+  type CreateGoalRequest,
+  type Goal,
+  type WorkspaceMetric,
 } from "@netrics/contracts";
-import { GOAL_LIMITS, type Locale } from "@netrics/domain";
+import type { Locale } from "@netrics/domain";
 
 import { ApiError, apiErrorMessage, createGoal, updateGoal } from "@/lib/api";
 import {
   initialBinding,
+  parseTargetInput,
+  targetDecimals,
   targetFromDisplay,
-  targetToDisplay,
+  targetInputText,
   targetUnit,
   type GoalBinding,
   type TargetUnit,
@@ -34,18 +37,22 @@ import { findMetric } from "@/lib/studio-inspector";
 export const MAX_GOAL_FILTERS = 10;
 
 export type GoalFormField = "name" | "currency" | "target" | "filters";
-type Problem = {
-  field: GoalFormField;
-  message: "required" | "range" | "tooMany";
-};
+/** Why a field keeps the goal from being sent. */
+export type GoalProblemMessage =
+  "required" | "range" | "tooMany" | "format" | "precision" | "tooLarge";
+type Problem = { field: GoalFormField; message: GoalProblemMessage };
 
-/** Every problem of the input, in the order of the flyout's fields. */
-function goalProblems(input: {
+type GoalInput = {
   name: string;
   binding: GoalBinding;
   targetText: string;
   unit: TargetUnit;
-}): Problem[] {
+  /** The reader's language: how the target is written (parseTargetInput). */
+  locale?: Locale;
+};
+
+/** Every problem of the input, in the order of the flyout's fields. */
+function goalProblems(input: GoalInput): Problem[] {
   const problems: Problem[] = [];
   if (input.name.trim() === "")
     problems.push({ field: "name", message: "required" });
@@ -55,54 +62,66 @@ function goalProblems(input: {
     problems.push({ field: "currency", message: "required" });
   if (Object.keys(input.binding.dimensions).length > MAX_GOAL_FILTERS)
     problems.push({ field: "filters", message: "tooMany" });
-  if (input.targetText.trim() === "") {
-    problems.push({ field: "target", message: "required" });
-  } else {
-    const target = targetFromDisplay(input.targetText, input.unit);
-    if (
-      target === null ||
-      target > GOAL_LIMITS.maxTarget ||
-      // A share cannot pass the whole: 250 % of a ratio is never reached.
-      (input.unit.kind === "percent" && target > 1)
-    )
-      problems.push({ field: "target", message: "range" });
-  }
+  const target = parseTargetInput(
+    input.targetText,
+    input.unit,
+    input.locale ?? "en",
+  );
+  if (!target.ok) problems.push({ field: "target", message: target.problem });
+  if (problems.length > 0) return problems;
+  // What the server would refuse about the body, from its own contract,
+  // at the field it concerns (the target's limits above all).
+  const checked = createGoalRequestSchema.safeParse(bodyOf(input));
+  if (!checked.success)
+    for (const issue of checked.error.issues) {
+      const field: GoalFormField =
+        issue.path[0] === "name"
+          ? "name"
+          : issue.path[0] === "dimensions"
+            ? "filters"
+            : "target";
+      if (!problems.some((problem) => problem.field === field))
+        problems.push({
+          field,
+          message: field === "filters" ? "tooMany" : "range",
+        });
+    }
   return problems;
+}
+
+/** The body of a valid input (the name trimmed, the dimensions whole). */
+function bodyOf(input: GoalInput): CreateGoalRequest {
+  const { binding } = input;
+  return {
+    name: input.name.trim(),
+    connectionId: binding.connectionId,
+    metricKey: binding.metricKey,
+    aggregation: binding.aggregation,
+    period: binding.period,
+    dimensions: binding.dimensions,
+    displayCurrency: binding.displayCurrency,
+    target: targetFromDisplay(
+      input.targetText,
+      input.unit,
+      input.locale ?? "en",
+    )!,
+  };
 }
 
 /**
  * The request a goal's input makes, or the first field that keeps it from
  * being sent. The name is trimmed; the dimensions are sent whole, so
  * filters the form does not show (or did not touch) stay as they were.
+ * The target is read in `locale` (parseTargetInput), English by default.
  */
-export function goalRequest(input: {
-  name: string;
-  binding: GoalBinding;
-  targetText: string;
-  unit: TargetUnit;
-}):
+export function goalRequest(
+  input: GoalInput,
+):
   | { ok: true; body: CreateGoalRequest }
-  | {
-      ok: false;
-      field: GoalFormField;
-      message: "required" | "range" | "tooMany";
-    } {
+  | { ok: false; field: GoalFormField; message: GoalProblemMessage } {
   const [problem] = goalProblems(input);
   if (problem) return { ok: false, ...problem };
-  const { binding } = input;
-  return {
-    ok: true,
-    body: {
-      name: input.name.trim(),
-      connectionId: binding.connectionId,
-      metricKey: binding.metricKey,
-      aggregation: binding.aggregation,
-      period: binding.period,
-      dimensions: binding.dimensions,
-      displayCurrency: binding.displayCurrency,
-      target: targetFromDisplay(input.targetText, input.unit)!,
-    },
-  };
+  return { ok: true, body: bodyOf(input) };
 }
 
 /** What a save compares: the fields a goal is sent with. */
@@ -121,7 +140,7 @@ function bindingKey(binding: GoalBinding | null): string {
   ]);
 }
 
-/** A target as the field shows it: display units, the reader's decimal mark. */
+/** A goal's target as its field shows it (targetInputText). */
 function targetText(
   goal: Goal | null,
   metrics: readonly WorkspaceMetric[],
@@ -129,15 +148,11 @@ function targetText(
 ): string {
   if (!goal) return "";
   const metric = findMetric(metrics, goal);
-  const shown = targetToDisplay(
+  return targetInputText(
     goal.target,
     targetUnit(metric?.unit ?? "", goal),
+    locale,
   );
-  const mark =
-    new Intl.NumberFormat(locale)
-      .formatToParts(1.5)
-      .find((part) => part.type === "decimal")?.value ?? ".";
-  return String(shown).replace(".", mark);
 }
 
 type Draft = {
@@ -225,6 +240,10 @@ export function useGoalForm(input: {
   const busy = useRef(false);
 
   let current = draft;
+  // A new draft may send again (the last one's save keeps busy set).
+  useEffect(() => {
+    busy.current = false;
+  }, [key]);
   if (draft.key !== key) {
     current = draftOf(key, goal, metrics, locale);
     setDraft(current);
@@ -264,27 +283,25 @@ export function useGoalForm(input: {
 
   async function save(): Promise<Goal | null> {
     if (busy.current || !current.binding) return null;
-    const problems = goalProblems({
+    const input: GoalInput = {
       name: current.name,
       binding: current.binding,
       targetText: current.targetText,
       unit,
-    });
+      locale,
+    };
+    const problems = goalProblems(input);
     if (problems.length > 0) {
       const errors: Draft["errors"] = {};
       for (const problem of problems)
-        errors[problem.field] ??= messageOf(problem, unit, t);
+        errors[problem.field] ??= messageOf(problem, unit, locale, t);
       update(() => ({ errors }));
       return null;
     }
-    const request = goalRequest({
-      name: current.name,
-      binding: current.binding,
-      targetText: current.targetText,
-      unit,
-    });
+    const request = goalRequest(input);
     if (!request.ok) return null;
     busy.current = true;
+    let succeeded = false;
     setSaving(true);
     update(() => ({ error: null, conflict: false }));
     try {
@@ -295,7 +312,10 @@ export function useGoalForm(input: {
             version: base.version,
           })
         : await createGoal(workspaceId, request.body);
-      // Clean before the caller navigates: no question on the way.
+      // Clean before the caller navigates: no question on the way. The
+      // draft stays sent: a click while the flyout slides out sends
+      // nothing (busy stays set until the next draft).
+      succeeded = true;
       update(() => ({ saved: true }));
       return saved;
     } catch (cause) {
@@ -305,10 +325,14 @@ export function useGoalForm(input: {
         update((draft) => ({
           errors: { ...draft.errors, name: apiErrorMessage(cause, locale) },
         }));
+      else if (cause instanceof ApiError && cause.code === "currency_required")
+        update((draft) => ({
+          errors: { ...draft.errors, currency: t("currencyRequired") },
+        }));
       else update(() => ({ error: apiErrorMessage(cause, locale) }));
       return null;
     } finally {
-      busy.current = false;
+      if (!succeeded) busy.current = false;
       setSaving(false);
     }
   }
@@ -374,6 +398,7 @@ function changed(
 function messageOf(
   problem: Problem,
   unit: TargetUnit,
+  locale: Locale,
   t: WebTranslator<"goals.flyout.errors">,
 ): string {
   switch (problem.field) {
@@ -384,10 +409,26 @@ function messageOf(
     case "filters":
       return t("tooManyFilters");
     case "target":
-      return problem.message === "required"
-        ? t("targetRequired")
-        : unit.kind === "percent"
-          ? t("targetRangePercent")
-          : t("targetRange");
+      switch (problem.message) {
+        case "required":
+          return t("targetRequired");
+        case "format":
+          return t("targetFormat", {
+            example: new Intl.NumberFormat(locale, {
+              minimumFractionDigits: unit.kind === "currency" ? 0 : 1,
+              maximumFractionDigits: Math.min(1, targetDecimals(unit)),
+            }).format(1234.5),
+          });
+        case "precision":
+          return t("targetPrecision", { count: targetDecimals(unit) });
+        case "tooLarge":
+          return unit.kind === "percent"
+            ? t("targetRangePercent")
+            : t("targetTooLarge");
+        default:
+          return unit.kind === "percent"
+            ? t("targetRangePercent")
+            : t("targetRange");
+      }
   }
 }

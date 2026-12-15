@@ -14,7 +14,7 @@ import { useTrackEdit } from "@/lib/studio-pending";
 import {
   initialBinding,
   targetFromDisplay,
-  targetToDisplay,
+  targetInputText,
   targetUnit,
   type GoalBinding,
 } from "@/lib/goals";
@@ -64,7 +64,7 @@ export function GoalForm({
     displayCurrency: binding?.displayCurrency ?? null,
   });
   const [targetInput, setTargetInput] = useState(() =>
-    goal ? String(targetToDisplay(goal.target, unit)) : "",
+    goal ? targetInputText(goal.target, unit, locale) : "",
   );
   const [targetTouched, setTargetTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +85,7 @@ export function GoalForm({
     }
   };
 
-  const target = targetFromDisplay(targetInput, unit);
+  const target = targetFromDisplay(targetInput, unit, locale);
   const targetInvalid = targetTouched && target === null;
   const unitLabel =
     unit.kind === "currency"

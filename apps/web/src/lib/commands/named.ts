@@ -9,6 +9,7 @@ import {
   fetchMembers,
 } from "@/lib/api";
 import { isScreenOnline, workspacePath } from "@/lib/app-nav";
+import { goalHref } from "@/lib/build-links";
 
 import type { Command } from "./registry";
 
@@ -141,7 +142,8 @@ export function namedCommands(ctx: NamedContext): Command[] {
       group: "goals",
       label: goal.name,
       icon: "goal",
-      run: go(at("goals")),
+      // The goal itself: its flyout on the Goals page.
+      run: go(goalHref(workspaceId, goal.id)),
     })),
     ...things.people.map((person): Command => ({
       id: `person:${person.userId}`,

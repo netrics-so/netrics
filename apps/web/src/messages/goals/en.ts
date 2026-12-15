@@ -52,6 +52,10 @@ export const goalsEn = {
         descending: "descending",
       },
       progressLabel: "Progress of {name}",
+      targetOnly: "Target {target}",
+      filterInLine: "{name}: {value}",
+      emptyReadOnly:
+        "A goal is a target for one metric in a period, such as 15,000 downloads this month. Editors, admins and owners can add goals.",
       valueOfTarget: "{value} of {target}",
       approximate: "Approximate: converted at ECB reference rates",
       status: {
@@ -64,7 +68,6 @@ export const goalsEn = {
       usedOn: "{count, plural, =0 {–} one {# dashboard} other {# dashboards}}",
       menuLabel: "Actions for {name}",
       edit: "Edit",
-      view: "View",
       delete: "Delete",
       emptyTitle: "No goals yet",
       emptyDescription:
@@ -83,6 +86,11 @@ export const goalsEn = {
       goalGone: "That goal no longer exists.",
     },
     flyout: {
+      sections: {
+        counts: "What it counts",
+        where: "Where it counts",
+        target: "Target per period",
+      },
       newTitle: "New goal",
       newDescription: "A target for one metric, renewed each period.",
       editDescription: "{metric} · {source}",
@@ -107,7 +115,8 @@ export const goalsEn = {
       filters: "Filters",
       filtersHelp: "Count only what has these values.",
       addFilter: "Add filter",
-      tooManyFilters: "A goal has at most 10 filters.",
+      tooManyFilters:
+        "A goal has at most 10 filters, its app or site and currency included.",
       everyDimension: "Every dimension of this metric has a filter.",
       filterDimension: "Filter {number}: dimension",
       filterValue: "Filter {number}: value",
@@ -131,8 +140,13 @@ export const goalsEn = {
           "Choose a currency: an amount goal's target is in one currency.",
         targetRequired: "Enter a target.",
         targetRange: "Enter a target above zero.",
+        targetFormat: "Enter the target as a number, such as {example}.",
+        targetPrecision:
+          "{count, plural, =0 {Enter a whole amount.} one {Enter at most # decimal place.} other {Enter at most # decimal places.}}",
+        targetTooLarge: "Enter a smaller target.",
         targetRangePercent: "Enter a target above 0 and up to 100%.",
-        tooManyFilters: "Remove filters: a goal has at most 10.",
+        tooManyFilters:
+          "Remove filters: a goal has at most 10, its app or site and currency included.",
       },
       conflictTitle: "Someone else changed this goal",
       conflictText:

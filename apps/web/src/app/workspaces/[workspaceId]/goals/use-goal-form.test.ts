@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Goal, WorkspaceMetric } from "@netrics/contracts";
@@ -150,16 +150,62 @@ describe("goalRequest", () => {
     expect(goalRequest({ name: "Rate", targetText: "250", ...ratio })).toEqual({
       ok: false,
       field: "target",
-      message: "range",
+      message: "tooLarge",
     });
     expect(
       goalRequest({ name: "Rate", targetText: "100", ...ratio }),
     ).toMatchObject({ ok: true, body: { target: 1 } });
     const count = bound(visitors);
-    for (const text of ["0", "-5", "abc", "1e16"])
+    for (const [text, message] of [
+      ["0", "range"],
+      ["-5", "range"],
+      ["abc", "format"],
+      ["1e16", "format"],
+      ["10000000000000000", "tooLarge"],
+    ] as const)
       expect(
         goalRequest({ name: "Count", targetText: text, ...count }),
-      ).toEqual({ ok: false, field: "target", message: "range" });
+      ).toEqual({ ok: false, field: "target", message });
+  });
+
+  it("a thousands separator is read in the reader's language, never 1000 times too small", () => {
+    const amount = bound(spend, { displayCurrency: "EUR" });
+    const count = bound(visitors);
+    const body = (targetText: string, locale: "en" | "de") =>
+      goalRequest({ name: "Ad budget", targetText, locale, ...amount });
+    expect(body("1,000", "en")).toMatchObject({
+      ok: true,
+      body: { target: 100_000 },
+    });
+    expect(body("1.000", "de")).toMatchObject({
+      ok: true,
+      body: { target: 100_000 },
+    });
+    expect(body("1.000,50", "de")).toMatchObject({
+      ok: true,
+      body: { target: 100_050 },
+    });
+    expect(body("1.000", "en")).toEqual({
+      ok: false,
+      field: "target",
+      message: "format",
+    });
+    expect(body("1,000", "de")).toEqual({
+      ok: false,
+      field: "target",
+      message: "format",
+    });
+    // Rounds to nothing in cents: said at Target, never sent.
+    expect(body("0,001", "de")).toEqual({
+      ok: false,
+      field: "target",
+      message: "precision",
+    });
+    expect(body("0,00", "de")).toEqual({
+      ok: false,
+      field: "target",
+      message: "range",
+    });
     expect(goalRequest({ name: "Count", targetText: " ", ...count })).toEqual({
       ok: false,
       field: "target",
@@ -180,16 +226,18 @@ describe("goalRequest", () => {
 describe("useGoalForm", () => {
   let form: GoalForm;
   let unmount: (() => Promise<void>) | null = null;
+  let setGoal: (goal: Goal | null) => void = () => {};
   function Harness({ initial }: { initial: Goal | null }) {
-    form = useGoalForm({
-      workspaceId: WORKSPACE,
-      goal: initial,
-      metrics: METRICS,
-    });
+    const [goal, set] = useState(initial);
+    setGoal = set;
+    form = useGoalForm({ workspaceId: WORKSPACE, goal, metrics: METRICS });
     return null;
   }
-  async function mount(initial: Goal | null) {
-    ({ unmount } = await mountI18n(createElement(Harness, { initial })));
+  async function mount(initial: Goal | null, locale: "en" | "de" = "en") {
+    ({ unmount } = await mountI18n(
+      createElement(Harness, { initial }),
+      locale,
+    ));
   }
   beforeEach(() => {
     createGoal.mockReset();
@@ -299,5 +347,94 @@ describe("useGoalForm", () => {
     });
     expect(form.conflict).toBe(false);
     expect(form.errors.name).toBeTruthy();
+  });
+
+  it("a saved decimal target shows with the reader's decimal mark and reads back unchanged", async () => {
+    updateGoal.mockResolvedValue({ goal: goal() });
+    await mount(goal({ target: 1234.5 }), "de");
+    expect(form.targetText).toBe("1234,5");
+    act(() => form.setName("Besucher DE"));
+    await act(async () => {
+      await form.save();
+    });
+    expect(updateGoal).toHaveBeenCalledWith(
+      WORKSPACE,
+      goal().id,
+      expect.objectContaining({ target: 1234.5 }),
+    );
+  });
+
+  it("an existing goal edited and put back is clean again", async () => {
+    await mount(goal());
+    act(() => {
+      form.setName("Other");
+      form.setTargetText("4000");
+      form.patch({ dimensions: { country: "DE" } });
+    });
+    expect(form.dirty).toBe(true);
+    act(() => {
+      form.setName("Visitors DE");
+      form.setTargetText("3000");
+      form.patch({
+        dimensions: { browser: "Safari", device: "mobile", country: "DE" },
+      });
+    });
+    expect(form.dirty).toBe(false);
+  });
+
+  it("a failed save keeps the input and says why", async () => {
+    updateGoal.mockRejectedValue(new Error("network down"));
+    await mount(goal());
+    act(() => form.setTargetText("4500"));
+    await act(async () => {
+      expect(await form.save()).toBeNull();
+    });
+    expect(form.error).toBeTruthy();
+    expect(form.conflict).toBe(false);
+    expect(form.targetText).toBe("4500");
+    expect(form.dirty).toBe(true);
+    // Not stuck: the next attempt sends again.
+    updateGoal.mockResolvedValue({ goal: goal({ version: 5 }) });
+    await act(async () => {
+      await form.save();
+    });
+    expect(updateGoal).toHaveBeenCalledTimes(2);
+  });
+
+  it("Reload after a conflict puts the newer version in place of the input", async () => {
+    const { ApiError } = await import("@/lib/api");
+    updateGoal.mockRejectedValue(new ApiError(409, "version_conflict"));
+    refresh.mockClear();
+    await mount(goal());
+    act(() => form.setTargetText("4500"));
+    await act(async () => {
+      await form.save();
+    });
+    expect(form.conflict).toBe(true);
+    act(() => form.reload());
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // The input stays until the newer version is in.
+    expect(form.targetText).toBe("4500");
+    act(() => setGoal(goal({ version: 5, target: 5000, name: "Theirs" })));
+    expect(form.targetText).toBe("5000");
+    expect(form.name).toBe("Theirs");
+    expect(form.conflict).toBe(false);
+    expect(form.dirty).toBe(false);
+  });
+
+  it("after a save, another click while the flyout closes sends nothing", async () => {
+    createGoal.mockResolvedValue({ goal: goal() });
+    await mount(null);
+    act(() => {
+      form.setName("Visitors");
+      form.setTargetText("10");
+    });
+    await act(async () => {
+      expect(await form.save()).not.toBeNull();
+    });
+    await act(async () => {
+      expect(await form.save()).toBeNull();
+    });
+    expect(createGoal).toHaveBeenCalledTimes(1);
   });
 });

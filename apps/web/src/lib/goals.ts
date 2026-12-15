@@ -5,6 +5,7 @@ import {
 } from "@netrics/contracts";
 import {
   CURRENCY_DIMENSION,
+  GOAL_LIMITS,
   amountCurrency,
   currencyExponent,
   isGoalAggregation,
@@ -64,23 +65,113 @@ export function targetToDisplay(target: number, unit: TargetUnit): number {
   }
 }
 
-/** What the form shows to payload units; null for no positive number. */
+/**
+ * A target as typed, read in the reader's language (#1257 review, I1):
+ * the locale's grouping mark (and a space) between groups of three digits
+ * is accepted and ignored, its decimal mark is the decimal, and anything
+ * else is refused, never reinterpreted:
+ *
+ * - `format`: not a number in this language ("1,5" in English, "1.5" in
+ *   German: a grouping mark before other than three digits), or ambiguous
+ *   (one to three digits, the decimal mark and exactly three digits, such
+ *   as "1.000" in English or "1,000" in German: another language's
+ *   thousand);
+ * - `precision`: more decimals than the unit has (EUR 2, JPY 0, a percent
+ *   or a number 4);
+ * - `range`: zero or less, also after rounding to the unit;
+ * - `tooLarge`: above GOAL_LIMITS.maxTarget, or a share above 100 %.
+ */
+export type TargetInput =
+  | { ok: true; value: number }
+  | {
+      ok: false;
+      problem: "required" | "format" | "precision" | "range" | "tooLarge";
+    };
+
+/** Decimals a target can have in its unit as typed. */
+export function targetDecimals(unit: TargetUnit): number {
+  return unit.kind === "currency" ? currencyExponent(unit.currency) : 4;
+}
+
+function marks(locale: Locale): { group: string; decimal: string } {
+  const parts = new Intl.NumberFormat(locale).formatToParts(12345.6);
+  return {
+    group: parts.find((part) => part.type === "group")?.value ?? ",",
+    decimal: parts.find((part) => part.type === "decimal")?.value ?? ".",
+  };
+}
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function parseTargetInput(
+  input: string,
+  unit: TargetUnit,
+  locale: Locale,
+): TargetInput {
+  // Every kind of space alike (a no-break space pasted from a formatted
+  // number is a grouping mark in German and French).
+  let text = input.replace(/[\s\u00a0\u202f]+/g, " ").trim();
+  if (text === "") return { ok: false, problem: "required" };
+  const negative = /^[-\u2212]/.test(text);
+  if (negative) text = text.slice(1).trim();
+  const { group, decimal } = marks(locale);
+  const grouped = (mark: string) => `[1-9]\\d{0,2}(?:${escape(mark)}\\d{3})+`;
+  const match = new RegExp(
+    `^(\\d+|${grouped(group)}|${grouped(" ")})(?:${escape(decimal)}(\\d+))?$`,
+  ).exec(text);
+  if (!match) return { ok: false, problem: "format" };
+  const whole = match[1]!.replace(/\D/g, "");
+  const fraction = match[2] ?? "";
+  // "1.000" in English, "1,000" in German: another language's thousand.
+  if (
+    fraction.length === 3 &&
+    match[1] === whole &&
+    /^[1-9]\d{0,2}$/.test(whole)
+  )
+    return { ok: false, problem: "format" };
+  if (fraction.length > targetDecimals(unit))
+    return { ok: false, problem: "precision" };
+  if (negative) return { ok: false, problem: "range" };
+  const value = Number(fraction ? `${whole}.${fraction}` : whole);
+  const target =
+    unit.kind === "currency"
+      ? Math.round(value * 10 ** currencyExponent(unit.currency))
+      : unit.kind === "percent"
+        ? Math.round(value * 1e4) / 1e6
+        : value;
+  if (!(target > 0)) return { ok: false, problem: "range" };
+  if (target > GOAL_LIMITS.maxTarget || (unit.kind === "percent" && target > 1))
+    return { ok: false, problem: "tooLarge" };
+  return { ok: true, value: target };
+}
+
+/** What the form shows to payload units; null when it is not a target. */
 export function targetFromDisplay(
   input: string,
   unit: TargetUnit,
+  locale: Locale = "en",
 ): number | null {
-  const value = Number(input.trim().replace(",", "."));
-  if (input.trim() === "" || !Number.isFinite(value) || value <= 0) {
-    return null;
-  }
-  switch (unit.kind) {
-    case "currency":
-      return Math.round(value * 10 ** currencyExponent(unit.currency));
-    case "percent":
-      return value / 100;
-    default:
-      return value;
-  }
+  const parsed = parseTargetInput(input, unit, locale);
+  return parsed.ok ? parsed.value : null;
+}
+
+/**
+ * A stored target as its field shows it: display units, the reader's
+ * decimal mark, no grouping, so parseTargetInput reads it back. Three
+ * decimals after one to three digits get a fourth (a zero): "1.125" would
+ * read as another language's thousand.
+ */
+export function targetInputText(
+  target: number,
+  unit: TargetUnit,
+  locale: Locale,
+): string {
+  const shown = targetToDisplay(target, unit);
+  // Digits and a point first (toFixed: no grouping, no exponent below
+  // 1e21), then the reader's decimal mark.
+  let text = String(Number(shown.toFixed(targetDecimals(unit))));
+  if (/^[1-9]\d{0,2}\.\d{3}$/.test(text)) text += "0";
+  return text.replace(".", marks(locale).decimal);
 }
 
 /**

@@ -1,7 +1,12 @@
 "use client";
 
 import type { Goal, WorkspaceMetric } from "@netrics/contracts";
-import { periodLabel, type Locale } from "@netrics/domain";
+import {
+  CURRENCY_DIMENSION,
+  RESOURCE_DIMENSION,
+  periodLabel,
+  type Locale,
+} from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import {
   chipLeastWidth,
@@ -25,7 +30,13 @@ import {
 } from "@netrics/ui/components/status-chip";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useDeferredValue, useMemo, useRef, type ReactNode } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { ShallowLink } from "@/components/page/shallow-link";
@@ -44,7 +55,7 @@ import {
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
-import { findMetric } from "@/lib/studio-inspector";
+import { dimensionLabel, findMetric } from "@/lib/studio-inspector";
 
 import {
   filterGoals,
@@ -181,9 +192,24 @@ function rowOf(
   return {
     goal,
     state,
+    // Metric · app or site · its filters · source: two goals on one
+    // metric for two countries read apart.
     line: [
       metric?.name ?? goal.metricKey,
       goal.resourceName ?? goal.allResourcesName,
+      ...Object.entries(goal.dimensions)
+        .filter(
+          ([dimension]) =>
+            dimension !== RESOURCE_DIMENSION &&
+            dimension !== CURRENCY_DIMENSION,
+        )
+        .map(([dimension, value]) =>
+          t("filterInLine", {
+            name:
+              metric?.dimensionNames?.[dimension] ?? dimensionLabel(dimension),
+            value,
+          }),
+        ),
       metric?.connectionName,
     ]
       .filter(Boolean)
@@ -191,10 +217,14 @@ function rowOf(
     period: periodLabel(goal.period, locale),
     progress,
     percent: progress === null ? null : percentText(progress, locale),
-    value: t("valueOfTarget", {
-      value: `${approximate ? "≈ " : ""}${numbers.value}`,
-      target: numbers.target,
-    }),
+    // Without a value the target alone: the chip says "No data".
+    value:
+      current?.value == null
+        ? t("targetOnly", { target: numbers.target })
+        : t("valueOfTarget", {
+            value: `${approximate ? "≈ " : ""}${numbers.value}`,
+            target: numbers.target,
+          }),
     approximate,
     status,
   };
@@ -257,6 +287,8 @@ function useColumns(): DataTableColumn<GoalRow>[] {
       {
         id: "period",
         label: t("columns.period"),
+        // Stacked rows say it after the value, without its label.
+        omittable: true,
         cell: (row) => row.period,
       },
       {
@@ -307,6 +339,53 @@ function useColumns(): DataTableColumn<GoalRow>[] {
     ],
     [t, statusWidth],
   );
+}
+
+const GOALS_TABLE = "goals-table";
+/** How long a closing layer may hold the focus after a delete. */
+const FOCUS_WAIT_MS = 1000;
+
+/** The goal ids of the table's row links, in the order shown. */
+function shownGoalIds(): string[] {
+  const table = document.querySelector(`[data-testid="${GOALS_TABLE}"]`);
+  const ids: string[] = [];
+  for (const link of table?.querySelectorAll<HTMLAnchorElement>(
+    'a[href]:not([aria-hidden="true"])',
+  ) ?? []) {
+    const id = new URL(link.href, window.location.href).searchParams.get(
+      "goal",
+    );
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+/** The row after `id`, or the one before it when it is the last. */
+function neighbourOf(id: string): string | null {
+  const ids = shownGoalIds();
+  const at = ids.indexOf(id);
+  return at === -1 ? null : (ids[at + 1] ?? ids[at - 1] ?? null);
+}
+
+/** Focuses the row link of `next`, else the header's New goal. */
+function focusAfterDelete(next: string | null) {
+  const table = document.querySelector(`[data-testid="${GOALS_TABLE}"]`);
+  const link = next
+    ? [
+        ...(table?.querySelectorAll<HTMLAnchorElement>(
+          'a[href]:not([aria-hidden="true"])',
+        ) ?? []),
+      ].find(
+        (anchor) =>
+          new URL(anchor.href, window.location.href).searchParams.get(
+            "goal",
+          ) === next,
+      )
+    : undefined;
+  const fallback = document.querySelector<HTMLElement>(
+    '[data-slot="page-header"] [data-goals-new]',
+  );
+  (link ?? fallback)?.focus();
 }
 
 /** "6 goals, 2 reached" for the header. */
@@ -398,6 +477,42 @@ export function GoalsList({
   const filtered = query.show !== "all" || search.trim() !== "";
   const hasGoals = goals.length > 0;
 
+  const pendingFocus = useRef<{
+    deleted: string;
+    next: string | null;
+    until: number;
+  } | null>(null);
+  // The list read again after a delete: move the focus on, unless the row
+  // is still there (a refresh that came before the delete counted) or the
+  // reader moved the focus meanwhile. A layer that is still closing (the
+  // question, the flyout) has it for a moment: wait for it to let go.
+  useEffect(() => {
+    const pending = pendingFocus.current;
+    if (!pending) return;
+    if (goals.some((goal) => goal.id === pending.deleted)) {
+      pendingFocus.current = null;
+      return;
+    }
+    let frame = 0;
+    const settle = () => {
+      if (pendingFocus.current !== pending) return;
+      const active = document.activeElement;
+      if (!active || active === document.body) {
+        pendingFocus.current = null;
+        focusAfterDelete(pending.next);
+      } else if (
+        active.closest('[role="dialog"], [role="alertdialog"]') &&
+        Date.now() < pending.until
+      ) {
+        frame = requestAnimationFrame(settle);
+      } else {
+        pendingFocus.current = null;
+      }
+    };
+    settle();
+    return () => cancelAnimationFrame(frame);
+  }, [goals]);
+
   const busy = useRef(false);
   async function remove(goal: Goal) {
     if (busy.current || !can.remove) return;
@@ -420,6 +535,13 @@ export function GoalsList({
       });
       if (!sure) return;
       await deleteGoal(workspaceId, goal.id);
+      // Where the focus goes once the row is gone (I2): the next row, the
+      // previous one, or New goal when none is left.
+      pendingFocus.current = {
+        deleted: goal.id,
+        next: neighbourOf(goal.id),
+        until: Date.now() + FOCUS_WAIT_MS,
+      };
       // Its flyout goes first, so the list read next never finds an id
       // that is gone in the URL.
       if (flyout.value === goal.id) shallow({ goal: null }, "replace");
@@ -435,6 +557,7 @@ export function GoalsList({
   const newGoal = (
     <Button
       icon="plus"
+      data-goals-new=""
       disabled={!mayCreate}
       {...(!mayCreate && createReason ? { disabledReason: createReason } : {})}
       onClick={() => flyout.open("new")}
@@ -447,8 +570,9 @@ export function GoalsList({
     <EmptyState
       icon="goal"
       title={t("emptyTitle")}
-      description={t("emptyDescription")}
-      action={newGoal}
+      // A role that cannot add goals reads why, not a disabled button.
+      description={can.create ? t("emptyDescription") : t("emptyReadOnly")}
+      {...(can.create ? { action: newGoal } : {})}
     />
   ) : (
     <EmptyState
@@ -548,6 +672,7 @@ export function GoalsList({
       ) : null}
       <DataTable<GoalRow>
         label={t("tableLabel")}
+        data-testid={GOALS_TABLE}
         sortByLabels={{
           label: t("sortBy.label"),
           ascending: t("sortBy.ascending"),
@@ -575,6 +700,7 @@ export function GoalsList({
               label={t("progressLabel", { name: row.goal.name })}
             />
             <Value row={row} approximate={t("approximate")} />
+            <span className="text-ink-muted">{row.period}</span>
           </span>
         )}
         empty={empty}

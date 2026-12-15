@@ -52,6 +52,10 @@ export const goalsDe: Catalog<typeof goalsEn> = {
         descending: "absteigend",
       },
       progressLabel: "Fortschritt von {name}",
+      targetOnly: "Zielwert {target}",
+      filterInLine: "{name}: {value}",
+      emptyReadOnly:
+        "Ein Ziel ist ein Zielwert für eine Metrik in einem Zeitraum, etwa 15.000 Downloads in diesem Monat. Bearbeiter, Admins und Inhaber können Ziele anlegen.",
       valueOfTarget: "{value} von {target}",
       approximate: "Ungefähr: zu EZB-Referenzkursen umgerechnet",
       status: {
@@ -64,7 +68,6 @@ export const goalsDe: Catalog<typeof goalsEn> = {
       usedOn: "{count, plural, =0 {–} one {# Dashboard} other {# Dashboards}}",
       menuLabel: "Aktionen für {name}",
       edit: "Bearbeiten",
-      view: "Ansehen",
       delete: "Löschen",
       emptyTitle: "Noch keine Ziele",
       emptyDescription:
@@ -83,6 +86,11 @@ export const goalsDe: Catalog<typeof goalsEn> = {
       goalGone: "Dieses Ziel gibt es nicht mehr.",
     },
     flyout: {
+      sections: {
+        counts: "Was es zählt",
+        where: "Wo es zählt",
+        target: "Zielwert je Zeitraum",
+      },
       newTitle: "Neues Ziel",
       newDescription:
         "Ein Zielwert für eine Metrik, der jeden Zeitraum neu beginnt.",
@@ -109,7 +117,8 @@ export const goalsDe: Catalog<typeof goalsEn> = {
       filters: "Filter",
       filtersHelp: "Zähle nur, was diese Werte hat.",
       addFilter: "Filter hinzufügen",
-      tooManyFilters: "Ein Ziel hat höchstens 10 Filter.",
+      tooManyFilters:
+        "Ein Ziel hat höchstens 10 Filter, App oder Website und Währung eingerechnet.",
       everyDimension: "Jede Dimension dieser Metrik hat schon einen Filter.",
       filterDimension: "Filter {number}: Dimension",
       filterValue: "Filter {number}: Wert",
@@ -133,8 +142,13 @@ export const goalsDe: Catalog<typeof goalsEn> = {
           "Wähle eine Währung: Der Zielwert eines Betrags steht in einer Währung.",
         targetRequired: "Gib einen Zielwert ein.",
         targetRange: "Gib einen Zielwert über null ein.",
+        targetFormat: "Gib den Zielwert als Zahl ein, etwa {example}.",
+        targetPrecision:
+          "{count, plural, =0 {Gib einen ganzen Betrag ein.} one {Gib höchstens # Nachkommastelle ein.} other {Gib höchstens # Nachkommastellen ein.}}",
+        targetTooLarge: "Gib einen kleineren Zielwert ein.",
         targetRangePercent: "Gib einen Zielwert über 0 und bis 100 % ein.",
-        tooManyFilters: "Entferne Filter: Ein Ziel hat höchstens 10.",
+        tooManyFilters:
+          "Entferne Filter: Ein Ziel hat höchstens 10, App oder Website und Währung eingerechnet.",
       },
       conflictTitle: "Jemand anderes hat dieses Ziel geändert",
       conflictText:

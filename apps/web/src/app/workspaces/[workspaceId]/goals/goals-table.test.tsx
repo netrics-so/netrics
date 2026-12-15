@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Goal, WorkspaceMetric } from "@netrics/contracts";
@@ -13,6 +13,11 @@ import {
   type GoalPermissions,
 } from "./goals-table";
 
+const deleteGoal = vi.fn();
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  deleteGoal: (...args: unknown[]) => deleteGoal(...args) as unknown,
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -186,7 +191,9 @@ describe("GoalsList", () => {
     await mount([noData]);
     const bar = rows()[0]!.querySelector('[role="progressbar"]')!;
     expect(bar.hasAttribute("aria-valuenow")).toBe(false);
-    expect(rows()[0]!.textContent).toContain("— of 1,000");
+    // The target alone: "No data" is the chip's.
+    expect(rows()[0]!.textContent).toContain("Target 1,000");
+    expect(rows()[0]!.textContent).not.toContain("—");
   });
 
   it("is empty with New goal, and filtered-empty with Clear filters", async () => {
@@ -257,5 +264,127 @@ describe("GoalsList", () => {
     expect(document.querySelector("table")?.getAttribute("aria-busy")).toBe(
       "true",
     );
+  });
+
+  it("names a goal's filters in its line, and tells a viewer with no goals why", async () => {
+    await mount([
+      goal(
+        "Visitors DE",
+        { value: 10, progress: 0.01 },
+        {
+          dimensions: { country: "DE", resource: "site-1" },
+          resourceName: "example.test",
+        },
+      ),
+    ]);
+    expect(rows()[0]!.textContent).toContain(
+      "Visitors · example.test · Country: DE · Demo sites",
+    );
+    await unmount!();
+    unmount = null;
+    await mount([], VIEWER);
+    expect(document.body.textContent).toContain(t.emptyReadOnly);
+    expect(document.body.textContent).not.toContain(t.emptyDescription);
+  });
+});
+
+describe("focus after a delete", () => {
+  let setGoals: (goals: Goal[]) => void = () => {};
+  function Harness({ initial }: { initial: Goal[] }) {
+    const [goals, set] = useState(initial);
+    setGoals = set;
+    return (
+      <GoalsList
+        workspaceId={WORKSPACE}
+        goals={goals}
+        metrics={[visitors]}
+        timeZone="UTC"
+        currency={{ displayCurrency: null, convertible: [] }}
+        can={OWNER}
+      />
+    );
+  }
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+  const linkOf = (goal: Goal) =>
+    [...table().querySelectorAll<HTMLAnchorElement>("a[href]")].find(
+      (anchor) =>
+        !anchor.hasAttribute("aria-hidden") &&
+        anchor.getAttribute("href")!.includes(goal.id),
+    )!;
+  async function deleteFromMenu(goal: Goal) {
+    const menu = table().querySelector<HTMLElement>(
+      `[aria-label="Actions for ${goal.name}"]`,
+    )!;
+    await act(async () => {
+      menu.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      menu.click();
+    });
+    await settle();
+    const item = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((candidate) => candidate.textContent === t.delete)!;
+    await act(async () => item.click());
+    await settle();
+    const confirm = [
+      ...document.querySelectorAll<HTMLElement>('[role="alertdialog"] button'),
+    ].find((button) => button.textContent === t.deleteConfirm)!;
+    await act(async () => confirm.click());
+    await settle();
+  }
+  async function start(goals: Goal[]) {
+    deleteGoal.mockReset();
+    deleteGoal.mockResolvedValue({ dashboards: [] });
+    window.history.replaceState(null, "", "/workspaces/w1/goals");
+    ({ unmount } = await mountI18n(<Harness initial={goals} />));
+  }
+
+  it("goes to the next row, the previous for the last, New goal when none is left", async () => {
+    await start(GOALS);
+    // Signups, Visitor stretch, Visitors: delete the middle one.
+    await deleteFromMenu(running);
+    expect(deleteGoal).toHaveBeenCalledWith(WORKSPACE, running.id);
+    await act(async () => setGoals([noData, over]));
+    await settle();
+    expect(document.activeElement).toBe(linkOf(over));
+
+    await deleteFromMenu(over);
+    await act(async () => setGoals([noData]));
+    await settle();
+    expect(document.activeElement).toBe(linkOf(noData));
+
+    await deleteFromMenu(noData);
+    await act(async () => setGoals([]));
+    await settle();
+    expect(document.activeElement?.textContent).toContain(t.newGoal);
+    expect(document.activeElement?.hasAttribute("data-goals-new")).toBe(true);
+  });
+
+  it("stays put when the row is still there after the refresh, or the reader moved on", async () => {
+    await start(GOALS);
+    await deleteFromMenu(running);
+    // A refresh that does not have the delete yet: no move, and none later.
+    await act(async () => setGoals([...GOALS]));
+    await settle();
+    const before = document.activeElement;
+    await act(async () => setGoals([noData, over]));
+    await settle();
+    expect(document.activeElement).not.toBe(linkOf(over));
+    expect(
+      document.activeElement === before ||
+        document.activeElement === document.body,
+    ).toBe(true);
+
+    await deleteFromMenu(noData);
+    // The reader went to the search meanwhile.
+    const search = document.querySelector<HTMLInputElement>(
+      'input[type="search"]',
+    )!;
+    await act(async () => search.focus());
+    await act(async () => setGoals([over]));
+    await settle();
+    expect(document.activeElement).toBe(search);
   });
 });

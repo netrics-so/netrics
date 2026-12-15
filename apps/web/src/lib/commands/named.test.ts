@@ -103,7 +103,7 @@ describe("namedCommands", () => {
     expect(run("dashboard:d1")).toBe(`/workspaces/${W}/dashboards/d1`);
     expect(run("source:s1")).toBe(`/workspaces/${W}/connections/s1`);
     expect(run("screen:t1")).toBe(`/workspaces/${W}/screens`);
-    expect(run("goal:g1")).toBe(`/workspaces/${W}/goals`);
+    expect(run("goal:g1")).toBe(`/workspaces/${W}/goals?goal=g1`);
     expect(run("person:u1")).toBe(`/workspaces/${W}/team`);
     expect(run("workspace:w2")).toBe(`/workspaces/w2`);
     commands.find((c) => c.id === "project:all")!.run();
