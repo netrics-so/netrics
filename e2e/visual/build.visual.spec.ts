@@ -1,16 +1,28 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { dashboardsEn } from "../../apps/web/src/messages/dashboards/en.ts";
 import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
 import { hydrated } from "../support/hydrated.ts";
 import { fill } from "../support/labels.ts";
 import { CONTENT } from "./area-page.ts";
-import { checkBuildPage, openBuildPage } from "./build-page.ts";
+import {
+  checkBuildPage,
+  maskArchivedName,
+  openBuildPage,
+} from "./build-page.ts";
 import {
   seedBuildWorkspace,
   type BuildSeedOptions,
   type BuildWorkspace,
 } from "./build-seed.ts";
-import { forEachPageVariant, type Variant } from "./variants.ts";
+import {
+  forEachPageVariant,
+  PAGE_VARIANT_OTHER_ENGINES,
+  SIZES,
+  variant,
+  type Theme,
+  type Variant,
+} from "./variants.ts";
 
 /**
  * The Build area's page states (spec "Testing", Visual): Overview,
@@ -371,3 +383,132 @@ test.describe("screen-flyout-scoped", () => {
     });
   });
 });
+
+// Dashboards (Task 13): the project's dashboards as cards, last changed
+// first: Lobby on two screens, Sales on one (fixed to a country), Brand on
+// none since its screen was revoked, the swapped copy of the updated
+// install, the iPad's long-named one, the template install with an update
+// ("Update available"); the tiles with Update available and Archived.
+// The full reduced set of variants.
+//
+// Three more states in a few variants each (the task's 20 baselines): a
+// card's menu open (the layer: Open in Studio, TV mode, Duplicate,
+// Delete; laptop in all three engines, and a phone); the Archived tile
+// pressed with the archived original muted,
+// its reason inside, its dated name masked; and an active project
+// without dashboards (the empty state, New dashboard twice).
+test.describe("dashboards", () => {
+  forEachPageVariant((v) => {
+    test(`dashboards ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/dashboards`,
+        { screens: true, installs: ["update", "updated"] },
+      );
+      const cards = page.locator(`${CONTENT} [data-testid="dashboard-card"]`);
+      await expect(cards).toHaveCount(6);
+      // Hydrated: the tiles and menus answer, the times are the browser's.
+      await hydrated(cards.first().getByRole("link"));
+      // Taller than the window: Firefox may pin the header's bar while
+      // the shot is taken (area-page.ts, UNPINNED).
+      await checkBuildPage(page, "dashboards", v, { unpinned: true });
+    });
+  });
+
+  dashboardsVariants(["laptop-en-light", "phone-en-dark"], (v) => {
+    test(`dashboards-menu ${v.id}`, async ({ page, context }) => {
+      const seed = await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/dashboards`,
+        { screens: true },
+      );
+      const name = seed.names.lobby!;
+      const lobby = page
+        .locator(`${CONTENT} [data-testid="dashboard-card"]`)
+        .filter({ hasText: name })
+        .first();
+      await hydrated(lobby.getByRole("link"));
+      await lobby.hover();
+      await lobby.getByRole("button", { name: new RegExp(name) }).click();
+      const layer = page.getByRole("menu");
+      await expect(layer).toBeVisible();
+      await expect(layer.getByRole("menuitem")).toHaveCount(4);
+      await checkBuildPage(page, "dashboards-menu", v, { layer });
+    });
+  });
+
+  dashboardsVariants(
+    ["laptop-en-dark", "tablet-en-light", "phone-en-light"],
+    (v) => {
+      test(`dashboards-archived ${v.id}`, async ({ page, context }) => {
+        await openBuildPage(
+          page,
+          context,
+          v,
+          (s) => `/workspaces/${s.workspaceId}/dashboards?show=archived`,
+          { installs: ["updated"] },
+        );
+        const cards = page.locator(`${CONTENT} [data-testid="dashboard-card"]`);
+        await expect(cards).toHaveCount(1);
+        await hydrated(cards.first().getByRole("button"));
+        await checkBuildPage(page, "dashboards-archived", v, {
+          mask: maskArchivedName(page),
+        });
+      });
+    },
+  );
+
+  dashboardsVariants(
+    ["laptop-en-dark", "tablet-en-light", "phone-en-light"],
+    (v) => {
+      test(`dashboards-empty ${v.id}`, async ({ page, context }) => {
+        await openBuildPage(
+          page,
+          context,
+          v,
+          (s) => `/workspaces/${s.workspaceId}/dashboards`,
+          { project: "empty" },
+        );
+        const content = page.locator(CONTENT);
+        // The header's New dashboard and the empty state's.
+        const creates = content.getByRole("link", {
+          name: dashboardsEn.dashboardsPage.newDashboard,
+        });
+        await expect(creates).toHaveCount(2);
+        await hydrated(creates.last());
+        await checkBuildPage(page, "dashboards-empty", v);
+      });
+    },
+  );
+});
+
+/**
+ * A few of the reduced set's variants (forEachPageVariant's sizes and
+ * themes in English; `laptop-en-light` also in WebKit and Firefox), for
+ * the Dashboards states that need fewer than ten baselines.
+ */
+function dashboardsVariants(
+  ids: readonly string[],
+  body: (v: Variant) => void,
+): void {
+  for (const id of ids) {
+    const [size, , theme] = id.split("-") as [string, string, string];
+    const v = variant(
+      SIZES.find((s) => s.name === size)!,
+      "en",
+      theme as Theme,
+    );
+    test.describe(v.id, () => {
+      test.skip(
+        ({ browserName }) =>
+          browserName !== "chromium" && v.id !== PAGE_VARIANT_OTHER_ENGINES,
+        `pages are checked in ${PAGE_VARIANT_OTHER_ENGINES} only outside Chromium`,
+      );
+      body(v);
+    });
+  }
+}

@@ -127,7 +127,6 @@ export const dashboardsEn = {
     editReviewTitle: "What changes",
     scopeUnchanged:
       "These are the apps the dashboard already uses. Change a connection or the app first.",
-    templateCard: "Apple and Google Play, ready to customize",
     identity: "App identity",
     identityHelp:
       "The icon, paid or free, and the website of each app, for the app slides. Saved on their own, without a review.",
@@ -168,7 +167,6 @@ export const dashboardsEn = {
   /** The Developer Portfolio template (#876). */
   developerTemplate: {
     title: "Developer portfolio",
-    templateCard: "Uptime, deploys, spend and users per project",
     subtitle:
       "What is down, what shipped today, this month's spend and active users, with one slide per project. Numbers stay editable measures.",
     back: "Back to dashboards",
@@ -293,37 +291,88 @@ export const dashboardsEn = {
     },
   },
   dashboardsPage: {
-    meta: "{count, plural, =0 {No dashboards yet} one {# dashboard} other {# dashboards}}",
-    metaLive:
-      "{count, plural, one {# dashboard} other {# dashboards}} · {live} live on screens",
+    description:
+      "{count, plural, =0 {No dashboards yet} one {# dashboard} other {# dashboards}}",
+    descriptionInProject:
+      "{count, plural, =0 {In {project}} one {# dashboard in {project}} other {# dashboards in {project}}}",
     activeProjectMeta: "In {project}",
     newDashboard: "New dashboard",
-    templates: "Start from a template",
-    template: {
-      overview: { title: "Overview", text: "Built from your sources" },
-      brand: { title: "Brand", text: "One app, its icon and colour" },
-      blank: { title: "Blank", text: "An empty slide" },
+    newGone: "That way to start a dashboard doesn’t exist.",
+    list: "Dashboards",
+    tilesLabel: "Show",
+    tiles: {
+      all: "All",
+      onscreens: "On screens",
+      notshown: "Not shown",
+      update: "Update available",
+      archived: "Archived",
     },
-    startWith: "Start with {name}",
-    create: "New dashboard",
-    closeCreate: "Close",
-    list: "Your dashboards",
-    slides: "{count, plural, one {# slide} other {# slides}}",
-    updated: "updated {time}",
-    onScreens: "{count, plural, one {On # screen} other {On # screens}}",
-    notShown: "Not shown",
-    theme: "Theme: {name}",
-    openInStudio: "Open in Studio",
-    openInStudioNamed: "Open {name} in Studio",
-    thumbnail: "Preview of {name}",
+    tileDescriptions: {
+      all: "Every dashboard here",
+      onscreens: "Shown by at least one screen",
+      notshown: "On no screen yet",
+      update: "Their template has a newer version",
+      archived: "Kept while their updated copy is on screens",
+    },
+    loading: "Loading dashboards…",
+    toolbarLabel: "Find dashboards",
+    searchLabel: "Search dashboards",
+    searchPlaceholder: "Search by name",
+    clearSearch: "Clear search",
+    sortLabel: "Sort by",
+    sort: { changed: "Last changed", name: "Name", screens: "Screens" },
+    count: "{count, plural, one {# dashboard} other {# dashboards}}",
+    countOf: "{shown} of {total}",
+    card: {
+      archivedOther: "Archived by a template update. It is read-only.",
+      description:
+        "{count, plural, one {# slide} other {# slides}} · Changed {time}",
+      onScreens: "{count, plural, one {On # screen} other {On # screens}}",
+      notShown: "Not shown",
+      archived: "Archived",
+    },
+    moreActions: "More actions",
+    installsFailed: {
+      title: "Template updates could not be loaded",
+      text: "Every dashboard is listed; which template has an update, and the way back for archived ones, show again once they load. Reload the page to try again.",
+    },
+    menuLabel: "Actions for {name}",
+    menu: {
+      open: "Open",
+      studio: "Open in Studio",
+      tv: "TV mode",
+      review: "Review update",
+      duplicate: "Duplicate",
+      delete: "Delete",
+      switchBack: "Switch back",
+    },
+    duplicating: "Duplicating {name}…",
+    duplicated: "Duplicated {name}",
+    open: "Open",
+    deleting: "Deleting {name}…",
+    deleteTitle: "Delete {name}?",
+    deleteOnScreens:
+      "{count, plural, one {The screen that shows it will show nothing.} other {The # screens that show it will show nothing.}} This can’t be undone.",
+    deleteNotShown: "No screen shows it. This can’t be undone.",
+    deleteConfirm: "Delete dashboard",
+    deleted: "{name} deleted",
     empty: {
       title: "No dashboards yet",
-      text: "Start from a template above. The Overview fills itself with the numbers of your sources.",
+      text: "A dashboard is a set of slides with your numbers that runs on your screens. Start one blank or from your sources.",
+      readOnly:
+        "Nobody has made a dashboard in this workspace yet. Your role can view dashboards, not make them.",
       hiddenInArchived:
         "{count, plural, one {# dashboard is in an archived project.} other {# dashboards are in archived projects.}}",
-      readOnly: "Nobody has made a dashboard in this workspace yet.",
     },
-    emptyFilter: "No dashboards in this project yet.",
+    emptyProject: {
+      title: "No dashboards in {project} yet",
+      text: "Dashboards of other projects show under All projects in the menu.",
+      readOnly:
+        "Dashboards of other projects show under All projects in the menu. Your role can view dashboards, not make them.",
+    },
+    filteredTitle: "No dashboards match",
+    filteredDescription: "Try another name or show all dashboards.",
+    clearFilters: "Clear filters",
     projects: {
       summary: "Manage projects",
       overview:
@@ -337,7 +386,6 @@ export const dashboardsEn = {
   },
   storeUpdate: {
     badge: "Update available",
-    badgeNamed: "Update available for {name}: review it",
     studioAvailable: "The template has an update for this dashboard.",
     studioCopy:
       "This is the updated copy. Compare it with the original, then use it on your screens.",
@@ -352,10 +400,6 @@ export const dashboardsEn = {
     dataProgress:
       "{count, plural, one {# draft from the template update waits to be published.} other {# drafts from the template update wait to be published.}}",
     dataMark: "Update",
-    archived: "Archived",
-    archivedHint:
-      "Originals kept while their updated copies are on your screens, so you can switch back. They are read-only.",
-    switchBackLink: "Switch back",
     copyChip: "Updated copy",
     previousUpdate: "Previous update: switch back or use it again",
     bulk: {

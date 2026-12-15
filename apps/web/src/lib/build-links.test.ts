@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  appPortfolioHref,
   dashboardHref,
+  developerPortfolioHref,
   goalHref,
   newDashboardHref,
   onScreensHref,
@@ -68,6 +70,11 @@ describe("build-links", () => {
     expect(themeHref("w 1", "t/1")).toBe(
       "/workspaces/w%201/settings/themes/t%2F1",
     );
+  });
+
+  it("the two template pages (until Task 21's Templates index links them)", () => {
+    expect(appPortfolioHref("w1")).toBe(`${W}/dashboards/stores`);
+    expect(developerPortfolioHref("w1")).toBe(`${W}/dashboards/developer`);
   });
 
   it("encodes what it is given", () => {

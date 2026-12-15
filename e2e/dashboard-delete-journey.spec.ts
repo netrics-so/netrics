@@ -1,10 +1,15 @@
 import { expect, test } from "@playwright/test";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
+import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { clientRendered } from "./support/client-rendered.ts";
+import { gotoReady } from "./support/ready.ts";
+import { seedScreens } from "./support/screens.ts";
 import { startWorkspace } from "./support/session.ts";
 
 /**
@@ -101,4 +106,63 @@ test("deleting a dashboard confirms in the app's dialog", async ({
   await expect(page).toHaveURL(`/workspaces/${workspaceId}/dashboards`);
   expect(await stored()).toBe(404);
   expect(native).toEqual([]);
+});
+
+/** The `other` branch of a `{count, plural, …}` message, `#` as `count`. */
+const otherOf = (message: string, count: number) =>
+  /other \{((?:[^{}]|\{[^{}]*\})*)\}/
+    .exec(message)![1]!
+    .replace("#", String(count));
+
+/**
+ * Delete from the Dashboards list (stage 3, plan Task 13): a card's menu
+ * asks first, saying how many screens will show nothing; after Delete the
+ * card leaves the grid and the focus moves to the next card's link.
+ */
+test("Delete in a card's menu asks, naming the two screens that will show nothing; the card leaves the grid", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const de = locale === "de";
+  const list = (de ? dashboardsDe : dashboardsEn)
+    .dashboardsPage as typeof dashboardsEn.dashboardsPage;
+  const { workspaceId } = await startWorkspace(page, locale);
+  // Lobby, on two screens (and one revoked screen that does not count).
+  const { dashboardId } = await seedScreens(page, workspaceId);
+  const other = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    { headers: { origin: ORIGIN }, data: { name: "Sales board" } },
+  );
+  expect(other.status(), await other.text()).toBe(200);
+
+  await gotoReady(page, `/workspaces/${workspaceId}/dashboards`);
+  const grid = page.getByRole("list", { name: list.list });
+  // The list's own render, not loading.tsx's skeleton streamed first.
+  await clientRendered(grid);
+  const lobby = grid.getByRole("article", { name: "Lobby", exact: true });
+  await expect(lobby).toContainText(otherOf(list.card.onScreens, 2));
+  await lobby
+    .getByRole("button", { name: fill(list.menuLabel, { name: "Lobby" }) })
+    .click();
+  await page.getByRole("menuitem", { name: list.menu.delete }).click();
+  const question = page.getByRole("alertdialog", {
+    name: fill(list.deleteTitle, { name: "Lobby" }),
+  });
+  await expect(question).toBeVisible();
+  await expect(question).toContainText(otherOf(list.deleteOnScreens, 2));
+  await question
+    .getByRole("button", { name: list.deleteConfirm, exact: true })
+    .click();
+  await expect(lobby).toHaveCount(0);
+  await expect(grid.getByRole("article")).toHaveCount(1);
+  await expect(
+    grid.getByRole("link", { name: "Sales board", exact: true }),
+  ).toBeFocused();
+  expect(
+    (
+      await page.request.get(
+        `/v1/workspaces/${workspaceId}/dashboards/${dashboardId}`,
+      )
+    ).status(),
+  ).toBe(404);
 });

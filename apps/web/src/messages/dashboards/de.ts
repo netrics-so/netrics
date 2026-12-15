@@ -132,7 +132,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     editReviewTitle: "Was sich ändert",
     scopeUnchanged:
       "Das sind die Apps, die das Dashboard schon nutzt. Ändere zuerst eine Verbindung oder die App.",
-    templateCard: "Apple und Google Play, bereit zum Anpassen",
     identity: "App-Identität",
     identityHelp:
       "Icon, kostenpflichtig oder kostenlos und Website jeder App, für die App-Folien. Wird direkt gespeichert, ohne Prüfung.",
@@ -176,7 +175,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
   },
   developerTemplate: {
     title: "Developer-Portfolio",
-    templateCard: "Verfügbarkeit, Deploys, Kosten und Nutzer je Projekt",
     subtitle:
       "Was nicht läuft, was heute ausgeliefert wurde, die Kosten dieses Monats und aktive Nutzer, mit einer Folie je Projekt. Die Zahlen bleiben bearbeitbare Kennzahlen.",
     back: "Zurück zu den Dashboards",
@@ -303,38 +301,92 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     },
   },
   dashboardsPage: {
-    meta: "{count, plural, =0 {Noch keine Dashboards} one {# Dashboard} other {# Dashboards}}",
-    metaLive:
-      "{count, plural, one {# Dashboard} other {# Dashboards}} · {live} live auf Bildschirmen",
+    description:
+      "{count, plural, =0 {Noch keine Dashboards} one {# Dashboard} other {# Dashboards}}",
+    descriptionInProject:
+      "{count, plural, =0 {In {project}} one {# Dashboard in {project}} other {# Dashboards in {project}}}",
     activeProjectMeta: "In {project}",
     newDashboard: "Neues Dashboard",
-    templates: "Mit einer Vorlage starten",
-    template: {
-      overview: { title: "Übersicht", text: "Aus deinen Quellen gebaut" },
-      brand: { title: "Marke", text: "Eine App mit Icon und Farbe" },
-      blank: { title: "Leer", text: "Eine leere Folie" },
+    newGone: "Diese Art, ein Dashboard zu beginnen, gibt es nicht.",
+    list: "Dashboards",
+    tilesLabel: "Zeigen",
+    tiles: {
+      all: "Alle",
+      onscreens: "Auf Bildschirmen",
+      notshown: "Nicht gezeigt",
+      update: "Update verfügbar",
+      archived: "Archiviert",
     },
-    startWith: "Mit {name} starten",
-    create: "Neues Dashboard",
-    closeCreate: "Schließen",
-    list: "Deine Dashboards",
-    slides: "{count, plural, one {# Folie} other {# Folien}}",
-    updated: "aktualisiert {time}",
-    onScreens:
-      "{count, plural, one {Auf # Bildschirm} other {Auf # Bildschirmen}}",
-    notShown: "Nicht gezeigt",
-    theme: "Design: {name}",
-    openInStudio: "Im Studio öffnen",
-    openInStudioNamed: "{name} im Studio öffnen",
-    thumbnail: "Vorschau von {name}",
+    tileDescriptions: {
+      all: "Alle Dashboards hier",
+      onscreens: "Von mindestens einem Bildschirm gezeigt",
+      notshown: "Noch auf keinem Bildschirm",
+      update: "Ihre Vorlage hat eine neuere Version",
+      archived: "Aufbewahrt, solange die aktualisierte Kopie läuft",
+    },
+    loading: "Dashboards werden geladen …",
+    toolbarLabel: "Dashboards finden",
+    searchLabel: "Dashboards durchsuchen",
+    searchPlaceholder: "Nach Namen suchen",
+    clearSearch: "Suche leeren",
+    sortLabel: "Sortieren nach",
+    sort: { changed: "Zuletzt geändert", name: "Name", screens: "Bildschirme" },
+    count: "{count, plural, one {# Dashboard} other {# Dashboards}}",
+    countOf: "{shown} von {total}",
+    card: {
+      archivedOther:
+        "Von einem Vorlagen-Update archiviert. Es ist schreibgeschützt.",
+      description:
+        "{count, plural, one {# Folie} other {# Folien}} · Geändert {time}",
+      onScreens:
+        "{count, plural, one {Auf # Bildschirm} other {Auf # Bildschirmen}}",
+      notShown: "Nicht gezeigt",
+      archived: "Archiviert",
+    },
+    moreActions: "Weitere Aktionen",
+    installsFailed: {
+      title: "Vorlagen-Updates konnten nicht geladen werden",
+      text: "Alle Dashboards sind aufgeführt; welche Vorlage ein Update hat und der Weg zurück für archivierte erscheinen wieder, sobald sie laden. Lade die Seite neu, um es noch einmal zu versuchen.",
+    },
+    menuLabel: "Aktionen für {name}",
+    menu: {
+      open: "Öffnen",
+      studio: "Im Studio öffnen",
+      tv: "TV-Modus",
+      review: "Update prüfen",
+      duplicate: "Duplizieren",
+      delete: "Löschen",
+      switchBack: "Zurückwechseln",
+    },
+    duplicating: "{name} wird dupliziert …",
+    duplicated: "{name} dupliziert",
+    open: "Öffnen",
+    deleting: "{name} wird gelöscht …",
+    deleteTitle: "{name} löschen?",
+    deleteOnScreens:
+      "{count, plural, one {Der Bildschirm, der es zeigt, zeigt dann nichts mehr.} other {Die # Bildschirme, die es zeigen, zeigen dann nichts mehr.}} Das lässt sich nicht rückgängig machen.",
+    deleteNotShown:
+      "Kein Bildschirm zeigt es. Das lässt sich nicht rückgängig machen.",
+    deleteConfirm: "Dashboard löschen",
+    deleted: "{name} gelöscht",
     empty: {
       title: "Noch keine Dashboards",
-      text: "Starte oben mit einer Vorlage. Die Übersicht füllt sich mit den Zahlen deiner Quellen.",
+      text: "Ein Dashboard ist eine Reihe von Folien mit deinen Zahlen, die auf deinen Bildschirmen läuft. Beginne leer oder mit deinen Quellen.",
+      readOnly:
+        "In diesem Workspace hat noch niemand ein Dashboard angelegt. Deine Rolle kann Dashboards ansehen, aber nicht anlegen.",
       hiddenInArchived:
         "{count, plural, one {# Dashboard liegt in einem archivierten Projekt.} other {# Dashboards liegen in archivierten Projekten.}}",
-      readOnly: "In diesem Workspace hat noch niemand ein Dashboard angelegt.",
     },
-    emptyFilter: "In diesem Projekt gibt es noch keine Dashboards.",
+    emptyProject: {
+      title: "Noch keine Dashboards in {project}",
+      text: "Dashboards anderer Projekte findest du im Menü unter Alle Projekte.",
+      readOnly:
+        "Dashboards anderer Projekte findest du im Menü unter Alle Projekte. Deine Rolle kann Dashboards ansehen, aber nicht anlegen.",
+    },
+    filteredTitle: "Keine passenden Dashboards",
+    filteredDescription:
+      "Versuch einen anderen Namen oder zeig alle Dashboards.",
+    clearFilters: "Filter zurücksetzen",
     projects: {
       summary: "Projekte verwalten",
       overview:
@@ -348,7 +400,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
   },
   storeUpdate: {
     badge: "Update verfügbar",
-    badgeNamed: "Update verfügbar für {name}: prüfen",
     studioAvailable: "Die Vorlage hat ein Update für dieses Dashboard.",
     studioCopy:
       "Das ist die aktualisierte Kopie. Vergleiche sie mit dem Original und nutze sie dann auf deinen Bildschirmen.",
@@ -363,10 +414,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     dataProgress:
       "{count, plural, one {# Entwurf aus dem Vorlagen-Update wartet auf die Veröffentlichung.} other {# Entwürfe aus dem Vorlagen-Update warten auf die Veröffentlichung.}}",
     dataMark: "Update",
-    archived: "Archiviert",
-    archivedHint:
-      "Originale, die aufbewahrt werden, solange ihre aktualisierten Kopien auf deinen Bildschirmen laufen, damit du zurückwechseln kannst. Sie sind schreibgeschützt.",
-    switchBackLink: "Zurückwechseln",
     copyChip: "Aktualisierte Kopie",
     previousUpdate: "Vorheriges Update: zurückwechseln oder erneut verwenden",
     bulk: {

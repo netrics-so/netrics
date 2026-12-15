@@ -70,8 +70,8 @@ export interface BuiltInContext {
 }
 
 /**
- * The hash that opens the dashboards page's create panel
- * (NEW_DASHBOARD_HASH in dashboards-browser.tsx; a test keeps them equal).
+ * The hash that opens the dashboards page's create flyout (the page's
+ * HashRedirect replaces it with `?new=blank`; Task 14 links there directly).
  */
 export const CREATE_DASHBOARD_HASH = "#new-dashboard";
 /** The team page's invitation field (members-manager.tsx). */

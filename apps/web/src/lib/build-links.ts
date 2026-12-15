@@ -99,3 +99,13 @@ export function themeHref(workspaceId: string, themeId: string): string {
     `settings/themes/${encodeURIComponent(themeId)}`,
   );
 }
+
+/** The App Portfolio template's page (install, or an install's editor). */
+export function appPortfolioHref(workspaceId: string): string {
+  return workspacePath(workspaceId, "dashboards/stores");
+}
+
+/** The Developer Portfolio template's page. */
+export function developerPortfolioHref(workspaceId: string): string {
+  return workspacePath(workspaceId, "dashboards/developer");
+}
