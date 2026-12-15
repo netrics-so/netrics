@@ -11,6 +11,10 @@ import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
 import { RadioGroup } from "@netrics/ui/components/radio-group";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
+import {
+  SecretInput,
+  SecretTextarea,
+} from "@netrics/ui/components/secret-input";
 import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
 import { Textarea } from "@netrics/ui/components/textarea";
@@ -137,7 +141,7 @@ export function SourceForm({
 export function FieldStates() {
   const t = useText();
   const s = useT("gallery.states");
-  const [key, setKey] = useState(t("apiKeyValue"));
+  const [name, setName] = useState(t("nameValue"));
   const [editAs, setEditAs] = useState("formula");
   return (
     <div className="grid min-w-0 gap-x-6 gap-y-5 compact:grid-cols-2">
@@ -151,10 +155,10 @@ export function FieldStates() {
         </Field>
       </GalleryState>
       <GalleryState caption={t("error")}>
-        <Field label={t("apiKey")} error={t("apiKeyError")} className="w-full">
+        <Field label={t("name")} error={t("nameError")} className="w-full">
           <Input
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
             autoComplete="off"
           />
         </Field>
@@ -237,6 +241,80 @@ export function FieldStates() {
             defaultValue={t("formulaValue")}
             spellCheck={false}
             autoComplete="off"
+          />
+        </Field>
+      </GalleryState>
+    </div>
+  );
+}
+
+/*
+ * Obviously fake secrets: no real key format with real entropy. They are
+ * masked in every snapshot.
+ */
+const FAKE_API_KEY = "sk_test_fake_4eC3xR9mQ2";
+const FAKE_PRIVATE_KEY = [
+  "-----BEGIN PRIVATE KEY-----",
+  "FAKE-TEST-KEY-FOR-THE-GALLERY-ONLY-NOT-A-REAL-KEY-0000000000000",
+  "FAKE-TEST-KEY-FOR-THE-GALLERY-ONLY-NOT-A-REAL-KEY-1111111111111",
+  "FAKE-TEST-KEY-FOR-THE-GALLERY-ONLY",
+  "-----END PRIVATE KEY-----",
+].join("\n");
+
+/**
+ * The secret fields (SecretInput, SecretTextarea): masked, with a toggle
+ * that shows the value; empty, filled, with an error, and a private key
+ * of several lines.
+ */
+export function SecretStates() {
+  const t = useText();
+  const common = useT("common");
+  const [empty, setEmpty] = useState("");
+  const [filled, setFilled] = useState(FAKE_API_KEY);
+  const [refused, setRefused] = useState(FAKE_API_KEY);
+  const [pem, setPem] = useState(FAKE_PRIVATE_KEY);
+  const show = (label: string) => common("showSecret", { label });
+  return (
+    <div className="grid min-w-0 gap-x-6 gap-y-5 compact:grid-cols-2">
+      <GalleryState caption={t("empty")}>
+        <Field
+          label={t("apiKey")}
+          description={t("secretKeep")}
+          className="w-full"
+        >
+          <SecretInput
+            value={empty}
+            onChange={(event) => setEmpty(event.target.value)}
+            revealLabel={show(t("apiKey"))}
+          />
+        </Field>
+      </GalleryState>
+      <GalleryState caption={t("filled")}>
+        <Field label={t("apiKey")} className="w-full">
+          <SecretInput
+            value={filled}
+            onChange={(event) => setFilled(event.target.value)}
+            revealLabel={show(t("apiKey"))}
+          />
+        </Field>
+      </GalleryState>
+      <GalleryState caption={t("error")}>
+        <Field label={t("apiKey")} error={t("apiKeyError")} className="w-full">
+          <SecretInput
+            value={refused}
+            onChange={(event) => setRefused(event.target.value)}
+            revealLabel={show(t("apiKey"))}
+          />
+        </Field>
+      </GalleryState>
+      <GalleryState caption={t("privateKeyCaption")}>
+        <Field label={t("privateKey")} className="w-full">
+          <SecretTextarea
+            code
+            rows={5}
+            value={pem}
+            onChange={(event) => setPem(event.target.value)}
+            revealLabel={show(t("privateKey"))}
           />
         </Field>
       </GalleryState>
@@ -487,6 +565,7 @@ export function ReadOnlyStates() {
 /** Long labels, help, errors and options in a narrow box. */
 export function LongText() {
   const t = useText();
+  const common = useT("common");
   const s = useT("gallery.states");
   const [on, setOn] = useState(true);
   const [interval, setSyncInterval] = useState("quarter");
@@ -506,7 +585,10 @@ export function LongText() {
         error={t("longError")}
         className="w-full"
       >
-        <Input defaultValue={t("apiKeyValue")} autoComplete="off" />
+        <SecretInput
+          defaultValue={FAKE_API_KEY}
+          revealLabel={common("showSecret", { label: t("apiKey") })}
+        />
       </Field>
       <Field label={t("provider")} className="w-full">
         <Select

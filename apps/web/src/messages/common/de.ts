@@ -29,6 +29,7 @@ export const commonDe: Catalog<typeof commonEn> = {
     retry: "Erneut versuchen",
     optional: "optional",
     none: "Keine",
+    showSecret: "{label} anzeigen",
     roles: {
       owner: "Inhaber",
       admin: "Admin",

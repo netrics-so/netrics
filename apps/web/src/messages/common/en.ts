@@ -28,6 +28,8 @@ export const commonEn = {
     retry: "Try again",
     optional: "optional",
     none: "None",
+    /** The show/hide toggle of a secret field (SecretInput); its state is pressed or not. */
+    showSecret: "Show {label}",
     roles: {
       owner: "owner",
       admin: "admin",

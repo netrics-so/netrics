@@ -14,6 +14,7 @@ import { Disclosure } from "@netrics/ui/components/disclosure";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
+import { SecretTextarea } from "@netrics/ui/components/secret-input";
 import { Textarea } from "@netrics/ui/components/textarea";
 
 import type { SignedKeyPairResponse } from "@netrics/contracts";
@@ -297,6 +298,7 @@ function KeyFileField({
 }) {
   const locale = useLocale();
   const t = useT("connections.signedKey");
+  const common = useT("common");
   const id = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"file" | "paste">("file");
@@ -352,15 +354,14 @@ function KeyFileField({
           description={t("pasteHelp")}
           {...(problem ? { error: problem } : {})}
         >
-          <Textarea
+          <SecretTextarea
             id={id}
+            code
             rows={6}
             value={value}
             placeholder={PEM_PLACEHOLDER}
-            autoComplete="off"
-            spellCheck={false}
+            revealLabel={common("showSecret", { label: field.label })}
             disabled={disabled}
-            className="font-mono"
             onChange={(event) => onChange(event.target.value)}
           />
         </Field>

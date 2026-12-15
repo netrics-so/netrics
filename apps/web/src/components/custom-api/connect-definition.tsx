@@ -15,13 +15,13 @@ import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
 import { Select } from "@netrics/ui/components/select";
+import { SecretInput } from "@netrics/ui/components/secret-input";
 
 import {
   errorDetail,
   LoadErrorBanner,
   type ErrorDetail,
 } from "@/components/page/load-error-banner";
-import { SecretInput } from "@/components/secret-input";
 // The sync interval's rules: presets, custom minutes, bounds.
 import {
   durationLabel,
@@ -532,7 +532,12 @@ export function ConnectDefinition({
                     {PLAIN_CREDENTIALS.has(entry.name) ? (
                       <Input {...props} autoComplete="off" spellCheck={false} />
                     ) : (
-                      <SecretInput {...props} />
+                      <SecretInput
+                        {...props}
+                        revealLabel={common("showSecret", {
+                          label: entry.label,
+                        })}
+                      />
                     )}
                   </Field>
                 );

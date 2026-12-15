@@ -363,7 +363,12 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       alert: "Benachrichtigen, wenn eine Synchronisierung fehlschlägt",
       alertDescription: "E-Mail und Benachrichtigung in der App",
       apiKey: "API-Schlüssel",
-      apiKeyValue: "sk_live_4eC3",
+      nameError:
+        "Es gibt schon eine Quelle mit diesem Namen. Wähle einen anderen.",
+      secrets: "Geheime Felder",
+      secretKeep: "Leer lassen, um den gespeicherten Schlüssel zu behalten.",
+      privateKey: "Privater Schlüssel",
+      privateKeyCaption: "Ein Schlüssel aus mehreren Zeilen",
       apiKeyError:
         "Dieser Schlüssel wurde widerrufen. Erstelle in Stripe einen neuen.",
       workspaceId: "Workspace-ID",

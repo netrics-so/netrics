@@ -15,6 +15,7 @@ import {
   type KeyValueItem,
 } from "@netrics/ui/components/key-value-list";
 import { Select, type SelectOption } from "@netrics/ui/components/select";
+import { SecretInput } from "@netrics/ui/components/secret-input";
 
 import type {
   CustomApiChange,
@@ -33,8 +34,6 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useSourcesChanged } from "@/lib/sources-changed";
-
-import { SecretInput } from "@/components/secret-input";
 
 import { isOAuthMethod, loginEntries } from "./connection-login";
 
@@ -423,6 +422,7 @@ export function ConnectionUpdateReview({
                   ) : (
                     <SecretInput
                       id={`custom-api-update-secret-${key}`}
+                      revealLabel={common("showSecret", { label: text })}
                       disabled={pending}
                       value={inputs.secrets[key] ?? ""}
                       onChange={(event) =>
@@ -480,6 +480,9 @@ export function ConnectionUpdateReview({
                 {blocker.secret ? (
                   <SecretInput
                     id={`custom-api-update-var-${blocker.variable}`}
+                    revealLabel={common("showSecret", {
+                      label: label(blocker.variable),
+                    })}
                     disabled={pending}
                     value={inputs.secrets[blocker.variable] ?? ""}
                     onChange={(event) =>
