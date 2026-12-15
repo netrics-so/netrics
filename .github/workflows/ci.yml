@@ -48,6 +48,26 @@ jobs:
       # CI otherwise renders production builds only; `next dev` hands
       # client components lazy references that production does not (#1227).
       - run: pnpm web:dev-smoke
+      # And one journey per area (Build, Data, Admin) against `next dev`,
+      # signed in, on a migrated database of this job's Postgres and the
+      # built API (#1241). Fails on a 5xx, Next's error overlay, an error
+      # boundary or a server error in next dev's output. Here, not in the
+      # e2e job: that one runs close to its 30 minutes, this one finishes
+      # well before it.
+      - name: pnpm web:dev-journeys
+        env:
+          DATABASE_URL: postgres://netrics_app:netrics_app@localhost:5432/netrics_dev
+          DATABASE_MIGRATION_URL: postgres://netrics:netrics@localhost:5432/netrics_dev
+          DATABASE_SCHEDULER_URL: postgres://netrics_scheduler:netrics_scheduler@localhost:5432/netrics_dev
+          BETTER_AUTH_SECRET: netrics-dev-only-insecure-secret-000000
+          BETTER_AUTH_URL: http://localhost:3001
+          WEB_ORIGIN: http://localhost:3000
+          NETRICS_EXCHANGE_RATES: "off"
+        run: |
+          psql postgres://netrics:netrics@localhost:5432/postgres -c "create database netrics_dev"
+          pnpm db:migrate
+          pnpm exec playwright install --with-deps chromium
+          pnpm web:dev-journeys
       # The committed OpenAPI document must match the code (clients such as
       # the tvOS app are generated from it). Fix with `pnpm openapi`.
       - run: pnpm openapi:check
@@ -98,11 +118,6 @@ jobs:
       - run: pnpm db:migrate
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
-      # CI otherwise renders production builds only: one journey per area
-      # (Build, Data, Admin) against `next dev`, on the same database and
-      # API (#1241). Fails on a 5xx, Next's error overlay, an error
-      # boundary or a server error in next dev's output.
-      - run: pnpm web:dev-journeys
       - name: Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
