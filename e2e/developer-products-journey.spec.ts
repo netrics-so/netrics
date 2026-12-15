@@ -7,7 +7,8 @@ import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
-import { ownerUrl, pairScreen } from "./support/store-template.ts";
+import { pairScreen } from "./support/pairing.ts";
+import { ownerUrl } from "./support/store-template.ts";
 
 const catalog = (locale: Locale) =>
   (locale === "de" ? dashboardsDe : dashboardsEn) as typeof dashboardsEn;

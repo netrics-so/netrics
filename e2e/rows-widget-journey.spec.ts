@@ -13,6 +13,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 import { becomeViewer } from "./support/viewer.ts";
@@ -70,7 +71,8 @@ const cells = (page: Page, root = page.locator(".sw-rows").first()) =>
  * `features=rows`), and to a viewer through the saved dashboard's route.
  *
  * Pairing is limited per IP (PAIRING_RATE_LIMIT, shared by every journey):
- * this journey removes its pairing row once the screen is paired.
+ * this journey dates its pairing back out of the limit's window once the
+ * screen is done (support/pairing.ts).
  */
 test("a rows widget is added, configured, saved and shown everywhere", async ({
   page,
@@ -319,6 +321,8 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
     locale: locale === "de" ? "de-DE" : "en-US",
     viewport: { width: 1920, height: 1080 },
   });
+  // Its pairing is dated back once done (support/pairing.ts).
+  const pairings = watchPairings(kioskContext);
   try {
     const kiosk = await kioskContext.newPage();
     const asked = kiosk.waitForResponse(
@@ -349,15 +353,8 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
       "Ada",
     ]);
   } finally {
+    await pairings.release();
     await kioskContext.close();
-    // Give back the pairing (PAIRING_RATE_LIMIT is per IP, shared).
-    const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
-    try {
-      await sql`delete from device_pairings
-        where workspace_id = ${workspaceId}`;
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
   }
 
   // ── A viewer reads it through the saved dashboard's route ─────────────

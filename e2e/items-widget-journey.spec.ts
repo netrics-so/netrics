@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import postgres from "postgres";
 import type { SemanticModelDefinition } from "@netrics/domain";
 
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
@@ -13,8 +12,8 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { createModel } from "./support/api.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { ownerUrl } from "./support/store-template.ts";
 
 const catalogs = (locale: Locale) => {
   const de = locale === "de";
@@ -52,8 +51,8 @@ const addItemsLabel = (message: string) =>
  * shows the placeholder tile.
  *
  * Pairing is limited per IP (PAIRING_RATE_LIMIT, shared by every journey):
- * this journey removes its pairing row once the screen is paired, so it
- * spends none of that budget.
+ * this journey dates its pairing back out of the limit's window once the
+ * screen is done (support/pairing.ts), so it spends none of that budget.
  */
 test("a latest items widget is added, configured and played on a screen", async ({
   page,
@@ -184,6 +183,8 @@ test("a latest items widget is added, configured and played on a screen", async 
     locale: locale === "de" ? "de-DE" : "en-US",
     viewport: { width: 1920, height: 1080 },
   });
+  // Its pairing is dated back once done (support/pairing.ts).
+  const pairings = watchPairings(kioskContext);
   try {
     const kiosk = await kioskContext.newPage();
     const asked = kiosk.waitForRequest((request) =>
@@ -202,14 +203,7 @@ test("a latest items widget is added, configured and played on a screen", async 
     await expect(kiosk.locator(".sw-items-title")).toHaveText("Echo");
     await expect(kiosk.locator(".sw-items-noimage")).toHaveCount(1);
   } finally {
+    await pairings.release();
     await kioskContext.close();
-    // Give back the pairing (PAIRING_RATE_LIMIT is per IP, shared).
-    const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
-    try {
-      await sql`delete from device_pairings
-        where workspace_id = ${workspaceId}`;
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
   }
 });

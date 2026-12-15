@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
-import postgres from "postgres";
 
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { screenEn } from "../apps/web/src/messages/screen/en.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { watchPairings } from "./support/pairing.ts";
 import { startWorkspace } from "./support/session.ts";
-import { ownerUrl } from "./support/store-template.ts";
 
 /**
  * Live screens (#789, ADR 0031): a Studio save reaches an open browser
@@ -17,8 +16,8 @@ import { ownerUrl } from "./support/store-template.ts";
  * change; the header says "live updates" instead of counting down.
  *
  * English only: pairing is limited per IP (PAIRING_RATE_LIMIT, shared by
- * every journey), so this journey pairs once per run and gives the
- * pairing back. The German label is covered by the unit tests.
+ * every journey), so this journey pairs once per run and dates the
+ * pairing back out of the limit's window (support/pairing.ts). The German label is covered by the unit tests.
  */
 test("a Studio save reaches an open screen within seconds", async ({
   page,
@@ -48,6 +47,8 @@ test("a Studio save reaches an open screen within seconds", async ({
     locale: "en-US",
     viewport: { width: 1920, height: 1080 },
   });
+  // Its pairing is dated back once done (support/pairing.ts).
+  const pairings = watchPairings(kioskContext);
   try {
     const kiosk = await kioskContext.newPage();
     await kiosk.goto("/kiosk");
@@ -111,14 +112,7 @@ test("a Studio save reaches an open screen within seconds", async ({
     expect(Date.now() - savedAt).toBeLessThan(5000);
     await expect(header).toContainText(screenEn.screen.player.live);
   } finally {
+    await pairings.release();
     await kioskContext.close();
-    // Give back the pairing (PAIRING_RATE_LIMIT is per IP, shared).
-    const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
-    try {
-      await sql`delete from device_pairings
-        where workspace_id = ${workspaceId}`;
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
   }
 });

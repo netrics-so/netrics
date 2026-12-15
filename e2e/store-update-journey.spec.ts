@@ -3,11 +3,11 @@ import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { pairScreen } from "./support/pairing.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
   installWithUpdate,
   OLD_MEASURE_NAME,
-  pairScreen,
   publishedMeasureName,
 } from "./support/store-template.ts";
 
