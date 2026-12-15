@@ -468,6 +468,73 @@ describe("useGoalForm", () => {
     },
   );
 
+  it("a changed unit reads the untouched text in the new unit; changed back, the stored target is sent", async () => {
+    // €1,000 in cents, shown "1000".
+    const stored = goal({
+      metricKey: "ads.spend",
+      aggregation: "sum",
+      dimensions: { currency: "EUR" },
+      target: 100_000,
+    });
+    updateGoal.mockResolvedValue({ goal: stored });
+    await mount(stored);
+    expect(form.targetText).toBe("1000");
+    // Yen have no minor unit: "1000" is 1,000, not the stored 100,000.
+    act(() => form.patch({ dimensions: { currency: "JPY" } }));
+    expect(form.unit).toEqual({ kind: "currency", currency: "JPY" });
+    expect(form.dirty).toBe(true);
+    await act(async () => {
+      await form.save();
+    });
+    expect(updateGoal).toHaveBeenLastCalledWith(
+      WORKSPACE,
+      stored.id,
+      expect.objectContaining({
+        dimensions: { currency: "JPY" },
+        target: 1000,
+      }),
+    );
+  });
+
+  it("a unit changed and changed back, the text untouched, sends the stored target", async () => {
+    const stored = goal({ target: 1.23456 });
+    updateGoal.mockResolvedValue({ goal: stored });
+    await mount(stored);
+    // To a ratio (the text would read as 1.2346 %) and back.
+    act(() => form.patch({ metricKey: "demo.conversion" }));
+    expect(form.unit).toEqual({ kind: "percent" });
+    act(() => form.patch({ metricKey: "demo.visitors" }));
+    expect(form.dirty).toBe(false);
+    act(() => form.setName("Renamed"));
+    await act(async () => {
+      await form.save();
+    });
+    expect(updateGoal).toHaveBeenLastCalledWith(
+      WORKSPACE,
+      stored.id,
+      expect.objectContaining({ target: 1.23456 }),
+    );
+  });
+
+  it("a unit changed with the text untouched does not keep the stored target", async () => {
+    const stored = goal({ target: 1.23456 });
+    updateGoal.mockResolvedValue({ goal: stored });
+    await mount(stored);
+    act(() => form.patch({ metricKey: "demo.conversion" }));
+    await act(async () => {
+      await form.save();
+    });
+    // "1.2346" read as a percent: a share of 0.012346, not 1.23456.
+    expect(updateGoal).toHaveBeenLastCalledWith(
+      WORKSPACE,
+      stored.id,
+      expect.objectContaining({
+        metricKey: "demo.conversion",
+        target: 0.012346,
+      }),
+    );
+  });
+
   it("a typed target replaces the stored one, read as typed", async () => {
     const stored = goal({ target: 1.23456 });
     updateGoal.mockResolvedValue({ goal: stored });

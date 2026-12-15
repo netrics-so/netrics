@@ -161,11 +161,25 @@ describe("GoalFlyout", () => {
     expect((control(t.name) as HTMLInputElement).value).toBe("Revenue DE");
     expect((control("Target in EUR") as HTMLInputElement).value).toBe("10000");
     expect(control(t.currency)?.textContent).toContain("Converted to EUR");
-    // The filters' one name is their section's heading.
+    // The filters' one name is their section's heading: the region named
+    // "Where it counts" holds the filter rows, and no other label or
+    // legend names them again.
+    const where = [...flyout().querySelectorAll("section")].find(
+      (section) =>
+        document.getElementById(section.getAttribute("aria-labelledby") ?? "")
+          ?.textContent === t.sections.where,
+    );
+    expect(where).toBeDefined();
     expect(
-      flyout().querySelector(`section[aria-labelledby]`)?.parentElement,
+      where!.querySelector(`[id="${control("Filter 1: value")?.id}"]`),
     ).not.toBeNull();
-    expect(flyout().textContent).toContain(t.sections.where);
+    expect(where!.querySelectorAll("legend, fieldset")).toHaveLength(0);
+    const visibleLabels = [...where!.querySelectorAll("label")].filter(
+      (label) =>
+        !label.closest('[class*="sr-only"]') &&
+        !label.className.includes("sr-only"),
+    );
+    expect(visibleLabels).toHaveLength(0);
     // The saved filter: its dimension and its value, named by number.
     expect(control("Filter 1: dimension")?.textContent).toContain("Country");
     expect(control("Filter 1: value")?.textContent).toContain("Germany");
