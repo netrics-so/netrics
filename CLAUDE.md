@@ -34,7 +34,9 @@ Browser journeys (Playwright, `e2e/`) run against a migrated database:
 `pnpm exec playwright install chromium` once, then `pnpm e2e` (the
 journeys use Chromium; the visual checks bring their own browsers in a
 container). It reuses a running `pnpm dev`, or starts the built API and
-web app (`pnpm build`) itself.
+web app (`pnpm build`) itself. CI runs them in one job per language and
+shard, each on its own database (`pnpm e2e --project=de --shard=2/3`
+runs one locally); the required check `e2e` passes when all of them do.
 
 ### Web UI
 
