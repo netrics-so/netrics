@@ -5,6 +5,7 @@ import { salesEu } from "../fixtures/journey.ts";
 import type { Locale } from "../support/labels.ts";
 import { API, ORIGIN } from "../support/origin.ts";
 import { ownerUrl } from "../support/owner-db.ts";
+import { releasePairings } from "../support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "../support/session.ts";
 import {
   finishUpdate,
@@ -170,7 +171,7 @@ async function send<T>(
 
 /**
  * A screen paired the way the TV app pairs (code, approve, poll; as
- * support/store-template.ts pairs one), on `platform`. Answers its id.
+ * support/pairing.ts pairs one), on `platform`. Answers its id.
  */
 async function pair(
   page: Page,
@@ -203,14 +204,7 @@ async function pair(
   // (PAIRING_RATE_LIMIT), and every state and journey pairs from the same
   // one: the finished pairing is dated back out of that window, so a run
   // of many seeds is never refused.
-  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
-  try {
-    await sql`update device_pairings
-      set created_at = created_at - interval '1 day'
-      where id = ${pairing.pairingId}`;
-  } finally {
-    await sql.end({ timeout: 5 });
-  }
+  await releasePairings([pairing.pairingId]);
   return ((await polled.json()) as { device: { id: string } }).device.id;
 }
 

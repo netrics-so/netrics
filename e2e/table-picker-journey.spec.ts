@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import postgres from "postgres";
 
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
@@ -11,8 +10,8 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { ownerUrl } from "./support/store-template.ts";
 
 const catalogs = (locale: Locale) => {
   const de = locale === "de";
@@ -63,7 +62,8 @@ async function send(page: Page, method: string, path: string, data: unknown) {
  * saving on the dashboard, and on a paired screen.
  *
  * Pairing is limited per IP (PAIRING_RATE_LIMIT, shared by every journey):
- * this journey removes its pairing row once the screen is paired.
+ * this journey dates its pairing back out of the limit's window once the
+ * screen is done (support/pairing.ts).
  */
 test("widgets bind tables directly in the Studio", async ({
   page,
@@ -395,6 +395,8 @@ test("widgets bind tables directly in the Studio", async ({
     locale: locale === "de" ? "de-DE" : "en-US",
     viewport: { width: 1920, height: 1080 },
   });
+  // Its pairing is dated back once done (support/pairing.ts).
+  const pairings = watchPairings(kioskContext);
   try {
     const kiosk = await kioskContext.newPage();
     await kiosk.goto("/kiosk");
@@ -419,14 +421,11 @@ test("widgets bind tables directly in the Studio", async ({
       path: testInfo.outputPath(`kiosk-${locale}.png`),
     });
   } finally {
-    await kioskContext.close();
-    // Give back the pairing (PAIRING_RATE_LIMIT is per IP, shared).
-    const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+    // release() reports its own failure without replacing the journey's.
     try {
-      await sql`delete from device_pairings
-        where workspace_id = ${workspaceId}`;
+      await pairings.release();
     } finally {
-      await sql.end({ timeout: 5 });
+      await kioskContext.close();
     }
   }
 

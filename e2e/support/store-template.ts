@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
-// API: the API itself, as screens reach it (not through the web app).
-import { API, ORIGIN } from "./origin.ts";
+import { ORIGIN } from "./origin.ts";
 import { ownerUrl } from "./owner-db.ts";
 
 /** The owner connection of the journeys' database (owner-db.ts). */
@@ -37,55 +36,6 @@ export async function publishedMeasureName(
   }
 }
 
-/**
- * A screen paired the way the TV app pairs (code, approve, poll), showing
- * `dashboardId`. Answers a reader of the dashboard the screen is served.
- */
-export async function pairScreen(
-  page: Page,
-  workspaceId: string,
-  input: { name: string; dashboardId: string },
-): Promise<() => Promise<string | null>> {
-  const created = await page.request.post(`${API}/v1/device/pairings`, {
-    data: { platform: { os: "tvos", osVersion: "27.0" } },
-  });
-  expect(created.status(), await created.text()).toBe(200);
-  const pairing = (await created.json()) as {
-    pairingId: string;
-    code: string;
-    pollSecret: string;
-  };
-  const approved = await page.request.post(
-    `/v1/workspaces/${workspaceId}/devices/approve`,
-    {
-      headers: { origin: ORIGIN },
-      data: {
-        code: pairing.code,
-        name: input.name,
-        dashboardId: input.dashboardId,
-      },
-    },
-  );
-  expect(approved.status(), await approved.text()).toBe(200);
-  const polled = await page.request.post(`${API}/v1/device/pairings/poll`, {
-    data: { pairingId: pairing.pairingId, pollSecret: pairing.pollSecret },
-  });
-  expect(polled.status(), await polled.text()).toBe(200);
-  const { credentials } = (await polled.json()) as {
-    credentials: { accessToken: string };
-  };
-  return async () => {
-    const response = await page.request.get(
-      `${API}/v1/device/dashboard?schema=3`,
-      { headers: { authorization: `Bearer ${credentials.accessToken}` } },
-    );
-    expect(response.status(), await response.text()).toBe(200);
-    const body = (await response.json()) as {
-      dashboard: { id: string } | null;
-    };
-    return body.dashboard?.id ?? null;
-  };
-}
 type Widget = Json & { title?: string | null };
 
 /**

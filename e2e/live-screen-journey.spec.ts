@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
-import postgres from "postgres";
 
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { screenEn } from "../apps/web/src/messages/screen/en.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { watchPairings } from "./support/pairing.ts";
 import { startWorkspace } from "./support/session.ts";
-import { ownerUrl } from "./support/store-template.ts";
 
 /**
  * Live screens (#789, ADR 0031): a Studio save reaches an open browser
@@ -16,15 +15,16 @@ import { ownerUrl } from "./support/store-template.ts";
  * (`netrics-wait`) and answers as soon as the database notifies the
  * change; the header says "live updates" instead of counting down.
  *
- * English only: pairing is limited per IP (PAIRING_RATE_LIMIT, shared by
- * every journey), so this journey pairs once per run and gives the
- * pairing back. The German label is covered by the unit tests.
+ * English only: the German label is covered by the unit tests. (It was
+ * kept to one language for the per-IP pairing limit, PAIRING_RATE_LIMIT;
+ * the journey now dates its pairing back out of the limit's window,
+ * support/pairing.ts, so a German run would no longer be refused.)
  */
 test("a Studio save reaches an open screen within seconds", async ({
   page,
   browser,
 }, testInfo) => {
-  test.skip(testInfo.project.name !== "en", "pairs once per run");
+  test.skip(testInfo.project.name !== "en", "German label: unit tests");
   const studio = studioEn.studio as (typeof studioEn)["studio"];
   const kioskText = screenEn.screen.kiosk;
   const connect = workspaceEn.deviceApproval.connect;
@@ -48,6 +48,8 @@ test("a Studio save reaches an open screen within seconds", async ({
     locale: "en-US",
     viewport: { width: 1920, height: 1080 },
   });
+  // Its pairing is dated back once done (support/pairing.ts).
+  const pairings = watchPairings(kioskContext);
   try {
     const kiosk = await kioskContext.newPage();
     await kiosk.goto("/kiosk");
@@ -111,14 +113,11 @@ test("a Studio save reaches an open screen within seconds", async ({
     expect(Date.now() - savedAt).toBeLessThan(5000);
     await expect(header).toContainText(screenEn.screen.player.live);
   } finally {
-    await kioskContext.close();
-    // Give back the pairing (PAIRING_RATE_LIMIT is per IP, shared).
-    const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+    // release() reports its own failure without replacing the journey's.
     try {
-      await sql`delete from device_pairings
-        where workspace_id = ${workspaceId}`;
+      await pairings.release();
     } finally {
-      await sql.end({ timeout: 5 });
+      await kioskContext.close();
     }
   }
 });

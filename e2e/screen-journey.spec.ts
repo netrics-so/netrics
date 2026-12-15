@@ -8,6 +8,7 @@ import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { API, ORIGIN } from "./support/origin.ts";
+import { watchPairings } from "./support/pairing.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
   installWithUpdate,
@@ -45,10 +46,9 @@ const isDashboardPoll = (response: Response) =>
  * (`clock.fastForward`) instead of in real time.
  *
  * Pairing is limited per IP (PAIRING_RATE_LIMIT: 10 per 10 minutes), and
- * every journey pairs from the same address. A full run makes 4 pairings
- * (this journey and store-update-journey, once per locale), so a third
- * local run within 10 minutes is refused with 429 and the kiosk shows no
- * code. This journey therefore pairs only once.
+ * every journey pairs from the same address: this journey pairs only once
+ * and dates its pairing back out of the limit's window when done
+ * (support/pairing.ts), so runs in a row are not refused.
  */
 test("a paired browser screen plays offline and changes only on publish or swap", async ({
   page,
@@ -83,6 +83,8 @@ test("a paired browser screen plays offline and changes only on publish or swap"
     locale: locale === "de" ? "de-DE" : "en-US",
     viewport: { width: 1920, height: 1080 },
   });
+  // Its pairing is dated back once done (support/pairing.ts).
+  const pairings = watchPairings(kioskContext);
   try {
     const kiosk = await kioskContext.newPage();
     await kiosk.clock.install();
@@ -315,15 +317,19 @@ test("a paired browser screen plays offline and changes only on publish or swap"
     await unchanged(playing, "after archiving the project");
     await expect(marker).toHaveCount(0);
 
-    // Gone from the approval picker. The page needs no code to list it;
-    // a second pairing would spend the per-IP pairing budget the other
-    // journeys share (PAIRING_RATE_LIMIT).
+    // Gone from the approval picker. The page needs no code to list it,
+    // so no second screen is paired for this.
     await page.goto("/devices/approve");
     await expect(page.locator("#pairing-dashboard")).toBeVisible();
     await expect(
       page.locator("#pairing-dashboard option", { hasText: "App portfolio" }),
     ).toHaveCount(0);
   } finally {
-    await kioskContext.close();
+    // release() reports its own failure without replacing the journey's.
+    try {
+      await pairings.release();
+    } finally {
+      await kioskContext.close();
+    }
   }
 });
