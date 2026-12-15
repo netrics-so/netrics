@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Page } from "@netrics/ui/components/page";
 
-import { ThemePreview } from "@/components/theme-preview";
-import { listThemes, listWorkspaces } from "@/lib/api";
+import { listThemes } from "@/lib/api";
+import { workspacePath } from "@/lib/app-nav";
 import { getLocale, getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
+import { requireRouteAccess } from "@/lib/route-access";
 import { builtinThemeName } from "@/lib/theme-name";
 
-import { CopyBuiltinButton } from "./copy-builtin-button";
+import { themeCards } from "./theme-rows";
+import { ThemesGrid } from "./themes-grid";
 
 export const dynamic = "force-dynamic";
 
@@ -23,82 +23,47 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle") };
 }
 
-/** Built-in and custom dashboard themes (#216). */
+/**
+ * The Themes page (#216; spec "Themes", the card grid page). Its URL stays
+ * under settings, but it is a Build page: no way back to Settings. The
+ * workspace's own themes and the built-ins as cards (ThemesGrid); a role
+ * that may not view dashboards gets the no-access state, one that may not
+ * change them every change disabled with the reason.
+ */
 export default async function ThemesPage({ params }: ThemesPageProps) {
   const { workspaceId } = await params;
-  const { forwarded } = await requireSession();
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership || !can(membership.role, "dashboards:view")) {
-    notFound();
-  }
-  const canEdit = can(membership.role, "dashboards:update");
-  const { builtins, themes } = await listThemes(forwarded, workspaceId);
-  const takenNames = themes.map((theme) => theme.name);
-  const [t, locale] = await Promise.all([getT("themes"), getLocale()]);
+  const access = await requireRouteAccess(
+    workspaceId,
+    "dashboards:view",
+    workspacePath(workspaceId),
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded, membership } = access;
+  const [{ builtins, themes }, locale, viewerHint, t] = await Promise.all([
+    listThemes(forwarded, workspaceId),
+    getLocale(),
+    getT("workspace.viewerHint"),
+    getT("themes.editor"),
+  ]);
+  const { custom, builtin } = themeCards(themes, builtins, {
+    locale,
+    builtinName: (key) => builtinThemeName(key, locale),
+  });
+  const role = membership.role;
+  const readOnlyReason = can(role, "dashboards:update")
+    ? null
+    : role === "viewer"
+      ? viewerHint("text")
+      : t("readOnly");
 
   return (
-    <div className="themes-page">
-      <h1>{t("title")}</h1>
-      <p className="subtitle">{t("subtitle")}</p>
-      <p className="muted">
-        <Link href={`/workspaces/${workspaceId}/settings`}>
-          {t("backToSettings")}
-        </Link>
-      </p>
-
-      <div className="card">
-        <h2>{t("custom")}</h2>
-        {themes.length === 0 ? (
-          <p className="muted">
-            {t("noneYet")} {canEdit ? t("copyHint") : null}
-          </p>
-        ) : (
-          <ul className="theme-list">
-            {themes.map((theme) => (
-              <li key={theme.id}>
-                <ThemePreview tokens={theme.tokens} />
-                <div className="theme-list-meta">
-                  <Link
-                    href={`/workspaces/${workspaceId}/settings/themes/${theme.id}`}
-                  >
-                    {theme.name}
-                  </Link>
-                  {theme.warnings.length > 0 ? (
-                    <span className="contrast-badge warn">
-                      {t("belowAa", { count: theme.warnings.length })}
-                    </span>
-                  ) : (
-                    <span className="contrast-badge pass">{t("aa")}</span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="card">
-        <h2>{t("builtins")}</h2>
-        <ul className="theme-list">
-          {builtins.map((theme) => (
-            <li key={theme.key}>
-              <ThemePreview tokens={theme.tokens} />
-              <div className="theme-list-meta">
-                <span>{builtinThemeName(theme.key, locale)}</span>
-                {canEdit ? (
-                  <CopyBuiltinButton
-                    workspaceId={workspaceId}
-                    base={theme.key}
-                    baseName={builtinThemeName(theme.key, locale)}
-                    takenNames={takenNames}
-                  />
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+    <Page width="full">
+      <ThemesGrid
+        workspaceId={workspaceId}
+        custom={custom}
+        builtin={builtin}
+        readOnlyReason={readOnlyReason}
+      />
+    </Page>
   );
 }

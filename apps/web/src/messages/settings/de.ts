@@ -114,18 +114,6 @@ export const settingsDe: Catalog<typeof settingsEn> = {
   themes: {
     title: "Designs",
     metaTitle: "Designs · netrics",
-    subtitle:
-      "So sehen Dashboards auf TVs und im Browser aus. Eigene Designs beginnen als Kopie eines eingebauten.",
-    backToSettings: "Zurück zu den Einstellungen",
-    custom: "Eigene Designs",
-    noneYet: "Noch keine.",
-    copyHint:
-      "Kopier unten ein eingebautes Design, um ein eigenes zu erstellen.",
-    belowAa: "{count} unter AA",
-    aa: "AA",
-    builtins: "Eingebaute Designs",
-    copy: "Kopieren und bearbeiten",
-    copying: "Wird kopiert…",
     copyName: "Kopie von {name}",
     copyNameNumbered: "Kopie von {name} {n}",
     builtinNames: {
@@ -136,6 +124,42 @@ export const settingsDe: Catalog<typeof settingsEn> = {
       paper: "Papier",
     },
     allThemes: "Alle Designs",
+    list: {
+      description:
+        "Farben und Textgröße deiner Dashboards, auf Bildschirmen und im Browser.",
+      custom: "Deine Designs",
+      builtin: "Eingebaut",
+      newTheme: "Neues Design",
+      customize: "Anpassen",
+      customizeNamed: "{name} anpassen",
+      basedOn: "Basiert auf {name}",
+      contrastAa: "AA",
+      contrastBelowAa:
+        "{count, plural, one {# Paar unter AA} other {# Paare unter AA}}",
+      menuLabel: "Aktionen für {name}",
+      edit: "Bearbeiten",
+      view: "Ansehen",
+      duplicate: "Duplizieren",
+      delete: "Löschen",
+      emptyTitle: "Noch keine eigenen Designs",
+      emptyDescription: "Pass ein eingebautes Design an deine Marke an.",
+      duplicated: "{name} ist angelegt.",
+      deleteTitle: "„{name}“ löschen?",
+      deleteText:
+        "Das Design wird für alle in diesem Workspace gelöscht. Das lässt sich nicht rückgängig machen.",
+      deleteConfirm: "Design löschen",
+      deleted: "{name} ist gelöscht.",
+      flyoutDescription:
+        "Starte mit einem eingebauten Design und ändere dann Farben und Textgröße.",
+      name: "Name",
+      nameRequired: "Gib dem Design einen Namen.",
+      startFrom: "Starten mit",
+      create: "Design anlegen",
+      discardTitle: "Neues Design verwerfen?",
+      discardText: "Was du eingegeben hast, geht verloren.",
+      discard: "Verwerfen",
+      keepEditing: "Weiter bearbeiten",
+    },
     editor: {
       name: "Name des Designs",
       basedOn: "Basiert auf {name}",

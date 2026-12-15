@@ -1,10 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { hydrated } from "../support/hydrated.ts";
+import { CONTENT } from "./area-page.ts";
+import { checkBuildPage, openBuildPage } from "./build-page.ts";
 import {
   seedBuildWorkspace,
   type BuildSeedOptions,
   type BuildWorkspace,
 } from "./build-seed.ts";
+import { forEachPageVariant } from "./variants.ts";
 
 /**
  * The Build area's page states (spec "Testing", Visual): Overview,
@@ -186,4 +190,26 @@ test("the build seed is the same twice", async ({ page }) => {
   expect(first.installs.update).not.toBeNull();
   expect(first.installs.updated).not.toBeNull();
   expect(first.dashboards.archived).not.toBeNull();
+});
+
+// Themes (Task 19): the seeded custom theme "Signal" (from netrics Dark,
+// shown by Brand) above the five built-ins, each card's picture the
+// theme's sample slide (ThemePreview, as it is).
+test.describe("themes", () => {
+  forEachPageVariant((v) => {
+    test(`themes ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/settings/themes`,
+        { theme: true },
+      );
+      const cards = page.locator(`${CONTENT} [data-testid="theme-card"]`);
+      await expect(cards).toHaveCount(1 + 5);
+      // Hydrated: the menu and Customize answer, the previews are final.
+      await hydrated(cards.first());
+      await checkBuildPage(page, "themes", v);
+    });
+  });
 });

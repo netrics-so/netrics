@@ -397,8 +397,6 @@ export const LEGACY_WEB = [
     "screens/screens-view.tsx", // stage 3
     "settings/themes/\\[themeId\\]/page.tsx", // stage 3
     "settings/themes/\\[themeId\\]/theme-editor.tsx", // stage 3
-    "settings/themes/copy-builtin-button.tsx", // stage 3
-    "settings/themes/page.tsx", // stage 3
     // The workspace's settings (stage 4).
     "settings/delete-workspace.tsx", // stage 4
     "settings/display-currency-form.tsx", // stage 4

@@ -7,7 +7,6 @@ import { DisplayCurrencyForm } from "./display-currency-form";
 import { MembersManager } from "../team/members-manager";
 import { RenameWorkspaceForm } from "./rename-workspace-form";
 import { ThemeEditor } from "./themes/[themeId]/theme-editor";
-import { CopyBuiltinButton } from "./themes/copy-builtin-button";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { renderI18n } from "@/lib/i18n/test-render";
 
@@ -168,26 +167,18 @@ describe("workspace forms", () => {
               },
             }}
           />
-          <CopyBuiltinButton
-            workspaceId={ID(9)}
-            base="paper"
-            baseName="Paper"
-            takenNames={[]}
-          />
         </>,
         locale,
       );
     const en = forms("en");
     expect(en).toContain("Workspace name");
     expect(en).toContain("Converted to EUR (≈)");
-    expect(en).toContain("Copy and edit");
     const de = forms("de");
     expect(de).toContain("Name des Workspaces");
     expect(de).toContain("Umbenennen");
     expect(de).toContain("Pro Währung (exakt)");
     expect(de).toContain("Umgerechnet in USD (≈)");
     expect(de).toContain("ECB reference rate</a> dieses Tages");
-    expect(de).toContain("Kopieren und bearbeiten");
   });
 });
 
