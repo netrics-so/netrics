@@ -43,16 +43,32 @@ function record(output: string) {
     if (!startedGroups.includes(id)) startedGroups.push(id);
   }
 }
+/** pid → { ppid, pgid } of every process now (one `ps` snapshot). */
+function processTable(): Map<number, { ppid: number; pgid: number }> {
+  const table = new Map<number, { ppid: number; pgid: number }>();
+  for (const line of execFileSync("ps", ["-A", "-o", "pid=,ppid=,pgid="], {
+    encoding: "utf8",
+  }).split("\n")) {
+    const [pid, ppid, pgid] = line.trim().split(/\s+/).map(Number);
+    if (pid && ppid !== undefined && pgid !== undefined)
+      table.set(pid, { ppid, pgid });
+  }
+  return table;
+}
 afterEach(async () => {
+  const table = processTable();
+  // A group only while a process is still in it; a runner only while it
+  // is still this test's child (not a reused id).
+  const members = new Set([...table.values()].map((row) => row.pgid));
   for (const pgid of startedGroups.splice(0))
-    if (pgid > 1 && pgid !== testGroup)
+    if (pgid > 1 && pgid !== testGroup && members.has(pgid))
       try {
         process.kill(-pgid, "SIGKILL");
       } catch {
         // Gone.
       }
   for (const pid of startedRunners.splice(0))
-    if (pid > 1 && pid !== process.pid)
+    if (pid > 1 && pid !== process.pid && table.get(pid)?.ppid === process.pid)
       try {
         process.kill(pid, "SIGKILL");
       } catch {

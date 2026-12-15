@@ -1,4 +1,3 @@
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
@@ -26,15 +25,14 @@ if (process.env.NETRICS_DEV_JOURNEYS_RUN !== "1")
 throwawayOwnerUrl();
 
 /*
- * Traces, screenshots and the report go outside the repository: next dev
- * (Turbopack) watches the whole workspace root, and on Linux the files
- * Playwright writes there while a journey runs set off recompiles and
- * full reloads under the journey (seen in CI). CI sets the folder to the
- * runner's temp directory and uploads it on failure.
+ * Traces, screenshots and the reports go to this run's own folder, which
+ * the runner makes outside the repository (next dev, Turbopack, watches
+ * the whole workspace root), prints, keeps on failure and removes on
+ * success. results.json lets the runner name the failed journeys.
  */
-const output =
-  process.env.NETRICS_DEV_JOURNEYS_OUTPUT ??
-  path.join(tmpdir(), "netrics-dev-journeys");
+const output = process.env.NETRICS_DEV_JOURNEYS_RUN_DIR;
+if (!output)
+  throw new Error("NETRICS_DEV_JOURNEYS_RUN_DIR is set by the runner.");
 
 export default defineConfig({
   testDir: "e2e/dev-mode",
@@ -43,12 +41,18 @@ export default defineConfig({
   workers: 3,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: process.env.CI
-    ? [
-        ["list"],
-        ["html", { open: "never", outputFolder: path.join(output, "report") }],
-      ]
-    : [["list"]],
+  reporter: [
+    ["list"],
+    ["json", { outputFile: path.join(output, "results.json") }],
+    ...(process.env.CI
+      ? ([
+          [
+            "html",
+            { open: "never", outputFolder: path.join(output, "report") },
+          ],
+        ] as const)
+      : []),
+  ],
   timeout: 300_000,
   expect: { timeout: 60_000 },
   use: {

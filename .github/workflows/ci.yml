@@ -54,7 +54,13 @@ jobs:
       # boundary or a server error in next dev's output. Here, not in the
       # e2e job: that one runs close to its 30 minutes, this one finishes
       # well before it.
+      # On trial, not blocking (`continue-on-error`): a failure is a
+      # warning annotation naming the journeys, and their report is
+      # uploaded. It becomes blocking after 20 consecutive clean runs on
+      # pull requests against redesign/web-ui (#1260).
       - name: pnpm web:dev-journeys
+        id: dev-journeys
+        continue-on-error: true
         timeout-minutes: 6
         env:
           DATABASE_URL: postgres://netrics_app:netrics_app@localhost:5432/netrics_dev
@@ -71,8 +77,9 @@ jobs:
           pnpm db:migrate
           pnpm exec playwright install --with-deps chromium
           pnpm web:dev-journeys
+      # `failure()` does not see a step that continues on error.
       - name: Development-mode journeys report
-        if: failure()
+        if: steps.dev-journeys.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dev-journeys-report
