@@ -224,22 +224,37 @@ export function spawnGroup(
 }
 
 /**
- * Whether a process of group `pgid` listens on TCP `port` (lsof and ps,
- * both on macOS and the CI runners): the server answering there is the
- * one this run started, not another app that holds the port.
+ * The PIDs listening on TCP `port`: `ss` on Linux (iproute2, on every CI
+ * runner; lsof is not), `lsof` elsewhere (macOS). Own processes need no
+ * privileges in either. Empty when nothing listens.
  */
-export function ownsPort(port: number, pgid: number): boolean {
-  let listing: string;
+function listeningPids(port: number): string[] {
   try {
-    listing = execFileSync(
+    if (process.platform === "linux")
+      return [
+        ...execFileSync("ss", ["-Hltnp", `sport = :${port}`], {
+          encoding: "utf8",
+        }).matchAll(/pid=(\d+)/g),
+      ].map((match) => match[1]!);
+    return execFileSync(
       "lsof",
       ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"],
       { encoding: "utf8" },
-    );
+    )
+      .split("\n")
+      .filter(Boolean);
   } catch {
-    return false; // lsof exits 1 when nothing listens.
+    return []; // lsof exits 1 when nothing listens.
   }
-  const pids = listing.split("\n").filter(Boolean);
+}
+
+/**
+ * Whether a process of group `pgid` listens on TCP `port`: the server
+ * answering there is the one this run started, not another app that
+ * holds the port.
+ */
+export function ownsPort(port: number, pgid: number): boolean {
+  const pids = listeningPids(port);
   return pids.some((pid) => {
     try {
       return (
