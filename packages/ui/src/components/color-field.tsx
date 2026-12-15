@@ -30,7 +30,8 @@ export type ColorFieldTextChange = (text: string, value: string | null) => void;
  * The text: kept by the field (leave `text` out; `onTextChange` still
  * reports it), or by the page (`text` with `onTextChange`), which can then
  * put the stored colour back after an unfinished edit (Reset, Discard),
- * also when that colour equals `value`.
+ * also when that colour equals `value`. A new, different `value` replaces
+ * the text either way.
  */
 type TextProps =
   | { text: string; onTextChange: ColorFieldTextChange }
@@ -60,7 +61,10 @@ export type ColorFieldProps = {
   disabled?: boolean;
   /** Shown, selectable, not changeable: no picker, a still swatch. */
   readOnly?: boolean;
-  /** Submits `value` (the colour taken, not the typed text) under this name. */
+  /**
+   * Submits the colour the text names (`#rrggbb`), never the typed text;
+   * nothing while disabled; the form is refused while the text names none.
+   */
   name?: string;
 } & TextProps &
   NativeAttributes;
@@ -84,10 +88,16 @@ export type ColorFieldProps = {
  * - While the text is not a colour ("#12", "rgb(1, 2, 3)", empty) the
  *   swatch keeps the last valid colour and the text field is invalid,
  *   with `invalidLabel` as its message unless `error` is set.
- * - A new `value` from the page replaces a text the field keeps itself,
- *   unless the text already names that colour. Setting the same `value`
- *   again is no change React passes on, so a page that puts the stored
- *   colour back after an unfinished edit keeps the text (`text`).
+ * - A new, different `value` from the page (a Reload, a save the server
+ *   tidied) replaces the text, also one the page keeps (it hears the new
+ *   text through `onTextChange` and shows the value until it follows):
+ *   value and text never disagree. Setting the same `value` again is no
+ *   change React passes on, so a page that puts the stored colour back
+ *   after an unfinished edit keeps the text (`text`) and sets both.
+ * - In a native form the text field is invalid while its text names no
+ *   colour (`setCustomValidity` with the field's message), so the form is
+ *   refused; `name` submits the colour the text names, and nothing while
+ *   disabled.
  * - The swatch's edge is --ink-faint (3:1 on the surfaces in both
  *   themes), so a colour close to the page still shows its box. Disabled,
  *   the colour stays as it is (it is data) and the text field fades.
@@ -116,18 +126,28 @@ export function ColorField({
   const labelId = `${base}label`;
   const controlled = ownText !== undefined;
   const [kept, setKept] = useState(value);
+  // A page that keeps the text but set only a new value: the value is
+  // shown until the page's text follows (onTextChange tells it to).
+  const [override, setOverride] = useState<string | null>(null);
+  const [seenText, setSeenText] = useState(ownText);
+  if (ownText !== seenText) {
+    setSeenText(ownText);
+    if (override !== null) setOverride(null);
+  }
   const [shown, setShown] = useState(value);
-  // A new colour from the page replaces the text the field keeps, unless
-  // the text is that colour already (it came from here); reported below.
+  // A new colour from the page replaces the text, kept by the field or by
+  // the page, unless the text names that colour already (it came from
+  // here): the two never disagree. Reported below.
   const [followed, setFollowed] = useState(0);
   if (value !== shown) {
     setShown(value);
-    if (!controlled && parseHex(kept) !== value) {
-      setKept(value);
+    if (parseHex(controlled ? (override ?? ownText) : kept) !== value) {
+      if (controlled) setOverride(value);
+      else setKept(value);
       setFollowed((n) => n + 1);
     }
   }
-  const text = controlled ? ownText : kept;
+  const text = controlled ? (override ?? ownText) : kept;
   const report = useRef(onTextChange);
   report.current = onTextChange;
   useEffect(() => {
@@ -140,6 +160,13 @@ export function ColorField({
   const unfinished = parsed === null;
   const message =
     error ?? (unfinished && invalidLabel ? invalidLabel : undefined);
+  // A native form refuses the field while its text names no colour, with
+  // the field's own message (a lone space when it has none).
+  const input = useRef<HTMLInputElement>(null);
+  const validity = unfinished ? (message ?? " ") : "";
+  useEffect(() => {
+    input.current?.setCustomValidity(validity);
+  }, [validity]);
   const { describedBy, messages } = useFieldMessages(
     {
       ...(description ? { description } : {}),
@@ -149,7 +176,8 @@ export function ColorField({
   );
 
   function write(next: string) {
-    if (!controlled) setKept(next);
+    if (controlled) setOverride(null);
+    else setKept(next);
     onTextChange?.(next, parseHex(next));
   }
 
@@ -219,6 +247,7 @@ export function ColorField({
         <input
           type="text"
           {...native}
+          ref={input}
           id={id}
           value={text}
           disabled={disabled}
@@ -245,7 +274,16 @@ export function ColorField({
           data-slot="color-field-input"
           className={cn(FIELD_BOX, "h-11 px-3.5 font-mono tabular-nums")}
         />
-        {name ? <input type="hidden" name={name} value={value} /> : null}
+        {/* The colour the text names (the short form too); a disabled
+            field submits nothing, and an unfinished one is refused. */}
+        {name ? (
+          <input
+            type="hidden"
+            name={name}
+            value={parsed ?? value}
+            disabled={disabled}
+          />
+        ) : null}
       </div>
       {messages}
     </div>

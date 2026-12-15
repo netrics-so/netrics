@@ -240,26 +240,33 @@ function galleryTest(v: Variant): void {
         page.getByTestId(`gallery-${section}`),
       );
 
-    // Progress bars in one column keep equal tracks whatever their value
-    // text ("0 %", "✓ 140 %", "No data"), so they compare (Goals'
-    // Progress column); a long text goes under its bar instead.
+    // Progress bars in one column keep one track whatever their value
+    // text: a percent, a tick and a percent, a long text ("Keine Daten")
+    // and none at all (Goals' Progress column). The table's rows: the same
+    // length and the same place; the values grid's medium bars (two
+    // columns from 900 px): the same length.
     if (wanted("progress"))
-      for (const [group, size] of [
-        ["gallery-progress-values", "medium"],
-        ["gallery-progress-table", "small"],
+      for (const [group, size, place] of [
+        ["gallery-progress-values", "medium", false],
+        ["gallery-progress-table", "small", true],
       ] as const) {
-        const widths = await page
+        const boxes = await page
           .getByTestId(group)
           .locator(
-            `[data-slot="progress-bar"][data-size="${size}"]:not([data-long]) [data-slot="progress-bar-track"]`,
+            `[data-slot="progress-bar"][data-size="${size}"] [data-slot="progress-bar-track"]`,
           )
           .evaluateAll((tracks) =>
-            tracks.map((track) => track.getBoundingClientRect().width),
+            tracks.map((track) => {
+              const box = track.getBoundingClientRect();
+              return { x: box.x, width: box.width };
+            }),
           );
-        expect(widths.length, group).toBeGreaterThan(1);
-        expect(Math.max(...widths) - Math.min(...widths), group).toBeLessThan(
-          0.5,
-        );
+        const spread = (values: number[]) =>
+          Math.max(...values) - Math.min(...values);
+        expect(boxes.length, group).toBeGreaterThan(3);
+        expect(spread(boxes.map((b) => b.width)), group).toBeLessThan(0.5);
+        if (place)
+          expect(spread(boxes.map((b) => b.x)), group).toBeLessThan(0.5);
       }
 
     // The tables' loading example shimmers without end: once it is

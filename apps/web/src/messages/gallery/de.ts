@@ -1018,6 +1018,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       belowText: "−20 %",
       unknown: "Unbekannt",
       unknownText: "Keine Daten",
+      noText: "Ohne Werttext",
       small: "Klein",
       table: "In einer Tabellenzelle",
       tableGoal: "Ziel",
@@ -1028,6 +1029,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       revenueText: "112 %",
       ratings: "App-Bewertungen",
       ratingsText: "Keine Daten",
+      replies: "Support-Antworten am selben Tag",
       long: "Ein langer Werttext",
       longText:
         "≈ 8.300 von 10.000 € · zwei Stores sind noch nicht synchronisiert",

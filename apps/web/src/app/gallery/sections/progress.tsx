@@ -14,7 +14,7 @@ export async function ProgressSection() {
   const values: {
     caption: string;
     value: number | null;
-    text: string;
+    text: string | undefined;
     ok?: boolean;
   }[] = [
     { caption: t("zero"), value: 0, text: t("zeroText") },
@@ -23,11 +23,18 @@ export async function ProgressSection() {
     { caption: t("over"), value: 1.4, text: t("overText"), ok: true },
     { caption: t("below"), value: -0.2, text: t("belowText") },
     { caption: t("unknown"), value: null, text: t("unknownText") },
+    { caption: t("noText"), value: 0.5, text: undefined },
   ];
-  const rows = [
+  const rows: {
+    goal: string;
+    value: number | null;
+    text: string | undefined;
+    ok?: boolean;
+  }[] = [
     { goal: t("subscribers"), value: 0.83, text: t("subscribersText") },
     { goal: t("revenue"), value: 1.12, text: t("revenueText"), ok: true },
     { goal: t("ratings"), value: null, text: t("ratingsText") },
+    { goal: t("replies"), value: 0.5, text: undefined },
   ];
   return (
     <GallerySection name="progress" heading={t("heading")}>
@@ -43,7 +50,7 @@ export async function ProgressSection() {
                 <ProgressBar
                   value={row.value}
                   label={`${t("goal")}: ${row.caption}`}
-                  valueText={row.text}
+                  {...(row.text ? { valueText: row.text } : {})}
                   tone={row.ok ? "ok" : "default"}
                 />
               </dd>
@@ -87,7 +94,7 @@ export async function ProgressSection() {
                   <ProgressBar
                     value={row.value}
                     label={row.goal}
-                    valueText={row.text}
+                    {...(row.text ? { valueText: row.text } : {})}
                     tone={row.ok ? "ok" : "default"}
                     size="small"
                   />

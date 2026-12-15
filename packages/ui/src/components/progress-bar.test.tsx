@@ -70,7 +70,9 @@ describe("ProgressBar", () => {
     expect(root.getAttribute("aria-valuetext")).toBe("8,300 of 10,000 €");
     const text = root.querySelector('[data-slot="progress-bar-value"]')!;
     expect(text.textContent).toBe("8,300 of 10,000 €");
-    expect(text.className).toContain("tabular-nums");
+    expect(
+      root.querySelector('[data-slot="progress-bar-grid"]')!.className,
+    ).toContain("tabular-nums");
   });
 
   it("tone ok fills with --ok and marks it with a tick, not colour alone", () => {
@@ -114,48 +116,81 @@ describe("ProgressBar", () => {
     expect(root.getAttribute("aria-describedby")).toBe("goal-note");
   });
 
-  it("two bars with different texts have equal tracks: the value slot has one fixed width", () => {
-    const short = render(
-      <ProgressBar value={0} label="Goal" valueText="0 %" />,
-    );
-    const reached = render(
-      <ProgressBar value={1.4} label="Goal" tone="ok" valueText="140 %" />,
-    );
-    const unknown = render(
-      <ProgressBar value={null} label="Goal" valueText="No data" />,
-    );
-    const slot = (root: HTMLElement) =>
-      root.querySelector<HTMLElement>('[data-slot="progress-bar-value"]')!;
-    const track = (root: HTMLElement) =>
-      root.querySelector<HTMLElement>('[data-slot="progress-bar-track"]')!;
-    // The same slot (the tick's room included) and the same track: the
-    // track takes what is left, so equal containers draw equal tracks.
-    expect(slot(short.root).className).toBe(slot(reached.root).className);
-    // The slot's font (and so its ch) is the same for unknown: only its
-    // colour differs; the text's own weight is set inside it.
-    const font = (root: HTMLElement) =>
-      slot(root)
-        .className.split(" ")
-        .filter((c) => /^(font|text-\[|text-sm|w-)/.test(c));
-    expect(font(unknown.root)).toEqual(font(short.root));
-    expect(slot(short.root).className).toMatch(
-      /\bw-\[calc\(7ch\+1\.125rem\)\]/,
-    );
-    expect(slot(short.root).className).toContain("shrink-0");
-    expect(track(short.root).className).toBe(track(reached.root).className);
-    expect(track(short.root).className).toContain("flex-1");
-    expect(short.root.hasAttribute("data-long")).toBe(false);
-  });
+  describe("one layout for a column: every track the same length and place", () => {
+    const cases = {
+      percent: <ProgressBar value={0} label="Goal" valueText="0 %" />,
+      tick: (
+        <ProgressBar value={1.4} label="Goal" tone="ok" valueText="140 %" />
+      ),
+      long: <ProgressBar value={null} label="Goal" valueText="Keine Daten" />,
+      none: <ProgressBar value={0.5} label="Goal" />,
+    };
+    const parts = (ui: ReactElement) => {
+      const { root } = render(ui);
+      const q = (slot: string) =>
+        root.querySelector<HTMLElement>(`[data-slot="${slot}"]`);
+      return {
+        root,
+        grid: q("progress-bar-grid")!,
+        track: q("progress-bar-track")!,
+        value: q("progress-bar-value"),
+      };
+    };
 
-  it("a value text longer than the slot goes under the bar, on its own line", () => {
-    const { root } = render(
-      <ProgressBar value={0.83} label="Goal" valueText="8,300 of 10,000 €" />,
-    );
-    expect(root.getAttribute("data-long")).toBe("");
-    const slot = root.querySelector<HTMLElement>(
-      '[data-slot="progress-bar-value"]',
-    )!;
-    expect(slot.className).toContain("basis-full");
-    expect(slot.className).not.toMatch(/\bw-\[calc/);
+    it("the bar is its own size container, so a column decides once for all its rows", () => {
+      for (const ui of Object.values(cases)) {
+        const { root } = parts(ui);
+        expect(root.className).toMatch(/(^|\s)@container(\s|$)/);
+      }
+    });
+
+    it("every case has the same grid and the same track: the slot's column is kept, also empty", () => {
+      const all = Object.values(cases).map(parts);
+      for (const { grid, track } of all) {
+        expect(grid.className).toBe(all[0]!.grid.className);
+        // The same place and size; only the look differs (unknown: dashed).
+        const layout = (el: HTMLElement) =>
+          el.className
+            .split(" ")
+            .filter((c) => !/^(bg-|border)/.test(c))
+            .join(" ");
+        expect(layout(track)).toBe(layout(all[0]!.track));
+      }
+      // From 10 rem: the track and a slot of 7 figures and the tick's room.
+      expect(all[0]!.grid.className).toContain(
+        "@min-[10rem]:grid-cols-[minmax(0,1fr)_calc(7ch+1.125rem)]",
+      );
+      expect(all[0]!.track.className).toContain("col-start-1 row-start-1");
+      expect(parts(cases.none).value).toBeNull();
+    });
+
+    it("a short text sits in the slot beside the track; narrower, on its own line under it, at the start", () => {
+      for (const ui of [cases.percent, cases.tick]) {
+        const { value, root } = parts(ui);
+        expect(root.hasAttribute("data-long")).toBe(false);
+        expect(value!.className).toContain("@min-[10rem]:col-start-2");
+        expect(value!.className).toContain("@min-[10rem]:row-start-1");
+        expect(value!.className).toContain("@min-[10rem]:justify-end");
+        expect(value!.className).toContain("row-start-2 justify-start");
+      }
+    });
+
+    it("a long text goes under the track in every width, ending with the slot; at the start when narrow", () => {
+      const { value, root } = parts(cases.long);
+      expect(root.getAttribute("data-long")).toBe("");
+      expect(value!.className).toContain("row-start-2 justify-start");
+      expect(value!.className).toContain("@min-[10rem]:col-span-2");
+      expect(value!.className).toContain("@min-[10rem]:justify-end");
+      expect(value!.className).not.toContain("@min-[10rem]:row-start-1");
+    });
+
+    it("the grid carries the slot's font, so its ch is the same for every text", () => {
+      const { grid, value } = parts(cases.long);
+      expect(grid.className).toContain("font-[560]");
+      expect(grid.className).toContain("tabular-nums");
+      expect(value!.className).not.toMatch(
+        /(^|\s)(text-sm|text-\[13px\]|font-\[)/,
+      );
+    });
   });
 });

@@ -303,8 +303,10 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
     tone?: "default" | "ok"; valueText?: string; size?: "small" | "medium" } & NativeAttributes;   // native attrs on the root
   // role="progressbar" 0–100; aria-valuenow = whole percent ROUNDED DOWN (floor(v*100+1e-9)), clamped 0–100, absent when unknown
   // (0.999 → 99); aria-valuetext = valueText. The fill draws the share clamped 0…1. tone "ok" is set by the CALLER (a value of 1
-  // does not imply it): --ok fill and a tick before the text. valueText of up to 7 characters sits beside the bar in a slot of one
-  // width (7 tabular figures + the tick's room), so bars in a column have equal tracks; longer text goes under the bar.
+  // does not imply it): --ok fill and a tick before the text. One layout per column (the bar is its own size container), every
+  // track the same length and place: from 10 rem the track + a slot of 7 tabular figures and the tick's room; valueText of up to
+  // 7 characters right-aligned in it, longer text under the track ending with the slot, no text: the slot stays empty. Narrower
+  // than 10 rem: full-width track, every text on its own line under it, at the start.
   export type ColorFieldTextChange = (text: string, value: string | null) => void;
   export type ColorFieldProps = { label: string; description?: string; error?: string; value: string;   // #rrggbb, lower case
     onValueChange: (value: string) => void; pickerLabel: string; invalidLabel?: string;
@@ -315,9 +317,11 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
   // (every input event while dragged). onTextChange(text, colour | null): EVERY change of the text (typing, paste, picker, the tidy
   // on blur, a new value from the page); null while the text names no colour ("#12", "rgb()", "" = empty is invalid) — the page
   // disables Save with its reason and counts the field dirty from it. A page that resets/discards (Reset to {base}, Cancel) passes
-  // `text` and sets both text and value to the stored colour: setting the same `value` again alone does nothing. Without `text`,
-  // a new, different `value` replaces the field's own text. While the text is no colour the swatch keeps `value`, the text input is
-  // aria-invalid with invalidLabel (unless `error`); the picker is marked only by `error`. `name` submits `value` (hidden input).
+  // `text` and sets both text and value to the stored colour: setting the same `value` again alone does nothing. A new, DIFFERENT
+  // `value` (Reload, a tidied save) replaces the text whether or not `text` is controlled (reported via onTextChange): the two
+  // never disagree. While the text is no colour the swatch keeps `value`, the text input is aria-invalid with invalidLabel (unless
+  // `error`) and natively invalid (setCustomValidity: a form is refused); the picker is marked only by `error`. `name` submits the
+  // colour the text names (hidden input), nothing while disabled.
   export function parseHex(text: string): string | null;        // trims; "#abc", "abc", "#AABBCC", "aabbcc" → "#aabbcc"; else null
   export function isFullHex(text: string): boolean;             // six digits, with or without #
   export type RatioGlyphProps = ({ aspectRatio: number; scroll?: undefined } | { scroll: true; aspectRatio?: undefined })
@@ -702,7 +706,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 2 (`useFlyoutParam`, `pairHref`), 10 (`ScreenStatusChip`, `screenState`), 12 (the flyout its empty state links to), 13; `fetchDevices`, `fetchDashboards`, `updateDevice` (`W/lib/api.ts`), `FieldGroup`, `Checkbox`.
-- Task 6 as built: a screen's row is `<Checkbox label description badges={<ScreenStatusChip …/>} />` (`badges`: status chips at the row's end, read after the description, not focusable); a screen that cannot be ticked is `disabled` with `disabledReason` (the reason under the row, still focusable).
+- Task 6 as built: a screen's row is `<Checkbox label description badges={<ScreenStatusChip …/>} />` (`badges`: status chips at the row's end, read after the description, not focusable).
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -794,7 +798,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 - Dimension filter values (from Task 8's review): a goal's dimension filter is `dimensions: Record<string, string>` on the binding (`packages/contracts/src/goals.ts`), a metric breakdown group key, not a `DashboardDataFilter`; `useFilterValues` does not apply (no adapter: its routes read dashboard filters and table fields). Use `useDimensionValues` (the top 10 groups of `queryMetricBreakdown`, `{ key, label }`) with the stage 2 `Combobox` (no `search`; it filters the ten itself), option values the raw group keys (not JSON). A saved value not among the ten: pass `labelOf={(key) => key}` so it reads as itself instead of `unavailableLabel`. To let a value outside the ten be typed, use `search` with the caller filtering the ten, `createOption={(text) => text.trim() ? { value: text.trim(), label: text.trim() } : null}` and `createLabel`.
 - Consumes: Tasks 2 (`useFlyoutParam`, `goalHref`), 4, 6 (`ProgressBar`); `listGoals`, `createGoal`, `updateGoal`, `deleteGoal`; `goalMetrics`, `targetUnit`, `targetToDisplay`, `targetFromDisplay`, `progressPercent`, `goalNumbers` (`W/lib/goals.ts`); `bindMetricPatch`, `metricsForType`, `connectionsForType`, `resourcePatch`, `currencyPatch`, `dimensionPatch`, `filterDimensions`, `findMetric` (`W/lib/studio-inspector.ts`); `useResources`, `useCurrencies`, `useDimensionValues` (`W/components/studio-editor/use-metric-choices.ts`, imported in place); `GOAL_PERIODS`, `isGoalAggregation` (`@netrics/domain`).
-- Task 6 as built: `ProgressBar`'s `aria-valuenow` is the whole percent rounded down (as `progressPercent`), clamped 0–100; pass `tone="ok"` yourself when the goal is reached (a value of 1 alone does not); `valueText` of up to 7 characters ("83 %", "1,000 %") sits in a fixed slot beside the bar, so the Progress column's tracks are equal; keep the column's text to the percent ("No data" belongs in Status).
+- Task 6 as built: `ProgressBar`'s `aria-valuenow` is the whole percent rounded down (as `progressPercent`), clamped 0–100; pass `tone="ok"` yourself when the goal is reached (a value of 1 alone does not). The spec's Progress column is "a `ProgressBar` with the percent beside it"; a goal with no data is `value={null}` (the dashed unknown track), and the spec's "No data" is the Status chip. The bar keeps one track length and place in a column whatever its `valueText` (a percent, a long text, or none), so the Progress column compares in both languages; on a phone's narrow cell every text goes under its track.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -864,7 +868,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 6 (`ColorField`, `parseHex`), 19; `getTheme`, `updateTheme`, `deleteTheme`; `THEME_COLOR_TOKENS` and the contrast functions (`@netrics/domain`); `SplitPane`, `Page fill`, `DataTable`, `Modal`, `useLeaveGuard`.
-- Task 6 as built: per token, keep the field's text in the page: `<ColorField value={tokens[t]} text={drafts[t]} onTextChange={(text, colour) => …} onValueChange={…} />`. `onTextChange` reports every change with the colour or null: Save is disabled with `saveBlockedReason` while any is null, and a differing text counts as dirty. "Reset to {base}" and a discard set both `text` and `value` (the same `value` alone does not clear an unfinished text). `invalidLabel` is the field's own message; `error` (the pair's contrast) replaces it and also marks the picker.
+- Task 6 as built: per token, keep the field's text in the page: `<ColorField value={tokens[t]} text={drafts[t]} onTextChange={(text, colour) => …} onValueChange={…} />`. `onTextChange` reports every change with the colour or null: Save is disabled with `saveBlockedReason` while any is null, and a differing text counts as dirty. "Reset to {base}" and a discard set both `text` and `value` (the same `value` alone does not clear an unfinished text); a Reload or a tidied save that sets only a new, different `value` makes the field report the new text through `onTextChange` (the two never disagree), but set both anyway. The README's ColorField entry has the four lines (Save blocked, dirty, Reset, Discard). `invalidLabel` is the field's own message; `error` (the pair's contrast) replaces it and also marks the picker.
 - Produces:
   <!-- prettier-ignore -->
   ```ts

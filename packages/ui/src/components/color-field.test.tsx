@@ -2,7 +2,7 @@
 import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, mount, settle } from "../test/dom";
+import { cleanup, click, mount, press, settle } from "../test/dom";
 
 import { parseHex as parseHexForTest } from "../lib/hex-color";
 
@@ -216,17 +216,6 @@ describe("ColorField", () => {
     expect(picker()!.disabled).toBe(true);
   });
 
-  it("submits the colour under its name, not the typed text", async () => {
-    await mount(<Controlled name="background" />);
-    await setValue(text(), "#ABC");
-    const submitted = document.querySelector<HTMLInputElement>(
-      'input[name="background"]',
-    )!;
-    expect(submitted.type).toBe("hidden");
-    expect(submitted.value).toBe("#336699");
-    expect(text().name).toBe("");
-  });
-
   it("passes native attributes to the text input", async () => {
     await mount(
       <Controlled
@@ -354,6 +343,96 @@ describe("ColorField", () => {
       await setValue(text(), "#00aa00");
       expect(text().value).toBe("#00aa00");
       expect(swatchColor()).toBe("#00aa00");
+    });
+  });
+
+  describe("in a native form", () => {
+    function Form({
+      onSubmit,
+      disabled,
+    }: {
+      onSubmit: (data: FormData) => void;
+      disabled?: boolean;
+    }) {
+      return (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit(new FormData(event.currentTarget));
+          }}
+        >
+          <Controlled name="background" disabled={disabled} />
+          <button type="submit" data-testid="submit">
+            Save
+          </button>
+        </form>
+      );
+    }
+    const form = () => document.querySelector("form")!;
+    const submitButton = () =>
+      document.querySelector<HTMLButtonElement>('[data-testid="submit"]')!;
+
+    it('holding "#12" the form is refused: on Enter and on the submit button, with the field\'s own message', async () => {
+      const onSubmit = vi.fn();
+      await mount(<Form onSubmit={onSubmit} />);
+      await setValue(text(), "#12");
+      expect(text().validity.valid).toBe(false);
+      expect(text().validationMessage).toBe("Enter a colour as #rrggbb.");
+      expect(text().getAttribute("aria-invalid")).toBe("true");
+      await press("Enter", {}, text());
+      await act(async () => form().requestSubmit());
+      await click(submitButton());
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("with a valid colour it submits that colour, not the typed text", async () => {
+      const onSubmit = vi.fn();
+      await mount(<Form onSubmit={onSubmit} />);
+      await setValue(text(), "#ABC");
+      expect(text().validity.valid).toBe(true);
+      await click(submitButton());
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      const data = onSubmit.mock.calls[0]![0] as FormData;
+      expect(data.getAll("background")).toEqual(["#aabbcc"]);
+      expect(text().name).toBe("");
+    });
+
+    it("disabled, it submits nothing", async () => {
+      const onSubmit = vi.fn();
+      await mount(<Form onSubmit={onSubmit} disabled />);
+      await click(submitButton());
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      const data = onSubmit.mock.calls[0]![0] as FormData;
+      expect(data.getAll("background")).toEqual([]);
+    });
+  });
+
+  describe("the two pairs never disagree", () => {
+    it("a page that sets a new colour (Reload) without the text: the text follows it, the draft is dropped", async () => {
+      const onTextChange = vi.fn();
+      function Page({ value }: { value: string }) {
+        const [draft, setDraft] = useState("#336699");
+        return (
+          <ColorField
+            label="Accent"
+            pickerLabel="Pick Accent"
+            value={value}
+            onValueChange={() => {}}
+            text={draft}
+            onTextChange={(next, colour) => {
+              setDraft(next);
+              onTextChange(next, colour);
+            }}
+          />
+        );
+      }
+      const view = await mount(<Page value="#336699" />);
+      await setValue(text(), "#12");
+      await view.rerender(<Page value="#000000" />);
+      expect(text().value).toBe("#000000");
+      expect(swatchColor()).toBe("#000000");
+      expect(text().hasAttribute("aria-invalid")).toBe(false);
+      expect(onTextChange).toHaveBeenLastCalledWith("#000000", "#000000");
     });
   });
 });

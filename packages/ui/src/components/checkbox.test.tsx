@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, click, mount, press } from "../test/dom";
 
 import { Checkbox } from "./checkbox";
+import { StatusChip } from "./status-chip";
 
 afterEach(cleanup);
 
@@ -241,6 +242,22 @@ describe("Checkbox", () => {
       // A long chip ("Last opened 2 hours ago") wraps at a word on a
       // phone instead of being cut (StatusChip's --truncate-wrap).
       expect(badges.className).toContain("[--truncate-wrap:normal]");
+    });
+
+    it("a real StatusChip in the badges takes no focus", async () => {
+      await mount(
+        <Checkbox
+          label="Lobby left"
+          badges={<StatusChip tone="ok">Online</StatusChip>}
+        />,
+      );
+      const badges = document.querySelector<HTMLElement>(
+        '[data-slot="checkbox-badges"]',
+      )!;
+      expect(badges.textContent).toBe("Online");
+      expect(
+        badges.querySelector("[tabindex], button, a, input, select, textarea"),
+      ).toBeNull();
     });
 
     it("a click on a badge ticks the row, as on its text", async () => {

@@ -130,9 +130,9 @@ fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
 | What is wrong with the value                              | `error`, `errorLang`                                                                                    | `string`                                                                                                                                                                                                                                                                                                                                         | Field, FieldGroup, RadioGroup, SegmentedControl, CardOptionGroup (replaces the description while set; `errorLang` marks a provider's words)                                                                                                                                                                                                                                                                                                                                                           |
 | A single choice's value                                   | `value` + `onValueChange`, or `defaultValue`                                                            | `string \| null` (null: none), never both (`lib/choice.ts`)                                                                                                                                                                                                                                                                                      | Select, Combobox (several with `multiple`: `string[]`), RadioGroup, SegmentedControl, CardOptionGroup                                                                                                                                                                                                                                                                                                                                                                                                 |
 | A choice or field that cannot change                      | `disabled`, `readOnly`                                                                                  | `boolean`                                                                                                                                                                                                                                                                                                                                        | Input, Textarea (and SecretInput, SecretTextarea), ColorField, Select, Combobox, Checkbox, Switch, RadioGroup, SegmentedControl, CardOptionGroup (disabled also FieldGroup)                                                                                                                                                                                                                                                                                                                           |
-| A form value under a name                                 | `name`                                                                                                  | `string`                                                                                                                                                                                                                                                                                                                                         | the same controls; a group submits one hidden radio per option; ColorField submits the colour taken (`value`), not the typed text                                                                                                                                                                                                                                                                                                                                                                     |
+| A form value under a name                                 | `name`                                                                                                  | `string`                                                                                                                                                                                                                                                                                                                                         | the same controls; a group submits one hidden radio per option; ColorField submits the colour its text names, never the typed text, nothing while disabled, and the form is refused while the text names none                                                                                                                                                                                                                                                                                         |
 | A colour                                                  | `value` + `onValueChange`                                                                               | `#rrggbb` in lower case; `onValueChange` hears only a whole valid colour taken (`lib/hex-color.ts`)                                                                                                                                                                                                                                              | ColorField                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| A typed text that may not be a value yet                  | `onTextChange`, and `text` to keep it in the page                                                       | `(text, value \| null) => void` on every change of the text (null: it names no value: the field is invalid); `string`, only with `onTextChange`                                                                                                                                                                                                  | ColorField (the page disables Save and counts it unsaved while null; with `text` it puts the stored colour back after an unfinished edit, also when it equals `value`)                                                                                                                                                                                                                                                                                                                                |
+| A typed text that may not be a value yet                  | `onTextChange`, and `text` to keep it in the page                                                       | `(text, value \| null) => void` on every change of the text (null: it names no value: the field is invalid); `string`, only with `onTextChange`                                                                                                                                                                                                  | ColorField (the page disables Save and counts it unsaved while null; with `text` it puts the stored colour back after an unfinished edit, also when it equals `value`). The pairs never disagree: a new, different `value` replaces the text, kept by the field or by the page                                                                                                                                                                                                                        |
 | A share of a whole                                        | `value`                                                                                                 | `number` from 0 to 1, `null` unknown; drawn clamped, announced as whole percent                                                                                                                                                                                                                                                                  | ProgressBar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | The value in words                                        | `valueText`                                                                                             | `string`                                                                                                                                                                                                                                                                                                                                         | StatTile (the title of a value that is an element), ProgressBar (shown beside the bar, `aria-valuetext`)                                                                                                                                                                                                                                                                                                                                                                                              |
 | A shape, width over height                                | `aspectRatio`                                                                                           | `number`                                                                                                                                                                                                                                                                                                                                         | SlideThumbnail, RatioGlyph (or `scroll` for the scroll view, which has no ratio)                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -420,15 +420,27 @@ container and how baselines are made.
   invalid, with `invalidLabel` as its message unless `error` (a contrast
   too low) is set. `onTextChange(text, value | null)` hears every change
   of the text with the colour it names, null while it names none (empty
-  is none): a form disables Save and counts the field unsaved from it.
-  A page that resets or discards (Reset to the base theme, Cancel) keeps
-  the text itself (`text` with `onTextChange`) and puts the stored
-  colour back in both: setting the same `value` again is no change React
-  passes on. Without `text`, a new, different `value` replaces the text.
-  `name` submits `value`, not the typed text. The swatch's edge is
-  `--ink-faint`, 3:1 on the surfaces in both themes; disabled, the
-  colour stays as it is (it is data). `parseHex` (`lib/hex-color.ts`)
-  reads a typed or pasted colour.
+  is none). A new, different `value` from the page (Reload, a save the
+  server tidied) replaces the text, also one the page keeps: the two
+  never disagree. Setting the same `value` again is no change React
+  passes on, so a page that resets or discards keeps the text (`text`
+  with `onTextChange`) and puts the stored colour back in both. Every
+  page with an editable colour does this:
+
+  ```tsx
+  <ColorField value={values[t]} text={drafts[t]} onTextChange={(text) => setDrafts({ ...drafts, [t]: text })} onValueChange={(v) => setValues({ ...values, [t]: v })} … />
+  const saveBlockedReason = THEME_COLOR_TOKENS.some((t) => parseHex(drafts[t]) === null) ? m.colourInvalid : null; // Save disabled while invalid
+  const dirty = THEME_COLOR_TOKENS.some((t) => values[t] !== stored[t] || parseHex(drafts[t]) !== stored[t]); // unfinished edits count
+  const reset = (colours) => { setValues(colours); setDrafts(colours); }; // Reset to base: reset(base); Discard: reset(stored)
+  ```
+
+  In a native form the text field is invalid while its text names no
+  colour (`setCustomValidity` with the field's message), so the form is
+  refused; `name` submits the colour the text names and nothing while
+  disabled. The swatch's edge is `--ink-faint`, 3:1 on the surfaces in
+  both themes; disabled, the colour stays as it is (it is data).
+  `parseHex` (`lib/hex-color.ts`) reads a typed or pasted colour.
+
 - `Input` with `variant="code"` is a code to copy from a screen (a
   pairing code): monospace, wide tracking, upper case shown and typed
   (the caret stays), `autoCapitalize="characters"`,
@@ -557,18 +569,22 @@ container and how baselines are made.
   44 px high, in the head row beside the label, never over the code.
 
 - `ProgressBar` is a value as a share of a whole (a goal's progress):
-  a rounded track with a fill and the value in words (`valueText`). A
-  text of up to 7 characters ("83 %", "1,000 %") sits beside the bar in
-  a slot of one width (7 tabular figures and a tick's room,
-  right-aligned), so bars in a column (Goals' Progress) have equal
-  tracks and compare; a longer text goes under the bar.
-  `role="progressbar"` from 0 to 100: `aria-valuenow` is the whole
-  percent, rounded down so 99.9 % is not announced as 100, clamped, and
-  `aria-valuetext` the value text. Below 0 draws empty and above 1 full
-  (the text says 140 %); `null` is unknown, a dashed track without a
-  fill, so "no data" never reads as 0 %. `tone="ok"` (reached; the
-  caller sets it, a value of 1 alone does not) fills in `--ok` and puts
-  a tick before the text, so it is not told by colour alone.
+  a rounded track with a fill and the value in words (`valueText`). One
+  layout for a column, so every track has the same length and place
+  whatever its text (Goals' Progress compares them): the bar is its own
+  size container. From 10 rem the track is followed by a slot of one
+  width (7 tabular figures and a tick's room): a text of up to 7
+  characters ("83 %", "1,000 %") sits in it, right-aligned; a longer one
+  ("Keine Daten") goes under the track, ending with the slot; without a
+  text the slot stays empty. Narrower than 10 rem (a phone's table cell)
+  the track takes the width and every text is on its own line under it,
+  at the start. `role="progressbar"` from 0 to 100: `aria-valuenow` is
+  the whole percent, rounded down so 99.9 % is not announced as 100,
+  clamped, and `aria-valuetext` the value text. Below 0 draws empty and
+  above 1 full (the text says 140 %); `null` is unknown, a dashed track
+  without a fill, so "no data" never reads as 0 %. `tone="ok"` (reached;
+  the caller sets it, a value of 1 alone does not) fills in `--ok` and
+  puts a tick before the text, so it is not told by colour alone.
   `size="small"` in a table cell. The fill moves on the motion tokens:
   with reduced motion it does not animate.
 - `RatioGlyph` draws a screen format as its shape: a rounded outline of
