@@ -6,7 +6,8 @@
  * that reads such an element directly answers 500 in development while the
  * production build renders the same page.
  *
- * Starts `next dev` on a free port, requests the component gallery and its
+ * Starts `next dev` on a free port (scripts/dev-server.ts: its own process
+ * group, stopped at the end and on SIGINT or SIGTERM), requests the component gallery and its
  * frames twice each (cold, then warm), and fails on a status of 500 or more
  * or on a server error (`⨯`) in the server's output. The gallery renders
  * every @netrics/ui component, many with elements built in Server
@@ -16,12 +17,7 @@
  * Run from the repository root after building the web app's workspace
  * dependencies: `pnpm web:dev-smoke`.
  */
-import { spawn } from "node:child_process";
-import { createServer } from "node:net";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+import { freePort, startDevServer } from "./dev-server.ts";
 
 const PATHS = [
   "/gallery?theme=light&locale=en",
@@ -29,70 +25,16 @@ const PATHS = [
   "/gallery/page-frame",
   "/gallery/editor-frame",
 ];
-const READY_MS = 120_000;
 const REQUEST_MS = 180_000;
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => resolve(port));
-    });
-  });
-}
-
 const port = Number(process.env.NETRICS_DEV_SMOKE_PORT) || (await freePort());
-const origin = `http://127.0.0.1:${port}`;
-let output = "";
-const dev = spawn(
-  process.execPath,
-  [
-    path.join(webDir, "node_modules/next/dist/bin/next"),
-    "dev",
-    "--port",
-    String(port),
-  ],
-  {
-    cwd: webDir,
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
-    stdio: ["ignore", "pipe", "pipe"],
-    detached: true,
-  },
-);
-dev.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
-dev.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-
-function stop() {
-  // The whole group: next dev starts a server process of its own.
-  if (dev.pid) {
-    try {
-      process.kill(-dev.pid, "SIGTERM");
-    } catch {
-      // Already gone.
-    }
-  }
-}
-
-async function waitReady() {
-  const until = Date.now() + READY_MS;
-  while (Date.now() < until) {
-    if (dev.exitCode !== null) throw new Error("next dev exited early");
-    try {
-      const response = await fetch(`${origin}/healthz`);
-      if (response.ok) return;
-    } catch {
-      // Not listening yet.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  throw new Error(`next dev was not ready within ${READY_MS / 1000} s`);
-}
+// Its own process group, killed at the end and on SIGINT/SIGTERM (#1241).
+const dev = startDevServer({ port });
+const origin = dev.origin;
 
 const failures: string[] = [];
 try {
-  await waitReady();
+  await dev.ready();
   for (const round of ["cold", "warm"])
     for (const page of PATHS) {
       const response = await fetch(`${origin}${page}`, {
@@ -106,17 +48,16 @@ try {
     }
   // Errors React or Next logged while rendering, even where the page was
   // rescued on the client.
-  for (const line of output.split("\n"))
-    if (line.includes("⨯")) failures.push(`server: ${line.trim()}`);
+  for (const line of dev.serverErrors()) failures.push(`server: ${line}`);
 } catch (error) {
   failures.push(String(error));
 } finally {
-  stop();
+  dev.stop();
 }
 
 if (failures.length > 0) {
   console.error(
-    `next dev failed:\n${failures.join("\n")}\n\n--- next dev output ---\n${output}`,
+    `next dev failed:\n${failures.join("\n")}\n\n--- next dev output ---\n${dev.output()}`,
   );
   process.exit(1);
 }

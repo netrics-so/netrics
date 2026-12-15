@@ -18,6 +18,21 @@ import { API, API_PORT, ORIGIN, WEB_PORT } from "./e2e/support/origin.ts";
 // The certificate is made again before it expires; restart such an API then.
 ensureCustomApiCertificate();
 
+/** The built API, as the journeys and the development-mode journeys use it. */
+export const apiServer = {
+  command: "node apps/server/dist/index.js",
+  url: `${API}/health/live`,
+  env: {
+    PORT: String(API_PORT),
+    BETTER_AUTH_URL: process.env.BETTER_AUTH_URL ?? API,
+    WEB_ORIGIN: process.env.WEB_ORIGIN ?? ORIGIN,
+    NETRICS_CUSTOM_API_PRIVATE_HOSTS: "127.0.0.1",
+    NODE_EXTRA_CA_CERTS: CUSTOM_API_TLS.cert,
+  },
+  reuseExistingServer: !process.env.CI,
+  timeout: 120_000,
+};
+
 /**
  * Browser journeys against the real web app and API (#570). Locally, a
  * running `pnpm dev` (web :3000, api :3001) is reused; otherwise, and always
@@ -33,8 +48,9 @@ export default defineConfig({
   // vitest's include never matches e2e/, and these never run under vitest.
   testMatch: "**/*.spec.ts",
   // The visual checks have their own config and container
-  // (playwright.visual.config.ts, `pnpm visual`).
-  testIgnore: "visual/**",
+  // (playwright.visual.config.ts, `pnpm visual`); the development-mode
+  // journeys theirs (playwright.dev.config.ts, `pnpm web:dev-journeys`).
+  testIgnore: ["visual/**", "dev-mode/**"],
   // Journeys run in parallel, each in its own workspace. On a database this
   // small their serializable data transactions still conflict now and then
   // (shared index pages, sequential scans); the API retries those with
@@ -63,19 +79,7 @@ export default defineConfig({
     },
   ],
   webServer: [
-    {
-      command: "node apps/server/dist/index.js",
-      url: `${API}/health/live`,
-      env: {
-        PORT: String(API_PORT),
-        BETTER_AUTH_URL: process.env.BETTER_AUTH_URL ?? API,
-        WEB_ORIGIN: process.env.WEB_ORIGIN ?? ORIGIN,
-        NETRICS_CUSTOM_API_PRIVATE_HOSTS: "127.0.0.1",
-        NODE_EXTRA_CA_CERTS: CUSTOM_API_TLS.cert,
-      },
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
-    },
+    apiServer,
     {
       // Idle connections stay open longer than a journey (#897, see
       // e2e/support/keep-alive.ts); a reused `pnpm dev` keeps Node's 5 s.

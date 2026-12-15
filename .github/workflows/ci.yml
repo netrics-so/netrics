@@ -98,6 +98,11 @@ jobs:
       - run: pnpm db:migrate
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
+      # CI otherwise renders production builds only: one journey per area
+      # (Build, Data, Admin) against `next dev`, on the same database and
+      # API (#1241). Fails on a 5xx, Next's error overlay, an error
+      # boundary or a server error in next dev's output.
+      - run: pnpm web:dev-journeys
       - name: Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
