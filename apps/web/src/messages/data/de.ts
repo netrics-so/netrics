@@ -523,6 +523,8 @@ export const dataDe: Catalog<typeof dataEn> = {
     modelName: "Modellname",
     defaultPreparation: "Unbenannte Aufbereitung",
     defaultModel: "Unbenanntes Modell",
+    /** Why Save, Publish or the latest inputs wait: the name is empty. */
+    nameFirst: "Gib zuerst einen Namen ein.",
     steps: "Angewendete Schritte",
     stepStatus: {
       failed: "Fehlgeschlagen",
@@ -678,7 +680,6 @@ export const dataDe: Catalog<typeof dataEn> = {
       nothingToSave: "Keine ungespeicherten Änderungen.",
       publishFixStep: "Behebe zuerst den fehlgeschlagenen Schritt.",
       chooseSourceFirst: "Wähle zuerst einen Datensatz.",
-      nameFirst: "Gib zuerst einen Namen ein.",
     },
     modelEditor: {
       panes: "Modell und Vorschau",
@@ -697,7 +698,6 @@ export const dataDe: Catalog<typeof dataEn> = {
         dimensions: "Dimensionen",
       },
       problem: "braucht Aufmerksamkeit",
-      nameFirst: "Gib zuerst einen Namen ein.",
       nothingToSave: "Keine ungespeicherten Änderungen.",
       measureFirst: "Füge zuerst eine Kennzahl hinzu.",
       nothingToPublish: "Dieser Entwurf ist die veröffentlichte Version.",

@@ -19,9 +19,10 @@ import {
  * The contract of the draft editors' shared state machine: what both the
  * preparation editor and the model editor do on save, publish, restore,
  * dirty, a conflict and a failed request, each run with the options each
- * editor passes (`preparation`: a new draft with a source is unsaved at
- * once; `model`: a clean draft that is the release is saved again before
- * it is published).
+ * editor passes (`model`: a clean draft that is the release is saved
+ * again before it is published). Both share the name's rules (sent
+ * trimmed on every path that sends it, refused when empty) and what is
+ * unsaved: what differs from what the editor was opened with (#1240).
  */
 
 type Record = DraftRecord & { text: string };
@@ -52,8 +53,8 @@ const noImpact = {
 /** An API whose saves bump the version, as the server's do. */
 function fakeApi() {
   return {
-    save: vi.fn(async (saved: Record | null, text: string) =>
-      record(text, {
+    save: vi.fn(async (saved: Record | null, name: string) =>
+      record(name, {
         version: (saved?.version ?? 0) + 1,
         publishedVersion: saved?.publishedVersion ?? null,
       }),
@@ -71,8 +72,8 @@ function fakeApi() {
         hasUnpublishedChanges: version !== saved.publishedVersion,
       }),
     ),
-    adoptLatestInputs: vi.fn(async (saved: Record) =>
-      record(saved.text, {
+    adoptLatestInputs: vi.fn(async (saved: Record, name: string) =>
+      record(name, {
         version: saved.version + 1,
         publishedVersion: saved.publishedVersion,
       }),
@@ -86,7 +87,7 @@ type Editor = "preparation" | "model";
 const EDITORS: {
   [E in Editor]: Partial<DraftRecordOptions<Record>>;
 } = {
-  preparation: { unsavedWhenNew: true },
+  preparation: {},
   model: {
     saveAgainBeforePublish: (saved) => saved.publishedVersion === saved.version,
   },
@@ -118,14 +119,15 @@ async function open({
   function Harness() {
     const [text, setText] = useState(initial?.text ?? "new");
     const draftApi: DraftApi<Record> = {
-      save: (saved) => api.save(saved, text),
+      save: (saved, name) => api.save(saved, name),
       impact: api.impact,
       publish: api.publish,
       restore: api.restore,
-      adoptLatestInputs: api.adoptLatestInputs,
+      adoptLatestInputs: (saved, name) => api.adoptLatestInputs(saved, name),
     };
     const draft = useDraftRecord<Record>({
       initial,
+      name: text,
       title: text,
       signature: text,
       signatureOf: (saved) => saved.text,
@@ -195,15 +197,72 @@ describe.each<Editor>(["preparation", "model"])(
       expect(view.onDirty).toHaveBeenLastCalledWith(false);
     });
 
-    it(
-      editor === "preparation"
-        ? "counts a new draft as unsaved at once"
-        : "does not count an untouched new draft as unsaved",
-      async () => {
-        const view = await open({ editor, initial: null });
-        expect(view.get().dirty).toBe(editor === "preparation");
-      },
-    );
+    it("does not count an untouched new draft as unsaved: unsaved is what differs from what it was opened with (#1240)", async () => {
+      const view = await open({ editor, initial: null });
+      expect(view.get().dirty).toBe(false);
+      expect(view.onDirty).not.toHaveBeenCalledWith(true);
+      // Saving it is still possible: it is not saved yet.
+      expect(view.get().nothingToSave).toBe(false);
+      await view.type("changed");
+      expect(view.get().dirty).toBe(true);
+      expect(view.onDirty).toHaveBeenLastCalledWith(true);
+      // Back to what it was opened with: nothing to lose again.
+      await view.type("new");
+      expect(view.get().dirty).toBe(false);
+      expect(view.onDirty).toHaveBeenLastCalledWith(false);
+    });
+
+    it("has nothing to save once saved and unchanged", async () => {
+      const view = await open({ editor, initial: record("a") });
+      expect(view.get().nothingToSave).toBe(true);
+      await view.type("b");
+      expect(view.get().nothingToSave).toBe(false);
+    });
+
+    it("sends the name trimmed on every path that sends it: save, publish, latest inputs (#1240)", async () => {
+      const view = await open({
+        editor,
+        initial: record("a", { version: 3, publishedVersion: 2 }),
+      });
+      await view.type("  b  ");
+      await view.run(() => view.get().save());
+      expect(view.api.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({ version: 3 }),
+        "b",
+      );
+      await view.type("  c ");
+      const done = await view.start(() => view.get().publish());
+      await answer("Publish");
+      await done();
+      expect(view.api.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({ version: 4 }),
+        "c",
+      );
+      await view.run(() => view.get().restore());
+      expect(view.api.adoptLatestInputs).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ version: 5 }),
+        "c",
+      );
+    });
+
+    it("refuses a name of spaces only as empty: nothing sent, the name's reason (#1240)", async () => {
+      const view = await open({
+        editor,
+        initial: record("a", { version: 3, publishedVersion: 2 }),
+      });
+      expect(view.get().nameBlocked).toBe(undefined);
+      await view.type("   ");
+      expect(view.get().nameBlocked).toBe("Enter a name first.");
+      await view.run(() => view.get().save());
+      await view.run(() => view.get().publish());
+      await view.run(() => view.get().restore());
+      expect(view.api.save).not.toHaveBeenCalled();
+      expect(view.api.adoptLatestInputs).not.toHaveBeenCalled();
+      expect(view.api.publish).not.toHaveBeenCalled();
+      expect(queryByRole("dialog")).toBe(null);
+      expect(view.get().busy).toBe(null);
+      expect(view.get().dirty).toBe(true);
+    });
 
     it("saves: one request with the saved record, then clean, the host told, a notice", async () => {
       const view = await open({ editor, initial: record("a") });

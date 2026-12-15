@@ -218,6 +218,60 @@ test("a table opens a read-only preview; preparing it is explicit", async ({
   await expect(page).not.toHaveURL(/table=nothing/);
 });
 
+test("a new preparation or model is not unsaved until something changes: Back asks only then (#1240)", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seedReferenceTable(page, workspaceId, salesEu);
+  const base = `/workspaces/${workspaceId}/data`;
+  await gotoReady(page, base);
+  const question = page.getByRole("alertdialog", { name: t.unsaved });
+  const name = page.getByRole("textbox", { name: t.preparationName });
+  const sample = page.getByRole("table", { name: t.sample });
+
+  // Opened from the table's Prepare, its source already set: untouched,
+  // Back leaves without a question.
+  await previewTable(page, t, salesEu.name);
+  await page.getByRole("link", { name: t.list.preview.prepare }).click();
+  await expect(name).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: t.steps }).getByRole("listitem"),
+  ).toHaveCount(1);
+  await page.goBack();
+  await expect(sample).toBeVisible();
+  await expect(name).toHaveCount(0);
+  await expect(question).toHaveCount(0);
+
+  // One change, and Back asks.
+  await page.getByRole("link", { name: t.list.preview.prepare }).click();
+  await name.fill("Sales EU, prepared");
+  await page.goBack();
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: common(locale).stay }).click();
+  await expect(name).toHaveValue("Sales EU, prepared");
+  // Back to what it was opened with: nothing to lose again.
+  await name.fill(t.defaultPreparation);
+  await page.goBack();
+  await expect(sample).toBeVisible();
+  await expect(question).toHaveCount(0);
+
+  // A new model, the same rule.
+  await page.getByRole("button", { name: t.list.preview.back }).click();
+  await newButton(page, t).click();
+  await page.getByRole("menuitem", { name: t.list.newItems.model }).click();
+  await expect(modelName(page, t)).toBeVisible();
+  await page.goBack();
+  await expect(modelName(page, t)).toHaveCount(0);
+  await expect(question).toHaveCount(0);
+  await newButton(page, t).click();
+  await page.getByRole("menuitem", { name: t.list.newItems.model }).click();
+  await modelName(page, t).fill("Revenue");
+  await page.goBack();
+  await expect(question).toBeVisible();
+});
+
 test("a wide table scrolls inside its preview, never the page", async ({
   page,
 }, testInfo) => {

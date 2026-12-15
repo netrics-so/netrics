@@ -106,6 +106,7 @@ export function useModelEditor({
   // The draft, its save, publish and restore (the shared state machine).
   const draft = useDraftRecord<ModelDraft>({
     initial,
+    name,
     title,
     signature: current,
     signatureOf: (next) => modelEditorState(next.name, next.definition),
@@ -143,12 +144,13 @@ export function useModelEditor({
       setPreviewState("");
     },
     api: {
-      save: async (saved) =>
+      // `name` arrives trimmed and never empty (the shared hook).
+      save: async (saved, name) =>
         (
           await saveModel(
             workspaceId,
             {
-              name: name.trim(),
+              name,
               definition,
               ...(saved ? { version: saved.version } : { projectId }),
             },
@@ -163,13 +165,12 @@ export function useModelEditor({
       restore: async (saved, version) =>
         (await restoreModel(workspaceId, saved.id, saved.version, version))
           .model,
-      adoptLatestInputs: async (saved) =>
+      adoptLatestInputs: async (saved, name) =>
         (
           await saveModel(
             workspaceId,
             {
-              // As Save sends it: never with spaces around it.
-              name: name.trim(),
+              name,
               definition,
               version: saved.version,
               adoptLatestInputs: true,
@@ -366,6 +367,8 @@ export function useModelEditor({
     previewError,
     notice,
     dirty,
+    nothingToSave: draft.nothingToSave,
+    nameBlocked: draft.nameBlocked,
     unpublishedChanges,
     fresh,
     publishKind,

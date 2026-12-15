@@ -31,21 +31,28 @@ export type EditorBusy = "preview" | "save" | "publish" | "history";
 /** The action that starts (`onStart`). */
 export type DraftAction = "save" | "publish" | "history";
 
-/** How a draft reaches the server; each editor passes its own API calls. */
+/**
+ * How a draft reaches the server; each editor passes its own API calls.
+ * Every call that sends the name gets it from the hook, trimmed and never
+ * empty (#1240): an editor sends that `name`, never its own state.
+ */
 export interface DraftApi<R extends DraftRecord> {
   /**
-   * Saves what is shown: a new draft when `record` is null, else a new
-   * version of `record` (naming `record.version`).
+   * Saves what is shown, named `name`: a new draft when `record` is null,
+   * else a new version of `record` (naming `record.version`).
    */
-  save(record: R | null): Promise<R>;
+  save(record: R | null, name: string): Promise<R>;
   /** What a publish of the saved draft would change, for the question. */
   impact(record: R): Promise<ImpactCheck>;
   /** Publishes the saved draft at `record.version`. */
   publish(record: R): Promise<R>;
-  /** Makes a published version the draft again. */
+  /**
+   * Makes a published version the draft again. Sends no name: the server
+   * keeps the stored one, which a save sent trimmed.
+   */
   restore(record: R, version: number): Promise<R>;
-  /** Saves what is shown with the latest published inputs. */
-  adoptLatestInputs(record: R): Promise<R>;
+  /** Saves what is shown, named `name`, with the latest published inputs. */
+  adoptLatestInputs(record: R, name: string): Promise<R>;
 }
 
 /**
@@ -54,11 +61,23 @@ export interface DraftApi<R extends DraftRecord> {
  * with the impact, then publish), restore, and the one notice and one
  * error they show. Everything an editor shows or edits is a signature
  * string here (`canonicalJson` of it); the hook never reads the editor's
- * own data.
+ * own data, except its name, whose rules both editors share.
+ *
+ * Unsaved (`dirty`) means "differs from what the editor was opened
+ * with", then from what was last saved or restored: a new draft opened
+ * with something already in it (a preparation opened from a table's
+ * "Prepare", with its source) is not unsaved until the reader changes
+ * something (#1240).
  */
 export interface DraftRecordOptions<R extends DraftRecord> {
   /** The draft the editor opened with; null for a new one. */
   initial: R | null;
+  /**
+   * The name as typed. It is sent trimmed on every path that sends it
+   * (save, publish, the latest inputs); one that is empty once trimmed is
+   * refused, nothing sent, with `nameBlocked` as the reason (#1240).
+   */
+  name: string;
   /** The draft's name as shown (the default name while it is empty). */
   title: string;
   /**
@@ -76,8 +95,6 @@ export interface DraftRecordOptions<R extends DraftRecord> {
   release: { current: string; of: (record: R) => string };
   /** The inputs the definition reads, shown now and of a record. */
   inputs: { current: string; of: (record: R) => string };
-  /** A new draft counts as unsaved at once (a preparation with a source). */
-  unsavedWhenNew?: boolean;
   /** What runs as the editor mounts (a preparation's first check). */
   initialBusy?: EditorBusy | null;
   /**
@@ -133,6 +150,8 @@ export function useDraftRecord<R extends DraftRecord>(
   options: DraftRecordOptions<R>,
 ) {
   const { initial, signature, release, inputs, api, onSaved } = options;
+  // The name every request sends (#1240).
+  const name = options.name.trim();
   const t = useT("data");
   // A failed request's text, as every data editor shows it.
   const errorText = (failure: unknown) => t(`errors.${dataErrorKey(failure)}`);
@@ -144,9 +163,11 @@ export function useDraftRecord<R extends DraftRecord>(
   const [error, setError] = useState<string | null>(null),
     [notice, setNotice] = useState<string | null>(null);
   const confirmation = usePublishImpact(options.title);
-  const dirty =
-    signature !== savedSignature ||
-    (!record && (options.unsavedWhenNew ?? false));
+  // What is shown differs from what the editor was opened with, saved or
+  // restored: an untouched new draft is not unsaved (#1240).
+  const dirty = signature !== savedSignature;
+  // Why nothing that sends the name can run: it is empty once trimmed.
+  const nameBlocked = name ? undefined : t("nameFirst");
   // The published definition, when known: undoing back to it clears the
   // "Unpublished changes" mark (the server reports differing inputs
   // separately). The name is not part of a release.
@@ -187,6 +208,7 @@ export function useDraftRecord<R extends DraftRecord>(
   /** Saves the draft, or saves and publishes it (after its impact check). */
   async function persist(publish: boolean) {
     if (persisting.current) return;
+    if (!name) return;
     if (options.ready && !options.ready(publish)) return;
     persisting.current = true;
     const action = publish ? "publish" : "save";
@@ -201,7 +223,7 @@ export function useDraftRecord<R extends DraftRecord>(
         !dirty &&
         !(publish && options.saveAgainBeforePublish?.(record))
           ? record
-          : await api.save(record);
+          : await api.save(record, name);
       saved = result !== record;
       setRecord(result);
       setSavedSignature(signature);
@@ -243,6 +265,8 @@ export function useDraftRecord<R extends DraftRecord>(
    */
   async function restore(version?: number) {
     if (!record) return;
+    // The latest inputs are saved with the name as shown: never empty.
+    if (version === undefined && !name) return;
     setBusy("history");
     setError(null);
     setNotice(null);
@@ -251,7 +275,7 @@ export function useDraftRecord<R extends DraftRecord>(
     try {
       const next =
         version === undefined
-          ? await api.adoptLatestInputs(record)
+          ? await api.adoptLatestInputs(record, name)
           : await api.restore(record, version);
       setRecord(next);
       // Restoring the live release shows the published definition.
@@ -282,6 +306,9 @@ export function useDraftRecord<R extends DraftRecord>(
     notice,
     setNotice,
     dirty,
+    /** Saved and unchanged: a save would send nothing new. */
+    nothingToSave: record !== null && !dirty,
+    nameBlocked,
     unpublishedChanges,
     confirmation,
     save: () => persist(false),
