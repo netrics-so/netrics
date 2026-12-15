@@ -102,11 +102,7 @@ export function ColorFieldStates() {
         <Example label={t("background")} value={DARK.background} readOnly />
       </GalleryState>
       <GalleryState caption={t("long")}>
-        <Example
-          label={t("longLabel")}
-          description={t("backgroundDescription")}
-          value={DARK.accent}
-        />
+        <Example label={t("longLabel")} value={DARK.accent} />
       </GalleryState>
     </div>
   );

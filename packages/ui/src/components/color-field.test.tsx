@@ -4,7 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { cleanup, mount, settle } from "../test/dom";
 
-import { ColorField, type ColorFieldProps } from "./color-field";
+import { parseHex as parseHexForTest } from "../lib/hex-color";
+
+import {
+  ColorField,
+  type ColorFieldProps,
+  type ColorFieldTextChange,
+} from "./color-field";
 
 afterEach(cleanup);
 
@@ -49,7 +55,10 @@ async function blur(input: HTMLInputElement) {
   await settle();
 }
 
-type Props = Partial<ColorFieldProps> & { onChange?: (value: string) => void };
+type Props = Partial<Omit<ColorFieldProps, "text" | "onTextChange">> & {
+  onTextChange?: ColorFieldTextChange;
+  onChange?: (value: string) => void;
+};
 
 /** A ColorField whose value lives in state, as a page keeps it. */
 function Controlled({ onChange, value: initial = "#336699", ...rest }: Props) {
@@ -172,6 +181,13 @@ describe("ColorField", () => {
     expect(group.getAttribute("aria-labelledby")).toBe(labels[0]!.id);
   });
 
+  it("an unfinished text marks the text field, not the picker (its colour is valid)", async () => {
+    await mount(<Controlled />);
+    await setValue(text(), "#12");
+    expect(text().getAttribute("aria-invalid")).toBe("true");
+    expect(picker()!.hasAttribute("aria-invalid")).toBe(false);
+  });
+
   it("an error replaces the description and marks both controls", async () => {
     await mount(
       <Controlled
@@ -200,9 +216,15 @@ describe("ColorField", () => {
     expect(picker()!.disabled).toBe(true);
   });
 
-  it("submits the colour under its name", async () => {
+  it("submits the colour under its name, not the typed text", async () => {
     await mount(<Controlled name="background" />);
-    expect(text().name).toBe("background");
+    await setValue(text(), "#ABC");
+    const submitted = document.querySelector<HTMLInputElement>(
+      'input[name="background"]',
+    )!;
+    expect(submitted.type).toBe("hidden");
+    expect(submitted.value).toBe("#336699");
+    expect(text().name).toBe("");
   });
 
   it("passes native attributes to the text input", async () => {
@@ -219,5 +241,119 @@ describe("ColorField", () => {
     expect(input.getAttribute("aria-describedby")!.split(" ")[0]).toBe(
       "contrast-note",
     );
+  });
+
+  describe("the text's state (onTextChange)", () => {
+    it('typing "#12" reports invalid, completing it reports valid with the value, clearing reports invalid', async () => {
+      const onTextChange = vi.fn();
+      await mount(<Controlled onTextChange={onTextChange} />);
+      await setValue(text(), "#12");
+      expect(onTextChange).toHaveBeenLastCalledWith("#12", null);
+      await type(text(), "3456");
+      expect(onTextChange).toHaveBeenLastCalledWith("#123456", "#123456");
+      await setValue(text(), "");
+      // An empty field is no colour (parseHex("") is null): invalid.
+      expect(onTextChange).toHaveBeenLastCalledWith("", null);
+      expect(text().getAttribute("aria-invalid")).toBe("true");
+    });
+
+    it("reports the short form as the colour it names before it is taken", async () => {
+      const onTextChange = vi.fn();
+      const onChange = vi.fn();
+      await mount(
+        <Controlled onTextChange={onTextChange} onChange={onChange} />,
+      );
+      await setValue(text(), "#abc");
+      expect(onTextChange).toHaveBeenLastCalledWith("#abc", "#aabbcc");
+      expect(onChange).not.toHaveBeenCalled();
+      await blur(text());
+      expect(onChange).toHaveBeenCalledWith("#aabbcc");
+      expect(onTextChange).toHaveBeenLastCalledWith("#aabbcc", "#aabbcc");
+    });
+
+    it("reports the picker's colour", async () => {
+      const onTextChange = vi.fn();
+      await mount(<Controlled onTextChange={onTextChange} />);
+      await setValue(picker()!, "#00ff00");
+      expect(onTextChange).toHaveBeenLastCalledWith("#00ff00", "#00ff00");
+    });
+
+    it("reports a value the page sets (a reset to another colour)", async () => {
+      const onTextChange = vi.fn();
+      const field = (value: string) => (
+        <ColorField
+          label="Background"
+          pickerLabel="Pick Background"
+          value={value}
+          onValueChange={() => {}}
+          onTextChange={onTextChange}
+        />
+      );
+      const view = await mount(field("#336699"));
+      await setValue(text(), "#12");
+      await view.rerender(field("#000000"));
+      expect(text().value).toBe("#000000");
+      expect(onTextChange).toHaveBeenLastCalledWith("#000000", "#000000");
+    });
+  });
+
+  describe("a page that controls the text (text + onTextChange)", () => {
+    /** The theme editor's shape: a stored colour, the field's text, Reset. */
+    function Editor({ stored = "#1f6feb" }: { stored?: string }) {
+      const [value, setValue] = useState(stored);
+      const [draft, setDraft] = useState(stored);
+      const invalid = parseHexForTest(draft) === null;
+      return (
+        <>
+          <ColorField
+            label="Accent"
+            pickerLabel="Pick Accent"
+            invalidLabel="Enter a colour as #rrggbb."
+            value={value}
+            onValueChange={setValue}
+            text={draft}
+            onTextChange={(next) => setDraft(next)}
+          />
+          <button type="button" disabled={invalid} data-testid="save">
+            Save
+          </button>
+          <button
+            type="button"
+            data-testid="reset"
+            onClick={() => {
+              setValue(stored);
+              setDraft(stored);
+            }}
+          >
+            Reset
+          </button>
+        </>
+      );
+    }
+    const button = (id: string) =>
+      document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+
+    it('type "#12", reset to the same stored colour: the field shows the stored colour, no error', async () => {
+      await mount(<Editor />);
+      await setValue(text(), "#12");
+      expect(text().value).toBe("#12");
+      expect(button("save").disabled).toBe(true);
+      await act(async () => button("reset").click());
+      await settle();
+      expect(text().value).toBe("#1f6feb");
+      expect(text().hasAttribute("aria-invalid")).toBe(false);
+      expect(
+        document.querySelector('[data-slot="field-error"]')!.textContent,
+      ).toBe("");
+      expect(button("save").disabled).toBe(false);
+    });
+
+    it("shows the page's text and still takes a whole colour typed into it", async () => {
+      await mount(<Editor />);
+      await type(text(), "");
+      await setValue(text(), "#00aa00");
+      expect(text().value).toBe("#00aa00");
+      expect(swatchColor()).toBe("#00aa00");
+    });
   });
 });

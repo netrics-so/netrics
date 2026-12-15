@@ -16,6 +16,7 @@ import {
   SecretTextarea,
 } from "@netrics/ui/components/secret-input";
 import { Select } from "@netrics/ui/components/select";
+import { StatusChip } from "@netrics/ui/components/status-chip";
 import { Switch } from "@netrics/ui/components/switch";
 import { Textarea } from "@netrics/ui/components/textarea";
 import { useEffect, useRef, useState } from "react";
@@ -436,7 +437,9 @@ export function PairingCodes() {
 /**
  * The checkbox-row pattern (README "Checkbox rows"): a FieldGroup whose
  * rows are Checkboxes with a second line, one row disabled with its
- * reason; and the same list over its limit, the group's error saying so.
+ * reason; the same list over its limit, the group's error saying so; and
+ * screens with their status chips (`badges`), as "Show on screens" lists
+ * them.
  */
 export function CheckboxRows() {
   const t = useText();
@@ -469,6 +472,27 @@ export function CheckboxRows() {
         }
       />
     ));
+  const [screens, setScreens] = useState<string[]>(["lobby"]);
+  const screenRows = [
+    {
+      id: "lobby",
+      label: t("screenLobby"),
+      description: t("screenLobbyDescription"),
+      chip: <StatusChip tone="ok">{t("screenOnline")}</StatusChip>,
+    },
+    {
+      id: "kitchen",
+      label: t("screenKitchen"),
+      description: t("screenKitchenDescription"),
+      chip: <StatusChip tone="error">{t("screenOffline")}</StatusChip>,
+    },
+    {
+      id: "ipad",
+      label: t("screenIpad"),
+      description: t("screenIpadDescription"),
+      chip: <StatusChip tone="neutral">{t("screenAway")}</StatusChip>,
+    },
+  ];
   return (
     <div className="grid min-w-0 gap-x-6 gap-y-5 compact:grid-cols-2">
       <FieldGroup label={t("rowsLabel")} description={t("rowsDescription")}>
@@ -490,6 +514,29 @@ export function CheckboxRows() {
         error={over.length > 2 ? t("rowsError") : undefined}
       >
         <div className="flex min-w-0 flex-col">{rows(over, setOver)}</div>
+      </FieldGroup>
+      <FieldGroup
+        label={t("screensLabel")}
+        description={t("screensDescription")}
+      >
+        <div className="flex min-w-0 flex-col">
+          {screenRows.map((screen) => (
+            <Checkbox
+              key={screen.id}
+              label={screen.label}
+              description={screen.description}
+              badges={screen.chip}
+              checked={screens.includes(screen.id)}
+              onCheckedChange={(on) =>
+                setScreens(
+                  on
+                    ? [...screens, screen.id]
+                    : screens.filter((id) => id !== screen.id),
+                )
+              }
+            />
+          ))}
+        </div>
       </FieldGroup>
     </div>
   );

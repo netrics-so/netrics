@@ -240,6 +240,28 @@ function galleryTest(v: Variant): void {
         page.getByTestId(`gallery-${section}`),
       );
 
+    // Progress bars in one column keep equal tracks whatever their value
+    // text ("0 %", "✓ 140 %", "No data"), so they compare (Goals'
+    // Progress column); a long text goes under its bar instead.
+    if (wanted("progress"))
+      for (const [group, size] of [
+        ["gallery-progress-values", "medium"],
+        ["gallery-progress-table", "small"],
+      ] as const) {
+        const widths = await page
+          .getByTestId(group)
+          .locator(
+            `[data-slot="progress-bar"][data-size="${size}"]:not([data-long]) [data-slot="progress-bar-track"]`,
+          )
+          .evaluateAll((tracks) =>
+            tracks.map((track) => track.getBoundingClientRect().width),
+          );
+        expect(widths.length, group).toBeGreaterThan(1);
+        expect(Math.max(...widths) - Math.min(...widths), group).toBeLessThan(
+          0.5,
+        );
+      }
+
     // The tables' loading example shimmers without end: once it is
     // snapped, stop it. Its endless repaints on the long 1920 px page
     // made WebKit's web process (WPE, in the container) hang in a later

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useEffect,
   useId,
   useRef,
   useState,
@@ -16,6 +17,25 @@ import { FieldLabel } from "./field";
 import { useFieldMessages } from "./field-message";
 import { FIELD_BOX } from "./input";
 
+/**
+ * Hears the field's text on every change (typing, a paste, the picker,
+ * the text tidied on leaving, a new `value` from the page) with the
+ * colour it names, `#rrggbb`, or null while it names none ("#12",
+ * "rgb(1, 2, 3)", empty): the form's way to know the field is invalid
+ * (disable Save, count it as unsaved) before any colour is taken.
+ */
+export type ColorFieldTextChange = (text: string, value: string | null) => void;
+
+/**
+ * The text: kept by the field (leave `text` out; `onTextChange` still
+ * reports it), or by the page (`text` with `onTextChange`), which can then
+ * put the stored colour back after an unfinished edit (Reset, Discard),
+ * also when that colour equals `value`.
+ */
+type TextProps =
+  | { text: string; onTextChange: ColorFieldTextChange }
+  | { text?: undefined; onTextChange?: ColorFieldTextChange };
+
 export type ColorFieldProps = {
   /** The visible label; it names the text field and the group. */
   label: string;
@@ -28,7 +48,7 @@ export type ColorFieldProps = {
   error?: string;
   /** The colour, `#rrggbb` in lower case. */
   value: string;
-  /** Hears each whole valid colour, `#rrggbb` in lower case. */
+  /** Hears each whole valid colour taken, `#rrggbb` in lower case. */
   onValueChange: (value: string) => void;
   /** The swatch's name, "Pick {label}". */
   pickerLabel: string;
@@ -40,9 +60,10 @@ export type ColorFieldProps = {
   disabled?: boolean;
   /** Shown, selectable, not changeable: no picker, a still swatch. */
   readOnly?: boolean;
-  /** Submits the text under this name. */
+  /** Submits `value` (the colour taken, not the typed text) under this name. */
   name?: string;
-} & NativeAttributes;
+} & TextProps &
+  NativeAttributes;
 
 /**
  * A colour as a swatch and its hex code: the swatch (the native colour
@@ -56,14 +77,20 @@ export type ColorFieldProps = {
  * - `onValueChange` hears only a whole valid colour: six digits as they
  *   are typed ("#123456", "AABBCC"), the short form ("#abc") when it is
  *   pasted, the field is left or Enter is pressed (while typing, "#123"
- *   is on its way to "#123456"). The text is then written as `#rrggbb`.
+ *   is on its way to "#123456"), and the picker. The text is then
+ *   written as `#rrggbb`.
+ * - `onTextChange(text, colour | null)` hears every change of the text:
+ *   the form knows at once that the field holds no colour.
  * - While the text is not a colour ("#12", "rgb(1, 2, 3)", empty) the
- *   swatch keeps the last valid colour and the field is invalid, with
- *   `invalidLabel` as its message unless `error` is set.
- * - A new `value` from the page (a reset) replaces the text unless the
- *   text already names that colour.
+ *   swatch keeps the last valid colour and the text field is invalid,
+ *   with `invalidLabel` as its message unless `error` is set.
+ * - A new `value` from the page replaces a text the field keeps itself,
+ *   unless the text already names that colour. Setting the same `value`
+ *   again is no change React passes on, so a page that puts the stored
+ *   colour back after an unfinished edit keeps the text (`text`).
  * - The swatch's edge is --ink-faint (3:1 on the surfaces in both
- *   themes), so a colour close to the page still shows its box.
+ *   themes), so a colour close to the page still shows its box. Disabled,
+ *   the colour stays as it is (it is data) and the text field fades.
  *
  * Native attributes reach the text field.
  */
@@ -78,6 +105,8 @@ export function ColorField({
   disabled = false,
   readOnly = false,
   name,
+  text: ownText,
+  onTextChange,
   id: ownId,
   "aria-describedby": ownDescribedBy,
   ...native
@@ -85,14 +114,26 @@ export function ColorField({
   const base = useId();
   const id = ownId ?? `${base}input`;
   const labelId = `${base}label`;
-  const [text, setText] = useState(value);
+  const controlled = ownText !== undefined;
+  const [kept, setKept] = useState(value);
   const [shown, setShown] = useState(value);
-  // A new colour from the page replaces the text, unless the text is
-  // that colour already (it came from here).
+  // A new colour from the page replaces the text the field keeps, unless
+  // the text is that colour already (it came from here); reported below.
+  const [followed, setFollowed] = useState(0);
   if (value !== shown) {
     setShown(value);
-    if (parseHex(text) !== value) setText(value);
+    if (!controlled && parseHex(kept) !== value) {
+      setKept(value);
+      setFollowed((n) => n + 1);
+    }
   }
+  const text = controlled ? ownText : kept;
+  const report = useRef(onTextChange);
+  report.current = onTextChange;
+  useEffect(() => {
+    if (followed > 0) report.current?.(value, value);
+    // Only when the page's value replaced the text (value is read then).
+  }, [followed]);
   const pasted = useRef(false);
 
   const parsed = parseHex(text);
@@ -106,10 +147,14 @@ export function ColorField({
     },
     ownDescribedBy,
   );
-  const invalid = Boolean(error) || unfinished;
+
+  function write(next: string) {
+    if (!controlled) setKept(next);
+    onTextChange?.(next, parseHex(next));
+  }
 
   function take(hex: string) {
-    setText(hex);
+    if (hex !== text) write(hex);
     if (hex !== value) onValueChange(hex);
   }
 
@@ -119,21 +164,21 @@ export function ColorField({
     pasted.current = false;
     if (hex && fromPaste) take(hex);
     else {
-      setText(next);
+      write(next);
       if (hex && isFullHex(next) && hex !== value) onValueChange(hex);
     }
   }
 
   /** Leaving the field or Enter: a short form counts, the text is tidied. */
   function commit() {
-    if (parsed && parsed !== text) take(parsed);
+    if (parsed && (parsed !== text || parsed !== value)) take(parsed);
   }
 
   const swatch = { "--color-field-swatch": value } as CSSProperties;
   return (
     <div
       data-slot="color-field"
-      data-invalid={invalid || undefined}
+      data-invalid={unfinished || Boolean(error) || undefined}
       data-disabled={disabled || undefined}
       className="flex min-w-0 flex-col gap-1.5"
     >
@@ -151,7 +196,6 @@ export function ColorField({
             // The edge, inside the colour: 3:1 against the page.
             "shadow-[inset_0_0_0_1px_var(--ink-faint)]",
             "has-focus-visible:focus-ring",
-            disabled && "opacity-45",
           )}
         >
           {readOnly ? null : (
@@ -161,7 +205,9 @@ export function ColorField({
               disabled={disabled}
               aria-label={pickerLabel}
               aria-describedby={describedBy}
-              aria-invalid={invalid || undefined}
+              // The picker's own colour is always valid: only an error
+              // about the colour (contrast) marks it.
+              aria-invalid={error ? true : undefined}
               onChange={(event) => {
                 const hex = parseHex(event.target.value);
                 if (hex) take(hex);
@@ -174,12 +220,11 @@ export function ColorField({
           type="text"
           {...native}
           id={id}
-          name={name}
           value={text}
           disabled={disabled}
           readOnly={readOnly}
           aria-describedby={describedBy}
-          aria-invalid={invalid || undefined}
+          aria-invalid={unfinished || Boolean(error) || undefined}
           autoComplete="off"
           autoCapitalize="off"
           autoCorrect="off"
@@ -200,6 +245,7 @@ export function ColorField({
           data-slot="color-field-input"
           className={cn(FIELD_BOX, "h-11 px-3.5 font-mono tabular-nums")}
         />
+        {name ? <input type="hidden" name={name} value={value} /> : null}
       </div>
       {messages}
     </div>

@@ -12,17 +12,29 @@ export type ProgressBarProps = {
   value: number | null;
   /** Its accessible name: what is measured ("Sales goal"). */
   label: string;
-  /** `ok` once reached: the fill in --ok and a tick before the text. */
+  /**
+   * `ok` once reached: the fill in --ok and a tick before the text. The
+   * caller sets it (Goals: the goal is reached); a value of 1 alone does
+   * not.
+   */
   tone?: "default" | "ok";
   /**
-   * The value in words, shown beside the bar in tabular figures and
-   * read as the value ("83 %", "8,300 of 10,000 €", "No data"). Without
-   * it a screen reader hears the percentage.
+   * The value in words, read as the value ("83 %", "8,300 of 10,000 €",
+   * "No data"). Up to 7 characters it sits beside the bar in a slot of
+   * one width (tabular figures), so bars in a column line up; longer, it
+   * goes under the bar. Without it a screen reader hears the percentage.
    */
   valueText?: string;
   /** `small` in a table cell, `medium` (the default) on its own. */
   size?: "small" | "medium";
 } & NativeAttributes;
+
+/**
+ * How many characters the value slot beside the bar holds: a percent up
+ * to "1,000 %" (and "1.000 %"), in tabular figures; one ch is one figure.
+ * A longer text ("8,300 of 10,000 €", "Keine Daten") goes under the bar.
+ */
+const SLOT_CHARS = 7;
 
 /**
  * The percent a screen reader hears: whole, rounded down, so a goal at
@@ -43,6 +55,11 @@ function percentOf(value: number): number {
  * track without a fill, so it never reads as 0 %. The fill's width moves
  * on the motion tokens: with reduced motion it does not animate.
  *
+ * A value text of up to 7 characters sits beside the bar in a slot of
+ * one width (7 figures and the tick's room, right-aligned), so the bars
+ * of a column (Goals' Progress) have equal tracks and compare; a longer
+ * text wraps under the bar at full width.
+ *
  * The track is --line on any surface, the fill the accent (ink until an
  * accent is chosen) or --ok: both stand out from the track and the page.
  * A server component.
@@ -56,6 +73,9 @@ export function ProgressBar({
   ...native
 }: ProgressBarProps) {
   const unknown = value === null || Number.isNaN(value);
+  // A short text sits in a slot of one width beside the bar, so bars in a
+  // column keep equal tracks; a longer one goes under the bar.
+  const long = valueText !== undefined && [...valueText].length > SLOT_CHARS;
   const percent = unknown ? null : percentOf(value);
   // The fill's width: the exact share, clamped (37.5 % draws 37.5 %).
   const width = unknown
@@ -77,14 +97,16 @@ export function ProgressBar({
       data-size={size}
       data-tone={tone}
       data-unknown={unknown ? "" : undefined}
+      data-long={long ? "" : undefined}
       className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
     >
       <span
         data-slot="progress-bar-track"
         className={cn(
-          "relative block min-w-16 flex-[1_1_5rem] overflow-hidden rounded-full",
+          "relative block min-w-16 flex-1 overflow-hidden rounded-full",
           size === "small" ? "h-1.5" : "h-2",
-          unknown ? "border border-dashed border-line-strong" : "bg-line",
+          // Unknown: a dashed edge at 3:1 (--ink-faint), seen at 6 px too.
+          unknown ? "border border-dashed border-ink-faint" : "bg-line",
         )}
       >
         {unknown ? null : (
@@ -103,9 +125,16 @@ export function ProgressBar({
         <span
           data-slot="progress-bar-value"
           className={cn(
-            "flex max-w-full min-w-0 items-center gap-1 break-words tabular-nums",
+            "flex items-center gap-1 tabular-nums",
+            long
+              ? "max-w-full min-w-0 basis-full break-words"
+              : // The tick's room (14 px + 4 px) and 7 figures: "1,000 %".
+                "w-[calc(7ch+1.125rem)] shrink-0 justify-end whitespace-nowrap",
+            // One weight on the slot: `ch` follows the font, so the slot is
+            // as wide for "No data" as for "100 %".
+            "font-[560]",
             size === "small" ? "text-[13px] leading-5" : "text-sm leading-5",
-            unknown ? "text-ink-muted" : "font-[560] text-ink",
+            unknown ? "text-ink-muted" : "text-ink",
           )}
         >
           {tone === "ok" && !unknown ? (
@@ -116,7 +145,9 @@ export function ProgressBar({
               className="shrink-0 text-ok"
             />
           ) : null}
-          <span className="min-w-0">{valueText}</span>
+          <span className={cn("min-w-0", unknown && "font-normal")}>
+            {valueText}
+          </span>
         </span>
       ) : null}
     </div>

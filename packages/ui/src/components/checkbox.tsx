@@ -1,7 +1,7 @@
 "use client";
 
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
-import { useId } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -23,18 +23,27 @@ import type { CheckedProps } from "./switch";
  * ticked and nothing while unticked (native checkbox behaviour).
  *
  * `disabled` with `disabledReason` (README "Prop contracts"): a row that
- * cannot be ticked says why. The reason is the row's last line and
- * describes the box. Only the box dims and the label turns muted: the
- * box is not natively disabled, so its text must stay at 4.5:1. It
- * stays in the tab order (aria-disabled, changes nothing) so a
- * keyboard reaches the reason, and nothing is submitted for it. Without
- * a reason a disabled box leaves the tab order; a reason without
- * `disabled` is ignored.
+ * cannot be ticked says why. The reason is the row's last line, after a
+ * lock glyph so it does not read as one more fact, and describes the
+ * box. The box stays in the tab order with `aria-disabled` (Base UI's
+ * own disabled would take it out, its read-only would be announced as
+ * "read only") and a change is dropped here: it keeps its state, by
+ * click, Space or a tap on its text, and nothing is submitted for it.
+ * Only the box dims and the label turns muted: the box is not natively
+ * disabled, so its text must stay at 4.5:1. Without a reason a disabled
+ * box leaves the tab order; a reason without `disabled` is ignored.
+ *
+ * `badges` are status chips at the row's end (a screen's "Online"): part
+ * of the label, so a tap on them ticks the row as its text does, read
+ * after the description (`aria-describedby`), never focusable. Not for
+ * controls: a row's own actions do not belong in a label.
  */
 
 export type CheckboxProps = CheckedProps & {
   label: string;
   description?: string;
+  /** StatusChips at the row's end, read with the description; not interactive. */
+  badges?: ReactNode;
   disabled?: boolean;
   /** Why it cannot be ticked, shown under it; only with `disabled`. */
   disabledReason?: string;
@@ -50,6 +59,7 @@ export function Checkbox({
   onCheckedChange,
   label,
   description,
+  badges,
   disabled,
   disabledReason,
   readOnly,
@@ -64,6 +74,10 @@ export function Checkbox({
   const descriptionId = description ? `${base}description` : undefined;
   const reason = disabled && disabledReason ? disabledReason : undefined;
   const reasonId = reason ? `${base}reason` : undefined;
+  const badgesId = badges ? `${base}badges` : undefined;
+  // With a reason the box is held at its state: the caller's, or the
+  // first one of an uncontrolled box.
+  const [held] = useState(() => Boolean(checked ?? defaultChecked));
   return (
     <label
       data-slot="checkbox-field"
@@ -79,18 +93,27 @@ export function Checkbox({
       <CheckboxPrimitive.Root
         {...rest}
         id={id}
-        // With a reason: focusable and unchangeable (read-only for Base
-        // UI, disabled for assistive technology), and never submitted.
+        // With a reason: focusable, unchangeable and never submitted;
+        // disabled for assistive technology only.
         {...(reason
-          ? { readOnly: true, "aria-disabled": true }
-          : { name, disabled, readOnly })}
-        checked={checked}
-        defaultChecked={defaultChecked}
-        onCheckedChange={(next) => onCheckedChange?.(next)}
+          ? {
+              "aria-disabled": true,
+              checked: checked ?? held,
+              onCheckedChange: () => {},
+            }
+          : {
+              name,
+              disabled,
+              readOnly,
+              checked,
+              defaultChecked,
+              onCheckedChange: (next: boolean) => onCheckedChange?.(next),
+            })}
         aria-labelledby={labelId}
         aria-describedby={
-          [ownDescribedBy, descriptionId, reasonId].filter(Boolean).join(" ") ||
-          undefined
+          [ownDescribedBy, descriptionId, reasonId, badgesId]
+            .filter(Boolean)
+            .join(" ") || undefined
         }
         data-slot="checkbox"
         className={cn(
@@ -99,11 +122,10 @@ export function Checkbox({
           "transition-[background-color,box-shadow] duration-fast ease-standard",
           // Read-only: a muted fill, so it does not read as one to tick; the
           // border keeps --ink-faint (3:1 on the surfaces, tokens.test.ts).
-          // Ticked, the muted ink instead of the accent. Disabled with a
-          // reason is read-only for Base UI only: it looks disabled.
-          !reason && "data-readonly:not-data-checked:bg-fill",
+          // Ticked, the muted ink instead of the accent.
+          "data-readonly:not-data-checked:bg-fill",
           "data-checked:bg-accent data-checked:shadow-none",
-          !reason && "data-readonly:data-checked:bg-ink-muted",
+          "data-readonly:data-checked:bg-ink-muted",
           "outline-none focus-visible:focus-ring",
         )}
       >
@@ -133,12 +155,22 @@ export function Checkbox({
           <span
             id={reasonId}
             data-slot="checkbox-reason"
-            className="text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted"
+            className="mt-0.5 flex items-start gap-1.5 text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted"
           >
-            {reason}
+            <Icon name="lock" size={14} className="mt-0.5 shrink-0" />
+            <span className="min-w-0">{reason}</span>
           </span>
         ) : null}
       </span>
+      {badges ? (
+        <span
+          id={badgesId}
+          data-slot="checkbox-badges"
+          className="flex max-w-[45%] shrink-0 flex-wrap justify-end gap-1 [--truncate-wrap:normal]"
+        >
+          {badges}
+        </span>
+      ) : null}
     </label>
   );
 }

@@ -32,7 +32,10 @@ export async function ProgressSection() {
   return (
     <GallerySection name="progress" heading={t("heading")}>
       <GalleryGroup label={t("values")}>
-        <dl className="m-0 grid min-w-0 gap-x-8 gap-y-4 compact:grid-cols-2">
+        <dl
+          data-testid="gallery-progress-values"
+          className="m-0 grid min-w-0 gap-x-8 gap-y-4 compact:grid-cols-2"
+        >
           {values.map((row) => (
             <div key={row.caption} className="flex min-w-0 flex-col gap-1.5">
               <dt className="text-xs text-ink-muted">{row.caption}</dt>
@@ -60,7 +63,10 @@ export async function ProgressSection() {
         </dl>
       </GalleryGroup>
       <GalleryGroup label={t("table")}>
-        <table className="w-full max-w-xl border-collapse text-sm">
+        <table
+          data-testid="gallery-progress-table"
+          className="w-full max-w-xl border-collapse text-sm"
+        >
           <thead>
             <tr className="border-b border-line text-start text-xs text-ink-muted">
               <th scope="col" className="py-2 pe-4 text-start font-semibold">

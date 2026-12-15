@@ -113,4 +113,49 @@ describe("ProgressBar", () => {
     expect(root.getAttribute("data-testid")).toBe("goal-progress");
     expect(root.getAttribute("aria-describedby")).toBe("goal-note");
   });
+
+  it("two bars with different texts have equal tracks: the value slot has one fixed width", () => {
+    const short = render(
+      <ProgressBar value={0} label="Goal" valueText="0 %" />,
+    );
+    const reached = render(
+      <ProgressBar value={1.4} label="Goal" tone="ok" valueText="140 %" />,
+    );
+    const unknown = render(
+      <ProgressBar value={null} label="Goal" valueText="No data" />,
+    );
+    const slot = (root: HTMLElement) =>
+      root.querySelector<HTMLElement>('[data-slot="progress-bar-value"]')!;
+    const track = (root: HTMLElement) =>
+      root.querySelector<HTMLElement>('[data-slot="progress-bar-track"]')!;
+    // The same slot (the tick's room included) and the same track: the
+    // track takes what is left, so equal containers draw equal tracks.
+    expect(slot(short.root).className).toBe(slot(reached.root).className);
+    // The slot's font (and so its ch) is the same for unknown: only its
+    // colour differs; the text's own weight is set inside it.
+    const font = (root: HTMLElement) =>
+      slot(root)
+        .className.split(" ")
+        .filter((c) => /^(font|text-\[|text-sm|w-)/.test(c));
+    expect(font(unknown.root)).toEqual(font(short.root));
+    expect(slot(short.root).className).toMatch(
+      /\bw-\[calc\(7ch\+1\.125rem\)\]/,
+    );
+    expect(slot(short.root).className).toContain("shrink-0");
+    expect(track(short.root).className).toBe(track(reached.root).className);
+    expect(track(short.root).className).toContain("flex-1");
+    expect(short.root.hasAttribute("data-long")).toBe(false);
+  });
+
+  it("a value text longer than the slot goes under the bar, on its own line", () => {
+    const { root } = render(
+      <ProgressBar value={0.83} label="Goal" valueText="8,300 of 10,000 €" />,
+    );
+    expect(root.getAttribute("data-long")).toBe("");
+    const slot = root.querySelector<HTMLElement>(
+      '[data-slot="progress-bar-value"]',
+    )!;
+    expect(slot.className).toContain("basis-full");
+    expect(slot.className).not.toMatch(/\bw-\[calc/);
+  });
 });

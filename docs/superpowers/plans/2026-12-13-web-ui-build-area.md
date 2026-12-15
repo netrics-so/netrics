@@ -296,22 +296,43 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 - Consumes: Tasks 3 and 5 (`forEachSectionVariant`), `Field`, `FieldMessage`, `Input`, `FieldGroup`, `Checkbox`, `CardOption`.
 - A section skips the wide size only when its id is in `WITHOUT_WIDE` in `gallery.visual.spec.ts` (Task 5): add `"progress"` and `"color-field"` to it beside `SECTIONS`, or each writes 12 wide baselines more.
-- Produces:
+- Produces (as built, PR #1230 after its first review round):
   <!-- prettier-ignore -->
   ```ts
-  export type ProgressBarProps = { value: number | null; label: string;   // 0…1, clamped for the fill; null: unknown
-    tone?: "default" | "ok"; valueText?: string; size?: "small" | "medium" } & NativeAttributes;
-  // role="progressbar", aria-valuemin 0, aria-valuemax 100, aria-valuenow (rounded percent) unless null; valueText tabular, beside it
-  export type ColorFieldProps = { label: string; description?: string; error?: string; value: string;   // #rrggbb
+  export type ProgressBarProps = { value: number | null; label: string;   // 0…1; null (or NaN): unknown
+    tone?: "default" | "ok"; valueText?: string; size?: "small" | "medium" } & NativeAttributes;   // native attrs on the root
+  // role="progressbar" 0–100; aria-valuenow = whole percent ROUNDED DOWN (floor(v*100+1e-9)), clamped 0–100, absent when unknown
+  // (0.999 → 99); aria-valuetext = valueText. The fill draws the share clamped 0…1. tone "ok" is set by the CALLER (a value of 1
+  // does not imply it): --ok fill and a tick before the text. valueText of up to 7 characters sits beside the bar in a slot of one
+  // width (7 tabular figures + the tick's room), so bars in a column have equal tracks; longer text goes under the bar.
+  export type ColorFieldTextChange = (text: string, value: string | null) => void;
+  export type ColorFieldProps = { label: string; description?: string; error?: string; value: string;   // #rrggbb, lower case
     onValueChange: (value: string) => void; pickerLabel: string; invalidLabel?: string;
-    disabled?: boolean; readOnly?: boolean; name?: string } & NativeAttributes;
-  // onValueChange fires only with a whole valid colour; while the text is not one the swatch keeps the last valid colour and
-  // the field is invalid (invalidLabel as its message unless `error` is set)
-  export function parseHex(text: string): string | null;        // "#abc", "abc", "#AABBCC" → "#aabbcc"; anything else null
-  export type RatioGlyphProps = { ratio: number; label?: string } & NativeAttributes;   // currentColor outline; aria-hidden without label
-  Input: adds { variant?: "default" | "code" }   // code: monospace, wide tracking, uppercase shown and typed, autoCapitalize="characters", spellCheck false
+    disabled?: boolean; readOnly?: boolean; name?: string }
+    & ({ text: string; onTextChange: ColorFieldTextChange } | { text?: undefined; onTextChange?: ColorFieldTextChange })
+    & NativeAttributes;   // native attrs (and id) reach the TEXT input
+  // onValueChange: a whole valid colour TAKEN: six digits as typed, the short form (#abc) only on paste, blur or Enter, the picker
+  // (every input event while dragged). onTextChange(text, colour | null): EVERY change of the text (typing, paste, picker, the tidy
+  // on blur, a new value from the page); null while the text names no colour ("#12", "rgb()", "" = empty is invalid) — the page
+  // disables Save with its reason and counts the field dirty from it. A page that resets/discards (Reset to {base}, Cancel) passes
+  // `text` and sets both text and value to the stored colour: setting the same `value` again alone does nothing. Without `text`,
+  // a new, different `value` replaces the field's own text. While the text is no colour the swatch keeps `value`, the text input is
+  // aria-invalid with invalidLabel (unless `error`); the picker is marked only by `error`. `name` submits `value` (hidden input).
+  export function parseHex(text: string): string | null;        // trims; "#abc", "abc", "#AABBCC", "aabbcc" → "#aabbcc"; else null
+  export function isFullHex(text: string): boolean;             // six digits, with or without #
+  export type RatioGlyphProps = ({ aspectRatio: number; scroll?: undefined } | { scroll: true; aspectRatio?: undefined })
+    & { label?: string } & NativeAttributes;   // 20 px currentColor outline; `scroll`: the scroll view; aria-hidden without label
+  Input: adds { variant?: "default" | "code" }
+  // code: monospace, semibold, 0.14 em tracking, upper case shown AND in the value (before the caller's onChange), defaults
+  // autoComplete="one-time-code", autoCapitalize="characters", autoCorrect="off", spellCheck={false}, dir="ltr" (each overridable),
+  // data-variant="code"; no maxLength, inputMode text. Spaces, dashes and grouping are NOT touched: the caller normalises
+  // (completePairingCode) and shows it grouped.
+  Checkbox: adds { badges?: ReactNode; disabledReason?: string }
+  // badges: StatusChips at the row's end, read after the description (aria-describedby), never focusable, a tap ticks the row;
+  // never controls. disabled + disabledReason: the reason is the row's last line (after a lock), the box stays in the tab order
+  // with aria-disabled (not announced read-only), keeps its state (click, Space), submits nothing; only the box dims.
   ```
-- README pattern "Checkbox rows": a `FieldGroup` whose rows are `Checkbox`es with `description`; the group's `error` is the limit message.
+- README pattern "Checkbox rows": a `FieldGroup` whose rows are `Checkbox`es with `description` (and `badges` for status chips); the group's `error` is the limit message; a row that cannot be ticked is `disabled` with `disabledReason`.
 
 - [ ] **Step 1:** Failing unit tests. `progress-bar`: `0.37 → aria-valuenow 37 and a 37 % fill`; `1.4 → a full fill and aria-valuenow 100` and `-0.2 → an empty fill and aria-valuenow 0` (Review Focus 5); `null has no aria-valuenow and the unknown look`; `tone ok`. `hex-color`: the forms above, `"#12"`, `"#ggg"`, `""` → null. `color-field`: `typing "#12" keeps the swatch on the last colour, marks the input invalid and does not call onValueChange` (Review Focus 5); `finishing "#123456" calls it once`; `the swatch and the input share one label and one message`; `readOnly renders no colour input`. `ratio-glyph`: `9:16 is taller than wide; without label it is aria-hidden`. `input`: `variant code has the monospace class and uppercases what is typed`. Native attributes for all.
 - [ ] **Step 2:** Implement. Gallery: `progress` (0, 37, 100, 140 %, unknown, in a table cell, a long value text), `color-field` (valid, invalid typing, error, disabled, read-only, long German label), the form section gains a pairing code (filled, with error) and the checkbox rows, the cards section `RatioGlyph`s inside `CardOption`s.
@@ -560,6 +581,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 2 (`useFlyoutParam`, `pairHref`), 6 (`Input variant="code"`), 10 (the Screens page), `lookupPairing`, `approveDevice` (`W/lib/api.ts`), `completePairingCode`, `initialPairingTarget`, `approveQuery` (`W/lib/device-platform.ts`), `Combobox`.
+- Task 6 as built: `Input variant="code"` upper-cases the value before `onChange` and defaults `autoComplete="one-time-code"`, `autoCapitalize="characters"`, `spellCheck={false}`, `dir="ltr"`; it does not group or strip: `usePairing` shows the code grouped and `completePairingCode` decides when it is whole. Set `maxLength` and the `XXXX-XXXX` placeholder yourself.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -647,6 +669,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 2, 6 (`ColorField`, `RatioGlyph`), 12 (merged first: both edit `built-in.ts`, its test and `shell-palette.spec.ts`), 13; `createDashboard`, `createDashboardFromTemplate`, `getDashboardTemplates`, `PREVIEW_FORMAT_ORDER`, `Combobox`, `CardOptionGroup`.
+- Task 6 as built: `ColorField` reports the accent's text through `onTextChange(text, colour | null)`: "Create" is disabled with its reason while it is null; `onValueChange` hears only a colour taken (the short form on blur, Enter or paste). `RatioGlyph` takes `aspectRatio` (not `ratio`) or `scroll` for the scroll view; decorative unless `label`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -679,6 +702,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 2 (`useFlyoutParam`, `pairHref`), 10 (`ScreenStatusChip`, `screenState`), 12 (the flyout its empty state links to), 13; `fetchDevices`, `fetchDashboards`, `updateDevice` (`W/lib/api.ts`), `FieldGroup`, `Checkbox`.
+- Task 6 as built: a screen's row is `<Checkbox label description badges={<ScreenStatusChip …/>} />` (`badges`: status chips at the row's end, read after the description, not focusable); a screen that cannot be ticked is `disabled` with `disabledReason` (the reason under the row, still focusable).
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -770,6 +794,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 - Dimension filter values (from Task 8's review): a goal's dimension filter is `dimensions: Record<string, string>` on the binding (`packages/contracts/src/goals.ts`), a metric breakdown group key, not a `DashboardDataFilter`; `useFilterValues` does not apply (no adapter: its routes read dashboard filters and table fields). Use `useDimensionValues` (the top 10 groups of `queryMetricBreakdown`, `{ key, label }`) with the stage 2 `Combobox` (no `search`; it filters the ten itself), option values the raw group keys (not JSON). A saved value not among the ten: pass `labelOf={(key) => key}` so it reads as itself instead of `unavailableLabel`. To let a value outside the ten be typed, use `search` with the caller filtering the ten, `createOption={(text) => text.trim() ? { value: text.trim(), label: text.trim() } : null}` and `createLabel`.
 - Consumes: Tasks 2 (`useFlyoutParam`, `goalHref`), 4, 6 (`ProgressBar`); `listGoals`, `createGoal`, `updateGoal`, `deleteGoal`; `goalMetrics`, `targetUnit`, `targetToDisplay`, `targetFromDisplay`, `progressPercent`, `goalNumbers` (`W/lib/goals.ts`); `bindMetricPatch`, `metricsForType`, `connectionsForType`, `resourcePatch`, `currencyPatch`, `dimensionPatch`, `filterDimensions`, `findMetric` (`W/lib/studio-inspector.ts`); `useResources`, `useCurrencies`, `useDimensionValues` (`W/components/studio-editor/use-metric-choices.ts`, imported in place); `GOAL_PERIODS`, `isGoalAggregation` (`@netrics/domain`).
+- Task 6 as built: `ProgressBar`'s `aria-valuenow` is the whole percent rounded down (as `progressPercent`), clamped 0–100; pass `tone="ok"` yourself when the goal is reached (a value of 1 alone does not); `valueText` of up to 7 characters ("83 %", "1,000 %") sits in a fixed slot beside the bar, so the Progress column's tracks are equal; keep the column's text to the percent ("No data" belongs in Status).
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -839,6 +864,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 6 (`ColorField`, `parseHex`), 19; `getTheme`, `updateTheme`, `deleteTheme`; `THEME_COLOR_TOKENS` and the contrast functions (`@netrics/domain`); `SplitPane`, `Page fill`, `DataTable`, `Modal`, `useLeaveGuard`.
+- Task 6 as built: per token, keep the field's text in the page: `<ColorField value={tokens[t]} text={drafts[t]} onTextChange={(text, colour) => …} onValueChange={…} />`. `onTextChange` reports every change with the colour or null: Save is disabled with `saveBlockedReason` while any is null, and a differing text counts as dirty. "Reset to {base}" and a discard set both `text` and `value` (the same `value` alone does not clear an unfinished text). `invalidLabel` is the field's own message; `error` (the pair's contrast) replaces it and also marks the picker.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -905,6 +931,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 6 (checkbox rows), 16 (merged first: both edit `store-app-slides-journey.spec.ts`), 21; `listStoreTemplateOptions`, `installStoreTemplate`, `readStoreTemplateOptions` (`W/lib/api.ts`); `WizardFrame`, `Stepper`, `ShallowLink`, `Combobox`, `KeyValueList`, `useLeaveGuard`.
+- Task 6 as built: checkbox rows are `Checkbox` with `description`, `badges` for status chips, and `disabled` + `disabledReason` for a row that cannot be ticked (focusable, keeps its state, submits nothing); the limit is the `FieldGroup`'s `error`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -938,6 +965,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 **Interfaces:**
 
 - Consumes: Tasks 6, 21; `readDeveloperTemplateOptions`, `installDeveloperTemplate`; `WizardFrame`, `Stepper`, `FieldGroup`, `Checkbox`.
+- Task 6 as built: the source rows are `Checkbox` with `description` (connector · resources · project), `disabled` + `disabledReason` where a source cannot be chosen; the source limit is the `FieldGroup`'s `error`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts

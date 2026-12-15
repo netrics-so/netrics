@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, click, mount } from "../test/dom";
+import { cleanup, click, mount, press } from "../test/dom";
 
 import { Checkbox } from "./checkbox";
 
@@ -166,6 +167,94 @@ describe("Checkbox", () => {
       );
       expect(html).not.toContain("Not shown.");
       expect(html).not.toContain("aria-disabled");
+    });
+  });
+
+  describe("disabled with a reason, by keyboard and as screen readers hear it", () => {
+    it("is not announced as read-only, and Space on the focused box changes nothing", async () => {
+      const onCheckedChange = vi.fn();
+      await mount(
+        <Checkbox
+          checked={false}
+          onCheckedChange={onCheckedChange}
+          label="Lobby"
+          disabled
+          disabledReason="Revoked screens show nothing."
+        />,
+      );
+      const box = document.querySelector<HTMLElement>('[role="checkbox"]')!;
+      expect(box.hasAttribute("aria-readonly")).toBe(false);
+      expect(box.getAttribute("aria-disabled")).toBe("true");
+      box.focus();
+      expect(document.activeElement).toBe(box);
+      await press(" ");
+      await act(async () => {
+        box.dispatchEvent(
+          new KeyboardEvent("keyup", { key: " ", bubbles: true }),
+        );
+      });
+      await click(box);
+      expect(onCheckedChange).not.toHaveBeenCalled();
+      expect(box.getAttribute("aria-checked")).toBe("false");
+    });
+
+    it("an uncontrolled box keeps its first state", async () => {
+      await mount(
+        <Checkbox
+          defaultChecked
+          label="Lobby"
+          disabled
+          disabledReason="Revoked screens show nothing."
+        />,
+      );
+      const box = document.querySelector<HTMLElement>('[role="checkbox"]')!;
+      await click(box);
+      expect(box.getAttribute("aria-checked")).toBe("true");
+    });
+  });
+
+  describe("badges (status chips at the row's end)", () => {
+    it("sit at the row's end inside the label, read with the description, never focusable", async () => {
+      await mount(
+        <Checkbox
+          label="Lobby left"
+          description="Shows Sales"
+          badges={<span data-testid="chip">Online</span>}
+          data-testid="row-box"
+        />,
+      );
+      const row = document.querySelector<HTMLElement>(
+        '[data-slot="checkbox-field"]',
+      )!;
+      const badges = row.querySelector<HTMLElement>(
+        '[data-slot="checkbox-badges"]',
+      )!;
+      expect(badges.lastElementChild!.getAttribute("data-testid")).toBe("chip");
+      // The last part of the row, after the text.
+      expect(row.lastElementChild).toBe(badges);
+      const box = document.querySelector<HTMLElement>('[role="checkbox"]')!;
+      const described = box.getAttribute("aria-describedby")!.split(" ");
+      expect(described).toHaveLength(2);
+      expect(document.getElementById(described[1]!)).toBe(badges);
+      expect(badges.querySelector("[tabindex], button, a, input")).toBeNull();
+      expect(row.className).toContain("min-h-11");
+      // A long chip ("Last opened 2 hours ago") wraps at a word on a
+      // phone instead of being cut (StatusChip's --truncate-wrap).
+      expect(badges.className).toContain("[--truncate-wrap:normal]");
+    });
+
+    it("a click on a badge ticks the row, as on its text", async () => {
+      const onCheckedChange = vi.fn();
+      await mount(
+        <Checkbox
+          checked={false}
+          onCheckedChange={onCheckedChange}
+          label="Lobby left"
+          badges={<span data-testid="chip">Online</span>}
+        />,
+      );
+      await click(document.querySelector('[data-testid="chip"]')!);
+      expect(onCheckedChange).toHaveBeenCalledWith(true);
     });
   });
 });

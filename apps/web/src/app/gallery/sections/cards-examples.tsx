@@ -56,12 +56,14 @@ export function SignInOptions() {
 export function FormatOptions() {
   const t = useT("gallery.cards");
   const [value, setValue] = useState<string | null>("landscape");
+  // The preview formats in the Studio's order, and the scroll view.
   const formats = [
-    { value: "landscape", ratio: 16 / 9 },
-    { value: "standard", ratio: 4 / 3 },
-    { value: "portrait", ratio: 9 / 16 },
-    { value: "square", ratio: 1 },
-    { value: "ultrawide", ratio: 21 / 9 },
+    { value: "landscape", aspectRatio: 16 / 9 },
+    { value: "portrait", aspectRatio: 9 / 16 },
+    { value: "ultrawide", aspectRatio: 21 / 9 },
+    { value: "standard", aspectRatio: 4 / 3 },
+    { value: "standardPortrait", aspectRatio: 3 / 4 },
+    { value: "scroll", aspectRatio: null },
   ] as const;
   return (
     <CardOptionGroup
@@ -75,7 +77,13 @@ export function FormatOptions() {
         <CardOption
           key={format.value}
           value={format.value}
-          icon={<RatioGlyph ratio={format.ratio} />}
+          icon={
+            format.aspectRatio === null ? (
+              <RatioGlyph scroll />
+            ) : (
+              <RatioGlyph aspectRatio={format.aspectRatio} />
+            )
+          }
           title={t(format.value)}
           description={t(`${format.value}Description`)}
         />
