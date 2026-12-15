@@ -713,8 +713,9 @@ The URL stays; the page stops presenting itself as part of Settings (no
   surface, used as it is). A custom theme: title the name (link to the
   editor), description "Based on {built-in}", badge the contrast chip ("AA"
   ok, "2 pairs below AA" warning), menu Edit, Duplicate, Delete. A built-in:
-  title its name, no link, one card action in the menu and as the card's
-  footer button, "Customize" (today's Copy: creates a copy and opens it).
+  title its name, no link and no menu, one card action as the card's
+  footer button, "Customize" (today's Copy: creates a copy and opens it;
+  `MediaCard`: a card without a link has one footer action).
 - "New theme" opens a flyout (`?new=1`): Name, "Start from" as a
   `CardOptionGroup` of the built-ins. Create opens the editor.
 - No custom themes: the first section is an `EmptyState` ("Customize a
