@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 
 /*
  * Where the focus goes when a layer (Modal, Flyout, Drawer) closes.
@@ -18,9 +25,51 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
  * 4. Base UI's default.
  *
  * A target no longer in the document (the row was deleted) is skipped.
+ *
+ * afterFocusReturn tells the app when the layers open now have closed
+ * and given the focus back, so a page can move it on from there (after a
+ * delete, to the next row) instead of guessing how long a layer takes.
  */
 
 let pending: HTMLElement | null = null;
+
+/**
+ * The Modals, Flyouts and Drawers that hold the focus: open, or closing
+ * and not yet given it back. One token per layer.
+ */
+const holding = new Set<symbol>();
+/** Callers of afterFocusReturn, each with the layers it still waits for. */
+const waiting = new Set<{ layers: Set<symbol>; then: () => void }>();
+
+function released(layer: symbol): void {
+  if (!holding.delete(layer)) return;
+  for (const waiter of [...waiting]) {
+    waiter.layers.delete(layer);
+    if (waiter.layers.size > 0) continue;
+    waiting.delete(waiter);
+    waiter.then();
+  }
+}
+
+/**
+ * Calls `then` once every Modal, Flyout and Drawer open or closing now
+ * has closed and given the focus back (Base UI moves it as the popup
+ * leaves the document; this runs after that). At once when none is open
+ * or closing. Layers that open later are not waited for. A layer that
+ * never closes never calls back. Returns a function that cancels the
+ * wait.
+ */
+export function afterFocusReturn(then: () => void): () => void {
+  if (holding.size === 0) {
+    then();
+    return () => {};
+  }
+  const waiter = { layers: new Set(holding), then };
+  waiting.add(waiter);
+  return () => {
+    waiting.delete(waiter);
+  };
+}
 let expiry: ReturnType<typeof setTimeout> | undefined;
 
 /**
@@ -67,6 +116,22 @@ export function useFinalFocus(
 ): () => boolean | HTMLElement {
   const opener = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
+  const [layer] = useState(() => Symbol("layer"));
+  // Held from the opening until Base UI has returned the focus: it asks
+  // for the target (the function below) as the closed popup leaves the
+  // document and moves the focus in a microtask, so a timer set then
+  // runs after it. It also asks while the popup stays (a re-run of its
+  // effect): the layer is still holding then.
+  const release = useCallback(() => {
+    setTimeout(() => {
+      if (!popup.current?.isConnected) released(layer);
+    }, 0);
+  }, [popup, layer]);
+  useLayoutEffect(() => {
+    if (open) holding.add(layer);
+  }, [open, layer]);
+  // Gone while open or closing: nothing is left to give the focus back.
+  useEffect(() => release, [release]);
   // Before paint and before any timer: the menu item's handover is
   // still there when the layer it opened commits. A fresh opening with
   // nothing handed over forgets the last opener; a second run of the same
@@ -85,6 +150,7 @@ export function useFinalFocus(
     wasOpen.current = true;
   }, [open]);
   return () => {
+    release();
     if (movedOut(popup)) return false;
     // The first target still in the document; else Base UI's default.
     const target = [returnFocusTo?.current, opener.current].find(

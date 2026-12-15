@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
+import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { ThemePreviewFrame } from "@/components/theme-preview-frame";
 import { apiErrorMessage, createTheme, deleteTheme } from "@/lib/api";
 import { themeHref } from "@/lib/build-links";
@@ -32,6 +33,19 @@ import { contrastChip, type ThemeCard } from "./theme-rows";
  * navigation as failed and lets the cards act again.
  */
 export const NAVIGATION_GIVE_UP_MS = 15_000;
+
+/** The link of own theme `next`'s card, else the header's New theme. */
+function focusTargetAfterDelete(next: string | null): HTMLElement | null {
+  const card = next
+    ? document.querySelector(`[data-theme-id="${CSS.escape(next)}"]`)
+    : null;
+  const link = card?.querySelector<HTMLElement>("a[href]");
+  // The copy that can be reached now (a pinned bar's would be inert).
+  const fallback = [
+    ...document.querySelectorAll<HTMLElement>('[data-testid="new-theme"]'),
+  ].find((button) => !button.closest("[inert]"));
+  return link ?? fallback ?? null;
+}
 
 /**
  * The Themes page (spec "Themes", the card grid page): its header with
@@ -100,25 +114,13 @@ export function ThemesGrid({
       if (giveUp.current) clearTimeout(giveUp.current);
     };
   }, [release]);
-  // After a delete: the card that takes the focus once the list no longer
-  // shows the deleted one (null: the page's New theme).
-  const [refocus, setRefocus] = useState<{
-    gone: string;
-    next: string | null;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!refocus || custom.some((theme) => theme.id === refocus.gone)) return;
-    setRefocus(null);
-    const target = refocus.next
-      ? document.querySelector<HTMLElement>(
-          `[data-theme-id="${CSS.escape(refocus.next)}"] [data-slot="media-card-link"]`,
-        )
-      : document.querySelector<HTMLElement>(
-          '[data-slot="page-header"] [data-testid="new-theme"]',
-        );
-    target?.focus();
-  }, [custom, refocus]);
+  // After a delete: once the card is gone and the question has given the
+  // focus back, the next card's link, the one before, or New theme.
+  const moveFocusAfter = useFocusAfterRemoval(
+    custom,
+    (theme) => theme.id,
+    focusTargetAfterDelete,
+  );
 
   const disabledProps = readOnlyReason
     ? { disabled: true, disabledReason: readOnlyReason }
@@ -169,7 +171,7 @@ export function ThemesGrid({
       // moves to the next card (or the one before), else to New theme.
       const at = custom.findIndex((card) => card.id === theme.id);
       const next = custom[at + 1] ?? custom[at - 1] ?? null;
-      setRefocus({ gone: theme.id, next: next?.id ?? null });
+      moveFocusAfter(theme.id, next?.id ?? null);
       notify({
         kind: "success",
         title: list("deleted", { name: theme.name }),

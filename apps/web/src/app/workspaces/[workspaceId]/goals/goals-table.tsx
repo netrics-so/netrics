@@ -31,17 +31,12 @@ import {
 } from "@netrics/ui/components/status-chip";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  type ReactNode,
-} from "react";
+import { useDeferredValue, useMemo, useRef, type ReactNode } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
+import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
 import { useUrlState } from "@/components/page/use-url-state";
 import type { StudioCurrency } from "@/components/studio-editor/widget-panel";
@@ -345,8 +340,6 @@ function useColumns(): DataTableColumn<GoalRow>[] {
 }
 
 const GOALS_TABLE = "goals-table";
-/** How long a closing layer may hold the focus after a delete. */
-const FOCUS_WAIT_MS = 1000;
 
 /** The goal ids of the table's row links, in the order shown. */
 function shownGoalIds(): string[] {
@@ -370,8 +363,8 @@ function neighbourOf(id: string): string | null {
   return at === -1 ? null : (ids[at + 1] ?? ids[at - 1] ?? null);
 }
 
-/** Focuses the row link of `next`, else the header's New goal. */
-function focusAfterDelete(next: string | null) {
+/** The row link of `next`, else the header's New goal. */
+function focusTargetAfterDelete(next: string | null): HTMLElement | null {
   const table = document.querySelector(`[data-testid="${GOALS_TABLE}"]`);
   const link = next
     ? [
@@ -391,7 +384,7 @@ function focusAfterDelete(next: string | null) {
   const fallback = [
     ...document.querySelectorAll<HTMLElement>("[data-goals-new]"),
   ].find((button) => !button.closest("[inert]"));
-  (link ?? fallback)?.focus();
+  return link ?? fallback ?? null;
 }
 
 /** "6 goals, 2 reached" for the header. */
@@ -483,41 +476,14 @@ export function GoalsList({
   const filtered = query.show !== "all" || search.trim() !== "";
   const hasGoals = goals.length > 0;
 
-  const pendingFocus = useRef<{
-    deleted: string;
-    next: string | null;
-    until: number;
-  } | null>(null);
-  // The list read again after a delete: move the focus on, unless the row
-  // is still there (a refresh that came before the delete counted) or the
-  // reader moved the focus meanwhile. A layer that is still closing (the
-  // question, the flyout) has it for a moment: wait for it to let go.
-  useEffect(() => {
-    const pending = pendingFocus.current;
-    if (!pending) return;
-    if (goals.some((goal) => goal.id === pending.deleted)) {
-      pendingFocus.current = null;
-      return;
-    }
-    let frame = 0;
-    const settle = () => {
-      if (pendingFocus.current !== pending) return;
-      const active = document.activeElement;
-      if (!active || active === document.body) {
-        pendingFocus.current = null;
-        focusAfterDelete(pending.next);
-      } else if (
-        active.closest('[role="dialog"], [role="alertdialog"]') &&
-        Date.now() < pending.until
-      ) {
-        frame = requestAnimationFrame(settle);
-      } else {
-        pendingFocus.current = null;
-      }
-    };
-    settle();
-    return () => cancelAnimationFrame(frame);
-  }, [goals]);
+  // Once the deleted row is gone and the layers (the question, the
+  // flyout) have given the focus back: the next row, the one before, or
+  // New goal (I2).
+  const moveFocusAfter = useFocusAfterRemoval(
+    goals,
+    (goal) => goal.id,
+    focusTargetAfterDelete,
+  );
 
   const busy = useRef(false);
   async function remove(goal: Goal) {
@@ -543,11 +509,7 @@ export function GoalsList({
       await deleteGoal(workspaceId, goal.id);
       // Where the focus goes once the row is gone (I2): the next row, the
       // previous one, or New goal when none is left.
-      pendingFocus.current = {
-        deleted: goal.id,
-        next: neighbourOf(goal.id),
-        until: Date.now() + FOCUS_WAIT_MS,
-      };
+      moveFocusAfter(goal.id, neighbourOf(goal.id));
       // Its flyout goes first, so the list read next never finds an id
       // that is gone in the URL.
       if (flyout.value === goal.id) shallow({ goal: null }, "replace");
