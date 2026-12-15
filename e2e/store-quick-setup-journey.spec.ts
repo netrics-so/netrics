@@ -214,7 +214,16 @@ test("publishes every draft of an update in order in one step", async ({
     await held;
     await route.continue();
   });
-  await page.getByRole("button", { name: u.progress.publishAll }).click();
+  // Opened by keyboard, Escape publishes nothing and gives the focus back
+  // to the button (packages/ui README, "Focus return").
+  const publishAll = page.getByRole("button", { name: u.progress.publishAll });
+  await publishAll.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(publishAll).toBeFocused();
+  await publishAll.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   const confirm = dialog.getByRole("button", {

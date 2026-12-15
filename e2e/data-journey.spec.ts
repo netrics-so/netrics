@@ -247,6 +247,18 @@ test("a customer builds and publishes without code", async ({
   await expect(
     page.getByRole("status").filter({ hasText: t.saved }),
   ).toBeVisible();
+  // Opened by keyboard, Cancel publishes nothing and gives the focus back
+  // to Publish (packages/ui README, "Focus return").
+  const publishAction = page.getByRole("button", { name: t.publish, ...exact });
+  await publishAction.focus();
+  await page.keyboard.press("Enter");
+  const asked = page.getByRole("dialog", {
+    name: fill(t.impact.title, { name: preparationName }),
+  });
+  await expect(asked).toBeVisible();
+  await asked.getByRole("button", { name: t.impact.cancel, ...exact }).click();
+  await expect(asked).not.toBeVisible();
+  await expect(publishAction).toBeFocused();
   await publish(page, t, fill(t.impact.title, { name: preparationName }));
   await expect(
     page.getByRole("status").filter({ hasText: t.publishedNotice }),

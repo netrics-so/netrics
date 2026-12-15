@@ -1,5 +1,11 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { DataImpact } from "@netrics/contracts";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
@@ -39,31 +45,68 @@ export interface ImpactCheck {
 
 type ImpactState = DataImpact | "loading" | "failed";
 
+/** What a press may have opened a layer from. */
+const OPENERS = 'button, a[href], [role="button"], [role="menuitem"]';
+
 /**
  * The publish confirmation's state: `ask(load)` opens the modal while
  * `load` runs and settles true on Publish, false on Cancel (or Escape).
  * With `requireImpact` (#783: publishing an update's drafts at the
  * versions the impact was read for) Publish waits until the impact has
  * loaded, and a failed load offers to try again, never to publish.
+ *
+ * Focus return, for every caller (packages/ui README, "Focus return"):
+ * `ask` takes as the opener `returnFocusTo` when given, else the control
+ * that has the focus, else the control last pressed (Safari and Firefox
+ * on macOS do not focus a clicked button). The modal closes (it is not
+ * unmounted), so the focus goes back to that opener on Cancel, Escape
+ * and Publish; after Publish the page may move it on.
  */
 export function usePublishImpact(
   name: string,
-  options: { requireImpact?: boolean } = {},
+  options: {
+    requireImpact?: boolean;
+    /** The control that opens it, when the hook cannot tell. */
+    returnFocusTo?: RefObject<HTMLElement | null>;
+  } = {},
 ) {
   const [state, setState] = useState<{
+    token: number;
+    open: boolean;
     impact: ImpactState;
     changedWidgetIds: ReadonlySet<string>;
     resolve: (confirmed: boolean) => void;
     retry: () => void;
+    opener: RefObject<HTMLElement | null>;
   } | null>(null);
+  const tokens = useRef(0);
+  // The control last pressed, for a click that focused nothing.
+  const pressed = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const remember = (event: Event) => {
+      const target = event.target;
+      pressed.current =
+        target instanceof Element ? target.closest<HTMLElement>(OPENERS) : null;
+    };
+    document.addEventListener("pointerdown", remember, true);
+    return () => document.removeEventListener("pointerdown", remember, true);
+  }, []);
+  const openerNow = (): HTMLElement | null => {
+    if (options.returnFocusTo?.current) return options.returnFocusTo.current;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body)
+      return active;
+    return pressed.current?.isConnected ? pressed.current : null;
+  };
   const ask = (load: () => Promise<ImpactCheck>) =>
     new Promise<boolean>((resolve) => {
+      const token = (tokens.current += 1);
       const settle = (next: {
         impact: DataImpact | "failed";
         changedWidgetIds?: readonly string[];
       }) =>
         setState((current) =>
-          current?.resolve === resolve
+          current?.token === token && current.open
             ? {
                 ...current,
                 impact: next.impact,
@@ -73,26 +116,36 @@ export function usePublishImpact(
         );
       const run = () => {
         setState((current) =>
-          current?.resolve === resolve
+          current?.token === token
             ? { ...current, impact: "loading" }
             : current,
         );
         load().then(settle, () => settle({ impact: "failed" }));
       };
+      // A question still open is answered "no": one at a time.
+      if (state?.open) state.resolve(false);
       setState({
+        token,
+        open: true,
         impact: "loading",
         changedWidgetIds: new Set(),
         resolve,
         retry: run,
+        opener: { current: openerNow() },
       });
       load().then(settle, () => settle({ impact: "failed" }));
     });
+  // Closed, not unmounted: the Modal gives the focus back as it closes.
   const answer = (confirmed: boolean) => {
-    state?.resolve(confirmed);
-    setState(null);
+    if (!state?.open) return;
+    state.resolve(confirmed);
+    setState({ ...state, open: false });
   };
   const dialog = state ? (
     <PublishImpactModal
+      key={state.token}
+      open={state.open}
+      returnFocusTo={state.opener}
       name={name}
       impact={state.impact}
       changedWidgetIds={state.changedWidgetIds}
@@ -113,6 +166,8 @@ export function usePublishImpact(
  * could not be read.
  */
 export function PublishImpactModal({
+  open = true,
+  returnFocusTo,
   name,
   impact,
   changedWidgetIds = new Set(),
@@ -121,6 +176,10 @@ export function PublishImpactModal({
   requireImpact = false,
   onRetry,
 }: {
+  /** Closed: it animates out and gives the focus back. */
+  open?: boolean;
+  /** The control that opened it (Modal's returnFocusTo). */
+  returnFocusTo?: RefObject<HTMLElement | null>;
   name: string;
   impact: ImpactState;
   changedWidgetIds?: ReadonlySet<string>;
@@ -134,7 +193,8 @@ export function PublishImpactModal({
   const waiting = requireImpact && typeof impact === "string";
   return (
     <Modal
-      open
+      open={open}
+      {...(returnFocusTo ? { returnFocusTo } : {})}
       onOpenChange={(open) => {
         if (!open) onCancel();
       }}

@@ -350,4 +350,64 @@ describe("usePublishImpact", () => {
     await click(publishButton());
     expect(await answer).toBe(true);
   });
+
+  describe("focus return (packages/ui README, Focus return)", () => {
+    const trigger = () => byRole("button", "Publish now");
+    const open = async (how: "keyboard" | "pointer") => {
+      await mount(
+        <Harness load={async () => ({ impact: impactWithHidden })} />,
+      );
+      if (how === "keyboard") {
+        // Enter on a focused button: the browser focuses it, then clicks.
+        trigger().focus();
+      } else {
+        // Safari and Firefox on macOS: a click does not focus the button.
+        (document.activeElement as HTMLElement | null)?.blur();
+        await act(async () => {
+          trigger().dispatchEvent(
+            new PointerEvent("pointerdown", { bubbles: true }),
+          );
+        });
+        expect(document.activeElement).toBe(document.body);
+      }
+      await click(trigger());
+      expect(queryByRole("dialog")).not.toBeNull();
+    };
+
+    it("opened by keyboard, Cancel gives the focus back to the trigger", async () => {
+      await open("keyboard");
+      await click(byRole("button", "Cancel"));
+      expect(await answer).toBe(false);
+      await settle(50);
+      expect(queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(trigger());
+    });
+
+    it("opened by keyboard, Escape gives the focus back to the trigger", async () => {
+      await open("keyboard");
+      await act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+      });
+      expect(await answer).toBe(false);
+      await settle(50);
+      expect(document.activeElement).toBe(trigger());
+    });
+
+    it("opened by a click that focused nothing, Cancel still returns to the trigger", async () => {
+      await open("pointer");
+      await click(byRole("button", "Cancel"));
+      await settle(50);
+      expect(document.activeElement).toBe(trigger());
+    });
+
+    it("after Publish the focus is on the trigger, for the page to move on", async () => {
+      await open("keyboard");
+      await click(publishButton());
+      expect(await answer).toBe(true);
+      await settle(50);
+      expect(document.activeElement).toBe(trigger());
+    });
+  });
 });
