@@ -217,7 +217,7 @@ test("Datasets: a source without data tables says so, with its latest values bel
   await expectNoHorizontalOverflow(page);
 });
 
-test("Sync: the schedule, the history and every run, 25 to a page; Back and Forward go through pages and tabs", async ({
+test("Sync: the schedule, the history and every run, 25 to a page; Back and Forward go through tabs, a page replaces", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -256,15 +256,11 @@ test("Sync: the schedule, the history and every run, 25 to a page; Back and Forw
     pages.getByText(fill(h.range, { from: 26, to: total, total })),
   ).toBeVisible();
 
-  // Back: page 1, then Overview; Forward: page 1, page 2.
-  await page.goBack();
-  await expect(page).toHaveURL(`${base}?tab=sync`);
-  await expect(bodyRows(table)).toHaveCount(25);
+  // The page replaced the tab's entry (#1239): Back goes to Overview,
+  // Forward returns to page 2.
   await page.goBack();
   await expect(page).toHaveURL(base);
   await expect(tabs(page, locale).current).toHaveText(t.tabs.overview);
-  await page.goForward();
-  await expect(page).toHaveURL(`${base}?tab=sync`);
   await page.goForward();
   await expect(page).toHaveURL(`${base}?tab=sync&page=2`);
   await expect(bodyRows(table)).toHaveCount(total - 25);
@@ -611,9 +607,7 @@ test("both tabs by the keyboard alone: tab links, a row's menu, the pages", asyn
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`${base}?tab=sync&page=2`);
 
-  // Back and Forward between pages and tabs.
-  await page.goBack();
-  await expect(page).toHaveURL(`${base}?tab=sync`);
+  // Back and Forward between tabs: the page replaced the Sync entry.
   await page.goBack();
   await expect(page).toHaveURL(`${base}?tab=datasets`);
   await expect(nav.current).toHaveText(t.tabs.datasets);

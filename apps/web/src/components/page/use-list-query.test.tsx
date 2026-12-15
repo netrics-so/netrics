@@ -3,7 +3,11 @@ import { act, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
-import { subscribePageState } from "@/lib/leave-guard";
+import {
+  releaseHistoryGuard,
+  subscribePageState,
+  useLeaveGuard,
+} from "@/lib/leave-guard";
 
 import {
   SEARCH_WRITE_MS,
@@ -66,15 +70,22 @@ afterEach(async () => {
 });
 
 describe("useListQuery", () => {
-  it("a filter replaces the entry, a page pushes one", async () => {
+  it("a filter and a page replace the entry: Back leaves the list (#1239)", async () => {
     const length = window.history.length;
     await act(async () => list!.change({ ...list!.query, filter: "archived" }));
     expect(search()).toBe("?filter=archived");
     expect(window.history.length).toBe(length);
-    await act(async () => list!.change({ ...list!.query, page: 2 }, "push"));
+    await act(async () => list!.change({ ...list!.query, page: 2 }));
     expect(search()).toBe("?filter=archived&page=2");
-    expect(window.history.length).toBe(length + 1);
-    expect(list!.query.page).toBe(2);
+    await act(async () => list!.change({ ...list!.query, page: 3 }));
+    expect(search()).toBe("?filter=archived&page=3");
+    expect(window.history.length).toBe(length);
+    expect(list!.query.page).toBe(3);
+    // One rule for every list: no page asks for an entry of its own.
+    // @ts-expect-error `change` takes no history mode (#1239)
+    await act(async () => list!.change({ ...list!.query, page: 4 }, "push"));
+    expect(search()).toBe("?filter=archived&page=4");
+    expect(window.history.length).toBe(length);
   });
 
   it("typing is shown at once and written once it pauses", async () => {
@@ -117,5 +128,35 @@ describe("useListQuery", () => {
     });
     await wait(20);
     expect(list!.query.search).toBe("other");
+  });
+
+  describe("with a dirty editor on the same page", () => {
+    function Guarded() {
+      return <>{useLeaveGuard(true, undefined, { history: true })}</>;
+    }
+    const mark = () =>
+      (window.history.state as Record<string, unknown> | null)?.[
+        "netricsLeaveGuard"
+      ];
+    let unmountGuard: (() => Promise<void>) | null = null;
+    beforeEach(async () => {
+      ({ unmount: unmountGuard } = await mountI18n(<Guarded />));
+      await wait(30);
+    });
+    afterEach(async () => {
+      await unmountGuard?.();
+      unmountGuard = null;
+      await releaseHistoryGuard();
+    });
+
+    it("paging keeps the leave guard's marks: Back still asks (#1239)", async () => {
+      const armed = mark();
+      expect(typeof armed).toBe("string");
+      const length = window.history.length;
+      await act(async () => list!.change({ ...list!.query, page: 2 }));
+      expect(search()).toBe("?page=2");
+      expect(mark()).toBe(armed);
+      expect(window.history.length).toBe(length);
+    });
   });
 });

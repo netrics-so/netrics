@@ -254,7 +254,7 @@ export function ListFrame<Row extends { id: string; name: string }>({
               link={(n, linkProps) => (
                 <PageLink
                   href={href({ page: n === 1 ? null : String(n) })}
-                  onFollow={() => change({ ...query, page: n }, "push")}
+                  onFollow={() => change({ ...query, page: n })}
                   {...linkProps}
                 />
               )}

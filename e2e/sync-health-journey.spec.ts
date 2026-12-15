@@ -236,26 +236,31 @@ test("filtering by a source and reloading keeps the filter", async ({
   await expect(rows.first()).toContainText(seed.names.failing);
 });
 
-test("page 2 by the pagination, Back returns to page 1", async ({
+test("pages by the pagination replace the entry: after two pages one Back leaves the list (#1239)", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = text(locale);
   const seed = await seedDataWorkspace(page, { locale });
   const total = seed.runs.byRange["7d"].runs;
+  // The page the reader came from.
+  await gotoReady(page, `/workspaces/${seed.workspaceId}`);
   await gotoReady(page, `/workspaces/${seed.workspaceId}/sync?range=7d`);
   const pages = pagination(page, locale);
+  const pageLink = (n: number) =>
+    pages.getByRole("link", { name: fill(t.page, { page: n }) });
   await expect(pages).toContainText(range(locale, 1, 25, total));
-  await pages.getByRole("link", { name: fill(t.page, { page: 2 }) }).click();
+  await pageLink(2).click();
   await expect(page).toHaveURL(syncUrl(seed.workspaceId, "?range=7d&page=2"));
   await expect(pages).toContainText(range(locale, 26, 50, total));
-  await expect(
-    pages.getByRole("link", { name: fill(t.page, { page: 2 }) }),
-  ).toHaveAttribute("aria-current", "page");
-
-  await page.goBack();
+  await expect(pageLink(2)).toHaveAttribute("aria-current", "page");
+  await pageLink(1).click();
   await expect(page).toHaveURL(syncUrl(seed.workspaceId, "?range=7d"));
   await expect(pages).toContainText(range(locale, 1, 25, total));
+
+  // One Back leaves the list, however many pages were turned.
+  await page.goBack();
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${seed.workspaceId}`);
 });
 
 test("?page=999 shows the last page", async ({ page }, testInfo) => {
