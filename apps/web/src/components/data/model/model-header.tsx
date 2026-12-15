@@ -16,12 +16,12 @@ export function modelHeader(
   {
     t,
     title,
-    name,
     record,
     definition,
     busy,
     inputMetadata,
-    dirty,
+    nothingToSave,
+    nameBlocked,
     fresh,
     publishKind,
     problems,
@@ -32,12 +32,12 @@ export function modelHeader(
     ModelEditorController,
     | "t"
     | "title"
-    | "name"
     | "record"
     | "definition"
     | "busy"
     | "inputMetadata"
-    | "dirty"
+    | "nothingToSave"
+    | "nameBlocked"
     | "fresh"
     | "publishKind"
     | "problems"
@@ -58,17 +58,16 @@ export function modelHeader(
   // While the input versions load (or failed to), nothing can run; their
   // banner says so.
   const waiting = inputMetadata.loading || !!inputMetadata.error;
-  const nameFirst = name.trim() ? undefined : t("modelEditor.nameFirst");
   const saveBlocked =
-    nameFirst ??
+    nameBlocked ??
     (!definition.measures.length
       ? t("modelEditor.measureFirst")
-      : record && !dirty
+      : nothingToSave
         ? t("modelEditor.nothingToSave")
         : undefined);
   const problemTab = MODEL_TABS.find((tab) => problems.has(tab));
   const publishBlocked =
-    nameFirst ??
+    nameBlocked ??
     (publishKind === "nothing"
       ? t("modelEditor.nothingToPublish")
       : problemTab

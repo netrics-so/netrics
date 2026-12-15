@@ -519,6 +519,8 @@ export const dataEn = {
     modelName: "Model name",
     defaultPreparation: "Untitled preparation",
     defaultModel: "Untitled model",
+    /** Why Save, Publish or the latest inputs wait: the name is empty. */
+    nameFirst: "Enter a name first.",
     steps: "Applied steps",
     stepStatus: {
       failed: "Failed",
@@ -670,7 +672,6 @@ export const dataEn = {
       nothingToSave: "No unsaved changes.",
       publishFixStep: "Fix the failed step first.",
       chooseSourceFirst: "Choose a dataset first.",
-      nameFirst: "Enter a name first.",
     },
     modelEditor: {
       panes: "Model and preview",
@@ -688,7 +689,6 @@ export const dataEn = {
         dimensions: "Dimensions",
       },
       problem: "needs attention",
-      nameFirst: "Enter a name first.",
       nothingToSave: "No unsaved changes.",
       measureFirst: "Add a measure first.",
       nothingToPublish: "This draft is the live release.",

@@ -20,7 +20,8 @@ export function preparationHeader(
     inputMetadata,
     formOpen,
     graph,
-    dirty,
+    nothingToSave,
+    nameBlocked,
     save,
     publish,
     previewState,
@@ -45,11 +46,10 @@ export function preparationHeader(
     ? t("finishStep")
     : !graph.nodes.length
       ? t("preparationEditor.chooseSourceFirst")
-      : !name.trim()
-        ? t("preparationEditor.nameFirst")
-        : undefined;
+      : nameBlocked;
   const saveBlocked =
-    blocked ?? (!dirty ? t("preparationEditor.nothingToSave") : undefined);
+    blocked ??
+    (nothingToSave ? t("preparationEditor.nothingToSave") : undefined);
   const publishBlocked =
     blocked ??
     (shownStepError

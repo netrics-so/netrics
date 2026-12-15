@@ -85,6 +85,7 @@ export function usePreparationEditor({
   // The draft, its save, publish and restore (the shared state machine).
   const draft = useDraftRecord<PreparationDraft>({
     initial,
+    name,
     title: name.trim() || t("defaultPreparation"),
     signature: current,
     signatureOf: (next) =>
@@ -99,8 +100,6 @@ export function usePreparationEditor({
       current: graphSources(graph),
       of: (saved) => graphSources(saved.graph),
     },
-    // A new preparation with a source is unsaved at once.
-    unsavedWhenNew: graph.nodes.length > 0,
     // A graph with an output is checked once the editor mounts, so it starts
     // busy: the server markup, and the page until that check returns, offer
     // no step or action that hydration or the check would drop (#729).
@@ -134,12 +133,13 @@ export function usePreparationEditor({
       else setStepError(null);
     },
     api: {
-      save: async (saved) =>
+      // `name` arrives trimmed and never empty (the shared hook).
+      save: async (saved, name) =>
         (
           await savePreparation(
             workspaceId,
             {
-              name: name.trim(),
+              name,
               graph,
               ...(saved ? { version: saved.version } : { projectId }),
             },
@@ -164,8 +164,7 @@ export function usePreparationEditor({
             version,
           )
         ).preparation,
-      // The name as typed (the model's trims it; review Minor 7).
-      adoptLatestInputs: async (saved) =>
+      adoptLatestInputs: async (saved, name) =>
         (
           await savePreparation(
             workspaceId,
@@ -363,6 +362,8 @@ export function usePreparationEditor({
     drafts,
     confirmation,
     dirty,
+    nothingToSave: draft.nothingToSave,
+    nameBlocked: draft.nameBlocked,
     graphSignature,
     unpublishedChanges,
     formOpen,
