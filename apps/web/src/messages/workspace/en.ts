@@ -201,6 +201,9 @@ export const workspaceEn = {
       nameRequired: "Give the screen a name.",
       workspace: "Workspace",
       pair: "Pair screen",
+      /** Above Pair screen, always: where the screen goes (device-code phishing, I1). */
+      target: "Pairs this screen into the workspace {workspace}.",
+      caution: "Only pair a screen you can see showing this code.",
       flyoutTitle: "Pair a screen",
       flyoutDescription:
         "Enter the code your TV or browser screen shows, and choose what it shows.",
@@ -221,9 +224,10 @@ export const workspaceEn = {
           "Only workspace owners and admins pair screens. Ask one of them to enter the code, or to make you an admin.",
         back: "Back to netrics",
         doneTitle: "{name} is paired",
-        doneText: "It shows {dashboard} within a minute.",
+        doneText:
+          "It joined {workspace} and shows {dashboard} within a minute. Change what it shows under Screens.",
         doneTextNoDashboard:
-          "It shows nothing yet: choose a dashboard in its settings on Screens.",
+          "It joined {workspace} and shows nothing yet: choose a dashboard in its settings under Screens.",
         openScreens: "Open Screens",
         pairAnother: "Pair another",
       },

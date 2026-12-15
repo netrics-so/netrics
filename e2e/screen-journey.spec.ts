@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page, type Response } from "@playwright/test";
 import postgres from "postgres";
+import { authDe } from "../apps/web/src/messages/auth/de.ts";
+import { authEn } from "../apps/web/src/messages/auth/en.ts";
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { screenDe } from "../apps/web/src/messages/screen/de.ts";
@@ -458,6 +461,15 @@ test("…/screens?pair=1&dashboard=<id>&code=<code> opens it filled", async ({
     await expect(flyout.getByLabel(p.code, { exact: true })).toHaveValue(
       pending.code,
     );
+    // Read, then out of the address bar; the other parameters stay.
+    await expect(page).not.toHaveURL(/code=/);
+    await expect(page).toHaveURL(/[?&]pair=1/);
+    await expect(
+      flyout.getByText(fill(p.target, { workspace: `Journey ${locale}` }), {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(flyout.getByText(p.caution, { exact: true })).toBeVisible();
     await expect(
       flyout.getByRole("combobox", { name: p.show, exact: true }),
     ).toHaveText("Sales wall");
@@ -506,26 +518,56 @@ test("/devices/approve?code= pairs and ends on Open Screens", async ({
   const locale = testInfo.project.name as Locale;
   const p = pairingLabels(locale);
   const s = screensText(locale);
+  const workspace = `Journey ${locale}`;
   const { workspaceId } = await startWorkspace(page, locale);
   await createDashboard(page, workspaceId, "Lobby wall");
   const pending = await pendingPairing(page);
   try {
-    await approvePairing(page, locale, {
-      code: pending.code,
-      dashboardName: "Lobby wall",
-      name: "Lobby left",
-    });
-    await expect(page.getByRole("status")).toContainText(
-      fill(p.approve.doneText, { dashboard: "Lobby wall" }),
+    await page.goto(
+      `/devices/approve?code=${encodeURIComponent(pending.code)}`,
     );
-    // The spent code left the URL.
+    const code = page.getByLabel(p.code, { exact: true });
+    const pair = page.getByRole("button", { name: p.pair, exact: true });
+    await hydrated(pair);
+    await expect(code).toHaveValue(pending.code);
+    // Read, then out of the address bar as the page loads (M1).
     await expect(page).not.toHaveURL(/code=/);
+    // Where the screen goes, and the caution, above the button (I1).
+    await expect(
+      page.getByText(fill(p.target, { workspace }), { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(p.caution, { exact: true })).toBeVisible();
+    await choose(
+      page.getByRole("combobox", { name: p.show, exact: true }),
+      "Lobby wall",
+    );
+    // A typed name makes the form dirty (its leave guard arms).
+    await page.getByLabel(p.name, { exact: true }).fill("Lobby left");
+    await pair.click();
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: fill(p.approve.doneTitle, { name: "Lobby left" }),
+      }),
+    ).toBeVisible();
+    await expect(page.getByRole("status")).toContainText(
+      fill(p.approve.doneText, { workspace, dashboard: "Lobby wall" }),
+    );
     const open = page.getByRole("link", { name: p.approve.openScreens });
     await expect(open).toBeFocused();
-    await open.click();
-    await expect(page).toHaveURL(
-      new RegExp(`/workspaces/${workspaceId}/screens$`),
+    await expect(open).toHaveAttribute(
+      "href",
+      `/workspaces/${workspaceId}/screens`,
     );
+
+    // Back and a reload never offer the spent code again.
+    await page.goBack();
+    await expect(page).not.toHaveURL(/code=/);
+    await page.reload();
+    await expect(page).not.toHaveURL(/code=/);
+    await expect(page.getByLabel(p.code, { exact: true })).toHaveValue("");
+
+    await page.goto(`/workspaces/${workspaceId}/screens`);
     await expect(
       page
         .getByRole("table", { name: s.tableLabel })
@@ -537,27 +579,66 @@ test("/devices/approve?code= pairs and ends on Open Screens", async ({
 });
 
 test("signed out, /devices/approve?code= goes to sign-in and back to the same approval", async ({
+  page,
   browser,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const p = pairingLabels(locale);
+  const auth = (locale === "de" ? authDe : authEn) as typeof authEn;
+  // An account that can pair, made on the journey's own page.
+  const id = randomUUID();
+  const email = `e2e-${id}@example.com`;
+  const password = `e2e-password-${id}`;
+  const headers = { origin: ORIGIN };
+  const signUp = await page.request.post("/api/auth/sign-up/email", {
+    headers,
+    data: { name: "Pairing " + locale, email, password },
+  });
+  expect(signUp.status(), await signUp.text()).toBe(200);
+  const made = await page.request.post("/v1/workspaces", {
+    headers,
+    data: { name: "Pairing " + locale },
+  });
+  expect(made.status(), await made.text()).toBe(200);
+
   // The fake fixture code: nothing is paired, the round trip is the case.
   const context = await browser.newContext({
     locale: locale === "de" ? "de-DE" : "en-US",
   });
   try {
-    const page = await context.newPage();
-    await page.goto("/devices/approve?code=ACDE-FGHJ");
-    await expect(page).toHaveURL(/\/login\?next=/);
-    const next = new URL(page.url()).searchParams.get("next");
-    expect(next).toBe("/devices/approve?code=ACDE-FGHJ");
-    // Signed in (as the sign-in form would, then following `next`).
-    await startWorkspace(page, locale);
-    await page.goto(next!);
-    const code = page.getByLabel(p.code, { exact: true });
-    await hydrated(code);
+    const signedOut = await context.newPage();
+    await signedOut.goto("/devices/approve?code=ACDE-FGHJ");
+    await expect(signedOut).toHaveURL(/\/login\?next=/);
+    expect(new URL(signedOut.url()).searchParams.get("next")).toBe(
+      "/devices/approve?code=ACDE-FGHJ",
+    );
+    // Through the sign-in form, which follows `next`.
+    const submit = signedOut.getByRole("button", {
+      name: auth.login.submit,
+      exact: true,
+    });
+    await hydrated(submit);
+    await signedOut.getByLabel(auth.authFields.email).fill(email);
+    await signedOut
+      .getByLabel(auth.authFields.password, { exact: true })
+      .fill(password);
+    await submit.click();
+    const code = signedOut.getByLabel(p.code, { exact: true });
     await expect(code).toHaveValue("ACDE-FGHJ");
+    await expect(signedOut).toHaveURL(/\/devices\/approve$/);
   } finally {
     await context.close();
   }
+});
+
+test("a viewer who opens a pairing link gets no access and the code leaves the address bar", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { workspaceId } = await startWorkspace(page, locale);
+  await becomeRole(workspaceId, "viewer");
+  await page.goto(`/workspaces/${workspaceId}/screens?pair=1&code=ACDE-FGHJ`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page).not.toHaveURL(/code=/);
+  await expect(page).toHaveURL(/[?&]pair=1/);
 });

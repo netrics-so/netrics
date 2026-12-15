@@ -56,6 +56,7 @@ function Page({
   return (
     <PairFlyout
       workspaceId="w1"
+      workspaceName="Acme"
       open={open}
       onOpenChange={(next) => {
         changes.push(next);

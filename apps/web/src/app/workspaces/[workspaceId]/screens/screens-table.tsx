@@ -243,6 +243,7 @@ function focusTargetAfterRevoke(next: string | null): HTMLElement | null {
 
 export function ScreensTable({
   workspaceId,
+  workspaceName,
   rows: given,
   manageReason,
   dashboards,
@@ -250,6 +251,8 @@ export function ScreensTable({
   activeProjectId,
 }: {
   workspaceId: string;
+  /** This workspace's name: the pairing form says the screen goes there. */
+  workspaceName: string;
   rows: ScreenRow[];
   /** Why the role cannot pair, change or revoke screens; null when it can. */
   manageReason: string | null;
@@ -321,6 +324,14 @@ export function ScreensTable({
     [dashboards, scope],
   );
   const pairHref = pair.href("1");
+  // A code a link brought is read once (the flyout keeps it), then taken
+  // out of the address bar in place: Back and a reload never offer it
+  // again, and it stays in the URL only until the page has loaded.
+  const linkCode = pairing ? url.get("code") : null;
+  const { shallow } = url;
+  useEffect(() => {
+    if (linkCode !== null) shallow({ code: null }, "replace");
+  }, [linkCode, shallow]);
 
   const counts = useMemo(() => screenCounts(rows), [rows]);
   // Revoked only while one exists: `?show=revoked` without one is All.
@@ -589,6 +600,7 @@ export function ScreensTable({
       {canManage ? (
         <PairFlyout
           workspaceId={workspaceId}
+          workspaceName={workspaceName}
           open={pairing}
           onOpenChange={(next) => (next ? undefined : pair.close())}
           dashboards={pairDashboards}

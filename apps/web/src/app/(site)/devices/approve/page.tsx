@@ -6,7 +6,6 @@ import { redirect } from "next/navigation";
 import { can } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import { Page } from "@netrics/ui/components/page";
-import { PageHeader } from "@netrics/ui/components/page-header";
 import { PageState } from "@netrics/ui/components/page-state";
 
 import { listDashboards, listProjects, listWorkspaces } from "@/lib/api";
@@ -110,7 +109,6 @@ export default async function ApproveDevicePage({
 
   return (
     <Page>
-      <PageHeader title={t("title")} description={t("description")} />
       <ApprovePairing
         initialCode={code}
         workspaces={pairable}

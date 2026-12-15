@@ -113,6 +113,7 @@ describe("screens page: when a screen was last seen", () => {
     const [auckland, losAngeles] = both(() => (
       <ScreensTable
         workspaceId="w"
+        workspaceName="Acme"
         rows={[row]}
         manageReason={null}
         dashboards={[]}

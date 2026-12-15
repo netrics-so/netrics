@@ -555,12 +555,15 @@ test.describe("update-review", () => {
 // - "pair-flyout": Screens with the pairing flyout open as a link opens
 //   it (`?pair=1&dashboard=<Lobby>&code=`): the code grouped as the TV
 //   shows it, Show on Lobby, the Name suggested by the code's platform
-//   ("Browser"), Cancel and Pair screen.
+//   ("Browser"), the workspace that gets the screen and the caution to
+//   pair only a screen in sight, Cancel and Pair screen.
 // - "approve": /devices/approve?code= (a TV's QR code) in the slim
-//   layout: the header, the same form in a Card, Pair screen in its
-//   footer; one workspace, so no Workspace select.
-// - "approve-done": that page after Pair screen: what was paired, what it
-//   shows, Pair another and Open Screens (focused).
+//   layout: the header, the same form in a Card with the workspace and
+//   the caution above Pair screen in its footer; one workspace, so no
+//   Workspace select.
+// - "approve-done": that page after Pair screen: the success page state
+//   in place of header and form ("Lobby left is paired", where it went,
+//   what the TV does next), Open Screens (focused) and Pair another.
 const FAKE_CODE = "ACDE-FGHJ";
 
 /** The pairing API's answers for FAKE_CODE: a browser screen. */

@@ -30,6 +30,7 @@ import { useNotify } from "@/lib/notify/notify-provider";
  */
 export function PairFlyout({
   workspaceId,
+  workspaceName,
   open,
   onOpenChange,
   dashboards,
@@ -37,6 +38,8 @@ export function PairFlyout({
   onPaired,
 }: {
   workspaceId: string;
+  /** This workspace's name: the form says the screen goes there. */
+  workspaceName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** What the screen may show: the active project's and unassigned ones. */
@@ -57,6 +60,7 @@ export function PairFlyout({
     <PairPanel
       key={opening}
       workspaceId={workspaceId}
+      workspaceName={workspaceName}
       open={open}
       onOpenChange={onOpenChange}
       dashboards={dashboards}
@@ -68,6 +72,7 @@ export function PairFlyout({
 
 function PairPanel({
   workspaceId,
+  workspaceName,
   open,
   onOpenChange,
   dashboards,
@@ -75,6 +80,7 @@ function PairPanel({
   onPaired,
 }: {
   workspaceId: string;
+  workspaceName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   dashboards: ReadonlyArray<{ id: string; name: string }>;
@@ -176,6 +182,7 @@ function PairPanel({
           pairing={pairing}
           dashboards={dashboards}
           workspaceId={workspaceId}
+          workspaceName={workspaceName}
           onSubmit={() => void submit()}
         />
       </GuardedFlyout>
