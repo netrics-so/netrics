@@ -449,6 +449,25 @@ function galleryTest(v: Variant): void {
       await expect(checked).toBeFocused();
       await page.keyboard.press("ArrowLeft");
       await expect(checked).toHaveText(text.form.every15);
+
+      // The secret fields in this engine (#1124): masked text, never a
+      // password field (the engines here all have the mask); the toggle
+      // shows the value and hides it again.
+      for (const slot of ["secret-input", "secret-textarea"]) {
+        const field = form.locator(`[data-slot="${slot}"]`).last();
+        const control = field.locator("input, textarea");
+        const reveal = field.locator('[data-slot="secret-reveal"] button');
+        await expect(control).toHaveCSS("-webkit-text-security", "disc");
+        await expect(control).not.toHaveAttribute("type", "password");
+        await expect(control).toHaveAttribute("autocomplete", "off");
+        await expect(reveal).toHaveAttribute("aria-pressed", "false");
+        await reveal.click();
+        await expect(reveal).toHaveAttribute("aria-pressed", "true");
+        await expect(control).toHaveCSS("-webkit-text-security", "none");
+        await reveal.click();
+        await expect(reveal).toHaveAttribute("aria-pressed", "false");
+        await expect(control).toHaveCSS("-webkit-text-security", "disc");
+      }
     }
 
     // Narrowed: axe on the chosen sections only (the chosen layers had
