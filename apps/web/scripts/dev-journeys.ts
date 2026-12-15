@@ -37,7 +37,10 @@
  * how often next dev recompiled while the journeys ran and whether
  * next dev rewrote apps/web/next-env.d.ts or tsconfig.json, and when;
  * on a failure it lists those lines. In GitHub Actions a failure is also
- * a warning annotation naming the failed journeys.
+ * a warning annotation naming the failed journeys. It prints
+ * `dev-journeys: start` first and, on every way out (a signal and a crash
+ * included), one last line `dev-journeys: result=clean|failed|aborted …`
+ * for the trial's count (#1260).
  *
  * Every process runs in a process group of its own, printed at start and
  * killed at the end, on failure, on SIGINT, SIGTERM or SIGHUP (a second
@@ -53,6 +56,7 @@
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  writeSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -84,6 +88,7 @@ import { warmUp } from "./warm-up.ts";
 const started = Date.now();
 const seconds = () => `${Math.round((Date.now() - started) / 1000)} s`;
 console.log(`dev journeys: runner pid ${process.pid}`);
+console.log("dev-journeys: start");
 
 /** The files next dev may rewrite, with a hash of their content now. */
 const WATCHED = ["next-env.d.ts", "tsconfig.json"];
@@ -152,14 +157,27 @@ const devDir = path.join(webDir, ".next/dev");
 /** How apps/web/.next/dev looked before next dev started. */
 function devDirState(): string {
   if (!existsSync(devDir)) return "absent";
-  const age = Math.round((Date.now() - statSync(devDir).mtimeMs) / 60_000);
   let entries: string[] = [];
   try {
     entries = readdirSync(devDir).sort();
   } catch {
-    // Unreadable: the age says enough.
+    // Unreadable: the folder's own time says what it can.
   }
-  return `present (last written ${age} min ago; ${entries.join(", ") || "empty"})`;
+  // The newest of the folder and its entries: a folder's own time moves
+  // only when an entry is added or removed, not when one is rewritten.
+  const newest = Math.max(
+    ...[devDir, ...entries.map((entry) => path.join(devDir, entry))].map(
+      (file) => {
+        try {
+          return statSync(file).mtimeMs;
+        } catch {
+          return 0;
+        }
+      },
+    ),
+  );
+  const age = Math.round((Date.now() - newest) / 60_000);
+  return `present (newest entry written ${age} min ago; ${entries.join(", ") || "empty"})`;
 }
 
 type HmrRecord = { at: number; url: string; type: string; detail: string };
@@ -190,42 +208,85 @@ function tally(values: string[], limit = 15): string[] {
     .map(([value, n]) => `${value} ×${n}`);
 }
 
-/** The summary (always printed) and the detail (on a failure). */
+const NEXT_DIR = "apps/web/.next/";
+/** Files listed one by one in the timeline (outside apps/web/.next). */
+const OUTSIDE_LISTED = 200;
+/** Paths under apps/web/.next listed as a sample. */
+const INSIDE_SAMPLE = 20;
+
+/**
+ * The summary (always printed), the detail (on a failure) and the full
+ * detail with every changed file (diagnostics.txt). The timeline keeps
+ * every compile line and every HMR message and reload; files outside
+ * apps/web/.next (the suspects) are listed one by one (capped, the cap
+ * named); files under it are one line per folder (count, first and last
+ * write), so cache writes cannot crowd out the rest.
+ */
 function diagnose(input: {
   devDirBefore: string;
   from: number;
   compiles: { at: number; text: string }[];
   changes: Change[];
   hmr: HmrRecord[];
-}): { summary: string[]; detail: string } {
+}): { summary: string[]; detail: string; full: string } {
   const { devDirBefore, from, compiles, changes, hmr } = input;
-  const inTree = changes.filter((c) => !c.path.startsWith("apps/web/.next/"));
+  const outside = changes.filter((c) => !c.path.startsWith(NEXT_DIR));
+  const inside = changes.filter((c) => c.path.startsWith(NEXT_DIR));
   const documents = hmr.filter((r) => r.type === "document load").length;
   const reloads = hmr.filter((r) => /^client: .*reload/.test(r.type));
   const summary = [
     `apps/web/.next/dev before next dev started: ${devDirBefore}`,
-    `files written in the repository while the journeys ran: ${changes.length} (${inTree.length} outside apps/web/.next)`,
+    `files written in the repository while the journeys ran: ${changes.length} (${outside.length} outside apps/web/.next)`,
     `HMR: ${hmr.filter((r) => r.type !== "document load").length} messages, ${documents} document loads, ${reloads.length} reloads the client announced`,
   ];
   const t = (at: number) => `+${((at - from) / 1000).toFixed(1)} s`;
+  // Under apps/web/.next: per folder (its first three levels below it).
+  const folders = new Map<
+    string,
+    { count: number; first: number; last: number }
+  >();
+  for (const change of inside) {
+    const segments = change.path.split("/");
+    // apps/web/.next/dev/cache/turbopack: its first three levels; a file
+    // nearer the top stands under its own folder.
+    const key = segments.slice(0, Math.min(6, segments.length - 1)).join("/");
+    const at = change.mtimeMs ?? from;
+    const folder = folders.get(key) ?? { count: 0, first: at, last: at };
+    folder.count += 1;
+    folder.first = Math.min(folder.first, at);
+    folder.last = Math.max(folder.last, at);
+    folders.set(key, folder);
+  }
+  const listed = outside
+    .filter((c) => c.mtimeMs === undefined || c.mtimeMs >= from)
+    .slice(0, OUTSIDE_LISTED);
+  const unlisted = outside.length - listed.length;
   const timeline = [
     ...compiles.map((line) => ({
       at: line.at,
       text: `next dev: ${line.text}`,
     })),
-    ...changes
-      .filter((c) => c.mtimeMs !== undefined && c.mtimeMs >= from)
-      .map((c) => ({ at: c.mtimeMs!, text: `file ${c.kind}: ${c.path}` })),
     ...hmr
       .filter((r) => !["built", "building", "sync"].includes(r.type))
       .map((r) => ({
         at: r.at,
-        text: `page ${new URL(r.url || "about:blank").pathname}: ${r.type}${r.detail ? ` ${r.detail}` : ""}`,
+        text: `page ${r.url}: ${r.type}${r.detail ? ` ${r.detail}` : ""}`,
       })),
+    ...listed.map((c) => ({
+      at: c.mtimeMs ?? from,
+      text: `file ${c.kind}: ${c.path}`,
+    })),
+    ...[...folders].map(([key, f]) => ({
+      at: f.first,
+      text: `files under ${key}/: ${f.count} written, the last at ${t(f.last)}`,
+    })),
   ]
     .sort((a, b) => a.at - b.at)
-    .slice(0, 150)
     .map((entry) => `${t(entry.at)} ${entry.text.slice(0, 400)}`);
+  if (unlisted > 0)
+    timeline.push(
+      `(${unlisted} more files outside apps/web/.next not listed here; all are in diagnostics.txt)`,
+    );
   const orNone = (lines: string[]) => (lines.length ? lines : ["(none)"]);
   const reasons = hmr
     .filter((r) => r.type === "reloadPage" || r.type.startsWith("client:"))
@@ -233,14 +294,29 @@ function diagnose(input: {
   const updates = hmr
     .filter((r) => r.type === "turbopack-message")
     .map((r) => r.detail.slice(0, 400));
+  const sample = inside
+    .slice(0, INSIDE_SAMPLE)
+    .map((c) => `${c.kind}: ${c.path}`);
+  if (inside.length > INSIDE_SAMPLE)
+    sample.push(
+      `(${inside.length - INSIDE_SAMPLE} more; all in diagnostics.txt)`,
+    );
   const detail = [
     ...summary,
     "",
     "--- files written in the repository during the journeys (by folder) ---",
-    ...orNone(groupChanges(changes).slice(0, 40)),
+    ...orNone(groupChanges(changes)),
     "",
-    "--- outside apps/web/.next, each (first 50) ---",
-    ...orNone(inTree.slice(0, 50).map((c) => `${c.kind}: ${c.path}`)),
+    `--- outside apps/web/.next, each (first ${OUTSIDE_LISTED}) ---`,
+    ...orNone(
+      outside.slice(0, OUTSIDE_LISTED).map((c) => `${c.kind}: ${c.path}`),
+    ),
+    ...(outside.length > OUTSIDE_LISTED
+      ? [`(${outside.length - OUTSIDE_LISTED} more; all in diagnostics.txt)`]
+      : []),
+    "",
+    `--- under apps/web/.next, a sample (first ${INSIDE_SAMPLE}) ---`,
+    ...orNone(sample),
     "",
     "--- HMR messages by type ---",
     ...orNone(tally(hmr.map((r) => r.type))),
@@ -251,14 +327,65 @@ function diagnose(input: {
     "--- what Turbopack's updates named ---",
     ...orNone(tally(updates)),
     "",
-    "--- timeline from the journeys' start (first 150) ---",
+    "--- timeline from the journeys' start (every compile line and HMR message) ---",
     ...orNone(timeline),
   ].join("\n");
-  return { summary, detail };
+  const full = [
+    detail,
+    "",
+    "--- every file written in the repository during the journeys ---",
+    ...orNone(
+      changes.map(
+        (c) =>
+          `${c.mtimeMs === undefined ? "" : `${t(c.mtimeMs)} `}${c.kind}: ${c.path}`,
+      ),
+    ),
+  ].join("\n");
+  return { summary, detail, full };
 }
 
+/*
+ * One result line on every way out, so the trial (#1260) is counted by a
+ * search of the logs: `dev-journeys: result=clean|failed|aborted …`.
+ * Only result=clean is a clean run. `aborted`: the script was stopped (a
+ * signal: the step's timeout, a cancel) or crashed before it decided.
+ */
+const outcome = {
+  stage: "setup" as "setup" | "journeys" | "done",
+  recompiles: (): number | null => null,
+  failedJourneys: null as number | null,
+  documents: null as number | null,
+  outsideWrites: null as number | null,
+  printed: false,
+};
+function resultLine(result: "clean" | "failed" | "aborted"): string {
+  const value = (n: number | null) => (n === null ? "unknown" : String(n));
+  return `dev-journeys: result=${result} stage=${outcome.stage} recompiles=${value(outcome.recompiles())} failed_journeys=${value(outcome.failedJourneys)} document_loads=${value(outcome.documents)} writes_outside_next=${value(outcome.outsideWrites)}`;
+}
+let signalled: string | null = null;
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  // Beside dev-server's own handler, which stops the groups and exits.
+  process.on(signal, () => (signalled ??= signal));
+function printResult(wanted: "clean" | "failed" | "aborted") {
+  if (outcome.printed) return;
+  outcome.printed = true;
+  // Stopped from outside: whatever the journeys did after that is no run.
+  const result = signalled ? "aborted" : wanted;
+  if (signalled) outcome.failedJourneys = null; // Killed, not judged.
+  // Synchronous: also from the exit handler.
+  writeSync(
+    1,
+    `${resultLine(result)}${signalled ? ` signal=${signalled}` : ""}\n`,
+  );
+}
+// Registered after dev-server's own handlers would be too late for an
+// early crash; `exit` runs on every way out, signals included (their
+// handlers end with process.exit).
+process.on("exit", () => printResult("aborted"));
+
 const failures: string[] = [];
-let diagnosis: { summary: string[]; detail: string } | null = null;
+let diagnosis: { summary: string[]; detail: string; full: string } | null =
+  null;
 let journeys: string[] = [];
 let devOutput = "";
 let recompiles: string[] = [];
@@ -298,6 +425,7 @@ try {
     },
   );
   const devDirBefore = devDirState();
+  console.log(`apps/web/.next/dev before next dev starts: ${devDirBefore}`);
   const dev = startDevServer({ port: webPort, host: "localhost", env: ports });
   try {
     await waitForOwnServer("API", server, apiPort, `${api}/health/live`);
@@ -311,6 +439,14 @@ try {
     ran = true;
     const treeBefore = snapshot(repoDir);
     const from = Date.now();
+    outcome.stage = "journeys";
+    outcome.recompiles = () =>
+      dev
+        .lines()
+        .filter(
+          (line) =>
+            line.at >= from && /compil|reload|fast refresh/i.test(line.text),
+        ).length;
     const report = path.join(runDir, "results.json");
     const playwright = spawnGroup(
       "Playwright",
@@ -345,15 +481,16 @@ try {
       .filter((line) => /compil|reload|fast refresh/i.test(line.text))
       .map((line) => ({ at: line.at, text: line.text.trim() }));
     recompiles = compiles.map((line) => line.text);
-    diagnosis = diagnose({
-      devDirBefore,
-      from,
-      compiles,
-      changes,
-      hmr: hmrRecords(runDir),
-    });
+    const hmr = hmrRecords(runDir);
+    diagnosis = diagnose({ devDirBefore, from, compiles, changes, hmr });
+    outcome.documents = hmr.filter((r) => r.type === "document load").length;
+    outcome.outsideWrites = changes.filter(
+      (c) => !c.path.startsWith(NEXT_DIR),
+    ).length;
+    outcome.failedJourneys = 0;
     if (code !== 0) {
       journeys = failedJourneys(report);
+      outcome.failedJourneys = journeys.length;
       failures.push(
         `the journeys failed (exit code ${code})${journeys.length ? `: ${journeys.join("; ")}` : ""}`,
       );
@@ -389,14 +526,18 @@ if (failures.length > 0) {
       }${ran ? ` Recompiles during the journeys: ${recompiles.length}.` : ""} Report: the dev-journeys-report artifact.`,
     );
   if (diagnosis)
-    writeFileSync(path.join(runDir, "diagnostics.txt"), diagnosis.detail);
+    writeFileSync(path.join(runDir, "diagnostics.txt"), diagnosis.full);
   console.error(
     `next dev journeys failed:\n${failures.join("\n")}\n\n` +
       `--- next dev's compile and reload lines during the journeys ---\n${recompiles.join("\n") || "(none)"}\n\n` +
       (diagnosis ? `${diagnosis.detail}\n\n` : "") +
       `--- next dev output ---\n${devOutput}\n\nOutput kept in ${runDir}`,
   );
+  if (outcome.stage === "journeys" && !signalled) outcome.stage = "done";
+  printResult("failed");
   process.exit(1);
 }
 rmSync(runDir, { recursive: true, force: true });
 console.log(`next dev renders every area's journey (${seconds()}).`);
+outcome.stage = "done";
+printResult("clean");

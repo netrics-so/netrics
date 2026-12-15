@@ -1,5 +1,6 @@
 import {
   mkdirSync,
+  symlinkSync,
   mkdtempSync,
   rmSync,
   utimesSync,
@@ -69,5 +70,18 @@ describe("tree snapshots", () => {
       kind: "changed",
       mtimeMs: 5_000_000,
     });
+  });
+
+  it("does not follow or list symbolic links (no loops)", () => {
+    write("linked/real.txt", "a", 1_000);
+    symlinkSync(root, path.join(root, "linked/loop"));
+    symlinkSync(
+      path.join(root, "linked/real.txt"),
+      path.join(root, "linked/alias.txt"),
+    );
+    const files = [...snapshot(root).keys()].filter((file) =>
+      file.startsWith("linked/"),
+    );
+    expect(files).toEqual(["linked/real.txt"]);
   });
 });

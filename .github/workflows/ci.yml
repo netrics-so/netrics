@@ -57,8 +57,22 @@ jobs:
       # warning annotation naming the journeys, and their report is
       # uploaded. It becomes blocking after 20 consecutive clean runs on
       # pull requests against redesign/web-ui (#1260).
+      # The journeys' browser, in a step of its own (#1260): a slow
+      # package mirror once used up the journeys' 6 minutes before they
+      # started. Not blocking either; when it fails the journeys do not
+      # run and print no result line, so the trial does not count that
+      # run as clean (a clean run prints `dev-journeys: result=clean`).
+      - name: Browser for the development-mode journeys
+        id: dev-journeys-browser
+        continue-on-error: true
+        timeout-minutes: 10
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Development-mode journeys not run
+        if: steps.dev-journeys-browser.outcome == 'failure'
+        run: echo "::warning title=Dev-mode journeys not run (trial, #1260)::The browser install failed; this run does not count in the trial."
       - name: pnpm web:dev-journeys
         id: dev-journeys
+        if: steps.dev-journeys-browser.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 6
         env:
@@ -74,7 +88,6 @@ jobs:
         run: |
           psql postgres://netrics:netrics@localhost:5432/postgres -c "create database netrics_dev"
           pnpm db:migrate
-          pnpm exec playwright install --with-deps chromium
           pnpm web:dev-journeys
       # `failure()` does not see a step that continues on error.
       - name: Development-mode journeys report

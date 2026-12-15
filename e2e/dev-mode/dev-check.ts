@@ -108,16 +108,34 @@ function hmrRecord(direction: "in" | "out", payload: string | Buffer) {
 function recordHmr(page: Page) {
   const dir = process.env.NETRICS_DEV_JOURNEYS_RUN_DIR;
   if (!dir) return;
-  mkdirSync(path.join(dir, "hmr"), { recursive: true });
+  try {
+    mkdirSync(path.join(dir, "hmr"), { recursive: true });
+  } catch {
+    return;
+  }
   const file = path.join(dir, "hmr", `${randomUUID()}.jsonl`);
-  const write = (record: { type: string; detail: string }) =>
-    appendFileSync(
-      file,
-      `${JSON.stringify({ at: Date.now(), url: page.url(), ...record })}\n`,
-    );
+  // Paths only: no query string or fragment leaves the page.
+  const pathOf = (url: string) => {
+    try {
+      return new URL(url).pathname;
+    } catch {
+      return "";
+    }
+  };
+  // Never fails a journey: the diagnostics are a by-product.
+  const write = (record: { type: string; detail: string }) => {
+    try {
+      appendFileSync(
+        file,
+        `${JSON.stringify({ at: Date.now(), url: pathOf(page.url()), ...record })}\n`,
+      );
+    } catch {
+      // A full disk or a removed folder: the record is lost, not the run.
+    }
+  };
   page.on("websocket", (socket) => {
     if (!socket.url().includes("/_next/")) return;
-    write({ type: "socket opened", detail: socket.url() });
+    write({ type: "socket opened", detail: pathOf(socket.url()) });
     socket.on("framereceived", (frame) => {
       const record = hmrRecord("in", frame.payload);
       if (record) write(record);
@@ -127,7 +145,7 @@ function recordHmr(page: Page) {
       if (record) write(record);
     });
   });
-  page.on("load", () => write({ type: "document load", detail: page.url() }));
+  page.on("load", () => write({ type: "document load", detail: "" }));
 }
 
 /** Watches `page` from now on; `healthy(step)` fails on anything seen. */
