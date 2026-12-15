@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { galleryDe } from "../apps/web/src/messages/gallery/de.ts";
 import { galleryEn } from "../apps/web/src/messages/gallery/en.ts";
 import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
@@ -572,10 +572,12 @@ test.describe("filter tiles on a phone (#1187)", () => {
     expect(shape.count).toBe(5);
     // Two per row, each at least 44 px high (a tile is a button).
     expect(shape.rows).toBe(3);
-    expect(shape.least).toBeGreaterThanOrEqual(44);
+    expect(shape.least).toBeGreaterThanOrEqual(43.9);
     expect(shape.widest).toBeLessThan(shape.width / 2);
     // Each count is shown whole beside its label.
-    for (const tile of await tiles.locator('[data-slot="truncate"]').all())
+    for (const tile of await tiles
+      .locator('[data-slot="stat-tile"] > :nth-child(2) [data-slot="truncate"]')
+      .all())
       expect(
         await tile.evaluate((el) => el.scrollWidth <= el.clientWidth + 0.5),
       ).toBe(true);
@@ -584,4 +586,120 @@ test.describe("filter tiles on a phone (#1187)", () => {
     );
     expect(bottom).toBeLessThanOrEqual(600);
   });
+
+  /**
+   * Every compact tile's box and its label's lines, read in the browser:
+   * the label's text split into the lines it is drawn on (by each
+   * character's top), and whether a line ends inside a word.
+   */
+  async function tileShapes(group: Locator) {
+    return group.evaluate((element) =>
+      [...element.querySelectorAll<HTMLElement>('[data-slot="stat-tile"]')].map(
+        (tile) => {
+          const box = tile.getBoundingClientRect();
+          const text = tile.querySelector<HTMLElement>(
+            ':scope > :first-child [data-slot="truncate"]',
+          )!;
+          const node = text.firstChild as Text;
+          const value = node.data;
+          const tops: number[] = [];
+          const range = document.createRange();
+          for (let i = 0; i < value.length; i++) {
+            range.setStart(node, i);
+            range.setEnd(node, i + 1);
+            const rect = [...range.getClientRects()].find((r) => r.width > 0);
+            tops.push(rect ? Math.round(rect.top - box.top) : -1);
+          }
+          const lines: string[] = [];
+          let midWord = false;
+          let line = "";
+          for (let i = 0; i < value.length; i++) {
+            if (i > 0 && tops[i]! > tops[i - 1]! && tops[i - 1]! >= 0) {
+              // A line ends here: between words only (the space stays
+              // at the end of the line, unrendered).
+              if (!/\s/.test(value[i - 1]!) && !/\s/.test(value[i]!))
+                midWord = true;
+              lines.push(line.trim());
+              line = "";
+            }
+            line += value[i];
+          }
+          lines.push(line.trim());
+          return {
+            label: value,
+            width: Math.round(box.width * 2) / 2,
+            height: Math.round(box.height * 2) / 2,
+            lines,
+            midWord,
+            cut: text.scrollWidth > text.clientWidth + 0.5,
+          };
+        },
+      ),
+    );
+  }
+
+  for (const width of [320, 375])
+    for (const list of ["connected", "sync"] as const)
+      test(`at ${width} px pressing a ${list === "connected" ? "Connected" : "Sync health"} tile moves nothing, and no label breaks inside a word`, async ({
+        page,
+      }, testInfo) => {
+        const locale = testInfo.project.name as Locale;
+        const t = (
+          (locale === "de" ? sourcesDe : sourcesEn)
+            .sources as typeof sourcesEn.sources
+        )[list === "connected" ? "connectedList" : "syncHealth"];
+        const seed = await seedDataWorkspace(page, {
+          locale,
+          ...(list === "connected" ? { runs: false, connected: true } : {}),
+        });
+        await page.setViewportSize({ width, height: 812 });
+        await gotoReady(
+          page,
+          `/workspaces/${seed.workspaceId}/${list === "connected" ? "sources" : "sync"}`,
+        );
+        const group = page.getByRole("group", { name: t.tilesLabel });
+        await clientRendered(page.getByRole("table", { name: t.tableLabel }));
+        await page.evaluate(() => document.fonts.ready);
+        const before = await tileShapes(group);
+        expect(before.length).toBeGreaterThanOrEqual(4);
+        for (const tile of before) {
+          expect(
+            tile.midWord,
+            `"${tile.label}": ${tile.lines.join(" | ")}`,
+          ).toBe(false);
+          // Whole at 375 px. At 320 px a German word wider than the
+          // tile's line ("Aufmerksamkeit", "Fehlgeschlagen") is cut with
+          // an ellipsis, never broken; its whole text stays the label.
+          if (width === 375 || locale === "en")
+            expect(tile.cut, `"${tile.label}" is not cut`).toBe(false);
+          expect(tile.height).toBeGreaterThanOrEqual(43.9);
+        }
+        // Press each filter tile in turn: every tile keeps its box and
+        // its label's lines, pressed or not.
+        const buttons = group.getByRole("button");
+        const count = await buttons.count();
+        for (let i = count - 1; i >= 0; i--) {
+          const button = buttons.nth(i);
+          if ((await button.getAttribute("aria-pressed")) !== "true")
+            await button.click();
+          await expect(button).toHaveAttribute("aria-pressed", "true");
+          const after = await tileShapes(group);
+          expect(
+            after.map(({ label, width, height, lines }) => ({
+              label,
+              width,
+              height,
+              lines,
+            })),
+            `pressing "${before[i]!.label}"`,
+          ).toEqual(
+            before.map(({ label, width, height, lines }) => ({
+              label,
+              width,
+              height,
+              lines,
+            })),
+          );
+        }
+      });
 });

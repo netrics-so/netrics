@@ -122,11 +122,17 @@ describe("DataTable", () => {
       await cleanup();
       return took;
     };
-    // Warm up (the first render loads the modules), then compare: a
-    // limit relative to 50 rows holds on a slow runner too (#1180).
+    // Warm up (the first render loads the modules), then compare the
+    // fastest of three runs each: a limit relative to 50 rows holds on a
+    // slow or busy runner too (#1180).
     await time(many.slice(0, 50));
-    const fifty = await time(many.slice(0, 50));
-    const all = await time(many);
+    const fastest = async (rows: Source[]) => {
+      let best = Infinity;
+      for (let run = 0; run < 3; run++) best = Math.min(best, await time(rows));
+      return best;
+    };
+    const fifty = await fastest(many.slice(0, 50));
+    const all = await fastest(many);
     expect(all).toBeLessThan(15 * Math.max(fifty, 10));
   });
 

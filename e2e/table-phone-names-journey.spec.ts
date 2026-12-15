@@ -310,7 +310,8 @@ test("a long name beside the longest German chip, stacked with its icon at 768 p
  * Where a stacked table puts its chips (#1180), for any primary column
  * (a name or a time): each chip with its text and whether it sits under
  * the primary cell, and whether the Status header is above every chip
- * (above it, and overlapping it across).
+ * (above it, and overlapping it across); and the header row: its height
+ * and whether the Status header shares the primary header's line.
  */
 async function chipPlacement(table: Locator) {
   return table.evaluate((element) => {
@@ -320,6 +321,12 @@ async function chipPlacement(table: Locator) {
       'thead [data-place="status"]',
     )!;
     const head = header.getBoundingClientRect();
+    const primaryHead = element
+      .querySelector<HTMLElement>('thead [data-place="primary"]')!
+      .getBoundingClientRect();
+    const headerRow = element
+      .querySelector<HTMLElement>("thead tr")!
+      .getBoundingClientRect();
     const chips = [
       ...element.querySelectorAll<HTMLElement>(
         'tbody [data-slot="data-table-row"]',
@@ -345,7 +352,18 @@ async function chipPlacement(table: Locator) {
         },
       ];
     });
-    return chips;
+    return {
+      chips,
+      headerHeight: headerRow.height,
+      statusOnNameLine:
+        Math.abs(
+          head.top +
+            head.height / 2 -
+            (primaryHead.top + primaryHead.height / 2),
+        ) < 4,
+      // In the row's end half (before the menu's column).
+      statusAtEnd: head.left > headerRow.left + headerRow.width / 2,
+    };
   });
 }
 
@@ -381,7 +399,7 @@ for (const tab of ["overview", "sync"] as const)
         ? t.connectionPage.runs.tableLabel
         : t.connectionPage.sync.runsTableLabel,
     );
-    const chips = await chipPlacement(table);
+    const { chips } = await chipPlacement(table);
     const failed = chips.filter(
       (chip) => chip.text === t.syncHealth.results.failed,
     );
@@ -407,7 +425,7 @@ test("Sync health's runs: short chips beside the names, the Status header above 
     t.syncHealth.tableLabel,
   );
   expectNamesWin(await stackedRows(table));
-  const chips = await chipPlacement(table);
+  const { chips } = await chipPlacement(table);
   expect(chips.length).toBeGreaterThan(0);
   for (const chip of chips) {
     expect(chip.below, `"${chip.text}" beside the name`).toBe(false);
@@ -417,7 +435,7 @@ test("Sync health's runs: short chips beside the names, the Status header above 
   }
 });
 
-test('the German "Anmeldung fehlgeschlagen" sits below the name on Connected, the Status header above the chips, at 375 px', async ({
+test('the German "Anmeldung fehlgeschlagen" sits below the name on Connected, the header stays one row with Status at its end, at 375 px', async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -432,13 +450,18 @@ test('the German "Anmeldung fehlgeschlagen" sits below the name on Connected, th
     `/workspaces/${seed.workspaceId}/sources`,
     sources(locale).connectedList.tableLabel,
   );
-  const chips = await chipPlacement(table);
-  const long = chips.find((chip) => chip.text === "Anmeldung fehlgeschlagen");
+  const placement = await chipPlacement(table);
+  const long = placement.chips.find(
+    (chip) => chip.text === "Anmeldung fehlgeschlagen",
+  );
   expect(long, "a source whose sign-in failed").toBeDefined();
-  expect(long!.below).toBe(true);
-  for (const chip of chips)
-    expect(chip.headerAbove, `the Status header above "${chip.text}"`).toBe(
-      true,
-    );
+  for (const chip of placement.chips)
+    expect(chip.below, `"${chip.text}" under its name`).toBe(true);
+  // The header row stays one compact row (fix round 1, #1180): Status
+  // (its sort button) at the end of the Name header's line, not a
+  // second line under it.
+  expect(placement.statusOnNameLine).toBe(true);
+  expect(placement.statusAtEnd).toBe(true);
+  expect(placement.headerHeight).toBeLessThanOrEqual(64);
   expectNamesWin(await stackedRows(table));
 });

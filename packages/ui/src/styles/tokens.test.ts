@@ -289,13 +289,15 @@ describe("tokens.css", () => {
     ];
 
     // A pressed toggle (a filter tile, #1192): its text reads on its
-    // surface, and the surface is a clear step from the page's surface
-    // and from the hover fill (--subtle), not a faint one.
+    // surface, and the surface is a clear step from what is beside it:
+    // a resting tile (--background), a hovered one (--subtle) and the
+    // page's surface around the tiles.
     pairs.push(
       ["--ink", "--selected", 4.5],
       ["--ink-muted", "--selected", 4.5],
-      ["--selected", "--surface", 1.25],
+      ["--selected", "--background", 1.25],
       ["--selected", "--subtle", 1.25],
+      ["--selected", "--surface", 1.25],
       // Its line is the ink: a non-text mark, 3:1 on its own surface.
       ["--selected-line", "--selected", 3],
     );

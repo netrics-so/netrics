@@ -13,12 +13,13 @@ const noop = () => {};
 
 /**
  * The markup of StatTile before it could be a toggle (Task 9), with the
- * compact classes a group on a phone switches on (#1187).
+ * compact classes a group on a phone switches on (#1187), and its
+ * label's text in a Truncate that wraps between words (#1192 fix round 1).
  */
 const BEFORE_FULL =
-  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4 tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-3 tile-compact:py-1.5" data-testid="tile" aria-describedby="why" id="rev"><dt class="text-[13px] break-words text-ink-muted tile-compact:min-w-0 tile-compact:flex-1 tile-compact:leading-4 tile-compact:hyphens-auto">Revenue</dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums tile-compact:mt-0 tile-compact:max-w-[40%] tile-compact:shrink-0 tile-compact:text-base tile-compact:leading-5 tile-compact:tracking-normal"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">€12,480</span></dd><dd class="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted tile-compact:sr-only"><span>+12%</span><span>last 30 days</span></dd></dl>';
+  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4 tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-2.5 tile-compact:py-1.5" data-testid="tile" aria-describedby="why" id="rev"><dt class="flex min-w-0 items-baseline text-[13px] text-ink-muted tile-compact:flex-1 tile-compact:items-center tile-compact:leading-4"><span aria-hidden="true" data-slot="stat-tile-mark" class="me-1.5 hidden size-3.5 shrink-0 items-center justify-center tile-compact:flex"></span><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)] flex-1 [--truncate-wrap:normal] hyphens-manual tile-compact:[overflow-wrap:normal]">Revenue</span></dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums tile-compact:mt-0 tile-compact:max-w-[40%] tile-compact:shrink-0 tile-compact:text-base tile-compact:leading-5 tile-compact:tracking-normal"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">€12,480</span></dd><dd class="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted tile-compact:sr-only"><span>+12%</span><span>last 30 days</span></dd></dl>';
 const BEFORE_BARE =
-  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4 tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-3 tile-compact:py-1.5"><dt class="text-[13px] break-words text-ink-muted tile-compact:min-w-0 tile-compact:flex-1 tile-compact:leading-4 tile-compact:hyphens-auto">Sources</dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums tile-compact:mt-0 tile-compact:max-w-[40%] tile-compact:shrink-0 tile-compact:text-base tile-compact:leading-5 tile-compact:tracking-normal"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">12</span></dd></dl>';
+  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4 tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-2.5 tile-compact:py-1.5"><dt class="flex min-w-0 items-baseline text-[13px] text-ink-muted tile-compact:flex-1 tile-compact:items-center tile-compact:leading-4"><span aria-hidden="true" data-slot="stat-tile-mark" class="me-1.5 hidden size-3.5 shrink-0 items-center justify-center tile-compact:flex"></span><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)] flex-1 [--truncate-wrap:normal] hyphens-manual tile-compact:[overflow-wrap:normal]">Sources</span></dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums tile-compact:mt-0 tile-compact:max-w-[40%] tile-compact:shrink-0 tile-compact:text-base tile-compact:leading-5 tile-compact:tracking-normal"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">12</span></dd></dl>';
 
 describe("StatTile", () => {
   it("pairs its label with the value, in tabular numerals", () => {
@@ -31,7 +32,9 @@ describe("StatTile", () => {
       />,
     );
     expect(html).toMatch(/^<dl/);
-    expect(html).toMatch(/<dt[^>]*>Revenue<\/dt>/);
+    expect(html).toMatch(
+      /<dt[^>]*>.*<span[^>]*data-slot="truncate"[^>]*>Revenue<\/span><\/dt>/,
+    );
     expect(html).toMatch(
       /<dd[^>]*tabular-nums[^>]*><span[^>]*>€12,480<\/span><\/dd>/,
     );
@@ -59,7 +62,9 @@ describe("StatTile", () => {
         valueText="every 5 minutes (default)"
       />,
     );
-    const cut = container.querySelector<HTMLElement>('[data-slot="truncate"]')!;
+    const cut = container.querySelector<HTMLElement>(
+      'dd [data-slot="truncate"]',
+    )!;
     Object.defineProperty(cut, "scrollWidth", { value: 200 });
     Object.defineProperty(cut, "clientWidth", { value: 100 });
     await act(async () => {
@@ -77,11 +82,25 @@ describe("StatTile", () => {
     expect(html.match(/<dd/g)).toHaveLength(1);
   });
 
-  it("wraps a long label instead of overflowing", () => {
+  it("wraps a long label between words, never hyphenated; a word wider than a compact tile is cut, its whole text the title", () => {
     const html = renderToStaticMarkup(
       <StatTile label="Durchschnittlicher Bestellwert" value="1" />,
     );
-    expect(html).toMatch(/<dt[^>]*class="[^"]*\bbreak-words\b/);
+    const text =
+      /<span data-slot="truncate" class="([^"]*)"[^>]*>Durchschnittlicher/
+        .exec(html)![1]!
+        .split(" ");
+    // Wraps (Truncate's --truncate-wrap), at a word; inside a word only
+    // on a large tile.
+    expect(text).toEqual(
+      expect.arrayContaining([
+        "[--truncate-wrap:normal]",
+        "hyphens-manual",
+        "tile-compact:[overflow-wrap:normal]",
+        "text-ellipsis",
+      ]),
+    );
+    expect(text).not.toContain("hyphens-auto");
   });
 });
 
@@ -195,7 +214,9 @@ describe("StatTile pressed look (fix round 1)", () => {
       <StatTile label="Failing" value="2" pressed onPressedChange={() => {}} />,
     );
     // The label turns ink (from muted) and the check does not use the accent.
-    expect(html).toMatch(/<span class="[^"]*\btext-ink\b[^"]*">Failing/);
+    expect(html).toMatch(
+      /<span class="[^"]*\btext-ink\b[^"]*"><span[^>]*data-slot="stat-tile-mark"/,
+    );
     expect(html).toMatch(
       /<svg(?=[^>]*data-slot="stat-tile-check")(?=[^>]*class="[^"]*\btext-ink\b)/,
     );
@@ -244,11 +265,13 @@ describe("StatTile pressed look (#1192)", () => {
         "ring-inset",
       ]),
     );
-    // The label in ink and semibold; the check mark beside it.
+    // The label in ink; the check mark beside it, drawn.
     expect(on).toMatch(
-      /<span class="(?=[^"]*\btext-ink\b)(?=[^"]*\bfont-semibold\b)[^"]*">Failing/,
+      /<span class="[^"]*\btext-ink\b[^"]*"><span[^>]*data-slot="stat-tile-mark"/,
     );
-    expect(on).toContain('data-slot="stat-tile-check"');
+    expect(on).toMatch(
+      /<svg(?=[^>]*data-slot="stat-tile-check")(?![^>]*\binvisible\b)/,
+    );
     const off = tile(false);
     const offClasses = off
       .match(/^<button[^>]*class="([^"]*)"/)![1]!
@@ -256,10 +279,21 @@ describe("StatTile pressed look (#1192)", () => {
     expect(off).toMatch(/^<button[^>]*aria-pressed="false"/);
     expect(offClasses).not.toContain("bg-selected");
     expect(offClasses.filter((c) => /^ring-/.test(c))).toEqual([]);
-    expect(off).not.toMatch(
-      /<span class="[^"]*\bfont-semibold\b[^"]*">Failing/,
+    // Toggling moves nothing: the label keeps its weight in both
+    // states, and the check keeps its place, not drawn (#1192 fix round 1).
+    for (const html of [on, off])
+      expect(html).not.toMatch(
+        /<span class="[^"]*\bfont-semibold\b[^"]*"><span[^>]*data-slot="stat-tile-mark"/,
+      );
+    expect(off).toMatch(
+      /<svg(?=[^>]*data-slot="stat-tile-check")(?=[^>]*\binvisible\b)/,
     );
-    expect(off).not.toContain('data-slot="stat-tile-check"');
+    // A compact tile's mark before the label: the check while pressed,
+    // an empty place of the same size while not.
+    const mark = (html: string) =>
+      /<span[^>]*data-slot="stat-tile-mark"[^>]*>(.*?)<\/span>/.exec(html)![1];
+    expect(mark(on)).toMatch(/^<svg/);
+    expect(mark(off)).toBe("");
   });
 });
 

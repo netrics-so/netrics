@@ -325,8 +325,8 @@
   }
   /* A third switch, narrow: a frame under the table's own narrow width
      (dt-n-<rem>, from layoutWidths: its name beside its widest chip and
-     the menu) puts a stacked row's chip, and the Status header, under
-     the name, so the name has the whole line (#1160, #1180). A table of
+     the menu) puts a stacked row's chip under the name, so the name
+     has the whole line (#1160, #1180); the header row stays one row. A table of
      short chips keeps them beside the name in a card on a phone; one
      with "Anmeldung fehlgeschlagen" moves them below. One rule per step
      (NARROW_WIDTH_STEPS). */
@@ -1704,9 +1704,10 @@
     justify-self: var(--dt-narrow-justify, var(--dt-stack-justify, auto));
     margin-top: var(--dt-narrow-gap, 0);
   }
-  /* Narrow: a row's chip under its name, and the Status header under
-     the name's header, so the header stays over its chips. */
-  [data-dt] > table > * > tr > [data-place="status"] {
+  /* Narrow: a row's chip under its name. The Status header keeps its
+     place at the end of the header row: one compact row as when the
+     chips are beside the names, its sort button where it was. */
+  [data-dt] > table > tbody > tr > [data-place="status"] {
     --dt-narrow-column: var(--dt-stack) var(--dt-narrow) 1;
     --dt-narrow-row: var(--dt-stack) var(--dt-narrow) 2;
     --dt-narrow-justify: var(--dt-stack) var(--dt-narrow) start;

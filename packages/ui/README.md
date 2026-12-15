@@ -175,7 +175,7 @@ accent is chosen), and the gallery's look switcher may set `--accent`,
 | Surfaces    | `--background`, `--surface`, `--subtle`, `--fill`                                                                                                                                                                                                                                              |
 | Text        | `--ink`, `--ink-muted`, `--ink-faint` (decoration only: 3:1; placeholders use `--ink-muted`), `--on-ink`                                                                                                                                                                                       |
 | Lines       | `--line`, `--line-soft`, `--line-strong`                                                                                                                                                                                                                                                       |
-| Selected    | `--selected` (a pressed toggle's surface: 1.25:1 or more against `--surface` and the hover `--subtle`, text 4.5:1 on it), `--selected-line` (its 1.5 px line; the ink) (`bg-selected`, `ring-selected-line`)                                                                                   |
+| Selected    | `--selected` (a pressed toggle's surface: 1.25:1 or more against a resting tile `--background`, the hover `--subtle` and `--surface`; text 4.5:1 on it), `--selected-line` (its 1.5 px line; the ink) (`bg-selected`, `ring-selected-line`)                                                    |
 | Accent      | `--accent`, `--on-accent` (the accent equals ink until it is chosen)                                                                                                                                                                                                                           |
 | Status      | `--ok`, `--ok-tint`, `--warn`, `--warn-tint`, `--warn-ink`, `--bad`, `--bad-tint`, `--ok-on-ink`, `--bad-on-ink`                                                                                                                                                                               |
 | Layers      | `--scrim` (`bg-scrim`), `--shadow-layer`, `--shadow-menu`, `--shadow-pill`, `--shadow-raised` (`shadow-layer`, `shadow-menu`, `shadow-pill`, `shadow-raised`), `--z-layer` (`z-(--z-layer)`: every layer and popup, the later-opened above), `--z-notice` (the phone's notice bar, under them) |
@@ -883,8 +883,8 @@ the page, which turns serialisable rows and catalog text into columns.
   the gaps and 8.5 rem for a chip's longest word), less 2.75 rem more
   where the name's icon shows (from 720 px). In a frame under the
   table's own narrow width the chip goes under the name instead, so the
-  name has the whole line, and the Status header goes under the name's
-  header, over the chips (#1180). The narrow width is what the name and
+  name has the whole line; the header row stays one compact row, the
+  Status header and its sort button at its end (#1180). The narrow width is what the name and
   the widest chip need side by side: the primary cell's least width (8
   rem for a name, which wraps at a word; a time or another content
   column its own least width) plus the status column's (set it with
@@ -1200,8 +1200,10 @@ its content.
   same look; its line (`description`, `trend`) is the button's
   description (`aria-describedby`), not part of its name. Pressed shows
   as the selected surface (`--selected`) with a 1.5 px line in the ink
-  (`--selected-line`) inside the tile, the label in ink and semibold and
-  a check mark: never by colour alone, and never as the 2 px focus ring,
+  (`--selected-line`) inside the tile, the label in ink and a check
+  mark; toggling moves nothing (the label keeps its weight, the check
+  keeps its place while not drawn), and the label wraps between words
+  only, a word wider than a compact tile cut with its title: never by colour alone, and never as the 2 px focus ring,
   which sits outside the tile with a gap (#1192). Hover is the faint
   `--subtle`. `trend` must then hold nothing interactive. A filter
   that is a single choice keeps one tile pressed ("All" while no other

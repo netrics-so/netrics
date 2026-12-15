@@ -122,7 +122,7 @@ describe("styles.css", () => {
       .trim();
   };
 
-  it("narrow (a frame under the table's own narrow width, #1180), a stacked row's chip and the Status header go under the name, and the name's column keeps its least width (#1160)", () => {
+  it("narrow (a frame under the table's own narrow width, #1180), a stacked row's chip goes under the name while the header row stays one row, and the name's column keeps its least width (#1160)", () => {
     // No fixed width any more: one rule per step of the table's narrow
     // width (dt-n-<rem>, from layoutWidths).
     expect(styles).not.toMatch(/@container \(width < 21rem\)/);
@@ -136,8 +136,12 @@ describe("styles.css", () => {
       return Number(match[1]);
     });
     expect(steps).toEqual(NARROW_WIDTH_STEPS);
-    // Rows and the header alike: the Status header sits over the chips.
-    const body = rule('[data-dt] > table > * > tr > [data-place="status"]');
+    // Rows only: the header row stays one compact row, the Status
+    // header (and its sort button) at its end.
+    expect(styles).not.toContain(
+      '[data-dt] > table > * > tr > [data-place="status"] {',
+    );
+    const body = rule('[data-dt] > table > tbody > tr > [data-place="status"]');
     expect(body).toContain(
       "--dt-narrow-column: var(--dt-stack) var(--dt-narrow) 1;",
     );

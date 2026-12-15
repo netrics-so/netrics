@@ -51,12 +51,13 @@
   --ok-on-ink: #2f9a62;
   --bad-on-ink: #e0564e;
 
-  /* A pressed toggle (a filter tile): a surface a clear step darker than
-     the page's surface and the hover fill (at least 1.25:1 against both,
-     where --fill is a faint 1.19:1), muted text still 4.5:1 on it, and
-     a line in the ink. Neutral like the greys around it: never the
-     accent (the focus ring's colour) nor a status colour. */
-  --selected: #dfdfda;
+  /* A pressed toggle (a filter tile): a surface a clear step from the
+     resting tile beside it (--background, 1.25:1) and from the hover
+     fill (--subtle, 1.33:1), where the old --fill was 1.14:1 against
+     the resting tile; muted text still 4.5:1 on it; a line in the ink.
+     Neutral like the greys around it: never the accent (the focus
+     ring's colour) nor a status colour. */
+  --selected: #dbdbd6;
   --selected-line: var(--ink);
 
   /* Layers (flyout, modal, menus): the dimmed page behind a flyout or a

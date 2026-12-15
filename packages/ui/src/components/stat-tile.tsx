@@ -51,17 +51,24 @@ const DOT: Record<Exclude<StatTileTone, "default">, string> = {
 };
 
 // Compact (tile-compact: in a group laid out compact, below 720 px): one
-// line of 44 px or more, label, figure, then the check mark; the line
+// line of 44 px or more: the mark (the tone's dot, or the check mark
+// while pressed), the label, then the figure; the line
 // under them leaves the sight (still read: the dl's own text, a toggle's
 // description).
 const ROOT = cn(
   "m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4",
-  "tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-3 tile-compact:py-1.5",
+  "tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-2.5 tile-compact:py-1.5",
 );
+// The label: the tone's dot, then its text, which wraps between words
+// only (no hyphenation). A word wider than the line wraps inside on a
+// large tile; on a compact one it is cut with an ellipsis, its whole
+// text the title (Truncate) and still read whole.
 const LABEL = cn(
-  "text-[13px] break-words text-ink-muted",
-  "tile-compact:min-w-0 tile-compact:flex-1 tile-compact:leading-4 tile-compact:hyphens-auto",
+  "flex min-w-0 items-baseline text-[13px] text-ink-muted",
+  "tile-compact:flex-1 tile-compact:items-center tile-compact:leading-4",
 );
+const LABEL_TEXT =
+  "flex-1 [--truncate-wrap:normal] hyphens-manual tile-compact:[overflow-wrap:normal]";
 const VALUE = cn(
   "m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums",
   "tile-compact:mt-0 tile-compact:max-w-[40%] tile-compact:shrink-0 tile-compact:text-base tile-compact:leading-5 tile-compact:tracking-normal",
@@ -79,10 +86,35 @@ function Dot({ tone }: { tone: StatTileTone }) {
       aria-hidden="true"
       data-slot="stat-tile-dot"
       className={cn(
-        "me-1.5 inline-block size-2 rounded-full align-[0.05em]",
+        // On the label's baseline, a hair above it, as an inline dot.
+        // A compact tile shows it in its mark instead.
+        "relative bottom-[0.05em] me-1.5 size-2 shrink-0 rounded-full tile-compact:hidden",
         DOT[tone],
       )}
     />
+  );
+}
+
+/**
+ * A compact tile's mark, before its label: one 14 px place for the
+ * tone's dot or, while pressed, the check mark. Always there, drawn or
+ * not, so pressing a tile moves nothing and the labels of a group start
+ * at one line; the place of a check after the count would leave a word
+ * such as "Fehlgeschlagen" no room on a 375 px phone (#1192 fix round 1).
+ */
+function Mark({ tone, pressed }: { tone: StatTileTone; pressed: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-slot="stat-tile-mark"
+      className="me-1.5 hidden size-3.5 shrink-0 items-center justify-center tile-compact:flex"
+    >
+      {pressed ? (
+        <Icon name="check" size={14} className="text-ink" />
+      ) : tone === "default" ? null : (
+        <span className={cn("size-2 rounded-full", DOT[tone])} />
+      )}
+    </span>
   );
 }
 
@@ -94,7 +126,7 @@ function Dot({ tone }: { tone: StatTileTone }) {
  * the line (description, trend) is the button's description
  * (aria-describedby), not part of its name. Pressed shows as the
  * selected surface with a 1.5 px line in the ink, the label in ink and
- * semibold, and a check mark: not told by colour alone, and never the
+ * a check mark: not told by colour alone, and never the
  * 2 px focus ring, which stays focus's own (#1192). Put filter tiles in
  * a StatTileGroup named for what they filter.
  */
@@ -129,8 +161,9 @@ export function StatTile({
         {...native}
       >
         <dt className={LABEL}>
+          <Mark tone={tone} pressed={false} />
           <Dot tone={tone} />
-          {label}
+          <Truncate className={LABEL_TEXT}>{label}</Truncate>
         </dt>
         <dd className={VALUE}>
           <Truncate text={valueText}>{value}</Truncate>
@@ -163,38 +196,38 @@ export function StatTile({
         // or not.
         "outline-none focus-visible:focus-ring",
         // Pressed: the selected surface, a 1.5 px line in the ink inside
-        // the tile (the grid's gap stays even), the label in ink and
-        // semibold, and a check mark. None of it is the accent or a
-        // status colour.
+        // the tile (the grid's gap stays even), the label in ink and a
+        // check mark. None of it is the accent or a status colour, and
+        // none of it moves anything: the label keeps its weight and the
+        // check its place, drawn or not (#1192 fix round 1).
         pressed
           ? "bg-selected ring-[1.5px] ring-selected-line ring-inset"
           : "hover:bg-subtle",
         className,
       )}
     >
-      {/* Compact, its parts are the tile's own line (contents): label,
-          figure, then the check mark (order-last). */}
+      {/* Compact, its parts are the tile's own line (contents): the
+          mark (dot or check), the label, then the figure. */}
       <span className="flex min-w-0 items-start justify-between gap-2 tile-compact:contents">
         {/* A whole-pixel line (20 px, not the inherited 19.5), so a row
             of tiles never puts what follows on a half pixel. */}
-        <span
-          className={cn(
-            LABEL,
-            "min-w-0 leading-5",
-            pressed && "font-semibold text-ink",
-          )}
-        >
+        <span className={cn(LABEL, "leading-5", pressed && "text-ink")}>
+          <Mark tone={tone} pressed={pressed} />
           <Dot tone={tone} />
-          {label}
+          <Truncate className={LABEL_TEXT}>{label}</Truncate>
         </span>
-        {pressed ? (
-          <Icon
-            name="check"
-            size={16}
-            data-slot="stat-tile-check"
-            className="mt-px shrink-0 text-ink tile-compact:order-last tile-compact:mt-0"
-          />
-        ) : null}
+        <Icon
+          name="check"
+          size={16}
+          data-slot="stat-tile-check"
+          className={cn(
+            // A compact tile draws it in its mark instead.
+            "mt-px shrink-0 text-ink tile-compact:hidden",
+            // Its place is kept while not pressed: the label's width
+            // never depends on the state.
+            !pressed && "invisible",
+          )}
+        />
       </span>
       <span className={cn(VALUE, "block")}>
         <Truncate text={valueText}>{value}</Truncate>
@@ -214,7 +247,7 @@ export function StatTile({
  * How a StatTileGroup lays out below 720 px. "auto" (default): compact
  * when every tile is a filter tile, else stacked. "compact": two tiles
  * per row, each one line of 44 px or more (label, figure, the check mark
- * when pressed); description and trend leave the sight and stay the
+ * in the mark before the label when pressed); description and trend leave the sight and stay the
  * tile's description. "stacked": one full tile per row (figures with a
  * description or trend).
  */
