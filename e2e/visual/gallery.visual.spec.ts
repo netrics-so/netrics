@@ -50,6 +50,8 @@ const SECTIONS = [
   "page-state",
   "editable-grid",
   "media-cards",
+  "progress",
+  "color-field",
 ] as const;
 
 /**
@@ -59,6 +61,8 @@ const SECTIONS = [
  */
 const WITHOUT_WIDE: ReadonlySet<(typeof SECTIONS)[number]> = new Set([
   "media-cards",
+  "progress",
+  "color-field",
 ]);
 const SECTION_VARIANTS = (() => {
   const ids = new Set<string>();
@@ -235,6 +239,65 @@ function galleryTest(v: Variant): void {
         v,
         page.getByTestId(`gallery-${section}`),
       );
+
+    // Progress bars in one column keep one track whatever their value
+    // text: a percent, a tick and a percent, a long text ("Keine Daten")
+    // and none at all (Goals' Progress column): the same length (and, in
+    // a table, the same place). A bar is 12 rem wide where its column
+    // sizes to its content; a short text sits beside the track from 10
+    // rem of the bar's width and under it below (a phone's narrow cell).
+    if (wanted("progress"))
+      for (const [group, size, place] of [
+        ["gallery-progress-values", "medium", false],
+        ["gallery-progress-table", "small", true],
+        ["gallery-progress-data-table", "small", true],
+      ] as const) {
+        const bars = await page
+          .getByTestId(group)
+          .locator(`[data-slot="progress-bar"][data-size="${size}"]`)
+          .evaluateAll((elements) => {
+            const rem = parseFloat(
+              getComputedStyle(document.documentElement).fontSize,
+            );
+            return (
+              elements
+                .map((bar) => {
+                  const track = bar
+                    .querySelector('[data-slot="progress-bar-track"]')!
+                    .getBoundingClientRect();
+                  const text = bar.hasAttribute("data-long")
+                    ? null
+                    : bar
+                        .querySelector('[data-slot="progress-bar-value"]')
+                        ?.getBoundingClientRect();
+                  const width = bar
+                    .querySelector('[data-slot="progress-bar-grid"]')!
+                    .getBoundingClientRect().width;
+                  return {
+                    x: track.x,
+                    width: track.width,
+                    under: text ? text.top >= track.bottom - 0.5 : null,
+                    narrow: width < 10 * rem,
+                  };
+                })
+                // A DataTable draws a cell twice, one copy hidden.
+                .filter((bar) => bar.width > 2)
+            );
+          });
+        const spread = (values: number[]) =>
+          Math.max(...values) - Math.min(...values);
+        expect(bars.length, group).toBeGreaterThan(3);
+        expect(spread(bars.map((b) => b.width)), group).toBeLessThan(0.5);
+        if (place)
+          expect(spread(bars.map((b) => b.x)), group).toBeLessThan(0.5);
+        // One layout for the whole column, and the right one for its width.
+        expect(new Set(bars.map((b) => b.narrow)).size, group).toBe(1);
+        for (const bar of bars)
+          if (bar.under !== null) expect(bar.under, group).toBe(bar.narrow);
+        // A DataTable column (content width) never drops the slot.
+        if (group === "gallery-progress-data-table")
+          expect(bars[0]!.narrow, group).toBe(false);
+      }
 
     // The tables' loading example shimmers without end: once it is
     // snapped, stop it. Its endless repaints on the long 1920 px page

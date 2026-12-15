@@ -23,6 +23,7 @@ describe("@netrics/ui package map", () => {
     ).toEqual([
       "./components/*.test",
       "./components/field-message",
+      "./components/input-code",
       "./components/*",
       "./lib/*.test",
       "./lib/*",
@@ -33,6 +34,10 @@ describe("@netrics/ui package map", () => {
     // Pages get other forms of field from Field's props (labelHidden,
     // actions), not by rebuilding one from its parts.
     expect(manifest.exports["./components/field-message"]).toBeNull();
+  });
+
+  it("keeps Input's client part internal (pages use Input variant=code)", () => {
+    expect(manifest.exports["./components/input-code"]).toBeNull();
   });
 
   it.each(["components", "lib"])(

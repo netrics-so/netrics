@@ -2,6 +2,8 @@ import type { ComponentProps } from "react";
 
 import { cn } from "#lib/cn";
 
+import { CodeInput } from "./input-code";
+
 /*
  * Registry item (shadcn base-nova "input"), rewritten to the mockup's
  * field: 44 px, 12 px radius, a hairline border drawn as an inset shadow
@@ -30,9 +32,35 @@ export const FIELD_BOX =
   // Disabled: faded like every disabled control, and inert.
   "disabled:cursor-not-allowed disabled:bg-subtle disabled:opacity-45";
 
-export type InputProps = ComponentProps<"input">;
+export type InputProps = ComponentProps<"input"> & {
+  /**
+   * `code`: a code to copy from a screen (a pairing code): monospace,
+   * wide tracking, upper case shown and typed, no spelling marks,
+   * `autoCapitalize="characters"`, `autoComplete="one-time-code"`, left to
+   * right also in a right-to-left page. The caller still normalises the
+   * value (spaces, dashes) where it reads it.
+   */
+  variant?: "default" | "code";
+};
 
-export function Input({ className, type = "text", ...props }: InputProps) {
+/** The code variant's look on top of the field box (input-code.tsx). */
+export const CODE_LOOK =
+  "font-mono text-lg font-semibold tracking-[0.14em] uppercase placeholder:font-normal placeholder:tracking-[0.08em]";
+
+export function Input({
+  className,
+  type = "text",
+  variant = "default",
+  ...props
+}: InputProps) {
+  if (variant === "code")
+    return (
+      <CodeInput
+        type={type}
+        className={cn(FIELD_BOX, "h-11 px-3.5", CODE_LOOK, className)}
+        {...props}
+      />
+    );
   return (
     <input
       type={type}

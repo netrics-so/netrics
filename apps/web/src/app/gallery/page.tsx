@@ -6,6 +6,7 @@ import { AvatarsSection } from "./sections/avatars";
 import { BannersSection } from "./sections/banners";
 import { ButtonsSection } from "./sections/buttons";
 import { CardsSection } from "./sections/cards";
+import { ColorFieldSection } from "./sections/color-field";
 import { CommandSection } from "./sections/command";
 import { DrawerSection } from "./sections/drawer";
 import { EmptyStateSection } from "./sections/empty-state";
@@ -22,6 +23,7 @@ import { LayersSection } from "./sections/layers";
 import { MediaCardsSection } from "./sections/media-cards";
 import { NotificationsSection } from "./sections/notifications";
 import { PageStateSection } from "./sections/page-state";
+import { ProgressSection } from "./sections/progress";
 import { SkeletonSection } from "./sections/skeleton";
 import { SpinnerSection } from "./sections/spinner";
 import { EditableGridSection } from "./sections/editable-grid";
@@ -148,6 +150,8 @@ export default async function GalleryPage({
         <div className="narrow:col-span-2">
           <ComboboxAsyncOpenSection />
         </div>
+        <ProgressSection />
+        <ColorFieldSection />
       </div>
     </main>
   );

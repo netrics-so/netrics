@@ -26,6 +26,7 @@
     "./styles.css": "./src/styles/styles.css",
     "./components/*.test": null,
     "./components/field-message": null,
+    "./components/input-code": null,
     "./components/*": {
       "types": [
         "./src/components/*.tsx",

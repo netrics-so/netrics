@@ -16,6 +16,7 @@ import {
   SecretTextarea,
 } from "@netrics/ui/components/secret-input";
 import { Select } from "@netrics/ui/components/select";
+import { StatusChip } from "@netrics/ui/components/status-chip";
 import { Switch } from "@netrics/ui/components/switch";
 import { Textarea } from "@netrics/ui/components/textarea";
 import { useEffect, useRef, useState } from "react";
@@ -385,6 +386,158 @@ export function FormParts() {
           <CardOption value="hourly" title={t("hourly")} />
         </CardOptionGroup>
       </GalleryState>
+    </div>
+  );
+}
+
+/**
+ * The pairing code (Input variant="code") as the pair-a-screen flyout
+ * uses it: filled in, and with the error a wrong or expired code gets.
+ */
+export function PairingCodes() {
+  const t = useText();
+  const [code, setCode] = useState("K7QX-4M2P");
+  const [expired, setExpired] = useState("H3RT-9WZC");
+  return (
+    <div className="grid min-w-0 gap-x-6 gap-y-5 compact:grid-cols-2">
+      <GalleryState caption={t("pairingFilled")}>
+        <Field
+          label={t("pairingCode")}
+          description={t("pairingDescription")}
+          className="w-full"
+        >
+          <Input
+            variant="code"
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            placeholder={t("pairingPlaceholder")}
+            maxLength={20}
+          />
+        </Field>
+      </GalleryState>
+      <GalleryState caption={t("error")}>
+        <Field
+          label={t("pairingCode")}
+          error={t("pairingError")}
+          className="w-full"
+        >
+          <Input
+            variant="code"
+            value={expired}
+            onChange={(event) => setExpired(event.target.value)}
+            placeholder={t("pairingPlaceholder")}
+            maxLength={20}
+          />
+        </Field>
+      </GalleryState>
+    </div>
+  );
+}
+
+/**
+ * The checkbox-row pattern (README "Checkbox rows"): a FieldGroup whose
+ * rows are Checkboxes with a second line, one row disabled with its
+ * reason; the same list over its limit, the group's error saying so; and
+ * screens with their status chips (`badges`), as "Show on screens" lists
+ * them.
+ */
+export function CheckboxRows() {
+  const t = useText();
+  const sources = [
+    {
+      id: "stripe",
+      label: t("rowsStripe"),
+      description: t("rowsStripeDescription"),
+    },
+    {
+      id: "app-store",
+      label: t("rowsAppStore"),
+      description: t("rowsAppStoreDescription"),
+    },
+    { id: "play", label: t("rowsPlay"), description: t("rowsPlayDescription") },
+  ];
+  const [chosen, setChosen] = useState<string[]>(["stripe"]);
+  const [over, setOver] = useState<string[]>(["stripe", "app-store", "play"]);
+  const rows = (value: string[], set: (next: string[]) => void) =>
+    sources.map((source) => (
+      <Checkbox
+        key={source.id}
+        label={source.label}
+        description={source.description}
+        checked={value.includes(source.id)}
+        onCheckedChange={(on) =>
+          set(
+            on ? [...value, source.id] : value.filter((id) => id !== source.id),
+          )
+        }
+      />
+    ));
+  const [screens, setScreens] = useState<string[]>(["lobby"]);
+  const screenRows = [
+    {
+      id: "lobby",
+      label: t("screenLobby"),
+      description: t("screenLobbyDescription"),
+      chip: <StatusChip tone="ok">{t("screenOnline")}</StatusChip>,
+    },
+    {
+      id: "kitchen",
+      label: t("screenKitchen"),
+      description: t("screenKitchenDescription"),
+      chip: <StatusChip tone="error">{t("screenOffline")}</StatusChip>,
+    },
+    {
+      id: "ipad",
+      label: t("screenIpad"),
+      description: t("screenIpadDescription"),
+      chip: <StatusChip tone="neutral">{t("screenAway")}</StatusChip>,
+    },
+  ];
+  return (
+    <div className="grid min-w-0 gap-x-6 gap-y-5 compact:grid-cols-2">
+      <FieldGroup label={t("rowsLabel")} description={t("rowsDescription")}>
+        <div className="flex min-w-0 flex-col">
+          {rows(chosen, setChosen)}
+          <Checkbox
+            label={t("rowsSandbox")}
+            description={t("rowsSandboxDescription")}
+            checked={false}
+            onCheckedChange={() => {}}
+            disabled
+            disabledReason={t("rowsSandboxReason")}
+          />
+        </div>
+      </FieldGroup>
+      <FieldGroup
+        label={t("rowsLabel")}
+        description={t("rowsDescription")}
+        error={over.length > 2 ? t("rowsError") : undefined}
+      >
+        <div className="flex min-w-0 flex-col">{rows(over, setOver)}</div>
+      </FieldGroup>
+      <FieldGroup
+        label={t("screensLabel")}
+        description={t("screensDescription")}
+      >
+        <div className="flex min-w-0 flex-col">
+          {screenRows.map((screen) => (
+            <Checkbox
+              key={screen.id}
+              label={screen.label}
+              description={screen.description}
+              badges={screen.chip}
+              checked={screens.includes(screen.id)}
+              onCheckedChange={(on) =>
+                setScreens(
+                  on
+                    ? [...screens, screen.id]
+                    : screens.filter((id) => id !== screen.id),
+                )
+              }
+            />
+          ))}
+        </div>
+      </FieldGroup>
     </div>
   );
 }

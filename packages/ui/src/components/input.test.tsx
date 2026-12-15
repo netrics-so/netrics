@@ -1,7 +1,28 @@
+// @vitest-environment jsdom
+import { act, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { cleanup, mount, settle } from "../test/dom";
 
 import { Input } from "./input";
+
+afterEach(cleanup);
+
+/** Types `value` at the end of the input, as a keyboard does. */
+async function type(input: HTMLInputElement, value: string) {
+  for (const character of value) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, input.value + character);
+      input.setSelectionRange(input.value.length, input.value.length);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+  }
+}
 
 describe("Input", () => {
   it("is a 44 px native input with the control radius", () => {
@@ -48,5 +69,73 @@ describe("Input", () => {
     expect(html).toContain("readOnly");
     expect(html).toContain('disabled=""');
     expect(html).toMatch(/class="[^"]*\bmax-w-80\b/);
+  });
+
+  describe("variant code", () => {
+    it("variant code has the monospace class and uppercases what is typed", async () => {
+      const onChange = vi.fn();
+      function Code() {
+        const [code, setCode] = useState("");
+        return (
+          <Input
+            variant="code"
+            aria-label="Code"
+            value={code}
+            onChange={(event) => {
+              setCode(event.target.value);
+              onChange(event.target.value);
+            }}
+          />
+        );
+      }
+      await mount(<Code />);
+      const input = document.querySelector("input")!;
+      expect(input.className).toMatch(/\bfont-mono\b/);
+      expect(input.className).toMatch(/\buppercase\b/);
+      expect(input.getAttribute("data-variant")).toBe("code");
+      await type(input, "ab3k-9x");
+      expect(input.value).toBe("AB3K-9X");
+      expect(onChange).toHaveBeenLastCalledWith("AB3K-9X");
+    });
+
+    it("uppercases an uncontrolled field and a pasted code, keeping the caret", async () => {
+      await mount(<Input variant="code" aria-label="Code" defaultValue="" />);
+      const input = document.querySelector("input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )!.set!.call(input, "ab3k 9xq2");
+        input.setSelectionRange(4, 4);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settle();
+      expect(input.value).toBe("AB3K 9XQ2");
+      expect(input.selectionStart).toBe(4);
+    });
+
+    it("is a one-time code field: no spelling, capitals, left to right", () => {
+      const html = renderToStaticMarkup(
+        <Input variant="code" aria-label="Code" />,
+      );
+      expect(html).toContain('autoCapitalize="characters"');
+      expect(html).toContain('spellCheck="false"');
+      expect(html).toContain('autoComplete="one-time-code"');
+      expect(html).toContain('dir="ltr"');
+      expect(html).toMatch(/class="[^"]*\bh-11\b/);
+    });
+
+    it("lets the caller override its defaults", () => {
+      const html = renderToStaticMarkup(
+        <Input variant="code" aria-label="Code" autoComplete="off" />,
+      );
+      expect(html).toContain('autoComplete="off"');
+    });
+
+    it("the default variant stays a plain input with no handler of its own", () => {
+      const html = renderToStaticMarkup(<Input defaultValue="ab" />);
+      expect(html).not.toContain("font-mono");
+      expect(html).not.toContain("data-variant");
+    });
   });
 });
