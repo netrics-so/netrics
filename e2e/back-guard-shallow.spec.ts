@@ -606,20 +606,64 @@ test.describe("fix round 4: typing never moves the page; entries of an earlier d
 });
 
 /**
+ * Counts the router's writes onto the guard's extra entry, from the
+ * page's first script on. The guard pushes that entry at the first
+ * keystroke; Next.js takes the push over in a transition and, once it
+ * has committed, writes its own state and the URL it knows onto
+ * whichever entry is current then (HistoryUpdater's `replaceState`).
+ */
+async function countRouterWritesOnGuardEntry(page: Page) {
+  await page.addInitScript(() => {
+    const counted = window as unknown as { routerWritesOnGuardEntry: number };
+    counted.routerWritesOnGuardEntry = 0;
+    const replace = history.replaceState.bind(history);
+    history.replaceState = function (data, unused, url) {
+      const state = data as Record<string, unknown> | null;
+      if (state?.__NA === true && typeof state.netricsLeaveGuard === "string")
+        counted.routerWritesOnGuardEntry += 1;
+      return replace(data, unused, url);
+    };
+  });
+}
+
+/**
  * Entries above unsaved work that the module did not make and cannot
  * mark (in-page anchors): the guard's extra entry stays live below them
  * (fix round 5, C-X1's class). Back walks the anchors, then the guard's
  * own entry, then asks.
+ *
+ * The anchors are set only once the router has written the guard's
+ * entry (#1236): the router does not know a fragment set by script, so
+ * a write of its own that commits later (on a slow machine, after the
+ * anchors) puts its URL without the fragment onto an anchor's entry,
+ * and Back from the second anchor then shows no `#s1`.
  */
 async function anchorsAboveUnsavedWork(page: Page, locale: Locale) {
   const t = text(locale);
+  await countRouterWritesOnGuardEntry(page);
   await page.goto(`/gallery/page-frame?theme=light&locale=${locale}`);
   await openGallery(page, locale, "&galleryEditor=1");
   const notes = page.getByRole("textbox", { name: t.editorNotes });
   await notes.fill("A note");
+  // The guard's entry is pushed and the router has taken it over (on a
+  // slow machine that commit can take many seconds).
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { routerWritesOnGuardEntry: number })
+              .routerWritesOnGuardEntry,
+        ),
+      { timeout: 60_000 },
+    )
+    .toBeGreaterThan(0);
+  const length = await page.evaluate(() => history.length);
   await page.evaluate(() => (window.location.hash = "#s1"));
   await page.evaluate(() => (window.location.hash = "#s2"));
   await expect(page).toHaveURL(/#s2$/);
+  // Two entries of the anchors' own, above the guard's.
+  expect(await page.evaluate(() => history.length)).toBe(length + 2);
 
   await page.goBack();
   await expect(page).toHaveURL(/#s1$/);
