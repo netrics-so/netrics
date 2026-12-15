@@ -1,36 +1,22 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Page } from "@netrics/ui/components/page";
 
-import { ScreensView, type ScreenItem } from "./screens-view";
 import {
   getDashboard,
   listDashboards,
   listDevices,
   listProjects,
   listThemes,
-  listWorkspaces,
 } from "@/lib/api";
-import { isScreenOnline } from "@/lib/app-nav";
-import {
-  isAppleTv,
-  rotationKey,
-  summarizeHeartbeat,
-  summarizeScreen,
-} from "@/lib/device-heartbeat";
-import { isHandheld } from "@/lib/device-platform";
+import { workspacePath } from "@/lib/app-nav";
 import { getLocale, getT } from "@/lib/i18n/server";
-import { relativeTime } from "@/lib/relative-time";
-import {
-  assignedDashboardIds,
-  countScreens,
-  scopeSummary,
-  screenPreview,
-} from "@/lib/screens";
-import { requireSession } from "@/lib/session";
+import { requireRouteAccess } from "@/lib/route-access";
+import { assignedDashboardIds } from "@/lib/screens";
 
-import "@/app/styles/screens.css";
+import { screenRows } from "./screen-rows";
+import { ScreensTable } from "./screens-table";
 
 export const dynamic = "force-dynamic";
 
@@ -43,41 +29,56 @@ interface ScreensPageProps {
   params: Promise<{ workspaceId: string }>;
 }
 
-/** The workspace's TVs and browser kiosks, and connecting one (#303). */
+/**
+ * The Screens page (#303; spec "Screens", the list page): the workspace's
+ * TVs, iPads, iPhones and browser kiosks, whatever the active project,
+ * under filter tiles and a search, each with what it shows (ScreensTable).
+ * A role without `devices:view` gets the no-access state; one without
+ * `devices:manage` sees Pair screen disabled with the reason and no
+ * Revoke.
+ */
 export default async function ScreensPage({ params }: ScreensPageProps) {
   const { workspaceId } = await params;
-  const { forwarded } = await requireSession();
-  const locale = await getLocale();
-  const [t, deviceT] = await Promise.all([getT("screens"), getT("devices")]);
-
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership || !can(membership.role, "devices:view")) {
-    notFound();
-  }
+  const access = await requireRouteAccess(
+    workspaceId,
+    "devices:view",
+    workspacePath(workspaceId),
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded, membership } = access;
   // Every dashboard (#573): screens show theirs whatever the project; the
-  // assignment select narrows to the active project in the view.
-  const [{ devices: all }, { dashboards }, { projects }] = await Promise.all([
+  // flyout's dashboard choice narrows to the active project.
+  const [
+    { devices },
+    { dashboards },
+    { projects },
+    locale,
+    screensT,
+    devicesT,
+  ] = await Promise.all([
     listDevices(forwarded, workspaceId),
     listDashboards(forwarded, workspaceId),
     listProjects(forwarded, workspaceId),
+    getLocale(),
+    getT("screens"),
+    getT("devices"),
   ]);
 
   // The dashboards the screens show, each fetched once and in parallel,
-  // for their first slide and theme; custom themes from one list.
-  const shown = await Promise.all(
-    assignedDashboardIds(all).map((id) =>
-      getDashboard(forwarded, workspaceId, id).then(
-        (response) => response?.dashboard ?? null,
-      ),
-    ),
+  // for their shared filters and first slide; custom themes from one
+  // list, only when one of them uses one.
+  const shown = new Map(
+    (
+      await Promise.all(
+        assignedDashboardIds(devices).map((id) =>
+          getDashboard(forwarded, workspaceId, id).then(
+            (response) => response?.dashboard ?? null,
+          ),
+        ),
+      )
+    ).flatMap((dashboard) => (dashboard ? [[dashboard.id, dashboard]] : [])),
   );
-  const shownById = new Map(
-    shown.flatMap((dashboard) =>
-      dashboard ? [[dashboard.id, dashboard]] : [],
-    ),
-  );
-  const customThemes = [...shownById.values()].some(
+  const themes = [...shown.values()].some(
     (dashboard) => dashboard.settings.themeId !== null,
   )
     ? new Map(
@@ -88,78 +89,34 @@ export default async function ScreensPage({ params }: ScreensPageProps) {
       )
     : new Map();
 
-  // Active screens first, revoked ones after (the sort is stable).
-  const devices = all.toSorted(
-    (a, b) => Number(a.revokedAt !== null) - Number(b.revokedAt !== null),
-  );
-  const now = Date.now();
-  const dashboardNames = new Map(dashboards.map((d) => [d.id, d.name]));
-
-  const screens: ScreenItem[] = devices.map((device) => {
-    const screen = summarizeScreen(device.screen);
-    // "3840 × 2160 · 16:9 · Screen view", plus the orientation when the
-    // TV is turned (#276).
-    const parts = [
-      ...(screen
-        ? [
-            t("screenSize", { width: screen.width, height: screen.height }),
-            ...(screen.format ? [screen.format] : []),
-            deviceT(`modes.${screen.mode}`),
-          ]
-        : []),
-      ...(device.rotation !== 0
-        ? [deviceT(`rotations.${rotationKey(device.rotation)}`)]
-        : []),
-    ];
-    const dashboard =
-      device.revokedAt === null && device.dashboardId
-        ? (shownById.get(device.dashboardId) ?? null)
-        : null;
-    const themeId = dashboard?.settings.themeId;
-    const filters = dashboard?.settings.dataFilters ?? [];
-    return {
-      device,
-      online: isScreenOnline(device, now),
-      lastSeen: relativeTime(device.lastSeenAt, locale, now),
-      revoked: device.revokedAt
-        ? relativeTime(device.revokedAt, locale, now)
-        : null,
-      dashboardName:
-        (device.dashboardId && dashboardNames.get(device.dashboardId)) || null,
-      preview: screenPreview(
-        dashboard,
-        themeId ? (customThemes.get(themeId) ?? null) : null,
-      ),
-      // The platform says so since #406; older TVs only by their version.
-      appleTv: device.platform === "tvos" || isAppleTv(device.heartbeat),
-      platform: device.platform
-        ? deviceT(`platforms.${device.platform}`)
-        : null,
-      handheld: isHandheld(device.platform),
-      heartbeat: summarizeHeartbeat(device.heartbeat, locale),
-      screenLine: parts.length > 0 ? parts.join(" · ") : null,
-      scopeLine: scopeSummary(filters, device.scope, {
-        true: deviceT("yes"),
-        false: deviceT("no"),
-        missing: "—",
-      }),
-      filters,
-    };
+  const rows = screenRows({
+    devices,
+    dashboards,
+    shown,
+    themes,
+    now: Date.now(),
+    t: { screens: screensT, devices: devicesT },
+    locale,
   });
 
   return (
-    <ScreensView
-      workspaceId={workspaceId}
-      screens={screens}
-      counts={countScreens(devices, now)}
-      dashboards={dashboards.map(({ id, name, projectId }) => ({
-        id,
-        name,
-        projectId,
-      }))}
-      projects={projects.map(({ id, archivedAt }) => ({ id, archivedAt }))}
-      activeProjectId={membership.activeProjectId}
-      canManage={can(membership.role, "devices:manage")}
-    />
+    <Page width="full">
+      <ScreensTable
+        workspaceId={workspaceId}
+        rows={rows}
+        manageReason={
+          can(membership.role, "devices:manage")
+            ? null
+            : screensT("cannotManage")
+        }
+        dashboards={dashboards.map(({ id, name, projectId }) => ({
+          id,
+          name,
+          projectId,
+        }))}
+        projects={projects.map(({ id, archivedAt }) => ({ id, archivedAt }))}
+        activeProjectId={membership.activeProjectId}
+      />
+    </Page>
   );
 }

@@ -71,6 +71,17 @@ export function screenHref(workspaceId: string, deviceId: string): string {
   return withQuery(workspacePath(workspaceId, "screens"), { screen: deviceId });
 }
 
+/** A dashboard's own page (read-only, with live data). */
+export function dashboardHref(
+  workspaceId: string,
+  dashboardId: string,
+): string {
+  return workspacePath(
+    workspaceId,
+    `dashboards/${encodeURIComponent(dashboardId)}`,
+  );
+}
+
 /** The Goals list with a goal's flyout open (`new` for a new one). */
 export function goalHref(workspaceId: string, goal: string): string {
   return withQuery(workspacePath(workspaceId, "goals"), { goal });

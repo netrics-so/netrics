@@ -1,14 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import type { Dashboard } from "@netrics/contracts";
-import { BUILTIN_THEMES } from "@netrics/domain";
+import type {
+  Dashboard,
+  DashboardListResponse,
+  Device,
+  WorkspaceTheme,
+} from "@netrics/contracts";
+import {
+  BUILTIN_THEMES,
+  SCREEN_FORMATS,
+  type ScreenFormat,
+} from "@netrics/domain";
 
 import {
   assignedDashboardIds,
-  countScreens,
-  firstSlide,
   scopeSummary,
-  screenPreview,
+  screenState,
+  slideStubs,
 } from "./screens";
 
 const NOW = Date.parse("2026-10-04T12:00:00Z");
@@ -25,8 +33,17 @@ function widget(
   return { id: `${type}-${x}-${y}`, type, x, y, w, h } as never;
 }
 
+const SLIDE_WIDGETS = [
+  widget("metric", 0, 0, 3, 3),
+  widget("text", 6, 4, 6, 4),
+  widget("line", 3, 0, 3, 2),
+  widget("bar", 0, 3, 2, 2),
+];
+
 function dashboard(overrides: Partial<Dashboard> = {}): Dashboard {
   return {
+    id: "00000000-0000-4000-8000-000000000010",
+    name: "Lobby",
     settings: {
       themeBuiltin: "netrics_dark",
       themeId: null,
@@ -40,84 +57,219 @@ function dashboard(overrides: Partial<Dashboard> = {}): Dashboard {
         enabled: true,
         widgets: [widget("metric", 0, 0, 12, 8)],
       },
-      {
-        id: "s1",
-        position: 0,
-        enabled: true,
-        widgets: [widget("metric", 0, 0, 3, 3), widget("text", 6, 4, 6, 4)],
-      },
+      { id: "s0", position: 0, enabled: false, widgets: [] },
+      { id: "s1", position: 0.5, enabled: true, widgets: SLIDE_WIDGETS },
     ],
     ...overrides,
   } as Dashboard;
 }
 
-describe("firstSlide", () => {
-  it("is the first enabled slide by position", () => {
-    expect(firstSlide(dashboard())?.id).toBe("s1");
-    const slides = dashboard().slides.map((slide) =>
-      slide.id === "s1" ? { ...slide, enabled: false } : slide,
-    );
-    expect(firstSlide({ slides })?.id).toBe("s2");
+type Summary = DashboardListResponse["dashboards"][number];
+
+/**
+ * The list's entry for `full`, as the server writes it
+ * (apps/server/src/dashboards/summaries.ts): the theme's colours, the
+ * accent (the dashboard's own, else the theme's) and the widgets of the
+ * first enabled slide.
+ */
+function summaryOf(full: Dashboard, theme: WorkspaceTheme | null): Summary {
+  const tokens =
+    full.settings.themeId && theme
+      ? theme.tokens
+      : BUILTIN_THEMES[
+          (full.settings.themeBuiltin ??
+            "netrics_dark") as keyof typeof BUILTIN_THEMES
+        ].tokens;
+  const first = full.slides
+    .filter((slide) => slide.enabled)
+    .toSorted((a, b) => a.position - b.position)[0];
+  return {
+    id: full.id,
+    name: full.name,
+    projectId: null,
+    version: 1,
+    tileCount: 0,
+    slideCount: full.slides.length,
+    widgetCount: 0,
+    updatedAt: minutesAgo(5),
+    theme: { builtin: null, id: null, name: "x" },
+    accent: full.settings.accentColor ?? tokens.accent,
+    primaryFormat: full.primaryFormat,
+    screenCount: 0,
+    archivedAt: null,
+    preview: {
+      background: tokens.background,
+      surface: tokens.surface,
+      border: tokens.border,
+      widgets: (first?.widgets ?? []).map(({ type, x, y, w, h }) => ({
+        type,
+        x,
+        y,
+        w,
+        h,
+      })),
+    },
+  } as Summary;
+}
+
+const BRAND: WorkspaceTheme = {
+  id: "00000000-0000-4000-8000-000000000001",
+  name: "Brand",
+  base: "netrics_dark",
+  tokens: { ...BUILTIN_THEMES.netrics_dark.tokens, background: "#123456" },
+  version: 1,
+  warnings: [],
+  createdAt: minutesAgo(100),
+  updatedAt: minutesAgo(100),
+};
+
+describe("screenState", () => {
+  const device = (
+    overrides: Partial<Device>,
+  ): Pick<Device, "platform" | "lastSeenAt" | "revokedAt" | "heartbeat"> => ({
+    platform: "tvos",
+    lastSeenAt: minutesAgo(1),
+    revokedAt: null,
+    heartbeat: null,
+    ...overrides,
   });
 
-  it("falls back to the first slide when none is enabled", () => {
-    const slides = dashboard().slides.map((slide) => ({
-      ...slide,
-      enabled: false,
-    }));
-    expect(firstSlide({ slides })?.id).toBe("s1");
-    expect(firstSlide({ slides: [] })).toBeNull();
+  it("is online for a TV seen within 15 minutes", () => {
+    expect(screenState(device({}), NOW)).toBe("online");
+    expect(screenState(device({ lastSeenAt: minutesAgo(15) }), NOW)).toBe(
+      "online",
+    );
+  });
+
+  it("is offline for a TV silent past the limit, or never seen", () => {
+    expect(screenState(device({ lastSeenAt: minutesAgo(16) }), NOW)).toBe(
+      "offline",
+    );
+    expect(screenState(device({ lastSeenAt: null }), NOW)).toBe("offline");
+    expect(
+      screenState(device({ platform: "web", lastSeenAt: minutesAgo(60) }), NOW),
+    ).toBe("offline");
+  });
+
+  it("is away for an iPad or iPhone that is not open now (#406)", () => {
+    expect(
+      screenState(
+        device({ platform: "ipados", lastSeenAt: minutesAgo(60) }),
+        NOW,
+      ),
+    ).toBe("away");
+    expect(
+      screenState(device({ platform: "ios", lastSeenAt: null }), NOW),
+    ).toBe("away");
+    expect(screenState(device({ platform: "ios" }), NOW)).toBe("online");
+    // Before #406 a handheld said so only in its app version.
+    expect(
+      screenState(
+        device({
+          platform: null,
+          lastSeenAt: minutesAgo(60),
+          heartbeat: {
+            at: minutesAgo(60),
+            appVersion: "ipados 1.2.0",
+            uptimeSeconds: 10,
+            lastError: null,
+          },
+        }),
+        NOW,
+      ),
+    ).toBe("away");
+  });
+
+  it("is revoked once revoked, whatever it last said", () => {
+    expect(screenState(device({ revokedAt: minutesAgo(1) }), NOW)).toBe(
+      "revoked",
+    );
+    expect(
+      screenState(
+        device({ platform: "ios", revokedAt: minutesAgo(1), lastSeenAt: null }),
+        NOW,
+      ),
+    ).toBe("revoked");
   });
 });
 
-describe("screenPreview", () => {
-  it("places the first slide's widgets on the 12×8 grid in percent", () => {
-    const preview = screenPreview(dashboard());
-    expect(preview.stubs).toEqual([
-      { left: 0, top: 0, width: 25, height: 37.5, quiet: false },
-      { left: 50, top: 50, width: 50, height: 50, quiet: true },
+describe("slideStubs", () => {
+  it("draws the first enabled slide's widgets on the 12×8 grid in percent", () => {
+    const drawing = slideStubs(dashboard());
+    expect(drawing?.aspectRatio).toBe(1920 / 1080);
+    expect(drawing?.stubs).toEqual([
+      { left: 0, top: 0, width: 25, height: 37.5, kind: "plain" },
+      { left: 50, top: 50, width: 50, height: 50, kind: "text", quiet: true },
+      { left: 25, top: 0, width: 25, height: 25, kind: "chart" },
+      { left: 0, top: 37.5, width: 16.667, height: 25, kind: "bars" },
     ]);
-    expect(preview.aspectRatio).toBe("1920 / 1080");
-    expect(preview.tall).toBe(false);
+    expect(drawing?.colors).toEqual({
+      background: BUILTIN_THEMES.netrics_dark.tokens.background,
+      surface: BUILTIN_THEMES.netrics_dark.tokens.surface,
+      border: BUILTIN_THEMES.netrics_dark.tokens.border,
+      accent: BUILTIN_THEMES.netrics_dark.tokens.accent,
+    });
   });
 
-  it("takes the dashboard's theme background, else netrics Dark", () => {
-    const light = screenPreview(
-      dashboard({
-        settings: {
-          ...dashboard().settings,
-          themeBuiltin: "light",
-        },
-      }),
+  it("is the same drawing from the list's preview and from the full dashboard, in every format", () => {
+    for (const format of Object.keys(SCREEN_FORMATS) as ScreenFormat[]) {
+      const full = dashboard({ primaryFormat: format });
+      const drawing = slideStubs(full);
+      expect(slideStubs(summaryOf(full, null)), format).toEqual(drawing);
+      const { width, height } = SCREEN_FORMATS[format].reference;
+      expect(drawing?.aspectRatio, format).toBe(width / height);
+    }
+  });
+
+  it("is the same drawing in a custom theme and with the dashboard's own accent", () => {
+    const branded = dashboard({
+      settings: {
+        ...dashboard().settings,
+        themeBuiltin: null,
+        themeId: BRAND.id,
+        accentColor: "#FF5A1F",
+      },
+    });
+    const drawing = slideStubs(branded, BRAND);
+    expect(drawing?.colors.background).toBe("#123456");
+    expect(drawing?.colors.accent).toBe("#ff5a1f");
+    expect(slideStubs(summaryOf(branded, BRAND))?.colors.background).toBe(
+      "#123456",
     );
-    expect(light.background).toBe(BUILTIN_THEMES.light.tokens.background);
-    const none = screenPreview(null);
-    expect(none.background).toBe(BUILTIN_THEMES.netrics_dark.tokens.background);
-    expect(none.stubs).toEqual([]);
-  });
-
-  it("uses a custom theme when the dashboard has one", () => {
-    const tokens = {
-      ...BUILTIN_THEMES.netrics_dark.tokens,
-      background: "#123456",
-    };
-    const preview = screenPreview(
-      dashboard({
-        settings: {
-          ...dashboard().settings,
-          themeBuiltin: null,
-          themeId: "00000000-0000-4000-8000-000000000001",
-        },
-      }),
-      { name: "Brand", tokens },
+    // A light built-in.
+    const light = dashboard({
+      settings: { ...dashboard().settings, themeBuiltin: "light" },
+    });
+    expect(slideStubs(light)).toEqual(slideStubs(summaryOf(light, null)));
+    expect(slideStubs(light)?.colors.background).toBe(
+      BUILTIN_THEMES.light.tokens.background,
     );
-    expect(preview.background).toBe("#123456");
   });
 
-  it("uses the primary format's grid and shape", () => {
-    const preview = screenPreview(dashboard({ primaryFormat: "9x16" }));
-    expect(preview.tall).toBe(true);
-    expect(preview.aspectRatio).toBe("1080 / 1920");
+  it("falls back to the built-in when the custom theme is not given (as the server does)", () => {
+    const missing = dashboard({
+      settings: {
+        ...dashboard().settings,
+        themeBuiltin: "light",
+        themeId: BRAND.id,
+      },
+    });
+    expect(slideStubs(missing)?.colors.background).toBe(
+      BUILTIN_THEMES.light.tokens.background,
+    );
+  });
+
+  it("is null without a slide, and an empty slide without an enabled one", () => {
+    expect(slideStubs(dashboard({ slides: [] }))).toBeNull();
+    expect(slideStubs(summaryOf(dashboard({ slides: [] }), null))).toBeNull();
+    const off = dashboard({
+      slides: dashboard().slides.map((slide) => ({
+        ...slide,
+        enabled: false,
+      })),
+    });
+    expect(slideStubs(off)?.stubs).toEqual([]);
+    expect(slideStubs(summaryOf(off, null))).toEqual(slideStubs(off));
   });
 });
 
@@ -132,23 +284,6 @@ describe("assignedDashboardIds", () => {
         { dashboardId: "c", revokedAt: null },
       ]),
     ).toEqual(["a", "c"]);
-  });
-});
-
-describe("countScreens", () => {
-  it("counts active screens and the ones seen within 15 minutes", () => {
-    expect(
-      countScreens(
-        [
-          { lastSeenAt: minutesAgo(1), revokedAt: null },
-          { lastSeenAt: minutesAgo(14), revokedAt: null },
-          { lastSeenAt: minutesAgo(16), revokedAt: null },
-          { lastSeenAt: null, revokedAt: null },
-          { lastSeenAt: minutesAgo(1), revokedAt: minutesAgo(1) },
-        ],
-        NOW,
-      ),
-    ).toEqual({ total: 4, online: 2, revoked: 1 });
   });
 });
 

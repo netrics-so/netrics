@@ -213,3 +213,34 @@ test.describe("themes", () => {
     });
   });
 });
+
+// Screens (Task 10): the seed's five screens, the revoked one only under
+// its tile, so four rows under All: two TVs on Lobby (one online, one
+// offline for three days), the iPad last opened an hour ago, and the
+// wall screen fixed to a country, each with its status, dashboard, last
+// seen, app and display.
+test.describe("screens", () => {
+  forEachPageVariant((v) => {
+    test(`screens ${v.id}`, async ({ page, context }) => {
+      const seed = await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/screens`,
+        { screens: true },
+      );
+      const table = page.locator(`${CONTENT} table`);
+      await expect(
+        table.getByRole("link", {
+          name: new RegExp(`^${seed.names.screenOnline}`),
+        }),
+      ).toBeVisible();
+      await expect(
+        table.getByRole("row").filter({ has: page.getByRole("link") }),
+      ).toHaveCount(4);
+      // Hydrated: the tiles and menus answer, the times are the browser's.
+      await hydrated(table.getByRole("link").first());
+      await checkBuildPage(page, "screens", v);
+    });
+  });
+});

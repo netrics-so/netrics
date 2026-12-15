@@ -15,10 +15,8 @@ import { RenderedAt } from "@/app/(site)/status/rendered-at";
 import { ConnectionFreshness } from "@/app/workspaces/[workspaceId]/connections/[connectionId]/connection-freshness";
 import { RetentionNote } from "@/app/workspaces/[workspaceId]/connections/[connectionId]/retention-settings";
 import { SignedKeyFields } from "@/app/workspaces/[workspaceId]/connections/signed-key-fields";
-import {
-  ScreensView,
-  type ScreenItem,
-} from "@/app/workspaces/[workspaceId]/screens/screens-view";
+import type { ScreenRow } from "@/app/workspaces/[workspaceId]/screens/screen-rows";
+import { ScreensTable } from "@/app/workspaces/[workspaceId]/screens/screens-table";
 import { PublicationTime } from "@/components/data/editor/definition-history";
 import { ScrollStatusCard } from "@/components/scroll/scroll-widgets";
 import { MeasureWidgetView } from "@/components/studio/measure-widget";
@@ -27,10 +25,11 @@ import { DashboardFilters } from "@/components/studio/shared-filters";
 import { StatusWidgetView } from "@/components/studio/status-widget";
 import { analyticsStatusLabel } from "@/lib/app-store-analytics";
 import { inMachineZone, renderI18n } from "@/lib/i18n/test-render";
-import { screenPreview } from "@/lib/screens";
 import { signedKeyStrategyOf } from "@/lib/signed-key";
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/workspaces/w/screens",
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
 }));
 
@@ -81,7 +80,7 @@ function viewIn(ui: () => ReactElement, zone: string): string {
 const both = (ui: () => ReactElement) =>
   [viewIn(ui, AUCKLAND), viewIn(ui, LOS_ANGELES)] as const;
 
-describe("screens page: the paired date", () => {
+describe("screens page: when a screen was last seen", () => {
   const device: Device = {
     id: "d1",
     name: "Lobby",
@@ -96,34 +95,33 @@ describe("screens page: the paired date", () => {
     heartbeat: null,
     scope: null,
   };
-  const item: ScreenItem = {
-    device,
-    online: true,
-    lastSeen: "2 minutes ago",
-    revoked: null,
-    dashboardName: null,
-    preview: screenPreview(null),
-    appleTv: false,
+  const row: ScreenRow = {
+    id: "d1",
+    name: "Lobby",
     platform: null,
-    handheld: false,
-    heartbeat: null,
-    screenLine: null,
-    scopeLine: null,
+    state: "online",
+    lastSeenAt: INSTANT,
+    revokedAt: null,
+    dashboard: null,
+    app: null,
+    display: null,
+    device,
+    drawing: null,
     filters: [],
   };
   it("is the viewer's day", () => {
     const [auckland, losAngeles] = both(() => (
-      <ScreensView
+      <ScreensTable
         workspaceId="w"
-        screens={[item]}
-        counts={{ total: 1, online: 1, revoked: 0 }}
+        rows={[row]}
+        manageReason={null}
         dashboards={[]}
-        canManage
-        initialSelected="d1"
+        projects={[]}
+        activeProjectId={null}
       />
     ));
-    expect(auckland).toContain("Paired Nov 17, 2026");
-    expect(losAngeles).toContain("Paired Nov 16, 2026");
+    expect(auckland).toContain("Nov 17, 2026");
+    expect(losAngeles).toContain("Nov 16, 2026");
   });
 });
 
