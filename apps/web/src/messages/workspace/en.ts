@@ -90,6 +90,32 @@ export const workspaceEn = {
       quickActions: "Quick actions",
       newDashboard: "New dashboard",
       addSource: "Add source",
+      /** The result of an OAuth sign-in that ended here (`?oauth=`). */
+      oauth: {
+        failed: "Sign-in not finished",
+        reconnected: "Signed in again",
+        dismiss: "Dismiss",
+        /**
+         * What happened, without the provider: an outcome sent here does
+         * not say where the sign-in was going (by design).
+         */
+        outcome: {
+          reauthorized:
+            "The connection works again. Syncing resumes right away; the data collected so far is kept.",
+          denied:
+            "The sign-in was cancelled at the provider, so nothing was changed. Start again whenever you are ready.",
+          invalid_state:
+            "That sign-in expired or was already used. Sign-ins are valid for 10 minutes; start again where you began.",
+          forbidden:
+            "This sign-in was started by a different netrics user, or your role no longer allows it. Nothing was connected.",
+          scope_missing:
+            "netrics needs every permission it asked for. Start again and allow all of them at the provider.",
+          account_mismatch:
+            "You signed in with a different account than the one this connection uses, so nothing was changed. Start again with the same account.",
+          failed:
+            "The sign-in could not be completed, and nothing was stored. Try again in a moment.",
+        },
+      },
     },
     newDashboard: {
       legend: "New dashboard",

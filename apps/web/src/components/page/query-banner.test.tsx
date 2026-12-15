@@ -105,4 +105,30 @@ describe("QueryBanner", () => {
     expect(title.getAttribute("tabindex")).toBe("-1");
     expect(url()).toBe("/workspaces/w1/sources");
   });
+
+  it("with once, leaves the URL at once and stays until dismissed", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/workspaces/w1?oauth=denied&provider=google&filter=setup",
+    );
+    ({ unmount } = await mountI18n(
+      <QueryBanner
+        param="oauth"
+        companions={["provider"]}
+        once
+        tone="error"
+        title="Not connected"
+        dismissLabel="Dismiss"
+      />,
+    ));
+    expect(url()).toBe("/workspaces/w1?filter=setup");
+    expect(document.querySelector('[data-slot="banner"]')).not.toBeNull();
+    const dismiss = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Dismiss"]',
+    )!;
+    await act(async () => dismiss.click());
+    expect(document.querySelector('[data-slot="banner"]')).toBeNull();
+    expect(url()).toBe("/workspaces/w1?filter=setup");
+  });
 });

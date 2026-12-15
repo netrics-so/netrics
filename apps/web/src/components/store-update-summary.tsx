@@ -8,7 +8,8 @@ import { summaryParts } from "@/lib/store-updates";
 /**
  * What a store-template update changes (11E), in one line: "2 measures
  * changed, 1 added · 3 steps changed · 1 widget removed", then how many
- * items wait for the customer's choice.
+ * items wait for the customer's choice. Plain text: its container (a
+ * Banner on the Data page, the update's review) gives it its type.
  */
 export function StoreUpdateSummary({
   summary,
@@ -34,7 +35,5 @@ export function StoreUpdateSummary({
       : []),
   ];
   const text = [...kinds, ...asked].join(" · ");
-  return (
-    <span className="store-update-summary">{text || t("summary.none")}</span>
-  );
+  return <>{text || t("summary.none")}</>;
 }

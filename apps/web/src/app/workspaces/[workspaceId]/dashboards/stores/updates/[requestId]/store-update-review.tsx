@@ -12,7 +12,7 @@ import type {
 import type { Locale } from "@netrics/domain";
 
 import { useConfirmation, type Question } from "@/components/confirm-dialog";
-import { useImpactConfirmation } from "@/components/data/publish-impact-dialog";
+import { usePublishImpact } from "@/components/page/publish-impact";
 import { StoreUpdateSummary } from "@/components/store-update-summary";
 import {
   ApiError,
@@ -118,7 +118,7 @@ export function StoreUpdateReview({
   const unpublishedDrafts = (
     install.openUpdate ?? install.lastUpdate
   )?.drafts.filter((draft) => !draft.published);
-  const impactConfirmation = useImpactConfirmation(
+  const impactConfirmation = usePublishImpact(
     t("progress.publishAllName", { count: unpublishedDrafts?.length ?? 0 }),
     { requireImpact: true },
   );

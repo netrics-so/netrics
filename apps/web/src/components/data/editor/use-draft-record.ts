@@ -7,7 +7,7 @@ import {
   publishAfterConfirmation,
   usePublishImpact,
   type ImpactCheck,
-} from "./publish-impact";
+} from "@/components/page/publish-impact";
 
 /**
  * A saved draft as the server returns it (a preparation, a model, later

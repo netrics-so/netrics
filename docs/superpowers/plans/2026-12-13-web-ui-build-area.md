@@ -424,10 +424,10 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Files:**
 
-- Modify: `W/components/data/editor/publish-impact.tsx` (now owns `publishAfterConfirmation`, `ImpactCheck`), `W/components/data/model/model-logic.ts` (one import), `ws/dashboards/stores/updates/[requestId]/store-update-review.tsx` (`useImpactConfirmation` → `usePublishImpact`, nothing else), `ws/dashboards/developer/products/[requestId]/developer-products.tsx` (`ImpactList` import only)
+- Move and modify: `W/components/data/editor/publish-impact.tsx` → `W/components/page/publish-impact.tsx` (shared by the Data and Build areas; now owns `publishAfterConfirmation`, `ImpactCheck`), its Data importers (`use-draft-record.ts`, `model-logic.ts`, `model-measures.tsx`, `dataset-settings.tsx`; imports only), `ws/dashboards/stores/updates/[requestId]/store-update-review.tsx` (`useImpactConfirmation` → `usePublishImpact`, nothing else), `ws/dashboards/developer/products/[requestId]/developer-products.tsx` (`ImpactList` import only)
 - Rewrite: `W/components/store-update-summary.tsx`, `ws/connections/oauth-outcome.tsx`, each with a test
 - Delete: `W/components/data/publish-impact-dialog.tsx` and its test
-- Modify: `eslint.config.mjs` (three entries leave), catalogs, `e2e/visual/data.visual.spec.ts` (retake only)
+- Modify: `W/components/page/query-banner.tsx` (`once`), `eslint.config.mjs` (three entries leave), `globals.css` (`.publish-impact-list*`, `.publish-impact .actions`, `.data-badge`, `.page-alert` go), catalogs, `e2e/visual/data.visual.spec.ts` (retake only)
 
 **Interfaces:**
 
@@ -435,11 +435,25 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 - Produces:
   <!-- prettier-ignore -->
   ```ts
-  // publish-impact.tsx: usePublishImpact(name, { requireImpact? }), PublishImpactModal, ImpactList({ impact, changedWidgetIds }),
-  //   publishAfterConfirmation, type ImpactCheck — one module, no legacy import
-  StoreUpdateSummary: props unchanged; markup from @netrics/ui only (it is rendered by the Data & measures workspace too)
-  parseOAuthOutcome: unchanged.   OAuthOutcomeBanner: { outcome: OAuthOutcome | null } → a QueryBanner on `oauth`
-  // error: tone error, an alert; success: tone ok, a status; the parameter is dropped once it was shown
+  // As built. Import from "@/components/page/publish-impact" (never components/data/editor/); copy in the `data.impact` catalog.
+  usePublishImpact(name: string, options?: { requireImpact?: boolean; returnFocusTo?: RefObject<HTMLElement | null> })
+    → { ask(load: () => Promise<ImpactCheck>): Promise<boolean>; dialog: ReactNode }   // render `dialog` in the page
+  // Focus return by construction: ask() takes as opener returnFocusTo, else the focused control, else the control last
+  //   pressed (pointerdown; Safari/Firefox on macOS focus nothing on click); the Modal closes (not unmounts) and gives the
+  //   focus back to it on Cancel, Escape and Publish; after Publish the page may move it on. A second ask answers an open one "no".
+  PublishImpactModal({ open?, returnFocusTo?, name, impact: DataImpact | "loading" | "failed", changedWidgetIds?: ReadonlySet<string>,
+    onConfirm, onCancel, requireImpact?, onRetry? })
+  ImpactList({ impact: DataImpact; changedWidgetIds: ReadonlySet<string> })   // the Set is required: new Set() for none
+  publishAfterConfirmation<T>({ save, confirm, publish }): Promise<"published" | "cancelled">
+  interface ImpactCheck { impact: DataImpact; changedWidgetIds?: readonly string[] }
+  StoreUpdateSummary({ summary }): bare text (a fragment); the caller gives it its element, phrasing content
+  parseOAuthOutcome: unchanged.
+  OAuthOutcomeBanner({ outcome: OAuthCallbackOutcome | null })   // ws/connections/oauth-outcome.tsx, no provider prop
+  // A QueryBanner on `oauth` with `once`; nothing for null and "connected"; errors tone error + alert, "reauthorized" tone info
+  //   + status (Banner has no success tone); names no provider (what reaches the Overview does not reveal it); keys
+  //   workspace.home.oauth.{failed, reconnected, dismiss, outcome.<outcome>}; keeps the last outcome it was given, so a
+  //   server re-render without the parameter keeps the banner until Dismiss.
+  QueryBannerProps.once?: boolean   // app-level: param and companions leave the URL (replace) once shown; stays until dismissed
   ```
 
 - [ ] **Step 1:** Failing tests: `store-update-summary.test.tsx` by role and text for each summary shape, no class selector; `oauth-outcome.test.tsx`: `an error outcome is an alert with the provider's detail`, `a success is a status`, `the oauth parameter is removed after render`; `store-update-review.test.tsx` unchanged but for the confirmation now being a `dialog` named by the publish title. `grep -rn "publish-impact-dialog" apps/web/src` prints nothing.
@@ -723,7 +737,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Interfaces:**
 
-- Consumes: Tasks 2 (`newDashboardHref`, `pairHref`, `screenHref`), 9 (`OAuthOutcomeBanner`), 10 (`ScreenStatusChip`, `screenState`), 11 (the screen flyout a row opens), 12 (the pair flyout), 13 (`DashboardCard`), 14 (the create flyout), `listDashboards` and `listConnections` (project scope), `listDevices`, `sourcesNeedingAttention`, `CardLink`, `CardGrid`, `DataTable`, `Card`.
+- Consumes: Tasks 2 (`newDashboardHref`, `pairHref`, `screenHref`), 9 (`OAuthOutcomeBanner({ outcome })` from `ws/connections/oauth-outcome.tsx`: a `QueryBanner` with `once`, provider-neutral copy in `workspace.home.oauth`, it keeps its outcome across a server re-render until dismissed; decide "at most one Banner" on the server from `parseOAuthOutcome(query.oauth)` being non-null and not `"connected"`), 10 (`ScreenStatusChip`, `screenState`), 11 (the screen flyout a row opens), 12 (the pair flyout), 13 (`DashboardCard`), 14 (the create flyout), `listDashboards` and `listConnections` (project scope), `listDevices`, `sourcesNeedingAttention`, `CardLink`, `CardGrid`, `DataTable`, `Card`.
 - `CardGrid` as built (Task 5): children as an array (a Fragment is one `<li>`); `empty` renders `div[data-empty]` without a list; `loading` replaces the children. `DashboardCard` without `menu` passes no `menuLabel` either.
 - Produces:
   <!-- prettier-ignore -->
@@ -979,7 +993,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Interfaces:**
 
-- Consumes: Tasks 2 (`useFlyoutParam`), 9 (`ImpactList`), 23; `productsOf`, `productChange`, `productUnlink`, `formSelection`, `activeForm` (`W/lib/developer-products.ts`); `Modal`, `DataTable`, `Combobox`, `useConfirmation`, `useNotify`.
+- Consumes: Tasks 2 (`useFlyoutParam`), 9 (`ImpactList({ impact, changedWidgetIds: ReadonlySet<string> })` from `@/components/page/publish-impact`: pass `new Set(changedWidgetIds)`; copy in `data.impact`; the `PublishModal` passes `returnFocusTo` to its `Modal`), 23; `productsOf`, `productChange`, `productUnlink`, `formSelection`, `activeForm` (`W/lib/developer-products.ts`); `Modal`, `DataTable`, `Combobox`, `useConfirmation`, `useNotify`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts
@@ -1012,7 +1026,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Interfaces:**
 
-- Consumes: Task 9 (`usePublishImpact` already in place).
+- Consumes: Task 9 (`usePublishImpact` from `@/components/page/publish-impact` already in place; its focus return needs no prop from the review).
 - Produces: `useStoreUpdate(props: StoreUpdateReviewProps): StoreUpdateController` (the install, its plan, decisions, the stage, every request with its pending and error state, the swap); the exported components keep their props. No JSX attribute, class name, text key or effect order changes: this PR is moves and the hook boundary only.
 
 - [ ] **Step 1:** Record the baseline: `pnpm test "apps/web/src/app/workspaces/[workspaceId]/dashboards/stores/updates" apps/web/src/lib/store-updates.test.ts` and `pnpm e2e store-update-journey store-quick-setup-journey developer-products-journey --project=en --project=de`. All PASS.
@@ -1061,7 +1075,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Interfaces:**
 
-- Consumes: Tasks 9 (`usePublishImpact` with `requireImpact`), 27; `swapConfirmation`, `confirmSwap`, `swapState`, `screensOn` (`W/lib/store-updates.ts` and the update folder); `DataTable`, `Card`, `Banner`, `useConfirmation`, `useNotify`.
+- Consumes: Tasks 9 (`usePublishImpact` with `requireImpact`, from `@/components/page/publish-impact`; it returns the focus to "Publish all in order" by itself, or pass `returnFocusTo`; `StoreUpdateSummary` is bare text), 27; `swapConfirmation`, `confirmSwap`, `swapState`, `screensOn` (`W/lib/store-updates.ts` and the update folder); `DataTable`, `Card`, `Banner`, `useConfirmation`, `useNotify`.
 - Produces: no new exports. Publish: the drafts in order as a `DataTable` (Item primary, Kind, State as `status`), "Publish all in order" behind the publish-impact Modal, the draft it stopped at as that row's `rowDetail`. Copy, Compare, Switch screens: per dashboard of the update one `Card` with the step's action (Create copy; Open copy in Studio, Open original; Switch N screens) and its state; switching asks through `useConfirmation` with the screens named. A finished update: a done state with "Switch back" and "Close update". Every success is a notice; a failure is the card's `Banner` with what to do next (today's `ProblemText`).
 
 - [ ] **Step 1:** Failing tests: `the drafts table lists them in publish order and marks the one publishing stopped at with its error as detail`; `Publish all asks through the impact dialog and does not publish when the impact cannot be loaded` (`requireImpact`); `Switch 2 screens names both screens in the question`; `a failed copy shows the card's banner and keeps the other dashboards' actions`; `a finished update offers Switch back and Close update`.

@@ -459,10 +459,6 @@ button.danger:hover:not(:disabled) {
   margin: 0;
 }
 
-.page-alert {
-  margin-bottom: 16px;
-}
-
 .error p + p {
   margin-top: 6px;
 }
@@ -2028,34 +2024,6 @@ a.health-badge:hover {
 
 .studio-dialog::backdrop {
   background: rgba(0, 0, 0, 0.6);
-}
-
-/* Publish confirmation with what depends on the item (#571). */
-.publish-impact-list {
-  max-height: 50vh;
-  overflow: auto;
-  margin: 12px 0;
-}
-
-.publish-impact-list h3 {
-  font-size: 14px;
-  margin: 12px 0 4px;
-}
-
-.publish-impact-list ul {
-  margin: 0;
-  padding-left: 18px;
-}
-
-.publish-impact-list .data-badge {
-  color: var(--accent-text);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.publish-impact .actions {
-  display: flex;
-  gap: 8px;
 }
 
 .assign-list {

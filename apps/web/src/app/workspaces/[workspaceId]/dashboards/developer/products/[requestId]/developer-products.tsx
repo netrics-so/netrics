@@ -18,7 +18,7 @@ import {
   saveStoreTemplateProducts,
   swapStoreTemplateDashboard,
 } from "@/lib/api";
-import { ImpactList } from "@/components/data/publish-impact-dialog";
+import { ImpactList } from "@/components/page/publish-impact";
 import {
   activeForm,
   CURRENT_MEMBERS,

@@ -92,6 +92,32 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       quickActions: "Schnellzugriff",
       newDashboard: "Neues Dashboard",
       addSource: "Quelle hinzufügen",
+      /** The result of an OAuth sign-in that ended here (`?oauth=`). */
+      oauth: {
+        failed: "Anmeldung nicht abgeschlossen",
+        reconnected: "Wieder angemeldet",
+        dismiss: "Schließen",
+        /**
+         * Was passiert ist, ohne den Anbieter: ein Ergebnis, das hier
+         * ankommt, sagt nicht, wohin die Anmeldung ging (gewollt).
+         */
+        outcome: {
+          reauthorized:
+            "Die Verbindung funktioniert wieder. Die Synchronisierung läuft sofort weiter; die bisher gesammelten Daten bleiben erhalten.",
+          denied:
+            "Die Anmeldung wurde beim Anbieter abgebrochen, daher wurde nichts geändert. Starte neu, wann immer du so weit bist.",
+          invalid_state:
+            "Diese Anmeldung ist abgelaufen oder wurde schon verwendet. Anmeldungen gelten 10 Minuten; starte dort neu, wo du begonnen hast.",
+          forbidden:
+            "Diese Anmeldung hat ein anderer netrics-Nutzer gestartet, oder deine Rolle erlaubt sie nicht mehr. Es wurde nichts verbunden.",
+          scope_missing:
+            "netrics braucht jede Berechtigung, um die es gebeten hat. Starte neu und erlaube beim Anbieter alle.",
+          account_mismatch:
+            "Du hast dich mit einem anderen Konto angemeldet als dem, das diese Verbindung nutzt, daher wurde nichts geändert. Starte neu mit demselben Konto.",
+          failed:
+            "Die Anmeldung konnte nicht abgeschlossen werden, und es wurde nichts gespeichert. Versuch es gleich noch einmal.",
+        },
+      },
     },
     newDashboard: {
       legend: "Neues Dashboard",
