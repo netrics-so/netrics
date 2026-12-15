@@ -156,16 +156,18 @@ test("a member signs in a custom API with OAuth (authorization code)", async ({
   // with its draft asks first, as it should.
   leave.allowed = true;
   await page.goto("/oauth/custom/callback?code=forged&state=forged");
-  // It ends on the workspace's Overview, told as an alert there; the
-  // outcome leaves the address once shown (a reload won't show it again).
+  // It ends on the workspace's Overview, told as an alert there that
+  // names no provider (the callback does not reveal it); the outcome
+  // leaves the address once shown (a reload won't show it again).
   const w = (locale === "de" ? workspaceDe : workspaceEn) as typeof workspaceEn;
-  await expect(
-    page.getByRole("alert").filter({
-      hasText: formatMessage(locale, w.workspace.home.oauth.failed, {
-        name: "Google",
-      }),
-    }),
-  ).toBeVisible();
+  const told = page
+    .getByRole("alert")
+    .filter({ hasText: w.workspace.home.oauth.failed });
+  await expect(told).toBeVisible();
+  await expect(told).toContainText(
+    w.workspace.home.oauth.outcome.invalid_state,
+  );
+  await expect(told).not.toContainText("Google");
   await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}$/);
 });
 
