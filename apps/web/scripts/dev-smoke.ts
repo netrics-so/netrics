@@ -8,7 +8,7 @@
  *
  * Starts `next dev` on a free port (scripts/dev-server.ts: its own process
  * group, ready only once that group listens on the port, stopped at the
- * end, on failure and on SIGINT or SIGTERM), requests the component gallery and its
+ * end, on failure and on SIGINT, SIGTERM or SIGHUP), requests the component gallery and its
  * frames twice each (cold, then warm), and fails on a status of 500 or more
  * or on a server error (`⨯`) in the server's output. The gallery renders
  * every @netrics/ui component, many with elements built in Server

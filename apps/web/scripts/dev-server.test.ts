@@ -1,9 +1,9 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 /*
  * The cleanup of scripts/dev-server.ts (#1241), with a real runner
@@ -19,6 +19,46 @@ const helper = path.join(
 );
 const dir = mkdtempSync(path.join(tmpdir(), "dev-server-test-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+/*
+ * What a test started, recorded as soon as it is known: its runner's
+ * PID and every process group the runner printed (each leader's PID is
+ * its group id; the grandchild leads a group of its own). However a test
+ * ends (a failed assertion, a throw, vitest's timeout), afterEach kills
+ * exactly these with SIGKILL: no name, no pattern, never an id below 2
+ * nor this test process's own group.
+ */
+const startedRunners: number[] = [];
+const startedGroups: number[] = [];
+const testGroup = Number(
+  execFileSync("ps", ["-o", "pgid=", "-p", String(process.pid)], {
+    encoding: "utf8",
+  }).trim(),
+);
+function record(output: string) {
+  for (const match of output.matchAll(
+    /process group (\d+)|GRANDCHILD (\d+)/g,
+  )) {
+    const id = Number(match[1] ?? match[2]);
+    if (!startedGroups.includes(id)) startedGroups.push(id);
+  }
+}
+afterEach(async () => {
+  for (const pgid of startedGroups.splice(0))
+    if (pgid > 1 && pgid !== testGroup)
+      try {
+        process.kill(-pgid, "SIGKILL");
+      } catch {
+        // Gone.
+      }
+  for (const pid of startedRunners.splice(0))
+    if (pid > 1 && pid !== process.pid)
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Gone.
+      }
+});
 
 const STUBBORN = `process.on("SIGTERM", () => {}); process.on("SIGINT", () => {}); setInterval(() => {}, 1000);`;
 const PARENT = `
@@ -38,6 +78,7 @@ function runner(after: string): string {
 const a = spawnGroup("a", process.execPath, ["-e", ${JSON.stringify(PARENT)}], { cwd: process.cwd(), stdio: "pipe" });
 const b = spawnGroup("b", process.execPath, ["-e", ${JSON.stringify(STUBBORN)}], { cwd: process.cwd(), stdio: "pipe" });
 while (!/GRANDCHILD (\\d+)/.test(a.output())) await new Promise((r) => setTimeout(r, 20));
+console.log("GRANDCHILD " + /GRANDCHILD (\\d+)/.exec(a.output())[1]);
 console.log("PIDS " + [a.pgid, b.pgid, /GRANDCHILD (\\d+)/.exec(a.output())[1]].join(" "));
 ${after}
 setInterval(() => {}, 1000);
@@ -65,8 +106,12 @@ async function run(
     stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, NETRICS_DEV_STOP_GRACE_MS: String(graceMs) },
   });
+  if (child.pid) startedRunners.push(child.pid);
   let out = "";
-  child.stdout!.on("data", (chunk: Buffer) => (out += chunk.toString()));
+  child.stdout!.on("data", (chunk: Buffer) => {
+    out += chunk.toString();
+    record(out);
+  });
   child.stderr!.on("data", (chunk: Buffer) => (out += chunk.toString()));
   const exited = new Promise<number | null>((resolve) =>
     child.once("exit", (code) => resolve(code)),
@@ -107,6 +152,18 @@ describe("dev-server process groups (#1241)", () => {
     expect(result.code).toBe(130);
     // Long before the 10 s grace of the first signal ran out.
     expect(result.took).toBeLessThan(5_000);
+    expect(result.survivors).toEqual([]);
+  }, 30_000);
+
+  it("SIGHUP (a closed terminal) stops every group as SIGTERM does", async () => {
+    const result = await run(
+      "",
+      async (child) => {
+        child.kill("SIGHUP");
+      },
+      1_000,
+    );
+    expect(result.code).toBe(129);
     expect(result.survivors).toEqual([]);
   }, 30_000);
 

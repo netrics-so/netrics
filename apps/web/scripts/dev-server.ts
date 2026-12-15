@@ -12,7 +12,7 @@
  *
  * - Normal end and failure: the caller stops its groups; whatever is left
  *   is killed with SIGKILL as this process exits.
- * - SIGINT or SIGTERM: SIGTERM to every group, SIGKILL to what is still
+ * - SIGINT, SIGTERM or SIGHUP: SIGTERM to every group, SIGKILL to what is still
  *   there after STOP_GRACE_MS, then exit (130 or 143). A second signal
  *   meanwhile kills every group with SIGKILL at once and exits.
  * - An uncaught exception or rejection: SIGKILL to every group, exit 1.
@@ -64,11 +64,12 @@ function ownGroup(): number | null {
 }
 
 /**
- * The known groups plus the groups of every descendant of their members,
- * from one snapshot of the process table (by parentage only).
+ * The groups `roots` (default: every known group) plus the groups of
+ * every descendant of their members, from one snapshot of the process
+ * table (by parentage only).
  */
-function groupsToKill(): number[] {
-  const known = new Set(groups.keys());
+function groupsToKill(roots: Iterable<number> = groups.keys()): number[] {
+  const known = new Set(roots);
   const result = new Set(known);
   let table: { pid: number; ppid: number; pgid: number }[] = [];
   try {
@@ -142,11 +143,12 @@ let signals = 0;
 function installHandlers() {
   if (installed) return;
   installed = true;
-  for (const signal of ["SIGINT", "SIGTERM"] as const)
+  // SIGHUP: the terminal was closed.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     // `on`, not `once`: a second signal must find a handler too.
     process.on(signal, () => {
       signals += 1;
-      const code = signal === "SIGINT" ? 130 : 143;
+      const code = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 }[signal];
       if (signals > 1) {
         console.error(`${signal} again: killing every process group now.`);
         killAllGroups();
@@ -213,11 +215,14 @@ export function spawnGroup(
     exited: () => child.exitCode !== null || child.signalCode !== null,
     async stop(graceMs = STOP_GRACE_MS) {
       if (!groups.has(pgid)) return;
-      signalGroups([pgid], "SIGTERM");
+      // The group and its descendants' groups (a browser Playwright
+      // started in a group of its own), found while the leader lives.
+      const pgids = groupsToKill([pgid]);
+      signalGroups(pgids, "SIGTERM");
       const until = Date.now() + graceMs;
-      while (alive(pgid) && Date.now() < until)
+      while (pgids.some(alive) && Date.now() < until)
         await new Promise((resolve) => setTimeout(resolve, 100));
-      if (alive(pgid)) signalGroups([pgid], "SIGKILL");
+      signalGroups(pgids.filter(alive), "SIGKILL");
       groups.delete(pgid);
     },
   };

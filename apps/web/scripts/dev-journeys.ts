@@ -9,14 +9,19 @@
  *   name the same database and that name marks it as throwaway
  *   (`netrics_dev`, `netrics_e2e…`, `netrics_test…`, `netrics_s<n>…`;
  *   e2e/support/owner-db.ts): the journeys create accounts, workspaces
- *   and a project.
+ *   and a project. Limit: only the name is checked, not the host: a
+ *   remote database with such a name passes.
  * - Ports: two free ports picked now, one for the built API and one for
  *   next dev, both started here; their URLs go to both servers and to
  *   Playwright (NETRICS_E2E_WEB_PORT, NETRICS_E2E_API_PORT and the
  *   servers' BETTER_AUTH_URL, WEB_ORIGIN, NETRICS_API_URL, overriding
  *   any set). Playwright starts no server (playwright.dev.config.ts).
  * - Ready means: the health URL answers, a process of the server's own
- *   group listens on its port (lsof), and the server has not exited.
+ *   group listens on its port (ss on Linux, lsof elsewhere), and the
+ *   server has not exited. Limit: on macOS a foreign process bound to
+ *   the same port on one specific address (127.0.0.1) can sit beside
+ *   ours on the wildcard address and answer the health URL while ours
+ *   listens too; the free port picked just before makes that unlikely.
  *
  * Then it runs playwright.dev.config.ts (e2e/dev-mode: Build, Data,
  * Admin) and fails when a journey fails (an HTTP 5xx, a page error,
@@ -24,7 +29,7 @@
  * the run, or when next dev logged a server error (`⨯`).
  *
  * Every process runs in a process group of its own, printed at start and
- * killed at the end, on failure, on SIGINT or SIGTERM (a second signal:
+ * killed at the end, on failure, on SIGINT, SIGTERM or SIGHUP (a second signal:
  * SIGKILL at once) and on an uncaught error (scripts/dev-server.ts).
  * After a SIGKILL of this script: `kill -KILL -<pgid>` for each printed
  * group.
