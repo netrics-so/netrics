@@ -99,10 +99,10 @@ export const goalsEn = {
       currency: "Currency",
       currencyPlaceholder: "Choose a currency",
       convertedTo: "Converted to {currency} (≈)",
-      currencyHelp:
-        "A target is in one currency: the goal counts amounts in it only.",
+      currencyHelp: "A target is in one currency: choose the one to count in.",
+      currencyHelpOnly: "Counts amounts in {currency} only.",
       currencyHelpConverted:
-        "A target is in one currency: amounts in it only, or every amount converted into it at ECB reference rates.",
+        "Every amount converted into {currency} at ECB reference rates.",
       currencyLoading: "Loading the currencies of this period…",
       filters: "Filters",
       filtersHelp: "Count only what has these values.",

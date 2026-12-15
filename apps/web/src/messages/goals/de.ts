@@ -101,9 +101,10 @@ export const goalsDe: Catalog<typeof goalsEn> = {
       currencyPlaceholder: "Währung wählen",
       convertedTo: "In {currency} umgerechnet (≈)",
       currencyHelp:
-        "Ein Zielwert steht in einer Währung: Das Ziel zählt nur Beträge in ihr.",
+        "Ein Zielwert steht in einer Währung: Wähle die, in der gezählt wird.",
+      currencyHelpOnly: "Zählt nur Beträge in {currency}.",
       currencyHelpConverted:
-        "Ein Zielwert steht in einer Währung: nur Beträge in ihr, oder alle Beträge zu EZB-Referenzkursen in sie umgerechnet.",
+        "Alle Beträge zu EZB-Referenzkursen in {currency} umgerechnet.",
       currencyLoading: "Die Währungen dieses Zeitraums werden geladen …",
       filters: "Filter",
       filtersHelp: "Zähle nur, was diese Werte hat.",

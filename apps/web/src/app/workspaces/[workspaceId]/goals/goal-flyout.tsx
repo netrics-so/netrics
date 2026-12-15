@@ -531,9 +531,13 @@ function GoalFields({
                   currencies.error ??
                   (currencies.totals === null && !readOnly
                     ? t("currencyLoading")
-                    : currency.convertible.length > 0
-                      ? t("currencyHelpConverted")
-                      : t("currencyHelp")),
+                    : choice.kind === "only"
+                      ? t("currencyHelpOnly", { currency: choice.currency })
+                      : choice.kind === "convert"
+                        ? t("currencyHelpConverted", {
+                            currency: choice.currency,
+                          })
+                        : t("currencyHelp")),
               })}
         >
           <Select
