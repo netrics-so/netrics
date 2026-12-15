@@ -92,6 +92,12 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       quickActions: "Schnellzugriff",
       newDashboard: "Neues Dashboard",
       addSource: "Quelle hinzufügen",
+      /** The result of an OAuth sign-in that ended here (`?oauth=`). */
+      oauth: {
+        failed: "Nicht mit {name} verbunden",
+        reconnected: "{name} wieder verbunden",
+        dismiss: "Schließen",
+      },
     },
     newDashboard: {
       legend: "Neues Dashboard",

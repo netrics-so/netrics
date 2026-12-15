@@ -90,6 +90,12 @@ export const workspaceEn = {
       quickActions: "Quick actions",
       newDashboard: "New dashboard",
       addSource: "Add source",
+      /** The result of an OAuth sign-in that ended here (`?oauth=`). */
+      oauth: {
+        failed: "Not connected to {name}",
+        reconnected: "{name} reconnected",
+        dismiss: "Dismiss",
+      },
     },
     newDashboard: {
       legend: "New dashboard",

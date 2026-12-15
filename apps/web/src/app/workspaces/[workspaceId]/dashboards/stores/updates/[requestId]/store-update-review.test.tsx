@@ -9,6 +9,8 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ApiError } from "@/lib/api";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { click } from "@/test/interact";
+import { byRole, queryByRole } from "@/test/roles";
 import {
   applyReviewed,
   missingDecisions,
@@ -25,6 +27,13 @@ import {
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+}));
+
+// What depends on the drafts: still loading, so nothing is published.
+const readImpact = vi.hoisted(() => vi.fn(() => new Promise<never>(() => {})));
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  readStoreTemplateDraftsImpact: readImpact,
 }));
 
 const W = "00000000-0000-4000-8000-000000000001";
@@ -966,6 +975,33 @@ describe("fewer steps for an update (#783)", () => {
     expect(progress({ canPublish: true }, "de")).toContain(
       "Alle der Reihe nach veröffentlichen",
     );
+  });
+
+  it("asks before publishing all, in a dialog named by the publish title", async () => {
+    const open = applied();
+    const view = await mountI18n(
+      <StoreUpdateReview
+        workspaceId={W}
+        install={install({ openUpdate: open, lastUpdate: open })}
+        screens={null}
+        dashboardNames={{}}
+        canCopy
+        canSwap
+        canPublish
+      />,
+    );
+    await click(byRole("button", "Publish all in order"));
+    const dialog = byRole("dialog", "Publish the draft of this update?");
+    expect(readImpact).toHaveBeenCalledOnce();
+    // Publish waits for what depends on the drafts (#783).
+    const publish = byRole("button", "Publish", dialog);
+    expect(
+      (publish as HTMLButtonElement).disabled ||
+        publish.getAttribute("aria-disabled") === "true",
+    ).toBe(true);
+    await click(byRole("button", "Cancel", dialog));
+    expect(queryByRole("dialog")).toBeNull();
+    await view.unmount();
   });
 
   it("says where publishing stopped, with the way to the draft", () => {

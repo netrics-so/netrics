@@ -361,9 +361,6 @@ export const LEGACY_WEB = [
   // every new folder under it are covered. A glob reads `[workspaceId]` as
   // a character class unless the brackets are escaped.
   ...[
-    // The Data area is rebuilt (stage 2). Still legacy, file by file: the
-    // OAuth outcome banner of the workspace's Overview (stage 3).
-    "connections/oauth-outcome.tsx",
     // The Build area (stage 3), file by file, so that a new file in its
     // folders is linted from its first line; each task removes the files
     // it replaces. The Studio's page stays for stage 5, TV mode is a
@@ -421,8 +418,7 @@ export const LEGACY_WEB = [
   // file, for their callers outside it (Finding 8 of the stage 2 plan):
   // the Studio's row filter and format fields keep the old expression
   // builder and format editor until they are rebuilt with the Studio
-  // (stage 5); the Build area's store updates and developer products keep
-  // the publish dialog until stage 3.
+  // (stage 5).
   ...[
     "calculation-builder.tsx", // stage 5
     "condition-builder.tsx", // stage 5
@@ -430,7 +426,6 @@ export const LEGACY_WEB = [
     "format-editor.tsx", // stage 5
     "formula-input.tsx", // stage 5
     "literal-field.tsx", // stage 5
-    "publish-impact-dialog.tsx", // stage 3
   ].map((file) => `apps/web/src/components/data/${file}`),
   // The goal form the Studio's gauge picker opens (stage 5); the Goals
   // page gets its own flyout.
@@ -442,7 +437,6 @@ export const LEGACY_WEB = [
   "apps/web/src/components/deploy-watcher.tsx",
   "apps/web/src/components/nav.tsx",
   "apps/web/src/components/project-select.tsx",
-  "apps/web/src/components/store-update-summary.tsx",
 ];
 
 /**

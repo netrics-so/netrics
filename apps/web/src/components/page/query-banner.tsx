@@ -4,7 +4,13 @@ import { Banner, type BannerTone } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { useSearchParams } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { useUrlState } from "./use-url-state";
 
@@ -16,7 +22,10 @@ import { useUrlState } from "./use-url-state";
  * in place (useUrlState().shallow), so neither a reload nor Back brings
  * it again, and gives the focus on: to the next banner's Dismiss, else
  * to the page's title (focusable by script only), never to the page's
- * body. A plain success is a QueryNotice instead.
+ * body. A plain success is a QueryNotice instead. With `once` the
+ * parameters leave the URL as soon as the banner was shown, and the
+ * banner stays until dismissed: a result told on arrival that a reload
+ * or Back should not bring again.
  */
 
 /** Marks each banner's Dismiss, to hand the focus on to the next one. */
@@ -50,6 +59,8 @@ export type QueryBannerProps = {
   link?: { href: string; label: string };
   /** The dismiss button's name. */
   dismissLabel: string;
+  /** Take the parameters out of the URL once shown, not on Dismiss. */
+  once?: boolean;
 };
 
 export function QueryBanner({
@@ -60,18 +71,33 @@ export function QueryBanner({
   children,
   link,
   dismissLabel,
+  once = false,
 }: QueryBannerProps) {
   const params = useSearchParams();
   const { shallow } = useUrlState();
   const [dismissed, setDismissed] = useState(false);
+  const present = params.get(param) !== null;
+  // With `once`: shown since its parameter was seen, gone from the URL.
+  const [seen, setSeen] = useState(present);
   const own = useRef<HTMLButtonElement>(null);
-  if (dismissed || params.get(param) === null) return null;
+  // Parameter names hold no spaces: one string keeps the effect's
+  // dependencies stable across renders.
+  const names = [param, ...companions].join(" ");
+  const remove = useCallback(
+    () =>
+      shallow(Object.fromEntries(names.split(" ").map((name) => [name, null]))),
+    [names, shallow],
+  );
+  useEffect(() => {
+    if (!once || !present) return;
+    setSeen(true);
+    remove();
+  }, [once, present, remove]);
+  if (dismissed || !(present || (once && seen))) return null;
   const dismiss = () => {
     focusAfter(own.current);
     setDismissed(true);
-    shallow(
-      Object.fromEntries([param, ...companions].map((name) => [name, null])),
-    );
+    if (!once) remove();
   };
   return (
     <Banner

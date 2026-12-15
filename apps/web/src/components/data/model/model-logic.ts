@@ -13,7 +13,7 @@ import { readDataImpact, type ModelDraft } from "@/lib/data-api";
 import { dataErrorKey } from "@/lib/data-editing";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { previewFailureKey } from "@/lib/model-measures";
-import type { ImpactCheck } from "../publish-impact-dialog";
+import type { ImpactCheck } from "@/components/page/publish-impact";
 
 /** What undo and redo restore: the definition (the name stays outside). */
 export interface ModelEdit {

@@ -1,7 +1,17 @@
 "use client";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { DataImpact } from "@netrics/contracts";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Modal } from "@netrics/ui/components/modal";
+import { StatusChip } from "@netrics/ui/components/status-chip";
 import { useT } from "@/lib/i18n/client";
+
+/*
+ * The publish confirmation with what depends on the item (11C "Impact
+ * before publish"), one for every area: the Data area's editors and the
+ * Build area's template updates and developer products.
+ */
 
 /**
  * Saves (when needed), then asks before publishing, with the impact list.
@@ -27,19 +37,21 @@ export interface ImpactCheck {
   changedWidgetIds?: readonly string[];
 }
 
+type ImpactState = DataImpact | "loading" | "failed";
+
 /**
- * The publish confirmation's state: `ask(load)` opens the dialog while
+ * The publish confirmation's state: `ask(load)` opens the modal while
  * `load` runs and settles true on Publish, false on Cancel (or Escape).
- * With `requireImpact` (#783: publishing an update's drafts at the versions
- * the impact was read for) Publish waits until the impact has loaded, and
- * a failed load offers to try again, never to publish.
+ * With `requireImpact` (#783: publishing an update's drafts at the
+ * versions the impact was read for) Publish waits until the impact has
+ * loaded, and a failed load offers to try again, never to publish.
  */
-export function useImpactConfirmation(
+export function usePublishImpact(
   name: string,
   options: { requireImpact?: boolean } = {},
 ) {
   const [state, setState] = useState<{
-    impact: DataImpact | "loading" | "failed";
+    impact: ImpactState;
     changedWidgetIds: ReadonlySet<string>;
     resolve: (confirmed: boolean) => void;
     retry: () => void;
@@ -80,7 +92,7 @@ export function useImpactConfirmation(
     setState(null);
   };
   const dialog = state ? (
-    <PublishImpactDialog
+    <PublishImpactModal
       name={name}
       impact={state.impact}
       changedWidgetIds={state.changedWidgetIds}
@@ -95,11 +107,12 @@ export function useImpactConfirmation(
 }
 
 /**
- * The publish confirmation (11C "Impact before publish"): what depends on
- * the item, across every project. Never blocks: Publish stays enabled while
- * the list loads and when it could not be read.
+ * The publish confirmation (11C "Impact before publish") as a Modal: what
+ * depends on the item, across every project. Never blocks unless
+ * `requireImpact`: Publish stays enabled while the list loads and when it
+ * could not be read.
  */
-export function PublishImpactDialog({
+export function PublishImpactModal({
   name,
   impact,
   changedWidgetIds = new Set(),
@@ -109,7 +122,7 @@ export function PublishImpactDialog({
   onRetry,
 }: {
   name: string;
-  impact: DataImpact | "loading" | "failed";
+  impact: ImpactState;
   changedWidgetIds?: ReadonlySet<string>;
   onConfirm: () => void;
   onCancel: () => void;
@@ -118,53 +131,54 @@ export function PublishImpactDialog({
   onRetry?: () => void;
 }) {
   const t = useT("data.impact");
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
+  const waiting = requireImpact && typeof impact === "string";
   return (
-    <dialog
-      ref={dialog}
-      className="studio-dialog publish-impact"
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
+    <Modal
+      open
+      onOpenChange={(open) => {
+        if (!open) onCancel();
       }}
+      title={t("title", { name })}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel}>
+            {t("cancel")}
+          </Button>
+          {requireImpact && impact === "failed" && onRetry ? (
+            <Button variant="secondary" icon="refresh" onClick={onRetry}>
+              {t("retry")}
+            </Button>
+          ) : null}
+          <Button
+            variant="primary"
+            onClick={onConfirm}
+            disabled={waiting}
+            {...(waiting
+              ? {
+                  disabledReason:
+                    impact === "loading" ? t("loading") : t("failedRequired"),
+                }
+              : {})}
+          >
+            {t("confirm")}
+          </Button>
+        </>
+      }
     >
-      <h2 id={titleId}>{t("title", { name })}</h2>
       {impact === "loading" ? (
-        <p role="status" className="muted">
+        <p role="status" className="m-0 text-ink-muted">
           {t("loading")}
         </p>
       ) : impact === "failed" ? (
-        <p role="alert" className="notice">
-          {requireImpact ? t("failedRequired") : t("failed")}
-        </p>
+        <Banner
+          tone="warning"
+          role="alert"
+          title={requireImpact ? t("failedRequired") : t("failed")}
+        />
       ) : (
         <ImpactList impact={impact} changedWidgetIds={changedWidgetIds} />
       )}
-      <div className="actions">
-        <button
-          type="button"
-          className="primary"
-          onClick={onConfirm}
-          disabled={requireImpact && typeof impact === "string"}
-        >
-          {t("confirm")}
-        </button>
-        {requireImpact && impact === "failed" && onRetry ? (
-          <button type="button" onClick={onRetry}>
-            {t("retry")}
-          </button>
-        ) : null}
-        <button type="button" onClick={onCancel}>
-          {t("cancel")}
-        </button>
-      </div>
-    </dialog>
+    </Modal>
   );
 }
 
@@ -188,34 +202,37 @@ export function ImpactList({
     hidden.models +
     hidden.dashboards +
     hidden.screens;
-  if (total === 0) return <p className="muted">{t("none")}</p>;
+  if (total === 0) return <p className="m-0 text-ink-muted">{t("none")}</p>;
   const preparationTarget = impact.target.kind === "preparation";
   // A model release keeps the preparation version it was published with,
   // so its dashboards and screens change only when it is published again.
   const pinned =
     preparationTarget && impact.models.some((m) => m.pinnedVersion !== null);
+  const muted = "text-[13px] leading-5 text-ink-muted";
   const section = (
     key: "preparations" | "models" | "measures" | "dashboards" | "screens",
     items: ReactNode[],
     unnamed = 0,
   ) =>
     items.length + unnamed > 0 ? (
-      <section key={key}>
-        <h3>{t(key, { count: items.length + unnamed })}</h3>
+      <section key={key} className="flex min-w-0 flex-col gap-1.5">
+        <h3 className="m-0 text-[13px] leading-5 font-semibold text-ink">
+          {t(key, { count: items.length + unnamed })}
+        </h3>
         {pinned && (key === "dashboards" || key === "screens") ? (
-          <p className="muted">{t("pinnedSection")}</p>
+          <p className={`m-0 ${muted}`}>{t("pinnedSection")}</p>
         ) : null}
-        <ul>
+        <ul className="m-0 flex list-disc flex-col gap-1 ps-5 break-words">
           {items}
           {unnamed > 0 ? (
-            <li className="muted">{t("hidden", { count: unnamed })}</li>
+            <li className={muted}>{t("hidden", { count: unnamed })}</li>
           ) : null}
         </ul>
       </section>
     ) : null;
   return (
-    <div className="publish-impact-list">
-      <p className="muted">{t("scope")}</p>
+    <div data-slot="impact-list" className="flex min-w-0 flex-col gap-4">
+      <p className={`m-0 ${muted}`}>{t("scope")}</p>
       {section(
         "preparations",
         impact.preparations.map((p) => <li key={p.id}>{p.name}</li>),
@@ -227,8 +244,7 @@ export function ImpactList({
           <li key={m.id}>
             {m.name}
             {preparationTarget && m.pinnedVersion !== null ? (
-              <span className="muted">
-                {" "}
+              <span className={`block ${muted}`}>
                 {t("pinned", { version: m.pinnedVersion })}
               </span>
             ) : null}
@@ -246,16 +262,18 @@ export function ImpactList({
           <li key={d.id}>
             {d.name}
             {d.viaFilter ? (
-              <span className="muted"> {t("viaFilter")}</span>
+              <span className={`block ${muted}`}>{t("viaFilter")}</span>
             ) : null}
             {d.widgets.length ? (
-              <ul>
+              <ul className="m-0 mt-1 flex list-[circle] flex-col gap-1 ps-5">
                 {d.widgets.map((w) => (
                   <li key={w.id}>
-                    {w.title ?? t("untitledWidget")}
-                    {changedWidgetIds.has(w.id) ? (
-                      <span className="data-badge"> {t("changed")}</span>
-                    ) : null}
+                    <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+                      {w.title ?? t("untitledWidget")}
+                      {changedWidgetIds.has(w.id) ? (
+                        <StatusChip tone="warning">{t("changed")}</StatusChip>
+                      ) : null}
+                    </span>
                   </li>
                 ))}
               </ul>

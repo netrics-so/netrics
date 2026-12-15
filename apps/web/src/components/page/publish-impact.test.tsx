@@ -74,7 +74,6 @@ const isDisabled = (button: HTMLElement) =>
   (button as HTMLButtonElement).disabled ||
   button.getAttribute("aria-disabled") === "true";
 
-// Ported from publish-impact-dialog.test.tsx, the same cases on Modal.
 describe("PublishImpactModal", () => {
   it("lists dependents with counts and hidden items", async () => {
     const text = await render(impactWithHidden);
