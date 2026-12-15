@@ -31,6 +31,10 @@ const COLOR_TOKENS = [
   "--bad-tint",
   "--ok-on-ink",
   "--bad-on-ink",
+  "--warn-on-ink",
+  "--selected",
+  "--on-selected",
+  "--on-selected-muted",
 ] as const;
 
 /** Layer tokens that differ per theme: the scrim and the floating shadows. */
@@ -56,6 +60,9 @@ const SHARED_TOKENS = [
   "--z-notice",
   "--z-layer",
   "--focus-ring-width",
+  "--system-selected",
+  "--system-on-selected",
+  "--system-outline",
 ] as const;
 
 interface Rule {
@@ -210,6 +217,12 @@ describe("tokens.css", () => {
     expect(dark.get("--on-accent")).toBe("var(--on-ink)");
   });
 
+  it("names the system's colours for forced colours: the highlighted item (every engine draws it apart from a button) and the text colour for a focus ring", () => {
+    expect(light.get("--system-selected")).toBe("Highlight");
+    expect(light.get("--system-on-selected")).toBe("HighlightText");
+    expect(light.get("--system-outline")).toBe("CanvasText");
+  });
+
   it("stacks layers and popups on one level, the notice bar under them", () => {
     // One level: the later-opened paints above (portal order), so a popup
     // left open under a palette or modal dims with the page.
@@ -285,6 +298,25 @@ describe("tokens.css", () => {
       ),
       ["--on-ink", "--ink-muted", 3],
     ];
+
+    // A pressed toggle (a filter tile, #1192, owner decision of fix
+    // round 2): inverted, the ink as its fill. Its text and its muted
+    // line read on it, its tone's dot (the on-ink shades) shows on it,
+    // and the fill is far from what is beside it: a resting tile
+    // (--background), a hovered one (--subtle), the page's surface.
+    // A pressed tile does not change under the pointer (fix round 3), so
+    // its hover fill is --selected itself and these pairs cover it too;
+    // stat-tile.test.tsx checks it has no hover class.
+    pairs.push(
+      ["--on-selected", "--selected", 4.5],
+      ["--on-selected-muted", "--selected", 4.5],
+      ["--ok-on-ink", "--selected", 3],
+      ["--warn-on-ink", "--selected", 3],
+      ["--bad-on-ink", "--selected", 3],
+      ["--selected", "--background", 7],
+      ["--selected", "--subtle", 7],
+      ["--selected", "--surface", 7],
+    );
 
     it.each(pairs)("%s on %s reaches %s:1", (foreground, background, min) => {
       expect(

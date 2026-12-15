@@ -257,7 +257,7 @@ test("a viewer sees a disabled Add source with its reason on focus and no row me
   await expect(page).toHaveURL(`${ORIGIN}${base}?tab=sync`);
 });
 
-test("at 375 px a row shows name, status and menu", async ({
+test("at 375 px a row shows name, status and menu (in German the status under the name)", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -277,15 +277,28 @@ test("at 375 px a row shows name, status and menu", async ({
   });
   const menu = row.getByRole("button", { name: fill(t.menuLabel, { name }) });
   for (const part of [link, status, menu]) await expect(part).toBeVisible();
-  // One line: name, status and menu side by side.
   const [a, b, c] = await Promise.all(
     [link, status, menu].map(async (part) => (await part.boundingBox())!),
   );
   const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
-  expect(Math.abs(middle(a!) - middle(b!))).toBeLessThan(16);
-  expect(Math.abs(middle(b!) - middle(c!))).toBeLessThan(16);
-  expect(a!.x).toBeLessThan(b!.x);
-  expect(b!.x).toBeLessThan(c!.x);
+  if (locale === "en") {
+    // One line: name, status and menu side by side.
+    expect(Math.abs(middle(a!) - middle(b!))).toBeLessThan(16);
+    expect(Math.abs(middle(b!) - middle(c!))).toBeLessThan(16);
+    expect(a!.x).toBeLessThan(b!.x);
+    expect(b!.x).toBeLessThan(c!.x);
+  } else {
+    // The list's widest German chip ("Anmeldung fehlgeschlagen") beside
+    // a name needs more than the 21.4 rem frame (#1180): name and menu
+    // on one line, the chip under the name, where the name starts (its
+    // text after the chip's padding and dot).
+    expect(middle(c!)).toBeGreaterThan(a!.y);
+    expect(c!.y).toBeLessThan(a!.y + 20);
+    expect(b!.y).toBeGreaterThanOrEqual(a!.y + a!.height - 1);
+    expect(b!.x).toBeGreaterThanOrEqual(a!.x);
+    expect(b!.x - a!.x).toBeLessThan(32);
+    expect(a!.x).toBeLessThan(c!.x);
+  }
   // The other columns are not columns here: visually hidden cells for
   // assistive technology, their values on the row's lines.
   const header = await list(page, locale)

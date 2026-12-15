@@ -218,14 +218,21 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 - Produces:
   <!-- prettier-ignore -->
   ```ts
-  StatTileGroup: adds { phoneLayout?: "auto" | "stacked" }
-  // "auto" (default): when every tile is a filter tile, below 720 px two tiles per row, each one line (label, figure, check
-  //   mark when pressed), 44 px high; description and trend leave the sight and stay the button's description.
-  //   "stacked": one full tile per row, as today (figures with a description or trend).
-  // tokens: --selected (a pressed toggle's surface), --selected-line (its line; the ink) → bg-selected, ring-selected-line
-  // a pressed filter tile: bg-selected, a 1.5 px inset line, label in ink and semibold, the check mark; focus stays the 2 px ring
-  // DataTable: no new prop. A stacked row puts the status chip below the name when the frame is narrower than
-  //   12 rem + the status column's minWidth + the menu's width; the Status header aligns with the chips.
+  StatTileGroup: adds { phoneLayout?: "auto" | "compact" | "stacked" }   (as built, PR #1231)
+  // "compact": below 720 px two tiles per row, one per row while the group is narrower than 340 px (its own width),
+  //   each one line of at least 44 px: the tone's dot, the label (wraps between words only; a word wider than the
+  //   line is cut, its whole text the title), the figure; description and trend leave the sight and stay the
+  //   button's description.
+  // "auto" (default): "compact" when every tile is a filter tile, else "stacked". Pass "compact" for filters beside a
+  //   plain figure (Sync health) and for a skeleton of filter tiles. "stacked": one full tile per row, as today.
+  // tokens: --selected (a pressed toggle's fill: the ink), --on-selected (its text), --on-selected-muted (its muted
+  //   line), --warn-on-ink (beside --ok-on-ink, --bad-on-ink) → bg-selected, text-on-selected, text-on-selected-muted
+  // a pressed filter tile is inverted (owner decision, fix round 2): bg-selected, text in on-selected, the tone's dot
+  //   in its on-ink shade, no line, no check mark; pressing moves nothing; focus stays the 2 px ring outside
+  // DataTable: no new prop. A stacked row puts the status chip below the name when the frame is narrower than the
+  //   table's narrow width: (a name 8 rem | a content primary its least width) + the status column's least width
+  //   - 1.25 rem (+ 3.5 rem with a menu), rounded up to a rem (16 to 40; container name dt-n-<rem>). The header row
+  //   stays one row, the Status header at its end.
   ```
 
 - [ ] **Step 1:** Failing unit tests: `a group of filter tiles is compact on phones by default, a group with one plain tile is not`; `phoneLayout="stacked" never is`; `a compact tile keeps its description as aria-describedby text`; `a pressed tile has the selected surface and aria-pressed, an unpressed one neither`; `tokens.test.ts`: ink and ink-muted on `--selected` reach 4.5:1 in both themes, `--selected` against `--surface` and against `--subtle` (hover) differs by at least 1.25:1; `data-table`: `a status column of minWidth 6 keeps the chip beside the name at a 19 rem frame, one of minWidth 13 puts it below` (assert the container rule's width). Make `renders 500 rows` relative: `500 rows render in under 15 times the time of 50`.

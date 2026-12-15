@@ -99,7 +99,9 @@ export function SyncTiles({
       url.set({ result: next === "all" ? null : next, page: null }, "replace");
   };
   return (
-    <StatTileGroup label={t("tilesLabel")}>
+    // Compact on a phone, though one tile is a plain figure: the runs
+    // under the five tiles are on the first screen (#1187).
+    <StatTileGroup label={t("tilesLabel")} phoneLayout="compact">
       <StatTile
         label={t("tiles.runs")}
         value={number.format(summary.runs)}
@@ -402,7 +404,11 @@ export function SyncHealthSkeleton() {
   const t = useSyncText();
   return (
     <>
-      <StatTileGroup label={t("tilesLabel")} aria-busy="true">
+      <StatTileGroup
+        label={t("tilesLabel")}
+        phoneLayout="compact"
+        aria-busy="true"
+      >
         {(["runs", "succeeded", "failed", "running"] as const).map((key) => (
           <StatTile
             key={key}

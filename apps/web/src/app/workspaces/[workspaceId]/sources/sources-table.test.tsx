@@ -110,7 +110,8 @@ describe("ConnectedList", () => {
         .containerName;
     ({ unmount } = await mountI18n(<ConnectedListSkeleton />));
     const skeleton = frame();
-    expect(skeleton).toMatch(/^dt-s-\d+ dt-d-\d+$/);
+    // Stacking, dropping and the chip under the name (#1180) alike.
+    expect(skeleton).toMatch(/^dt-s-\d+ dt-d-\d+ dt-n-\d+$/);
     expect(
       document.querySelector('[data-slot="data-table-sort-by"]'),
     ).toBeNull();

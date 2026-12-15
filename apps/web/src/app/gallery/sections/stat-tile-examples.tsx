@@ -33,26 +33,33 @@ export function FilterTiles({
 }) {
   const [active, setActive] = useState<string | null>(null);
   return (
-    <StatTileGroup label={label} data-testid="gallery-filter-tiles">
-      <StatTile
-        label={all.label}
-        value={all.value}
-        description={all.description}
-        pressed={active === null}
-        onPressedChange={() => setActive(null)}
-      />
-      {statuses.map((tile) => (
+    // A phone page's tiles, drawn at 7/8 inside the section's gutter: on
+    // a 375 px phone the section's 303 px hold the group at 346 CSS px,
+    // as wide as on a page (343 px), so it shows the two-per-row compact
+    // layout. The states group below is drawn at its own size, under
+    // 340 px: one per row. Both layouts are snapped.
+    <div className="max-phone:[zoom:0.875]">
+      <StatTileGroup label={label} data-testid="gallery-filter-tiles">
         <StatTile
-          key={tile.id}
-          label={tile.label}
-          value={tile.value}
-          description={tile.description}
-          tone={tile.tone}
-          pressed={active === tile.id}
-          onPressedChange={(on) => setActive(on ? tile.id : null)}
+          label={all.label}
+          value={all.value}
+          description={all.description}
+          pressed={active === null}
+          onPressedChange={() => setActive(null)}
         />
-      ))}
-    </StatTileGroup>
+        {statuses.map((tile) => (
+          <StatTile
+            key={tile.id}
+            label={tile.label}
+            value={tile.value}
+            description={tile.description}
+            tone={tile.tone}
+            pressed={active === tile.id}
+            onPressedChange={(on) => setActive(on ? tile.id : null)}
+          />
+        ))}
+      </StatTileGroup>
+    </div>
   );
 }
 

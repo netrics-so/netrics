@@ -12,7 +12,8 @@ import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
  * On a phone a row's name never loses to its status chip (#1160),
- * measured in the browser on every stacked row:
+ * measured in the browser on every stacked row (the chip goes under the
+ * name in a frame under the table's own narrow width, #1180):
  * - the name (the first line of the name cell) is never cut: it wraps;
  * - the chip is never narrower than its longest word;
  * - when the name's first line and the whole chip fit beside each other,
@@ -22,10 +23,12 @@ import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 type RowCheck = {
   /** The name has at least its least width (first line, capped). */
   nameRoom: boolean;
-  /** The chip sits under the name (a frame under 21 rem). */
+  /** The chip sits under the name. */
   chipBelow: boolean;
   /** The frame's width in rem. */
   frameRem: number;
+  /** The table's narrow width (dt-n-<rem>): under it, the chip below. */
+  narrowRem: number;
   name: string;
   nameCut: boolean;
   chipCut: boolean;
@@ -110,6 +113,9 @@ async function stackedRows(table: Locator): Promise<RowCheck[]> {
           nameRoom: title.getBoundingClientRect().width + 1 >= room,
           chipBelow,
           frameRem: frame.clientWidth / rem,
+          narrowRem: Number(
+            /\bdt-n-(\d+)\b/.exec(frame.style.containerName)?.[1] ?? NaN,
+          ),
           name: title.textContent ?? "",
           nameCut: title.scrollWidth > title.clientWidth + 0.5,
           chipCut: label.scrollWidth > label.clientWidth + 0.5,
@@ -134,11 +140,15 @@ function expectNamesWin(rows: RowCheck[]) {
   for (const row of rows) {
     expect(row.nameCut, `"${row.name}" is not cut`).toBe(false);
     expect(row.nameRoom, `"${row.name}" keeps its least width`).toBe(true);
-    // Under 21 rem the chip goes under the name, which has the line.
+    // Under the table's narrow width the chip goes under the name,
+    // which has the line.
+    expect(row.narrowRem, "the table names its narrow width").toBeGreaterThan(
+      0,
+    );
     expect(
       row.chipBelow,
-      `the chip of "${row.name}" under its name (frame ${row.frameRem.toFixed(2)} rem)`,
-    ).toBe(row.frameRem < 21);
+      `the chip of "${row.name}" under its name (frame ${row.frameRem.toFixed(2)} rem, narrow ${row.narrowRem} rem)`,
+    ).toBe(row.frameRem < row.narrowRem);
     expect(row.chipCut, `the chip of "${row.name}" is not cut`).toBe(false);
     if (row.fits)
       expect(row.chipLines, `the chip of "${row.name}" stays on one line`).toBe(
@@ -294,4 +304,164 @@ test("a long name beside the longest German chip, stacked with its icon at 768 p
   // And every row's name keeps its least width beside its chip.
   expectNamesWin(await stackedRows(table));
   await expectNoHorizontalOverflow(page);
+});
+
+/**
+ * Where a stacked table puts its chips (#1180), for any primary column
+ * (a name or a time): each chip with its text and whether it sits under
+ * the primary cell, and whether the Status header is above every chip
+ * (above it, and overlapping it across); and the header row: its height
+ * and whether the Status header shares the primary header's line.
+ */
+async function chipPlacement(table: Locator) {
+  return table.evaluate((element) => {
+    if (getComputedStyle(element).display !== "block")
+      throw new Error("the table is not stacked");
+    const header = element.querySelector<HTMLElement>(
+      'thead [data-place="status"]',
+    )!;
+    const head = header.getBoundingClientRect();
+    const primaryHead = element
+      .querySelector<HTMLElement>('thead [data-place="primary"]')!
+      .getBoundingClientRect();
+    const headerRow = element
+      .querySelector<HTMLElement>("thead tr")!
+      .getBoundingClientRect();
+    const chips = [
+      ...element.querySelectorAll<HTMLElement>(
+        'tbody [data-slot="data-table-row"]',
+      ),
+    ].flatMap((row) => {
+      const chip = row.querySelector<HTMLElement>(
+        '[data-place="status"] [data-slot="status-chip"]',
+      );
+      const primary = row.querySelector<HTMLElement>('[data-place="primary"]');
+      if (!chip || !primary) return [];
+      const box = chip.getBoundingClientRect();
+      const first = primary.getBoundingClientRect();
+      return [
+        {
+          text: chip.textContent ?? "",
+          below:
+            getComputedStyle(chip.closest("td")!).gridRowStart === "2" &&
+            box.top >= first.top + 8,
+          headerAbove:
+            head.bottom <= box.top + 0.5 &&
+            head.left < box.right &&
+            head.right > box.left,
+        },
+      ];
+    });
+    return {
+      chips,
+      headerHeight: headerRow.height,
+      statusOnNameLine:
+        Math.abs(
+          head.top +
+            head.height / 2 -
+            (primaryHead.top + primaryHead.height / 2),
+        ) < 4,
+      // In the row's end half (before the menu's column).
+      statusAtEnd: head.left > headerRow.left + headerRow.width / 2,
+    };
+  });
+}
+
+async function openStacked(
+  page: import("@playwright/test").Page,
+  url: string,
+  tableName: string,
+) {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await gotoReady(page, url);
+  const table = page.getByRole("table", { name: tableName, exact: true });
+  await clientRendered(table);
+  await page.evaluate(() => document.fonts.ready);
+  return table;
+}
+
+function sources(locale: Locale) {
+  return (locale === "de" ? sourcesDe : sourcesEn)
+    .sources as typeof sourcesEn.sources;
+}
+
+for (const tab of ["overview", "sync"] as const)
+  test(`"Failed" sits beside the name in a source's ${tab === "overview" ? "recent runs" : "Sync tab's runs"} (a table in a card), at 375 px`, async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = sources(locale);
+    const seed = await seedDataWorkspace(page, { locale });
+    const table = await openStacked(
+      page,
+      `/workspaces/${seed.workspaceId}/connections/${seed.connectionIds!.failing}${tab === "sync" ? "?tab=sync" : ""}`,
+      tab === "overview"
+        ? t.connectionPage.runs.tableLabel
+        : t.connectionPage.sync.runsTableLabel,
+    );
+    const { chips } = await chipPlacement(table);
+    const failed = chips.filter(
+      (chip) => chip.text === t.syncHealth.results.failed,
+    );
+    expect(failed.length).toBeGreaterThan(0);
+    for (const chip of chips) {
+      expect(chip.below, `"${chip.text}" beside the time`).toBe(false);
+      expect(chip.headerAbove, `the Status header above "${chip.text}"`).toBe(
+        true,
+      );
+    }
+    await expectNoHorizontalOverflow(page);
+  });
+
+test("Sync health's runs: short chips beside the names, the Status header above them, at 375 px", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = sources(locale);
+  const seed = await seedDataWorkspace(page, { locale });
+  const table = await openStacked(
+    page,
+    `/workspaces/${seed.workspaceId}/sync`,
+    t.syncHealth.tableLabel,
+  );
+  expectNamesWin(await stackedRows(table));
+  const { chips } = await chipPlacement(table);
+  expect(chips.length).toBeGreaterThan(0);
+  for (const chip of chips) {
+    expect(chip.below, `"${chip.text}" beside the name`).toBe(false);
+    expect(chip.headerAbove, `the Status header above "${chip.text}"`).toBe(
+      true,
+    );
+  }
+});
+
+test('the German "Anmeldung fehlgeschlagen" sits below the name on Connected, the header stays one row with Status at its end, at 375 px', async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  test.skip(locale !== "de", "the longest chip is German");
+  const seed = await seedDataWorkspace(page, {
+    locale,
+    runs: false,
+    connected: true,
+  });
+  const table = await openStacked(
+    page,
+    `/workspaces/${seed.workspaceId}/sources`,
+    sources(locale).connectedList.tableLabel,
+  );
+  const placement = await chipPlacement(table);
+  const long = placement.chips.find(
+    (chip) => chip.text === "Anmeldung fehlgeschlagen",
+  );
+  expect(long, "a source whose sign-in failed").toBeDefined();
+  for (const chip of placement.chips)
+    expect(chip.below, `"${chip.text}" under its name`).toBe(true);
+  // The header row stays one compact row (fix round 1, #1180): Status
+  // (its sort button) at the end of the Name header's line, not a
+  // second line under it.
+  expect(placement.statusOnNameLine).toBe(true);
+  expect(placement.statusAtEnd).toBe(true);
+  expect(placement.headerHeight).toBeLessThanOrEqual(64);
+  expectNamesWin(await stackedRows(table));
 });

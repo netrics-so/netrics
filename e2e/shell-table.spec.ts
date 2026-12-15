@@ -1,8 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { galleryDe } from "../apps/web/src/messages/gallery/de.ts";
 import { galleryEn } from "../apps/web/src/messages/gallery/en.ts";
+import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
+import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
+import { clientRendered } from "./support/client-rendered.ts";
 import type { Locale } from "./support/labels.ts";
+import { expectForcedColourTiles } from "./support/forced-colours.ts";
 import { gotoReady } from "./support/ready.ts";
+import { seedDataWorkspace } from "./visual/data-seed.ts";
 
 /**
  * DataTable, Toolbar and Pagination of @netrics/ui in the gallery (spec
@@ -530,4 +535,191 @@ test.describe("pagination focus (#1110)", () => {
       pages.getByRole("link", { name: t.page.replace("{page}", "1") }),
     ).toBeFocused();
   });
+});
+
+/**
+ * Filter tiles on a phone (#1187): compact, two per row, one line each
+ * of at least 44 px, so the toolbar and the list under them start on
+ * the first screen. Sync health has the most tiles (five).
+ */
+test.describe("filter tiles on a phone (#1187)", () => {
+  test("at 375 px five filter tiles and the toolbar are in the first 600 px", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = (
+      (locale === "de" ? sourcesDe : sourcesEn)
+        .sources as typeof sourcesEn.sources
+    ).syncHealth;
+    const seed = await seedDataWorkspace(page, { locale });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await gotoReady(page, `/workspaces/${seed.workspaceId}/sync`);
+    const tiles = page.getByRole("group", { name: t.tilesLabel });
+    const toolbar = page.getByRole("search", { name: t.toolbarLabel });
+    await clientRendered(page.getByRole("table", { name: t.tableLabel }));
+    await page.evaluate(() => document.fonts.ready);
+    const shape = await tiles.evaluate((group) => {
+      const boxes = [...group.children].map((tile) =>
+        tile.getBoundingClientRect(),
+      );
+      return {
+        count: boxes.length,
+        rows: new Set(boxes.map((box) => Math.round(box.top))).size,
+        least: Math.min(...boxes.map((box) => box.height)),
+        widest: Math.max(...boxes.map((box) => box.width)),
+        width: group.getBoundingClientRect().width,
+      };
+    });
+    expect(shape.count).toBe(5);
+    // Two per row, each at least 44 px high (a tile is a button).
+    expect(shape.rows).toBe(3);
+    expect(shape.least).toBeGreaterThanOrEqual(43.9);
+    expect(shape.widest).toBeLessThan(shape.width / 2);
+    // Each count is shown whole beside its label.
+    for (const tile of await tiles
+      .locator('[data-slot="stat-tile"] > :nth-child(2) [data-slot="truncate"]')
+      .all())
+      expect(
+        await tile.evaluate((el) => el.scrollWidth <= el.clientWidth + 0.5),
+      ).toBe(true);
+    const bottom = await toolbar.evaluate(
+      (el) => el.getBoundingClientRect().bottom + window.scrollY,
+    );
+    expect(bottom).toBeLessThanOrEqual(600);
+  });
+
+  test("in forced colours a pressed tile is the system's highlight, its focus ring CanvasText (Windows high contrast)", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    await page.emulateMedia({ forcedColors: "active" });
+    await gotoReady(page, `/gallery?theme=light&locale=${locale}`);
+    const group = page.getByTestId("gallery-filter-tiles");
+    await group.scrollIntoViewIfNeeded();
+    await expectForcedColourTiles(page, group);
+  });
+
+  /**
+   * Every compact tile's box and its label's lines, read in the browser:
+   * the label's text split into the lines it is drawn on (by each
+   * character's top), and whether a line ends inside a word.
+   */
+  async function tileShapes(group: Locator) {
+    return group.evaluate((element) =>
+      [...element.querySelectorAll<HTMLElement>('[data-slot="stat-tile"]')].map(
+        (tile) => {
+          const box = tile.getBoundingClientRect();
+          const text = tile.querySelector<HTMLElement>(
+            ':scope > :first-child [data-slot="truncate"]',
+          )!;
+          const node = text.firstChild as Text;
+          const value = node.data;
+          const tops: number[] = [];
+          const range = document.createRange();
+          for (let i = 0; i < value.length; i++) {
+            range.setStart(node, i);
+            range.setEnd(node, i + 1);
+            const rect = [...range.getClientRects()].find((r) => r.width > 0);
+            tops.push(rect ? Math.round(rect.top - box.top) : -1);
+          }
+          const lines: string[] = [];
+          let midWord = false;
+          let line = "";
+          for (let i = 0; i < value.length; i++) {
+            if (i > 0 && tops[i]! > tops[i - 1]! && tops[i - 1]! >= 0) {
+              // A line ends here: between words only (the space stays
+              // at the end of the line, unrendered).
+              if (!/\s/.test(value[i - 1]!) && !/\s/.test(value[i]!))
+                midWord = true;
+              lines.push(line.trim());
+              line = "";
+            }
+            line += value[i];
+          }
+          lines.push(line.trim());
+          return {
+            label: value,
+            width: Math.round(box.width * 2) / 2,
+            height: Math.round(box.height * 2) / 2,
+            lines,
+            midWord,
+            cut: text.scrollWidth > text.clientWidth + 0.5,
+          };
+        },
+      ),
+    );
+  }
+
+  for (const width of [320, 375])
+    for (const list of ["connected", "sync"] as const)
+      test(`at ${width} px pressing a ${list === "connected" ? "Connected" : "Sync health"} tile moves nothing, and no label breaks inside a word or is cut`, async ({
+        page,
+      }, testInfo) => {
+        const locale = testInfo.project.name as Locale;
+        const t = (
+          (locale === "de" ? sourcesDe : sourcesEn)
+            .sources as typeof sourcesEn.sources
+        )[list === "connected" ? "connectedList" : "syncHealth"];
+        const seed = await seedDataWorkspace(page, {
+          locale,
+          ...(list === "connected" ? { runs: false, connected: true } : {}),
+        });
+        await page.setViewportSize({ width, height: 812 });
+        await gotoReady(
+          page,
+          `/workspaces/${seed.workspaceId}/${list === "connected" ? "sources" : "sync"}`,
+        );
+        const group = page.getByRole("group", { name: t.tilesLabel });
+        await clientRendered(page.getByRole("table", { name: t.tableLabel }));
+        await page.evaluate(() => document.fonts.ready);
+        const before = await tileShapes(group);
+        expect(before.length).toBeGreaterThanOrEqual(4);
+        // Two per row from 340 px of the group's width (375 px phone),
+        // one per row below it (320 px phone).
+        const groupWidth = await group.evaluate(
+          (element) => element.getBoundingClientRect().width,
+        );
+        expect(groupWidth < 340).toBe(width === 320);
+        for (const tile of before)
+          if (width === 320)
+            expect(tile.width).toBe(Math.round(groupWidth * 2) / 2);
+          else expect(tile.width).toBeLessThan(groupWidth / 2);
+        for (const tile of before) {
+          expect(
+            tile.midWord,
+            `"${tile.label}": ${tile.lines.join(" | ")}`,
+          ).toBe(false);
+          // Whole at every width: below 340 px of the group's width the
+          // tiles go one per row (fix round 2).
+          expect(tile.cut, `"${tile.label}" is not cut`).toBe(false);
+          expect(tile.height).toBeGreaterThanOrEqual(43.9);
+        }
+        // Press each filter tile in turn: every tile keeps its box and
+        // its label's lines, pressed or not.
+        const buttons = group.getByRole("button");
+        const count = await buttons.count();
+        for (let i = count - 1; i >= 0; i--) {
+          const button = buttons.nth(i);
+          if ((await button.getAttribute("aria-pressed")) !== "true")
+            await button.click();
+          await expect(button).toHaveAttribute("aria-pressed", "true");
+          const after = await tileShapes(group);
+          expect(
+            after.map(({ label, width, height, lines }) => ({
+              label,
+              width,
+              height,
+              lines,
+            })),
+            `pressing "${before[i]!.label}"`,
+          ).toEqual(
+            before.map(({ label, width, height, lines }) => ({
+              label,
+              width,
+              height,
+              lines,
+            })),
+          );
+        }
+      });
 });

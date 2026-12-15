@@ -4,7 +4,11 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import { BREAKPOINTS } from "../lib/breakpoints";
-import { TABLE_WIDTH_STEPS, tableWidthStep } from "../lib/table-widths";
+import {
+  NARROW_WIDTH_STEPS,
+  TABLE_WIDTH_STEPS,
+  tableWidthStep,
+} from "../lib/table-widths";
 
 // The Tailwind theme (styles.css), read as text: it exposes our tokens and
 // breakpoints instead of Tailwind's defaults.
@@ -97,8 +101,9 @@ describe("styles.css", () => {
       .replace(/\s*([{};:,>])\s*/g, "$1");
     // 19.5 KB since #1160: the stacked row's name sizing (its first
     // line), the status's own least width, and the narrow switch (the
-    // chip under the name in a frame under 21 rem).
-    expect(minified.length).toBeLessThan(19_500);
+    // chip under the name). 21 KB since #1180: the narrow switch has a
+    // rule per step of a table's own narrow width (25 steps, 1.2 KB).
+    expect(minified.length).toBeLessThan(21_000);
     expect(gzipSync(minified).length).toBeLessThan(3_000);
     expect(tableWidthStep(41.2)).toBe(42);
     expect(tableWidthStep(44)).toBe(44);
@@ -117,9 +122,24 @@ describe("styles.css", () => {
       .trim();
   };
 
-  it("narrow (a frame under 21 rem), a stacked row's chip goes under its name, and the name's column keeps its least width (#1160)", () => {
-    expect(styles).toMatch(
-      /@container \(width < 21rem\) \{\s*\[data-dt\] \{\s*--dt-narrow: ;\s*\}/,
+  it("narrow (a frame under the table's own narrow width, #1180), a stacked row's chip goes under the name while the header row stays one row, and the name's column keeps its least width (#1160)", () => {
+    // No fixed width any more: one rule per step of the table's narrow
+    // width (dt-n-<rem>, from layoutWidths).
+    expect(styles).not.toMatch(/@container \(width < 21rem\)/);
+    const steps = [
+      ...styles.matchAll(
+        /@container dt-n-(\d+) \(width < (\d+)rem\) \{\s*\[data-dt\] \{([^}]*)\}/g,
+      ),
+    ].map((match) => {
+      expect(match[1]).toBe(match[2]);
+      expect(match[3]!.replace(/\s+/g, "")).toBe("--dt-narrow:;");
+      return Number(match[1]);
+    });
+    expect(steps).toEqual(NARROW_WIDTH_STEPS);
+    // Rows only: the header row stays one compact row, the Status
+    // header (and its sort button) at its end.
+    expect(styles).not.toContain(
+      '[data-dt] > table > * > tr > [data-place="status"] {',
     );
     const body = rule('[data-dt] > table > tbody > tr > [data-place="status"]');
     expect(body).toContain(
