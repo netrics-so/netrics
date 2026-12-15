@@ -101,6 +101,78 @@ jobs:
       # the tvOS app are generated from it). Fix with `pnpm openapi`.
       - run: pnpm openapi:check
 
+  # TEMPORARY experiment for #1260, never merged (draft PR): the dev-mode
+  # journeys after the dev smoke check, as in `check`, ten runs starting
+  # on the smoke check's apps/web/.next/dev and ten on a clean one. Not a
+  # required check; it never fails the workflow.
+  exp-dev-journeys:
+    name: exp-dev-journeys (clean=${{ matrix.clean }}, leg ${{ matrix.leg }})
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        clean: ["yes", "no"]
+        leg: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: netrics
+          POSTGRES_PASSWORD: netrics
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U netrics -d postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      NETRICS_TEST_ADMIN_URL: postgres://netrics:netrics@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm web:dev-smoke
+      - name: Browser for the development-mode journeys
+        timeout-minutes: 10
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Clean apps/web/.next/dev (the experiment's arm)
+        if: matrix.clean == 'yes'
+        run: rm -rf apps/web/.next/dev
+      - name: pnpm web:dev-journeys
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          DATABASE_URL: postgres://netrics_app:netrics_app@localhost:5432/netrics_dev
+          DATABASE_MIGRATION_URL: postgres://netrics:netrics@localhost:5432/netrics_dev
+          DATABASE_SCHEDULER_URL: postgres://netrics_scheduler:netrics_scheduler@localhost:5432/netrics_dev
+          BETTER_AUTH_SECRET: netrics-dev-only-insecure-secret-000000
+          NETRICS_EXCHANGE_RATES: "off"
+          NETRICS_DEV_JOURNEYS_OUTPUT: ${{ runner.temp }}/dev-journeys
+          ARM: ${{ matrix.clean }}
+          LEG: ${{ matrix.leg }}
+        run: |
+          echo "exp-dev-journeys: clean=$ARM leg=$LEG"
+          psql postgres://netrics:netrics@localhost:5432/postgres -c "create database netrics_dev"
+          pnpm db:migrate
+          pnpm web:dev-journeys
+
   # Browser journeys (Playwright, Chromium only, #570): the built API and web
   # app against a migrated Postgres, as `pnpm dev` runs them locally. Each
   # test signs up its own account and seeds its data through the API; no
