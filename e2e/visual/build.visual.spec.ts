@@ -246,3 +246,46 @@ test.describe("screens", () => {
     });
   });
 });
+
+// Goals (Task 18): the seeded goals (reached, in progress, no data, and an
+// amount goal in EUR with a country filter) as a table with progress bars;
+// and that amount goal's flyout, open (`layer`), its currency and filter
+// value read from the metric routes.
+test.describe("goals", () => {
+  forEachPageVariant((v) => {
+    test(`goals ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/goals`,
+        { goals: true },
+      );
+      const table = page.locator(`${CONTENT} table`);
+      await expect(table.locator("tbody tr")).toHaveCount(4);
+      // Hydrated: the tiles and the row menus answer.
+      await hydrated(table);
+      await checkBuildPage(page, "goals", v);
+    });
+
+    test(`goal-flyout ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/goals?goal=${s.goals!.amount}`,
+        { goals: true },
+      );
+      const layer = page.locator('[data-slot="flyout"]');
+      await expect(layer).toBeVisible();
+      await expect(layer).not.toHaveAttribute("data-starting-style");
+      await hydrated(layer);
+      // The currency's total this period and the filter's value, loaded.
+      await expect(layer).toContainText("620");
+      await expect(
+        layer.locator('[data-slot="combobox-trigger"]').last(),
+      ).not.toHaveText("");
+      await checkBuildPage(page, "goal-flyout", v, { layer });
+    });
+  });
+});

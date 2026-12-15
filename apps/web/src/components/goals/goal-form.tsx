@@ -2,12 +2,8 @@
 
 import { useId, useState, type FormEvent } from "react";
 
-import {
-  metricWidgetOptionsSchema,
-  type Goal,
-  type WorkspaceMetric,
-} from "@netrics/contracts";
-import { GOAL_LIMITS, isGoalAggregation } from "@netrics/domain";
+import type { Goal, WorkspaceMetric } from "@netrics/contracts";
+import { GOAL_LIMITS } from "@netrics/domain";
 
 import {
   DataFields,
@@ -16,63 +12,19 @@ import {
 import { ApiError, apiErrorMessage, createGoal, updateGoal } from "@/lib/api";
 import { useTrackEdit } from "@/lib/studio-pending";
 import {
-  goalMetrics,
-  targetFromDisplay,
-  targetToDisplay,
+  initialBinding,
+  parseTargetInput,
+  targetInputText,
+  targetProblemText,
   targetUnit,
+  type GoalBinding,
 } from "@/lib/goals";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
 import { findMetric } from "@/lib/studio-inspector";
-import type { DataWidget } from "@/lib/studio-widgets";
 
 /** The binding as the Studio's metric picker edits it: a metric widget. */
-type Binding = Extract<DataWidget, { type: "metric" }>;
-
-const BINDING_BASE = {
-  id: "00000000-0000-4000-8000-000000000000",
-  type: "metric",
-  x: 0,
-  y: 0,
-  w: 3,
-  h: 2,
-  title: null,
-  options: metricWidgetOptionsSchema.parse({}),
-} as const;
-
-/** A goal's binding, or a first one for a new goal; null without metrics. */
-export function initialBinding(
-  goal: Goal | null,
-  metrics: readonly WorkspaceMetric[],
-): Binding | null {
-  if (goal) {
-    return {
-      ...BINDING_BASE,
-      connectionId: goal.connectionId,
-      metricKey: goal.metricKey,
-      aggregation: goal.aggregation,
-      period: goal.period,
-      dimensions: goal.dimensions,
-      displayCurrency: goal.displayCurrency,
-      resourceName: goal.resourceName,
-      allResourcesName: goal.allResourcesName,
-    };
-  }
-  const first = goalMetrics(metrics)[0];
-  const aggregation = first?.aggregations.find(isGoalAggregation);
-  if (!first || !aggregation) return null;
-  return {
-    ...BINDING_BASE,
-    connectionId: first.connectionId,
-    metricKey: first.key,
-    aggregation,
-    period: "this_month",
-    dimensions: {},
-    displayCurrency: null,
-    resourceName: null,
-    allResourcesName: null,
-  };
-}
+type Binding = GoalBinding;
 
 export interface GoalFormProps {
   workspaceId: string;
@@ -113,7 +65,7 @@ export function GoalForm({
     displayCurrency: binding?.displayCurrency ?? null,
   });
   const [targetInput, setTargetInput] = useState(() =>
-    goal ? String(targetToDisplay(goal.target, unit)) : "",
+    goal ? targetInputText(goal.target, unit, locale) : "",
   );
   const [targetTouched, setTargetTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,7 +86,8 @@ export function GoalForm({
     }
   };
 
-  const target = targetFromDisplay(targetInput, unit);
+  const parsed = parseTargetInput(targetInput, unit, locale);
+  const target = parsed.ok ? parsed.value : null;
   const targetInvalid = targetTouched && target === null;
   const unitLabel =
     unit.kind === "currency"
@@ -224,7 +177,7 @@ export function GoalForm({
         </span>
         {targetInvalid ? (
           <p className="field-error" role="alert">
-            {t("targetInvalid")}
+            {parsed.ok ? null : targetProblemText(parsed, unit, locale)}
           </p>
         ) : null}
         <p id={`${id}-target-help`} className="help">

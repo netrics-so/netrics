@@ -1,0 +1,555 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import postgres from "postgres";
+
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { goalsDe } from "../apps/web/src/messages/goals/de.ts";
+import { goalsEn } from "../apps/web/src/messages/goals/en.ts";
+import { shellDe } from "../apps/web/src/messages/shell/de.ts";
+import { shellEn } from "../apps/web/src/messages/shell/en.ts";
+import { studioDe } from "../apps/web/src/messages/studio/de.ts";
+import { studioEn } from "../apps/web/src/messages/studio/en.ts";
+import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
+import { fill, type Locale } from "./support/labels.ts";
+import { flyout, opened } from "./support/layers.ts";
+import { ORIGIN } from "./support/origin.ts";
+import { ownerUrl } from "./support/owner-db.ts";
+import { choose } from "./support/select.ts";
+import { startWorkspace } from "./support/session.ts";
+import { shortcutReady } from "./support/shortcuts.ts";
+import { bodyRows } from "./support/table.ts";
+import { becomeViewer } from "./support/viewer.ts";
+
+/**
+ * The Goals page (stage 3 of the web UI redesign, spec "Goals"): a list
+ * page with filter tiles, a search and a table, and the goal flyout as URL
+ * state (`?goal=new|<id>`). Review Focus 1 (unsaved work behind a flyout
+ * that is URL state), 3 (a viewer), 4 (a goal that is gone) and 5 (an
+ * amount metric without a currency).
+ */
+
+const text = (locale: Locale) => {
+  const de = locale === "de";
+  const goals = (de ? goalsDe : goalsEn).goals as (typeof goalsEn)["goals"];
+  return {
+    list: goals.list,
+    flyout: goals.flyout,
+    common: (de ? commonDe : commonEn).common as (typeof commonEn)["common"],
+    shell: (de ? shellDe : shellEn).shell as (typeof shellEn)["shell"],
+    studio: ((de ? studioDe : studioEn).studio as (typeof studioEn)["studio"])
+      .widgetPanel,
+  };
+};
+
+const DAY = 86_400_000;
+
+type Seeded = {
+  workspaceId: string;
+  goals: { visitors: string; stretch: string; signups: string };
+  names: { visitors: string; stretch: string; signups: string };
+  lobbyId: string;
+};
+
+async function send<T>(
+  page: Page,
+  method: "POST" | "PUT",
+  path: string,
+  data: unknown,
+): Promise<T> {
+  const response = await page.request.fetch(path, {
+    method,
+    headers: { origin: ORIGIN },
+    data,
+  });
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()) as T;
+}
+
+/**
+ * A workspace with a demo source (1,200 visitors a day), an Apple Ads
+ * source (€620 of ad spend today, in Germany) and three goals: "Visitors"
+ * (1,000: reached), "Visitor stretch" (3,000: in progress) and "Signups"
+ * (no data). "Lobby" shows Visitors on a gauge.
+ */
+async function seedGoals(page: Page, locale: Locale): Promise<Seeded> {
+  const { workspaceId } = await startWorkspace(page, locale);
+  const de = locale === "de";
+  const names = {
+    visitors: de ? "Besucher" : "Visitors",
+    stretch: de ? "Besucher-Ziel" : "Visitor stretch",
+    signups: de ? "Anmeldungen" : "Signups",
+  };
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  let demo: string;
+  try {
+    const source = async (connector: string, name: string) => {
+      const [row] = await sql<{ id: string }[]>`
+        insert into connections
+          (workspace_id, connector_id, name, setup_pending)
+        values (${workspaceId}, ${connector}, ${name}, false)
+        returning id`;
+      await sql`
+        insert into connection_state (connection_id, workspace_id,
+          backfilled_datasets, last_success_at, poll_interval_seconds,
+          next_due_at)
+        values (${row!.id}, ${workspaceId}, '{}'::jsonb, now(), 31536000,
+          now() + interval '10 years')`;
+      return row!.id;
+    };
+    demo = await source("demo", "Demo sites");
+    const ads = await source("apple-ads", "Search ads");
+    const today = Math.floor(Date.now() / DAY) * DAY;
+    for (let offset = 0; offset <= 3; offset += 1)
+      await sql`
+        insert into observations
+          (workspace_id, connection_id, metric_definition_id, dimensions,
+           source_timestamp, value)
+        select ${workspaceId}, ${demo}, m.id,
+          ${sql.json({ resource: "site-1" })},
+          ${new Date(today - offset * DAY)}, 1200
+        from metric_definitions m
+        where m.connector_id = 'demo' and m.key = 'demo.visitors'`;
+    await sql`
+      insert into observations
+        (workspace_id, connection_id, metric_definition_id, dimensions,
+         source_timestamp, value)
+      select ${workspaceId}, ${ads}, m.id,
+        ${sql.json({ resource: "app-1", campaign: "c-1", country: "DE", currency: "EUR" })},
+        ${new Date(today)}, 62000
+      from metric_definitions m
+      where m.connector_id = 'apple-ads' and m.key = 'apple_ads.spend'`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  const ws = `/v1/workspaces/${workspaceId}`;
+  const goal = async (
+    name: string,
+    metricKey: string,
+    aggregation: "last" | "sum",
+    target: number,
+  ) =>
+    (
+      await send<{ goal: { id: string } }>(page, "POST", `${ws}/goals`, {
+        name,
+        connectionId: demo,
+        metricKey,
+        aggregation,
+        period: "this_month",
+        target,
+      })
+    ).goal.id;
+  const goals = {
+    visitors: await goal(names.visitors, "demo.visitors", "last", 1_000),
+    stretch: await goal(names.stretch, "demo.visitors", "last", 3_000),
+    signups: await goal(names.signups, "demo.signups", "sum", 500),
+  };
+  const lobbyId = (
+    await send<{ dashboard: { id: string } }>(
+      page,
+      "POST",
+      `${ws}/dashboards`,
+      {
+        name: "Lobby",
+        slides: [
+          {
+            widgets: [
+              { type: "gauge", x: 0, y: 0, w: 4, h: 3, goalId: goals.visitors },
+            ],
+          },
+        ],
+      },
+    )
+  ).dashboard.id;
+  return { workspaceId, goals, names, lobbyId };
+}
+
+const goalsPath = (workspaceId: string, query = "") =>
+  `/workspaces/${workspaceId}/goals${query}`;
+
+const table = (page: Page, locale: Locale) =>
+  page.getByRole("table", { name: text(locale).list.tableLabel });
+
+const rowLink = (page: Page, locale: Locale, name: string) =>
+  bodyRows(table(page, locale)).getByRole("link", {
+    // The name, then its line ("Visitors Visitors · …"), not a longer name.
+    name: new RegExp(`^${name}( |$)`),
+  });
+
+const question = (page: Page) => page.getByRole("alertdialog");
+
+/** Chooses the one option of an open Select or Combobox that matches. */
+async function chooseMatching(page: Page, control: Locator, name: RegExp) {
+  await control.click();
+  const popup = page.getByRole("listbox");
+  await popup.getByRole("option", { name }).click();
+  await expect(popup).toHaveCount(0);
+}
+
+/** The goals page, loaded and hydrated (a tile answers). */
+async function openGoals(page: Page, locale: Locale, path: string) {
+  await page.goto(path);
+  await expect(table(page, locale)).toBeVisible();
+  await expect(page.locator("html[data-palette-shortcut]")).toHaveCount(1);
+}
+
+test("New goal for a revenue metric needs a currency; with one it is created and its row shows the value of the target", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId } = await seedGoals(page, locale);
+  await openGoals(page, locale, goalsPath(workspaceId));
+  // The header's copy: the pinned bar's is out of reach until it pins.
+  await page.getByRole("button", { name: t.list.newGoal, exact: true }).click();
+  const sheet = flyout(page);
+  await opened(sheet);
+  await expect(page).toHaveURL(/[?&]goal=new/);
+  await sheet.getByRole("textbox", { name: t.flyout.name }).fill("Ad budget");
+  await choose(
+    sheet.getByRole("combobox", { name: t.flyout.source }),
+    "Search ads",
+  );
+  // Ad spend by campaign / country (Apple Ads' own dimensions).
+  const metric = sheet.getByRole("combobox", { name: t.flyout.metric });
+  // "Ad spend (per Campaign / Country / Currency)", in the connector's
+  // words for the language.
+  await chooseMatching(
+    page,
+    metric,
+    locale === "de" ? /^Werbeausgaben \(/ : /^Ad spend \(/,
+  );
+  await expect(metric).toContainText(
+    locale === "de" ? "Werbeausgaben" : "Ad spend",
+  );
+  const currency = sheet.getByRole("combobox", { name: t.flyout.currency });
+  await expect(currency).toBeVisible();
+  await sheet.getByRole("textbox", { name: t.flyout.target }).fill("1000");
+  await sheet.getByRole("button", { name: t.flyout.create }).click();
+  // Refused at the currency, nothing sent: the flyout stays.
+  await expect(sheet).toContainText(t.flyout.errors.currencyRequired);
+  await expect(currency).toHaveAttribute("aria-invalid", "true");
+  await expect(page).toHaveURL(/[?&]goal=new/);
+
+  // Exactly EUR, the one currency this period ("EUR · €620.00").
+  await chooseMatching(page, currency, /^EUR/);
+  await expect(
+    sheet.getByRole("textbox", {
+      name: fill(t.flyout.targetIn, { unit: "EUR" }),
+    }),
+  ).toHaveValue("1000");
+  await sheet.getByRole("button", { name: t.flyout.create }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(/goal=/);
+  const row = bodyRows(table(page, locale)).filter({ hasText: "Ad budget" });
+  await expect(row).toHaveCount(1);
+  const target = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "EUR",
+    minimumFractionDigits: 0,
+  }).format(1000);
+  await expect(row).toContainText(target);
+  await expect(row.getByRole("progressbar")).toHaveAttribute(
+    "aria-valuenow",
+    "62",
+  );
+});
+
+test("a row opens the flyout at ?goal=<id>; reload opens it; Back closes it", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { workspaceId, goals, names } = await seedGoals(page, locale);
+  await openGoals(page, locale, goalsPath(workspaceId));
+  await rowLink(page, locale, names.stretch).click();
+  const sheet = flyout(page);
+  await opened(sheet);
+  await expect(page).toHaveURL(new RegExp(`[?&]goal=${goals.stretch}`));
+  await expect(
+    sheet.getByRole("heading", { name: names.stretch }),
+  ).toBeVisible();
+
+  await page.reload();
+  await opened(sheet);
+  await expect(
+    sheet.getByRole("heading", { name: names.stretch }),
+  ).toBeVisible();
+  // A direct load: closing writes the parameter away in place.
+  await sheet.getByRole("button", { name: text(locale).common.cancel }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(/goal=/);
+
+  await rowLink(page, locale, names.stretch).click();
+  await opened(sheet);
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(question(page)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/goal=/);
+});
+
+test("?goal=<deleted id> shows the list and an error notice", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId } = await seedGoals(page, locale);
+  await openGoals(
+    page,
+    locale,
+    goalsPath(
+      workspaceId,
+      "?goal=00000000-0000-4000-8000-00000000dead&show=reached",
+    ),
+  );
+  await expect(page.getByText(t.list.goalGone).first()).toBeVisible();
+  await expect(flyout(page)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/goal=/);
+  // The rest of the URL stays.
+  await expect(page).toHaveURL(/[?&]show=reached/);
+  await expect(bodyRows(table(page, locale))).toHaveCount(1);
+});
+
+test("a viewer opens ?goal=new and gets nothing; a row opens read-only", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId, names } = await seedGoals(page, locale);
+  await becomeViewer(workspaceId);
+  await openGoals(page, locale, goalsPath(workspaceId, "?goal=new"));
+  await expect(flyout(page)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/goal=/);
+  const newGoal = page.getByRole("button", {
+    name: t.list.newGoal,
+    exact: true,
+  });
+  await expect(newGoal).toHaveAttribute("aria-disabled", "true");
+  // No row menu: nothing to edit or delete.
+  await expect(
+    table(page, locale).getByRole("button", {
+      name: fill(t.list.menuLabel, { name: names.visitors }),
+      exact: true,
+    }),
+  ).toHaveCount(0);
+
+  await rowLink(page, locale, names.visitors).click();
+  const sheet = flyout(page);
+  await opened(sheet);
+  await expect(
+    sheet.getByRole("textbox", { name: t.flyout.name }),
+  ).toHaveAttribute("readonly", "");
+  await expect(sheet.getByRole("button", { name: t.flyout.save })).toHaveCount(
+    0,
+  );
+  await expect(
+    sheet.getByRole("button", { name: t.flyout.delete }),
+  ).toHaveCount(0);
+  await sheet.getByRole("button", { name: t.common.close }).last().click();
+  await expect(sheet).toHaveCount(0);
+});
+
+test("?show=reached, then a row opens its flyout; a changed target, then browser Back: the question; Leave closes the flyout and the URL keeps show=reached; then the palette with a changed target: the question", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId, goals, names } = await seedGoals(page, locale);
+  await openGoals(page, locale, goalsPath(workspaceId, "?show=reached"));
+  await expect(bodyRows(table(page, locale))).toHaveCount(1);
+  await rowLink(page, locale, names.visitors).click();
+  const sheet = flyout(page);
+  await opened(sheet);
+  await expect(page).toHaveURL(new RegExp(`[?&]goal=${goals.visitors}`));
+  await expect(page).toHaveURL(/[?&]show=reached/);
+  const target = sheet.getByRole("textbox", { name: t.flyout.target });
+  await target.fill("1500");
+
+  await page.goBack();
+  await expect(question(page)).toHaveCount(1);
+  await expect(question(page)).toContainText(t.common.leaveUnsaved);
+  await expect(sheet).toBeVisible();
+  await question(page).getByRole("button", { name: t.common.leave }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(/goal=/);
+  await expect(page).toHaveURL(/[?&]show=reached/);
+  await expect(bodyRows(table(page, locale))).toHaveCount(1);
+
+  // Again, and this time the palette.
+  await rowLink(page, locale, names.visitors).click();
+  await opened(sheet);
+  await target.fill("2000");
+  await shortcutReady(page, "palette");
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByTestId("command-palette");
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await palette.getByRole("combobox").fill(t.shell.items.dashboards);
+  await page.keyboard.press("Enter");
+  await expect(question(page)).toBeVisible();
+  await question(page).getByRole("button", { name: t.common.stay }).click();
+  await expect(question(page)).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await expect(target).toHaveValue("2000");
+  await expect(page).toHaveURL(/\/goals\?/);
+});
+
+test("Delete names the dashboards whose gauges use it", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId, names } = await seedGoals(page, locale);
+  await openGoals(page, locale, goalsPath(workspaceId));
+  await table(page, locale)
+    .getByRole("button", {
+      name: fill(t.list.menuLabel, { name: names.visitors }),
+      exact: true,
+    })
+    .click();
+  await page.getByRole("menuitem", { name: t.list.delete }).click();
+  const confirm = question(page);
+  await expect(confirm).toContainText(
+    fill(t.list.deleteTitle, { name: names.visitors }),
+  );
+  await expect(confirm).toContainText(
+    fill(t.list.deleteUsedOn, { names: "Lobby" }),
+  );
+  await confirm.getByRole("button", { name: t.list.deleteConfirm }).click();
+  await expect(question(page)).toHaveCount(0);
+  await expect(rowLink(page, locale, names.visitors)).toHaveCount(0);
+  await expect(bodyRows(table(page, locale))).toHaveCount(2);
+  // The focus goes on to the row that took its place (Visitors was last
+  // in English, before "Besucher-Ziel" in German: the stretch either way).
+  await expect(rowLink(page, locale, names.stretch)).toBeFocused();
+
+  // A goal no gauge shows says so.
+  await table(page, locale)
+    .getByRole("button", {
+      name: fill(t.list.menuLabel, { name: names.signups }),
+      exact: true,
+    })
+    .click();
+  await page.getByRole("menuitem", { name: t.list.delete }).click();
+  await expect(question(page)).toContainText(t.list.deleteNotUsed);
+  await question(page).getByRole("button", { name: t.common.cancel }).click();
+  await expect(bodyRows(table(page, locale))).toHaveCount(2);
+
+  // From its flyout: the focus goes to the row after it too.
+  await rowLink(page, locale, names.signups).click();
+  const sheet = flyout(page);
+  await opened(sheet);
+  await sheet.getByRole("button", { name: t.flyout.delete }).click();
+  await question(page)
+    .getByRole("button", { name: t.list.deleteConfirm })
+    .click();
+  await expect(sheet).toHaveCount(0);
+  await expect(bodyRows(table(page, locale))).toHaveCount(1);
+  await expect(rowLink(page, locale, names.stretch)).toBeFocused();
+});
+
+test("the Reached tile and a search are in the URL", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId, names } = await seedGoals(page, locale);
+  await openGoals(page, locale, goalsPath(workspaceId));
+  await expect(bodyRows(table(page, locale))).toHaveCount(3);
+  const reached = page.getByRole("button", {
+    name: new RegExp(`^${t.list.tiles.reached}`),
+  });
+  await reached.click();
+  await expect(reached).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/[?&]show=reached/);
+  await expect(bodyRows(table(page, locale))).toHaveCount(1);
+
+  const all = page.getByRole("button", {
+    name: new RegExp(`^${t.list.tiles.all}`),
+  });
+  await all.click();
+  await page
+    .getByRole("searchbox", { name: t.list.searchLabel })
+    .fill(names.stretch);
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("q"))
+    .toBe(names.stretch);
+  await expect(bodyRows(table(page, locale))).toHaveCount(1);
+  await page.reload();
+  await expect(bodyRows(table(page, locale))).toHaveCount(1);
+  await expect(
+    page.getByRole("searchbox", { name: t.list.searchLabel }),
+  ).toHaveValue(names.stretch);
+  await expect(
+    page.getByRole("search", { name: t.list.toolbarLabel }),
+  ).toContainText(fill(t.list.countOf, { shown: "1", total: "3" }));
+});
+
+test("the Studio's gauge picker still opens the old goal form, styled", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId, lobbyId } = await seedGoals(page, locale);
+  // Straight to the Studio: Goals is never visited in this page load.
+  await page.goto(`/workspaces/${workspaceId}/dashboards/${lobbyId}/studio`);
+  await page.locator("button[data-widget-id]").click();
+  await page.getByRole("button", { name: t.studio.newGoal }).click();
+  const dialog = page.getByRole("dialog", { name: t.studio.newGoalTitle });
+  await expect(dialog).toBeVisible();
+  const form = dialog.locator("form");
+  // goals.css "The form", now in studio.css.
+  await expect(form).toHaveCSS("display", "flex");
+  await expect(form).toHaveCSS("gap", "14px");
+  await expect(form.locator("fieldset").first()).toHaveCSS(
+    "border-top-width",
+    "0px",
+  );
+});
+
+test("at 375 px a row shows name, status below it, the bar and the value", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId, names } = await seedGoals(page, locale);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openGoals(page, locale, goalsPath(workspaceId));
+  const row = bodyRows(table(page, locale)).filter({ hasText: names.stretch });
+  const name = row.getByRole("link", { name: new RegExp(`^${names.stretch}`) });
+  const status = row.getByText(
+    formatMessage(locale, t.list.status.toGo, {
+      amount: new Intl.NumberFormat(locale).format(1_800),
+    }),
+  );
+  // The row's second line, seen only (the Progress and Value cells, given
+  // way, tell assistive technology).
+  const detail = row.getByTestId("goal-row-detail");
+  const bar = detail.getByRole("progressbar", { includeHidden: true });
+  const value = detail
+    .getByText(
+      formatMessage(locale, t.list.valueOfTarget, {
+        value: new Intl.NumberFormat(locale).format(1_200),
+        target: new Intl.NumberFormat(locale).format(3_000),
+      }),
+    )
+    .filter({ visible: true });
+  for (const part of [name, status, bar, value])
+    await expect(part).toBeVisible();
+  const box = async (part: typeof name) => (await part.boundingBox())!;
+  const [n, s, b, v] = [
+    await box(name),
+    await box(status),
+    await box(bar),
+    await box(value),
+  ];
+  // The status under the name, then the bar and the value.
+  expect(s.y).toBeGreaterThanOrEqual(n.y + 8);
+  expect(b.y).toBeGreaterThan(s.y);
+  expect(v.y + v.height).toBeGreaterThan(b.y);
+  // Nothing sideways.
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(0);
+});
