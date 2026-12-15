@@ -26,6 +26,9 @@ import { useLocale, useT } from "@/lib/i18n/client";
  *   fills a Name nobody typed in and never overwrites a typed one. A
  *   code the server does not know (wrong, expired or used: it answers
  *   the same for all three) is the Code field's error at once.
+ * - A code the server already called unknown (at the lookup or a Pair
+ *   screen) is not sent again: it would only cost another of the
+ *   person's ten attempts (the server's limit, unchanged).
  * - submit() pairs: one request at a time (a second call while the first
  *   is pending sends nothing and answers null). A problem with the code is the
  *   Code field's error, one with the dashboard the Show field's; any
@@ -119,6 +122,9 @@ export function usePairing(input: {
 
   // Once per complete code: the platform its device reported.
   const lookedUp = useRef<string | null>(null);
+  // Codes the server called unknown (wrong, expired or used): each try
+  // counts against the person's ten, so one is never sent again.
+  const rejected = useRef(new Set<string>());
   useEffect(() => {
     if (complete === null || lookedUp.current === complete) return;
     lookedUp.current = complete;
@@ -135,6 +141,8 @@ export function usePairing(input: {
         }
       })
       .catch((cause: unknown) => {
+        if (cause instanceof ApiError && cause.code === "pairing_not_found")
+          rejected.current.add(asked);
         if (latest.current.complete !== asked) return;
         if (cause instanceof ApiError && cause.code === "pairing_not_found")
           setCodeError(t("pairing.codeInvalid"));
@@ -186,6 +194,11 @@ export function usePairing(input: {
       setCodeError(t("pairing.codeIncomplete"));
       return Promise.resolve(null);
     }
+    if (rejected.current.has(complete)) {
+      // Known to be refused: ask for the code the screen shows now.
+      setCodeError(t("pairing.codeInvalid"));
+      return Promise.resolve(null);
+    }
     const sent = name.trim() || suggestedName;
     if (!sent) {
       setNameError(t("pairing.nameRequired"));
@@ -206,9 +219,10 @@ export function usePairing(input: {
         setPaired(true);
         return { deviceId: device.id, name: device.name };
       } catch (cause) {
-        if (cause instanceof ApiError && cause.code === "pairing_not_found")
+        if (cause instanceof ApiError && cause.code === "pairing_not_found") {
+          rejected.current.add(complete);
           setCodeError(t("pairing.codeInvalid"));
-        else if (
+        } else if (
           cause instanceof ApiError &&
           cause.code === "too_many_attempts"
         )

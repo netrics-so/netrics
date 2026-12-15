@@ -128,6 +128,7 @@ function Page({
   return (
     <ScreensTable
       workspaceId="w1"
+      workspaceName="Acme"
       rows={rows}
       manageReason={manageReason}
       dashboards={[
@@ -296,6 +297,14 @@ describe("ScreensTable", () => {
     )!;
     expect(code.value).toBe("ACDE-FGHJ");
     expect(flyout.textContent).toContain("Sales");
+    // The code is read, then taken out of the address bar (Back and a
+    // reload never offer it again); the flyout keeps it (M1).
+    expect(window.location.search).toBe("?pair=1&dashboard=dash-sales");
+    // Where the screen goes, and the caution, above the buttons (I1).
+    expect(flyout.textContent).toContain(
+      pairing.target.replace("{workspace}", "Acme"),
+    );
+    expect(flyout.textContent).toContain(pairing.caution);
     // Loaded with it (no entry of the page's own below): closing writes
     // it away in place.
     await act(async () => buttonNamed(flyout, commonEn.common.cancel)!.click());

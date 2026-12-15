@@ -2,7 +2,8 @@
 
 import { Button } from "@netrics/ui/components/button";
 import { Card } from "@netrics/ui/components/card";
-import { EmptyState } from "@netrics/ui/components/empty-state";
+import { PageHeader } from "@netrics/ui/components/page-header";
+import { PageState } from "@netrics/ui/components/page-state";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -15,18 +16,23 @@ import { useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 
 /*
- * /devices/approve's client part (spec "Pair a screen"): the pairing form
- * in a Card, with the Workspace select when the person can pair in more
- * than one, ending on a done state: what was paired and what it shows,
- * "Open Screens" of that workspace and "Pair another" (a new, empty form
- * in the same workspace).
+ * /devices/approve's client part (spec "Pair a screen"): the header and
+ * the pairing form in a Card, with the Workspace select when the person
+ * can pair in more than one. Above Pair screen the form always names the
+ * workspace that gets the screen and says to pair only a screen in sight
+ * showing this code (device-code phishing). It ends on a success
+ * PageState in place of header and form: "{name} is paired", where it
+ * went and what the TV does next, "Open Screens" of that workspace and
+ * "Pair another" (a new, empty form in the same workspace).
  *
  * The form starts in the workspace and on the dashboard the link asked
  * for, when the person may pair there and the dashboard is offered (#835;
  * connectTvHref), else in the first workspace on its first dashboard;
  * another workspace starts on its first dashboard. Typed work registers a
- * leave guard. Once paired, the code (a TV's QR code brings it) leaves the
- * URL in place, so a reload or Back does not offer a spent code.
+ * leave guard. The code a TV's QR code brings (and that sign-in carried
+ * in `next`) is read once, then taken out of the URL in place as the page
+ * loads: it is in the address bar only until then, and Back or a reload
+ * never offer or send it again.
  */
 
 export type PairableWorkspace = {
@@ -37,6 +43,7 @@ export type PairableWorkspace = {
 
 type Done = {
   workspaceId: string;
+  workspaceName: string;
   name: string;
   /** The dashboard's name; null for "No dashboard". */
   dashboard: string | null;
@@ -65,6 +72,13 @@ export function ApprovePairing({
   );
   const openScreens = useRef<HTMLAnchorElement>(null);
 
+  // Read (the form keeps it), then out of the address bar, in place.
+  const { shallow } = url;
+  const linkCode = url.get("code");
+  useEffect(() => {
+    if (linkCode !== null) shallow({ code: null }, "replace");
+  }, [linkCode, shallow]);
+
   // The done state takes the focus on its next step: the button that
   // paired is gone with the form.
   useEffect(() => {
@@ -73,54 +87,53 @@ export function ApprovePairing({
 
   if (done)
     return (
-      <Card>
-        <EmptyState
-          role="status"
-          icon="check"
-          title={t("doneTitle", { name: done.name })}
-          description={
-            done.dashboard
-              ? t("doneText", { dashboard: done.dashboard })
-              : t("doneTextNoDashboard")
-          }
-          action={
-            <>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setDone(null);
-                  setRound((count) => count + 1);
-                }}
-              >
-                {t("pairAnother")}
-              </Button>
-              <Button asChild>
-                <Link ref={openScreens} href={screensHref(done.workspaceId)}>
-                  {t("openScreens")}
-                </Link>
-              </Button>
-            </>
-          }
-        />
-      </Card>
+      <PageState
+        kind="success"
+        title={t("doneTitle", { name: done.name })}
+        description={
+          done.dashboard
+            ? t("doneText", {
+                workspace: done.workspaceName,
+                dashboard: done.dashboard,
+              })
+            : t("doneTextNoDashboard", { workspace: done.workspaceName })
+        }
+        action={
+          <Button asChild>
+            <Link ref={openScreens} href={screensHref(done.workspaceId)}>
+              {t("openScreens")}
+            </Link>
+          </Button>
+        }
+        secondaryAction={
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setDone(null);
+              setRound((count) => count + 1);
+            }}
+          >
+            {t("pairAnother")}
+          </Button>
+        }
+      />
     );
 
   return (
-    <ApproveForm
-      key={round}
-      // The link's code and dashboard only for the first form.
-      initialCode={round === 0 ? initialCode : ""}
-      initialDashboardId={round === 0 ? initialDashboardId : undefined}
-      focusCode={round > 0}
-      workspaces={workspaces}
-      workspaceId={workspaceId}
-      onWorkspaceChange={setWorkspaceId}
-      onPaired={(paired) => {
-        // Spent: out of the URL, in place (no request, no new entry).
-        if (url.get("code") !== null) url.shallow({ code: null }, "replace");
-        setDone(paired);
-      }}
-    />
+    <>
+      <PageHeader title={t("title")} description={t("description")} />
+      <ApproveForm
+        key={round}
+        // The link's code and dashboard only for the first form.
+        initialCode={round === 0 ? initialCode : ""}
+        initialDashboardId={round === 0 ? initialDashboardId : undefined}
+        focusCode={round > 0}
+        workspaces={workspaces}
+        workspaceId={workspaceId}
+        onWorkspaceChange={setWorkspaceId}
+        onPaired={setDone}
+      />
+    </>
   );
 }
 
@@ -170,6 +183,7 @@ function ApproveForm({
     );
     onPaired({
       workspaceId: workspace.id,
+      workspaceName: workspace.name,
       name: paired.name,
       dashboard: shows?.name ?? null,
     });
@@ -189,6 +203,7 @@ function ApproveForm({
         dashboards={workspace.dashboards}
         workspaces={workspaces}
         workspaceId={workspace.id}
+        workspaceName={workspace.name}
         onWorkspaceChange={(id) => {
           onWorkspaceChange(id);
           // Another workspace's dashboards: its first one.

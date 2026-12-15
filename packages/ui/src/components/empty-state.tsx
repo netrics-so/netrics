@@ -8,7 +8,10 @@ export type EmptyStateProps = Omit<ComponentProps<"div">, "title"> & {
   icon: IconName;
   title: string;
   description?: string;
-  /** What to do about it, usually one Button. */
+  /**
+   * What to do about it: one Button, or two side by side; actions that
+   * do not fit on one line wrap, centred.
+   */
   action?: ReactNode;
 };
 

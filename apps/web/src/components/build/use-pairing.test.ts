@@ -178,6 +178,27 @@ describe("usePairing", () => {
     expect(pairing.name).toBe("");
   });
 
+  it("a code the lookup or a Pair screen already rejected is not sent again (each costs an attempt)", async () => {
+    lookupPairing.mockRejectedValue(new ApiError(404, "pairing_not_found"));
+    await mount({ initialCode: "ABCD-EFGH" });
+    expect(pairing.codeError).toBe(t.codeInvalid);
+    await act(async () => void (await pairing.submit()));
+    expect(approveDevice).not.toHaveBeenCalled();
+    expect(pairing.codeError).toBe(t.codeInvalid);
+
+    // Another code is sent; rejected by the server, it is not sent twice.
+    lookupPairing.mockResolvedValue({ pairing: { platform: "web" } });
+    approveDevice.mockRejectedValue(new ApiError(404, "pairing_not_found"));
+    await type("ABCD-EFGJ");
+    await act(async () => void (await pairing.submit()));
+    await act(async () => void (await pairing.submit()));
+    expect(approveDevice).toHaveBeenCalledTimes(1);
+    // A new code is sent again.
+    await type("ABCD-EFGK");
+    await act(async () => void (await pairing.submit()));
+    expect(approveDevice).toHaveBeenCalledTimes(2);
+  });
+
   it("any other failure is the form's error and keeps the input", async () => {
     await mount();
     await type("ABCD-EFGH");

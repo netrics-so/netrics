@@ -950,6 +950,12 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       notFoundDescription:
         "Vielleicht wurde sie gelöscht oder der Link ist unvollständig: stripe-production-eu-west-subscriptions-invoices-archive-2026",
       notFoundBack: "Zurück zu Verbunden",
+      success: "Erfolg",
+      successTitle: "Empfang links ist gekoppelt",
+      successDescription:
+        "Er zeigt Sales innerhalb einer Minute. Was er zeigt, änderst du unter Bildschirme.",
+      successAction: "Bildschirme öffnen",
+      successSecondary: "Weiteren koppeln",
     },
     mediaCards: {
       heading: "Medienkarten",

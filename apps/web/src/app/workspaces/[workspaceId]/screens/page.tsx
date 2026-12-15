@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { can } from "@netrics/domain";
 import { Page } from "@netrics/ui/components/page";
@@ -27,6 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 interface ScreensPageProps {
   params: Promise<{ workspaceId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 /**
@@ -37,14 +39,31 @@ interface ScreensPageProps {
  * `devices:manage` sees Pair screen disabled with the reason and no
  * Revoke.
  */
-export default async function ScreensPage({ params }: ScreensPageProps) {
+export default async function ScreensPage({
+  params,
+  searchParams,
+}: ScreensPageProps) {
   const { workspaceId } = await params;
   const access = await requireRouteAccess(
     workspaceId,
     "devices:view",
     workspacePath(workspaceId),
   );
-  if (!access.allowed) return access.noAccess;
+  if (!access.allowed) {
+    // A pairing link (`?pair=1&code=`) opened by a role that cannot see
+    // screens: the no-access state, without the code in the address bar.
+    const query = await searchParams;
+    if (query.code !== undefined) {
+      const kept = new URLSearchParams();
+      for (const [name, value] of Object.entries(query))
+        if (name !== "code" && typeof value === "string") kept.set(name, value);
+      const rest = kept.toString();
+      redirect(
+        `${workspacePath(workspaceId)}/screens${rest ? `?${rest}` : ""}`,
+      );
+    }
+    return access.noAccess;
+  }
   const { forwarded, membership } = access;
   // Every dashboard (#573): screens show theirs whatever the project; the
   // flyout's dashboard choice narrows to the active project.
@@ -103,6 +122,7 @@ export default async function ScreensPage({ params }: ScreensPageProps) {
     <Page width="full">
       <ScreensTable
         workspaceId={workspaceId}
+        workspaceName={membership.name}
         rows={rows}
         manageReason={
           can(membership.role, "devices:manage")

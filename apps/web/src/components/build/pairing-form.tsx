@@ -5,7 +5,7 @@ import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { Select } from "@netrics/ui/components/select";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { useT } from "@/lib/i18n/client";
 
@@ -52,6 +52,7 @@ export function PairingForm({
   dashboards,
   workspaces,
   workspaceId,
+  workspaceName,
   onWorkspaceChange,
   autoFocusCode = false,
   onSubmit,
@@ -64,6 +65,12 @@ export function PairingForm({
   /** Where the person may pair; the select shows with more than one. */
   workspaces?: ReadonlyArray<{ id: string; name: string }>;
   workspaceId: string;
+  /**
+   * The workspace that gets the screen, said in words above the button
+   * whatever the select shows (device-code phishing: spec "Pair a
+   * screen").
+   */
+  workspaceName: string;
   onWorkspaceChange?: (id: string) => void;
   /** The Code field takes the focus as the form mounts ("Pair another"). */
   autoFocusCode?: boolean;
@@ -75,21 +82,52 @@ export function PairingForm({
   const { submitting, codeError, dashboardError, nameError, error } = pairing;
 
   // A Pair screen that came back with a problem at a field (or was
-  // refused before a request): the focus goes there, the Code first. Not
-  // when the lookup finds a wrong code while the person types elsewhere.
+  // refused before a request): the focus goes there, the Code first. Any
+  // other failure: back where it was when the form was sent (the fields
+  // are disabled meanwhile, which drops it). Not when the lookup finds a
+  // wrong code while the person types.
+  const showId = `${useId()}show`;
   const [attempt, setAttempt] = useState(0);
-  const focusPending = useRef(false);
+  const focusPending = useRef<Element | null | false>(false);
   useEffect(() => {
-    if (!focusPending.current || submitting) return;
+    if (focusPending.current === false || submitting) return;
+    const had = focusPending.current;
     focusPending.current = false;
     if (codeError) codeInput.current?.focus();
     else if (nameError) nameInput.current?.focus();
-  }, [attempt, submitting, codeError, nameError]);
+    else if (dashboardError)
+      // The Combobox enables its trigger a moment after the form: a
+      // task later, unless the person has moved on meanwhile.
+      window.setTimeout(() => {
+        const active = document.activeElement;
+        if (active === null || active === document.body || active === had)
+          document.getElementById(showId)?.focus();
+      }, 0);
+    else if (error && had instanceof HTMLElement && had.isConnected)
+      had.focus();
+  }, [
+    attempt,
+    submitting,
+    codeError,
+    nameError,
+    dashboardError,
+    error,
+    showId,
+  ]);
+
+  // A code that came with the link (nobody typed it) and that the lookup
+  // rejects: the Code field takes the focus, while nothing else has it.
+  const typed = useRef(false);
+  useEffect(() => {
+    if (!codeError || typed.current) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) codeInput.current?.focus();
+  }, [codeError]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
-    focusPending.current = true;
+    focusPending.current = document.activeElement;
     setAttempt((count) => count + 1);
     onSubmit();
   }
@@ -111,7 +149,10 @@ export function PairingForm({
           placeholder={CODE_PLACEHOLDER}
           value={pairing.code}
           disabled={submitting}
-          onChange={(event) => pairing.setCode(event.target.value)}
+          onChange={(event) => {
+            typed.current = true;
+            pairing.setCode(event.target.value);
+          }}
         />
       </Field>
       {workspaces && workspaces.length > 1 && onWorkspaceChange ? (
@@ -132,6 +173,7 @@ export function PairingForm({
         {...(dashboardError ? { error: dashboardError } : {})}
       >
         <Combobox
+          id={showId}
           options={pairingDashboardOptions(dashboards, t("noDashboard"))}
           value={pairing.dashboardId ?? NO_DASHBOARD}
           onValueChange={(value) =>
@@ -163,6 +205,12 @@ export function PairingForm({
         />
       </Field>
       {error ? <Banner tone="error" role="alert" title={error} /> : null}
+      {/* Always in sight above the button: where the screen goes, and
+          the one check against a screen someone else holds up. */}
+      <div className="flex min-w-0 flex-col gap-1 text-[13px] leading-5 break-words text-ink-muted">
+        <p className="m-0">{t("target", { workspace: workspaceName })}</p>
+        <p className="m-0">{t("caution")}</p>
+      </div>
     </form>
   );
 }

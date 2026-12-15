@@ -206,6 +206,10 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       nameRequired: "Gib dem Bildschirm einen Namen.",
       workspace: "Workspace",
       pair: "Bildschirm koppeln",
+      /** Above Pair screen, always: where the screen goes (device-code phishing, I1). */
+      target: "Koppelt diesen Bildschirm in den Workspace {workspace}.",
+      caution:
+        "Kopple nur einen Bildschirm, den du vor dir siehst und der diesen Code zeigt.",
       flyoutTitle: "Bildschirm koppeln",
       flyoutDescription:
         "Gib den Code ein, den dein TV oder Browser-Bildschirm zeigt, und wähl aus, was er anzeigt.",
@@ -227,9 +231,10 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
           "Nur Inhaber und Admins eines Workspaces koppeln Bildschirme. Bitte eine dieser Personen, den Code einzugeben oder dich zum Admin zu machen.",
         back: "Zurück zu netrics",
         doneTitle: "{name} ist gekoppelt",
-        doneText: "Er zeigt {dashboard} innerhalb einer Minute.",
+        doneText:
+          "Er gehört jetzt zu {workspace} und zeigt {dashboard} innerhalb einer Minute. Was er zeigt, änderst du unter Bildschirme.",
         doneTextNoDashboard:
-          "Er zeigt noch nichts: Wähl auf der Seite Bildschirme in seinen Einstellungen ein Dashboard aus.",
+          "Er gehört jetzt zu {workspace} und zeigt noch nichts: Wähl unter Bildschirme in seinen Einstellungen ein Dashboard aus.",
         openScreens: "Bildschirme öffnen",
         pairAnother: "Weiteren koppeln",
       },
