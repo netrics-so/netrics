@@ -203,7 +203,11 @@ test("a latest items widget is added, configured and played on a screen", async 
     await expect(kiosk.locator(".sw-items-title")).toHaveText("Echo");
     await expect(kiosk.locator(".sw-items-noimage")).toHaveCount(1);
   } finally {
-    await pairings.release();
-    await kioskContext.close();
+    // release() reports its own failure without replacing the journey's.
+    try {
+      await pairings.release();
+    } finally {
+      await kioskContext.close();
+    }
   }
 });

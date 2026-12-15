@@ -290,7 +290,11 @@ test("fields and widgets show numbers in their formats", async ({
       path: testInfo.outputPath(`kiosk-${locale}.png`),
     });
   } finally {
-    await pairings.release();
-    await kioskContext.close();
+    // release() reports its own failure without replacing the journey's.
+    try {
+      await pairings.release();
+    } finally {
+      await kioskContext.close();
+    }
   }
 });

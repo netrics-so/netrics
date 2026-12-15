@@ -15,6 +15,10 @@ import { ownerUrl } from "./owner-db.ts";
  * their job, as the visual seed does (e2e/visual/build-seed.ts). Only
  * `created_at` moves: a pairing's expiry, which the server prunes by, stays.
  * The limit itself is proven by the server's own tests.
+ *
+ * Written as the owner through ownerUrl(), as every seed helper writes (the
+ * servers' database, never another one), and only to the rows this journey
+ * created, by id. Not throwawayOwnerUrl(): CI's database is named `netrics`.
  */
 export async function releasePairings(ids: Iterable<string>): Promise<void> {
   const list = [...new Set(ids)];
@@ -30,10 +34,35 @@ export async function releasePairings(ids: Iterable<string>): Promise<void> {
 }
 
 /**
+ * releasePairings from a `finally`: never throws, so it cannot replace the
+ * journey's own error or skip what follows it (closing a context). A
+ * failure is recorded as a soft expectation: the journey fails with it,
+ * and its own error, if any, is reported too (listed after this one, as
+ * Playwright records a thrown error when the test ends).
+ */
+async function releaseReported(ids: Iterable<string>): Promise<void> {
+  try {
+    await releasePairings(ids);
+  } catch (error) {
+    // A refused connection is an AggregateError with an empty message.
+    const causes = error instanceof AggregateError ? error.errors : [error];
+    const reason = causes
+      .map((cause) => (cause instanceof Error ? cause.message : String(cause)))
+      .join("; ");
+    expect
+      .soft(
+        reason,
+        "cleanup only: dating the screen pairings back failed (support/pairing.ts); an error after this one is the journey's own",
+      )
+      .toBe("");
+  }
+}
+
+/**
  * The pairings a browser screen (`/kiosk`) starts in `context`, recorded as
  * the API answers them; `release()` dates them back (releasePairings).
- * Call it before the context closes, in a `finally`, so a failed journey
- * gives its pairing back too.
+ * Call it in a `finally` before the context closes, so a failed journey
+ * gives its pairing back too. It never throws (releaseReported).
  */
 export function watchPairings(context: BrowserContext): {
   release: () => Promise<void>;
@@ -61,7 +90,7 @@ export function watchPairings(context: BrowserContext): {
   return {
     async release() {
       await Promise.all(reads);
-      await releasePairings(ids);
+      await releaseReported(ids);
     },
   };
 }
@@ -108,7 +137,7 @@ export async function pairScreen(
       credentials: { accessToken: string };
     });
   } finally {
-    await releasePairings([pairing.pairingId]);
+    await releaseReported([pairing.pairingId]);
   }
   return async () => {
     const response = await page.request.get(

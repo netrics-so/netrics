@@ -421,8 +421,12 @@ test("widgets bind tables directly in the Studio", async ({
       path: testInfo.outputPath(`kiosk-${locale}.png`),
     });
   } finally {
-    await pairings.release();
-    await kioskContext.close();
+    // release() reports its own failure without replacing the journey's.
+    try {
+      await pairings.release();
+    } finally {
+      await kioskContext.close();
+    }
   }
 
   // ── Version 3 drops the output; the pinned widget stays editable ──────

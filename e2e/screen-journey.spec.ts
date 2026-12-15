@@ -317,16 +317,19 @@ test("a paired browser screen plays offline and changes only on publish or swap"
     await unchanged(playing, "after archiving the project");
     await expect(marker).toHaveCount(0);
 
-    // Gone from the approval picker. The page needs no code to list it;
-    // a second pairing would spend the per-IP pairing budget the other
-    // journeys share (PAIRING_RATE_LIMIT).
+    // Gone from the approval picker. The page needs no code to list it,
+    // so no second screen is paired for this.
     await page.goto("/devices/approve");
     await expect(page.locator("#pairing-dashboard")).toBeVisible();
     await expect(
       page.locator("#pairing-dashboard option", { hasText: "App portfolio" }),
     ).toHaveCount(0);
   } finally {
-    await pairings.release();
-    await kioskContext.close();
+    // release() reports its own failure without replacing the journey's.
+    try {
+      await pairings.release();
+    } finally {
+      await kioskContext.close();
+    }
   }
 });

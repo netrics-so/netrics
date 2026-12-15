@@ -353,8 +353,12 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
       "Ada",
     ]);
   } finally {
-    await pairings.release();
-    await kioskContext.close();
+    // release() reports its own failure without replacing the journey's.
+    try {
+      await pairings.release();
+    } finally {
+      await kioskContext.close();
+    }
   }
 
   // ── A viewer reads it through the saved dashboard's route ─────────────
