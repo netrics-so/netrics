@@ -20,3 +20,26 @@ export function ownerUrl(): string {
     );
   return owner;
 }
+
+/**
+ * A database whose name says it may be thrown away: `netrics_dev`,
+ * `netrics_e2e…`, `netrics_test…` or a lane's `netrics_s<stage>…`. Never
+ * `netrics` (the local default and the self-hosted one) nor any other
+ * kept database (a demo, a copy of real data).
+ */
+export const THROWAWAY_DATABASE = /^netrics_(dev|e2e|test|s\d+)(_[a-z0-9_]+)?$/;
+
+/**
+ * ownerUrl, for runs that create accounts and workspaces through the
+ * servers as well (the development-mode journeys, #1241): refused unless
+ * the database's name marks it as throwaway (THROWAWAY_DATABASE).
+ */
+export function throwawayOwnerUrl(): string {
+  const owner = ownerUrl();
+  const name = new URL(owner).pathname.replace(/^\//, "");
+  if (!THROWAWAY_DATABASE.test(name))
+    throw new Error(
+      `The database "${name}" is not named as a throwaway one (netrics_dev, netrics_e2e…, netrics_test…, netrics_s<n>…): this run creates accounts, workspaces and projects in it. Point DATABASE_URL and DATABASE_MIGRATION_URL at a database of its own (#1241).`,
+    );
+  return owner;
+}

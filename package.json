@@ -27,6 +27,7 @@
     "openapi": "pnpm --filter @netrics/server openapi",
     "openapi:check": "pnpm --filter @netrics/server openapi:check",
     "web:dev-smoke": "node apps/web/scripts/dev-smoke.ts",
+    "web:dev-journeys": "node apps/web/scripts/dev-journeys.ts",
     "web:build-check": "pnpm --filter \"@netrics/web^...\" build && node apps/web/scripts/build-env-check.ts",
     "vectors:compact": "UPDATE_COMPACT_VECTORS=1 vitest run packages/domain/src/compact-format.test.ts -t \"compact number vectors\"",
     "vectors:studio": "UPDATE_STUDIO_VECTORS=1 vitest run packages/domain/src/studio-layout.test.ts -t \"test vectors\"",

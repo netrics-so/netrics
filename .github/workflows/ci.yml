@@ -48,6 +48,43 @@ jobs:
       # CI otherwise renders production builds only; `next dev` hands
       # client components lazy references that production does not (#1227).
       - run: pnpm web:dev-smoke
+      # And one journey per area (Build, Data, Admin) against `next dev`,
+      # signed in, on a migrated database of this job's Postgres and the
+      # built API (#1241). Fails on a 5xx, Next's error overlay, an error
+      # boundary or a server error in next dev's output. Here, not in the
+      # e2e job: that one runs close to its 30 minutes, this one finishes
+      # well before it.
+      # On trial, not blocking (`continue-on-error`): a failure is a
+      # warning annotation naming the journeys, and their report is
+      # uploaded. It becomes blocking after 20 consecutive clean runs on
+      # pull requests against redesign/web-ui (#1260).
+      - name: pnpm web:dev-journeys
+        id: dev-journeys
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          DATABASE_URL: postgres://netrics_app:netrics_app@localhost:5432/netrics_dev
+          DATABASE_MIGRATION_URL: postgres://netrics:netrics@localhost:5432/netrics_dev
+          DATABASE_SCHEDULER_URL: postgres://netrics_scheduler:netrics_scheduler@localhost:5432/netrics_dev
+          BETTER_AUTH_SECRET: netrics-dev-only-insecure-secret-000000
+          NETRICS_EXCHANGE_RATES: "off"
+          # Outside the checkout: next dev watches the workspace root.
+          NETRICS_DEV_JOURNEYS_OUTPUT: ${{ runner.temp }}/dev-journeys
+        # The script picks free ports for the API and next dev and passes
+        # them on; it refuses a database not named as a throwaway one.
+        run: |
+          psql postgres://netrics:netrics@localhost:5432/postgres -c "create database netrics_dev"
+          pnpm db:migrate
+          pnpm exec playwright install --with-deps chromium
+          pnpm web:dev-journeys
+      # `failure()` does not see a step that continues on error.
+      - name: Development-mode journeys report
+        if: steps.dev-journeys.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-journeys-report
+          path: ${{ runner.temp }}/dev-journeys/
+          retention-days: 14
       # The committed OpenAPI document must match the code (clients such as
       # the tvOS app are generated from it). Fix with `pnpm openapi`.
       - run: pnpm openapi:check

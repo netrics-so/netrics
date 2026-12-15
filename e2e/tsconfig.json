@@ -18,6 +18,7 @@
   "include": [
     "**/*.ts",
     "../playwright.config.ts",
-    "../playwright.visual.config.ts"
+    "../playwright.visual.config.ts",
+    "../playwright.dev.config.ts"
   ]
 }
