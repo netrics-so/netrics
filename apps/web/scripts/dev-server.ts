@@ -173,6 +173,8 @@ export type Group = {
   pgid: number;
   /** Everything it printed so far (`stdio: "pipe"`). */
   output(): string;
+  /** The same, line by line, each with the time it arrived (ms epoch). */
+  lines(): { at: number; text: string }[];
   /** Whether the leader has exited. */
   exited(): boolean;
   /** SIGTERM to the group, SIGKILL after the grace time. */
@@ -206,12 +208,22 @@ export function spawnGroup(
   groups.set(pgid, { label, child });
   console.log(`${label}: process group ${pgid}`);
   let output = "";
-  child.stdout?.on("data", (chunk: Buffer) => (output += chunk.toString()));
-  child.stderr?.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  const lines: { at: number; text: string }[] = [];
+  const partial = { stdout: "", stderr: "" };
+  for (const stream of ["stdout", "stderr"] as const)
+    child[stream]?.on("data", (chunk: Buffer) => {
+      const text = chunk.toString();
+      output += text;
+      const parts = (partial[stream] + text).split("\n");
+      partial[stream] = parts.pop() ?? "";
+      const at = Date.now();
+      for (const line of parts) lines.push({ at, text: line });
+    });
   return {
     child,
     pgid,
     output: () => output,
+    lines: () => lines,
     exited: () => child.exitCode !== null || child.signalCode !== null,
     async stop(graceMs = STOP_GRACE_MS) {
       if (!groups.has(pgid)) return;
