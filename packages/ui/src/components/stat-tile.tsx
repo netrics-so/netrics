@@ -4,7 +4,6 @@ import { callerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
-import { Icon } from "./icon";
 import { Truncate } from "./truncate";
 
 export type StatTileTone = "default" | "ok" | "warning" | "error";
@@ -50,9 +49,16 @@ const DOT: Record<Exclude<StatTileTone, "default">, string> = {
   error: "bg-bad",
 };
 
+/** The tone's dot on a pressed (inverted, ink) tile: the on-ink shades. */
+const DOT_ON_SELECTED: Record<Exclude<StatTileTone, "default">, string> = {
+  ok: "bg-ok-on-ink",
+  warning: "bg-warn-on-ink",
+  error: "bg-bad-on-ink",
+};
+
 // Compact (tile-compact: in a group laid out compact, below 720 px): one
-// line of 44 px or more: the mark (the tone's dot, or the check mark
-// while pressed), the label, then the figure; the line
+// line of 44 px or more: the tone's dot, the label, then the figure; the
+// line
 // under them leaves the sight (still read: the dl's own text, a toggle's
 // description).
 const ROOT = cn(
@@ -79,7 +85,7 @@ const FOOTER = cn(
 );
 
 /** The tone's dot, read by nobody: the label says the same. */
-function Dot({ tone }: { tone: StatTileTone }) {
+function Dot({ tone, pressed }: { tone: StatTileTone; pressed: boolean }) {
   if (tone === "default") return null;
   return (
     <span
@@ -87,34 +93,10 @@ function Dot({ tone }: { tone: StatTileTone }) {
       data-slot="stat-tile-dot"
       className={cn(
         // On the label's baseline, a hair above it, as an inline dot.
-        // A compact tile shows it in its mark instead.
-        "relative bottom-[0.05em] me-1.5 size-2 shrink-0 rounded-full tile-compact:hidden",
-        DOT[tone],
+        "relative bottom-[0.05em] me-1.5 size-2 shrink-0 rounded-full",
+        (pressed ? DOT_ON_SELECTED : DOT)[tone],
       )}
     />
-  );
-}
-
-/**
- * A compact tile's mark, before its label: one 14 px place for the
- * tone's dot or, while pressed, the check mark. Always there, drawn or
- * not, so pressing a tile moves nothing and the labels of a group start
- * at one line; the place of a check after the count would leave a word
- * such as "Fehlgeschlagen" no room on a 375 px phone (#1192 fix round 1).
- */
-function Mark({ tone, pressed }: { tone: StatTileTone; pressed: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-slot="stat-tile-mark"
-      className="me-1.5 hidden size-3.5 shrink-0 items-center justify-center tile-compact:flex"
-    >
-      {pressed ? (
-        <Icon name="check" size={14} className="text-ink" />
-      ) : tone === "default" ? null : (
-        <span className={cn("size-2 rounded-full", DOT[tone])} />
-      )}
-    </span>
   );
 }
 
@@ -124,11 +106,13 @@ function Mark({ tone, pressed }: { tone: StatTileTone; pressed: boolean }) {
  * With `onPressedChange` it is a filter tile instead: a toggle button
  * (aria-pressed) of the same look, its label, value and line as spans;
  * the line (description, trend) is the button's description
- * (aria-describedby), not part of its name. Pressed shows as the
- * selected surface with a 1.5 px line in the ink, the label in ink and
- * a check mark: not told by colour alone, and never the
- * 2 px focus ring, which stays focus's own (#1192). Put filter tiles in
- * a StatTileGroup named for what they filter.
+ * (aria-describedby), not part of its name. Pressed, the tile is
+ * inverted (#1192, owner decision): the ink as its fill (--selected),
+ * its text on-selected, its line on-selected-muted, its tone's dot in
+ * the on-ink shade. That is a step in luminance, not a hue, so it is not
+ * told by colour alone; assistive technology hears aria-pressed. The
+ * 2 px focus ring stays focus's own, outside the tile with a gap. Put
+ * filter tiles in a StatTileGroup named for what they filter.
  */
 export function StatTile({
   label,
@@ -161,8 +145,7 @@ export function StatTile({
         {...native}
       >
         <dt className={LABEL}>
-          <Mark tone={tone} pressed={false} />
-          <Dot tone={tone} />
+          <Dot tone={tone} pressed={false} />
           <Truncate className={LABEL_TEXT}>{label}</Truncate>
         </dt>
         <dd className={VALUE}>
@@ -191,51 +174,43 @@ export function StatTile({
       className={cn(
         ROOT,
         "w-full cursor-pointer text-start",
-        "transition-[background-color,box-shadow] duration-fast ease-standard",
+        // The inversion fades (no motion with reduced motion); nothing
+        // moves.
+        "transition-[background-color,color] duration-fast ease-standard",
         // Focus is the only 2 px outline (outside, with a gap), pressed
         // or not.
         "outline-none focus-visible:focus-ring",
-        // Pressed: the selected surface, a 1.5 px line in the ink inside
-        // the tile (the grid's gap stays even), the label in ink and a
-        // check mark. None of it is the accent or a status colour, and
-        // none of it moves anything: the label keeps its weight and the
-        // check its place, drawn or not (#1192 fix round 1).
+        // Pressed: inverted (the ink fill, light text), a little lighter
+        // under the pointer. Resting: the faint --subtle under the
+        // pointer, nowhere near the pressed fill. Nothing moves: the
+        // same weight and the same parts in both states.
         pressed
-          ? "bg-selected ring-[1.5px] ring-selected-line ring-inset"
+          ? "bg-selected text-on-selected hover:bg-selected/88"
           : "hover:bg-subtle",
         className,
       )}
     >
       {/* Compact, its parts are the tile's own line (contents): the
-          mark (dot or check), the label, then the figure. */}
+          label (with its dot), then the figure. */}
       <span className="flex min-w-0 items-start justify-between gap-2 tile-compact:contents">
         {/* A whole-pixel line (20 px, not the inherited 19.5), so a row
             of tiles never puts what follows on a half pixel. */}
-        <span className={cn(LABEL, "leading-5", pressed && "text-ink")}>
-          <Mark tone={tone} pressed={pressed} />
-          <Dot tone={tone} />
+        <span className={cn(LABEL, "leading-5", pressed && "text-on-selected")}>
+          <Dot tone={tone} pressed={pressed} />
           <Truncate className={LABEL_TEXT}>{label}</Truncate>
         </span>
-        <Icon
-          name="check"
-          size={16}
-          data-slot="stat-tile-check"
-          className={cn(
-            // A compact tile draws it in its mark instead.
-            "mt-px shrink-0 text-ink tile-compact:hidden",
-            // Its place is kept while not pressed: the label's width
-            // never depends on the state.
-            !pressed && "invisible",
-          )}
-        />
       </span>
-      <span className={cn(VALUE, "block")}>
+      <span className={cn(VALUE, "block", pressed && "text-on-selected")}>
         <Truncate text={valueText}>{value}</Truncate>
       </span>
       {footer ? (
         // Read as the description (aria-describedby reads hidden text),
         // not a second time in the name.
-        <span id={footerId} aria-hidden="true" className={FOOTER}>
+        <span
+          id={footerId}
+          aria-hidden="true"
+          className={cn(FOOTER, pressed && "text-on-selected-muted")}
+        >
           {footer}
         </span>
       ) : null}
@@ -246,8 +221,9 @@ export function StatTile({
 /**
  * How a StatTileGroup lays out below 720 px. "auto" (default): compact
  * when every tile is a filter tile, else stacked. "compact": two tiles
- * per row, each one line of 44 px or more (label, figure, the check mark
- * in the mark before the label when pressed); description and trend leave the sight and stay the
+ * per row from 340 px of the group's own width, one per row below it
+ * (no label is cut), each one line of 44 px or more (the tone's dot, the
+ * label, the figure); description and trend leave the sight and stay the
  * tile's description. "stacked": one full tile per row (figures with a
  * description or trend).
  */
@@ -284,7 +260,8 @@ function allFilterTiles(children: ReactNode): boolean {
 /**
  * A row of StatTiles: a group named by `label`, two per row from 720 px,
  * all in one row of equal columns from 1280 px (two to five tiles).
- * Below 720 px, by `phoneLayout`: compact, two one-line tiles per row,
+ * Below 720 px, by `phoneLayout`: compact, one-line tiles two per row
+ * (one per row in a group narrower than 340 px),
  * so the list under a row of filters is on the first screen; or
  * stacked, one full tile per row.
  */
@@ -306,7 +283,12 @@ export function StatTileGroup({
       data-phone-layout={compact ? "compact" : "stacked"}
       className={cn(
         "grid min-w-0 phone:grid-cols-2 phone:gap-3 wide:grid-flow-col wide:grid-cols-none wide:auto-cols-fr",
-        compact ? "grid-cols-2 gap-2" : "grid-cols-1 gap-3",
+        compact
+          ? // Two least columns of 10.375 rem and the gap (340 px of the
+            // group's own width, not the viewport's), else one; never
+            // more than two (each at least half).
+            "grid-cols-[repeat(auto-fit,minmax(max(10.375rem,calc(50%_-_0.25rem)),1fr))] gap-2"
+          : "grid-cols-1 gap-3",
       )}
     >
       {children}

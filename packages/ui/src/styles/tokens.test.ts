@@ -31,8 +31,10 @@ const COLOR_TOKENS = [
   "--bad-tint",
   "--ok-on-ink",
   "--bad-on-ink",
+  "--warn-on-ink",
   "--selected",
-  "--selected-line",
+  "--on-selected",
+  "--on-selected-muted",
 ] as const;
 
 /** Layer tokens that differ per theme: the scrim and the floating shadows. */
@@ -288,18 +290,20 @@ describe("tokens.css", () => {
       ["--on-ink", "--ink-muted", 3],
     ];
 
-    // A pressed toggle (a filter tile, #1192): its text reads on its
-    // surface, and the surface is a clear step from what is beside it:
-    // a resting tile (--background), a hovered one (--subtle) and the
-    // page's surface around the tiles.
+    // A pressed toggle (a filter tile, #1192, owner decision of fix
+    // round 2): inverted, the ink as its fill. Its text and its muted
+    // line read on it, its tone's dot (the on-ink shades) shows on it,
+    // and the fill is far from what is beside it: a resting tile
+    // (--background), a hovered one (--subtle), the page's surface.
     pairs.push(
-      ["--ink", "--selected", 4.5],
-      ["--ink-muted", "--selected", 4.5],
-      ["--selected", "--background", 1.25],
-      ["--selected", "--subtle", 1.25],
-      ["--selected", "--surface", 1.25],
-      // Its line is the ink: a non-text mark, 3:1 on its own surface.
-      ["--selected-line", "--selected", 3],
+      ["--on-selected", "--selected", 4.5],
+      ["--on-selected-muted", "--selected", 4.5],
+      ["--ok-on-ink", "--selected", 3],
+      ["--warn-on-ink", "--selected", 3],
+      ["--bad-on-ink", "--selected", 3],
+      ["--selected", "--background", 7],
+      ["--selected", "--subtle", 7],
+      ["--selected", "--surface", 7],
     );
 
     it.each(pairs)("%s on %s reaches %s:1", (foreground, background, min) => {

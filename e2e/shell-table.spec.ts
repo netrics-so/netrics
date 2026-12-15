@@ -640,7 +640,7 @@ test.describe("filter tiles on a phone (#1187)", () => {
 
   for (const width of [320, 375])
     for (const list of ["connected", "sync"] as const)
-      test(`at ${width} px pressing a ${list === "connected" ? "Connected" : "Sync health"} tile moves nothing, and no label breaks inside a word`, async ({
+      test(`at ${width} px pressing a ${list === "connected" ? "Connected" : "Sync health"} tile moves nothing, and no label breaks inside a word or is cut`, async ({
         page,
       }, testInfo) => {
         const locale = testInfo.project.name as Locale;
@@ -662,16 +662,24 @@ test.describe("filter tiles on a phone (#1187)", () => {
         await page.evaluate(() => document.fonts.ready);
         const before = await tileShapes(group);
         expect(before.length).toBeGreaterThanOrEqual(4);
+        // Two per row from 340 px of the group's width (375 px phone),
+        // one per row below it (320 px phone).
+        const groupWidth = await group.evaluate(
+          (element) => element.getBoundingClientRect().width,
+        );
+        expect(groupWidth < 340).toBe(width === 320);
+        for (const tile of before)
+          if (width === 320)
+            expect(tile.width).toBe(Math.round(groupWidth * 2) / 2);
+          else expect(tile.width).toBeLessThan(groupWidth / 2);
         for (const tile of before) {
           expect(
             tile.midWord,
             `"${tile.label}": ${tile.lines.join(" | ")}`,
           ).toBe(false);
-          // Whole at 375 px. At 320 px a German word wider than the
-          // tile's line ("Aufmerksamkeit", "Fehlgeschlagen") is cut with
-          // an ellipsis, never broken; its whole text stays the label.
-          if (width === 375 || locale === "en")
-            expect(tile.cut, `"${tile.label}" is not cut`).toBe(false);
+          // Whole at every width: below 340 px of the group's width the
+          // tiles go one per row (fix round 2).
+          expect(tile.cut, `"${tile.label}" is not cut`).toBe(false);
           expect(tile.height).toBeGreaterThanOrEqual(43.9);
         }
         // Press each filter tile in turn: every tile keeps its box and

@@ -5,11 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { cleanup, click, mount } from "../test/dom";
 
-import { StatTile, StatTileGroup } from "./stat-tile";
+import { StatTile, StatTileGroup, type StatTileTone } from "./stat-tile";
 
 afterEach(cleanup);
 
 const noop = () => {};
+
+const COMPACT_COLUMNS =
+  "grid-cols-[repeat(auto-fit,minmax(max(10.375rem,calc(50%_-_0.25rem)),1fr))]";
 
 /**
  * The markup of StatTile before it could be a toggle (Task 9), with the
@@ -17,9 +20,9 @@ const noop = () => {};
  * label's text in a Truncate that wraps between words (#1192 fix round 1).
  */
 const BEFORE_FULL =
-  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4 tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-2.5 tile-compact:py-1.5" data-testid="tile" aria-describedby="why" id="rev"><dt class="flex min-w-0 items-baseline text-[13px] text-ink-muted tile-compact:flex-1 tile-compact:items-center tile-compact:leading-4"><span aria-hidden="true" data-slot="stat-tile-mark" class="me-1.5 hidden size-3.5 shrink-0 items-center justify-center tile-compact:flex"></span><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)] flex-1 [--truncate-wrap:normal] hyphens-manual tile-compact:[overflow-wrap:normal]">Revenue</span></dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums tile-compact:mt-0 tile-compact:max-w-[40%] tile-compact:shrink-0 tile-compact:text-base tile-compact:leading-5 tile-compact:tracking-normal"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">€12,480</span></dd><dd class="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted tile-compact:sr-only"><span>+12%</span><span>last 30 days</span></dd></dl>';
+  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4 tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-2.5 tile-compact:py-1.5" data-testid="tile" aria-describedby="why" id="rev"><dt class="flex min-w-0 items-baseline text-[13px] text-ink-muted tile-compact:flex-1 tile-compact:items-center tile-compact:leading-4"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)] flex-1 [--truncate-wrap:normal] hyphens-manual tile-compact:[overflow-wrap:normal]">Revenue</span></dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums tile-compact:mt-0 tile-compact:max-w-[40%] tile-compact:shrink-0 tile-compact:text-base tile-compact:leading-5 tile-compact:tracking-normal"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">€12,480</span></dd><dd class="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted tile-compact:sr-only"><span>+12%</span><span>last 30 days</span></dd></dl>';
 const BEFORE_BARE =
-  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4 tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-2.5 tile-compact:py-1.5"><dt class="flex min-w-0 items-baseline text-[13px] text-ink-muted tile-compact:flex-1 tile-compact:items-center tile-compact:leading-4"><span aria-hidden="true" data-slot="stat-tile-mark" class="me-1.5 hidden size-3.5 shrink-0 items-center justify-center tile-compact:flex"></span><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)] flex-1 [--truncate-wrap:normal] hyphens-manual tile-compact:[overflow-wrap:normal]">Sources</span></dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums tile-compact:mt-0 tile-compact:max-w-[40%] tile-compact:shrink-0 tile-compact:text-base tile-compact:leading-5 tile-compact:tracking-normal"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">12</span></dd></dl>';
+  '<dl data-slot="stat-tile" class="m-0 flex min-w-0 flex-col rounded-card bg-background px-[18px] py-4 tile-compact:min-h-11 tile-compact:flex-row tile-compact:items-center tile-compact:gap-2 tile-compact:rounded-control tile-compact:px-2.5 tile-compact:py-1.5"><dt class="flex min-w-0 items-baseline text-[13px] text-ink-muted tile-compact:flex-1 tile-compact:items-center tile-compact:leading-4"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)] flex-1 [--truncate-wrap:normal] hyphens-manual tile-compact:[overflow-wrap:normal]">Sources</span></dt><dd class="m-0 mt-1.5 min-w-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums tile-compact:mt-0 tile-compact:max-w-[40%] tile-compact:shrink-0 tile-compact:text-base tile-compact:leading-5 tile-compact:tracking-normal"><span data-slot="truncate" class="block min-w-0 overflow-hidden text-ellipsis [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto [white-space:var(--truncate-wrap,nowrap)] [contain:var(--truncate-contain,none)]">12</span></dd></dl>';
 
 describe("StatTile", () => {
   it("pairs its label with the value, in tabular numerals", () => {
@@ -162,10 +165,9 @@ describe("StatTile as a filter toggle", () => {
     );
     const pressed = container.querySelector("button")!;
     expect(pressed.getAttribute("aria-pressed")).toBe("true");
-    // Pressed is not colour alone: a check mark shows it too.
-    expect(
-      pressed.querySelector('[data-slot="stat-tile-check"]'),
-    ).not.toBeNull();
+    // Pressed is the inverted tile (a luminance step, not a hue) and
+    // aria-pressed; no check mark (owner decision, fix round 2).
+    expect(pressed.querySelector("svg")).toBeNull();
     await click(pressed);
     expect(change).toHaveBeenLastCalledWith(false);
   });
@@ -187,40 +189,65 @@ describe("StatTile as a filter toggle", () => {
   });
 });
 
-describe("StatTile pressed look (fix round 1)", () => {
-  const classes = (pressed: boolean) => {
-    const html = renderToStaticMarkup(
+describe("StatTile pressed look (#1192: inverted)", () => {
+  const tile = (pressed: boolean, tone: StatTileTone = "default") =>
+    renderToStaticMarkup(
       <StatTile
         label="Failing"
         value="2"
+        description="since yesterday"
+        tone={tone}
         pressed={pressed}
         onPressedChange={() => {}}
       />,
     );
-    return html.match(/^<button[^>]*class="([^"]*)"/)![1]!.split(" ");
-  };
+  const rootClasses = (html: string) =>
+    html.match(/^<button[^>]*class="([^"]*)"/)![1]!.split(" ");
 
-  it("pressed is the selected surface, a 1.5 px ink line, ink text and a check, never a 2 px ring like focus", () => {
-    const on = classes(true);
-    expect(on).toContain("bg-selected");
-    expect(on).toContain("ring-[1.5px]");
-    expect(on.filter((c) => /^ring-2$|^ring-accent$/.test(c))).toEqual([]);
-    // Focus stays the only 2 px outline, pressed or not.
-    expect(on).toContain("focus-visible:focus-ring");
-    const off = classes(false);
-    expect(off).not.toContain("bg-selected");
-    expect(off.filter((c) => /^ring-/.test(c))).toEqual([]);
-    const html = renderToStaticMarkup(
-      <StatTile label="Failing" value="2" pressed onPressedChange={() => {}} />,
+  it("a pressed tile has the selected surface and aria-pressed, an unpressed one neither", () => {
+    const on = tile(true);
+    expect(on).toMatch(/^<button[^>]*aria-pressed="true"/);
+    // Inverted: the ink as its fill, its text in on-selected, its line
+    // in on-selected-muted; no line around it, no check mark.
+    expect(rootClasses(on)).toEqual(
+      expect.arrayContaining(["bg-selected", "text-on-selected"]),
     );
-    // The label turns ink (from muted) and the check does not use the accent.
-    expect(html).toMatch(
-      /<span class="[^"]*\btext-ink\b[^"]*"><span[^>]*data-slot="stat-tile-mark"/,
-    );
-    expect(html).toMatch(
-      /<svg(?=[^>]*data-slot="stat-tile-check")(?=[^>]*class="[^"]*\btext-ink\b)/,
-    );
-    expect(html).not.toContain("text-accent");
+    expect(rootClasses(on).filter((c) => /^ring-/.test(c))).toEqual([]);
+    expect(on).toContain("text-on-selected-muted");
+    expect(on).not.toContain("<svg");
+    const off = tile(false);
+    expect(off).toMatch(/^<button[^>]*aria-pressed="false"/);
+    expect(rootClasses(off)).not.toContain("bg-selected");
+    expect(off).not.toContain("on-selected");
+    // A resting tile's hover is the faint --subtle, never the pressed
+    // fill; a pressed one dims a little under the pointer.
+    expect(rootClasses(off)).toContain("hover:bg-subtle");
+    expect(rootClasses(on)).not.toContain("hover:bg-subtle");
+  });
+
+  it("toggling moves nothing: the same weight, no mark that comes and goes", () => {
+    const strip = (html: string) =>
+      html.replace(/class="[^"]*"/g, "").replace(/aria-pressed="\w+"/, "");
+    // The same elements in both states, only their classes differ.
+    expect(strip(tile(true, "error"))).toBe(strip(tile(false, "error")));
+    for (const html of [tile(true), tile(false)])
+      expect(html).not.toMatch(/font-semibold[^"]*"[^>]*>(?:<[^>]*>)*Failing/);
+  });
+
+  it("keeps its tone's dot when pressed, in the shade that reads on the inverted fill, at every size", () => {
+    expect(tile(false, "error")).toContain("bg-bad");
+    expect(tile(true, "error")).toContain("bg-bad-on-ink");
+    expect(tile(true, "ok")).toContain("bg-ok-on-ink");
+    expect(tile(true, "warning")).toContain("bg-warn-on-ink");
+    // One dot, the same on large and compact tiles.
+    expect(
+      tile(true, "error").match(/data-slot="stat-tile-dot"/g),
+    ).toHaveLength(1);
+  });
+
+  it("focus stays the 2 px ring outside the tile, pressed or not", () => {
+    for (const pressed of [true, false])
+      expect(rootClasses(tile(pressed))).toContain("focus-visible:focus-ring");
   });
 
   it("callers cannot override aria-pressed, type or data-slot", () => {
@@ -243,60 +270,6 @@ describe("StatTile pressed look (fix round 1)", () => {
   });
 });
 
-describe("StatTile pressed look (#1192)", () => {
-  it("a pressed tile has the selected surface and aria-pressed, an unpressed one neither", () => {
-    const tile = (pressed: boolean) =>
-      renderToStaticMarkup(
-        <StatTile
-          label="Failing"
-          value="2"
-          pressed={pressed}
-          onPressedChange={() => {}}
-        />,
-      );
-    const on = tile(true);
-    const onClasses = on.match(/^<button[^>]*class="([^"]*)"/)![1]!.split(" ");
-    expect(on).toMatch(/^<button[^>]*aria-pressed="true"/);
-    expect(onClasses).toEqual(
-      expect.arrayContaining([
-        "bg-selected",
-        "ring-[1.5px]",
-        "ring-selected-line",
-        "ring-inset",
-      ]),
-    );
-    // The label in ink; the check mark beside it, drawn.
-    expect(on).toMatch(
-      /<span class="[^"]*\btext-ink\b[^"]*"><span[^>]*data-slot="stat-tile-mark"/,
-    );
-    expect(on).toMatch(
-      /<svg(?=[^>]*data-slot="stat-tile-check")(?![^>]*\binvisible\b)/,
-    );
-    const off = tile(false);
-    const offClasses = off
-      .match(/^<button[^>]*class="([^"]*)"/)![1]!
-      .split(" ");
-    expect(off).toMatch(/^<button[^>]*aria-pressed="false"/);
-    expect(offClasses).not.toContain("bg-selected");
-    expect(offClasses.filter((c) => /^ring-/.test(c))).toEqual([]);
-    // Toggling moves nothing: the label keeps its weight in both
-    // states, and the check keeps its place, not drawn (#1192 fix round 1).
-    for (const html of [on, off])
-      expect(html).not.toMatch(
-        /<span class="[^"]*\bfont-semibold\b[^"]*"><span[^>]*data-slot="stat-tile-mark"/,
-      );
-    expect(off).toMatch(
-      /<svg(?=[^>]*data-slot="stat-tile-check")(?=[^>]*\binvisible\b)/,
-    );
-    // A compact tile's mark before the label: the check while pressed,
-    // an empty place of the same size while not.
-    const mark = (html: string) =>
-      /<span[^>]*data-slot="stat-tile-mark"[^>]*>(.*?)<\/span>/.exec(html)![1];
-    expect(mark(on)).toMatch(/^<svg/);
-    expect(mark(off)).toBe("");
-  });
-});
-
 describe("StatTileGroup on phones (#1187)", () => {
   const group = (html: string) =>
     new DOMParser()
@@ -313,8 +286,10 @@ describe("StatTileGroup on phones (#1187)", () => {
       ),
     );
     expect(filters.dataset.phoneLayout).toBe("compact");
-    // Two tiles per row below 720 px.
-    expect(filters.className.split(" ")).toContain("grid-cols-2");
+    // Below 720 px: two tiles per row from 340 px of the group's own
+    // width (two least columns of 10.375 rem and the gap), one below it,
+    // never more than two.
+    expect(filters.className.split(" ")).toContain(COMPACT_COLUMNS);
     const mixed = group(
       renderToStaticMarkup(
         <StatTileGroup label="Filter runs">
@@ -337,7 +312,7 @@ describe("StatTileGroup on phones (#1187)", () => {
       ),
     );
     expect(stacked.dataset.phoneLayout).toBe("stacked");
-    expect(stacked.className.split(" ")).not.toContain("grid-cols-2");
+    expect(stacked.className.split(" ")).not.toContain(COMPACT_COLUMNS);
   });
 
   it('phoneLayout="compact" makes a group with a plain tile compact (a figure beside filters, a skeleton)', () => {
@@ -350,7 +325,7 @@ describe("StatTileGroup on phones (#1187)", () => {
       ),
     );
     expect(compact.dataset.phoneLayout).toBe("compact");
-    expect(compact.className.split(" ")).toContain("grid-cols-2");
+    expect(compact.className.split(" ")).toContain(COMPACT_COLUMNS);
     // A plain tile there is one line too, its description out of sight
     // but still read with the figure.
     const description = compact.querySelector("dd:last-child")!;

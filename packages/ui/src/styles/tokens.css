@@ -50,15 +50,16 @@
      brighter status colours on the dark pill of the light theme. */
   --ok-on-ink: #2f9a62;
   --bad-on-ink: #e0564e;
+  --warn-on-ink: #d9962b;
 
-  /* A pressed toggle (a filter tile): a surface a clear step from the
-     resting tile beside it (--background, 1.25:1) and from the hover
-     fill (--subtle, 1.33:1), where the old --fill was 1.14:1 against
-     the resting tile; muted text still 4.5:1 on it; a line in the ink.
-     Neutral like the greys around it: never the accent (the focus
-     ring's colour) nor a status colour. */
-  --selected: #dbdbd6;
-  --selected-line: var(--ink);
+  /* A pressed toggle (a filter tile), inverted (#1192, owner decision):
+     the ink as its fill, against a resting tile (--background) 16.1:1
+     (dark 17.3:1), against a hovered one (--subtle) 17.0:1 (dark 15.4:1);
+     its text on-ink, 17.8:1 (dark 16.9:1); its muted line 6.5:1 (dark
+     5.7:1); its tone's dot in the on-ink shades (3:1 or more). */
+  --selected: var(--ink);
+  --on-selected: var(--on-ink);
+  --on-selected-muted: #9a9da3;
 
   /* Layers (flyout, modal, menus): the dimmed page behind a flyout or a
      modal, and the shadows of things that float. */
@@ -135,8 +136,10 @@
   --bad-tint: #3a1a18;
   --ok-on-ink: #2f8f5b;
   --bad-on-ink: #d0453d;
-  --selected: #2e3034;
-  --selected-line: var(--ink);
+  --warn-on-ink: #9f5e00;
+  --selected: var(--ink);
+  --on-selected: var(--on-ink);
+  --on-selected-muted: #5d6066;
   --scrim: rgb(0 0 0 / 0.55);
   --shadow-layer: 0 30px 80px -20px rgb(0 0 0 / 0.8), 0 0 0 1px var(--line);
   --shadow-menu: 0 16px 40px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line);
@@ -168,8 +171,10 @@
     --bad-tint: #3a1a18;
     --ok-on-ink: #2f8f5b;
     --bad-on-ink: #d0453d;
-    --selected: #2e3034;
-    --selected-line: var(--ink);
+    --warn-on-ink: #9f5e00;
+    --selected: var(--ink);
+    --on-selected: var(--on-ink);
+    --on-selected-muted: #5d6066;
     --scrim: rgb(0 0 0 / 0.55);
     --shadow-layer: 0 30px 80px -20px rgb(0 0 0 / 0.8), 0 0 0 1px var(--line);
     --shadow-menu: 0 16px 40px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--line);

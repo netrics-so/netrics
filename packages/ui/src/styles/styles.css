@@ -67,8 +67,10 @@
   --color-bad-tint: var(--bad-tint);
   --color-ok-on-ink: var(--ok-on-ink);
   --color-bad-on-ink: var(--bad-on-ink);
+  --color-warn-on-ink: var(--warn-on-ink);
   --color-selected: var(--selected);
-  --color-selected-line: var(--selected-line);
+  --color-on-selected: var(--on-selected);
+  --color-on-selected-muted: var(--on-selected-muted);
   --color-scrim: var(--scrim);
 
   --shadow-layer: var(--shadow-layer);
