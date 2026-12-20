@@ -17,7 +17,8 @@ export type SectionProps = {
 /**
  * A group of a page under a small uppercase heading (mockup's group
  * heading, ".gbox h3"): a region named by its title, or a plain group
- * when it has none. Spacing between sections is the Page's.
+ * when it has none. Its actions (a link button: "All screens") sit on the
+ * heading's baseline. Spacing between sections is the Page's.
  */
 export function Section({
   title,
@@ -30,7 +31,7 @@ export function Section({
   const headingId = useId();
   const head =
     title || description || actions ? (
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         {title || description ? (
           <div className="flex min-w-0 flex-col gap-1">
             {title ? (

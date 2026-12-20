@@ -165,6 +165,17 @@ forEachVariant({}, (v) => {
       { name: THEME_COOKIE, value: v.theme, url: ORIGIN },
     ]);
     await page.goto(`/workspaces/${workspaceId}`);
+    // The Overview streams in after its skeleton: the shell is snapped
+    // over the page itself, which shows at the edges of the open layers
+    // and changes how Chromium draws their text (#1313: the layers are to
+    // open over a fixed page instead). Its New dashboard says it has
+    // arrived (the skeleton has an h1 too).
+    await expect(
+      page
+        .getByTestId("content")
+        .getByTestId("new-dashboard")
+        .filter({ visible: true }),
+    ).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
     await expect(page.locator("html")).toHaveAttribute("lang", v.locale);
     const shell = page.getByTestId("shell");

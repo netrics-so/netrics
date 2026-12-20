@@ -24,9 +24,14 @@ function withQuery(
   return search ? `${path}?${search}` : path;
 }
 
-/** The Dashboards list. */
-export function dashboardsHref(workspaceId: string): string {
-  return workspacePath(workspaceId, "dashboards");
+/** The Dashboards list, on one filter tile when given (the Overview's link). */
+export function dashboardsHref(
+  workspaceId: string,
+  options: { show?: "update" } = {},
+): string {
+  return withQuery(workspacePath(workspaceId, "dashboards"), {
+    show: options.show,
+  });
 }
 
 /** The Dashboards list with the new dashboard flyout open (blank). */
@@ -71,9 +76,14 @@ export function pairHref(
   });
 }
 
-/** The Screens list. */
-export function screensHref(workspaceId: string): string {
-  return workspacePath(workspaceId, "screens");
+/** The Screens list, on one filter tile when given (the Overview's link). */
+export function screensHref(
+  workspaceId: string,
+  options: { show?: "offline" } = {},
+): string {
+  return withQuery(workspacePath(workspaceId, "screens"), {
+    show: options.show,
+  });
 }
 
 /** The Screens list with one screen's flyout open. */
@@ -139,4 +149,25 @@ export function developerProductsHref(
 /** Add source (the Data area's catalogue of connectors). */
 export function addSourceHref(workspaceId: string): string {
   return workspacePath(workspaceId, "connections/new");
+}
+
+/*
+ * Where the Overview leads outside the Build area: the Connected list
+ * (on its "Needs attention" tile when given), and the Team page (Add source:
+ * addSourceHref above).
+ */
+
+/** The Connected list (`?filter=` as its tiles write it). */
+export function sourcesHref(
+  workspaceId: string,
+  options: { filter?: "attention" } = {},
+): string {
+  return withQuery(workspacePath(workspaceId, "sources"), {
+    filter: options.filter,
+  });
+}
+
+/** The Team page, where a viewer finds the owners and admins. */
+export function teamHref(workspaceId: string): string {
+  return workspacePath(workspaceId, "team");
 }

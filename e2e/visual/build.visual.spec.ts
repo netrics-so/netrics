@@ -10,12 +10,16 @@ import { dashboardsEn } from "../../apps/web/src/messages/dashboards/en.ts";
 import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
 import { settingsEn } from "../../apps/web/src/messages/settings/en.ts";
 import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
+import postgres from "postgres";
+
 import { clientRendered } from "../support/client-rendered.ts";
 import { hydrated } from "../support/hydrated.ts";
 import { fill } from "../support/labels.ts";
 import { ORIGIN } from "../support/origin.ts";
+import { ownerUrl } from "../support/owner-db.ts";
+import { startWorkspace } from "../support/session.ts";
 import { finishUpdate } from "../support/store-template.ts";
-import { CONTENT } from "./area-page.ts";
+import { CONTENT, openAreaPage } from "./area-page.ts";
 import {
   checkBuildPage,
   maskArchivedName,
@@ -1418,5 +1422,141 @@ test.describe("save-conflict-goal", () => {
     await expect(banner).toBeFocused();
     await page.mouse.move(0, 0);
     await checkBuildPage(page, "save-conflict-goal", v, { layer });
+  });
+});
+
+// The Overview (Task 17), each state in its own variants (18 baselines):
+// - "overview", what needs a person (every size and theme): the seed's
+//   project with its screens and an App portfolio that offers an update,
+//   and one of its sources failing (the warning banner); the cards say
+//   "2 of 4 online" with "2 offline" (the TV not seen and the iPad not
+//   open, as the Screens page's Offline tile counts), the update on
+//   Dashboards and the source to check; the screens with the offline
+//   one first and their dashboards' first slides; the six newest
+//   dashboards;
+// - "overview-healthy": the same project with every screen online,
+//   nothing failing, no update;
+// - "overview-get-started": an active project without dashboards in a
+//   workspace that has some, with one source (needing attention): the
+//   banner, the cards and "Get started" with Add a source done and
+//   Create a dashboard the next step;
+// - "overview-new": a brand-new workspace (nothing yet: no row of zeros,
+//   Get started alone, Add a source the next step).
+test.describe("overview", () => {
+  /** A source of the project whose sign-in failed (needs attention). */
+  async function failingSource(seed: BuildWorkspace) {
+    const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+    try {
+      const [row] = await sql<{ id: string }[]>`
+        insert into connections
+          (workspace_id, project_id, connector_id, name, setup_pending,
+           config, credentials_encrypted)
+        values (${seed.workspaceId}, ${seed.projectId}, 'railway',
+          'Railway apps', false, ${sql.json({})},
+          ${Buffer.from("not-a-real-envelope")})
+        returning id`;
+      await sql`
+        insert into connection_state
+          (connection_id, workspace_id, next_due_at, auth_state)
+        values (${row!.id}, ${seed.workspaceId},
+          now() + interval '10 years', 'auth_failed')`;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  /** The seed's offline TV and iPad seen a minute before the clock. */
+  async function everyScreenOnline(seed: BuildWorkspace) {
+    const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+    try {
+      await sql`
+        update devices
+        set last_seen_at = ${new Date(seed.clock.getTime() - MINUTE)}
+        where id in (${seed.screens!.offline}, ${seed.screens!.handheld})
+          and workspace_id = ${seed.workspaceId}`;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  const overviewPath = (s: BuildWorkspace) => `/workspaces/${s.workspaceId}`;
+
+  /** The page's client parts have hydrated and their times are the browser's. */
+  async function ready(page: Page) {
+    await hydrated(page.locator(CONTENT).getByTestId("new-dashboard").first());
+  }
+
+  forEachPageVariant((v) => {
+    test(`overview ${v.id}`, async ({ page, context }) => {
+      const seed = await openBuildPage(page, context, v, overviewPath, {
+        screens: true,
+        installs: ["update"],
+      });
+      await failingSource(seed);
+      await page.reload();
+      await expect(page.getByTestId("overview-attention")).toBeVisible();
+      const table = page.getByRole("table", {
+        name: workspaceEn.workspace.home.screenList.tableLabel,
+      });
+      await expect(table.getByRole("link")).toHaveCount(4);
+      await ready(page);
+      await hydrated(table.getByRole("link").first());
+      // Taller than the window: Firefox may pin the header's bar.
+      await checkBuildPage(page, "overview", v, { unpinned: true });
+    });
+  });
+
+  dashboardsVariants(
+    ["laptop-en-dark", "tablet-en-light", "phone-en-dark"],
+    (v) => {
+      test(`overview-healthy ${v.id}`, async ({ page, context }) => {
+        const seed = await openBuildPage(page, context, v, overviewPath, {
+          screens: true,
+        });
+        await everyScreenOnline(seed);
+        await page.reload();
+        await expect(page.getByTestId("overview-screens")).toContainText(
+          "4 of 4 online",
+        );
+        await ready(page);
+        await checkBuildPage(page, "overview-healthy", v, { unpinned: true });
+      });
+    },
+  );
+
+  dashboardsVariants(
+    ["laptop-en-dark", "tablet-en-dark", "phone-en-light"],
+    (v) => {
+      test(`overview-get-started ${v.id}`, async ({ page, context }) => {
+        const seed = await openBuildPage(page, context, v, overviewPath, {
+          project: "empty",
+        });
+        // Its one source is added (and needs attention): step 1 is done.
+        await failingSource(seed);
+        await page.reload();
+        await expect(page.getByTestId("get-started")).toBeVisible();
+        await expect(page.getByTestId("overview-attention")).toBeVisible();
+        await ready(page);
+        await checkBuildPage(page, "overview-get-started", v);
+      });
+    },
+  );
+
+  dashboardsVariants(["laptop-en-dark", "phone-en-dark"], (v) => {
+    test(`overview-new ${v.id}`, async ({ page, context }) => {
+      await openAreaPage(
+        page,
+        context,
+        v,
+        async (page, locale) => ({
+          ...(await startWorkspace(page, locale)),
+          clock: new Date(Math.floor(Date.now() / MINUTE) * MINUTE),
+        }),
+        (s) => `/workspaces/${s.workspaceId}`,
+      );
+      await expect(page.getByTestId("get-started")).toBeVisible();
+      await ready(page);
+      await checkBuildPage(page, "overview-new", v);
+    });
   });
 });

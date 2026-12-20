@@ -19,8 +19,6 @@ export const workspaceEn = {
     rateLimitedDay: "{connector} limit reached, continuing on {date} at {time}",
   },
   workspace: {
-    connectTv: "Connect a TV",
-    yourRole: "Your role:",
     workspaces: "Workspaces",
     current: "{name} (current, {role})",
     settings: "Workspace settings",
@@ -68,26 +66,104 @@ export const workspaceEn = {
       screens: "Screens",
       team: "Team",
     },
-    dashboardCount:
-      "{count, plural, =0 {No dashboards yet} one {# dashboard} other {# dashboards}}",
-    sourceCount:
-      "{count, plural, =0 {No sources yet} one {# source} other {# sources}}",
     home: {
       metaTitle: "Home · netrics",
-      dashboards: "Dashboards",
-      screens: "Screens",
-      sources: "Sources",
-      allDashboards: "All dashboards",
-      allScreens: "All screens",
-      allSources: "All sources",
-      online: "{online} of {total} online",
-      noScreens: "No screens yet",
-      allFresh: "All sources fresh",
-      attention:
-        "{count, plural, one {# needs attention} other {# need attention}}",
-      quickActions: "Quick actions",
+      /** The loading state's heading, before the workspace's name is known. */
+      title: "Overview",
+      /** The header's line: the active project and the role, as text. */
+      description: "{project} · Your role: {role}",
+      descriptionAll: "All projects · Your role: {role}",
       newDashboard: "New dashboard",
+      pairScreen: "Pair a screen",
       addSource: "Add source",
+      moreActions: "More actions",
+      loading: "Loading the overview",
+      /** The row of three link cards. */
+      summaryLabel: "At a glance",
+      dashboards: {
+        label: "Dashboards",
+        title:
+          "{count, plural, =0 {No dashboards yet} one {# dashboard} other {# dashboards}}",
+        onScreens:
+          "{count, plural, =0 {None on a screen yet} other {# on screens}}",
+        updates:
+          "{count, plural, one {# update available} other {# updates available}}",
+      },
+      screens: {
+        label: "Screens",
+        title: "{online} of {total} online",
+        none: "No screens yet",
+        /** A project whose dashboards no screen shows (the workspace may have screens). */
+        noneInProject: "No screen shows {project} yet",
+        noneInProjectText: "Screens lists every screen of the workspace",
+        /** Whose screens the card counts. */
+        inProject: "Showing dashboards of {project}",
+        inWorkspace: "Every screen of the workspace",
+        offline: "{count} offline",
+        allOnline: "All online",
+      },
+      sources: {
+        label: "Sources",
+        title:
+          "{count, plural, =0 {No sources yet} one {# source} other {# sources}}",
+        inProject: "In {project}",
+        inWorkspace: "Every project",
+        allFresh: "All fresh",
+        /** Short, for the card's chip (the banner says it in full). */
+        attention: "{count} to check",
+      },
+      /** The one banner when no sign-in result is shown. */
+      attention: {
+        titleInProject:
+          "{count, plural, one {# source in {project} needs attention} other {# sources in {project} need attention}}",
+        title:
+          "{count, plural, one {# source needs attention} other {# sources need attention}}",
+        text: "Dashboards show the last data they got until it is fixed.",
+        action: "Open Connected",
+      },
+      recent: {
+        title: "Recently changed",
+        all: "All dashboards",
+      },
+      screenList: {
+        title: "Screens",
+        all: "All screens",
+        tableLabel: "Screens and what they show",
+        emptyInProject: "No screen shows a dashboard of {project} yet.",
+        empty: "No screens yet.",
+      },
+      getStarted: {
+        title: "Get started",
+        description: "Three steps from your numbers to a screen on the wall.",
+        descriptionInProject:
+          "{project} has no dashboard yet. Three steps from your numbers to a screen on the wall.",
+        done: "Done",
+        next: "Next step",
+        steps: {
+          source: {
+            title: "Add a source",
+            description: "Connect the service your numbers come from.",
+          },
+          dashboard: {
+            title: "Create a dashboard",
+            description: "Start blank or from a template, then lay out slides.",
+          },
+          screen: {
+            title: "Pair a screen",
+            description: "Type the code a TV, iPad or browser shows.",
+          },
+        },
+      },
+      /** A part of the page whose data could not be read. */
+      failed: {
+        title: "Part of this page could not load",
+        /** Where a part would be: a card's chip, a section's line. */
+        card: "Could not load",
+        /** The sources' quiet line under the cards (they have no section). */
+        sources: "Sources could not load",
+        text: "The rest of the page is current.",
+        retry: "Try again",
+      },
       /** The result of an OAuth sign-in that ended here (`?oauth=`). */
       oauth: {
         failed: "Sign-in not finished",

@@ -25,8 +25,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     rateLimitedDay: "{connector}-Limit erreicht, weiter am {date} um {time}",
   },
   workspace: {
-    connectTv: "TV verbinden",
-    yourRole: "Deine Rolle:",
     workspaces: "Workspaces",
     current: "{name} (aktuell, {role})",
     settings: "Workspace-Einstellungen",
@@ -70,26 +68,109 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       screens: "Bildschirme",
       team: "Team",
     },
-    dashboardCount:
-      "{count, plural, =0 {Noch keine Dashboards} one {# Dashboard} other {# Dashboards}}",
-    sourceCount:
-      "{count, plural, =0 {Noch keine Quellen} one {# Quelle} other {# Quellen}}",
     home: {
       metaTitle: "Start · netrics",
-      dashboards: "Dashboards",
-      screens: "Bildschirme",
-      sources: "Quellen",
-      allDashboards: "Alle Dashboards",
-      allScreens: "Alle Bildschirme",
-      allSources: "Alle Quellen",
-      online: "{online} von {total} online",
-      noScreens: "Noch keine Bildschirme",
-      allFresh: "Alle Quellen aktuell",
-      attention:
-        "{count, plural, one {# braucht Aufmerksamkeit} other {# brauchen Aufmerksamkeit}}",
-      quickActions: "Schnellzugriff",
+      /** The loading state's heading, before the workspace's name is known. */
+      title: "Übersicht",
+      /** The header's line: the active project and the role, as text. */
+      description: "{project} · Deine Rolle: {role}",
+      descriptionAll: "Alle Projekte · Deine Rolle: {role}",
       newDashboard: "Neues Dashboard",
+      pairScreen: "Bildschirm koppeln",
       addSource: "Quelle hinzufügen",
+      moreActions: "Weitere Aktionen",
+      loading: "Übersicht wird geladen",
+      /** The row of three link cards. */
+      summaryLabel: "Auf einen Blick",
+      dashboards: {
+        label: "Dashboards",
+        title:
+          "{count, plural, =0 {Noch keine Dashboards} one {# Dashboard} other {# Dashboards}}",
+        onScreens:
+          "{count, plural, =0 {Noch auf keinem Bildschirm} other {# auf Bildschirmen}}",
+        updates:
+          "{count, plural, one {# Update verfügbar} other {# Updates verfügbar}}",
+      },
+      screens: {
+        label: "Bildschirme",
+        title: "{online} von {total} online",
+        none: "Noch keine Bildschirme",
+        /** A project whose dashboards no screen shows (the workspace may have screens). */
+        noneInProject: "Noch zeigt kein Bildschirm {project}",
+        noneInProjectText:
+          "Unter Bildschirme stehen alle Bildschirme des Workspace",
+        /** Whose screens the card counts. */
+        inProject: "Mit Dashboards aus {project}",
+        inWorkspace: "Alle Bildschirme des Workspace",
+        offline: "{count} offline",
+        allOnline: "Alle online",
+      },
+      sources: {
+        label: "Quellen",
+        title:
+          "{count, plural, =0 {Noch keine Quellen} one {# Quelle} other {# Quellen}}",
+        inProject: "In {project}",
+        inWorkspace: "Alle Projekte",
+        allFresh: "Alle aktuell",
+        /** Short, for the card's chip (the banner says it in full). */
+        attention: "{count} zu prüfen",
+      },
+      /** The one banner when no sign-in result is shown. */
+      attention: {
+        titleInProject:
+          "{count, plural, one {# Quelle in {project} braucht Aufmerksamkeit} other {# Quellen in {project} brauchen Aufmerksamkeit}}",
+        title:
+          "{count, plural, one {# Quelle braucht Aufmerksamkeit} other {# Quellen brauchen Aufmerksamkeit}}",
+        text: "Bis das behoben ist, zeigen Dashboards die letzten Daten, die sie bekommen haben.",
+        action: "Verbunden öffnen",
+      },
+      recent: {
+        title: "Zuletzt geändert",
+        all: "Alle Dashboards",
+      },
+      screenList: {
+        title: "Bildschirme",
+        all: "Alle Bildschirme",
+        tableLabel: "Bildschirme und was sie zeigen",
+        emptyInProject:
+          "Noch zeigt kein Bildschirm ein Dashboard aus {project}.",
+        empty: "Noch keine Bildschirme.",
+      },
+      getStarted: {
+        title: "Erste Schritte",
+        description:
+          "Drei Schritte von deinen Zahlen zum Bildschirm an der Wand.",
+        descriptionInProject:
+          "{project} hat noch kein Dashboard. Drei Schritte von deinen Zahlen zum Bildschirm an der Wand.",
+        done: "Erledigt",
+        next: "Nächster Schritt",
+        steps: {
+          source: {
+            title: "Quelle hinzufügen",
+            description: "Verbinde den Dienst, aus dem deine Zahlen kommen.",
+          },
+          dashboard: {
+            title: "Dashboard erstellen",
+            description:
+              "Fang leer oder mit einer Vorlage an und richte dann die Folien ein.",
+          },
+          screen: {
+            title: "Bildschirm koppeln",
+            description:
+              "Gib den Code ein, den ein Fernseher, iPad oder Browser zeigt.",
+          },
+        },
+      },
+      /** A part of the page whose data could not be read. */
+      failed: {
+        title: "Ein Teil der Seite konnte nicht geladen werden",
+        /** Where a part would be: a card's chip, a section's line. */
+        card: "Nicht geladen",
+        /** The sources' quiet line under the cards (they have no section). */
+        sources: "Quellen konnten nicht geladen werden",
+        text: "Der Rest der Seite ist aktuell.",
+        retry: "Erneut versuchen",
+      },
       /** The result of an OAuth sign-in that ended here (`?oauth=`). */
       oauth: {
         failed: "Anmeldung nicht abgeschlossen",

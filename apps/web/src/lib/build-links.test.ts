@@ -13,6 +13,8 @@ import {
   pairHref,
   screenHref,
   screensHref,
+  sourcesHref,
+  teamHref,
   templatesHref,
   themeHref,
 } from "./build-links";
@@ -66,6 +68,24 @@ describe("build-links", () => {
   it("dashboardsHref: the Dashboards list", () => {
     expect(dashboardsHref("w1")).toBe(`${W}/dashboards`);
     expect(dashboardsHref("w 1")).toBe("/workspaces/w%201/dashboards");
+  });
+
+  it("the Overview's links to a list on one filter tile", () => {
+    expect(dashboardsHref("w1", { show: "update" })).toBe(
+      `${W}/dashboards?show=update`,
+    );
+    expect(screensHref("w1", { show: "offline" })).toBe(
+      `${W}/screens?show=offline`,
+    );
+    expect(screensHref("w1", {})).toBe(`${W}/screens`);
+    expect(sourcesHref("w1")).toBe(`${W}/sources`);
+    expect(sourcesHref("w1", { filter: "attention" })).toBe(
+      `${W}/sources?filter=attention`,
+    );
+  });
+
+  it("teamHref: the Team page", () => {
+    expect(teamHref("w 1")).toBe("/workspaces/w%201/team");
   });
 
   it("dashboardHref: the dashboard's own page", () => {

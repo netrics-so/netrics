@@ -12,7 +12,10 @@ import {
   SyncNowButton,
   SyncNowProvider,
 } from "./connections/[connectionId]/sync-now";
+import { GetStarted } from "./(overview)/get-started";
+import { OverviewScreensTable } from "./(overview)/overview-screens-table";
 import { ConnectionStatusChip } from "@/components/data-area/connection-status-chip";
+import { webTranslator } from "@/lib/i18n/catalogs";
 import { renderI18n } from "@/lib/i18n/test-render";
 import { signedKeyStrategyOf } from "@/lib/signed-key";
 
@@ -127,6 +130,33 @@ function render(locale: Locale) {
         onChange={() => {}}
       />
       <SignedKeyFields strategy={ASC} values={{}} onChange={() => {}} />
+      <GetStarted
+        projectName="Mobile apps"
+        steps={[
+          { id: "source", done: true, href: "/s", disabledReason: null },
+          { id: "dashboard", done: false, href: "/d", disabledReason: null },
+          {
+            id: "screen",
+            done: false,
+            href: "/p",
+            disabledReason: "Only owners and admins pair screens.",
+          },
+        ]}
+      />
+      <OverviewScreensTable
+        workspaceId="w"
+        rows={[
+          {
+            id: "s1",
+            name: "Lobby TV",
+            platform: "Apple TV",
+            state: "offline",
+            lastSeenAt: null,
+            dashboard: null,
+            drawing: null,
+          },
+        ]}
+      />
     </>,
     locale,
   );
@@ -148,6 +178,13 @@ describe("workspace, connections and devices", () => {
     // The field's label, with the quiet "optional" marker (Field).
     expect(html).toMatch(/>Flag <span[^>]*>optional<\/span><\/label>/);
     expect(html).toContain("Private key");
+    // The Overview's Get started and its screens.
+    expect(html).toContain("Get started");
+    expect(html).toContain("Mobile apps has no dashboard yet.");
+    expect(html).toContain("Create a dashboard");
+    expect(html).toContain("Next step");
+    expect(html).toContain("Screens and what they show");
+    expect(html).toContain("No dashboard");
     // Pairing a screen: components/build/pairing-form.test.tsx.
     // A screen's settings (#276) are the screen flyout's:
     // screens/screen-flyout.test.tsx.
@@ -171,7 +208,14 @@ describe("workspace, connections and devices", () => {
     // Yes/No are the options of a Select, which open in a popup: covered
     // in config-fields.test.tsx.
     expect(html).toContain("Privater Schlüssel");
+    expect(html).toContain("Erste Schritte");
+    expect(html).toContain("Mobile apps hat noch kein Dashboard.");
+    expect(html).toContain("Dashboard erstellen");
+    expect(html).toContain("Nächster Schritt");
+    expect(html).toContain("Bildschirme und was sie zeigen");
     for (const english of [
+      "Get started",
+      "Next step",
       "Sync now",
       "Choose source",
       "Search connectors",
@@ -179,5 +223,50 @@ describe("workspace, connections and devices", () => {
     ]) {
       expect(html).not.toContain(english);
     }
+  });
+});
+
+describe("the Overview's header line: the project and the role as text", () => {
+  it("names the project and the role in each language", () => {
+    for (const [locale, role, line, all] of [
+      [
+        "en",
+        // English roles are lower case in running text, as on Settings.
+        "editor",
+        "Mobile apps · Your role: editor",
+        "All projects · Your role: editor",
+      ],
+      [
+        "de",
+        "Bearbeiter",
+        "Mobile apps · Deine Rolle: Bearbeiter",
+        "Alle Projekte · Deine Rolle: Bearbeiter",
+      ],
+    ] as const) {
+      const t = webTranslator(locale, "workspace.home");
+      expect(webTranslator(locale, "common.roles")("editor")).toBe(role);
+      expect(t("description", { project: "Mobile apps", role })).toBe(line);
+      expect(t("descriptionAll", { role })).toBe(all);
+    }
+  });
+
+  it("counts in words, in both languages", () => {
+    const en = webTranslator("en", "workspace.home");
+    const de = webTranslator("de", "workspace.home");
+    expect(en("dashboards.title", { count: 0 })).toBe("No dashboards yet");
+    expect(en("dashboards.title", { count: 1 })).toBe("1 dashboard");
+    expect(de("dashboards.title", { count: 4 })).toBe("4 Dashboards");
+    expect(en("screens.title", { online: "3", total: "5" })).toBe(
+      "3 of 5 online",
+    );
+    expect(de("screens.title", { online: "3", total: "5" })).toBe(
+      "3 von 5 online",
+    );
+    expect(
+      en("attention.titleInProject", { count: 2, project: "Mobile apps" }),
+    ).toBe("2 sources in Mobile apps need attention");
+    expect(
+      de("attention.titleInProject", { count: 1, project: "Mobile Apps" }),
+    ).toBe("1 Quelle in Mobile Apps braucht Aufmerksamkeit");
   });
 });
