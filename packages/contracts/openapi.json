@@ -118081,7 +118081,7 @@
     },
     "/v1/workspaces/{workspaceId}/devices/{deviceId}": {
       "patch": {
-        "summary": "Rename a device, change its dashboard, rotation, display mode or fixed scope (the filter values its screen may show; 409 when a scoped screen changes dashboard without a new scope, and dashboard_archived or project_archived when the new dashboard or its project is archived)",
+        "summary": "Rename a device, change its dashboard, rotation, display mode or fixed scope (the filter values its screen may show; 409 device_revoked when the device is revoked, whatever the request changes; 409 device_scope_dashboard_changed when a scoped screen changes dashboard without a new scope, and dashboard_archived or project_archived when the new dashboard or its project is archived)",
         "tags": [
           "devices"
         ],
@@ -118684,22 +118684,35 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "Conflict: device_revoked (the device is revoked and takes no changes), device_scope_dashboard_changed, dashboard_archived or project_archived",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "error": {
-                      "type": "string",
-                      "minLength": 1
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "device_revoked",
+                            "device_scope_dashboard_changed",
+                            "dashboard_archived",
+                            "project_archived"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "error"
                   ],
                   "additionalProperties": false,
-                  "description": "Conflict"
+                  "description": "Conflict: device_revoked (the device is revoked and takes no changes), device_scope_dashboard_changed, dashboard_archived or project_archived"
                 }
               }
             }

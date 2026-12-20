@@ -76,7 +76,10 @@ import {
  * - Footer: Revoke screen at the start, Cancel and Save at the end. One
  *   Save sends one PATCH with only what changed (useScreenForm), then the
  *   flyout closes clean with a notice. A failure keeps the input and says
- *   where it belongs.
+ *   where it belongs. A screen revoked elsewhere meanwhile (the server's
+ *   409 device_revoked, #1271) takes no changes: the flyout says so,
+ *   drops the settings (nothing is left unsaved) and the list is read
+ *   again, so the screen shows as revoked.
  *
  * The form's work is unsaved work: Cancel, Escape and the close button
  * ask before it is dropped, and Back, a link or the palette ask through
@@ -92,6 +95,7 @@ export function ScreenFlyout({
   canManage,
   onOpenChange,
   onRevoked,
+  onRevokedElsewhere,
 }: {
   workspaceId: string;
   /** The screen it shows; null while closed. */
@@ -108,6 +112,11 @@ export function ScreenFlyout({
   onOpenChange: (open: boolean) => void;
   /** The screen was revoked here: the page shows it revoked at once. */
   onRevoked: (id: string) => void;
+  /**
+   * A save found the screen revoked elsewhere (#1271): the page moves the
+   * focus on once the row has left and the flyout has closed.
+   */
+  onRevokedElsewhere: (id: string) => void;
 }) {
   // The last screen shown, so the flyout can slide out with it.
   const [shown, setShown] = useState(row);
@@ -123,6 +132,7 @@ export function ScreenFlyout({
       canManage={canManage}
       onOpenChange={onOpenChange}
       onRevoked={onRevoked}
+      onRevokedElsewhere={onRevokedElsewhere}
     />
   );
 }
@@ -136,6 +146,7 @@ function ScreenPanel({
   canManage,
   onOpenChange,
   onRevoked,
+  onRevokedElsewhere,
 }: {
   workspaceId: string;
   row: ScreenRow;
@@ -149,6 +160,7 @@ function ScreenPanel({
   canManage: boolean;
   onOpenChange: (open: boolean) => void;
   onRevoked: (id: string) => void;
+  onRevokedElsewhere: (id: string) => void;
 }) {
   const t = useT("screens");
   const common = useT("common");
@@ -157,7 +169,14 @@ function ScreenPanel({
   const notify = useNotify();
   const confirm = useConfirmation();
   const formId = `${useId()}screen`;
-  const form = useScreenForm(workspaceId, row);
+  const form = useScreenForm(workspaceId, row, {
+    // Revoked elsewhere: the list reads the screens again, and the page
+    // moves the focus on once the row has left (#1271).
+    onRevoked: () => {
+      onRevokedElsewhere(row.id);
+      router.refresh();
+    },
+  });
   const [revoking, setRevoking] = useState(false);
   /** Revoked here: nothing is unsaved any more, it is closing. */
   const [revoked, setRevoked] = useState(false);
@@ -176,7 +195,8 @@ function ScreenPanel({
     }
   }
 
-  const managed = canManage && row.state !== "revoked" && !revoked;
+  const managed =
+    canManage && row.state !== "revoked" && !revoked && !form.revoked;
   const dirty = open && managed && form.dirty;
   const busy = form.saving || revoking;
 
@@ -332,6 +352,13 @@ function ScreenPanel({
           )
         }
       >
+        {form.revoked ? (
+          <Banner
+            tone="error"
+            role="alert"
+            title={t("flyout.revokedElsewhere")}
+          />
+        ) : null}
         <StateNotice row={row} />
         <Section
           title={t("flyout.health")}

@@ -2,11 +2,12 @@
 
 import { useCallback, useRef, useState } from "react";
 
-import type {
-  Device,
-  DeviceRotation,
-  DisplayMode,
-  UpdateDeviceRequest,
+import {
+  DEVICE_REVOKED,
+  type Device,
+  type DeviceRotation,
+  type DisplayMode,
+  type UpdateDeviceRequest,
 } from "@netrics/contracts";
 import type { DashboardFilterValue, Locale } from "@netrics/domain";
 import type { ComboboxOption } from "@netrics/ui/components/combobox";
@@ -134,7 +135,7 @@ const DASHBOARD_CODES = new Set([
 /**
  * Where a failed save's problem belongs: a problem with the chosen
  * dashboard at the Dashboard field, one with the scope at the scope, and
- * anything else (the screen gone, the network) as the
+ * anything else (the screen gone or revoked elsewhere, the network) as the
  * form's error. Every message in the reader's language.
  */
 export function screenFormProblem(
@@ -142,13 +143,17 @@ export function screenFormProblem(
   locale: Locale,
 ): ScreenFormProblem {
   if (cause instanceof ApiError) {
-    // A screen deleted meanwhile. A screen revoked elsewhere is still
-    // saved today (the server answers 200): #1271 gives it its own answer,
-    // to be mapped here as well.
+    // A screen deleted meanwhile.
     if (cause.code === "device_not_found")
       return {
         field: "form",
         message: webTranslator(locale, "screens")("flyout.gone"),
+      };
+    // A screen revoked elsewhere meanwhile takes no changes (#1271).
+    if (cause.code === DEVICE_REVOKED)
+      return {
+        field: "form",
+        message: webTranslator(locale, "screens")("flyout.revokedElsewhere"),
       };
     if (DASHBOARD_CODES.has(cause.code))
       return { field: "dashboard", message: apiErrorMessage(cause, locale) };
@@ -191,6 +196,11 @@ export type ScreenForm = {
   saving: boolean;
   error: ScreenFormProblem | null;
   /**
+   * The server refused the last save because the screen was revoked
+   * elsewhere meanwhile (#1271): nothing is left to save. Until reset.
+   */
+  revoked: boolean;
+  /**
    * Sends the one PATCH (nothing when nothing changed). True once the
    * screen is saved as drafted (the form is then clean), false when it
    * was refused here or by the server (the draft stays).
@@ -202,7 +212,14 @@ export type ScreenForm = {
   saved: Device;
 };
 
-export function useScreenForm(workspaceId: string, row: ScreenRow): ScreenForm {
+export function useScreenForm(
+  workspaceId: string,
+  row: ScreenRow,
+  options: {
+    /** A save found the screen revoked elsewhere (#1271). */
+    onRevoked?: () => void;
+  } = {},
+): ScreenForm {
   const locale = useLocale();
   const t = useT("screens");
   const [saved, setSaved] = useState<Device>(row.device);
@@ -211,6 +228,7 @@ export function useScreenForm(workspaceId: string, row: ScreenRow): ScreenForm {
   );
   const [error, setError] = useState<ScreenFormProblem | null>(null);
   const [saving, setSaving] = useState(false);
+  const [revoked, setRevoked] = useState(false);
   // One request at a time: a double click saves once.
   const busy = useRef(false);
 
@@ -239,9 +257,11 @@ export function useScreenForm(workspaceId: string, row: ScreenRow): ScreenForm {
     setSource(row.device);
     setDraft(screenDraft(row.device));
     setError(null);
+    setRevoked(false);
   }, [row.device]);
 
   const filters = row.filters;
+  const { onRevoked } = options;
   const save = useCallback(async (): Promise<boolean> => {
     if (busy.current) return false;
     if (draft.name.trim() === "") {
@@ -275,12 +295,16 @@ export function useScreenForm(workspaceId: string, row: ScreenRow): ScreenForm {
       return true;
     } catch (cause) {
       setError(screenFormProblem(cause, locale));
+      if (cause instanceof ApiError && cause.code === DEVICE_REVOKED) {
+        setRevoked(true);
+        onRevoked?.();
+      }
       return false;
     } finally {
       busy.current = false;
       setSaving(false);
     }
-  }, [draft, saved, filters, workspaceId, locale, t]);
+  }, [draft, saved, filters, workspaceId, locale, t, onRevoked]);
 
-  return { draft, set, dirty, saving, error, save, reset, saved };
+  return { draft, set, dirty, saving, error, revoked, save, reset, saved };
 }

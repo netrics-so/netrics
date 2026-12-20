@@ -323,6 +323,8 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
     template_unsupported:
       "Für diese Verbindung gibt es noch keine Brand-Vorlage.",
     device_not_found: "Dieser TV existiert nicht mehr.",
+    device_revoked:
+      "Dieser Bildschirm wurde inzwischen widerrufen: Er nimmt keine Änderungen mehr an.",
     slide_scope_filter_unknown:
       "Der Bereich einer Folie nennt einen Filter, den dieses Dashboard nicht (mehr) hat.",
     slide_scope_value_invalid:

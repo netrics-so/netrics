@@ -305,6 +305,8 @@ export const apiErrorsEn = {
       "Connect a source first: the Overview shows the numbers of your connections.",
     template_unsupported: "There is no Brand template for this connection yet.",
     device_not_found: "That TV no longer exists.",
+    device_revoked:
+      "That screen was revoked meanwhile: it takes no changes any more.",
     slide_scope_filter_unknown:
       "A slide's scope names a filter this dashboard does not have (any more).",
     slide_scope_value_invalid:

@@ -19,6 +19,7 @@ import type {
   UpdateDeviceRequest,
 } from "@netrics/contracts";
 import {
+  DEVICE_REVOKED,
   dashboardDataFiltersSchema,
   deviceFilterScopeSchema,
   devicePlatformSchema,
@@ -932,6 +933,13 @@ export function createDeviceService(deps: DeviceServiceDeps) {
           if (!current) {
             return fail<Device>(404, "device_not_found");
           }
+          // A revoked screen shows nothing and takes no changes, whatever
+          // the request holds (#1271). Read under the row lock above: a
+          // revocation either committed before (and is seen here) or waits
+          // until this update is done; updateDevice checks it once more.
+          if (current.revokedAt) {
+            return fail<Device>(409, DEVICE_REVOKED);
+          }
           // An archived dashboard (replaced by an updated store-template
           // copy, 11E) takes no new screens; one already on it keeps it.
           if (
@@ -998,7 +1006,9 @@ export function createDeviceService(deps: DeviceServiceDeps) {
             changes,
           );
           if (!device) {
-            return fail<Device>(404, "device_not_found");
+            // Cannot happen under the row lock (checked above); kept as a
+            // second guard, not as the decision.
+            return fail<Device>(409, DEVICE_REVOKED);
           }
           await insertAuditEvent(tx, {
             workspaceId: actor.workspaceId,

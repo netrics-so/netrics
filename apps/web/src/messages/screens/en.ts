@@ -141,6 +141,8 @@ export const screensEn = {
       revoke: "Revoke screen",
       saved: "{name} is saved.",
       gone: "This screen no longer exists. Your changes are not saved.",
+      revokedElsewhere:
+        "This screen was revoked elsewhere. Your changes are not saved.",
       discardTitle: "Discard your changes to this screen?",
       discardText: "What you changed and did not save is lost.",
       discard: "Discard",

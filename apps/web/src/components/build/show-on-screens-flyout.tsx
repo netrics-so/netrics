@@ -10,7 +10,7 @@ import { Skeleton } from "@netrics/ui/components/skeleton";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import type { Device } from "@netrics/contracts";
+import { DEVICE_REVOKED, type Device } from "@netrics/contracts";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { GuardedFlyout } from "@/components/guarded-flyout";
@@ -381,7 +381,7 @@ function ShowOnScreensPanel({
     });
     let devices = base.devices;
     let done = 0;
-    /** Answered revoked: the server takes a change to one (#1271). */
+    /** Found revoked meanwhile (409 device_revoked, #1271): left out. */
     const gone: string[] = [];
     let failed: { change: AssignmentChange; cause: unknown } | null = null;
     for (const change of todo) {
@@ -389,9 +389,9 @@ function ShowOnScreensPanel({
       try {
         const { device } = await updateDevice(workspaceId, deviceId, body);
         if (device.revokedAt !== null) {
-          // Revoked meanwhile: it shows nothing, whatever it was given, so
-          // it is not one of the screens that show this dashboard (the
-          // server should refuse the change: #1271).
+          // Revoked meanwhile, answered 200 by an older server (this one
+          // refuses the change, 409 device_revoked, #1271): it shows
+          // nothing, so it is not one of the screens on this dashboard.
           gone.push(device.name);
           devices = devices.filter((other) => other.id !== device.id);
         } else {
@@ -401,6 +401,15 @@ function ShowOnScreensPanel({
           done += 1;
         }
       } catch (cause) {
+        // Revoked meanwhile: the server refuses any change to it (#1271).
+        // It shows nothing, so it is left out like the branch above, and
+        // the other screens are still sent.
+        if (cause instanceof ApiError && cause.code === DEVICE_REVOKED) {
+          const name = devices.find((other) => other.id === deviceId)?.name;
+          if (name !== undefined) gone.push(name);
+          devices = devices.filter((other) => other.id !== deviceId);
+          continue;
+        }
         failed = { change, cause };
         break;
       }

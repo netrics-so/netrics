@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Device } from "@netrics/contracts";
 
+import { ApiError } from "@/lib/api";
 import { pairHref } from "@/lib/build-links";
 import { mountI18n } from "@/lib/i18n/test-render";
 import type { ScreenState } from "@/lib/screens";
@@ -24,11 +25,13 @@ vi.mock("next/navigation", () => ({
 }));
 
 const revokeDevice = vi.fn();
+const updateDevice = vi.fn();
 const approveDevice = vi.fn();
 const lookupPairing = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   revokeDevice: (...args: unknown[]) => revokeDevice(...args) as unknown,
+  updateDevice: (...args: unknown[]) => updateDevice(...args) as unknown,
   approveDevice: (...args: unknown[]) => approveDevice(...args) as unknown,
   lookupPairing: (...args: unknown[]) => lookupPairing(...args) as unknown,
 }));
@@ -103,6 +106,7 @@ beforeEach(() => {
   push.mockReset();
   refresh.mockReset();
   revokeDevice.mockReset();
+  updateDevice.mockReset();
   approveDevice.mockReset();
   lookupPairing.mockReset();
   lookupPairing.mockResolvedValue({ pairing: { platform: "web" } });
@@ -575,6 +579,54 @@ describe("ScreensTable", () => {
       title: t.revoked.replace("{name}", "Lobby TV"),
     });
     expect(window.location.search).toBe("");
+  });
+
+  it("a save that finds the screen revoked elsewhere: once the list has read it again and the flyout closes, the focus moves on as after a revoke here (#1271)", async () => {
+    updateDevice.mockRejectedValue(new ApiError(409, "device_revoked"));
+    await mount({ query: "?screen=d1" });
+    const flyout = () =>
+      document.querySelector<HTMLElement>('[data-slot="flyout"]');
+    const label = [...flyout()!.querySelectorAll("label")].find(
+      (element) => element.textContent === t.flyout.name,
+    )!;
+    const input = document.getElementById(
+      label.getAttribute("for")!,
+    ) as HTMLInputElement;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      set.call(input, "Lobby TV left");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () =>
+      buttonNamed(flyout()!, commonEn.common.save)!.click(),
+    );
+    await settle();
+    expect(updateDevice).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // Not revoked here: no notice, nothing sent to revoke.
+    expect(notify).not.toHaveBeenCalled();
+    expect(revokeDevice).not.toHaveBeenCalled();
+    // The page reads the screens again: Lobby TV is revoked and leaves All.
+    const reread = ROWS.map((r) =>
+      r.id === "d1" ? row("d1", "Lobby TV", "revoked") : r,
+    );
+    await act(async () => serve(reread));
+    await settle();
+    expect(names()).not.toContain("Lobby TV");
+    await act(async () =>
+      buttonNamed(flyout()!, commonEn.common.close)!.click(),
+    );
+    // The harness's search params follow the URL on the next render.
+    await act(async () => serve([...reread]));
+    await settle(400);
+    expect(window.location.search).toBe("");
+    // Not lost on the page's body: the next row's link.
+    expect(document.activeElement).toBe(
+      linkOf(bodyRows().find((r) => nameOf(r) === "Sales iPad")!),
+    );
   });
 
   it("closing the flyout with a changed name asks first; Keep editing keeps it, Discard closes", async () => {

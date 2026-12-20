@@ -591,6 +591,41 @@ describe("setting and reviewing a screen's fixed scope", () => {
       (await patchDevice(scoped, { scope: { values: DE } })).statusCode,
     ).toBe(200);
   });
+
+  it("refuses a scope change to a revoked screen (#1271)", async () => {
+    const revoked = await pair(workspaceId, owner, dashboardId);
+    expect(
+      (await patchDevice(revoked, { scope: { values: DE } })).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await call(
+          "POST",
+          `/v1/workspaces/${workspaceId}/devices/${revoked.id}/revoke`,
+          { cookie: owner },
+        )
+      ).statusCode,
+    ).toBe(200);
+    const other = await createDashboard("Revoked target", [
+      { widgets: [measure()] },
+    ]);
+    for (const change of [
+      { scope: null },
+      { scope: { values: { country: { kind: "values", values: ["AT"] } } } },
+      { dashboardId: other, scope: { values: DE } },
+    ]) {
+      const response = await patchDevice(revoked, change);
+      expectError(response, 409, "device_revoked");
+      expect(response.json()).toEqual({ error: "device_revoked" });
+      expect(response.body).not.toContain(revoked.accessToken);
+    }
+    const [row] = await admin`
+      select dashboard_id, scope from devices where id = ${revoked.id}`;
+    expect(row).toEqual({
+      dashboard_id: dashboardId,
+      scope: { dashboardId, values: DE },
+    });
+  });
 });
 
 describe("device payloads under a fixed scope", () => {

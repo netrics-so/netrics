@@ -116,6 +116,7 @@ const SCOPED = (): ScreenRow =>
 let show: (next: ScreenRow | null) => void = () => {};
 const changes: boolean[] = [];
 const revoked: string[] = [];
+const elsewhere: string[] = [];
 function Page({
   initial,
   canManage,
@@ -140,6 +141,7 @@ function Page({
         if (!next) setOpen(null);
       }}
       onRevoked={(id) => revoked.push(id)}
+      onRevokedElsewhere={(id) => elsewhere.push(id)}
     />
   );
 }
@@ -161,6 +163,7 @@ beforeEach(() => {
   notify.mockReset();
   changes.length = 0;
   revoked.length = 0;
+  elsewhere.length = 0;
 });
 afterEach(async () => {
   await unmount?.();
@@ -407,6 +410,40 @@ describe("ScreenFlyout", () => {
     await submit();
     expect(updateDevice).toHaveBeenCalledTimes(2);
     expect(changes).toEqual([false]);
+  });
+
+  it("a screen revoked elsewhere: says so, keeps nothing unsaved, and refreshes the list (#1271)", async () => {
+    updateDevice.mockRejectedValueOnce(new ApiError(409, "device_revoked"));
+    await mount();
+    await type(nameInput(), "Atrium");
+    await submit();
+    const alert = flyout()!.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain(t.revokedElsewhere);
+    expect(alert.textContent).not.toContain(t.gone);
+    // The list reads the screens again, so its row shows it revoked.
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalled();
+    expect(revoked).toEqual([]);
+    expect(elsewhere).toEqual(["s1"]);
+    // Nothing left to save or to lose: no settings, no Save, and Close
+    // closes without a question.
+    expect(field(t.name)).toBeNull();
+    expect(button(flyout(), common.save)).toBeUndefined();
+    expect(button(flyout(), t.revoke)).toBeUndefined();
+    expect(changes).toEqual([]);
+
+    // The refreshed list: the row is revoked now; the alert stays.
+    await act(async () => show(row("revoked")));
+    await settle();
+    expect(flyout()!.textContent).toContain("no longer shows data");
+    expect(flyout()!.querySelector('[role="alert"]')!.textContent).toContain(
+      t.revokedElsewhere,
+    );
+    await act(async () => button(flyout(), common.close)!.click());
+    await settle();
+    expect(question()).toBeNull();
+    expect(changes).toEqual([false]);
+    expect(updateDevice).toHaveBeenCalledTimes(1);
   });
 
   it("sends once on a double submit", async () => {
