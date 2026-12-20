@@ -529,6 +529,11 @@ test.describe("in the real top bar", () => {
       const { workspaceId } = await startWorkspace(page, locale);
       await createProject(page, workspaceId, "Marketing");
       await gotoReady(page, `/workspaces/${workspaceId}`);
+      // The Overview streams in after its skeleton (loading.tsx): the
+      // "before" picture is taken once it is there.
+      await expect(
+        page.getByTestId("content").getByRole("heading", { level: 1 }),
+      ).toBeVisible();
       const pill = page.getByTestId("search-pill");
       await expect(pill).toBeVisible();
       // The top bar's first row (menu button, logo, search, bell, account).

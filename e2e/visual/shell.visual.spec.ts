@@ -165,6 +165,11 @@ forEachVariant({}, (v) => {
       { name: THEME_COOKIE, value: v.theme, url: ORIGIN },
     ]);
     await page.goto(`/workspaces/${workspaceId}`);
+    // The Overview streams in after its skeleton: the shell is snapped
+    // over the page itself (it shows at the edges of the open layers).
+    await expect(
+      page.getByTestId("content").getByRole("heading", { level: 1 }),
+    ).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
     await expect(page.locator("html")).toHaveAttribute("lang", v.locale);
     const shell = page.getByTestId("shell");
