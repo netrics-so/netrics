@@ -254,6 +254,13 @@ test("a new preparation or model is not unsaved until something changes: Back as
   // Back to what it was opened with: nothing to lose again.
   await name.fill(t.defaultPreparation);
   await page.goBack();
+  // Back lands on the editor's own entry first (the guard's extra entry
+  // above it is dead now), and the guard steps on to the preview by
+  // itself, one more Back. The editor shows a Sample table too, so
+  // `sample` alone passes before that step; the next click would race it
+  // (#1290). Wait until the editor is gone, as after the untouched Back
+  // above.
+  await expect(name).toHaveCount(0);
   await expect(sample).toBeVisible();
   await expect(question).toHaveCount(0);
 

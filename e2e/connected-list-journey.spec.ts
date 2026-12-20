@@ -13,6 +13,7 @@ import { formatsDe } from "../apps/web/src/messages/formats/de.ts";
 import { formatsEn } from "../apps/web/src/messages/formats/en.ts";
 import { NOTICE_MS } from "../apps/web/src/lib/notify/notice-queue.ts";
 import { clientRendered } from "./support/client-rendered.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { ownerUrl } from "./support/owner-db.ts";
@@ -32,6 +33,13 @@ import { expectNoHorizontalOverflow } from "./visual/variants.ts";
  * reason and a row menu that only navigates (Review Focus 3); a phone
  * row is name, status and menu; the result of a disconnect is told once
  * and leaves the URL.
+ *
+ * gotoReady without a marker waits for the shell only; the list hydrates
+ * later, in the page's own Suspense boundary, and a click, key or fill
+ * before that reaches no listener (#1279). So a case that touches the
+ * list first waits for the element it touches (gotoReady's marker, or
+ * hydrated after a reload), or for clientRendered where it points at a
+ * row.
  */
 
 const text = (locale: Locale) =>
@@ -129,8 +137,12 @@ test("the Needs attention tile shows what the Data badge counts, the unfinished 
     runs: false,
     connected: true,
   });
-  await gotoReady(page, `/workspaces/${seed.workspaceId}/sources`);
   const tile = tiles(page, locale);
+  await gotoReady(
+    page,
+    `/workspaces/${seed.workspaceId}/sources`,
+    tile.attention,
+  );
   const { rows, row } = list(page, locale);
   const toolbar = page.getByRole("search", { name: t.toolbarLabel });
   await expect(tile.all).toHaveAttribute("aria-pressed", "true");
@@ -179,6 +191,8 @@ test("the Needs attention tile shows what the Data badge counts, the unfinished 
   await page.reload();
   await expect(tile.attention).toHaveAttribute("aria-pressed", "true");
   await expect(rows).toHaveCount(CONNECTED_COUNTS.attention);
+  // Typed into only once the reloaded list answers (#1279).
+  await hydrated(search(page, locale));
 
   // Typed: the search is in the URL too; nothing matches.
   await search(page, locale).fill("zzz");
@@ -320,8 +334,12 @@ test("a row opens its source, sorted by name; Status sorts the problems first", 
     runs: false,
     connected: true,
   });
-  await gotoReady(page, `/workspaces/${seed.workspaceId}/sources`);
   const { table, rows } = list(page, locale);
+  await gotoReady(
+    page,
+    `/workspaces/${seed.workspaceId}/sources`,
+    table.getByRole("button", { name: t.columns.status }),
+  );
   const names = Object.values({ ...seed.names, ...seed.connected!.names });
   const collator = new Intl.Collator(locale);
   await expect(rows).toHaveCount(names.length);
@@ -431,7 +449,10 @@ test("what asks for a step at the provider stays as a banner with its link until
   await expect(page).toHaveURL(/\/connections\/new$/);
   await page.goBack();
   await expect(banner).toBeVisible();
-  await banner.getByRole("button", { name: t.banners.dismiss }).click();
+  // The page loaded again: dismissed once its client part answers (#1279).
+  const dismiss = banner.getByRole("button", { name: t.banners.dismiss });
+  await hydrated(dismiss);
+  await dismiss.click();
   await expect(banner).toHaveCount(0);
   // The focus moves on to the page's title, not the page's body.
   await expect(
@@ -476,7 +497,11 @@ test("filter and search are URL state: Back from a source, a reload and a langua
     runs: false,
     connected: true,
   });
-  await gotoReady(page, `/workspaces/${seed.workspaceId}/sources`);
+  await gotoReady(
+    page,
+    `/workspaces/${seed.workspaceId}/sources`,
+    tiles(page, locale).attention,
+  );
   const { rows, row } = list(page, locale);
   await tiles(page, locale).attention.click();
   await search(page, locale).fill("rail");
@@ -521,10 +546,12 @@ test("filter and search are URL state: Back from a source, a reload and a langua
   );
   await expect(search(page, locale)).toHaveValue("app");
 
-  // The sort too: Status descending, then a source and Back.
+  // The sort too: Status descending, then a source and Back. Clicked
+  // only once the reloaded list answers (#1279).
   const t = text(locale);
   const table = list(page, locale).table;
   const status = table.getByRole("columnheader", { name: t.columns.status });
+  await hydrated(table.getByRole("button", { name: t.columns.status }));
   await table.getByRole("button", { name: t.columns.status }).click();
   await table.getByRole("button", { name: t.columns.status }).click();
   await expect(status).toHaveAttribute("aria-sort", "descending");
@@ -537,7 +564,9 @@ test("filter and search are URL state: Back from a source, a reload and a langua
   await page.goBack();
   await expect(status).toHaveAttribute("aria-sort", "descending");
   expect(await rowNames(page, locale)).toEqual(sorted);
-  await page.goto(
+  // A fresh load; the account menu below is clicked once it answers.
+  await gotoReady(
+    page,
     `/workspaces/${seed.workspaceId}/sources?filter=attention&q=app&sort=-status`,
   );
   await expect(status).toHaveAttribute("aria-sort", "descending");
