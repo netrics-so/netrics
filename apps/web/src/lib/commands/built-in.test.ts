@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { workspaceAreas, type NavPermissions } from "@/lib/app-nav";
-import { pairHref } from "@/lib/build-links";
+import { newDashboardHref, pairHref } from "@/lib/build-links";
 
 import { builtInCommands, type BuiltInContext } from "./built-in";
 
@@ -142,8 +142,10 @@ describe("builtInCommands: actions", () => {
       return ctx.actions.navigate.mock.lastCall?.[0];
     };
     expect(run("action:add-source")).toBe(`/workspaces/${W}/connections/new`);
+    // The Dashboards list with the create flyout open (plan Task 14).
+    expect(run("action:create-dashboard")).toBe(newDashboardHref(W));
     expect(run("action:create-dashboard")).toBe(
-      `/workspaces/${W}/dashboards#new-dashboard`,
+      `/workspaces/${W}/dashboards?new=blank`,
     );
     // The Screens page with the pairing flyout open (plan Task 12).
     expect(run("action:pair-screen")).toBe(pairHref(W));

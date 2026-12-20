@@ -115,45 +115,6 @@ export const workspaceEn = {
         },
       },
     },
-    newDashboard: {
-      legend: "New dashboard",
-      format: "Screen format",
-      formatHelp:
-        "The format you design in. Every other format is laid out from it automatically, and you can change it later in the Studio.",
-      templateFormat:
-        "Templates are designed for TV (16:9) and laid out automatically for every other format.",
-      choices: {
-        blank: { title: "Blank", text: "One empty slide to fill yourself." },
-        overview: {
-          title: "Overview",
-          text: "Downloads, proceeds, reviews and web numbers of all connections.",
-        },
-        brand: {
-          title: "Brand",
-          text: "One app or site with its icon, colour and own numbers.",
-        },
-      },
-      overviewEmpty:
-        "Connect a source first: the Overview shows the numbers of your connections.",
-      overviewFrom: "From {sources}. Only what is connected is shown.",
-      brandEmpty:
-        "No apps or sites yet: they appear once a connection has synced.",
-      appOrSite: "App or site",
-      chooseOne: "Choose one",
-      accent: "Accent colour",
-      fetchingIcon: "Fetching the app icon…",
-      noIcon: "No icon available; you can upload a logo in the Studio.",
-      readingColour: "Reading the icon’s colour…",
-      tooLowContrast:
-        "This colour is too hard to read on a TV ({ratio}:1, at least 3:1).",
-      accentFromIcon: "Accent {accent} from the icon, {ratio}:1 on the theme.",
-      themeAccent: "The theme’s accent colour is used.",
-      name: "Name",
-      placeholderOverview: "Overview",
-      placeholderBrand: "The app’s name",
-      placeholderBlank: "Sales",
-      createFromTemplate: "Create from template",
-    },
     newProject: {
       label: "New project",
       create: "Create project",

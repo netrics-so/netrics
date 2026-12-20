@@ -393,7 +393,6 @@ export const LEGACY_WEB = [
     "settings/screen-language-form.tsx", // stage 4
     "settings/time-zone-form.tsx", // stage 4
     "team/**",
-    "create-dashboard-form.tsx",
     "create-project-form.tsx",
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
   // The Data area's editors are rebuilt (stage 2). Still legacy, file by

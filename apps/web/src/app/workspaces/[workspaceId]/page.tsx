@@ -24,6 +24,7 @@ import { getT } from "@/lib/i18n/server";
 import { parseOAuthOutcome } from "@/lib/oauth-connection";
 import { navigationQuery, projectScope } from "@/lib/project-scope";
 import { requireSession } from "@/lib/session";
+import { newDashboardHref } from "@/lib/build-links";
 import { connectTvHref } from "@/lib/device-platform";
 
 export const dynamic = "force-dynamic";
@@ -184,7 +185,7 @@ export default async function WorkspaceHomePage({
         <div className="quick-actions">
           {can(role, "dashboards:create") ? (
             <Link
-              href={`${at("dashboards")}#new-dashboard`}
+              href={newDashboardHref(workspaceId)}
               className="button primary"
             >
               {t("home.newDashboard")}
