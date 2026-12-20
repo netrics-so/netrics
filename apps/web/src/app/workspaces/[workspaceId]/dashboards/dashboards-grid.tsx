@@ -193,7 +193,7 @@ export function DashboardsGrid({
     valid: (id) =>
       can.screens &&
       items.some((entry) => entry.id === id && entry.archivedAt === null),
-    invalidNotice: can.screens ? screensT("gone") : screensT("noAccess"),
+    invalidNotice: can.screens ? screensT("notFound") : screensT("noAccess"),
   });
   const onScreensOf = onScreens.value
     ? (items.find((entry) => entry.id === onScreens.value) ?? null)

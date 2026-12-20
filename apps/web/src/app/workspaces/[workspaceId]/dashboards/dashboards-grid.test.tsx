@@ -460,7 +460,7 @@ describe("DashboardsGrid", () => {
     await settle();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(notices.map((notice) => notice.title)).toContain(
-      dashboardsEn.showOnScreens.gone,
+      dashboardsEn.showOnScreens.notFound,
     );
     expect(window.location.search).toBe("");
     notices.length = 0;

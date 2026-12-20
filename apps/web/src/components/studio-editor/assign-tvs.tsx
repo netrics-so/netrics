@@ -7,7 +7,7 @@ import type { Device } from "@netrics/contracts";
 import { apiErrorMessage, updateDevice } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { connectTvHref } from "@/lib/device-platform";
-import { assignmentChanges } from "@/lib/screens";
+import { assignmentChanges, scopeLimits } from "@/lib/screens";
 
 export { assignmentChanges } from "@/lib/screens";
 
@@ -40,6 +40,9 @@ export function AssignTvs({
 }) {
   const locale = useLocale();
   const t = useT("studio.assignTvs");
+  // The flyout's sentence: moving a scoped screen removes its limit.
+  const limitT = useT("showOnScreens");
+  const yesNo = useT("devices");
   const common = useT("common");
   const dialog = useRef<HTMLDialogElement>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -111,6 +114,14 @@ export function AssignTvs({
                 ? (dashboardNames.get(device.dashboardId) ?? null)
                 : null;
               const shows = device.dashboardId === dashboardId;
+              const limit =
+                shows !== checked.has(device.id)
+                  ? scopeLimits(device.scope, {
+                      true: yesNo("yes"),
+                      false: yesNo("no"),
+                      missing: "—",
+                    })
+                  : null;
               return (
                 <li key={device.id}>
                   <label className="check">
@@ -135,6 +146,14 @@ export function AssignTvs({
                               : t("showsAnother")
                             : t("showsNone")}
                       </span>
+                      {limit ? (
+                        <>
+                          <br />
+                          <span className="muted">
+                            {limitT("limitRemoved", { limit })}
+                          </span>
+                        </>
+                      ) : null}
                     </span>
                   </label>
                 </li>

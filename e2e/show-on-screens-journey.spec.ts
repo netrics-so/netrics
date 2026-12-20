@@ -51,11 +51,9 @@ const otherOf = (message: string, count: number) =>
     .exec(message)![1]!
     .replace("#", String(count));
 
-/** A row's sentence that a scoped screen's limit goes ("… to {limit} …"). */
+/** A row's sentence that a scoped screen's limit goes. */
 const limitRemoved = (locale: Locale, limit: string) =>
-  /yes \{\. ([^}]*\{limit\}[^}]*)\}/
-    .exec(text(locale).showOnScreens.row.showsOther)![1]!
-    .replace("{limit}", limit);
+  fill(text(locale).showOnScreens.limitRemoved, { limit });
 
 async function setup(page: Page, locale: Locale) {
   const { workspaceId } = await startWorkspace(page, locale);
@@ -154,7 +152,7 @@ test("from a card's menu a screen is moved here; both dashboards' chips change",
   await expect(f.box(STORE_SCREEN_NAMES.scoped)).toBeChecked();
   await expect(f.box(SCREEN_NAMES.revoked)).toHaveCount(0);
   await expect(f.row(STORE_SCREEN_NAMES.kiosk)).toContainText(
-    fill(t.showOnScreens.row.showsOther.replace(/\{scoped.*$/, ""), {
+    fill(t.showOnScreens.row.showsOther, {
       name: "Lobby",
     }),
   );
@@ -236,7 +234,7 @@ test("?onscreens=<unknown id> opens nothing and drops the parameter", async ({
   );
   await expect(
     page.getByRole("alert").or(page.getByRole("status")).filter({
-      hasText: t.showOnScreens.gone,
+      hasText: t.showOnScreens.notFound,
     }),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -322,7 +320,16 @@ test('the second of three PATCHes answered 500 (route stubbed): "1 of 3 screens 
       .replace("{done}", "1")
       .replace(/\{total, plural, .* other \{# ([^}]*)\}\}/, "3 $1"),
   );
-  await expect(alert).toContainText(t.partialText);
+  // What each screen still waiting will show.
+  await expect(alert).toContainText(
+    fill(t.outstanding, {
+      list: new Intl.ListFormat(locale, { type: "conjunction" }).format(
+        [SCREEN_NAMES.online, STORE_SCREEN_NAMES.kiosk].map((screen) =>
+          fill(t.willShow, { screen, dashboard: "Stores" }),
+        ),
+      ),
+    }),
+  );
   expect(calls).toBe(2);
   // Open, every box still ticked: the first moved, the other two to try.
   await expect(f.dialog).toBeVisible();
@@ -369,6 +376,10 @@ test('the Studio\'s "Show on screens" dialog still moves a screen, now a scoped 
       name: new RegExp(`^${escape(STORE_SCREEN_NAMES.scoped)}`),
     })
     .check();
+  // Said on its row before Apply (the flyout's sentence).
+  await expect(dialog).toContainText(
+    limitRemoved(locale, STORE_SCOPE.store.values[0]),
+  );
   await dialog.getByRole("button", { name: s.assignTvs.apply }).click();
   await expect(dialog).toBeHidden();
   expect(sent).toHaveLength(1);

@@ -399,14 +399,12 @@ export const dashboardsEn = {
       pair: "Pair a screen",
     },
     row: {
-      showsOther:
-        "Shows {name} now{scoped, select, yes {. Its limit to {limit} is removed} other {}}",
-      showsAnother:
-        "Shows another dashboard now{scoped, select, yes {. Its limit to {limit} is removed} other {}}",
+      showsOther: "Shows {name} now",
+      showsAnother: "Shows another dashboard now",
       showsNone: "Shows no dashboard now",
-      leaves:
-        "Shows no dashboard once saved{scoped, select, yes {. Its limit to {limit} is removed} other {}}",
+      leaves: "Shows no dashboard once saved",
     },
+    limitRemoved: "Its limit to {limit} is removed",
     save: "Save",
     saveCount:
       "{count, plural, =0 {Show on no screen} one {Show on # screen} other {Show on # screens}}",
@@ -415,12 +413,23 @@ export const dashboardsEn = {
       "{count, plural, =0 {{name} is on no screen now} one {{name} is on # screen now} other {{name} is on # screens now}}",
     partial:
       "{done} of {total, plural, one {# screen} other {# screens}} changed",
-    partialText: "The others are still ticked. Save again to try them.",
+    willShow: "{screen} will show {dashboard}",
+    willShowNone: "{screen} will show no dashboard",
+    outstanding: "Not saved yet: {list}. Save again to try.",
+    nothingLeft: "Nothing is left to save: the screens are as you chose.",
+    repeated: "Changing {name} failed again for the same reason",
+    repeatedText:
+      "Saving again will not help now. Change your choice, or close and try later.",
+    revoked: "Revoked meanwhile, so left out: {names}",
+    gone: {
+      title: "{name} was archived or deleted meanwhile",
+      text: "Its screens can’t be chosen here any more. Screens changed before that stay changed.",
+    },
     discardTitle: "Discard your choice of screens?",
     discardText: "The screens keep showing what they show now.",
     discard: "Discard",
     keepEditing: "Keep choosing",
-    gone: "That dashboard doesn’t exist any more.",
+    notFound: "That dashboard doesn’t exist any more.",
     noAccess: "Only owners and admins choose which screens show a dashboard.",
   },
   storeUpdate: {

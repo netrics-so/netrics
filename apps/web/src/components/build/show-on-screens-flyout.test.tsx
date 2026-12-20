@@ -37,7 +37,7 @@ vi.mock("@/lib/api", async (original) => ({
   updateDevice: (...args: unknown[]) => updateDevice(...args) as unknown,
 }));
 
-const notice = { update: vi.fn() };
+const notice = { update: vi.fn(), dismiss: vi.fn() };
 const notify = vi.fn(() => notice);
 vi.mock("@/lib/notify/notify-provider", async (original) => ({
   ...(await original<typeof import("@/lib/notify/notify-provider")>()),
@@ -111,15 +111,53 @@ function Page({ initial }: { initial: { id: string; name: string } | null }) {
   );
 }
 
+/**
+ * The server as these tests see it: the screens and the dashboards' list
+ * (archived ones left out, as the endpoint does), each read a copy. A
+ * PATCH changes a screen as the server does, and refuses to move a scoped
+ * screen without `scope` (409 device_scope_dashboard_changed); `refuse`
+ * answers an error instead.
+ */
+let server: Device[] = [];
+let listed: { id: string; name: string }[] = [];
+let refuse: (id: string, call: number) => ApiError | null = () => null;
+function serve() {
+  let call = 0;
+  fetchDevices.mockImplementation(async () => ({
+    devices: server.map((d) => ({ ...d })),
+  }));
+  fetchDashboards.mockImplementation(async () => ({ dashboards: listed }));
+  updateDevice.mockImplementation(
+    async (_w: string, id: string, body: Partial<Device>) => {
+      call += 1;
+      const error = refuse(id, call);
+      if (error) throw error;
+      const at = server.findIndex((d) => d.id === id);
+      const before = server[at]!;
+      if (
+        before.scope !== null &&
+        body.dashboardId !== undefined &&
+        !("scope" in body)
+      )
+        throw new ApiError(409, "device_scope_dashboard_changed");
+      server[at] = { ...before, ...body } as Device;
+      return answered({ ...server[at]! });
+    },
+  );
+}
+const change = (id: string, patch: Partial<Device>) => {
+  const at = server.findIndex((d) => d.id === id);
+  server[at] = { ...server[at]!, ...patch };
+};
+
 let unmount: (() => Promise<void>) | null = null;
 async function mount(
   devices: Device[] = FLEET(),
   options: { locale?: "en" | "de"; dashboard?: typeof LOBBY_DASHBOARD } = {},
 ) {
-  fetchDevices.mockResolvedValue({ devices });
-  fetchDashboards.mockResolvedValue({
-    dashboards: [LOBBY_DASHBOARD, SALES_DASHBOARD],
-  });
+  server = devices.map((d) => ({ ...d }));
+  listed = [LOBBY_DASHBOARD, SALES_DASHBOARD];
+  serve();
   ({ unmount } = await mountI18n(
     <Page initial={options.dashboard ?? LOBBY_DASHBOARD} />,
     options.locale ?? "en",
@@ -132,6 +170,8 @@ beforeEach(() => {
   updateDevice.mockReset();
   notify.mockClear();
   notice.update.mockReset();
+  notice.dismiss.mockReset();
+  refuse = () => null;
   changes.length = 0;
   saved = 0;
 });
@@ -206,6 +246,21 @@ describe("ShowOnScreensFlyout", () => {
     expect(flyout()!.textContent).toContain(t.intro);
   });
 
+  it("a scope left on a screen without a dashboard is said too", async () => {
+    await mount([
+      device("s9", "Spare", null, {
+        scope: {
+          dashboardId: SALES,
+          values: { country: { kind: "values", values: ["FR"] } },
+        },
+      }),
+    ]);
+    await tick("Spare");
+    expect(rowText("Spare")).toContain(
+      "Shows no dashboard now. Its limit to FR is removed",
+    );
+  });
+
   it("Save is disabled until a tick changes and then names the count", async () => {
     await mount();
     expect(saveButton().textContent).toBe(t.save);
@@ -224,13 +279,6 @@ describe("ShowOnScreensFlyout", () => {
 
   it("sends one request per change in order, scope null for a scoped screen, then closes clean", async () => {
     await mount();
-    updateDevice.mockImplementation(
-      async (_w: string, id: string, body: Partial<Device>) =>
-        answered({
-          ...FLEET().find((d) => d.id === id)!,
-          ...body,
-        } as Device),
-    );
     await tick("Hall");
     await tick("Wall");
     await tick("Lobby TV");
@@ -255,25 +303,15 @@ describe("ShowOnScreensFlyout", () => {
   });
 
   it("the third of five requests failing leaves two applied, three ticked and says so", async () => {
-    const fleet = [
+    await mount([
       device("a", "A", null),
       device("b", "B", null),
       device("c", "C", null),
       device("d", "D", null),
       device("e", "E", null),
-    ];
-    await mount(fleet);
-    let calls = 0;
-    updateDevice.mockImplementation(
-      async (_w: string, id: string, body: Partial<Device>) => {
-        calls += 1;
-        if (calls === 3) throw new ApiError(500, "internal_error");
-        return answered({
-          ...fleet.find((d) => d.id === id)!,
-          ...body,
-        } as Device);
-      },
-    );
+    ]);
+    refuse = (_id, call) =>
+      call === 3 ? new ApiError(500, "internal_error") : null;
     for (const name of ["A", "B", "C", "D", "E"]) await tick(name);
     expect(saveButton().textContent).toBe("Show on 5 screens");
     await act(async () => saveButton().click());
@@ -282,13 +320,16 @@ describe("ShowOnScreensFlyout", () => {
     expect(updateDevice).toHaveBeenCalledTimes(3);
     const banner = flyout()!.querySelector('[role="alert"]')!;
     expect(banner.textContent).toContain("2 of 5 screens changed");
-    expect(banner.textContent).toContain(t.partialText);
-    expect(notice.update).toHaveBeenCalledWith({
-      kind: "error",
-      title: "2 of 5 screens changed",
-    });
-    // Every box still ticked; A and B are now this dashboard's, the
-    // other three still to send.
+    // What each screen still waiting will show.
+    expect(banner.textContent).toContain(
+      "Not saved yet: C will show Lobby, D will show Lobby, and E will show Lobby.",
+    );
+    // Said once: the Banner, not a second error notice.
+    expect(notice.dismiss).toHaveBeenCalled();
+    expect(notice.update).not.toHaveBeenCalled();
+    // The screens were read again; every box still ticked, A and B now
+    // this dashboard's, the other three still to send.
+    expect(fetchDevices).toHaveBeenCalledTimes(2);
     for (const name of ["A", "B", "C", "D", "E"])
       expect(ticked(name)).toBe(true);
     expect(saveButton().textContent).toBe("Show on 5 screens");
@@ -308,17 +349,136 @@ describe("ShowOnScreensFlyout", () => {
     expect(changes).toEqual([false]);
   });
 
-  it("a failure on the first request changes nothing and says so", async () => {
+  it("a failure on the first request changes nothing and says what an untick still waits for", async () => {
     await mount();
-    updateDevice.mockRejectedValue(new ApiError(409, "conflict"));
-    await tick("Hall");
+    refuse = () => new ApiError(500, "internal_error");
+    await tick("Lobby TV");
     await act(async () => saveButton().click());
     await settle();
+    const banner = flyout()!.querySelector('[role="alert"]')!;
+    expect(banner.textContent).toContain("0 of 1 screen changed");
+    expect(banner.textContent).toContain(
+      "Not saved yet: Lobby TV will show no dashboard.",
+    );
+    expect(ticked("Lobby TV")).toBe(false);
+    expect(saved).toBe(0);
+  });
+
+  it("a screen that gained a fixed scope meanwhile: read again, its row warns, the retry sends scope null", async () => {
+    await mount();
+    await tick("Lobby TV");
+    // Someone gives it a fixed scope on the Screens page meanwhile.
+    change("s1", {
+      scope: {
+        dashboardId: LOBBY,
+        values: { store: { kind: "values", values: ["Store 001"] } },
+      },
+    });
+    await act(async () => saveButton().click());
+    await settle();
+    expect(updateDevice.mock.calls[0]).toEqual([
+      "w1",
+      "s1",
+      { dashboardId: null },
+    ]);
     expect(flyout()!.querySelector('[role="alert"]')!.textContent).toContain(
       "0 of 1 screen changed",
     );
-    expect(ticked("Hall")).toBe(true);
-    expect(saved).toBe(0);
+    expect(rowText("Lobby TV")).toContain(
+      "Shows no dashboard once saved. Its limit to Store 001 is removed",
+    );
+    await act(async () => saveButton().click());
+    await settle();
+    expect(updateDevice.mock.calls[1]).toEqual([
+      "w1",
+      "s1",
+      { dashboardId: null, scope: null },
+    ]);
+    expect(changes).toEqual([false]);
+  });
+
+  it("a screen revoked meanwhile leaves the list and the count, with a line that says so", async () => {
+    await mount();
+    await tick("Hall");
+    await tick("Kitchen");
+    // Hall's request fails; Kitchen is revoked meanwhile.
+    refuse = (id) => (id === "s2" ? new ApiError(500, "internal_error") : null);
+    change("s3", { revokedAt: ago(1) });
+    await act(async () => saveButton().click());
+    await settle();
+    expect(rows()).toHaveLength(3);
+    expect(flyout()!.textContent).toContain(
+      "Revoked meanwhile, so left out: Kitchen",
+    );
+    expect(saveButton().textContent).toBe("Show on 2 screens");
+    refuse = () => null;
+    await act(async () => saveButton().click());
+    await settle();
+    expect(updateDevice.mock.calls.map((call) => call[1])).toEqual([
+      "s2",
+      "s2",
+    ]);
+    expect(changes).toEqual([false]);
+  });
+
+  it("a screen the server answers as revoked is not counted, and the flyout says so", async () => {
+    // The server takes a change to a revoked screen (#1271).
+    await mount();
+    await tick("Hall");
+    await tick("Kitchen");
+    change("s3", { revokedAt: ago(1) });
+    await act(async () => saveButton().click());
+    await settle();
+    expect(notice.update).toHaveBeenCalledWith({
+      kind: "success",
+      title: "Lobby is on 2 screens now",
+    });
+    expect(flyout()!.textContent).toContain(
+      "Revoked meanwhile, so left out: Kitchen",
+    );
+    expect(changes).toEqual([]);
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("a dashboard archived meanwhile ends in a notice with Close, not Save again", async () => {
+    await mount();
+    await tick("Hall");
+    refuse = () => new ApiError(409, "dashboard_archived");
+    listed = [SALES_DASHBOARD];
+    await act(async () => saveButton().click());
+    await settle();
+    expect(flyout()!.textContent).toContain(
+      "Lobby was archived or deleted meanwhile",
+    );
+    expect(rows()).toHaveLength(0);
+    expect(
+      flyout()!.querySelector('[data-testid="show-on-screens-save"]'),
+    ).toBeNull();
+    await act(async () => button(flyout(), common.close)!.click());
+    await settle();
+    expect(question()).toBeNull();
+    expect(changes).toEqual([false]);
+  });
+
+  it("the same failure twice is said plainly, and Save waits for a changed choice", async () => {
+    await mount();
+    refuse = () => new ApiError(500, "internal_error");
+    await tick("Hall");
+    await act(async () => saveButton().click());
+    await settle();
+    expect(saveButton().disabled).toBe(false);
+    await act(async () => saveButton().click());
+    await settle();
+    const banner = flyout()!.querySelector('[role="alert"]')!;
+    expect(banner.textContent).toContain(
+      "Changing Hall failed again for the same reason",
+    );
+    expect(banner.textContent).toContain(t.repeatedText);
+    expect(saveButton().disabled).toBe(true);
+    expect(updateDevice).toHaveBeenCalledTimes(2);
+    // Another choice: Save again.
+    await tick("Kitchen");
+    expect(saveButton().disabled).toBe(false);
   });
 
   it("sends once on a double click", async () => {
@@ -394,7 +554,8 @@ describe("ShowOnScreensFlyout", () => {
 
   it("a failed read says so and tries again", async () => {
     fetchDevices.mockRejectedValueOnce(new ApiError(500, "internal_error"));
-    fetchDashboards.mockResolvedValue({ dashboards: [] });
+    // Sales is not listed (archived, say): its name is not known.
+    fetchDashboards.mockResolvedValue({ dashboards: [LOBBY_DASHBOARD] });
     ({ unmount } = await mountI18n(<Page initial={LOBBY_DASHBOARD} />, "en"));
     await settle();
     expect(flyout()!.textContent).toContain(t.loadFailed);
