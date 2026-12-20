@@ -340,6 +340,7 @@ export const dashboardsEn = {
     menu: {
       open: "Open",
       studio: "Open in Studio",
+      screens: "Show on screens",
       tv: "TV mode",
       review: "Review update",
       duplicate: "Duplicate",
@@ -383,6 +384,44 @@ export const dashboardsEn = {
       project: "Project",
       noProject: "No project",
     },
+  },
+  showOnScreens: {
+    title: "Show on screens",
+    description: "Choose the screens that show {name}.",
+    intro:
+      "A screen shows one dashboard at a time: ticking one here replaces what it shows now.",
+    screens: "Screens",
+    loading: "Loading screens…",
+    loadFailed: "The screens could not be loaded",
+    empty: {
+      title: "No screens yet",
+      text: "A screen is a TV, kiosk or tablet that shows a dashboard. Pair one, and it can show {name}.",
+      pair: "Pair a screen",
+    },
+    row: {
+      showsOther:
+        "Shows {name} now{scoped, select, yes {. Its limit to {limit} is removed} other {}}",
+      showsAnother:
+        "Shows another dashboard now{scoped, select, yes {. Its limit to {limit} is removed} other {}}",
+      showsNone: "Shows no dashboard now",
+      leaves:
+        "Shows no dashboard once saved{scoped, select, yes {. Its limit to {limit} is removed} other {}}",
+    },
+    save: "Save",
+    saveCount:
+      "{count, plural, =0 {Show on no screen} one {Show on # screen} other {Show on # screens}}",
+    saving: "Changing the screens of {name}…",
+    saved:
+      "{count, plural, =0 {{name} is on no screen now} one {{name} is on # screen now} other {{name} is on # screens now}}",
+    partial:
+      "{done} of {total, plural, one {# screen} other {# screens}} changed",
+    partialText: "The others are still ticked. Save again to try them.",
+    discardTitle: "Discard your choice of screens?",
+    discardText: "The screens keep showing what they show now.",
+    discard: "Discard",
+    keepEditing: "Keep choosing",
+    gone: "That dashboard doesn’t exist any more.",
+    noAccess: "Only owners and admins choose which screens show a dashboard.",
   },
   storeUpdate: {
     badge: "Update available",

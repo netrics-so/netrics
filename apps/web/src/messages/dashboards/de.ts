@@ -352,6 +352,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     menu: {
       open: "Öffnen",
       studio: "Im Studio öffnen",
+      screens: "Auf Bildschirmen zeigen",
       tv: "TV-Modus",
       review: "Update prüfen",
       duplicate: "Duplizieren",
@@ -397,6 +398,46 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       project: "Projekt",
       noProject: "Kein Projekt",
     },
+  },
+  showOnScreens: {
+    title: "Auf Bildschirmen zeigen",
+    description: "Wähle die Bildschirme, die {name} zeigen.",
+    intro:
+      "Ein Bildschirm zeigt immer nur ein Dashboard: Hakst du ihn hier an, ersetzt das, was er jetzt zeigt.",
+    screens: "Bildschirme",
+    loading: "Bildschirme werden geladen …",
+    loadFailed: "Die Bildschirme konnten nicht geladen werden",
+    empty: {
+      title: "Noch keine Bildschirme",
+      text: "Ein Bildschirm ist ein Fernseher, Kiosk oder Tablet, das ein Dashboard zeigt. Kopple einen, dann kann er {name} zeigen.",
+      pair: "Bildschirm koppeln",
+    },
+    row: {
+      showsOther:
+        "Zeigt jetzt {name}{scoped, select, yes {. Seine Beschränkung auf {limit} wird entfernt} other {}}",
+      showsAnother:
+        "Zeigt jetzt ein anderes Dashboard{scoped, select, yes {. Seine Beschränkung auf {limit} wird entfernt} other {}}",
+      showsNone: "Zeigt jetzt kein Dashboard",
+      leaves:
+        "Zeigt nach dem Speichern kein Dashboard{scoped, select, yes {. Seine Beschränkung auf {limit} wird entfernt} other {}}",
+    },
+    save: "Speichern",
+    saveCount:
+      "{count, plural, =0 {Auf keinem Bildschirm zeigen} one {Auf # Bildschirm zeigen} other {Auf # Bildschirmen zeigen}}",
+    saving: "Bildschirme für {name} werden geändert …",
+    saved:
+      "{count, plural, =0 {{name} ist jetzt auf keinem Bildschirm} one {{name} ist jetzt auf # Bildschirm} other {{name} ist jetzt auf # Bildschirmen}}",
+    partial:
+      "{done} von {total, plural, one {# Bildschirm} other {# Bildschirmen}} geändert",
+    partialText:
+      "Die übrigen bleiben angehakt. Speichere noch einmal, um sie zu ändern.",
+    discardTitle: "Deine Auswahl der Bildschirme verwerfen?",
+    discardText: "Die Bildschirme zeigen weiter, was sie jetzt zeigen.",
+    discard: "Verwerfen",
+    keepEditing: "Weiter auswählen",
+    gone: "Dieses Dashboard gibt es nicht mehr.",
+    noAccess:
+      "Nur Inhaber und Admins wählen, welche Bildschirme ein Dashboard zeigen.",
   },
   storeUpdate: {
     badge: "Update verfügbar",

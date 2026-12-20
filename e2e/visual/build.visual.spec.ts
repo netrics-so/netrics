@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
+import { dashboardsDe } from "../../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../../apps/web/src/messages/dashboards/en.ts";
 import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
 import { settingsEn } from "../../apps/web/src/messages/settings/en.ts";
@@ -396,8 +397,8 @@ test.describe("screen-flyout-scoped", () => {
 // The full reduced set of variants.
 //
 // Three more states in a few variants each (the task's 20 baselines): a
-// card's menu open (the layer: Open in Studio, TV mode, Duplicate,
-// Delete; laptop in all three engines, and a phone); the Archived tile
+// card's menu open (the layer: Open in Studio, Show on screens, TV mode,
+// Duplicate, Delete; laptop in all three engines, and a phone); the Archived tile
 // pressed with the archived original muted,
 // its reason inside, its dated name masked; and an active project
 // without dashboards (the empty state, New dashboard twice).
@@ -440,7 +441,7 @@ test.describe("dashboards", () => {
       await lobby.getByRole("button", { name: new RegExp(name) }).click();
       const layer = page.getByRole("menu");
       await expect(layer).toBeVisible();
-      await expect(layer.getByRole("menuitem")).toHaveCount(4);
+      await expect(layer.getByRole("menuitem")).toHaveCount(5);
       await checkBuildPage(page, "dashboards-menu", v, { layer });
     });
   });
@@ -867,6 +868,46 @@ test.describe("theme-editor", () => {
       await colour("border").press("Tab");
       await expect(colour("border")).toHaveAttribute("aria-invalid", "true");
       await checkBuildPage(page, "theme-editor-blocked", v, { window: true });
+    });
+  });
+});
+
+// Show on screens (Task 15): Lobby's flyout opened from the list
+// (`?onscreens=<id>`), its screens read: "Lobby entrance" (offline) and
+// "Lobby TV" ticked, "Sales iPad" showing the long-named dashboard, and
+// the wall screen with the long name on Sales, fixed to DE, ticked here:
+// its row says it shows Sales now and that its limit to DE is removed,
+// and Save names the count ("Show on 3 screens"). The revoked screen is
+// absent. The full reduced set of variants (10 baselines).
+test.describe("show-on-screens", () => {
+  forEachPageVariant((v) => {
+    test(`show-on-screens ${v.id}`, async ({ page, context }) => {
+      const seed = await openBuildPage(
+        page,
+        context,
+        v,
+        (s) =>
+          `/workspaces/${s.workspaceId}/dashboards?onscreens=${s.dashboards.lobby}`,
+        { screens: true },
+      );
+      const t = dashboardsEn.showOnScreens;
+      const flyout = page.getByRole("dialog", {
+        name: v.locale === "de" ? dashboardsDe.showOnScreens.title : t.title,
+      });
+      await expect(flyout).toBeVisible();
+      await expect(flyout).not.toHaveAttribute("data-starting-style");
+      const scoped = flyout
+        .locator("label")
+        .filter({ hasText: seed.names.screenScoped! })
+        .getByRole("checkbox");
+      await hydrated(scoped);
+      await expect(flyout.getByRole("checkbox")).toHaveCount(4);
+      await scoped.click();
+      await expect(scoped).toBeChecked();
+      await expect(flyout.getByTestId("show-on-screens-save")).toBeEnabled();
+      // The click's focus off the row: the state, not a focus ring.
+      await flyout.focus();
+      await checkBuildPage(page, "show-on-screens", v, { layer: flyout });
     });
   });
 });

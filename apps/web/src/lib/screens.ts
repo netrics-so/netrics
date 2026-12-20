@@ -158,6 +158,63 @@ export function assignedDashboardIds(
   ];
 }
 
+/** One screen's new dashboard, as "Show on screens" sends it. */
+export type AssignmentChange = {
+  deviceId: string;
+  dashboardId: string | null;
+  /** Only for a screen with a fixed scope: the move removes it. */
+  scope?: null;
+};
+
+/**
+ * The screens whose assignment changes when `checked` should show
+ * `dashboardId`: newly ticked ones move here, unticked ones that showed it
+ * show nothing. A screen with a fixed scope (#500) carries `scope: null`:
+ * its scope belongs to the dashboard it leaves, and the server refuses to
+ * move it without (409 `device_scope_dashboard_changed`). Other changes
+ * have no `scope` key, so their request leaves it alone.
+ */
+export function assignmentChanges(
+  devices: ReadonlyArray<
+    Pick<Device, "id" | "dashboardId"> & { scope?: Device["scope"] }
+  >,
+  dashboardId: string,
+  checked: ReadonlySet<string>,
+): AssignmentChange[] {
+  return devices.flatMap((device) => {
+    const shows = device.dashboardId === dashboardId;
+    const wanted = checked.has(device.id);
+    if (shows === wanted) return [];
+    return [
+      {
+        deviceId: device.id,
+        dashboardId: wanted ? dashboardId : null,
+        ...(device.scope ? { scope: null } : {}),
+      },
+    ];
+  });
+}
+
+type ScopeValue = NonNullable<Device["scope"]>["values"][string];
+
+/** One filter's part of a scope: "DE, FR", "2026-01-01 – …". */
+function scopeValueText(
+  value: ScopeValue,
+  booleans: { true: string; false: string; missing: string },
+): string {
+  const text = (raw: unknown) =>
+    raw === null
+      ? booleans.missing
+      : typeof raw === "boolean"
+        ? booleans[raw ? "true" : "false"]
+        : String(raw);
+  return value.kind === "values"
+    ? value.values.map(text).join(", ")
+    : `${value.from === null ? "…" : text(value.from)} – ${
+        value.to === null ? "…" : text(value.to)
+      }`;
+}
+
 /**
  * A screen's fixed scope (#500) in one line, by filter name: "Country: DE,
  * FR · Date: 2026-01-01 – …"; null for a screen without one. A scoped
@@ -172,22 +229,26 @@ export function scopeSummary(
   if (!scope) {
     return null;
   }
-  const text = (raw: unknown) =>
-    raw === null
-      ? booleans.missing
-      : typeof raw === "boolean"
-        ? booleans[raw ? "true" : "false"]
-        : String(raw);
   const parts = Object.entries(scope.values).map(([id, value]) => {
     const name = filters.find((filter) => filter.id === id)?.name ?? id;
-    const shown =
-      value.kind === "values"
-        ? value.values.map(text).join(", ")
-        : `${value.from === null ? "…" : text(value.from)} – ${
-            value.to === null ? "…" : text(value.to)
-          }`;
-    return `${name}: ${shown}`;
+    return `${name}: ${scopeValueText(value, booleans)}`;
   });
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+/**
+ * What a fixed scope keeps, its values only ("DE, FR · 2026-01-01 – …"),
+ * for a sentence that names the limit where the filters' names are not
+ * loaded ("Show on screens"); null for a screen without one.
+ */
+export function scopeLimits(
+  scope: Device["scope"],
+  booleans: { true: string; false: string; missing: string },
+): string | null {
+  if (!scope) return null;
+  const parts = Object.values(scope.values).map((value) =>
+    scopeValueText(value, booleans),
+  );
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 

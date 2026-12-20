@@ -18,7 +18,7 @@ import {
 } from "@netrics/ui/components/stat-tile";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   useDeferredValue,
   useEffect,
@@ -28,6 +28,7 @@ import {
 } from "react";
 
 import { DashboardCard } from "@/components/build/dashboard-card";
+import { ShowOnScreensFlyout } from "@/components/build/show-on-screens-flyout";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { HashRedirect } from "@/components/page/hash-redirect";
 import { ShallowLink } from "@/components/page/shallow-link";
@@ -75,10 +76,15 @@ import { useDashboardActions } from "./use-dashboard-actions";
  * Task 14 the flyout holds the existing CreateDashboardForm as it is.
  *
  * A card's actions live in its menu, each only for a role that may use
- * it (Open in Studio, TV mode, Review update, Duplicate, Delete); an
- * archived original's menu only switches back. After a delete the focus
- * moves to the next card's link (or the previous one), else to New
- * dashboard.
+ * it (Open in Studio, Show on screens, TV mode, Review update, Duplicate,
+ * Delete); an archived original's menu only switches back. After a
+ * delete the focus moves to the next card's link (or the previous one),
+ * else to New dashboard.
+ *
+ * Show on screens opens its flyout as URL state too (`?onscreens=<id>`,
+ * ShowOnScreensFlyout), for a role with `devices:manage`; an unknown or
+ * archived dashboard, or a role without it, opens nothing and is told.
+ * After a save the page's chips are read again.
  */
 
 const TILE_TONES: Record<DashboardShow, StatTileTone> = {
@@ -123,7 +129,13 @@ export type DashboardsGridProps = {
   projectName: string | null;
   /** Under All projects with no dashboards: those archived projects hide (#640). */
   hiddenInArchived: number;
-  can: { create: boolean; edit: boolean; remove: boolean };
+  can: {
+    create: boolean;
+    edit: boolean;
+    remove: boolean;
+    /** Choose the screens that show a dashboard (`devices:manage`). */
+    screens: boolean;
+  };
   /** Why New dashboard is disabled; null when the role may create. */
   createReason: string | null;
   /** The workspace's projects, for the line under the grid. */
@@ -151,7 +163,9 @@ export function DashboardsGrid({
   const storesT = useT("storeTemplate");
   const developerT = useT("developerTemplate");
   const common = useT("common");
+  const screensT = useT("showOnScreens");
   const locale = useLocale();
+  const router = useRouter();
   const actions = useDashboardActions(workspaceId);
 
   const { query, change, type } = useListQuery(
@@ -174,6 +188,16 @@ export function DashboardsGrid({
         ? createReason
         : t("newGone"),
   });
+
+  const onScreens = useFlyoutParam("onscreens", {
+    valid: (id) =>
+      can.screens &&
+      items.some((entry) => entry.id === id && entry.archivedAt === null),
+    invalidNotice: can.screens ? screensT("gone") : screensT("noAccess"),
+  });
+  const onScreensOf = onScreens.value
+    ? (items.find((entry) => entry.id === onScreens.value) ?? null)
+    : null;
 
   const counts = useMemo(() => dashboardCounts(items), [items]);
   const tiles = DASHBOARD_SHOWS.filter(
@@ -270,7 +294,16 @@ export function DashboardsGrid({
             {t("menu.studio")}
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem icon="screen" render={<Link href={`${href}/tv`} />}>
+        {can.screens ? (
+          <DropdownMenuItem
+            icon="screen"
+            // The list's tile, search and order stay behind the flyout.
+            render={<ShallowLink href={onScreens.href(entry.id)} />}
+          >
+            {t("menu.screens")}
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem icon="show" render={<Link href={`${href}/tv`} />}>
           {t("menu.tv")}
         </DropdownMenuItem>
         {can.edit && entry.update !== null && entry.updateHref ? (
@@ -448,7 +481,8 @@ export function DashboardsGrid({
           />
         </>
       ) : null}
-      <CardGrid label={t("list")} empty={empty}>
+      {/* Two columns on a tablet, as every card grid (owner, 2026-12-20). */}
+      <CardGrid label={t("list")} minColumnWidth="small" empty={empty}>
         {shown.map((entry) => {
           const menu = menuOf(entry);
           return (
@@ -510,6 +544,14 @@ export function DashboardsGrid({
           />
         ) : null}
       </GuardedFlyout>
+      <ShowOnScreensFlyout
+        workspaceId={workspaceId}
+        dashboard={
+          onScreensOf ? { id: onScreensOf.id, name: onScreensOf.name } : null
+        }
+        onOpenChange={(open) => (open ? undefined : onScreens.close())}
+        onSaved={() => router.refresh()}
+      />
       {actions.dialog}
     </>
   );
@@ -551,7 +593,7 @@ export function DashboardsGridSkeleton() {
         }}
         actions={<Spinner label={t("loading")} />}
       />
-      <CardGrid label={t("list")} loading>
+      <CardGrid label={t("list")} minColumnWidth="small" loading>
         {[]}
       </CardGrid>
     </>

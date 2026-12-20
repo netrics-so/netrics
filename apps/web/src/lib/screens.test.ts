@@ -14,7 +14,9 @@ import {
 
 import {
   assignedDashboardIds,
+  assignmentChanges,
   restricts,
+  scopeLimits,
   scopeSummary,
   screenState,
   slideStubs,
@@ -336,5 +338,111 @@ describe("restricts", () => {
     expect(restricts({ kind: "range", from: null, to: "2026-01-01" })).toBe(
       true,
     );
+  });
+});
+
+describe("assignmentChanges", () => {
+  const ID = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+  const SCOPE: Device["scope"] = {
+    dashboardId: ID(2),
+    values: { country: { kind: "values", values: ["DE"] } },
+  };
+
+  // The cases of studio-editor.test.tsx ("show on TVs"), which stays.
+  it("assigns checked TVs and unassigns unchecked ones", () => {
+    const devices = [
+      { id: "a", dashboardId: ID(1) },
+      { id: "b", dashboardId: ID(2) },
+      { id: "c", dashboardId: null },
+    ];
+    expect(assignmentChanges(devices, ID(1), new Set(["b", "c"]))).toEqual([
+      { deviceId: "a", dashboardId: null },
+      { deviceId: "b", dashboardId: ID(1) },
+      { deviceId: "c", dashboardId: ID(1) },
+    ]);
+    expect(assignmentChanges(devices, ID(1), new Set(["a"]))).toEqual([]);
+  });
+
+  it("a device without a scope key is an unscoped one", () => {
+    const [change] = assignmentChanges(
+      [{ id: "a", dashboardId: ID(2) }],
+      ID(1),
+      new Set(["a"]),
+    );
+    expect(change).toEqual({ deviceId: "a", dashboardId: ID(1) });
+    expect(change).not.toHaveProperty("scope");
+  });
+
+  it("a scoped screen that is ticked carries scope null", () => {
+    expect(
+      assignmentChanges(
+        [{ id: "a", dashboardId: ID(2), scope: SCOPE }],
+        ID(1),
+        new Set(["a"]),
+      ),
+    ).toEqual([{ deviceId: "a", dashboardId: ID(1), scope: null }]);
+  });
+
+  it("a scoped screen that is unticked carries scope null and dashboardId null", () => {
+    expect(
+      assignmentChanges(
+        [{ id: "a", dashboardId: ID(2), scope: SCOPE }],
+        ID(2),
+        new Set(),
+      ),
+    ).toEqual([{ deviceId: "a", dashboardId: null, scope: null }]);
+  });
+
+  it("an unscoped screen has no scope key", () => {
+    const changes = assignmentChanges(
+      [
+        { id: "a", dashboardId: ID(2), scope: null },
+        { id: "b", dashboardId: ID(1), scope: null },
+      ],
+      ID(1),
+      new Set(["a"]),
+    );
+    expect(changes).toEqual([
+      { deviceId: "a", dashboardId: ID(1) },
+      { deviceId: "b", dashboardId: null },
+    ]);
+    for (const change of changes) expect(change).not.toHaveProperty("scope");
+  });
+
+  it("a scoped screen that does not change is not in the list", () => {
+    expect(
+      assignmentChanges(
+        [
+          {
+            id: "a",
+            dashboardId: ID(1),
+            scope: { ...SCOPE!, dashboardId: ID(1) },
+          },
+          { id: "b", dashboardId: ID(2), scope: SCOPE },
+        ],
+        ID(1),
+        new Set(["a"]),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("scopeLimits", () => {
+  const words = { true: "Yes", false: "No", missing: "(none)" };
+  it("names what a scope keeps, values only, filters apart", () => {
+    expect(scopeLimits(null, words)).toBeNull();
+    expect(
+      scopeLimits(
+        {
+          dashboardId: "d",
+          values: {
+            country: { kind: "values", values: ["DE", "FR"] },
+            day: { kind: "range", from: "2026-01-01", to: null },
+            paid: { kind: "values", values: [true, null] },
+          },
+        },
+        words,
+      ),
+    ).toBe("DE, FR · 2026-01-01 – … · Yes, (none)");
   });
 });

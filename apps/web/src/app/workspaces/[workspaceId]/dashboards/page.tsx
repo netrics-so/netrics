@@ -87,6 +87,7 @@ export default async function DashboardsPage({ params }: DashboardsPageProps) {
           create,
           edit: can(role, "dashboards:update"),
           remove: can(role, "dashboards:delete"),
+          screens: can(role, "devices:manage"),
         }}
         // Every role but the viewer creates dashboards.
         createReason={create ? null : viewerHint("text")}
