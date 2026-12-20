@@ -171,3 +171,14 @@ export function sourcesHref(
 export function teamHref(workspaceId: string): string {
   return workspacePath(workspaceId, "team");
 }
+
+/** A source's own page (its settings; "Finish setup" while it is pending). */
+export function connectionHref(
+  workspaceId: string,
+  connectionId: string,
+): string {
+  return workspacePath(
+    workspaceId,
+    `connections/${encodeURIComponent(connectionId)}`,
+  );
+}

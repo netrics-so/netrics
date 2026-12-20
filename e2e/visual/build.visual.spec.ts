@@ -1560,3 +1560,187 @@ test.describe("overview", () => {
     });
   });
 });
+
+// The App Portfolio install wizard (Task 22), on the `storeApps` seed
+// (two store sources of thirteen apps, a third whose setup is
+// unfinished; build-seed.ts). Seven states, 30 baselines in all, each
+// with the light English phone (axe and the 320 px check) and a laptop:
+// - "stores-wizard-sources": Sources: the name, the three sources (the
+//   unfinished one with its reason and "Finish setting up"), Refresh
+//   apps, Continue (7).
+// - "stores-wizard-no-source": a workspace without a store source: the
+//   EmptyState that says how to come back, with Add source (2).
+// - "stores-wizard-scope": Scope set to one app, the app picker open
+//   (search, "13 of 13 apps", each app with its source) (2).
+// - "stores-wizard-products": Products after "Link “Focus” across
+//   stores", a second link's app picker open, choosing apps: the first
+//   link's apps listed but not choosable (7).
+// - "stores-wizard-review": Review with that link: every choice, the
+//   warning for more than 11 products on the Slides row, what creating
+//   it does, "How the numbers are counted" open (7).
+// - "stores-wizard-review-missing": Review with a link left without a
+//   name or apps: "Before you create it" names both, Create disabled (2).
+// - "stores-wizard-done": Done after the install: ready, the apps on the
+//   overview only, Open dashboard and Back to Templates (3).
+test.describe("stores-wizard", () => {
+  const i = dashboardsEn.storeInstall;
+  const only = (v: Variant, ids: readonly string[]) => ids.includes(v.id);
+  const wizardPath = (s: BuildWorkspace) =>
+    `/workspaces/${s.workspaceId}/dashboards/stores`;
+  const next = (page: Page) =>
+    page.getByRole("button", { name: i.footer.continue, exact: true });
+  /** Through the footer to `step` (scope, products or review). */
+  async function walk(page: Page, steps: readonly string[]) {
+    for (const step of steps) {
+      await next(page).click();
+      await expect(page).toHaveURL(new RegExp(`\\?step=${step}$`));
+      // Rendered, not only written: the next press is on this step.
+      await expect(page.getByTestId("store-install")).toHaveAttribute(
+        "data-step",
+        step,
+      );
+    }
+  }
+  const linkFocus = (page: Page) =>
+    page
+      .getByRole("button", {
+        name: fill(i.products.suggestion, { name: "Focus" }),
+      })
+      .click();
+
+  forEachPageVariant((v) => {
+    if (
+      !only(v, [
+        "laptop-en-light",
+        "phone-en-light",
+        "phone-en-dark",
+        "tablet-en-dark",
+        "wide-en-light",
+      ])
+    )
+      return;
+    test(`stores-wizard-sources ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(page, context, v, wizardPath, { storeApps: true });
+      await expect(
+        page.getByRole("checkbox", { name: /^Play studio/ }),
+      ).toBeDisabled();
+      await hydrated(next(page));
+      await checkBuildPage(page, "stores-wizard-sources", v, { wizard: true });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    if (!only(v, ["laptop-en-dark", "phone-en-light"])) return;
+    test(`stores-wizard-no-source ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(page, context, v, wizardPath);
+      const add = page.getByRole("link", { name: i.sources.addSource });
+      await hydrated(add);
+      await checkBuildPage(page, "stores-wizard-no-source", v, {
+        wizard: true,
+      });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    if (!only(v, ["laptop-en-dark", "phone-en-light"])) return;
+    test(`stores-wizard-scope ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(page, context, v, wizardPath, { storeApps: true });
+      await hydrated(next(page));
+      await walk(page, ["scope"]);
+      await page
+        .getByRole("radio", { name: new RegExp(`^${i.scope.single}`) })
+        .check();
+      await page.getByRole("combobox", { name: i.scope.app }).click();
+      const list = page.getByRole("listbox");
+      await expect(list.getByRole("option")).toHaveCount(13);
+      await checkBuildPage(page, "stores-wizard-scope", v, { layer: list });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    if (
+      !only(v, [
+        "laptop-en-light",
+        "phone-en-light",
+        "phone-en-dark",
+        "tablet-en-light",
+        "wide-en-dark",
+      ])
+    )
+      return;
+    test(`stores-wizard-products ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(page, context, v, wizardPath, { storeApps: true });
+      await hydrated(next(page));
+      await walk(page, ["scope", "products"]);
+      await linkFocus(page);
+      await page.getByRole("button", { name: i.products.add }).click();
+      await page
+        .getByRole("combobox", { name: i.products.apps })
+        .last()
+        .click();
+      const list = page.getByRole("listbox");
+      // Focus in both stores is the first link's: listed, not choosable.
+      await expect(
+        list.getByRole("option", { name: /^Focus/, disabled: true }),
+      ).toHaveCount(2);
+      await checkBuildPage(page, "stores-wizard-products", v, { layer: list });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    if (
+      !only(v, [
+        "laptop-en-light",
+        "phone-en-light",
+        "phone-en-dark",
+        "tablet-en-dark",
+        "wide-en-dark",
+      ])
+    )
+      return;
+    test(`stores-wizard-review ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(page, context, v, wizardPath, { storeApps: true });
+      await hydrated(next(page));
+      await walk(page, ["scope", "products"]);
+      await linkFocus(page);
+      await walk(page, ["review"]);
+      await page.getByText(i.review.definitions).click();
+      await expect(
+        page.getByText(fill(i.review.tooManyApps, { count: 12 })),
+      ).toBeVisible();
+      await checkBuildPage(page, "stores-wizard-review", v, { wizard: true });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    if (!only(v, ["laptop-en-dark", "phone-en-light"])) return;
+    test(`stores-wizard-review-missing ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(page, context, v, wizardPath, { storeApps: true });
+      await hydrated(next(page));
+      await walk(page, ["scope", "products"]);
+      await page.getByRole("button", { name: i.products.add }).click();
+      await walk(page, ["review"]);
+      await expect(
+        page.getByRole("group", { name: i.review.issues }).getByRole("link"),
+      ).toHaveCount(2);
+      await checkBuildPage(page, "stores-wizard-review-missing", v, {
+        wizard: true,
+      });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    if (!only(v, ["laptop-en-dark", "phone-en-light", "tablet-en-light"]))
+      return;
+    test(`stores-wizard-done ${v.id}`, async ({ page, context }) => {
+      test.setTimeout(120_000);
+      await openBuildPage(page, context, v, wizardPath, { storeApps: true });
+      await hydrated(next(page));
+      await walk(page, ["scope", "products", "review"]);
+      await page.getByRole("button", { name: i.footer.create }).click();
+      await expect(page).toHaveURL(/\?step=done$/, { timeout: 90_000 });
+      await expect(page.getByRole("link", { name: i.done.open })).toBeVisible();
+      await checkBuildPage(page, "stores-wizard-done", v, { wizard: true });
+    });
+  });
+});

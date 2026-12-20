@@ -67,7 +67,12 @@ test("a customer adds and removes a store connection of a template dashboard", a
   await expect(box("Apple team")).toBeChecked();
   await expect(box("Play account")).toBeChecked();
   await expect(box("Second Play")).not.toBeChecked();
-  await expect(page.getByRole("button", { name: s.addGroup })).toHaveCount(0);
+  // No product links here: the install page links products on its own.
+  await expect(
+    page.getByRole("button", {
+      name: catalog(locale).storeInstall.products.add,
+    }),
+  ).toHaveCount(0);
   await box("Second Play").check();
   await box("Play account").uncheck();
   await page.getByRole("button", { name: s.reviewChanges }).click();

@@ -8,16 +8,16 @@ import { EN_AREAS, en } from "@/messages/en";
 
 describe("web catalogs", () => {
   it("names Play Console rating reports as the source of Google Play ratings, the listing only for names and artwork", () => {
-    expect(en.storeTemplate.ratingsDefinition).toContain(
+    expect(en.storeInstall.definitions.ratings).toContain(
       "rating from Play Console rating reports",
     );
-    expect(en.storeTemplate.ratingsDefinition).toContain(
+    expect(en.storeInstall.definitions.ratings).toContain(
       "the report has no rating count",
     );
-    expect(en.storeTemplate.ratingsDefinition).toContain(
+    expect(en.storeInstall.definitions.ratings).toContain(
       "public Play Store listing only provides app names and artwork",
     );
-    const de = WEB_CATALOGS.de.storeTemplate.ratingsDefinition;
+    const de = WEB_CATALOGS.de.storeInstall.definitions.ratings;
     expect(de).toContain("Bewertungsberichten der Play Console");
     expect(de).toContain("keine Anzahl");
     expect(de).toContain("öffentliche Play-Store-Eintrag liefert nur");

@@ -11,18 +11,12 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     subtitle:
       "Downloads, Erlöse und Store-Bewertungen mit gemeinsamen Filtern und bearbeitbaren Kennzahlen.",
     back: "Zurück zu Dashboards",
-    roleCannot:
-      "Ein Workspace-Editor, Admin oder Inhaber kann diese Vorlagen einrichten.",
     defaultName: "App-Portfolio",
     loading: "Store-Verbindungen werden geladen…",
     loadFailed: "Die Verbindungen konnten nicht geladen werden.",
     retry: "Erneut versuchen",
-    empty: "Verbinde zuerst App Store Connect oder Google Play.",
     connect: "Stores verbinden",
-    name: "Dashboard-Name",
     connections: "1. Verbindungen auswählen",
-    connectionsHelp:
-      "Eine Verbindung kann viele Apps enthalten. Bereits importierte Daten bleiben verfügbar, auch wenn eine App für künftige Importe abgewählt wird.",
     finishSetup: "Einrichtung abschließen",
     appsCached: "{count, plural, one {# bekannte App} other {# bekannte Apps}}",
     refreshApps: "App-Namen aktualisieren",
@@ -35,15 +29,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     chooseApp: "App auswählen",
     scopeHelp:
       "Ein verknüpftes Produkt umfasst jede App, die du unten bestätigst. Bewertungen bleiben für jeden Store-Eintrag getrennt.",
-    mapping: "3. Dasselbe Produkt über Stores hinweg verknüpfen",
-    mappingHelp:
-      "Apps behalten standardmäßig getrennte Identitäten. Bestätige eine Verknüpfung nur, wenn die Einträge zum selben Produkt gehören. Gleiche Namen sind Vorschläge und führen nie automatisch zu einer Verknüpfung.",
-    addGroup: "Apps verknüpfen",
-    groupName: "Produktname",
-    removeGroup: "Verknüpfung entfernen",
     searchApps: "Apps nach Name oder ID suchen",
-    selectedApps:
-      "{count, plural, one {# App verknüpft} other {# Apps verknüpft}}",
     noApps:
       "Keine passenden Apps. Aktualisiere die App-Namen oder schließe die Verbindungseinrichtung ab.",
     previous: "Zurück",
@@ -52,38 +38,12 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     suggestion: "„{name}“ über Stores hinweg verknüpfen",
     suggestionDomain:
       "„{name}“ über Stores hinweg verknüpfen (gleiche Website)",
-    moreSuggestions: "Weitere Vorschläge",
-    review: "Dashboard prüfen",
     edit: "Einrichtung bearbeiten",
-    reviewTitle: "Bereit zum Erstellen",
-    reviewHelp:
-      "Diese Definitionen werden zu normalen Aufbereitungen, Kennzahlen und Widgets. Du kannst sie unter Daten & Kennzahlen und im Studio bearbeiten.",
-    allHistory:
-      "Das erste Dashboard nutzt alle aufbewahrten Daten. Mit dem Datumsfilter kannst du den Zeitraum eingrenzen.",
-    downloadsDefinition:
-      "Apple: als erste Downloads klassifizierte Einheiten. Google: tägliche Nutzerinstallationen. Der Store bleibt getrennt, weil die Definitionen unterschiedlich sind.",
-    proceedsDefinition:
-      "Apple: Einheiten × Entwicklererlös je Einheit. Google: alle vorzeichenbehafteten Händlerbeträge einschließlich Gebühren, Rückerstattungen und Anpassungen. Währungen bleiben getrennt.",
-    ratingsDefinition:
-      "Neueste Bewertung je Store-Eintrag und Land, nie über Apps oder Stores gemittelt. Apple: Bewertung und Anzahl aus dem App Store für dein Land. Google Play: die Bewertung aus den Bewertungsberichten der Play Console (alle Länder), Stand des letzten Berichtstags; der Bericht enthält keine Anzahl. Der öffentliche Play-Store-Eintrag liefert nur App-Namen und Symbole.",
-    missingDefinition:
-      "Berichte können später eintreffen. Bekannte Werte bleiben als unvollständig sichtbar; ausstehende und fehlende Werte werden nicht als 0 behandelt. Nicht zugeordnete Kontozeilen bleiben von Apps getrennt.",
-    slidesDefinition:
-      "Eine Übersichtsfolie aller Apps, danach eine Folie je App mit ihrem Symbol: Erlöse bei kostenpflichtigen Apps, Downloads, Bewertungen, die neueste App-Store-Rezension und die Besucher der verknüpften Website. Bildschirme wechseln die Folien von selbst.",
-    tooManyApps:
-      "{count} Apps: Ein Dashboard zeigt höchstens 12 Folien. Die ersten Apps nach Name erhalten eine eigene Folie, die übrigen erscheinen nur in der Übersicht.",
-    omittedApps:
-      "Das Dashboard ist bereit. Ein Dashboard zeigt höchstens 12 Folien und 48 Daten-Widgets, daher erscheinen diese Apps nur in der Übersicht: {apps}.",
-    openDashboard: "Dashboard öffnen",
-    create: "Bearbeitbares Dashboard erstellen",
-    creating: "Dashboard wird erstellt…",
     unsaved:
       "Diese Dashboard-Einrichtung wurde noch nicht gespeichert. Seite verlassen?",
     invalid:
       "Wähle eine Verbindung und einen Dashboard-Namen. Jede verknüpfte App braucht einen Produktnamen und darf nur einer Verknüpfung angehören.",
     appRequired: "Wähle die App für diese Übersicht.",
-    mappingRequired:
-      "Wähle für jedes verknüpfte Produkt mindestens eine App und gib einen Namen ein.",
     appDashboard: "App-Dashboard erstellen",
     editTitle: "Apps von {name} ändern",
     editSubtitle:
@@ -1006,5 +966,177 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     discardText: "Was du eingegeben hast, ist nicht gespeichert.",
     discard: "Verwerfen",
     keepEditing: "Weiter bearbeiten",
+  },
+  storeInstall: {
+    title: "App-Portfolio installieren",
+    description:
+      "Downloads, Erlöse und Store-Bewertungen deiner Apps auf einem Dashboard, mit gemeinsamen Filtern und Kennzahlen, die du bearbeiten kannst.",
+    back: "Zurück zu Vorlagen",
+    stepper: {
+      label: "Installationsschritte",
+      compact: "Schritt {current} von {total}",
+      completed: "erledigt",
+      upcoming: "noch nicht begonnen",
+      steps: {
+        sources: "Quellen",
+        scope: "Umfang",
+        products: "Produkte",
+        review: "Prüfen",
+        done: "Fertig",
+      },
+    },
+    footer: {
+      back: "Zurück",
+      continue: "Weiter",
+      create: "Dashboard erstellen",
+      creating: "Dashboard wird erstellt…",
+    },
+    sources: {
+      title: "Benenne es und wähle seine Quellen",
+      name: "Dashboard-Name",
+      nameHelp:
+        "Steht auf dem Dashboard und auf jedem Bildschirm, der es zeigt.",
+      nameMissing: "Gib einen Namen für das Dashboard ein.",
+      label: "Store-Quellen",
+      help: "Eine Quelle kann viele Apps enthalten. Bereits gesammelte Daten bleiben, auch für eine Quelle, die du weglässt.",
+      none: "Wähle mindestens eine Quelle.",
+      noneReady: "Richte zuerst eine Quelle fertig ein.",
+      appsKnown:
+        "{connector} · {count, plural, =0 {noch keine Apps bekannt} one {# App bekannt} other {# Apps bekannt}}",
+      pending: "Einrichtung offen",
+      pendingReason: "Richte sie fertig ein, bevor du sie wählst.",
+      finishSetup: "{name} fertig einrichten",
+      refresh: "Apps aktualisieren",
+      refreshHelp: "Fragt die Stores nach neuen Apps und geänderten Namen.",
+      refreshed: "Die App-Namen sind aktuell.",
+      loading: "Deine Store-Quellen werden geladen…",
+      loadFailed: "Deine Store-Quellen konnten nicht geladen werden.",
+      retry: "Erneut versuchen",
+      emptyTitle: "Verbinde zuerst einen Store",
+      emptyText:
+        "Das App-Portfolio liest App Store Connect oder Google Play. Füge eins als Quelle hinzu und komm dann über Vorlagen und App-Portfolio hierher zurück.",
+      emptyNoRole:
+        "Das App-Portfolio liest App Store Connect oder Google Play. Ein Workspace-Editor, Admin oder Inhaber kann eins als Quelle hinzufügen.",
+      addSource: "Quelle hinzufügen",
+    },
+    scope: {
+      title: "Was das Dashboard zeigt",
+      label: "Zeigt",
+      portfolio: "Alle Apps dieser Quellen",
+      portfolioHelp: "Eine Übersicht aller Apps, danach eine Folie je App.",
+      single: "Eine App oder ein verknüpftes Produkt",
+      singleHelp: "Die Zahlen einer App, auf einer Folie.",
+      app: "App",
+      appPlaceholder: "App auswählen",
+      appHelp:
+        "Verknüpfst du diese App im nächsten Schritt mit ihren anderen Stores, zeigt das Dashboard das ganze Produkt. Bewertungen bleiben je Store-Eintrag getrennt.",
+      appMissing: "Wähle die App, die das Dashboard zeigt.",
+    },
+    products: {
+      title: "Dasselbe Produkt über Stores hinweg verknüpfen",
+      help: "Apps behalten getrennte Identitäten, bis du sie verknüpfst. Verknüpfe Einträge nur, wenn sie zum selben Produkt gehören; gleiche Namen sind Vorschläge und werden nie von selbst verknüpft.",
+      suggestions: "Vorgeschlagene Verknüpfungen",
+      suggestion: "„{name}“ über Stores hinweg verknüpfen",
+      moreSuggestions: "Weitere Vorschläge",
+      label: "Produktverknüpfungen",
+      optional: "optional",
+      none: "Keine Verknüpfungen: Jede App zählt als eigenes Produkt. Das passt für eine App, die es nur in einem Store gibt.",
+      card: "Produktverknüpfung {index}",
+      name: "Produktname",
+      nameMissing: "Gib einen Namen für dieses Produkt ein.",
+      apps: "Apps",
+      appsSummary:
+        "{count, plural, =0 {Apps auswählen} one {# App} other {# Apps}}",
+      appsMissing: "Wähle mindestens eine App.",
+      add: "Verknüpfung hinzufügen",
+      remove: "Verknüpfung {index} entfernen",
+    },
+    apps: {
+      search: "Apps nach Name, ID oder Quelle suchen",
+      empty:
+        "Keine App passt. Fehlt eine, aktualisiere die Apps im ersten Schritt.",
+      status: "{shown} von {total} Apps",
+      more: "{count} weitere zeigen",
+      loading: "Die Stores werden nach Apps gefragt…",
+      refreshFailed:
+        "Einige App-Listen konnten nicht aktualisiert werden. Bekannte Namen werden gezeigt; prüfe die Quelle, wenn eine App fehlt.",
+      retry: "Erneut versuchen",
+      selectShown: "Alle gezeigten auswählen",
+      clearShown: "Gezeigte abwählen",
+      option: "{account} · {id}",
+      optionLinked: "{account} · {id} · in einer anderen Verknüpfung",
+    },
+    review: {
+      title: "Prüfen und erstellen",
+      facts: {
+        name: "Dashboard",
+        sources: "Quellen",
+        shows: "Zeigt",
+        links: "Produktverknüpfungen",
+        noLinks: "Keine",
+        slides: "Folien",
+      },
+      showsProduct: "{name} (verknüpftes Produkt)",
+      slidesPortfolio:
+        "{count, plural, one {Eine Übersicht und # App-Folie} other {Eine Übersicht und # App-Folien}}",
+      slidesApp: "Eine Folie für {name}",
+      tooManyApps:
+        "{count} Apps: Ein Dashboard zeigt höchstens 12 Folien. Die ersten Apps nach Name erhalten eine eigene Folie, die übrigen erscheinen nur in der Übersicht.",
+      creates: "Was das Erstellen bewirkt",
+      createsDashboard:
+        "Erstellt das Dashboard „{name}“ und unter Daten & Kennzahlen seine Aufbereitungen und Kennzahlen, veröffentlicht, damit die Zahlen sofort erscheinen.",
+      createsScreens:
+        "Ändert keinen Bildschirm: Das Dashboard erscheint erst auf einem Bildschirm, wenn du es dort zeigst.",
+      createsUndo:
+        "Alles bleibt änderbar: die Apps unter Vorlagen, Folien und Widgets im Studio, Aufbereitungen und Kennzahlen unter Daten & Kennzahlen. Löschst du das Dashboard auf seiner Seite, bleiben die Daten.",
+      allHistory:
+        "Es nutzt alle gesammelten Daten; sein Datumsfilter grenzt den Zeitraum ein.",
+      definitions: "So werden die Zahlen gezählt",
+      issues: "Bevor du es erstellst",
+      issueName: "Gib einen Namen für das Dashboard ein.",
+      issueGroupName: "Gib einen Namen für Produktverknüpfung {index} ein.",
+      issueGroupApps: "Wähle die Apps von Produktverknüpfung {index}.",
+      blocked:
+        "{count, plural, one {Fülle zuerst # Angabe aus.} other {Fülle zuerst # Angaben aus.}}",
+      failed: "Das Dashboard konnte nicht erstellt werden",
+      failedText: "Deine Auswahl bleibt erhalten. {reason}",
+    },
+    definitions: {
+      downloads:
+        "Apple: als erste Downloads klassifizierte Einheiten. Google: tägliche Nutzerinstallationen. Der Store bleibt getrennt, weil die Definitionen unterschiedlich sind.",
+      proceeds:
+        "Apple: Einheiten × Entwicklererlös je Einheit. Google: alle vorzeichenbehafteten Händlerbeträge einschließlich Gebühren, Rückerstattungen und Anpassungen. Währungen bleiben getrennt.",
+      ratings:
+        "Neueste Bewertung je Store-Eintrag und Land, nie über Apps oder Stores gemittelt. Apple: Bewertung und Anzahl aus dem App Store für dein Land. Google Play: die Bewertung aus den Bewertungsberichten der Play Console (alle Länder), Stand des letzten Berichtstags; der Bericht enthält keine Anzahl. Der öffentliche Play-Store-Eintrag liefert nur App-Namen und Symbole.",
+      missing:
+        "Berichte können später eintreffen. Bekannte Werte bleiben als unvollständig sichtbar; ausstehende und fehlende Werte werden nicht als 0 behandelt. Nicht zugeordnete Kontozeilen bleiben von Apps getrennt.",
+      slides:
+        "Eine Übersichtsfolie aller Apps, danach eine Folie je App mit ihrem Symbol: Erlöse bei kostenpflichtigen Apps, Downloads, Bewertungen, die neueste App-Store-Rezension und die Besucher der verknüpften Website. Bildschirme wechseln die Folien von selbst.",
+    },
+    definitionTerms: {
+      downloads: "Downloads",
+      proceeds: "Erlöse",
+      ratings: "Bewertungen",
+      missing: "Späte und fehlende Berichte",
+      slides: "Folien",
+    },
+    done: {
+      title: "{name} ist bereit",
+      text: "Das Dashboard hat seine Folien und Zahlen. Noch zeigt es kein Bildschirm: Zeig es auf einem, wann du willst.",
+      omitted:
+        "Ein Dashboard zeigt höchstens 12 Folien und 48 Daten-Widgets, daher erscheinen diese Apps nur in der Übersicht: {apps}.",
+      open: "Dashboard öffnen",
+      templates: "Zurück zu Vorlagen",
+    },
+    errors: {
+      sourceUnusable:
+        "{names} lässt sich nicht mehr nutzen. Richte die Quelle fertig ein oder installiere mit den anderen Quellen.",
+      sourceGone:
+        "Eine gewählte Quelle wurde inzwischen gelöscht. Prüfe die Quellen und mach weiter.",
+      scopeInvalid:
+        "Die App gehört nicht mehr zu den gewählten Quellen. Wähle die App neu.",
+      mappingDuplicate:
+        "Eine App steckt in zwei Verknüpfungen, oder ihre Quelle ist nicht mehr gewählt. Prüfe die Verknüpfungen.",
+    },
   },
 };

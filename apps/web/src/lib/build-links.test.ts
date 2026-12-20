@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addSourceHref,
   appPortfolioHref,
+  connectionHref,
   dashboardHref,
   dashboardsHref,
   developerPortfolioHref,
@@ -106,6 +107,7 @@ describe("build-links", () => {
     expect(appPortfolioHref("w1")).toBe(`${W}/dashboards/stores`);
     expect(developerPortfolioHref("w1")).toBe(`${W}/dashboards/developer`);
     expect(addSourceHref("w1")).toBe(`${W}/connections/new`);
+    expect(connectionHref("w1", "c 1")).toBe(`${W}/connections/c%201`);
     expect(developerProductsHref("w1", "r1")).toBe(
       `${W}/dashboards/developer/products/r1`,
     );

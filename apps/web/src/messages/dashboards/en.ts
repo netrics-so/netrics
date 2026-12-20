@@ -11,18 +11,12 @@ export const dashboardsEn = {
     subtitle:
       "Downloads, proceeds and store ratings, with shared filters and editable measures.",
     back: "Back to dashboards",
-    roleCannot:
-      "A workspace editor, admin or owner can install these templates.",
     defaultName: "App portfolio",
     loading: "Loading store connections…",
     loadFailed: "Connections could not be loaded.",
     retry: "Try again",
-    empty: "Connect App Store Connect or Google Play to start.",
     connect: "Connect stores",
-    name: "Dashboard name",
     connections: "1. Choose connections",
-    connectionsHelp:
-      "One connection can include many apps. Collected history stays available even after an app is deselected for future imports.",
     finishSetup: "Finish setup",
     appsCached: "{count, plural, one {# known app} other {# known apps}}",
     refreshApps: "Refresh app names",
@@ -35,14 +29,7 @@ export const dashboardsEn = {
     chooseApp: "Choose an app",
     scopeHelp:
       "A linked product includes every app you confirm below. Its ratings remain separate for each store listing.",
-    mapping: "3. Link the same product across stores",
-    mappingHelp:
-      "Apps keep separate identities by default. Confirm a link only when these listings belong to the same product. Matching names are suggestions, never automatic links.",
-    addGroup: "Link apps",
-    groupName: "Product name",
-    removeGroup: "Remove link",
     searchApps: "Search apps by name or ID",
-    selectedApps: "{count, plural, one {# app linked} other {# apps linked}}",
     noApps:
       "No matching apps. Refresh the app names or finish connecting the account.",
     previous: "Previous",
@@ -50,37 +37,11 @@ export const dashboardsEn = {
     page: "Page {page} of {pages}",
     suggestion: "Link “{name}” across stores",
     suggestionDomain: "Link “{name}” across stores (same website)",
-    moreSuggestions: "More suggestions",
-    review: "Review dashboard",
     edit: "Edit setup",
-    reviewTitle: "Ready to create",
-    reviewHelp:
-      "These definitions become normal preparations, measures and widgets. You can edit them in Data & measures and Studio.",
-    allHistory:
-      "The initial dashboard uses all retained history. Use its date filter to narrow the period.",
-    downloadsDefinition:
-      "Apple: units classified as first downloads. Google: daily user installs. The store stays separate because these definitions differ.",
-    proceedsDefinition:
-      "Apple: units × developer proceeds per unit. Google: all signed merchant amounts, including fees, refunds and adjustments. Currencies stay separate.",
-    ratingsDefinition:
-      "Latest score for each store listing and country, never averaged across apps or stores. Apple: score and count captured from the App Store for your storefront. Google Play: the rating from Play Console rating reports (all countries), as of the latest report day; the report has no rating count. The public Play Store listing only provides app names and artwork.",
-    missingDefinition:
-      "Reports can arrive late. Known values remain visible as partial; pending and missing values are not zero. Unallocated account rows remain separate from apps.",
-    slidesDefinition:
-      "An overview slide of all apps, then one slide per app with its icon: revenue for paid apps, downloads, ratings, the latest App Store review and the linked website's visitors. Screens move through the slides on their own.",
-    tooManyApps:
-      "{count} apps: a dashboard shows at most 12 slides, so the first apps by name get a slide of their own and the others appear on the overview only.",
-    omittedApps:
-      "The dashboard is ready. A dashboard shows at most 12 slides and 48 data widgets, so these apps appear on the overview only: {apps}.",
-    openDashboard: "Open dashboard",
-    create: "Create editable dashboard",
-    creating: "Creating dashboard…",
     unsaved: "This dashboard setup has not been saved. Leave this page?",
     invalid:
       "Choose a connection and a dashboard name. Each linked app needs one product name and can belong to only one link.",
     appRequired: "Choose the app to focus on.",
-    mappingRequired:
-      "Choose at least one app and enter a name for every linked product.",
     appDashboard: "Create app dashboard",
     editTitle: "Change the apps of {name}",
     editSubtitle:
@@ -977,5 +938,181 @@ export const dashboardsEn = {
     discardText: "What you entered is not saved.",
     discard: "Discard",
     keepEditing: "Keep editing",
+  },
+  /**
+   * The App Portfolio install wizard (stage 3, plan Task 22): Sources,
+   * Scope, Products, Review, Done.
+   */
+  storeInstall: {
+    title: "Install App portfolio",
+    description:
+      "Downloads, proceeds and store ratings of your apps on one dashboard, with shared filters and measures you can edit.",
+    back: "Back to Templates",
+    stepper: {
+      label: "Install steps",
+      compact: "Step {current} of {total}",
+      completed: "completed",
+      upcoming: "not started",
+      steps: {
+        sources: "Sources",
+        scope: "Scope",
+        products: "Products",
+        review: "Review",
+        done: "Done",
+      },
+    },
+    footer: {
+      back: "Back",
+      continue: "Continue",
+      create: "Create dashboard",
+      creating: "Creating dashboard…",
+    },
+    sources: {
+      title: "Name it and choose its sources",
+      name: "Dashboard name",
+      nameHelp: "Shown on the dashboard and on every screen that shows it.",
+      nameMissing: "Enter a name for the dashboard.",
+      label: "Store sources",
+      help: "Each source can hold many apps. Data already collected stays, even for a source you leave out.",
+      none: "Choose at least one source.",
+      noneReady: "Finish setting up a source first.",
+      appsKnown:
+        "{connector} · {count, plural, =0 {no apps known yet} one {# app known} other {# apps known}}",
+      pending: "Setup unfinished",
+      pendingReason: "Finish its setup before you can choose it.",
+      finishSetup: "Finish setting up {name}",
+      refresh: "Refresh apps",
+      refreshHelp: "Asks the stores for new apps and changed names.",
+      refreshed: "The app names are up to date.",
+      loading: "Loading your store sources…",
+      loadFailed: "Your store sources could not be loaded.",
+      retry: "Try again",
+      emptyTitle: "Connect a store first",
+      emptyText:
+        "The App portfolio reads App Store Connect or Google Play. Add one as a source, then come back here through Templates and App portfolio.",
+      emptyNoRole:
+        "The App portfolio reads App Store Connect or Google Play. A workspace editor, admin or owner can add one as a source.",
+      addSource: "Add source",
+    },
+    scope: {
+      title: "What the dashboard shows",
+      label: "Shows",
+      portfolio: "Every app of these sources",
+      portfolioHelp: "An overview of all apps, then one slide per app.",
+      single: "One app or linked product",
+      singleHelp: "The numbers of one app, on one slide.",
+      app: "App",
+      appPlaceholder: "Choose an app",
+      appHelp:
+        "Link this app with its other stores on the next step, and the dashboard shows the whole product. Ratings stay separate for each store listing.",
+      appMissing: "Choose the app the dashboard shows.",
+    },
+    products: {
+      title: "Link the same product across stores",
+      help: "Apps keep separate identities unless you link them. Link listings only when they belong to the same product; matching names are suggestions, never links on their own.",
+      suggestions: "Suggested links",
+      suggestion: "Link “{name}” across stores",
+      moreSuggestions: "More suggestions",
+      label: "Product links",
+      optional: "optional",
+      none: "No links: every app counts as its own product, which is right for an app in one store only.",
+      card: "Product link {index}",
+      name: "Product name",
+      nameMissing: "Enter a name for this product.",
+      apps: "Apps",
+      appsSummary:
+        "{count, plural, =0 {Choose apps} one {# app} other {# apps}}",
+      appsMissing: "Choose at least one app.",
+      add: "Add a link",
+      remove: "Remove link {index}",
+    },
+    apps: {
+      search: "Search apps by name, ID or source",
+      empty:
+        "No app matches. If one is missing, refresh the apps on the first step.",
+      status: "{shown} of {total} apps",
+      more: "Show {count} more",
+      loading: "Asking the stores for apps…",
+      refreshFailed:
+        "Some app lists could not be refreshed. Known names are shown; check the source if an app is missing.",
+      retry: "Try again",
+      selectShown: "Select all shown",
+      clearShown: "Clear shown",
+      option: "{account} · {id}",
+      optionLinked: "{account} · {id} · in another link",
+    },
+    review: {
+      title: "Check and create",
+      facts: {
+        name: "Dashboard",
+        sources: "Sources",
+        shows: "Shows",
+        links: "Product links",
+        noLinks: "None",
+        slides: "Slides",
+      },
+      showsProduct: "{name} (linked product)",
+      slidesPortfolio:
+        "{count, plural, one {An overview and # app slide} other {An overview and # app slides}}",
+      slidesApp: "One slide for {name}",
+      tooManyApps:
+        "{count} apps: a dashboard shows at most 12 slides, so the first apps by name get a slide of their own and the others appear on the overview only.",
+      creates: "What creating it does",
+      createsDashboard:
+        "Creates the dashboard “{name}” and, in Data & measures, its preparations and measures, published so the numbers show at once.",
+      createsScreens:
+        "Changes no screen: the dashboard shows on a screen only once you show it there.",
+      createsUndo:
+        "They are yours to change: the apps from Templates, the slides and widgets in the Studio, the preparations and measures in Data & measures. Deleting the dashboard from its page keeps the data.",
+      allHistory:
+        "It uses all collected history; its date filter narrows the period.",
+      definitions: "How the numbers are counted",
+      issues: "Before you create it",
+      issueName: "Enter a name for the dashboard.",
+      issueGroupName: "Enter a name for product link {index}.",
+      issueGroupApps: "Choose the apps of product link {index}.",
+      blocked:
+        "{count, plural, one {Fill in # item first.} other {Fill in # items first.}}",
+      failed: "The dashboard could not be created",
+      failedText: "Your choices are kept. {reason}",
+    },
+    definitions: {
+      downloads:
+        "Apple: units classified as first downloads. Google: daily user installs. The store stays separate because these definitions differ.",
+      proceeds:
+        "Apple: units × developer proceeds per unit. Google: all signed merchant amounts, including fees, refunds and adjustments. Currencies stay separate.",
+      ratings:
+        "Latest score for each store listing and country, never averaged across apps or stores. Apple: score and count captured from the App Store for your storefront. Google Play: the rating from Play Console rating reports (all countries), as of the latest report day; the report has no rating count. The public Play Store listing only provides app names and artwork.",
+      missing:
+        "Reports can arrive late. Known values remain visible as partial; pending and missing values are not zero. Unallocated account rows remain separate from apps.",
+      slides:
+        "An overview slide of all apps, then one slide per app with its icon: revenue for paid apps, downloads, ratings, the latest App Store review and the linked website's visitors. Screens move through the slides on their own.",
+    },
+    definitionTerms: {
+      downloads: "Downloads",
+      proceeds: "Proceeds",
+      ratings: "Ratings",
+      missing: "Late and missing reports",
+      slides: "Slides",
+    },
+
+    done: {
+      title: "{name} is ready",
+      text: "The dashboard has its slides and numbers. No screen shows it yet: show it on one whenever you like.",
+      omitted:
+        "A dashboard shows at most 12 slides and 48 data widgets, so these apps appear on the overview only: {apps}.",
+      open: "Open dashboard",
+      templates: "Back to Templates",
+    },
+    errors: {
+      sourceUnusable:
+        "{names} can no longer be used. Finish its setup, or install from the other sources.",
+      sourceGone:
+        "A source you chose was deleted meanwhile. Check the sources and continue.",
+      scopeInvalid:
+        "The app is no longer in the chosen sources. Choose the app again.",
+      mappingDuplicate:
+        "An app is in two links, or its source is no longer chosen. Check the links.",
+    },
   },
 } as const;
