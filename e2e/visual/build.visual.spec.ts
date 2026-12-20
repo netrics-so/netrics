@@ -441,12 +441,42 @@ test.describe("dashboards", () => {
         .locator(`${CONTENT} [data-testid="dashboard-card"]`)
         .filter({ hasText: name })
         .first();
+      const trigger = lobby.getByRole("button", { name: new RegExp(name) });
       await hydrated(lobby.getByRole("link"));
       await lobby.hover();
-      await lobby.getByRole("button", { name: new RegExp(name) }).click();
+      await trigger.click();
       const layer = page.getByRole("menu");
       await expect(layer).toBeVisible();
       await expect(layer.getByRole("menuitem")).toHaveCount(5);
+      // A layer is snapped as the window shows it, so the content's scroll
+      // position is in the picture. Playwright scrolls its target into
+      // view for hover and click, by however much it lies outside the
+      // content at that moment (and with other alignments on a retry): on
+      // the phone the content was sometimes left scrolled down to the
+      // pinned bar (#1283). So the position is set here, from the top: the
+      // card just wholly in view (`block: "nearest"`), as the baseline
+      // shows it. The menu follows its trigger there before the shot.
+      const content = page.locator(CONTENT);
+      await content.evaluate((element) =>
+        element.scrollTo({ top: 0, behavior: "instant" }),
+      );
+      await lobby.evaluate((card) =>
+        card.scrollIntoView({ block: "nearest", behavior: "instant" }),
+      );
+      await expect
+        .poll(async () => {
+          const [menu, button] = await Promise.all([
+            layer.boundingBox(),
+            trigger.boundingBox(),
+          ]);
+          if (!menu || !button) return false;
+          // Next to its trigger, above or below it (sideOffset 6).
+          return (
+            Math.abs(menu.y + menu.height + 6 - button.y) <= 1 ||
+            Math.abs(button.y + button.height + 6 - menu.y) <= 1
+          );
+        })
+        .toBe(true);
       await checkBuildPage(page, "dashboards-menu", v, { layer });
     });
   });
