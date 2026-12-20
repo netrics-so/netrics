@@ -744,14 +744,6 @@ export const studioDe: Catalog<typeof studioEn> = {
   },
   dashboard: {
     slideShow: "Diashow",
-    deleteConfirm: "Dashboard „{name}“ löschen?",
-    openStudio: "Im Studio öffnen",
-    tvMode: "TV-Modus",
-    duplicate: "Duplizieren",
-    empty: "Dieses Dashboard hat noch keine Widgets.",
-    needsConnection:
-      "Widgets zeigen Metriken aus deinen Verbindungen. {link}, um anzufangen.",
-    addConnection: "Füg eine Verbindung hinzu",
     loadFailed: "Dieses Dashboard konnte nicht geladen werden.",
     backToWorkspaces: "Zurück zu deinen Workspaces",
     loading: "Dashboard wird geladen…",
@@ -770,6 +762,16 @@ export const studioDe: Catalog<typeof studioEn> = {
     live: "Live",
     offline: "Offline",
     scrollSlides: "Folien von {name}",
+    breadcrumbLabel: "Wo du bist",
+    emptyTitle: "Dieses Dashboard ist leer",
+    emptyText: "Füg im Studio Widgets hinzu, dann zeigen sie hier Live-Daten.",
+    emptyReadOnly:
+      "Noch hat niemand Widgets hinzugefügt. Deine Rolle kann Dashboards ansehen, nicht ändern.",
+    emptyArchived:
+      "Es ist archiviert und darum schreibgeschützt. Wechsle über sein Update zurück, um es zu bearbeiten.",
+    emptyNeedsSource:
+      "Widgets zeigen Zahlen aus deinen Quellen. Füg zuerst eine Quelle hinzu, dann baust du dieses Dashboard im Studio.",
+    addSource: "Quelle hinzufügen",
   },
   themePreview: {
     label: "Vorschau einer Folie in diesem Design",

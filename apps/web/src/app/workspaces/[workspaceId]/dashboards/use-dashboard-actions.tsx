@@ -25,7 +25,8 @@ import { useNotify } from "@/lib/notify/notify-provider";
  *   read again, so a list shows the copy.
  * - remove: asks first (useConfirmation, destructive), saying how many
  *   screens will show nothing (the list's screenCount; it counts them,
- *   it does not name them); then a progress notice that ends in
+ *   it does not name them; null when the screens could not be read: then
+ *   it says that any screen showing it will show nothing); then a progress notice that ends in
  *   "{name} deleted". What follows is the caller's: by default
  *   (`after: "refresh"`) the page's data is read again, as a list wants;
  *   a page of the dashboard itself passes `after: { navigate: href }`, so
@@ -46,7 +47,7 @@ export type AfterDelete = "refresh" | { navigate: string };
 export function useDashboardActions(workspaceId: string): {
   duplicate(dashboard: { id: string; name: string }): Promise<void>;
   remove(
-    dashboard: { id: string; name: string; screenCount: number },
+    dashboard: { id: string; name: string; screenCount: number | null },
     options?: { after?: AfterDelete },
   ): Promise<boolean>;
   dialog: ReactNode;
@@ -104,7 +105,7 @@ export function useDashboardActions(workspaceId: string): {
   }
 
   async function remove(
-    dashboard: { id: string; name: string; screenCount: number },
+    dashboard: { id: string; name: string; screenCount: number | null },
     { after = "refresh" }: { after?: AfterDelete } = {},
   ): Promise<boolean> {
     if (busy.current) return false;
@@ -114,9 +115,11 @@ export function useDashboardActions(workspaceId: string): {
       const sure = await confirm.ask({
         title: t("deleteTitle", { name: dashboard.name }),
         text:
-          dashboard.screenCount > 0
-            ? t("deleteOnScreens", { count: dashboard.screenCount })
-            : t("deleteNotShown"),
+          dashboard.screenCount === null
+            ? t("deleteScreensUnknown")
+            : dashboard.screenCount > 0
+              ? t("deleteOnScreens", { count: dashboard.screenCount })
+              : t("deleteNotShown"),
         confirm: t("deleteConfirm"),
         cancel: common("cancel"),
         destructive: true,

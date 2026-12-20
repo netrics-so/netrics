@@ -614,20 +614,7 @@ button.danger:hover:not(:disabled) {
 
 /* ─── Dashboards (#50) ───────────────────────────────────────────────── */
 
-.dashboard-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-
-.dashboard-header .actions {
-  margin: 0;
-  align-items: center;
-}
-
+/* TV mode's and the Studio's loading.tsx ([dashboardId]/loading.tsx). */
 .tile-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -1166,44 +1153,6 @@ a.health-badge:hover {
 }
 
 /* ─── Display modes and scroll view (ADR 0017 section 5, #279) ────────── */
-
-/* "Scroll view / Screen view": a segmented pair, finger-sized. */
-.display-mode-switch {
-  display: inline-flex;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  border-radius: var(--radius-control);
-  overflow: hidden;
-}
-
-.display-mode-switch button {
-  min-height: 44px;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-}
-
-.display-mode-switch button + button {
-  border-left: 1px solid var(--border-strong);
-}
-
-.display-mode-switch button[aria-pressed="true"] {
-  background: var(--accent-tint);
-  color: var(--accent-text);
-  font-weight: 700;
-}
-
-.display-mode-pending {
-  min-height: 50vh;
-}
-
-/* Touch screens: every page control at least 44 px high. */
-@media (pointer: coarse) {
-  .dashboard-header .actions button {
-    min-height: 44px;
-  }
-}
 
 /* The format switcher (ADR 0017 section 10, #283): one tab per format
    above the canvas, each with its layout state and readability warnings. */

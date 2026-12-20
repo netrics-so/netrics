@@ -730,14 +730,6 @@ export const studioEn = {
   },
   dashboard: {
     slideShow: "slide show",
-    deleteConfirm: "Delete dashboard “{name}”?",
-    openStudio: "Open in Studio",
-    tvMode: "TV mode",
-    duplicate: "Duplicate",
-    empty: "This dashboard has no widgets yet.",
-    needsConnection:
-      "Widgets show metrics from your connections. {link} first.",
-    addConnection: "Add a connection",
     loadFailed: "This dashboard could not be loaded.",
     backToWorkspaces: "Back to your workspaces",
     loading: "Loading dashboard…",
@@ -756,6 +748,16 @@ export const studioEn = {
     live: "Live",
     offline: "Offline",
     scrollSlides: "Slides of {name}",
+    breadcrumbLabel: "Where you are",
+    emptyTitle: "This dashboard is empty",
+    emptyText: "Add widgets in the Studio, and they show here with live data.",
+    emptyReadOnly:
+      "Nobody has added widgets yet. Your role can view dashboards, not change them.",
+    emptyArchived:
+      "It is archived, so it is read-only. Switch back from its update to edit it.",
+    emptyNeedsSource:
+      "Widgets show numbers from your sources. Add a source first, then build this dashboard in the Studio.",
+    addSource: "Add source",
   },
   themePreview: {
     label: "Preview of a slide in this theme",

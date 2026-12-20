@@ -3,6 +3,8 @@ import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
+import { axHeadings } from "./support/headings.ts";
+import { hydrated } from "./support/hydrated.ts";
 import type { Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import { installWithConnections } from "./support/store-template.ts";
@@ -32,10 +34,22 @@ test("the app portfolio header shows its title once", async ({
   await expect(header.locator(".studio-header-slide")).toHaveCount(0);
   expect((await header.innerText()).split(name).length - 1).toBe(1);
 
-  // Scroll view (phones, tablets, kiosks set to it): one heading only.
+  // Scroll view (phones, tablets, kiosks set to it): the scroll view
+  // names the dashboard once, one level under the page's own <h1>, and
+  // no section heading repeats it.
   const view = (locale === "de" ? studioDe : studioEn).dashboard;
-  await page.getByRole("button", { name: view.scrollView }).click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  const scroll = page.getByRole("radio", { name: view.scrollView });
+  await hydrated(scroll);
+  await scroll.click();
+  const surface = page.getByTestId("dashboard-surface");
+  await expect(surface.getByRole("heading", { name })).toBeVisible();
   await expect(page.locator(".scroll-section-heading")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name })).toHaveCount(1);
+  await expect(surface.getByRole("heading", { name })).toHaveCount(1);
+  await expect
+    .poll(async () =>
+      (await axHeadings(page))
+        .filter((heading) => heading.name === name)
+        .map((heading) => heading.level),
+    )
+    .toEqual([1, 2]);
 });

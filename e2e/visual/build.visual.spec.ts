@@ -10,6 +10,7 @@ import { dashboardsEn } from "../../apps/web/src/messages/dashboards/en.ts";
 import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
 import { settingsEn } from "../../apps/web/src/messages/settings/en.ts";
 import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
+import { clientRendered } from "../support/client-rendered.ts";
 import { hydrated } from "../support/hydrated.ts";
 import { fill } from "../support/labels.ts";
 import { ORIGIN } from "../support/origin.ts";
@@ -1125,6 +1126,136 @@ test.describe("dashboards-create-error", () => {
       await expect(name).toBeFocused();
       await checkBuildPage(page, "dashboards-create-error", v, {
         layer: flyout,
+      });
+    });
+  });
+});
+
+// The dashboard page (Task 16): its chrome around the surface, which is
+// masked (its look is tv-safety's job) and left out of axe (tv.css draws
+// it in the dashboard's theme, not the admin tokens). Three states over
+// the task's 10 baselines:
+// - "dashboard-page": Sales, live with data, on one screen ("On 1
+//   screen"), "1 slide · Changed 2 hours ago", Open in Studio with Show on
+//   screens and TV mode beside it, the More menu; the view switch row on
+//   Screen view (the visual's browsers have a fine pointer, so the phone
+//   starts in screen view too), the shared Country filter and the surface.
+//   On the phone the other actions fold into the overflow menu.
+//   laptop-en-light in all three engines, phone-en-light, tablet-en-dark,
+//   wide-en-dark.
+// - "dashboard-archived": the updated install's archived original,
+//   read-only: the Archived chip, Open in Studio and Show on screens
+//   disabled with the reason, the info Banner with "Open the update";
+//   its dated name masked (the heading only). laptop-en-dark,
+//   phone-en-dark.
+// - "dashboard-viewer": Sales for a viewer: no screen chip (no
+//   devices:view), Open in Studio and Show on screens disabled with their
+//   reasons, no Delete. tablet-en-light, phone-en-dark.
+async function openDashboardPage(
+  page: Page,
+  context: BrowserContext,
+  v: Variant,
+  pick: (seed: BuildWorkspace) => string,
+  options: Omit<BuildSeedOptions, "locale">,
+) {
+  const seed = await openBuildPage(
+    page,
+    context,
+    v,
+    (s) => `/workspaces/${s.workspaceId}/dashboards/${pick(s)}`,
+    options,
+  );
+  const header = page.locator(`${CONTENT} header`).first();
+  // Hydrated (the breadcrumb is there at every size), and the header's
+  // "Changed …" in the browser's words.
+  await hydrated(header.getByRole("navigation").getByRole("link"));
+  await clientRendered(header);
+  const surface = page.getByTestId("dashboard-surface");
+  await expect(surface).toBeVisible();
+  // Every seeded dashboard here has shared filters: their bar draws once
+  // its client part runs, above the surface.
+  await expect(
+    page.getByTestId("dashboard-filters").getByRole("button").first(),
+  ).toBeVisible();
+  // Every widget's reading answered (the page refreshes once a minute):
+  // the masked surface has its final height.
+  await page.waitForLoadState("networkidle");
+  return { seed, surface };
+}
+
+/**
+ * What axe leaves out: the surface and the shared filter bar, both drawn
+ * by tv.css in the dashboard's theme, not the admin tokens (dashboard
+ * surfaces this stage does not restyle: the filter bar's quiet labels
+ * fall below AA in a dark theme, #1302).
+ */
+const SURFACE = [
+  '[data-testid="dashboard-surface"]',
+  '[data-testid="dashboard-filters"]',
+];
+
+test.describe("dashboard-page", () => {
+  dashboardsVariants(
+    ["laptop-en-light", "phone-en-light", "tablet-en-dark", "wide-en-dark"],
+    (v) => {
+      test(`dashboard-page ${v.id}`, async ({ page, context }) => {
+        const { surface } = await openDashboardPage(
+          page,
+          context,
+          v,
+          (s) => s.dashboards.sales,
+          { screens: true },
+        );
+        // The table has its rows: the surface's height is final.
+        await expect(surface.getByRole("cell", { name: "DE" })).toBeVisible();
+        await checkBuildPage(page, "dashboard-page", v, {
+          unpinned: true,
+          mask: [surface],
+          axeExclude: SURFACE,
+        });
+      });
+    },
+  );
+
+  dashboardsVariants(["laptop-en-dark", "phone-en-dark"], (v) => {
+    test(`dashboard-archived ${v.id}`, async ({ page, context }) => {
+      await openDashboardPage(page, context, v, (s) => s.dashboards.archived!, {
+        installs: ["updated"],
+      });
+      await expect(page.getByTestId("archived-note")).toBeVisible();
+      await checkBuildPage(page, "dashboard-archived", v, {
+        unpinned: true,
+        // The dated name in the heading only: the page bar's hidden copy
+        // of the title spans the top of the page and would cover the
+        // breadcrumb.
+        mask: [
+          page.getByTestId("dashboard-surface"),
+          page
+            .locator(CONTENT)
+            .getByRole("heading", { level: 1 })
+            .filter({
+              hasText: /\((?:archived|archiviert) \d{4}-\d{2}-\d{2}\)/,
+            }),
+        ],
+        axeExclude: SURFACE,
+      });
+    });
+  });
+
+  dashboardsVariants(["tablet-en-light", "phone-en-dark"], (v) => {
+    test(`dashboard-viewer ${v.id}`, async ({ page, context }) => {
+      const { surface } = await openDashboardPage(
+        page,
+        context,
+        v,
+        (s) => s.dashboards.sales,
+        { role: "viewer" },
+      );
+      await expect(surface.getByRole("cell", { name: "DE" })).toBeVisible();
+      await checkBuildPage(page, "dashboard-viewer", v, {
+        unpinned: true,
+        mask: [surface],
+        axeExclude: SURFACE,
       });
     });
   });

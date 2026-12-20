@@ -3,11 +3,10 @@ import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
-import { studioDe } from "../apps/web/src/messages/studio/de.ts";
-import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { clientRendered } from "./support/client-rendered.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { gotoReady } from "./support/ready.ts";
 import { seedScreens } from "./support/screens.ts";
 import { startWorkspace } from "./support/session.ts";
@@ -15,8 +14,8 @@ import { startWorkspace } from "./support/session.ts";
 /**
  * Deleting a dashboard (#798, #839) asks in the app's own dialog, never
  * the browser's: the focus starts on Cancel and stays in the dialog,
- * Escape cancels and gives the focus back to the Delete button, and only
- * the dialog's Delete removes the dashboard.
+ * Escape cancels and gives the focus back to the menu that asked, and only
+ * the dialog's Delete removes the dashboard (and leaves for Dashboards).
  */
 test("deleting a dashboard confirms in the app's dialog", async ({
   page,
@@ -24,8 +23,8 @@ test("deleting a dashboard confirms in the app's dialog", async ({
   const locale = testInfo.project.name as Locale;
   const de = locale === "de";
   const common = (de ? commonDe : commonEn).common as typeof commonEn.common;
-  const text = (de ? studioDe : studioEn)
-    .dashboard as typeof studioEn.dashboard;
+  const list = (de ? dashboardsDe : dashboardsEn)
+    .dashboardsPage as typeof dashboardsEn.dashboardsPage;
   const exact = { exact: true } as const;
   const native: string[] = [];
   page.on("dialog", (dialog) => {
@@ -48,20 +47,29 @@ test("deleting a dashboard confirms in the app's dialog", async ({
       )
     ).status();
 
+  // The dashboard page's Delete lives in its header's overflow menu.
+  const more = page
+    .getByTestId("content")
+    .locator("header")
+    .first()
+    .getByRole("button", { name: list.moreActions });
   await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
-  // The page's Delete button, not the dialog's.
-  const remove = page
-    .getByRole("button", { name: common.delete, ...exact, includeHidden: true })
-    .and(page.locator(':not([data-slot="modal"] *)'));
+  await hydrated(more);
+  const remove = {
+    async click() {
+      await more.click();
+      await page.getByRole("menuitem", { name: list.menu.delete }).click();
+    },
+  };
   const question = page.getByRole("alertdialog", {
-    name: fill(text.deleteConfirm, { name: "Sales board" }),
+    name: fill(list.deleteTitle, { name: "Sales board" }),
   });
   const cancel = question.getByRole("button", {
     name: common.cancel,
     ...exact,
   });
   const confirm = question.getByRole("button", {
-    name: common.delete,
+    name: list.deleteConfirm,
     ...exact,
   });
 
@@ -84,10 +92,10 @@ test("deleting a dashboard confirms in the app's dialog", async ({
       )
       .toBe(true);
   }
-  await expect(remove).not.toBeFocused();
   await page.keyboard.press("Escape");
   await expect(question).toHaveCount(0);
-  await expect(remove).toBeFocused();
+  // The focus is back on the menu's button, which opened the question.
+  await expect(more).toBeFocused();
   expect(await stored()).toBe(200);
 
   // 2. Enter right after it opens answers Cancel, not Delete.

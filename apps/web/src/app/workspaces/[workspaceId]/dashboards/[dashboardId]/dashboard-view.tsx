@@ -1,23 +1,22 @@
 "use client";
-import { DashboardDataProvider } from "@/components/studio/dashboard-data-provider";
-import { DashboardFilters } from "@/components/studio/shared-filters";
 
+import { Button } from "@netrics/ui/components/button";
+import { EmptyState } from "@netrics/ui/components/empty-state";
+import { Skeleton } from "@netrics/ui/components/skeleton";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { Dashboard, WorkspaceMetric } from "@netrics/contracts";
-import type { DisplayMode } from "@netrics/domain";
+import type { DashboardFilterValue, DisplayMode } from "@netrics/domain";
 
-import {
-  apiErrorMessage,
-  deleteDashboard,
-  duplicateDashboard,
-} from "@/lib/api";
-import { useConfirmation } from "@/components/confirm-dialog";
+import { DashboardDataProvider } from "@/components/studio/dashboard-data-provider";
+import { DashboardFilters } from "@/components/studio/shared-filters";
 import { ScrollView } from "@/components/scroll/scroll-view";
 import { LiveScrollWidget } from "@/components/scroll/scroll-widgets";
+import { workspacePath } from "@/lib/app-nav";
+import { dashboardHref } from "@/lib/build-links";
 import { pickableMetrics } from "@/lib/format-metric";
+import { useT } from "@/lib/i18n/client";
 import type { ResolvedTheme } from "@/lib/studio-theme";
 import {
   logoImageId,
@@ -30,18 +29,27 @@ import { DisplayModeSwitch, useDisplayMode } from "./display-mode-switch";
 import type { TileConnection } from "./metric-tile";
 import { SlideViewer } from "./slide-viewer";
 import { useServerRefresh } from "./use-server-refresh";
-import { useLocale, useT } from "@/lib/i18n/client";
 
 function metricId(metric: WorkspaceMetric) {
   return `${metric.connectionId}|${metric.key}`;
 }
 
 /**
- * A dashboard's slides with live data, and what the role may do with it.
- * Every dashboard, tile dashboards included, is edited in the Studio
- * (#223, #225). Two display modes (ADR 0017, section 5): scroll view, a
+ * The body of the dashboard page under its header (spec "Dashboard"): a
+ * dashboard's slides with live data, every dashboard, tile dashboards
+ * included, edited in the Studio (#223, #225). Two display modes (ADR
+ * 0017, section 5), chosen in a row of their own: scroll view, a
  * responsive page with every slide as a section (phones and tablets by
- * default), and screen view, the slides on their canvas (desktops).
+ * default), and screen view, the slides on their canvas (desktops). Under
+ * it the shared filter bar, then the surface. The surfaces (ScrollView,
+ * SlideViewer, DashboardFilters) are drawn by tv.css as they are; the
+ * scroll view comes without its toolbar and announces its name one level
+ * below the page's <h1> (`headingLevel={2}`).
+ *
+ * A dashboard without widgets is an EmptyState: Open in Studio for who
+ * may edit it, Add source when the workspace has nothing to show yet.
+ * Until the browser's default mode is known, the body is a busy 16:9
+ * skeleton.
  */
 export function DashboardView({
   workspaceId,
@@ -49,13 +57,12 @@ export function DashboardView({
   metrics,
   connections,
   canEdit,
-  canDuplicate,
-  canDelete,
+  canAddSource,
+  archived = false,
   theme,
   timeZone,
   images,
   initialMode = null,
-  readOnlyNote = null,
 }: {
   workspaceId: string;
   dashboard: Dashboard;
@@ -67,26 +74,22 @@ export function DashboardView({
   timeZone: string;
   /** The workspace images the slides show (#217). */
   images: StudioImage[];
+  /** Open in Studio, in the empty state (not for an archived one). */
   canEdit: boolean;
-  canDuplicate: boolean;
-  canDelete: boolean;
+  /** Add source, in the empty state of a workspace without data. */
+  canAddSource: boolean;
+  /** An archived dashboard: its empty state says it is read-only. */
+  archived?: boolean;
   /** Tests: the mode to render with, instead of the browser's default. */
   initialMode?: DisplayMode | null;
-  /** Why Studio and the other actions are missing, for viewers (#636). */
-  readOnlyNote?: ReactNode;
 }) {
-  const locale = useLocale();
   const t = useT("dashboard");
-  const common = useT("common");
-  const confirmation = useConfirmation();
-  const router = useRouter();
+  const list = useT("dashboardsPage");
   useServerRefresh();
   const [dashboard, setDashboard] = useState(initial);
   const [filterValues, setFilterValues] = useState<
-    Record<string, import("@netrics/domain").DashboardFilterValue>
+    Record<string, DashboardFilterValue>
   >({});
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useDisplayMode(initialMode);
 
   // Follow the server's copy when it changes (refreshed every minute), so
@@ -107,7 +110,6 @@ export function DashboardView({
     () => new Map(metrics.map((metric) => [metricId(metric), metric])),
     [metrics],
   );
-  const pickable = pickableMetrics(metrics);
   const env: StudioEnv = useMemo(
     () => ({
       workspaceId,
@@ -144,178 +146,114 @@ export function DashboardView({
     (sum, slide) => sum + slide.widgets.length,
     0,
   );
-  const studioHref = `/workspaces/${workspaceId}/dashboards/${dashboard.id}/studio`;
-
-  async function onDuplicate() {
-    setPending(true);
-    try {
-      const copy = await duplicateDashboard(workspaceId, dashboard.id);
-      router.push(`/workspaces/${workspaceId}/dashboards/${copy.dashboard.id}`);
-    } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-      setPending(false);
-    }
-  }
-
-  async function onDelete() {
-    const confirmed = await confirmation.ask({
-      title: t("deleteConfirm", { name: dashboard.name }),
-      confirm: common("delete"),
-      cancel: common("cancel"),
-      destructive: true,
-    });
-    if (!confirmed) return;
-    setPending(true);
-    try {
-      await deleteDashboard(workspaceId, dashboard.id);
-      router.push(`/workspaces/${workspaceId}/dashboards`);
-    } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-      setPending(false);
-    }
-  }
-
-  const actions = (
-    <div className="actions">
-      <DisplayModeSwitch mode={mode} onChange={setMode} />
-      {canEdit ? (
-        <Link href={studioHref}>
-          <button type="button" className="primary">
-            {t("openStudio")}
-          </button>
-        </Link>
-      ) : null}
-      <Link href={`/workspaces/${workspaceId}/dashboards/${dashboard.id}/tv`}>
-        <button type="button">{t("tvMode")}</button>
-      </Link>
-      {canDuplicate ? (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => void onDuplicate()}
-        >
-          {t("duplicate")}
-        </button>
-      ) : null}
-      {canDelete ? (
-        <button
-          type="button"
-          className="danger"
-          disabled={pending}
-          onClick={() => void onDelete()}
-        >
-          {common("delete")}
-        </button>
-      ) : null}
-      {confirmation.dialog}
-    </div>
-  );
-  const filterBar = (
-    <DashboardFilters
-      workspaceId={workspaceId}
-      valuesFrom={{ dashboardId: dashboard.id }}
-      filters={dashboard.settings.dataFilters ?? []}
-      values={filterValues}
-      onChange={setFilterValues}
-    />
-  );
-  const errorBox = error ? (
-    <div className="error" role="alert">
-      {error}
-    </div>
-  ) : null;
 
   if (widgetCount === 0) {
+    // Nothing a widget could show yet: the way to data comes first, for
+    // who may add a source; a role that may not is told what it can do,
+    // and an archived dashboard why it is read-only.
+    const addSource =
+      !archived && canAddSource && pickableMetrics(metrics).length === 0;
     return (
-      <>
-        <div className="dashboard-header">
-          <h1>{dashboard.name}</h1>
-          {actions}
-        </div>
-        {readOnlyNote}
-        {errorBox}
-        <div className="card">
-          <p>{t("empty")}</p>
-          {pickable.length === 0 ? (
-            <p className="muted">
-              {t.rich("needsConnection", {
-                link: (
-                  <Link
-                    key="link"
-                    href={`/workspaces/${workspaceId}/connections/new`}
-                  >
-                    {t("addConnection")}
+      <EmptyState
+        icon="dashboard"
+        title={t("emptyTitle")}
+        description={
+          archived
+            ? t("emptyArchived")
+            : addSource
+              ? t("emptyNeedsSource")
+              : canEdit
+                ? t("emptyText")
+                : t("emptyReadOnly")
+        }
+        {...(addSource
+          ? {
+              action: (
+                <Button icon="plus" asChild>
+                  <Link href={workspacePath(workspaceId, "connections/new")}>
+                    {t("addSource")}
                   </Link>
+                </Button>
+              ),
+            }
+          : canEdit
+            ? {
+                action: (
+                  <Button icon="pencil" asChild>
+                    <Link
+                      href={`${dashboardHref(workspaceId, dashboard.id)}/studio`}
+                    >
+                      {list("menu.studio")}
+                    </Link>
+                  </Button>
                 ),
-              })}
-            </p>
-          ) : canEdit ? (
-            <Link href={studioHref}>
-              <button type="button" className="primary">
-                {t("openStudio")}
-              </button>
-            </Link>
-          ) : null}
-        </div>
-      </>
+              }
+            : {})}
+      />
     );
   }
 
-  if (mode === "scroll") {
-    return (
-      <>
-        {readOnlyNote}
-        {errorBox}
-        {filterBar}
-        <DashboardDataProvider
-          workspaceId={workspaceId}
-          dashboardId={dashboard.id}
-          slides={dashboard.slides}
-          filters={dashboard.settings.dataFilters ?? []}
-          values={filterValues}
-        >
+  // The surface, drawn by tv.css: one element the page's tests and visual
+  // states can find (and mask) without its classes.
+  const data = (surface: ReactNode) => (
+    <div data-testid="dashboard-surface" className="min-w-0">
+      <DashboardDataProvider
+        workspaceId={workspaceId}
+        dashboardId={dashboard.id}
+        slides={dashboard.slides}
+        filters={dashboard.settings.dataFilters ?? []}
+        values={filterValues}
+      >
+        {surface}
+      </DashboardDataProvider>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
+        <DisplayModeSwitch mode={mode} onChange={setMode} />
+      </div>
+      {(dashboard.settings.dataFilters ?? []).length > 0 ? (
+        // The shared filter bar, drawn by tv.css like the surface (its
+        // contrast, phone wrapping and inset: #1302).
+        <div data-testid="dashboard-filters" className="min-w-0">
+          <DashboardFilters
+            workspaceId={workspaceId}
+            valuesFrom={{ dashboardId: dashboard.id }}
+            filters={dashboard.settings.dataFilters ?? []}
+            values={filterValues}
+            onChange={setFilterValues}
+          />
+        </div>
+      ) : null}
+      {mode === "scroll" ? (
+        data(
           <ScrollView
             name={dashboard.name}
             logoImageId={logoImageId(dashboard.settings)}
             slides={shownSlides}
             tokens={theme.tokens}
             images={env.images}
-            toolbar={actions}
+            headingLevel={2}
             renderWidget={(widget, size) => (
               <LiveScrollWidget widget={widget} env={env} size={size} />
             )}
-          />
-        </DashboardDataProvider>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <div className="dashboard-header">
-        <h1>{dashboard.name}</h1>
-        {actions}
-      </div>
-      {readOnlyNote}
-      {errorBox}
-      {filterBar}
-      {mode === "screen" ? (
-        <DashboardDataProvider
-          workspaceId={workspaceId}
-          dashboardId={dashboard.id}
-          slides={dashboard.slides}
-          filters={dashboard.settings.dataFilters ?? []}
-          values={filterValues}
-        >
+          />,
+        )
+      ) : mode === "screen" ? (
+        data(
           <SlideViewer
             dashboard={{ ...dashboard, slides: shownSlides }}
             tokens={theme.tokens}
             env={env}
-          />
-        </DashboardDataProvider>
+          />,
+        )
       ) : (
         // Until the browser's default is known (after mount).
-        <div className="display-mode-pending" aria-busy="true" />
+        <div aria-busy="true" data-testid="display-mode-pending">
+          <Skeleton className="aspect-video h-auto rounded-card" />
+        </div>
       )}
     </>
   );

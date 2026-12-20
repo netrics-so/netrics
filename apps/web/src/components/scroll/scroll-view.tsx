@@ -90,6 +90,7 @@ export function ScrollView<W extends LayoutWidget>({
   renderWidget,
   toolbar,
   initialWidth = INITIAL_WIDTH,
+  headingLevel = 1,
 }: {
   name: string;
   logoImageId: string | null;
@@ -100,6 +101,14 @@ export function ScrollView<W extends LayoutWidget>({
   /** Page controls shown in the header (mode switch, actions). */
   toolbar?: ReactNode;
   initialWidth?: number;
+  /**
+   * The level the name announces itself at (1, the default: its own page,
+   * the kiosk, the Studio's preview). 2 under a page's own <h1> (the
+   * dashboard page): the elements stay as they are, since tv.css styles
+   * them by element; only `aria-level` is set, on the name (2) and on
+   * each section's heading (3).
+   */
+  headingLevel?: 1 | 2;
 }) {
   const locale = useLocale();
   const t = useT("dashboard");
@@ -109,6 +118,10 @@ export function ScrollView<W extends LayoutWidget>({
   const sections = scrollSections(slides, width);
   const logo = logoImageId ? images.get(logoImageId) : null;
   const headingId = `${baseId}-name`;
+  // Nothing at the default, so the markup is today's byte for byte.
+  const nameLevel = headingLevel === 1 ? {} : { "aria-level": headingLevel };
+  const sectionLevel =
+    headingLevel === 1 ? {} : { "aria-level": headingLevel + 1 };
 
   return (
     <div
@@ -129,7 +142,7 @@ export function ScrollView<W extends LayoutWidget>({
               height={logo.height}
             />
           ) : null}
-          <h1 id={headingId} className="scroll-name">
+          <h1 id={headingId} {...nameLevel} className="scroll-name">
             {name}
           </h1>
           <p
@@ -199,7 +212,11 @@ export function ScrollView<W extends LayoutWidget>({
                   <div className="scroll-section-heading">{logo}</div>
                 ) : null
               ) : (
-                <h2 id={sectionId} className="scroll-section-heading">
+                <h2
+                  id={sectionId}
+                  {...sectionLevel}
+                  className="scroll-section-heading"
+                >
                   {logo}
                   {slideTitle(slide, index, locale)}
                 </h2>
