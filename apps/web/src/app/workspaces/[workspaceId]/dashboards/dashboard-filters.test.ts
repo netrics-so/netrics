@@ -39,6 +39,7 @@ function item(
       widgets: [],
     },
     update: null,
+    updateAction: null,
     updateHref: null,
     archivedAs: null,
     ...rest,
@@ -274,8 +275,35 @@ describe("dashboardItems", () => {
     );
     expect(entry).toMatchObject({
       update: "available",
+      updateAction: "review",
       updateHref: "/workspaces/ws-1/dashboards/stores/updates/req-1",
     });
+  });
+
+  it("calls an update under way progress, not available (one rule with the Templates index)", () => {
+    const [entry] = dashboardItems(
+      [item("App portfolio", { id: "d1" })],
+      [
+        install({
+          updateAvailable: true,
+          dashboardIds: ["d1"],
+          openUpdate: {
+            dashboards: [],
+            drafts: [],
+          } as unknown as StoreInstall["openUpdate"],
+        }),
+      ],
+      WS,
+    );
+    expect(entry).toMatchObject({
+      update: "progress",
+      updateAction: "continue",
+      updateHref: "/workspaces/ws-1/dashboards/stores/updates/req-1",
+    });
+    // Under the Update available tile, as before.
+    expect(
+      filterDashboards([entry!], "update", "", "changed", "en"),
+    ).toHaveLength(1);
   });
 
   const archivedAt = "2026-12-14T10:00:00.000Z";
@@ -315,6 +343,21 @@ describe("dashboardItems", () => {
       ["Copy", "copy", href, null],
       ["Original", null, href, "original"],
     ]);
+  });
+
+  it("an update's copy calls for Continue while the update is open, and for nothing once it is closed (lastUpdate)", () => {
+    const [open] = dashboardItems(
+      [item("Copy", { id: "copy" })],
+      [install({ openUpdate: entry("orig", "copy", null, null) })],
+      WS,
+    );
+    expect(open).toMatchObject({ update: "copy", updateAction: "continue" });
+    const [closed] = dashboardItems(
+      [item("Copy", { id: "copy" })],
+      [install({ lastUpdate: entry("orig", "copy", null, null) })],
+      WS,
+    );
+    expect(closed).toMatchObject({ update: "copy", updateAction: null });
   });
 
   it("keeps the archived copy after switching back, with the way to its update", () => {

@@ -179,14 +179,14 @@ describe("workspaceAreas (web UI redesign)", () => {
     ]);
   });
 
-  it("gives items their routes, with Templates at the stores page", () => {
+  it("gives items their routes, with Templates at its own index", () => {
     const items = workspaceAreas(W, FULL).flatMap((area) =>
       area.groups.flatMap((group) => group.items),
     );
     expect(items.map((item) => [item.key, item.href])).toEqual([
       ["overview", at()],
       ["dashboards", at("/dashboards")],
-      ["templates", at("/dashboards/stores")],
+      ["templates", at("/templates")],
       ["goals", at("/goals")],
       ["themes", at("/settings/themes")],
       ["screens", at("/screens")],
@@ -274,8 +274,14 @@ describe("activeNav (web UI redesign)", () => {
     ["/dashboards", "build", "dashboards"],
     ["/dashboards/", "build", "dashboards"],
     ["/dashboards/d1", "build", "dashboards"],
+    ["/dashboards/x", "build", "dashboards"],
     ["/dashboards/d1/studio", "build", "dashboards"],
+    ["/templates", "build", "templates"],
+    ["/templates/", "build", "templates"],
     ["/dashboards/stores", "build", "templates"],
+    ["/dashboards/stores/updates/u1", "build", "templates"],
+    ["/dashboards/developer/updates/u1", "build", "templates"],
+    ["/dashboards/developer/products/x", "build", "templates"],
     ["/dashboards/stores/p1", "build", "templates"],
     ["/dashboards/developer", "build", "templates"],
     ["/dashboards/developer/products/p1", "build", "templates"],

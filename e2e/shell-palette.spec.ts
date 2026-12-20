@@ -482,6 +482,23 @@ test("Create dashboard opens the flyout", async ({ page }, testInfo) => {
   ).toBeVisible();
 });
 
+test("Templates opens the Templates index, marked in the menu", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const workspaceId = await start(page, locale);
+  await openByKey(page);
+  await field(page).fill(t.items.templates);
+  await option(page, t.items.templates).click();
+  await expect(palette(page)).toHaveCount(0);
+  await expect(page).toHaveURL(`/workspaces/${workspaceId}/templates`);
+  await expect(page.getByTestId("nav-templates")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+
 test("a restricted member does not see what they may not do", async ({
   page,
 }, testInfo) => {

@@ -5,7 +5,9 @@ import { searchKey } from "@/components/page/search-key";
 import {
   installUpdatePath,
   studioUpdateNote,
+  updateAction,
   type StoreInstall,
+  type UpdateAction,
 } from "@/lib/store-updates";
 
 /*
@@ -25,15 +27,21 @@ export type DashboardSort = "changed" | "name" | "screens";
 
 /**
  * A dashboard as the list shows it: what the card draws, whether a
- * template update concerns it ("available": an update to review; "copy":
- * the update's copy, not on the screens yet), where that update is
+ * template update concerns it ("available": an update to review;
+ * "progress": one under way; "copy": the update's copy, not on the
+ * screens yet), where that update is
  * reviewed (also an archived dashboard's way back), and what an archived
  * dashboard is: an update's original kept while its copy is on the
  * screens, the copy archived by switching back, or one the installs no
  * longer name (an older update's, or any while they cannot be read).
  */
 export type DashboardItem = DashboardCardData & {
-  update: "available" | "copy" | null;
+  update: "available" | "progress" | "copy" | null;
+  /**
+   * What its update calls for (updateAction: the Templates index's rule);
+   * null also for the copy of an update that is closed.
+   */
+  updateAction: UpdateAction | null;
   updateHref: string | null;
   archivedAs: "original" | "copy" | "other" | null;
 };
@@ -106,7 +114,7 @@ function under(entry: DashboardItem, show: DashboardShow): boolean {
     case "notshown":
       return entry.screenCount === 0;
     case "update":
-      return entry.update === "available";
+      return entry.update === "available" || entry.update === "progress";
     case "archived":
       return false;
   }
@@ -196,10 +204,23 @@ export function dashboardItems(
     const install = note
       ? installs.find((entry) => entry.requestId === note.requestId)
       : undefined;
+    const action =
+      install && (note?.kind === "available" || note?.kind === "copy")
+        ? updateAction(install)
+        : null;
     return {
       ...dashboard,
+      // One rule with the Templates index (updateAction): an update to
+      // review until it is started, then one in progress.
       update:
-        note?.kind === "available" || note?.kind === "copy" ? note.kind : null,
+        note?.kind === "available"
+          ? action === "continue"
+            ? "progress"
+            : "available"
+          : note?.kind === "copy"
+            ? "copy"
+            : null,
+      updateAction: action,
       updateHref: install ? installUpdatePath(workspaceId, install) : null,
       archivedAs:
         dashboard.archivedAt === null

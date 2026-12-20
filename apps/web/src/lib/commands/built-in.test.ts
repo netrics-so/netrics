@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { workspaceAreas, type NavPermissions } from "@/lib/app-nav";
-import { newDashboardHref, pairHref } from "@/lib/build-links";
+import { newDashboardHref, pairHref, templatesHref } from "@/lib/build-links";
 
 import { builtInCommands, type BuiltInContext } from "./built-in";
 
@@ -77,6 +77,14 @@ describe("builtInCommands: pages", () => {
       }
     });
   }
+
+  it("opens the Templates index for Templates, for a viewer too", () => {
+    for (const permissions of [OWNER, VIEWER]) {
+      const ctx = context(permissions);
+      byId(ctx, "page:templates")!.run();
+      expect(ctx.actions.navigate).toHaveBeenLastCalledWith(templatesHref(W));
+    }
+  });
 
   it("has no Screens page without viewDevices", () => {
     expect(ids(context(OWNER))).toContain("page:screens");

@@ -332,6 +332,7 @@ export const dashboardsEn = {
       archived: "Archived",
     },
     moreActions: "More actions",
+    browseTemplates: "Browse templates",
     installsFailed: {
       title: "Template updates could not be loaded",
       text: "Every dashboard is listed; which template has an update, and the way back for archived ones, show again once they load. Reload the page to try again.",
@@ -342,7 +343,6 @@ export const dashboardsEn = {
       studio: "Open in Studio",
       screens: "Show on screens",
       tv: "TV mode",
-      review: "Review update",
       duplicate: "Duplicate",
       delete: "Delete",
       switchBack: "Switch back",
@@ -453,6 +453,12 @@ export const dashboardsEn = {
       "{count, plural, one {# draft from the template update waits to be published.} other {# drafts from the template update wait to be published.}}",
     dataMark: "Update",
     copyChip: "Updated copy",
+    progressChip: "Update in progress",
+    /** What an update calls for (updateAction), wherever it is offered. */
+    actions: {
+      review: "Review update",
+      continue: "Continue update",
+    },
     previousUpdate: "Previous update: switch back or use it again",
     bulk: {
       label:
@@ -463,7 +469,7 @@ export const dashboardsEn = {
     withWidgets:
       "{count, plural, one {Decided with its widget: {names}} other {Decided with its # widgets: {names}}}",
     title: "Update {name}",
-    back: "Back to dashboards",
+    back: "Back to templates",
     versions: "Template version {from} → {to}",
     appsChanged:
       "Template version {version}: the app slides follow your apps and their settings.",
@@ -784,6 +790,96 @@ export const dashboardsEn = {
         "The updated dashboard can’t be made with these widgets: {names}. Stop this update, then review it again and keep your version of them.",
       unmergeableData:
         "{name} can’t be updated with these choices: {names}. Choose differently for them, then apply again.",
+    },
+  },
+  /** The Templates index (spec "Templates", plan Task 21). */
+  templatesPage: {
+    title: "Templates",
+    description:
+      "Start a dashboard from a template, and keep the ones you installed up to date.",
+    start: {
+      title: "Start from a template",
+      label: "Templates to start from",
+    },
+    roleCannot:
+      "A workspace editor, admin or owner can start dashboards from templates.",
+    cards: {
+      /** A template whose source the workspace does not have yet. */
+      needsSource: "Needs a source",
+      installed: "{count, plural, one {# installed} other {# installed}}",
+      /** Its only sources of the kind are not set up yet. */
+      setupPending: "Setup unfinished",
+      finishSetup: "Finish setting up {source} first.",
+      stores: {
+        description:
+          "Downloads, proceeds and ratings from App Store Connect or Google Play.",
+        connectFirst: "Add App Store Connect or Google Play as a source first.",
+      },
+      developer: {
+        description:
+          "Uptime, deploys, spend and users from your hosting and analytics, with a slide per project.",
+        connectFirst: "Add a hosting, uptime or analytics source first.",
+      },
+      overview: {
+        title: "Overview",
+        description: "One slide per connected source.",
+        connectFirst: "Add a source first.",
+      },
+      brand: {
+        title: "Brand",
+        description:
+          "An app or site from your sources, with its icon and colour.",
+        connectFirst: "Add a source with an app or site first.",
+      },
+      blank: {
+        title: "Blank",
+        description: "One empty slide in the format you choose.",
+      },
+    },
+    sourcesUnread: {
+      title: "Your sources could not be checked",
+      text: "Every template is shown; what each still needs shows again once your sources load.",
+    },
+    retry: "Try again",
+    installed: {
+      title: "Installed",
+      summary:
+        "{count, plural, one {# installed} other {# installed}}{updates, plural, =0 {} one { · # needs you} other { · # need you}}",
+    },
+    table: {
+      label: "Installed templates",
+      name: "Name",
+      template: "Template",
+      dashboards: "Dashboards",
+      status: "Status",
+    },
+    status: {
+      upToDate: "Up to date",
+      update: "Update available",
+      progress: "Update in progress",
+      problem: "Problem",
+    },
+    /** A row that needs the person, above the table. */
+    attention: {
+      update: "{name} has an update to review",
+      progress: "{name} has an update in progress",
+      /** Several installs: how many, each then a link of its own. */
+      several:
+        "{count, plural, one {# template has an update for you} other {# templates have an update for you}}",
+      /** An update action named with its install. */
+      actionLabel: "{action}: {name}",
+    },
+    menuLabel: "Actions for {name}",
+    menu: {
+      changeApps: "Change apps",
+      products: "Products",
+      openDashboard: "Open dashboard",
+    },
+    empty: "Nothing installed yet.",
+    unread: {
+      stores: "Installed App portfolios could not be loaded",
+      developer: "Installed Developer portfolios could not be loaded",
+      text: "The others are listed. Try again in a moment.",
     },
   },
   /**

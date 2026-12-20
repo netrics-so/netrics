@@ -36,10 +36,9 @@ import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal"
 import { useListQuery } from "@/components/page/use-list-query";
 import { workspacePath } from "@/lib/app-nav";
 import {
-  appPortfolioHref,
   dashboardHref,
-  developerPortfolioHref,
   newDashboardHref,
+  templatesHref,
   type NewDashboardChoice,
 } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -159,8 +158,6 @@ export function DashboardsGrid({
 }: DashboardsGridProps) {
   const t = useT("dashboardsPage");
   const updatesT = useT("storeUpdate");
-  const storesT = useT("storeTemplate");
-  const developerT = useT("developerTemplate");
   const screensT = useT("showOnScreens");
   const locale = useLocale();
   const router = useRouter();
@@ -304,12 +301,14 @@ export function DashboardsGrid({
         <DropdownMenuItem icon="show" render={<Link href={`${href}/tv`} />}>
           {t("menu.tv")}
         </DropdownMenuItem>
-        {can.edit && entry.update !== null && entry.updateHref ? (
+        {can.edit && entry.updateAction && entry.updateHref ? (
           <DropdownMenuItem
             icon="refresh"
             render={<Link href={entry.updateHref} />}
           >
-            {t("menu.review")}
+            {/* updateAction: Review until the update is started,
+                Continue while it is under way (as on Templates). */}
+            {updatesT(`actions.${entry.updateAction}`)}
           </DropdownMenuItem>
         ) : null}
         {can.create ? (
@@ -336,6 +335,16 @@ export function DashboardsGrid({
     );
   }
 
+  // A first dashboard: New dashboard, or one from a template.
+  const startActions = (
+    <>
+      {newDashboard()}
+      <Button variant="secondary" icon="template" asChild>
+        <Link href={templatesHref(workspaceId)}>{t("browseTemplates")}</Link>
+      </Button>
+    </>
+  );
+
   // No dashboard but archived ones: All is the real empty state, with the
   // Archived tile still offered above it.
   const empty =
@@ -347,7 +356,7 @@ export function DashboardsGrid({
           description={
             can.create ? t("emptyProject.text") : t("emptyProject.readOnly")
           }
-          {...(can.create ? { action: newDashboard() } : {})}
+          {...(can.create ? { action: startActions } : {})}
         />
       ) : (
         <EmptyState
@@ -360,7 +369,7 @@ export function DashboardsGrid({
                 ? t("empty.text")
                 : t("empty.readOnly")
           }
-          {...(can.create ? { action: newDashboard() } : {})}
+          {...(can.create ? { action: startActions } : {})}
         />
       )
     ) : (
@@ -394,19 +403,13 @@ export function DashboardsGrid({
             : t("description", { count: counts.all })
         }
         primaryAction={newDashboard(NEW_DASHBOARD)}
-        // Interim (plan Task 13 review, I2): the two template pages the
-        // old templates row linked. Task 21 replaces both with "Browse
-        // templates", which opens its Templates index.
+        // The templates (the old templates row's tiles, the two template
+        // pages) are on the Templates index.
         menuActions={[
           {
-            label: storesT("title"),
+            label: t("browseTemplates"),
             icon: "template",
-            render: <Link href={appPortfolioHref(workspaceId)} />,
-          },
-          {
-            label: developerT("title"),
-            icon: "template",
-            render: <Link href={developerPortfolioHref(workspaceId)} />,
+            render: <Link href={templatesHref(workspaceId)} />,
           },
         ]}
         moreLabel={t("moreActions")}

@@ -2097,29 +2097,31 @@ export function listStoreTemplateInstalls(
     `${storesPath(workspaceId, template)}/installs`,
   );
 }
+/** An install of either template: a Developer Portfolio's is marked. */
+export type TemplateInstall = StoreTemplateInstallList["installs"][number] & {
+  template?: "developer";
+};
+
 /**
  * The installs of both templates (server), each Developer Portfolio
- * install marked with its template, so update links lead to its review,
- * and whether a list could not be read (`failed`): a page that shows what
- * the installs say about its dashboards tells the reader instead of
- * acting as if there were none.
+ * install marked with its template, so its links lead to its own pages,
+ * and which list could not be read (`unread`): the Templates index says
+ * so instead of "nothing installed" (spec "Template installs that cannot
+ * be read"), and a page that shows what the installs say about its
+ * dashboards tells the reader instead of acting as if there were none.
+ * The other list's installs come back either way.
  */
-export async function readTemplateInstalls(
+export async function loadTemplateInstalls(
   forwarded: Headers,
   workspaceId: string,
-): Promise<{
-  installs: (StoreTemplateInstallList["installs"][number] & {
-    template?: "developer";
-  })[];
-  failed: boolean;
-}> {
-  let failed = false;
+): Promise<{ installs: TemplateInstall[]; unread: TemplateKind[] }> {
+  const unread: TemplateKind[] = [];
   const [stores, developer] = await Promise.all(
     (["stores", "developer"] as const).map((template) =>
       listStoreTemplateInstalls(forwarded, workspaceId, template).then(
         ({ installs }) => installs,
         () => {
-          failed = true;
+          unread.push(template);
           return [];
         },
       ),
@@ -2133,23 +2135,22 @@ export async function readTemplateInstalls(
         template: "developer" as const,
       })),
     ],
-    failed,
+    // In the lists' order, whichever answered first.
+    unread: (["stores", "developer"] as const).filter((template) =>
+      unread.includes(template),
+    ),
   };
 }
 
 /**
- * The installs of both templates (readTemplateInstalls); a list that
+ * The installs of both templates (loadTemplateInstalls); a list that
  * cannot be read is left out: pages work without updates.
  */
 export async function listTemplateInstalls(
   forwarded: Headers,
   workspaceId: string,
-): Promise<
-  (StoreTemplateInstallList["installs"][number] & {
-    template?: "developer";
-  })[]
-> {
-  return (await readTemplateInstalls(forwarded, workspaceId)).installs;
+): Promise<TemplateInstall[]> {
+  return (await loadTemplateInstalls(forwarded, workspaceId)).installs;
 }
 /** The same list in the browser, to reload it after a change. */
 export function readStoreTemplateInstalls(

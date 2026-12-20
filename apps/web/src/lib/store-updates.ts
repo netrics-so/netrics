@@ -118,6 +118,24 @@ export function stageOf(install: StoreInstall): Stage {
 }
 
 /**
+ * The action an install's update calls for, everywhere it is offered
+ * (the Templates row and its Banner, the Dashboards card's chip and
+ * menu): "review" while an update is available and not started,
+ * "continue" while one is under way, null otherwise (up to date, a
+ * finished update whose copy may still be named by `lastUpdate`, or an
+ * update that cannot be offered).
+ */
+export type UpdateAction = "review" | "continue";
+export function updateAction(install: StoreInstall): UpdateAction | null {
+  const stage = stageOf(install);
+  return stage === "review"
+    ? "review"
+    : stage === "progress"
+      ? "continue"
+      : null;
+}
+
+/**
  * The versions an update page names (#783): an applied update's own (the
  * install's version moves on when the update is applied, its dashboard
  * only when the copy is swapped in), else what the install is built from
