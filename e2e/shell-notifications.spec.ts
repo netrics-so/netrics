@@ -544,7 +544,16 @@ test.describe("in the real top bar", () => {
           clip: { x: 0, y: 0, width: 375, height: box.y + box.height + 4 },
         });
       };
-      const before = await row();
+      // Settled: the Overview streams in after its skeleton, and the
+      // first picture is the one that no longer changes.
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      let before = await row();
+      for (let tries = 0; tries < 20; tries += 1) {
+        await page.waitForTimeout(100);
+        const again = await row();
+        if (again.equals(before)) break;
+        before = again;
+      }
 
       const release = await holdSwitch(page);
       await page.getByTestId("menu-button").click();
