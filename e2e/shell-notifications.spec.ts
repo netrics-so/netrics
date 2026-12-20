@@ -575,6 +575,22 @@ test.describe("in the real top bar", () => {
         fill(t.projectNotSwitched, { project: "Marketing" }),
       );
       await expect(pill).toHaveAttribute("data-state", "notice");
+      // Playwright scrolls a click's target into view through every
+      // ancestor, also those a person cannot scroll (the shell clips with
+      // overflow hidden): with the Overview taller than the phone, the
+      // switcher's click left the shell scrolled. Back to where a person
+      // can only be.
+      await page.evaluate(() => {
+        for (const element of [
+          document.documentElement,
+          document.body,
+          document.querySelector('[data-testid="shell"]'),
+        ])
+          if (element && getComputedStyle(element).overflowY === "hidden")
+            element.scrollTop = 0;
+        if (getComputedStyle(document.documentElement).overflowY === "hidden")
+          window.scrollTo(0, 0);
+      });
       expect(await row()).toEqual(before);
       await expectNoHorizontalOverflow(page);
     });
