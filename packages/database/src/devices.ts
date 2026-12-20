@@ -378,7 +378,7 @@ export async function rotateDeviceRefreshToken(
   return { status: "invalid" };
 }
 
-/** Records that the device called in, at most once a minute. */
+/** Records that the device called in, at most once a minute; never on a revoked one. */
 export async function touchDevice(
   tx: Transaction,
   workspaceId: string,
@@ -391,6 +391,7 @@ export async function touchDevice(
       and(
         eq(schema.devices.workspaceId, workspaceId),
         eq(schema.devices.id, deviceId),
+        isNull(schema.devices.revokedAt),
         sql`(${schema.devices.lastSeenAt} is null or ${schema.devices.lastSeenAt} < now() - interval '1 minute')`,
       ),
     );

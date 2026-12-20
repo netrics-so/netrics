@@ -503,8 +503,40 @@ describe("ShowOnScreensFlyout", () => {
     expect(changes).toEqual([false]);
   });
 
-  it("a screen the server answers as revoked is not counted, and the flyout says so", async () => {
-    // The server takes a change to a revoked screen (#1271).
+  it("a screen the server refuses as revoked (409) is left out, and the screens after it are still sent (#1271)", async () => {
+    await mount([...FLEET(), device("s6", "Porch", null)]);
+    await tick("Hall");
+    await tick("Kitchen");
+    await tick("Porch");
+    // Kitchen is revoked in another window meanwhile: the server refuses
+    // any change to it.
+    change("s3", { revokedAt: ago(1) });
+    refuse = (id) => (id === "s3" ? new ApiError(409, "device_revoked") : null);
+    await act(async () => saveButton().click());
+    await settle();
+    expect(updateDevice.mock.calls.map((call) => call[1])).toEqual([
+      "s2",
+      "s3",
+      "s6",
+    ]);
+    expect(notice.update).toHaveBeenCalledWith({
+      kind: "success",
+      title: "Lobby is on 3 screens now",
+    });
+    expect(notice.dismiss).not.toHaveBeenCalled();
+    expect(
+      flyout()!.querySelector('[data-testid="show-on-screens-failure"]'),
+    ).toBeNull();
+    expect(flyout()!.textContent).toContain(
+      "Revoked meanwhile, so left out: Kitchen",
+    );
+    expect(changes).toEqual([]);
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("a screen an older server answers as revoked (200) is not counted, and the flyout says so", async () => {
+    // An older server took a change to a revoked screen; this one
+    // refuses it (409 device_revoked, #1271).
     await mount();
     await tick("Hall");
     await tick("Kitchen");

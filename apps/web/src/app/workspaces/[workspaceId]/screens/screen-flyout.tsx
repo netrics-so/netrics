@@ -95,6 +95,7 @@ export function ScreenFlyout({
   canManage,
   onOpenChange,
   onRevoked,
+  onRevokedElsewhere,
 }: {
   workspaceId: string;
   /** The screen it shows; null while closed. */
@@ -111,6 +112,11 @@ export function ScreenFlyout({
   onOpenChange: (open: boolean) => void;
   /** The screen was revoked here: the page shows it revoked at once. */
   onRevoked: (id: string) => void;
+  /**
+   * A save found the screen revoked elsewhere (#1271): the page moves the
+   * focus on once the row has left and the flyout has closed.
+   */
+  onRevokedElsewhere: (id: string) => void;
 }) {
   // The last screen shown, so the flyout can slide out with it.
   const [shown, setShown] = useState(row);
@@ -126,6 +132,7 @@ export function ScreenFlyout({
       canManage={canManage}
       onOpenChange={onOpenChange}
       onRevoked={onRevoked}
+      onRevokedElsewhere={onRevokedElsewhere}
     />
   );
 }
@@ -139,6 +146,7 @@ function ScreenPanel({
   canManage,
   onOpenChange,
   onRevoked,
+  onRevokedElsewhere,
 }: {
   workspaceId: string;
   row: ScreenRow;
@@ -152,6 +160,7 @@ function ScreenPanel({
   canManage: boolean;
   onOpenChange: (open: boolean) => void;
   onRevoked: (id: string) => void;
+  onRevokedElsewhere: (id: string) => void;
 }) {
   const t = useT("screens");
   const common = useT("common");
@@ -161,8 +170,12 @@ function ScreenPanel({
   const confirm = useConfirmation();
   const formId = `${useId()}screen`;
   const form = useScreenForm(workspaceId, row, {
-    // Revoked elsewhere: the list reads the screens again (#1271).
-    onRevoked: () => router.refresh(),
+    // Revoked elsewhere: the list reads the screens again, and the page
+    // moves the focus on once the row has left (#1271).
+    onRevoked: () => {
+      onRevokedElsewhere(row.id);
+      router.refresh();
+    },
   });
   const [revoking, setRevoking] = useState(false);
   /** Revoked here: nothing is unsaved any more, it is closing. */

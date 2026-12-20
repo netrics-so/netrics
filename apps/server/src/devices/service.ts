@@ -1006,7 +1006,8 @@ export function createDeviceService(deps: DeviceServiceDeps) {
             changes,
           );
           if (!device) {
-            // It was there under the lock: only a revocation keeps it out.
+            // Cannot happen under the row lock (checked above); kept as a
+            // second guard, not as the decision.
             return fail<Device>(409, DEVICE_REVOKED);
           }
           await insertAuditEvent(tx, {

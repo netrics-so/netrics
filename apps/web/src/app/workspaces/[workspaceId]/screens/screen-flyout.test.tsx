@@ -116,6 +116,7 @@ const SCOPED = (): ScreenRow =>
 let show: (next: ScreenRow | null) => void = () => {};
 const changes: boolean[] = [];
 const revoked: string[] = [];
+const elsewhere: string[] = [];
 function Page({
   initial,
   canManage,
@@ -140,6 +141,7 @@ function Page({
         if (!next) setOpen(null);
       }}
       onRevoked={(id) => revoked.push(id)}
+      onRevokedElsewhere={(id) => elsewhere.push(id)}
     />
   );
 }
@@ -161,6 +163,7 @@ beforeEach(() => {
   notify.mockReset();
   changes.length = 0;
   revoked.length = 0;
+  elsewhere.length = 0;
 });
 afterEach(async () => {
   await unmount?.();
@@ -421,6 +424,7 @@ describe("ScreenFlyout", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(notify).not.toHaveBeenCalled();
     expect(revoked).toEqual([]);
+    expect(elsewhere).toEqual(["s1"]);
     // Nothing left to save or to lose: no settings, no Save, and Close
     // closes without a question.
     expect(field(t.name)).toBeNull();

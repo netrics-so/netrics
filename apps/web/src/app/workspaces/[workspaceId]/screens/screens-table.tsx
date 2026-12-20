@@ -399,6 +399,19 @@ export function ScreensTable({
     router.refresh();
   }
 
+  /**
+   * A save in the flyout found the screen revoked elsewhere (#1271): the
+   * flyout says so and reads the list again. The row leaves All with it,
+   * so the focus moves on as after a revoke here, once the flyout closes;
+   * nothing is marked or said here.
+   */
+  function revokedElsewhere(id: string) {
+    const at = sorted.findIndex((other) => other.id === id);
+    if (at < 0) return;
+    const next = sorted[at + 1] ?? sorted[at - 1] ?? null;
+    moveFocusAfter(id, next?.id ?? null);
+  }
+
   async function revoke(row: ScreenRow) {
     if (busy.current || !canManage) return;
     busy.current = true;
@@ -596,6 +609,7 @@ export function ScreensTable({
           const row = rows.find((candidate) => candidate.id === id);
           if (row) revoked(row);
         }}
+        onRevokedElsewhere={revokedElsewhere}
       />
       {canManage ? (
         <PairFlyout

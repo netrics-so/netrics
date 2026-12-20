@@ -360,6 +360,14 @@ test("a screen revoked in another window meanwhile: Save says so, nothing is lef
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(screensUrl(workspaceId));
   await expect($.row(STORE_SCREEN_NAMES.kiosk)).toHaveCount(0);
+  // The focus moved on to a row's link, not lost on the page.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        document.activeElement?.getAttribute("data-screen-id"),
+      ),
+    )
+    .not.toBeNull();
   await gotoReady(page, `/workspaces/${workspaceId}/screens?show=revoked`);
   await expect($.row(STORE_SCREEN_NAMES.kiosk)).toHaveCount(1);
   expect(sent).toHaveLength(1);
