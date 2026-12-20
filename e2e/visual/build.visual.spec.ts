@@ -1,4 +1,10 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 
 import { dashboardsEn } from "../../apps/web/src/messages/dashboards/en.ts";
 import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
@@ -396,8 +402,8 @@ test.describe("screen-flyout-scoped", () => {
 // The full reduced set of variants.
 //
 // Three more states in a few variants each (the task's 20 baselines): a
-// card's menu open (the layer: Open in Studio, TV mode, Duplicate,
-// Delete; laptop in all three engines, and a phone); the Archived tile
+// card's menu open (the layer: Open in Studio, Show on screens, TV mode,
+// Duplicate, Delete; laptop in all three engines, and a phone); the Archived tile
 // pressed with the archived original muted,
 // its reason inside, its dated name masked; and an active project
 // without dashboards (the empty state, New dashboard twice).
@@ -440,7 +446,7 @@ test.describe("dashboards", () => {
       await lobby.getByRole("button", { name: new RegExp(name) }).click();
       const layer = page.getByRole("menu");
       await expect(layer).toBeVisible();
-      await expect(layer.getByRole("menuitem")).toHaveCount(4);
+      await expect(layer.getByRole("menuitem")).toHaveCount(5);
       await checkBuildPage(page, "dashboards-menu", v, { layer });
     });
   });
@@ -867,6 +873,115 @@ test.describe("theme-editor", () => {
       await colour("border").press("Tab");
       await expect(colour("border")).toHaveAttribute("aria-invalid", "true");
       await checkBuildPage(page, "theme-editor-blocked", v, { window: true });
+    });
+  });
+});
+
+// Show on screens (Task 15), three states in ten baselines:
+// - "show-on-screens": Lobby's flyout opened from the list
+//   (`?onscreens=<id>`), its screens read: "Lobby entrance" (offline) and
+//   "Lobby TV" ticked, "Sales iPad" showing the long-named dashboard, and
+//   the wall screen with the long name on Sales, fixed to DE, ticked here:
+//   its row says it shows Sales now and that its limit to DE is removed;
+//   Save names the count ("Show on 3 screens"); the revoked screen is
+//   absent. Phone, tablet, laptop (three engines) and wide (6).
+// - "show-on-screens-partial": the iPad and the wall ticked, the wall's
+//   request answered 500: the Banner "1 of 2 screens changed", the reason
+//   and what the wall still waits for; the screens read again. Phone and
+//   laptop (2).
+// - "show-on-screens-empty": a workspace without screens: the empty
+//   state with "Pair a screen". Phone and laptop (2).
+async function openShowOnScreens(
+  page: Page,
+  context: BrowserContext,
+  v: Variant,
+  screens: boolean,
+) {
+  const seed = await openBuildPage(
+    page,
+    context,
+    v,
+    (s) =>
+      `/workspaces/${s.workspaceId}/dashboards?onscreens=${s.dashboards.lobby}`,
+    { screens },
+  );
+  const flyout = page.getByRole("dialog", {
+    name: dashboardsEn.showOnScreens.title,
+  });
+  await expect(flyout).toBeVisible();
+  await expect(flyout).not.toHaveAttribute("data-starting-style");
+  return { seed, flyout };
+}
+
+/** A screen's row in the flyout, by its name. */
+const screenBox = (flyout: Locator, name: string) =>
+  flyout.locator("label").filter({ hasText: name }).getByRole("checkbox");
+
+test.describe("show-on-screens", () => {
+  dashboardsVariants(
+    ["phone-en-light", "tablet-en-light", "laptop-en-light", "wide-en-dark"],
+    (v) => {
+      test(`show-on-screens ${v.id}`, async ({ page, context }) => {
+        const { seed, flyout } = await openShowOnScreens(
+          page,
+          context,
+          v,
+          true,
+        );
+        const scoped = screenBox(flyout, seed.names.screenScoped!);
+        await hydrated(scoped);
+        await expect(flyout.getByRole("checkbox")).toHaveCount(4);
+        await scoped.click();
+        await expect(scoped).toBeChecked();
+        await expect(flyout.getByTestId("show-on-screens-save")).toBeEnabled();
+        // The click's focus off the row: the state, not a focus ring.
+        await flyout.focus();
+        await checkBuildPage(page, "show-on-screens", v, { layer: flyout });
+      });
+    },
+  );
+
+  dashboardsVariants(["phone-en-dark", "laptop-en-dark"], (v) => {
+    test(`show-on-screens-partial ${v.id}`, async ({ page, context }) => {
+      let calls = 0;
+      await page.route(/\/v1\/workspaces\/[^/]+\/devices\/[^/]+$/, (route) => {
+        if (route.request().method() !== "PATCH") return route.fallback();
+        calls += 1;
+        return calls === 2
+          ? route.fulfill({
+              status: 500,
+              contentType: "application/json",
+              body: JSON.stringify({ error: "internal_error" }),
+            })
+          : route.fallback();
+      });
+      const { seed, flyout } = await openShowOnScreens(page, context, v, true);
+      const handheld = screenBox(flyout, seed.names.screenHandheld!);
+      await hydrated(handheld);
+      await handheld.click();
+      await screenBox(flyout, seed.names.screenScoped!).click();
+      await flyout.getByTestId("show-on-screens-save").click();
+      const failure = flyout.getByTestId("show-on-screens-failure");
+      await expect(failure).toBeVisible();
+      await expect(handheld).toBeEnabled();
+      expect(calls).toBe(2);
+      await flyout.focus();
+      await checkBuildPage(page, "show-on-screens-partial", v, {
+        layer: flyout,
+      });
+    });
+  });
+
+  dashboardsVariants(["phone-en-dark", "laptop-en-dark"], (v) => {
+    test(`show-on-screens-empty ${v.id}`, async ({ page, context }) => {
+      const { flyout } = await openShowOnScreens(page, context, v, false);
+      const pair = flyout.getByRole("link", {
+        name: dashboardsEn.showOnScreens.empty.pair,
+      });
+      await hydrated(pair);
+      await checkBuildPage(page, "show-on-screens-empty", v, {
+        layer: flyout,
+      });
     });
   });
 });

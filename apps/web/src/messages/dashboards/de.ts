@@ -352,6 +352,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     menu: {
       open: "Öffnen",
       studio: "Im Studio öffnen",
+      screens: "Auf Bildschirmen zeigen",
       tv: "TV-Modus",
       review: "Update prüfen",
       duplicate: "Duplizieren",
@@ -397,6 +398,58 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       project: "Projekt",
       noProject: "Kein Projekt",
     },
+  },
+  showOnScreens: {
+    title: "Auf Bildschirmen zeigen",
+    description: "Wähle die Bildschirme, die {name} zeigen.",
+    intro:
+      "Ein Bildschirm zeigt immer nur ein Dashboard: Hakst du ihn hier an, zeigt er dieses statt des bisherigen.",
+    screens: "Bildschirme",
+    loading: "Bildschirme werden geladen …",
+    loadFailed: "Die Bildschirme konnten nicht geladen werden",
+    empty: {
+      title: "Noch keine Bildschirme",
+      text: "Ein Bildschirm ist ein Fernseher, Kiosk oder Tablet, das ein Dashboard zeigt. Kopple einen, dann kann er {name} zeigen.",
+      pair: "Bildschirm koppeln",
+    },
+    row: {
+      showsOther: "Zeigt jetzt {name}",
+      showsAnother: "Zeigt jetzt ein anderes Dashboard",
+      showsNone: "Zeigt jetzt kein Dashboard",
+      leaves: "Zeigt nach dem Speichern kein Dashboard",
+    },
+    limitRemoved: "Seine Beschränkung auf {limit} wird entfernt",
+    save: "Speichern",
+    saveCount:
+      "{count, plural, =0 {Auf keinem Bildschirm zeigen} one {Auf # Bildschirm zeigen} other {Auf # Bildschirmen zeigen}}",
+    saving: "Bildschirme für {name} werden geändert …",
+    saved:
+      "{count, plural, =0 {{name} ist jetzt auf keinem Bildschirm} one {{name} ist jetzt auf # Bildschirm} other {{name} ist jetzt auf # Bildschirmen}}",
+    partial:
+      "{done} von {total, plural, one {# Bildschirm} other {# Bildschirmen}} geändert",
+    willShow: "{screen} zeigt dann {dashboard}",
+    willShowNone: "{screen} zeigt dann kein Dashboard",
+    outstanding:
+      "Noch nicht gespeichert: {list}. Speichere noch einmal, um es zu versuchen.",
+    nothingLeft:
+      "Es ist nichts mehr zu speichern: Die Bildschirme sind so, wie du sie gewählt hast.",
+    unread:
+      "Die Bildschirme konnten nicht neu gelesen werden, die Liste ist also vielleicht nicht aktuell. Beim nächsten Speichern werden sie zuerst gelesen.",
+    repeated: "Das Ändern von {name} schlug wieder aus demselben Grund fehl",
+    repeatedText:
+      "Noch einmal speichern hilft gerade nicht. Ändere deine Auswahl oder schließe und versuche es später.",
+    revoked: "Inzwischen widerrufen und deshalb ausgelassen: {names}",
+    gone: {
+      title: "{name} wurde inzwischen archiviert oder gelöscht",
+      text: "Seine Bildschirme lassen sich hier nicht mehr wählen. Bildschirme, die vorher geändert wurden, bleiben geändert.",
+    },
+    discardTitle: "Deine Auswahl der Bildschirme verwerfen?",
+    discardText: "Die Bildschirme zeigen weiter, was sie jetzt zeigen.",
+    discard: "Verwerfen",
+    keepEditing: "Weiter auswählen",
+    notFound: "Dieses Dashboard gibt es nicht mehr.",
+    noAccess:
+      "Nur Inhaber und Admins wählen, welche Bildschirme ein Dashboard zeigen.",
   },
   storeUpdate: {
     badge: "Update verfügbar",

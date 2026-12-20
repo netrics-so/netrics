@@ -340,6 +340,7 @@ export const dashboardsEn = {
     menu: {
       open: "Open",
       studio: "Open in Studio",
+      screens: "Show on screens",
       tv: "TV mode",
       review: "Review update",
       duplicate: "Duplicate",
@@ -383,6 +384,55 @@ export const dashboardsEn = {
       project: "Project",
       noProject: "No project",
     },
+  },
+  showOnScreens: {
+    title: "Show on screens",
+    description: "Choose the screens that show {name}.",
+    intro:
+      "A screen shows one dashboard at a time: ticking one here replaces what it shows now.",
+    screens: "Screens",
+    loading: "Loading screens…",
+    loadFailed: "The screens could not be loaded",
+    empty: {
+      title: "No screens yet",
+      text: "A screen is a TV, kiosk or tablet that shows a dashboard. Pair one, and it can show {name}.",
+      pair: "Pair a screen",
+    },
+    row: {
+      showsOther: "Shows {name} now",
+      showsAnother: "Shows another dashboard now",
+      showsNone: "Shows no dashboard now",
+      leaves: "Shows no dashboard once saved",
+    },
+    limitRemoved: "Its limit to {limit} is removed",
+    save: "Save",
+    saveCount:
+      "{count, plural, =0 {Show on no screen} one {Show on # screen} other {Show on # screens}}",
+    saving: "Changing the screens of {name}…",
+    saved:
+      "{count, plural, =0 {{name} is on no screen now} one {{name} is on # screen now} other {{name} is on # screens now}}",
+    partial:
+      "{done} of {total, plural, one {# screen} other {# screens}} changed",
+    willShow: "{screen} will show {dashboard}",
+    willShowNone: "{screen} will show no dashboard",
+    outstanding: "Not saved yet: {list}. Save again to try.",
+    nothingLeft: "Nothing is left to save: the screens are as you chose.",
+    unread:
+      "The screens could not be read again, so this list may be out of date. Save again reads it first.",
+    repeated: "Changing {name} failed again for the same reason",
+    repeatedText:
+      "Saving again will not help now. Change your choice, or close and try later.",
+    revoked: "Revoked meanwhile, so left out: {names}",
+    gone: {
+      title: "{name} was archived or deleted meanwhile",
+      text: "Its screens can’t be chosen here any more. Screens changed before that stay changed.",
+    },
+    discardTitle: "Discard your choice of screens?",
+    discardText: "The screens keep showing what they show now.",
+    discard: "Discard",
+    keepEditing: "Keep choosing",
+    notFound: "That dashboard doesn’t exist any more.",
+    noAccess: "Only owners and admins choose which screens show a dashboard.",
   },
   storeUpdate: {
     badge: "Update available",

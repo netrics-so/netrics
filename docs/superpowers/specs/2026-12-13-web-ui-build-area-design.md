@@ -382,8 +382,9 @@ Layout: the card grid page.
   the theme's name (neutral), "Update available" or "Updated copy" (warning)
   for store-template dashboards. The accent dot goes: the thumbnail shows
   the accent. "On 2 screens" is the list's `screenCount`. The grid uses
-  `CardGrid`'s default minimum column width (18 rem): one column on a
-  phone, as many as fit on a wide window.
+  `CardGrid`'s `small` minimum column width (14 rem): one column on a
+  phone, two on a tablet (owner decision of 2026-12-20), four on a laptop,
+  six on a wide window.
 - Card menu ("Actions for {name}"): Open in Studio (`dashboards:update`),
   Show on screens (`devices:manage`), TV mode (opens the `…/tv` route),
   Review update (when one is available), Duplicate (`dashboards:create`),
@@ -504,13 +505,21 @@ Body: a sentence that a screen shows one dashboard at a time; then the
 workspace's active screens as a `FieldGroup` of `Checkbox` rows, each with
 its status chip and, when it shows another dashboard, "Shows {other} now"
 as its description, so the member sees what a tick takes away. A screen
-with a fixed scope says "Its limit to {filter} is removed" as soon as its
+with a fixed scope says "Its limit to {values} is removed" (the scope's values; the
+filters' names are not loaded here) as soon as its
 tick changes. No screens: an `EmptyState` with "Pair a screen" (opens the
 pairing flyout with this dashboard preselected). Footer: Cancel, "Save"
 ("Show on 3 screens" once something changed). Saving applies one
 `updateDevice` per changed screen, as today, with a progress notice; a
-failure part-way says how many moved and leaves the flyout open with the
-rest still ticked. After a save the page's chips are read again.
+failure part-way says how many moved and what each screen still waiting
+will show, and leaves the flyout open with the person's choice kept. It
+then reads the screens again, so the retry is worked out against how they
+are now: a screen that gained a fixed scope meanwhile says its limit goes
+(and the retry sends `scope: null`), a screen revoked meanwhile leaves the
+list with a line that says so, a dashboard archived or deleted meanwhile
+ends in a notice with Close only, and the same request failing the same
+way twice is said plainly while Save waits for a changed choice. After a
+save the page's chips are read again.
 
 The pure function `assignmentChanges` moves from `assign-tvs.tsx` to
 `lib/screens.ts` and gains one rule: a change for a screen that has a
@@ -1441,6 +1450,13 @@ overruled.
 - **Moving a scoped screen with "Show on screens" removes its scope, and
   the row says so first.** Reason: today the move fails without a reason.
   Overruled toward refusing: the row is disabled with the reason; small.
+- **The Studio's dialog removes a scoped screen's limit too, and its row
+  says so in the flyout's sentence, until stage 5 replaces the dialog.**
+  Reason: the dialog sends the same changes as the flyout
+  (`assignmentChanges`), so a move no longer fails with 409; the one line
+  on its row is the only change to the Studio. Overruled toward refusing
+  in the Studio: the dialog leaves scoped screens unticked with the
+  reason; small.
 - **Revoked screens only under their filter tile.** Reason: they are
   history, not fleet. Overruled: shown at the end of "All", dimmed; trivial.
 - **"Show on screens" available from the Dashboards list and the dashboard

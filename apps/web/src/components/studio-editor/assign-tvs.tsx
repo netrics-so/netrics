@@ -7,20 +7,9 @@ import type { Device } from "@netrics/contracts";
 import { apiErrorMessage, updateDevice } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { connectTvHref } from "@/lib/device-platform";
+import { assignmentChanges, scopeLimits } from "@/lib/screens";
 
-/** The TVs whose assignment changes: newly checked or unchecked. */
-export function assignmentChanges(
-  devices: ReadonlyArray<Pick<Device, "id" | "dashboardId">>,
-  dashboardId: string,
-  checked: ReadonlySet<string>,
-): Array<{ deviceId: string; dashboardId: string | null }> {
-  return devices.flatMap((device) => {
-    const shows = device.dashboardId === dashboardId;
-    const wanted = checked.has(device.id);
-    if (shows === wanted) return [];
-    return [{ deviceId: device.id, dashboardId: wanted ? dashboardId : null }];
-  });
-}
+export { assignmentChanges } from "@/lib/screens";
 
 /**
  * "Show on TVs": pick paired TVs to show this dashboard, with the existing
@@ -51,6 +40,9 @@ export function AssignTvs({
 }) {
   const locale = useLocale();
   const t = useT("studio.assignTvs");
+  // The flyout's sentence: moving a scoped screen removes its limit.
+  const limitT = useT("showOnScreens");
+  const yesNo = useT("devices");
   const common = useT("common");
   const dialog = useRef<HTMLDialogElement>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -84,9 +76,8 @@ export function AssignTvs({
     const updated = new Map<string, Device>();
     try {
       for (const change of changes) {
-        const { device } = await updateDevice(workspaceId, change.deviceId, {
-          dashboardId: change.dashboardId,
-        });
+        const { deviceId, ...body } = change;
+        const { device } = await updateDevice(workspaceId, deviceId, body);
         updated.set(device.id, device);
       }
       onAssigned(devices.map((device) => updated.get(device.id) ?? device));
@@ -123,6 +114,14 @@ export function AssignTvs({
                 ? (dashboardNames.get(device.dashboardId) ?? null)
                 : null;
               const shows = device.dashboardId === dashboardId;
+              const limit =
+                shows !== checked.has(device.id)
+                  ? scopeLimits(device.scope, {
+                      true: yesNo("yes"),
+                      false: yesNo("no"),
+                      missing: "—",
+                    })
+                  : null;
               return (
                 <li key={device.id}>
                   <label className="check">
@@ -147,6 +146,14 @@ export function AssignTvs({
                               : t("showsAnother")
                             : t("showsNone")}
                       </span>
+                      {limit ? (
+                        <>
+                          <br />
+                          <span className="muted">
+                            {limitT("limitRemoved", { limit })}
+                          </span>
+                        </>
+                      ) : null}
                     </span>
                   </label>
                 </li>

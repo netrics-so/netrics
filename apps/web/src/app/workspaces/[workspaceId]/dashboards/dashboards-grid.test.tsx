@@ -19,8 +19,11 @@ vi.mock("next/navigation", () => ({
 
 const duplicateDashboard = vi.fn();
 const deleteDashboard = vi.fn();
+const fetchDevices = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
+  fetchDevices: (...args: unknown[]) => fetchDevices(...args) as unknown,
+  fetchDashboards: async () => ({ dashboards: [] }),
   duplicateDashboard: (...args: unknown[]) =>
     duplicateDashboard(...args) as unknown,
   deleteDashboard: (...args: unknown[]) => deleteDashboard(...args) as unknown,
@@ -89,8 +92,8 @@ const sales = item(2, "Sales");
 const brand = item(3, "Brand", { screenCount: 1 });
 const ITEMS = [lobby, sales, brand];
 
-const OWNER = { create: true, edit: true, remove: true };
-const VIEWER = { create: false, edit: false, remove: false };
+const OWNER = { create: true, edit: true, remove: true, screens: true };
+const VIEWER = { create: false, edit: false, remove: false, screens: false };
 
 let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => {
@@ -98,6 +101,7 @@ beforeEach(() => {
   refresh.mockReset();
   duplicateDashboard.mockReset();
   deleteDashboard.mockReset();
+  fetchDevices.mockReset();
   notices.length = 0;
   updates.length = 0;
 });
@@ -409,10 +413,11 @@ describe("DashboardsGrid", () => {
     expect(window.history.length).toBe(entries);
   });
 
-  it("a menu holds Open in Studio, TV mode, Duplicate and Delete for an owner", async () => {
+  it("a menu holds Open in Studio, Show on screens, TV mode, Duplicate and Delete for an owner", async () => {
     await mount();
     expect(await openMenu("Lobby")).toEqual([
       t.menu.studio,
+      t.menu.screens,
       t.menu.tv,
       t.menu.duplicate,
       t.menu.delete,
@@ -424,8 +429,50 @@ describe("DashboardsGrid", () => {
       `/workspaces/${WS}/dashboards/${lobby.id}/studio`,
     );
     expect(entries[1]!.getAttribute("href")).toBe(
+      `/workspaces/${WS}/dashboards?onscreens=${lobby.id}`,
+    );
+    expect(entries[2]!.getAttribute("href")).toBe(
       `/workspaces/${WS}/dashboards/${lobby.id}/tv`,
     );
+  });
+
+  it("Show on screens opens its flyout as URL state, the list's filter kept", async () => {
+    fetchDevices.mockResolvedValue({ devices: [] });
+    await mount({ query: "?q=lob" });
+    await openMenu("Lobby");
+    await pick(t.menu.screens);
+    expect(window.location.search).toBe(`?q=lob&onscreens=${lobby.id}`);
+    // As the router renders the new URL.
+    await unmount?.();
+    await mount({ query: `?q=lob&onscreens=${lobby.id}` });
+    await settle();
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.textContent).toContain(dashboardsEn.showOnScreens.title);
+    expect(dialog.textContent).toContain(
+      dashboardsEn.showOnScreens.description.replace("{name}", "Lobby"),
+    );
+    expect(fetchDevices).toHaveBeenCalledWith(WS);
+  });
+
+  it("?onscreens= of an unknown dashboard, or for a role that may not manage screens, opens nothing and drops it", async () => {
+    fetchDevices.mockResolvedValue({ devices: [] });
+    await mount({ query: "?onscreens=nope" });
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(notices.map((notice) => notice.title)).toContain(
+      dashboardsEn.showOnScreens.notFound,
+    );
+    expect(window.location.search).toBe("");
+    notices.length = 0;
+    await unmount?.();
+    await mount({ query: `?onscreens=${lobby.id}`, can: VIEWER });
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(fetchDevices).not.toHaveBeenCalled();
+    expect(notices.map((notice) => notice.title)).toContain(
+      dashboardsEn.showOnScreens.noAccess,
+    );
+    expect(window.location.search).toBe("");
   });
 
   it("without dashboards shows the empty state with New dashboard, and no tiles", async () => {
