@@ -373,7 +373,7 @@ describe("DashboardsGrid", () => {
     expect(names()).toEqual([archived.name]);
   });
 
-  it("the header's menu leads to the two template pages", async () => {
+  it("the header's menu leads to the Templates index (the two template pages are there)", async () => {
     await mount();
     const more = [
       ...header().querySelectorAll<HTMLElement>("button[aria-haspopup]"),
@@ -389,13 +389,7 @@ describe("DashboardsGrid", () => {
     ];
     expect(
       entries.map((entry) => [entry.textContent, entry.getAttribute("href")]),
-    ).toEqual([
-      [dashboardsEn.storeTemplate.title, `/workspaces/${WS}/dashboards/stores`],
-      [
-        dashboardsEn.developerTemplate.title,
-        `/workspaces/${WS}/dashboards/developer`,
-      ],
-    ]);
+    ).toEqual([[t.browseTemplates, `/workspaces/${WS}/templates`]]);
   });
 
   it("?show=archived without archived dashboards and ?show=nope show All, and leave the URL in place", async () => {
@@ -475,13 +469,16 @@ describe("DashboardsGrid", () => {
     expect(window.location.search).toBe("");
   });
 
-  it("without dashboards shows the empty state with New dashboard, and no tiles", async () => {
+  it("without dashboards shows the empty state with New dashboard and Browse templates, and no tiles", async () => {
     await mount({ items: [] });
     const empty = emptyState()!;
     expect(empty.textContent).toContain(t.empty.title);
     expect(empty.textContent).toContain(t.empty.text);
     expect(buttonNamed(empty, t.newDashboard)?.getAttribute("href")).toBe(
       `/workspaces/${WS}/dashboards?new=blank`,
+    );
+    expect(buttonNamed(empty, t.browseTemplates)?.getAttribute("href")).toBe(
+      `/workspaces/${WS}/templates`,
     );
     expect(tile(t.tiles.all)).toBeUndefined();
     expect(grid()).toBeNull();
@@ -530,6 +527,7 @@ describe("DashboardsGrid", () => {
     await mount({ can: VIEWER, createReason: REASON, items: [] });
     expect(emptyState()!.textContent).toContain(t.empty.readOnly);
     expect(buttonNamed(emptyState()!, t.newDashboard)).toBeUndefined();
+    expect(buttonNamed(emptyState()!, t.browseTemplates)).toBeUndefined();
   });
 
   it("?new=blank opens the create flyout; ?new=nope and a viewer's ?new=blank open nothing and say why", async () => {

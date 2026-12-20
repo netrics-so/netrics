@@ -15,7 +15,7 @@ import { Skeleton } from "@netrics/ui/components/skeleton";
 import { Stepper } from "@netrics/ui/components/stepper";
 import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 
-import { dashboardsHref } from "@/lib/build-links";
+import { templatesHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { versionLine } from "@/lib/store-updates";
@@ -112,7 +112,7 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
   const title = t("title", { name: install.name });
   const back = (
     <Button variant="ghost" icon="chevron-left" asChild>
-      <Link href={dashboardsHref(workspaceId)}>{t("back")}</Link>
+      <Link href={templatesHref(workspaceId)}>{t("back")}</Link>
     </Button>
   );
 

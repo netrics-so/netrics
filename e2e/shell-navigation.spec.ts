@@ -117,6 +117,24 @@ test("each area shows its menu and opens its first item", async ({
     "aria-current",
     "true",
   );
+
+  // Templates is its own index; the template pages below Dashboards mark
+  // it, not Dashboards.
+  await page.getByTestId("area-build").click();
+  await page.getByTestId("nav-templates").click();
+  await expect(page).toHaveURL(`${ORIGIN}${base}/templates`);
+  await expect(page.getByTestId("nav-templates")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await gotoReady(page, `${base}/dashboards/stores`);
+  await expect(page.getByTestId("nav-templates")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(page.getByTestId("nav-dashboards")).not.toHaveAttribute(
+    "aria-current",
+  );
 });
 
 test("the menu toggles by the logo, the edge and Cmd/Ctrl+B, and a reload keeps it", async ({

@@ -1259,4 +1259,110 @@ test.describe("dashboard-page", () => {
       });
     });
   });
+
+// The Templates index (Task 21): "Start from a template" (five CardLinks
+// with what each needs) above "Installed" (a DataTable with the status
+// of each install). `templates`: all four installs (an App portfolio up
+// to date, a Developer portfolio, one with an update available and one
+// whose update was carried through, its archived name masked): laptop in
+// all three engines, tablet, wide and both phones. `templates-needs-
+// source`: a workspace with no source and nothing installed (the cards'
+// warnings that lead to Add source, the one line "Nothing installed
+// yet"). `templates-unread`: the Developer portfolio's list cannot be
+// read (an unreadable update row), so its banner with Try again stands
+// above the App portfolio's row. 10 baselines.
+test.describe("templates", () => {
+  const templatesPage = dashboardsEn.templatesPage;
+  const cards = (page: Page) =>
+    page
+      .getByRole("list", { name: templatesPage.start.label })
+      .getByRole("link");
+
+  forEachPageVariant((v) => {
+    const size = v.size.name;
+    if (
+      !(size === "laptop" && v.theme === "light") &&
+      !(size === "tablet" && v.theme === "light") &&
+      !(size === "wide" && v.theme === "dark") &&
+      size !== "phone"
+    )
+      return;
+    test(`templates ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/templates`,
+        { installs: ["stores", "developer", "update", "updated"] },
+      );
+      await expect(cards(page)).toHaveCount(5);
+      const table = page.getByRole("table", {
+        name: templatesPage.table.label,
+      });
+      await expect(table.getByRole("row")).toHaveCount(5);
+      await hydrated(cards(page).first());
+      await checkBuildPage(page, "templates", v, {
+        unpinned: true,
+        mask: maskArchivedName(page),
+      });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    if (
+      !(v.size.name === "laptop" && v.theme === "dark") &&
+      !(v.size.name === "phone" && v.theme === "light")
+    )
+      return;
+    test(`templates-needs-source ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/templates`,
+      );
+      await expect(page.getByText(templatesPage.empty)).toBeVisible();
+      await expect(
+        cards(page).filter({ hasText: templatesPage.cards.needsSource }),
+      ).toHaveCount(4);
+      await hydrated(cards(page).first());
+      await checkBuildPage(page, "templates-needs-source", v, {
+        unpinned: true,
+      });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    if (!(v.size.name === "tablet" && v.theme === "dark")) return;
+    test(`templates-unread ${v.id}`, async ({ page, context }) => {
+      const seed = await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/templates`,
+        { installs: ["stores", "developer"] },
+      );
+      // An update row whose drafts are not a list: the server cannot list
+      // the Developer portfolio's installs (503).
+      const { default: postgres } = await import("postgres");
+      const { ownerUrl } = await import("../support/owner-db.ts");
+      const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+      try {
+        await sql`
+          insert into data_template_updates
+            (workspace_id, request_id, from_version, to_version, decisions,
+             drafts, dashboards)
+          values (${seed.workspaceId}, ${seed.installs.developer!}, 1, 1,
+            '[]'::jsonb, '"unreadable"'::jsonb, '[]'::jsonb)`;
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+      await page.reload();
+      await expect(
+        page.getByText(templatesPage.unread.developer),
+      ).toBeVisible();
+      await hydrated(cards(page).first());
+      await checkBuildPage(page, "templates-unread", v);
+    });
+  });
 });

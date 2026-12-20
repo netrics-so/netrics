@@ -124,3 +124,19 @@ export function appPortfolioHref(workspaceId: string): string {
 export function developerPortfolioHref(workspaceId: string): string {
   return workspacePath(workspaceId, "dashboards/developer");
 }
+
+/** An installed Developer Portfolio's products (its page). */
+export function developerProductsHref(
+  workspaceId: string,
+  requestId: string,
+): string {
+  return workspacePath(
+    workspaceId,
+    `dashboards/developer/products/${encodeURIComponent(requestId)}`,
+  );
+}
+
+/** Add source (the Data area's catalogue of connectors). */
+export function addSourceHref(workspaceId: string): string {
+  return workspacePath(workspaceId, "connections/new");
+}

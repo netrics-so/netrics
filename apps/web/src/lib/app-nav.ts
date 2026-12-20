@@ -114,7 +114,7 @@ const ITEMS: readonly {
     key: "templates",
     area: "build",
     group: null,
-    route: "dashboards/stores",
+    route: "templates",
     icon: "template",
   },
   { key: "goals", area: "build", group: null, route: "goals", icon: "goal" },
@@ -265,6 +265,10 @@ export function activeNav(
     switch (first) {
       case "":
         return "overview";
+      // The Templates index, and the template pages below Dashboards
+      // (install, installed, products, update) that it leads to.
+      case "templates":
+        return "templates";
       case "dashboards":
         return second === "stores" || second === "developer"
           ? "templates"

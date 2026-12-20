@@ -332,6 +332,7 @@ export const dashboardsEn = {
       archived: "Archived",
     },
     moreActions: "More actions",
+    browseTemplates: "Browse templates",
     installsFailed: {
       title: "Template updates could not be loaded",
       text: "Every dashboard is listed; which template has an update, and the way back for archived ones, show again once they load. Reload the page to try again.",
@@ -463,7 +464,7 @@ export const dashboardsEn = {
     withWidgets:
       "{count, plural, one {Decided with its widget: {names}} other {Decided with its # widgets: {names}}}",
     title: "Update {name}",
-    back: "Back to dashboards",
+    back: "Back to templates",
     versions: "Template version {from} → {to}",
     appsChanged:
       "Template version {version}: the app slides follow your apps and their settings.",
@@ -790,6 +791,84 @@ export const dashboardsEn = {
    * The "New dashboard" flyout of the Dashboards list (spec "Create
    * dashboard"; the flyout's title is dashboardsPage.newDashboard).
    */
+  templatesPage: {
+    title: "Templates",
+    description:
+      "Start a dashboard from a template, and keep the ones you installed up to date.",
+    start: {
+      title: "Start from a template",
+      label: "Templates to start from",
+    },
+    roleCannot:
+      "A workspace editor, admin or owner can start dashboards from templates.",
+    cards: {
+      /** A template whose source the workspace does not have yet. */
+      needsSource: "Needs a source",
+      installed: "{count, plural, one {# installed} other {# installed}}",
+      stores: {
+        description:
+          "Downloads, proceeds and ratings from App Store Connect or Google Play.",
+        connectFirst: "Add App Store Connect or Google Play as a source first.",
+      },
+      developer: {
+        description:
+          "Uptime, deploys, spend and users from your hosting and analytics, with a slide per project.",
+        connectFirst: "Add a hosting, uptime or analytics source first.",
+      },
+      overview: {
+        title: "Overview",
+        description: "One slide per connected source.",
+        connectFirst: "Add a source first.",
+      },
+      brand: {
+        title: "Brand",
+        description:
+          "An app or site from your sources, with its icon and colour.",
+        connectFirst: "Add a source with an app or site first.",
+      },
+      blank: {
+        title: "Blank",
+        description: "One empty slide in the format you choose.",
+      },
+    },
+    sourcesUnread: {
+      title: "Your sources could not be checked",
+      text: "Every template is shown; what each still needs shows again once your sources load.",
+    },
+    retry: "Try again",
+    installed: {
+      title: "Installed",
+      summary:
+        "{count, plural, one {# installed} other {# installed}}{updates, plural, =0 {} one { · # needs you} other { · # need you}}",
+    },
+    table: {
+      label: "Installed templates",
+      name: "Name",
+      template: "Template",
+      dashboards: "Dashboards",
+      status: "Status",
+    },
+    status: {
+      upToDate: "Up to date",
+      update: "Update available",
+      progress: "Update in progress",
+      problem: "Problem",
+    },
+    menuLabel: "Actions for {name}",
+    menu: {
+      review: "Review update",
+      continue: "Continue update",
+      changeApps: "Change apps",
+      products: "Products",
+      openDashboard: "Open dashboard",
+    },
+    empty: "Nothing installed yet.",
+    unread: {
+      stores: "Installed App portfolios could not be loaded",
+      developer: "Installed Developer portfolios could not be loaded",
+      text: "The others are listed. Try again in a moment.",
+    },
+  },
   createDashboard: {
     inProject: "Starts in {project}",
     startWith: "Start with",

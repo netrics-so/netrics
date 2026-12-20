@@ -344,6 +344,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       archived: "Archiviert",
     },
     moreActions: "Weitere Aktionen",
+    browseTemplates: "Vorlagen ansehen",
     installsFailed: {
       title: "Vorlagen-Updates konnten nicht geladen werden",
       text: "Alle Dashboards sind aufgeführt; welche Vorlage ein Update hat und der Weg zurück für archivierte erscheinen wieder, sobald sie laden. Lade die Seite neu, um es noch einmal zu versuchen.",
@@ -480,7 +481,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     withWidgets:
       "{count, plural, one {Gilt auch für sein Widget: {names}} other {Gilt auch für seine # Widgets: {names}}}",
     title: "{name} aktualisieren",
-    back: "Zurück zu den Dashboards",
+    back: "Zurück zu den Vorlagen",
     versions: "Vorlagenversion {from} → {to}",
     appsChanged:
       "Vorlagenversion {version}: Die App-Folien folgen deinen Apps und ihren Einstellungen.",
@@ -817,6 +818,88 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "Das aktualisierte Dashboard lässt sich mit diesen Widgets nicht erstellen: {names}. Brich dieses Update ab, prüf es erneut und behalte für sie deine Version.",
       unmergeableData:
         "{name} lässt sich mit diesen Entscheidungen nicht aktualisieren: {names}. Entscheide für sie anders und wende es dann erneut an.",
+    },
+  },
+  templatesPage: {
+    title: "Vorlagen",
+    description:
+      "Starte ein Dashboard mit einer Vorlage und halte installierte Vorlagen aktuell.",
+    start: {
+      title: "Mit einer Vorlage starten",
+      label: "Vorlagen zum Starten",
+    },
+    roleCannot:
+      "Ein Workspace-Editor, Admin oder Inhaber kann Dashboards mit Vorlagen starten.",
+    cards: {
+      /** A template whose source the workspace does not have yet. */
+      needsSource: "Braucht eine Quelle",
+      installed: "{count, plural, one {# installiert} other {# installiert}}",
+      stores: {
+        description:
+          "Downloads, Erlöse und Bewertungen aus App Store Connect oder Google Play.",
+        connectFirst:
+          "Füge zuerst App Store Connect oder Google Play als Quelle hinzu.",
+      },
+      developer: {
+        description:
+          "Verfügbarkeit, Deploys, Kosten und Nutzer aus deinem Hosting und Analytics, mit einer Folie pro Projekt.",
+        connectFirst:
+          "Füge zuerst eine Hosting-, Verfügbarkeits- oder Analytics-Quelle hinzu.",
+      },
+      overview: {
+        title: "Übersicht",
+        description: "Eine Folie pro verbundener Quelle.",
+        connectFirst: "Füge zuerst eine Quelle hinzu.",
+      },
+      brand: {
+        title: "Marke",
+        description:
+          "Eine App oder Website aus deinen Quellen, mit Icon und Farbe.",
+        connectFirst:
+          "Füge zuerst eine Quelle mit einer App oder Website hinzu.",
+      },
+      blank: {
+        title: "Leer",
+        description: "Eine leere Folie im Format deiner Wahl.",
+      },
+    },
+    sourcesUnread: {
+      title: "Deine Quellen konnten nicht geprüft werden",
+      text: "Alle Vorlagen sind aufgeführt; was eine Vorlage noch braucht, erscheint wieder, sobald deine Quellen laden.",
+    },
+    retry: "Erneut versuchen",
+    installed: {
+      title: "Installiert",
+      summary:
+        "{count, plural, one {# installiert} other {# installiert}}{updates, plural, =0 {} one { · # braucht dich} other { · # brauchen dich}}",
+    },
+    table: {
+      label: "Installierte Vorlagen",
+      name: "Name",
+      template: "Vorlage",
+      dashboards: "Dashboards",
+      status: "Status",
+    },
+    status: {
+      upToDate: "Aktuell",
+      update: "Update verfügbar",
+      progress: "Update läuft",
+      problem: "Problem",
+    },
+    menuLabel: "Aktionen für {name}",
+    menu: {
+      review: "Update prüfen",
+      continue: "Update fortsetzen",
+      changeApps: "Apps ändern",
+      products: "Produkte",
+      openDashboard: "Dashboard öffnen",
+    },
+    empty: "Noch nichts installiert.",
+    unread: {
+      stores: "Installierte App-Portfolios konnten nicht geladen werden",
+      developer:
+        "Installierte Developer-Portfolios konnten nicht geladen werden",
+      text: "Die anderen sind aufgeführt. Versuche es gleich noch einmal.",
     },
   },
   createDashboard: {

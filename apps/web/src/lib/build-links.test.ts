@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addSourceHref,
   appPortfolioHref,
   dashboardHref,
   dashboardsHref,
   developerPortfolioHref,
+  developerProductsHref,
   goalHref,
   newDashboardHref,
   onScreensHref,
@@ -80,9 +82,13 @@ describe("build-links", () => {
     );
   });
 
-  it("the two template pages (until Task 21's Templates index links them)", () => {
+  it("the two template pages the Templates index links, and a Developer Portfolio's products", () => {
     expect(appPortfolioHref("w1")).toBe(`${W}/dashboards/stores`);
     expect(developerPortfolioHref("w1")).toBe(`${W}/dashboards/developer`);
+    expect(addSourceHref("w1")).toBe(`${W}/connections/new`);
+    expect(developerProductsHref("w1", "r1")).toBe(
+      `${W}/dashboards/developer/products/r1`,
+    );
   });
 
   it("encodes what it is given", () => {

@@ -3,7 +3,9 @@ import postgres from "postgres";
 
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
+import { templatesHref } from "../apps/web/src/lib/build-links.ts";
 import type { Locale } from "./support/labels.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
@@ -70,7 +72,7 @@ async function seed(workspaceId: string) {
 
 /**
  * The Developer Portfolio (#876), in English and German: the customer
- * starts it from the dashboards page with a Railway and a PostHog source
+ * starts it from the Templates index with a Railway and a PostHog source
  * in a project, and gets the overview (what is not up, deploys today,
  * spend this month, active users) and the project's slide. The overview's
  * active users are yesterday's complete UTC day from PostHog.
@@ -79,19 +81,17 @@ test("the Developer portfolio installs with an overview and a slide per project"
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { developerTemplate: d, dashboardsPage: list } = catalog(locale);
+  const { developerTemplate: d, templatesPage: list } = catalog(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   await seed(workspaceId);
 
-  // The Dashboards list's header menu leads to the template (until plan
-  // Task 21's Templates index takes its place).
-  await gotoReady(page, `/workspaces/${workspaceId}/dashboards`);
-  await page
-    .getByTestId("content")
-    .getByRole("button", { name: list.moreActions })
-    .locator("visible=true")
-    .click();
-  await page.getByRole("menuitem", { name: d.title }).click();
+  // The Templates index leads to the template (plan Task 21).
+  await gotoReady(page, templatesHref(workspaceId));
+  const card = page
+    .getByRole("list", { name: list.start.label })
+    .getByRole("link", { name: new RegExp(`^${d.title}`) });
+  await hydrated(card);
+  await card.click();
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${workspaceId}/dashboards/developer$`),
   );
