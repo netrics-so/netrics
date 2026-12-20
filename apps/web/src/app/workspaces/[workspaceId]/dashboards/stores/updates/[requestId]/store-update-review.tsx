@@ -21,11 +21,10 @@ import { useLeaveGuard } from "@/lib/leave-guard";
 import { versionLine } from "@/lib/store-updates";
 
 import { withChoice } from "./update/decisions";
-import { ProgressView, StatusLine, Steps } from "./update/progress-view";
+import { ProgressView, StatusLine } from "./update/progress-view";
 import {
   ApplyButton,
   ReviewContent,
-  ReviewView,
   reviewProgress,
   useDecidedText,
 } from "./update/review-view";
@@ -38,14 +37,6 @@ import {
   useStoreUpdate,
   type StoreUpdateReviewProps,
 } from "./update/use-store-update";
-
-// What the tests import from here (the install form imports from update/).
-export {
-  DashboardSteps,
-  confirmSwap,
-  swapConfirmation,
-} from "./update/dashboard-steps";
-export { ProgressView, ReviewView, Steps, withChoice };
 
 /**
  * A store-template update (11E), from review to the screens: 1 review the
@@ -105,6 +96,17 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
     applying.current = true;
     void apply().finally(() => {
       applying.current = false;
+    });
+  };
+  // Stopping asks first (the hook's question); a second press in the
+  // same moment asks nothing more.
+  const stopping = useRef(false);
+  const onStop = () => {
+    if (stopping.current) return;
+    stopping.current = true;
+    actions.close();
+    window.setTimeout(() => {
+      stopping.current = false;
     });
   };
   const title = t("title", { name: install.name });
@@ -190,6 +192,20 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
           <Decided progress={progress} />
         ) : stage === "finished" ? (
           changeApps
+        ) : stage === "progress" && update ? (
+          // The way out of an open update, where a wizard keeps its
+          // cancel: the footer's start. The steps hold their own actions.
+          <Button
+            variant="ghost"
+            loading={pending === "close:"}
+            disabled={pending !== null}
+            {...(pending !== null && pending !== "close:"
+              ? { disabledReason: t("progress.busyReason") }
+              : {})}
+            onClick={onStop}
+          >
+            {pending === "close:" ? t("progress.closing") : t("progress.close")}
+          </Button>
         ) : null
       }
       footer={
@@ -295,7 +311,6 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
             publishFailure={publishFailure}
             actions={actions}
             closable={stage === "progress"}
-            withSteps={false}
           />
         </div>
       ) : null}

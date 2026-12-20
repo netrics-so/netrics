@@ -377,13 +377,18 @@ export async function installDeveloper(
  * every proposed removal kept), its drafts published at the versions whose
  * impact was read, the dashboard's updated copy made and swapped onto the
  * original's screens. The original is then archived (11E). Answers the
- * original and the copy.
+ * original and the copy (null when stopped before it).
+ *
+ * `stopBefore` leaves the update at that step, as the page shows it:
+ * "publish" (applied, its drafts not published), "copy" (published, no
+ * copy yet) or "swap" (the copy made, the screens not moved).
  */
 export async function finishUpdate(
   page: Page,
   workspaceId: string,
   requestId: string,
-): Promise<{ updateId: string; originalId: string; copyId: string }> {
+  options: { stopBefore?: "publish" | "copy" | "swap" } = {},
+): Promise<{ updateId: string; originalId: string; copyId: string | null }> {
   const stores = `/v1/workspaces/${workspaceId}/dashboard-templates/stores`;
   const send = async <T>(method: "GET" | "POST", path: string, data?: Json) => {
     const response = await page.request.fetch(`${stores}${path}`, {
@@ -416,6 +421,10 @@ export async function finishUpdate(
     basis: plan.basis,
     decisions,
   });
+  const [dashboard] = applied.dashboards;
+  expect(dashboard, "the update's dashboard").toBeDefined();
+  const stopped = { updateId: applied.id, originalId: dashboard!.originalId };
+  if (options.stopBefore === "publish") return { ...stopped, copyId: null };
   const { versions } = await send<{ versions: Json[] }>(
     "GET",
     `/installs/${requestId}/updates/${applied.id}/impact`,
@@ -426,17 +435,17 @@ export async function finishUpdate(
     { versions },
   );
   expect(published.failed, "a draft that did not publish").toBeNull();
-  const [dashboard] = applied.dashboards;
-  expect(dashboard, "the update's dashboard").toBeDefined();
+  if (options.stopBefore === "copy") return { ...stopped, copyId: null };
   const key = encodeURIComponent(dashboard!.key);
   const copied = await send<Update>(
     "POST",
     `/updates/${applied.id}/dashboards/${key}/copy`,
     {},
   );
-  await send("POST", `/updates/${applied.id}/dashboards/${key}/swap`);
   const copyId = copied.dashboards.find(
     (d) => d.key === dashboard!.key,
   )!.copyId!;
-  return { updateId: applied.id, originalId: dashboard!.originalId, copyId };
+  if (options.stopBefore === "swap") return { ...stopped, copyId };
+  await send("POST", `/updates/${applied.id}/dashboards/${key}/swap`);
+  return { ...stopped, copyId };
 }

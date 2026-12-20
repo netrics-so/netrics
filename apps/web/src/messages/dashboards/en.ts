@@ -443,12 +443,7 @@ export const dashboardsEn = {
     },
     steps: {
       label: "Progress",
-      review: "Review and apply",
       publish: "Publish the data drafts",
-      copy: "Create the updated dashboard",
-      compare: "Compare in Studio",
-      swap: "Use it on your screens",
-      done: "done",
     },
     summary: {
       measures: {
@@ -666,14 +661,25 @@ export const dashboardsEn = {
       publishingAll: "Publishing…",
       publishAllName:
         "{count, plural, one {the draft of this update} other {the # drafts of this update}}",
-      publishFailed:
-        "Stopped at {name}: {error} The drafts above it are published. Fix it in data settings, then publish the rest.",
+      publishFailed: "Publishing stopped at {name}",
+      publishDone:
+        "{count, plural, =0 {No draft is published yet.} one {The draft above it is published.} other {The # drafts above it are published.}}",
+      publishFix: "Fix it in data settings, then publish the rest.",
+      publishAgain: "Publish all in order again to review what changed.",
+      publishedAll:
+        "Every draft is published, and your data reads them now. Nothing is left to do here.",
       noDrafts: "This update changes no data.",
+      draftsLabel: "Drafts of this update, in publishing order",
+      columns: { item: "Draft", kind: "Kind", state: "State" },
       published: "Published",
-      draft: "Draft, not published yet",
-      stale:
-        "Needs publishing again: it was published before the drafts above it and still reads their earlier versions",
+      draft: "Not published yet",
+      stale: "Needs publishing again",
+      staleDetail:
+        "It was published before the drafts above it and still reads their earlier versions.",
       openDraft: "Open in data settings",
+      busyReason: "Wait until the step that is running is done.",
+      stepDone: "Done",
+      liveOriginal: "Your screens show the original.",
       checkAgain: "Check again",
       copyWaiting:
         "Publish every draft first: the updated dashboard shows published data only.",
@@ -691,6 +697,8 @@ export const dashboardsEn = {
       screens:
         "{count, plural, =0 {No screen shows this dashboard yet.} one {Moves # screen: {screens}} other {Moves # screens: {screens}}}",
       swap: "Use it on my screens",
+      switchScreens:
+        "{count, plural, =0 {Use the updated dashboard} one {Switch # screen} other {Switch # screens}}",
       swapping: "Moving screens…",
       swapHint:
         "Every screen moves in one step. The original is archived, not deleted.",
@@ -716,7 +724,10 @@ export const dashboardsEn = {
         "Stop this update? Its data drafts stay as normal drafts, and nothing on your screens changes.",
       recreate: "Create the copy again",
       discardEdits: "Discard my edits to the copy and create it again",
-      finished: "Update finished.",
+      doneTitle: "Update finished",
+      doneOnScreens:
+        "Every step is done. Switch back below at any time to put your original on the screens again.",
+      closeUpdate: "Close update",
       unmergeable:
         "The updated dashboard can’t be made with these widgets: {names}. Stop this update, then review it again and keep your version of them.",
       unmergeableData:

@@ -284,11 +284,11 @@ test("a paired browser screen plays offline and changes only on publish or swap"
     );
 
     // The model draft: previewed (nothing changes), then published.
-    const publishStep = page
-      .locator("section")
-      .filter({ has: page.getByRole("heading", { name: u.steps.publish }) });
-    await publishStep
-      .getByRole("link", { name: u.progress.openDraft })
+    // The drafts table: each row is a link to its draft in data settings.
+    await page
+      .getByRole("region", { name: u.steps.publish })
+      .getByRole("table", { name: u.progress.draftsLabel })
+      .getByRole("link")
       .first()
       .click();
     await expect(page).toHaveURL(/\/data\?model=/);
@@ -327,8 +327,13 @@ test("a paired browser screen plays offline and changes only on publish or swap"
     await unchanged(published, "after creating the updated copy");
 
     // The swap moves the screen to the copy at its next poll.
-    await page.getByRole("button", { name: u.progress.swap }).click();
-    await confirmIn(u.progress.swap);
+    // One screen shows the original: "Switch 1 screen", and the
+    // question's confirm button says the same.
+    const switchOne = /one \{([^}]*)\}/
+      .exec(u.progress.switchScreens)![1]!
+      .replace("#", "1");
+    await page.getByRole("button", { name: switchOne, exact: true }).click();
+    await confirmIn(switchOne);
     await expect(
       page.getByRole("status").filter({ hasText: u.done.swap }),
     ).toBeVisible();

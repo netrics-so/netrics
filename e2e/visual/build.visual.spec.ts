@@ -5,6 +5,8 @@ import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
 import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
 import { hydrated } from "../support/hydrated.ts";
 import { fill } from "../support/labels.ts";
+import { ORIGIN } from "../support/origin.ts";
+import { finishUpdate } from "../support/store-template.ts";
 import { CONTENT } from "./area-page.ts";
 import {
   checkBuildPage,
@@ -660,6 +662,124 @@ test.describe("approve", () => {
       await checkBuildPage(page, "approve-done", v, {
         target: page.locator("main"),
       });
+    });
+  });
+});
+
+// The template update's Publish and Switch screens steps (Task 28), from
+// the same install (seed `installs: ["update"]`) carried through the API
+// to the step shown (finishUpdate, stopped before it).
+const updatePath = (s: BuildWorkspace) =>
+  `/workspaces/${s.workspaceId}/dashboards/stores/updates/${s.installs.update!.requestId}`;
+
+// Publish, stopped at a draft: "Publish all in order" confirmed, and the
+// last draft in publishing order found edited since its impact was read
+// (its confirmed version is not the one in data settings), so the run
+// publishes the drafts before it and stops there: the error Banner with
+// what is and is not published and the way to the draft, the drafts
+// table with its states and the stopped draft's error as its row's
+// detail, the dashboard's Card waiting for the drafts. The Stepper on
+// Publish.
+test.describe("update-publish", () => {
+  forEachPageVariant((v) => {
+    test(`update-publish ${v.id}`, async ({ page, context }) => {
+      const s = await openBuildPage(page, context, v, updatePath, {
+        installs: ["update"],
+      });
+      const { requestId } = s.installs.update!;
+      await finishUpdate(page, s.workspaceId, requestId, {
+        stopBefore: "publish",
+      });
+      const { installs } = await read<{
+        installs: {
+          requestId: string;
+          openUpdate: { drafts: { recordId: string }[] } | null;
+        }[];
+      }>(
+        page,
+        `/v1/workspaces/${s.workspaceId}/dashboard-templates/stores/installs`,
+      );
+      const drafts = installs.find((i) => i.requestId === requestId)!
+        .openUpdate!.drafts;
+      const stopAt = drafts.at(-1)!.recordId;
+      await page.route("**/updates/*/publish", async (route) => {
+        const body = route.request().postDataJSON() as {
+          versions: { recordId: string; version: number }[];
+        };
+        await route.continue({
+          postData: JSON.stringify({
+            versions: body.versions.map((entry) =>
+              entry.recordId === stopAt
+                ? { ...entry, version: entry.version + 1 }
+                : entry,
+            ),
+          }),
+        });
+      });
+      await page.reload();
+      const u = dashboardsEn.storeUpdate;
+      const publishAll = page.getByRole("button", {
+        name: u.progress.publishAll,
+      });
+      await hydrated(publishAll);
+      await publishAll.click();
+      const confirm = page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Publish", exact: true });
+      await expect(confirm).toBeEnabled();
+      await confirm.click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      const banner = page.getByRole("alert").filter({
+        hasText: "Publishing stopped at",
+      });
+      await expect(banner).toBeVisible();
+      await expect(
+        page
+          .getByRole("navigation", { name: u.stepper.label })
+          .locator('[aria-current="step"]'),
+      ).toContainText(u.stepper.publish);
+      await page.unroute("**/updates/*/publish");
+      await checkBuildPage(page, "update-publish", v, { wizard: true });
+    });
+  });
+});
+
+// Switch screens: the drafts published and the updated copy made, a
+// screen on the original: the dashboard's Card says the screens show
+// the original, Copy done, Compare's two links, "Moves 1 screen: Lobby
+// TV" and "Switch 1 screen"; the Stepper on Switch screens. One screen:
+// the API lists screens of the same age in no fixed order, so two would
+// be named in either order.
+test.describe("update-switch", () => {
+  forEachPageVariant((v) => {
+    test(`update-switch ${v.id}`, async ({ page, context }) => {
+      const s = await openBuildPage(page, context, v, updatePath, {
+        installs: ["update"],
+        screens: true,
+      });
+      const { originalId } = await finishUpdate(
+        page,
+        s.workspaceId,
+        s.installs.update!.requestId,
+        { stopBefore: "swap" },
+      );
+      const moved = await page.request.patch(
+        `/v1/workspaces/${s.workspaceId}/devices/${s.screens!.online}`,
+        { headers: { origin: ORIGIN }, data: { dashboardId: originalId } },
+      );
+      expect(moved.status(), await moved.text()).toBe(200);
+      await page.reload();
+      const u = dashboardsEn.storeUpdate;
+      const switchScreens = page.getByRole("button", {
+        name: "Switch 1 screen",
+      });
+      await hydrated(switchScreens);
+      await expect(
+        page
+          .getByRole("navigation", { name: u.stepper.label })
+          .locator('[aria-current="step"]'),
+      ).toContainText(u.stepper.switch);
+      await checkBuildPage(page, "update-switch", v, { wizard: true });
     });
   });
 });

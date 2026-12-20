@@ -51,3 +51,30 @@ export function currentUpdateStep(
   if (stage === "review" || !update) return 0;
   return progressStep(update) - 1;
 }
+
+/**
+ * Where one dashboard of an update stands on the Stepper's Copy, Compare
+ * and Switch screens: the Stepper's own rule (currentUpdateStep,
+ * updateSteps) applied to the update with this dashboard alone, so a
+ * dashboard's Card and the Stepper never disagree on what is done.
+ */
+export function dashboardStepStates(
+  update: StoreTemplateUpdate,
+  entry: StoreTemplateUpdate["dashboards"][number],
+): Record<"copy" | "compare" | "switch", StepState> {
+  const alone = { ...update, drafts: [], dashboards: [entry] };
+  const states = Object.fromEntries(
+    updateSteps(
+      currentUpdateStep("progress", alone),
+      Object.fromEntries(UPDATE_STEPS.map((id) => [id, id])) as Record<
+        UpdateStep,
+        string
+      >,
+    ).map((step) => [step.id, step.state]),
+  );
+  return {
+    copy: states.copy!,
+    compare: states.compare!,
+    switch: states.switch!,
+  };
+}
