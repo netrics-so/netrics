@@ -7,7 +7,8 @@ import { getT } from "@/lib/i18n/server";
 /**
  * The dashboard page while it loads (spec "Dashboard", States): the
  * header's skeleton (breadcrumb, name, chips) above a 16:9 skeleton of the
- * surface, shaped like the page so nothing jumps when it arrives.
+ * surface, shaped like the page so nothing jumps when it arrives. In the
+ * route group `(page)`: TV mode and the Studio do not get it.
  */
 export default async function DashboardLoading() {
   const t = await getT("dashboard");

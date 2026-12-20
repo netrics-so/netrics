@@ -28,9 +28,9 @@ import {
 import { resolveDashboardTheme } from "@/lib/studio-theme";
 import { referencedImageIds } from "@/lib/studio-widgets";
 
-import { DashboardHeader } from "./dashboard-header";
-import { DashboardView } from "./dashboard-view";
-import type { TileConnection } from "./metric-tile";
+import { DashboardHeader } from "../dashboard-header";
+import { DashboardView } from "../dashboard-view";
+import type { TileConnection } from "../metric-tile";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +57,11 @@ interface DashboardPageProps {
  * The screens that show it are counted from `listDevices`, for a role
  * with `devices:view` only (getDashboard carries no count): the chip
  * "On 2 screens" or "Not shown", and Delete's question.
+ *
+ * It sits in the route group `(page)` with its loading.tsx, so that
+ * skeleton is this page's alone: TV mode and the Studio below
+ * `[dashboardId]` keep loading as they did (an admin skeleton in front of
+ * a wall screen would be wrong, and it shifted their first render).
  */
 export default async function DashboardPage({ params }: DashboardPageProps) {
   const { workspaceId, dashboardId } = await params;
