@@ -59,7 +59,7 @@ import {
 import { screenCounts } from "../screens/screen-filters";
 import { screenRows } from "../screens/screen-rows";
 import { GetStarted } from "./get-started";
-import { OverviewFailure } from "./overview-failure";
+import { OverviewFailure, OverviewNotLoaded } from "./overview-failure";
 import {
   OverviewScreensTable,
   type OverviewScreen,
@@ -265,13 +265,16 @@ export default async function OverviewPage({
     items === null || sources === null || (may.viewScreens && screens === null);
 
   // At most one Banner: a sign-in's outcome wins (OAuthOutcomeBanner,
-  // shown once), else the notice of what could not be read, else how
-  // many of the project's sources need attention.
+  // shown once); else how many of the project's sources need attention
+  // (what needs a person among the parts that did load); else the notice
+  // of what could not be read, with the page's one Try again. When the
+  // notice is not the Banner, each failed part carries its own small
+  // Try again in its quiet line, so a retry is always in reach.
   const oauthShown = outcome !== null && outcome !== "connected";
+  const failureNotice = !oauthShown && attention === 0 && failed;
+  const inlineRetry = failed && !failureNotice;
   const banner: ReactNode = oauthShown ? (
     <OAuthOutcomeBanner outcome={outcome} />
-  ) : failed ? (
-    <OverviewFailure title={t("failed.title")} data-testid="overview-failed" />
   ) : attention > 0 ? (
     <Banner
       tone="warning"
@@ -291,6 +294,8 @@ export default async function OverviewPage({
     >
       {t("attention.text")}
     </Banner>
+  ) : failed ? (
+    <OverviewFailure title={t("failed.title")} data-testid="overview-failed" />
   ) : null;
 
   const failedCard = (label: string, icon: "dashboard" | "screen" | "plug") => (
@@ -521,6 +526,14 @@ export default async function OverviewPage({
           {cards}
         </ul>
       )}
+      {inlineRetry && sources === null ? (
+        // The sources have no section: their quiet line is under the cards.
+        <OverviewNotLoaded
+          retry
+          text={t("failed.sources")}
+          data-testid="overview-sources-failed"
+        />
+      ) : null}
       {steps ? (
         <GetStarted steps={steps} projectName={project} />
       ) : (
@@ -543,12 +556,11 @@ export default async function OverviewPage({
               )}
             >
               {screens === null ? (
-                <p
-                  className="m-0 text-sm text-ink-muted"
+                <OverviewNotLoaded
+                  retry={inlineRetry}
+                  text={t("failed.card")}
                   data-testid="overview-screens-failed"
-                >
-                  {t("failed.card")}
-                </p>
+                />
               ) : screens.length === 0 ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="m-0 text-sm text-ink-muted">
@@ -601,12 +613,11 @@ export default async function OverviewPage({
                 ))}
               </CardGrid>
             ) : (
-              <p
-                className="m-0 text-sm text-ink-muted"
+              <OverviewNotLoaded
+                retry={inlineRetry}
+                text={t("failed.card")}
                 data-testid="overview-dashboards-failed"
-              >
-                {t("failed.card")}
-              </p>
+              />
             )}
           </Section>
         </div>

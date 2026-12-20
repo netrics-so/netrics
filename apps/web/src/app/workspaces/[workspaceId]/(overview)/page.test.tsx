@@ -136,14 +136,22 @@ beforeEach(() => {
   api.listConnections.mockResolvedValue({ connections: [] });
 });
 
-async function render() {
+async function render(query: Record<string, string> = {}) {
   return renderI18n(
     await OverviewPage({
       params: Promise.resolve({ workspaceId: W }),
-      searchParams: Promise.resolve({}),
+      searchParams: Promise.resolve(query),
     }),
   );
 }
+
+/** A source of the project whose sign-in failed (needs attention). */
+const failing = {
+  id: "c-1",
+  name: "Railway apps",
+  setupPending: false,
+  state: { health: "auth_failed", failedSyncs: 0 },
+};
 
 describe("the Overview page", () => {
   it("reads the active project's sources and dashboards only: no unscoped list", async () => {
@@ -190,6 +198,32 @@ describe("the Overview page", () => {
     expect(html).toContain('data-testid="overview-dashboards-failed"');
     // Each card says it in its chip.
     expect(count(html, "Could not load")).toBe(5);
+  });
+
+  it("a sign-in's outcome takes the Banner: a failed part carries its own Try again", async () => {
+    state.devicesFail = true;
+    // The outcome's banner itself is a QueryBanner, shown on the client.
+    const html = await render({ oauth: "denied" });
+    expect(html).not.toContain("Part of this page could not load");
+    expect(count(html, "Try again")).toBe(1);
+    expect(html).toMatch(/data-testid="overview-screens-failed"[^]*?Try again/);
+  });
+
+  it("sources that need attention keep their Banner when another list failed; the failed part has its own Try again", async () => {
+    state.devicesFail = true;
+    api.listConnections.mockResolvedValue({ connections: [failing] });
+    const html = await render();
+    expect(html).toContain("1 source in Mobile apps needs attention");
+    expect(html).not.toContain("Part of this page could not load");
+    expect(count(html, 'data-slot="banner"')).toBe(1);
+    expect(html).toMatch(/data-testid="overview-screens-failed"[^]*?Try again/);
+  });
+
+  it("a sign-in's outcome and sources that cannot be read: their line under the cards has Try again", async () => {
+    api.listConnections.mockRejectedValue(new Error("upstream down"));
+    const html = await render({ oauth: "denied" });
+    expect(html).toContain("Sources could not load");
+    expect(count(html, "Try again")).toBe(1);
   });
 
   it("a project no screen shows: says so, not that the workspace has none", async () => {

@@ -159,6 +159,8 @@ export const workspaceEn = {
         title: "Part of this page could not load",
         /** Where a part would be: a card's chip, a section's line. */
         card: "Could not load",
+        /** The sources' quiet line under the cards (they have no section). */
+        sources: "Sources could not load",
         text: "The rest of the page is current.",
         retry: "Try again",
       },

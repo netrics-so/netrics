@@ -46,3 +46,43 @@ export function OverviewFailure({
     </Banner>
   );
 }
+
+/**
+ * A part of the Overview that could not be read, said quietly where the
+ * part would be ("Could not load"). With `retry` (when the page's one
+ * notice is not the Banner: a sign-in's outcome or the sources'
+ * attention took the slot) it carries its own small Try again, so a
+ * retry is always in reach without a second Banner.
+ */
+export function OverviewNotLoaded({
+  text,
+  retry,
+  ...native
+}: {
+  text: string;
+  retry: boolean;
+  "data-testid"?: string;
+}) {
+  const t = useT("workspace.home.failed");
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  return (
+    <p
+      {...native}
+      className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted"
+    >
+      {text}
+      {retry ? (
+        <Button
+          variant="ghost"
+          size="small"
+          icon="refresh"
+          loading={pending}
+          onClick={() => startTransition(() => router.refresh())}
+        >
+          {t("retry")}
+        </Button>
+      ) : null}
+    </p>
+  );
+}

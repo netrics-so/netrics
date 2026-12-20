@@ -62,16 +62,19 @@ export function OverviewScreensTable({
         role: "primary",
         priority: "always",
         // The name keeps its room: it grows to its widest value before the
-        // dashboard's name gets more than its least width. Beside it, the
-        // first slide of what the screen shows (an empty box without one,
-        // so the names line up).
+        // dashboard's name gets more than its least width (the wrapper
+        // fills the cell: without flex-1 a stacked row squeezed it to its
+        // content). Beside it, the first slide of what the screen shows
+        // (an empty box without one, so the names line up).
         cell: (row) => (
-          <span className="flex min-w-0 items-center gap-3">
-            {row.drawing ? (
-              <SlideThumbnail {...row.drawing} size="small" />
-            ) : (
-              <span aria-hidden="true" className="w-10 shrink-0" />
-            )}
+          <span className="flex min-w-0 flex-1 items-center gap-3">
+            {/* From the phone breakpoint up, as DataTableName's icon: on a
+                phone the stacked row's name takes the whole width. */}
+            <span className="flex w-10 shrink-0 max-phone:hidden">
+              {row.drawing ? (
+                <SlideThumbnail {...row.drawing} size="small" />
+              ) : null}
+            </span>
             <DataTableName
               title={row.name}
               description={row.platform ?? undefined}

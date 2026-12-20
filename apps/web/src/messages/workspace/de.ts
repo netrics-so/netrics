@@ -166,6 +166,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         title: "Ein Teil der Seite konnte nicht geladen werden",
         /** Where a part would be: a card's chip, a section's line. */
         card: "Nicht geladen",
+        /** The sources' quiet line under the cards (they have no section). */
+        sources: "Quellen konnten nicht geladen werden",
         text: "Der Rest der Seite ist aktuell.",
         retry: "Erneut versuchen",
       },
