@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceTheme } from "@netrics/contracts";
 import { BUILTIN_THEMES } from "@netrics/domain";
 
+import { parseHex } from "@netrics/ui/lib/hex-color";
+
 import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { settingsEn } from "@/messages/settings/en";
@@ -81,6 +83,27 @@ describe("useThemeEditor", () => {
     expect(updateTheme).not.toHaveBeenCalled();
   });
 
+  it("typing #1a2b3c key by key takes no colour before it is whole", async () => {
+    await mount();
+    const pairsBefore = editor.pairs;
+    const seen: string[] = [];
+    for (let n = 1; n <= "#1a2b3c".length; n += 1) {
+      const text = "#1a2b3c".slice(0, n);
+      await act(async () => editor.setText("background", text, parseHex(text)));
+      seen.push(editor.draft.tokens.background);
+      if (n < 7) expect(editor.pairs).toEqual(pairsBefore);
+    }
+    // The short form "#1a2" names #11aa22, which is never taken.
+    expect(seen).not.toContain("#11aa22");
+    expect(seen.slice(0, 6)).toEqual(Array(6).fill(THEME.tokens.background));
+    expect(seen[6]).toBe("#1a2b3c");
+    // A short form arrives once the field takes it (setToken).
+    await act(async () => editor.setText("accent", "#abc", "#aabbcc"));
+    expect(editor.draft.tokens.accent).toBe(THEME.tokens.accent);
+    await act(async () => editor.setToken("accent", "#aabbcc"));
+    expect(editor.draft.tokens.accent).toBe("#aabbcc");
+  });
+
   it("a pair that falls below AA appears in pairs; one below 3:1 blocks Save", async () => {
     await mount();
     // Muted a little darker: below 4.5:1 on the surface, still above 3:1.
@@ -88,7 +111,11 @@ describe("useThemeEditor", () => {
     const muted = editor.pairs.filter((pair) => !pair.passes);
     expect(muted.length).toBeGreaterThan(0);
     expect(editor.failing).toBe(muted.length);
+    expect(editor.tooLow).toBe(0);
     expect(editor.saveBlockedReason).toBeNull();
+    // Said at the colour's field, not as an error.
+    expect(editor.fieldWarnings.muted).toMatch(/below AA/);
+    expect(editor.fieldErrors.tokens.muted).toBeUndefined();
     // Text the colour of its surface: below 3:1, the server would refuse.
     await act(async () =>
       editor.setToken("text", THEME.tokens.surface.toLowerCase()),
@@ -97,6 +124,8 @@ describe("useThemeEditor", () => {
     expect(text.passes).toBe(false);
     expect(text.ratio).toBeLessThan(3);
     expect(editor.saveBlockedReason).toBe(t.raiseContrast);
+    // Text on surface and text on background.
+    expect(editor.tooLow).toBe(2);
     expect(editor.fieldErrors.tokens.text).toMatch(/:1/);
   });
 

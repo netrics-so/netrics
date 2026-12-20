@@ -163,10 +163,14 @@ export const settingsDe: Catalog<typeof settingsEn> = {
     editor: {
       name: "Name des Designs",
       basedOn: "Basiert auf {name}",
-      colours: "Farben",
       colourPicker: "Farbwähler für {label}",
       enterColour: "Gib eine Farbe wie #7aa2f7 ein.",
       pairTooLow: "{pair} hat {ratio}:1, weniger als 3:1.",
+      pairBelowAa: "{pair} hat {ratio}:1, weniger als AA (4,5:1).",
+      chipTooLow:
+        "{count, plural, one {# Paar zu niedrig} other {# Paare zu niedrig}}",
+      saveWarning:
+        "{count, plural, one {# Paar liegt unter AA: aus der Entfernung schwer zu lesen.} other {# Paare liegen unter AA: aus der Entfernung schwer zu lesen.}}",
       pair: "{foreground} auf {background}",
       textSize: "Textgröße",
       textSizeHint:

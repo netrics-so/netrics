@@ -1071,10 +1071,6 @@ a.health-badge:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.theme-editor .actions {
-  align-items: center;
-}
-
 /* ─── Studio slides (ADR 0015, #220) ─────────────────────────────────── */
 
 /* A connection's freshness streams (ADR 0025): one line per stream. */

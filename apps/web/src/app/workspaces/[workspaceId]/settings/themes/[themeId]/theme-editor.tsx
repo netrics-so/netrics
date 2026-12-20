@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { WorkspaceTheme } from "@netrics/contracts";
 import {
@@ -17,7 +17,6 @@ import {
   type DataTableColumn,
 } from "@netrics/ui/components/data-table";
 import { Field } from "@netrics/ui/components/field";
-import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
 import { Section } from "@netrics/ui/components/section";
 import { Select } from "@netrics/ui/components/select";
@@ -30,6 +29,7 @@ import { apiErrorMessage, deleteTheme } from "@/lib/api";
 import { themesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
+import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { contrastChip } from "../theme-rows";
@@ -106,23 +106,32 @@ export function ThemeEditor({
   const canEdit = readOnlyReason === null;
 
   // Delete: one at a time; after a delete the page leaves, and nothing
-  // releases the action until it has (or the page comes back from the
-  // back/forward cache).
+  // releases the action until it has: only the page coming back from the
+  // back/forward cache, or a navigation that never lands (given up after
+  // NAVIGATION_GIVE_UP_MS), frees it.
   const deleting = useRef(false);
   const [removing, setRemoving] = useState(false);
   const [left, setLeft] = useState(false);
+  const giveUp = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const release = useCallback(() => {
+    if (giveUp.current) clearTimeout(giveUp.current);
+    giveUp.current = null;
+    deleting.current = false;
+    setRemoving(false);
+  }, []);
   // The dashboards a refused delete named; kept while the dialog closes.
   const [inUse, setInUse] = useState<string[]>([]);
   const [inUseOpen, setInUseOpen] = useState(false);
   useEffect(() => {
     const restored = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
-      deleting.current = false;
-      setRemoving(false);
+      if (event.persisted) release();
     };
     window.addEventListener("pageshow", restored);
-    return () => window.removeEventListener("pageshow", restored);
-  }, []);
+    return () => {
+      window.removeEventListener("pageshow", restored);
+      if (giveUp.current) clearTimeout(giveUp.current);
+    };
+  }, [release]);
 
   const leaveDialog = useLeaveGuard(
     canEdit && editor.dirty && !left,
@@ -155,10 +164,6 @@ export function ThemeEditor({
     if (deleting.current || !canEdit) return;
     deleting.current = true;
     setRemoving(true);
-    const release = () => {
-      deleting.current = false;
-      setRemoving(false);
-    };
     try {
       const sure = await confirm.ask({
         title: list("deleteTitle", { name: stored.name }),
@@ -172,13 +177,16 @@ export function ThemeEditor({
         return;
       }
       await deleteTheme(workspaceId, stored.id);
-      // Gone: nothing is left unsaved; the page leaves for Themes.
+      // Gone: nothing is left unsaved. The page leaves for Themes in
+      // place of its own entry, so Back from Themes never shows the
+      // deleted theme; busy until it has left.
       setLeft(true);
       notify({
         kind: "success",
         title: list("deleted", { name: stored.name }),
       });
-      router.push(themesHref(workspaceId));
+      router.replace(themesHref(workspaceId));
+      giveUp.current = setTimeout(release, NAVIGATION_GIVE_UP_MS);
     } catch (cause) {
       release();
       const users = inUseBy(cause);
@@ -189,11 +197,21 @@ export function ThemeEditor({
     }
   }
 
-  // As on the Themes card, but red while a pair is too low to save.
-  const chip = contrastChip(editor.failing, list);
-  const chipTone = editor.pairs.some((pair) => pair.level === "fail")
-    ? "error"
-    : chip.tone;
+  // As on the Themes card ("AA", "2 pairs below AA"), but in its own
+  // words and red while pairs are too low to save.
+  const chip =
+    editor.tooLow > 0
+      ? {
+          tone: "error" as const,
+          text: t("chipTooLow", { count: editor.tooLow }),
+        }
+      : contrastChip(editor.failing, list);
+  // Below AA but saveable: said beside Save, under the title.
+  const saveWarning =
+    canEdit && editor.tooLow === 0 && editor.failing > 0
+      ? t("saveWarning", { count: editor.failing })
+      : null;
+  const description = readOnlyReason ?? saveWarning;
   const readOnly = canEdit ? {} : { readOnly: true };
   const disabledMenu = readOnlyReason
     ? { disabled: true, disabledReason: readOnlyReason }
@@ -212,7 +230,7 @@ export function ThemeEditor({
           variant="secondary"
           size="small"
           icon="refresh"
-          loading={editor.saving}
+          loading={editor.reloading}
           onClick={() => void reload()}
         >
           {t("reload")}
@@ -259,7 +277,7 @@ export function ThemeEditor({
 
   const edit = (
     <div className="flex max-w-180 min-w-0 flex-col gap-8 p-1 narrow:pe-4">
-      <div className="flex min-w-0 flex-col gap-5">
+      <div className="grid min-w-0 gap-5 phone:grid-cols-2">
         <Field
           label={t("name")}
           description={t("basedOn", { name: baseName })}
@@ -291,55 +309,53 @@ export function ThemeEditor({
           />
         </Field>
       </div>
-      <Section title={t("colours")}>
-        <div className="flex min-w-0 flex-col gap-6">
-          {GROUPS.map((group) => (
-            <FieldGroup key={group.key} label={t(`groups.${group.key}`)}>
-              <div className="flex min-w-0 flex-col gap-4">
-                {group.tokens.map((token) => {
-                  const label = tokenText(`${token}.label`);
-                  const error = fieldErrors.tokens[token];
-                  return (
-                    <ColorField
-                      key={token}
-                      label={label}
-                      description={tokenText(`${token}.help`)}
-                      {...(error ? { error } : {})}
-                      pickerLabel={t("colourPicker", { label })}
-                      invalidLabel={t("enterColour")}
-                      value={draft.tokens[token]}
-                      text={draft.texts[token]}
-                      onTextChange={(text, colour) =>
-                        editor.setText(token, text, colour)
-                      }
-                      onValueChange={(colour) => editor.setToken(token, colour)}
-                      {...readOnly}
-                    />
-                  );
-                })}
-              </div>
-            </FieldGroup>
-          ))}
-        </div>
-      </Section>
+      {GROUPS.map((group) => (
+        <Section key={group.key} title={t(`groups.${group.key}`)}>
+          {/* Two colours a row from 720 px: a hex code needs no more. */}
+          <div className="grid min-w-0 gap-5 phone:grid-cols-2">
+            {group.tokens.map((token) => {
+              const label = tokenText(`${token}.label`);
+              const error = fieldErrors.tokens[token];
+              return (
+                <ColorField
+                  key={token}
+                  label={label}
+                  description={
+                    editor.fieldWarnings[token] ?? tokenText(`${token}.help`)
+                  }
+                  {...(error ? { error } : {})}
+                  pickerLabel={t("colourPicker", { label })}
+                  invalidLabel={t("enterColour")}
+                  value={draft.tokens[token]}
+                  text={draft.texts[token]}
+                  onTextChange={(text, colour) =>
+                    editor.setText(token, text, colour)
+                  }
+                  onValueChange={(colour) => editor.setToken(token, colour)}
+                  {...readOnly}
+                />
+              );
+            })}
+          </div>
+        </Section>
+      ))}
     </div>
   );
 
   const preview = (
     <div className="flex min-w-0 flex-col gap-6 p-1 narrow:ps-4">
-      <ThemePreviewFrame tokens={draft.tokens} />
+      <div data-testid="theme-preview" className="min-w-0">
+        <ThemePreviewFrame tokens={draft.tokens} />
+      </div>
       <Section title={t("contrast")} description={t("contrastHint")}>
-        {/* Said as the pairs change, whichever pane shows. */}
-        <div aria-live="polite" className="min-w-0">
-          <DataTable
-            label={t("contrast")}
-            columns={columns}
-            rows={editor.pairs}
-            rowKey={(pair) => pair.id}
-            locale={locale}
-            empty={null}
-          />
-        </div>
+        <DataTable
+          label={t("contrast")}
+          columns={columns}
+          rows={editor.pairs}
+          rowKey={(pair) => pair.id}
+          locale={locale}
+          empty={null}
+        />
       </Section>
     </div>
   );
@@ -348,8 +364,8 @@ export function ThemeEditor({
     <>
       <EditorFrame
         title={stored.name}
-        status={<StatusChip tone={chipTone}>{chip.text}</StatusChip>}
-        {...(readOnlyReason ? { description: readOnlyReason } : {})}
+        status={<StatusChip tone={chip.tone}>{chip.text}</StatusChip>}
+        {...(description ? { description } : {})}
         back={{ href: themesHref(workspaceId), label: themesT("allThemes") }}
         primaryAction={
           canEdit ? (
@@ -399,6 +415,11 @@ export function ThemeEditor({
         dashboards={inUse}
         onOpenChange={setInUseOpen}
       />
+      {/* The verdict in one line, said as it changes, whichever pane
+          shows (the table itself is not re-read on every colour). */}
+      <span aria-live="polite" className="sr-only">
+        {chip.text}
+      </span>
       {confirm.dialog}
       {leaveDialog}
     </>

@@ -160,10 +160,14 @@ export const settingsEn = {
     editor: {
       name: "Theme name",
       basedOn: "Based on {name}",
-      colours: "Colours",
       colourPicker: "{label} colour picker",
       enterColour: "Enter a colour like #7aa2f7.",
       pairTooLow: "{pair} is {ratio}:1, below 3:1.",
+      pairBelowAa: "{pair} is {ratio}:1, below AA (4.5:1).",
+      chipTooLow:
+        "{count, plural, one {# pair too low} other {# pairs too low}}",
+      saveWarning:
+        "{count, plural, one {# pair is below AA: hard to read from a distance.} other {# pairs are below AA: hard to read from a distance.}}",
       pair: "{foreground} on {background}",
       textSize: "Text size",
       textSizeHint:

@@ -119,6 +119,8 @@ export async function openAreaPage<S extends AreaSeed>(
  *   the target.
  * - `mask`: parts covered in the picture (a live dashboard surface, whose
  *   look is tv-safety's job).
+ * - `axeExclude`: parts axe leaves out (CSS selectors), such as a theme's
+ *   sample slide drawn in colours the state chose below AA on purpose.
  */
 export async function checkAreaPage(
   page: Page,
@@ -131,6 +133,7 @@ export async function checkAreaPage(
     mask?: Locator[];
     layer?: Locator;
     target?: Locator;
+    axeExclude?: string[];
   } = {},
 ): Promise<void> {
   const target = options.target ?? page.getByTestId("content");
@@ -158,7 +161,9 @@ export async function checkAreaPage(
       await part.evaluate((element, attribute) => {
         element.setAttribute(attribute, "");
       }, AXE_PART);
-    await expectNoA11yViolations(page, [], [`[${AXE_PART}]`]);
+    await expectNoA11yViolations(page, options.axeExclude ?? [], [
+      `[${AXE_PART}]`,
+    ]);
     for (const part of parts)
       await part.evaluate((element, attribute) => {
         element.removeAttribute(attribute);

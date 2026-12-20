@@ -22,6 +22,7 @@ import { ThemePreviewFrame } from "@/components/theme-preview-frame";
 import { apiErrorMessage, createTheme, deleteTheme } from "@/lib/api";
 import { themeHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { copyName } from "@/lib/theme-name";
 
@@ -29,11 +30,7 @@ import { inUseBy, ThemeInUseModal } from "./[themeId]/theme-in-use-modal";
 import { NewThemeFlyout } from "./new-theme-flyout";
 import { contrastChip, type ThemeCard } from "./theme-rows";
 
-/**
- * How long Customize waits for the editor to open before it takes the
- * navigation as failed and lets the cards act again.
- */
-export const NAVIGATION_GIVE_UP_MS = 15_000;
+export { NAVIGATION_GIVE_UP_MS };
 
 /** The link of own theme `next`'s card, else the header's New theme. */
 function focusTargetAfterDelete(next: string | null): HTMLElement | null {

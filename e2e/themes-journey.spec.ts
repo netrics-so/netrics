@@ -478,15 +478,20 @@ test("Delete of a theme a dashboard uses shows the informing dialog with only Cl
   expect(await readThemes(page, seed.workspaceId)).toHaveLength(1);
 });
 
-test("Delete of an unused theme asks and returns to Themes", async ({
+test("Delete of an unused theme asks and returns to Themes; Back never shows it again", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = themes(locale);
   const { workspaceId } = await startWorkspace(page, locale);
-  const themeId = await makeTheme(page, workspaceId, "Unused");
-  await openEditor(page, locale, workspaceId, themeId);
+  await makeTheme(page, workspaceId, "Unused");
+  // From the list, as a person opens it.
+  await openThemes(page, workspaceId);
+  const $list = page$(page, locale);
+  await $list.card($list.custom, "Unused").getByRole("link").click();
+  await expect(page).toHaveURL(editorUrl(workspaceId));
   const $ = editor$(page, locale);
+  await hydrated($.name);
 
   await $.more.click();
   await page.getByRole("menuitem", { name: t.list.delete }).click();
@@ -497,6 +502,41 @@ test("Delete of an unused theme asks and returns to Themes", async ({
   await question.getByRole("button", { name: t.list.deleteConfirm }).click();
   await expect(page).toHaveURL(`${ORIGIN}${themesPath(workspaceId)}`);
   expect(await readThemes(page, workspaceId)).toEqual([]);
+
+  // The editor's entry was replaced: Back lands on the list it came from.
+  await page.goBack();
+  await expect(page).toHaveURL(`${ORIGIN}${themesPath(workspaceId)}`);
+  await expect($list.builtin).toBeVisible();
+});
+
+test("a changed colour, then Back: the leave question; Leave lands on Themes", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = common(locale);
+  const seed = await seedBuildWorkspace(page, { locale, theme: true });
+  await openThemes(page, seed.workspaceId);
+  const $list = page$(page, locale);
+  await $list.card($list.custom, seed.names.theme!).getByRole("link").click();
+  const $ = editor$(page, locale);
+  await hydrated($.name);
+  const questions = page.getByRole("alertdialog");
+
+  await $.colour("accent").fill("#ff5a1f");
+  await page.goBack();
+  await expect(questions).toContainText(c.leaveUnsaved);
+  await questions.getByRole("button", { name: c.stay }).click();
+  await expect(page).toHaveURL(
+    `${ORIGIN}${editorPath(seed.workspaceId, seed.themeId!)}`,
+  );
+  await expect($.colour("accent")).toHaveValue("#ff5a1f");
+
+  await page.goBack();
+  await questions.getByRole("button", { name: c.leave }).click();
+  await expect(page).toHaveURL(`${ORIGIN}${themesPath(seed.workspaceId)}`);
+  expect(
+    (await readTheme(page, seed.workspaceId, seed.themeId!)).tokens.accent,
+  ).not.toBe("#ff5a1f");
 });
 
 test("the divider moves by keyboard and the preview follows a colour as it is typed", async ({
@@ -517,10 +557,13 @@ test("the divider moves by keyboard and the preview follows a colour as it is ty
     $.preview.evaluate((node) => getComputedStyle(node).backgroundColor);
   const field = $.colour("background");
   await field.fill("");
-  await field.pressSequentially("#30", { delay: 20 });
-  // Half typed: the preview keeps the last colour.
+  await field.pressSequentially("#306", { delay: 20 });
+  // Half typed ("#306" is on its way to six digits, not #330066): the
+  // preview keeps the last colour.
   expect(await background()).toBe("rgb(7, 9, 12)");
-  await field.pressSequentially("6090", { delay: 20 });
+  await field.pressSequentially("09", { delay: 20 });
+  expect(await background()).toBe("rgb(7, 9, 12)");
+  await field.pressSequentially("0", { delay: 20 });
   await expect.poll(background).toBe("rgb(48, 96, 144)");
 });
 

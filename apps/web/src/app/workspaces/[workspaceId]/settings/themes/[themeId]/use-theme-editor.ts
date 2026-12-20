@@ -13,7 +13,7 @@ import {
   type ThemeFontScale,
   type ThemeTokens,
 } from "@netrics/domain";
-import { parseHex } from "@netrics/ui/lib/hex-color";
+import { isFullHex, parseHex } from "@netrics/ui/lib/hex-color";
 
 import { ApiError, apiErrorMessage, loadTheme, updateTheme } from "@/lib/api";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
@@ -113,6 +113,7 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
   const [tokens, setTokens] = useState<ThemeTokens>(theme.tokens);
   const [texts, setTexts] = useState<Texts>(() => textsOf(theme.tokens));
   const [saving, setSaving] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [serverErrors, setServerErrors] = useState<ThemeFieldErrors>({
@@ -130,6 +131,7 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
   }));
   const failing = pairs.filter((pair) => !pair.passes).length;
   const tooLow = checks.filter((check) => check.level === "fail");
+  const belowAa = checks.filter((check) => check.level === "warn");
 
   // A colour of a pair below 3:1 says so at its field (the lowest pair
   // it is part of); the server's word wins until the field changes.
@@ -154,6 +156,22 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
     ...(serverErrors.name ? { name: serverErrors.name } : {}),
     tokens: tokenErrors,
   };
+  // A colour of a pair below AA (still saveable) says so at its field,
+  // in place of its help text, unless it has an error.
+  const fieldWarnings: Partial<Record<ThemeColorToken, string>> = {};
+  for (const token of THEME_COLOR_TOKENS) {
+    if (tokenErrors[token]) continue;
+    const worst = belowAa
+      .filter(
+        (check) => check.foreground === token || check.background === token,
+      )
+      .sort((a, b) => a.ratio - b.ratio)[0];
+    if (worst)
+      fieldWarnings[token] = t("pairBelowAa", {
+        pair: pairLabel(worst, t, tokenText),
+        ratio: ratioNumber(worst.ratio, locale),
+      });
+  }
 
   const invalid = THEME_COLOR_TOKENS.some(
     (token) => parseHex(texts[token]) === null,
@@ -198,14 +216,20 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
     clearTokenError(token);
   }
 
-  /** A field's text changed: `colour` is what it names, or null. */
+  /**
+   * A field's text changed: `colour` is what it names, or null. Only a
+   * whole six-digit colour is taken while typing, as ColorField takes it:
+   * "#1a2" is on its way to "#1a2b3c", so the preview, the pairs and the
+   * fields' messages keep the last colour; a short form arrives through
+   * setToken once the field takes it (paste, leaving it, Enter).
+   */
   function setText(
     token: ThemeColorToken,
     text: string,
     colour: string | null,
   ) {
     setTexts((current) => ({ ...current, [token]: text }));
-    if (colour !== null)
+    if (colour !== null && isFullHex(text))
       setTokens((current) => ({ ...current, [token]: colour }));
     clearTokenError(token);
   }
@@ -237,7 +261,7 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
   async function reload() {
     if (busy.current) return;
     busy.current = true;
-    setSaving(true);
+    setReloading(true);
     try {
       const { theme: current } = await loadTheme(workspaceId, stored.id);
       replace(current);
@@ -245,7 +269,7 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
       setError(apiErrorMessage(cause, locale));
     } finally {
       busy.current = false;
-      setSaving(false);
+      setReloading(false);
     }
   }
 
@@ -329,10 +353,14 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
     setTextSize,
     pairs,
     failing,
+    /** Pairs below 3:1: Save is blocked until they are raised. */
+    tooLow: tooLow.length,
     fieldErrors,
+    fieldWarnings,
     dirty,
     saveBlockedReason,
     saving,
+    reloading,
     conflict,
     error,
     save,
