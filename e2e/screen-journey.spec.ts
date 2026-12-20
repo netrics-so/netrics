@@ -578,18 +578,19 @@ test("/devices/approve?code= pairs and ends on Open Screens", async ({
   }
 });
 
-test("signed out, /devices/approve?code= goes to sign-in and back to the same approval", async ({
-  page,
-  browser,
-}, testInfo) => {
-  const locale = testInfo.project.name as Locale;
-  const p = pairingLabels(locale);
-  const auth = (locale === "de" ? authDe : authEn) as typeof authEn;
-  // An account that can pair, made on the journey's own page.
+/**
+ * An account that can pair (owner of its own workspace), made through the
+ * API on the journey's page; the browser that signs in is another one.
+ */
+async function pairingAccount(page: Page, locale: Locale) {
   const id = randomUUID();
   const email = `e2e-${id}@example.com`;
   const password = `e2e-password-${id}`;
-  const headers = { origin: ORIGIN };
+  // The account's language comes from Accept-Language at sign-up.
+  const headers = {
+    origin: ORIGIN,
+    "accept-language": locale === "de" ? "de-DE,de;q=0.9" : "en-US,en;q=0.9",
+  };
   const signUp = await page.request.post("/api/auth/sign-up/email", {
     headers,
     data: { name: "Pairing " + locale, email, password },
@@ -600,32 +601,154 @@ test("signed out, /devices/approve?code= goes to sign-in and back to the same ap
     data: { name: "Pairing " + locale },
   });
   expect(made.status(), await made.text()).toBe(200);
+  const workspaceId = ((await made.json()) as { workspace: { id: string } })
+    .workspace.id;
+  return { email, password, workspaceId };
+}
 
+/** Signs in through the sign-in form (it follows `next`). */
+async function signInThroughForm(
+  page: Page,
+  locale: Locale,
+  account: { email: string; password: string },
+) {
+  const auth = (locale === "de" ? authDe : authEn) as typeof authEn;
+  const submit = page.getByRole("button", {
+    name: auth.login.submit,
+    exact: true,
+  });
+  await hydrated(submit);
+  await page.getByLabel(auth.authFields.email).fill(account.email);
+  await page
+    .getByLabel(auth.authFields.password, { exact: true })
+    .fill(account.password);
+  await submit.click();
+}
+
+/** Counts the pairing lookups `page` sends from now on. */
+function countLookups(page: Page): () => number {
+  let count = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/v1/device-pairings/lookup")
+      count += 1;
+  });
+  return () => count;
+}
+
+test("signed out, /devices/approve?code= goes to sign-in and back to the same approval; Back never offers the code again", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const p = pairingLabels(locale);
+  const account = await pairingAccount(page, locale);
   // The fake fixture code: nothing is paired, the round trip is the case.
   const context = await browser.newContext({
     locale: locale === "de" ? "de-DE" : "en-US",
   });
   try {
     const signedOut = await context.newPage();
+    const lookups = countLookups(signedOut);
     await signedOut.goto("/devices/approve?code=ACDE-FGHJ");
     await expect(signedOut).toHaveURL(/\/login\?next=/);
     expect(new URL(signedOut.url()).searchParams.get("next")).toBe(
       "/devices/approve?code=ACDE-FGHJ",
     );
-    // Through the sign-in form, which follows `next`.
-    const submit = signedOut.getByRole("button", {
-      name: auth.login.submit,
-      exact: true,
-    });
-    await hydrated(submit);
-    await signedOut.getByLabel(auth.authFields.email).fill(email);
-    await signedOut
-      .getByLabel(auth.authFields.password, { exact: true })
-      .fill(password);
-    await submit.click();
+    await signInThroughForm(signedOut, locale, account);
     const code = signedOut.getByLabel(p.code, { exact: true });
     await expect(code).toHaveValue("ACDE-FGHJ");
+    // Read, then out of the address bar.
     await expect(signedOut).toHaveURL(/\/devices\/approve$/);
+    await expect.poll(lookups).toBe(1);
+
+    // Back: not the sign-in page (signed in, it would send the code on to
+    // the approval page again), and no second lookup.
+    await signedOut.goBack();
+    await expect(signedOut).not.toHaveURL(/code=|\/login/);
+    await expect(signedOut.getByLabel(p.code, { exact: true })).toHaveCount(0);
+    expect(lookups()).toBe(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("signed out, a paired screen's link: after sign-in and pairing, Back offers no code", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const p = pairingLabels(locale);
+  const account = await pairingAccount(page, locale);
+  const pending = await pendingPairing(page);
+  const context = await browser.newContext({
+    locale: locale === "de" ? "de-DE" : "en-US",
+  });
+  try {
+    const signedOut = await context.newPage();
+    const lookups = countLookups(signedOut);
+    await signedOut.goto(
+      `/devices/approve?code=${encodeURIComponent(pending.code)}`,
+    );
+    await expect(signedOut).toHaveURL(/\/login\?next=/);
+    await signInThroughForm(signedOut, locale, account);
+    await expect(signedOut.getByLabel(p.code, { exact: true })).toHaveValue(
+      pending.code,
+    );
+    await expect(signedOut).not.toHaveURL(/code=/);
+    await signedOut.getByLabel(p.name, { exact: true }).fill("Hall");
+    await signedOut.getByRole("button", { name: p.pair, exact: true }).click();
+    await expect(
+      signedOut.getByRole("heading", {
+        level: 1,
+        name: fill(p.approve.doneTitle, { name: "Hall" }),
+      }),
+    ).toBeVisible();
+    expect(lookups()).toBe(1);
+
+    await signedOut.goBack();
+    await expect(signedOut).not.toHaveURL(/code=|\/login/);
+    await signedOut.goBack();
+    await expect(signedOut).not.toHaveURL(/code=|\/login/);
+    await expect(
+      signedOut.getByLabel(p.code, { exact: true }).filter({
+        has: signedOut.locator(`[value="${pending.code}"]`),
+      }),
+    ).toHaveCount(0);
+    expect(lookups()).toBe(1);
+  } finally {
+    try {
+      await pending.release();
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test("signing in with an ordinary next lands there, and Back does not return to the sign-in form", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const s = screensText(locale);
+  const account = await pairingAccount(page, locale);
+  const context = await browser.newContext({
+    locale: locale === "de" ? "de-DE" : "en-US",
+  });
+  try {
+    const signedOut = await context.newPage();
+    // A sign-in link with an ordinary `next` (no pairing code in it).
+    await signedOut.goto(
+      `/login?next=${encodeURIComponent(`/workspaces/${account.workspaceId}/screens`)}`,
+    );
+    await signInThroughForm(signedOut, locale, account);
+    await expect(signedOut).toHaveURL(
+      new RegExp(`/workspaces/${account.workspaceId}/screens$`),
+    );
+    await expect(
+      signedOut.getByRole("heading", { level: 1, name: s.title }),
+    ).toBeVisible();
+    await signedOut.goBack();
+    await expect(signedOut).not.toHaveURL(/\/login/);
   } finally {
     await context.close();
   }

@@ -24,7 +24,7 @@ import { Toolbar } from "@netrics/ui/components/toolbar";
 import { sortRows } from "@netrics/ui/lib/sort-rows";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   ScreenStatusChip,
