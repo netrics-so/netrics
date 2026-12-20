@@ -4,6 +4,7 @@ import type { DashboardCardData } from "@/components/build/dashboard-card";
 import { searchKey } from "@/components/page/search-key";
 import {
   installUpdatePath,
+  stageOf,
   studioUpdateNote,
   type StoreInstall,
 } from "@/lib/store-updates";
@@ -25,15 +26,16 @@ export type DashboardSort = "changed" | "name" | "screens";
 
 /**
  * A dashboard as the list shows it: what the card draws, whether a
- * template update concerns it ("available": an update to review; "copy":
- * the update's copy, not on the screens yet), where that update is
+ * template update concerns it ("available": an update to review;
+ * "progress": one under way; "copy": the update's copy, not on the
+ * screens yet), where that update is
  * reviewed (also an archived dashboard's way back), and what an archived
  * dashboard is: an update's original kept while its copy is on the
  * screens, the copy archived by switching back, or one the installs no
  * longer name (an older update's, or any while they cannot be read).
  */
 export type DashboardItem = DashboardCardData & {
-  update: "available" | "copy" | null;
+  update: "available" | "progress" | "copy" | null;
   updateHref: string | null;
   archivedAs: "original" | "copy" | "other" | null;
 };
@@ -106,7 +108,7 @@ function under(entry: DashboardItem, show: DashboardShow): boolean {
     case "notshown":
       return entry.screenCount === 0;
     case "update":
-      return entry.update === "available";
+      return entry.update === "available" || entry.update === "progress";
     case "archived":
       return false;
   }
@@ -198,8 +200,16 @@ export function dashboardItems(
       : undefined;
     return {
       ...dashboard,
+      // One rule with the Templates index: an update to review until it
+      // is started, then one in progress.
       update:
-        note?.kind === "available" || note?.kind === "copy" ? note.kind : null,
+        note?.kind === "available"
+          ? install && stageOf(install) === "progress"
+            ? "progress"
+            : "available"
+          : note?.kind === "copy"
+            ? "copy"
+            : null,
       updateHref: install ? installUpdatePath(workspaceId, install) : null,
       archivedAs:
         dashboard.archivedAt === null

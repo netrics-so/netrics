@@ -306,7 +306,12 @@ export function DashboardsGrid({
             icon="refresh"
             render={<Link href={entry.updateHref} />}
           >
-            {t("menu.review")}
+            {/* One rule with the Templates index: Review until the
+                update is started, Continue while it is under way (an
+                update's copy exists only then). */}
+            {entry.update === "available"
+              ? t("menu.review")
+              : t("menu.continue")}
           </DropdownMenuItem>
         ) : null}
         {can.create ? (

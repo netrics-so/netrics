@@ -3,6 +3,8 @@ import postgres from "postgres";
 
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
+import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
+import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import {
   appPortfolioHref,
   dashboardsHref,
@@ -77,7 +79,8 @@ async function openTemplates(page: Page, workspaceId: string) {
 /**
  * Makes the Developer Portfolio's install list unreadable for this
  * workspace: an update row whose stored drafts are not a list, which the
- * server's list fails on (503). The App Portfolio's list is untouched.
+ * server's list fails on (503; that one row takes the whole list down:
+ * #1306). The App Portfolio's list is untouched.
  */
 async function breakDeveloperList(workspaceId: string, requestId: string) {
   const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
@@ -194,6 +197,16 @@ test("an installed row opens its page; its menu's Review update opens the update
   await expect($.row(names.installDeveloper!)).toContainText(
     $.p.status.upToDate,
   );
+  // The row that needs the person also stands above the table with its
+  // action as a visible button.
+  const attention = page.getByTestId("install-attention");
+  await expect(attention).toHaveCount(1);
+  await expect(
+    attention.getByRole("link", { name: $.p.menu.review }),
+  ).toHaveAttribute(
+    "href",
+    `/workspaces/${ws}/dashboards/stores/updates/${seed.installs.update!.requestId}`,
+  );
 
   // An App Portfolio's row opens its installed page.
   await hydrated($.rowLink(names.installStores!));
@@ -288,35 +301,70 @@ test("a viewer sees the install cards disabled with the reason", async ({
   await expectNoHorizontalOverflow(page);
 });
 
-test("a workspace without a store source: the App Portfolio card says it needs one", async ({
+test("a workspace without a source: each card says what it needs and still opens its template, whose first step leads on to add one", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
+  const t = text(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   await openTemplates(page, workspaceId);
   const $ = templates(page, locale);
 
-  const card = $.card($.titles.stores);
-  await expect(card).toContainText($.p.cards.needsSource);
-  await expect(card).toContainText($.p.cards.stores.connectFirst);
-  await expect(card).toHaveAttribute(
-    "href",
-    `/workspaces/${workspaceId}/connections/new`,
-  );
+  const stores = $.card($.titles.stores);
+  await expect(stores).toContainText($.p.cards.needsSource);
+  await expect(stores).toContainText($.p.cards.stores.connectFirst);
+  await expect(stores).toHaveAttribute("href", appPortfolioHref(workspaceId));
   // Blank needs nothing and starts as ever.
-  await expect($.card($.titles.blank)).toHaveAttribute(
-    "href",
-    newDashboardHref(workspaceId, "blank"),
-  );
+  await expect($.card($.titles.blank)).not.toContainText($.p.cards.needsSource);
   // Nothing is installed: one line, no table.
   await expect(page.getByText($.p.empty)).toBeVisible();
   await expect($.table).toHaveCount(0);
 
-  await hydrated(card);
-  await card.click();
+  // The App Portfolio's page (legacy until plan Task 22) says what it
+  // needs and links to the sources, where Add source is.
+  await hydrated(stores);
+  await stores.click();
+  await expect(page).toHaveURL(url(appPortfolioHref(workspaceId)));
+  await expect(page.getByText(t.storeTemplate.empty)).toBeVisible();
+  await page.getByRole("link", { name: t.storeTemplate.connect }).click();
+  await expect(page).toHaveURL(url(`/workspaces/${workspaceId}/sources`));
+  await expect(
+    page
+      .getByTestId("content")
+      .getByRole("link", {
+        name: (locale === "de" ? sourcesDe : sourcesEn).sources.connectedList
+          .addSource,
+      })
+      .first(),
+  ).toHaveAttribute("href", `/workspaces/${workspaceId}/connections/new`);
+
+  // The Developer Portfolio's page (legacy until Task 23) likewise.
+  await openTemplates(page, workspaceId);
+  const developer = $.card($.titles.developer);
+  await expect(developer).toContainText($.p.cards.needsSource);
+  await hydrated(developer);
+  await developer.click();
   await expect(page).toHaveURL(
-    url(`/workspaces/${workspaceId}/connections/new`),
+    url(`/workspaces/${workspaceId}/dashboards/developer`),
   );
+  await expect(page.getByText(t.developerTemplate.empty)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: t.developerTemplate.connect }),
+  ).toHaveAttribute("href", `/workspaces/${workspaceId}/sources`);
+
+  // Overview opens the create flyout on its choice, which offers Add
+  // source itself.
+  await openTemplates(page, workspaceId);
+  const overview = $.card($.titles.overview);
+  await expect(overview).toContainText($.p.cards.needsSource);
+  await hydrated(overview);
+  await overview.click();
+  await expect(page).toHaveURL(url(newDashboardHref(workspaceId, "overview")));
+  await expect(
+    page
+      .getByRole("dialog", { name: t.dashboardsPage.newDashboard })
+      .getByRole("link", { name: t.createDashboard.addSource }),
+  ).toHaveAttribute("href", `/workspaces/${workspaceId}/connections/new`);
 });
 
 test("Tab reaches each card, then each row link and its menu", async ({

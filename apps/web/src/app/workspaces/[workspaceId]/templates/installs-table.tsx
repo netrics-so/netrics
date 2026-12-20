@@ -29,6 +29,15 @@ import type { InstallRow, InstallStatus } from "./install-rows";
  * template, its dashboards and where it stands; the row's menu holds what
  * that state calls for (Review update or Continue update), Change apps or
  * Products, and Open dashboard, each only for a role that may use it.
+ * Change apps follows the update page: not while an update is under way
+ * (the scope page says the update comes first), not for a problem.
+ *
+ * A row that needs the person (an update to review or to carry on, for a
+ * role that may) also stands above the table as a warning Banner with
+ * that action as a visible button: the package's DataTable keeps row
+ * actions in the row menu only, which a pointer sees on hover.
+ * The section's line counts them ("4 installed · 1 needs you"); while a
+ * list is unread it is left out, since any count would be partial.
  *
  * The rows keep the API's order (oldest install first); a short list
  * needs no sorting, so the keyboard goes from the cards to the rows.
@@ -38,7 +47,8 @@ import type { InstallRow, InstallStatus } from "./install-rows";
  * is not shown: "nothing installed" would not be true.
  */
 
-const TONES: Record<InstallStatus, StatusTone> = {
+/** A status's chip tone (Task 24's installed page uses the same). */
+export const TONES: Record<InstallStatus, StatusTone> = {
   upToDate: "ok",
   update: "warning",
   progress: "warning",
@@ -116,7 +126,12 @@ export function InstallsTable({ rows, unread, can }: InstallsTableProps) {
   const router = useRouter();
   const [retrying, startRetry] = useTransition();
   const columns = useColumns();
-  const updates = rows.filter((row) => row.status !== "upToDate").length;
+  // The rows whose update the person can review or carry on.
+  const attention = can.update
+    ? rows.filter((row) => row.updateHref !== null)
+    : [];
+  const updateLabel = (row: InstallRow) =>
+    row.status === "progress" ? t("menu.continue") : t("menu.review");
 
   function menuOf(row: InstallRow): ReactNode {
     const items: ReactNode[] = [];
@@ -127,10 +142,15 @@ export function InstallsTable({ rows, unread, can }: InstallsTableProps) {
           icon="refresh"
           render={<Link href={row.updateHref} />}
         >
-          {row.status === "progress" ? t("menu.continue") : t("menu.review")}
+          {updateLabel(row)}
         </DropdownMenuItem>,
       );
-    if (row.template === "stores" && can.changeApps)
+    if (
+      row.template === "stores" &&
+      can.changeApps &&
+      row.status !== "progress" &&
+      row.status !== "problem"
+    )
       items.push(
         <DropdownMenuItem
           key="apps"
@@ -166,15 +186,33 @@ export function InstallsTable({ rows, unread, can }: InstallsTableProps) {
   return (
     <Section
       title={t("installed.title")}
-      {...(rows.length
+      {...(rows.length && unread.length === 0
         ? {
             description: t("installed.summary", {
               count: rows.length,
-              updates,
+              updates: attention.length,
             }),
           }
         : {})}
     >
+      {attention.map((row) => (
+        <Banner
+          key={row.requestId}
+          tone="warning"
+          title={t(
+            row.status === "progress"
+              ? "attention.progress"
+              : "attention.update",
+            { name: row.name },
+          )}
+          data-testid="install-attention"
+          action={
+            <Button variant="secondary" size="small" icon="refresh" asChild>
+              <Link href={row.updateHref!}>{updateLabel(row)}</Link>
+            </Button>
+          }
+        />
+      ))}
       {unread.map((template) => (
         <Banner
           key={template}

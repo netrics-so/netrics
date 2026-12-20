@@ -556,6 +556,15 @@ it and `activeNav` marks it for `templates`, `dashboards/stores` and
   `disabledReason` naming the missing permission (today's `roleCannot`
   texts). A template that needs a source the workspace does not have says
   so on the card and links into Add source from the wizard's first step.
+  As built (Task 21): the card's line names what it reads ("Downloads,
+  proceeds and ratings from App Store Connect or Google Play."), because
+  the full "App Store Connect or Google Play" chip was cut off at the
+  14 rem card width. The badge carries the state: "Needs a source"
+  (warning, the line then names what to add first), "Setup unfinished"
+  (warning, when the only sources of its kind are still being set up,
+  which the install endpoints refuse; the line says "Finish setting up
+  {source} first"), else "N installed" on a portfolio with installs.
+  Every card leads to its template, whatever its state.
 - Section "Installed": a `DataTable` of the store-template installs (both
   kinds, from the install lists the pages read today): Name (primary; the
   link to the installed detail or the products page), Template, Dashboards

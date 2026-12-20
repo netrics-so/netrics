@@ -1263,14 +1263,16 @@ test.describe("dashboard-page", () => {
 // The Templates index (Task 21): "Start from a template" (five CardLinks
 // with what each needs) above "Installed" (a DataTable with the status
 // of each install). `templates`: all four installs (an App portfolio up
-// to date, a Developer portfolio, one with an update available and one
-// whose update was carried through, its archived name masked): laptop in
+// to date, a Developer portfolio, one with an update available, standing
+// above the table with Review update, and one whose update was carried
+// through, its archived name masked): laptop in
 // all three engines, tablet, wide and both phones. `templates-needs-
 // source`: a workspace with no source and nothing installed (the cards'
-// warnings that lead to Add source, the one line "Nothing installed
-// yet"). `templates-unread`: the Developer portfolio's list cannot be
-// read (an unreadable update row), so its banner with Try again stands
-// above the App portfolio's row. 10 baselines.
+// warnings and what to add first, the one line "Nothing installed
+// yet"; each card still opens its template). `templates-unread`: the
+// Developer portfolio's list cannot be read (an unreadable update row),
+// so its banner with Try again stands above the App portfolio's row and
+// no count is given. 10 baselines.
 test.describe("templates", () => {
   const templatesPage = dashboardsEn.templatesPage;
   const cards = (page: Page) =>
@@ -1343,7 +1345,8 @@ test.describe("templates", () => {
         { installs: ["stores", "developer"] },
       );
       // An update row whose drafts are not a list: the server cannot list
-      // the Developer portfolio's installs (503).
+      // the Developer portfolio's installs (503; one row takes the whole
+      // list down: #1306).
       const { default: postgres } = await import("postgres");
       const { ownerUrl } = await import("../support/owner-db.ts");
       const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });

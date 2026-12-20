@@ -101,14 +101,6 @@ async function openMenu(name: string): Promise<HTMLElement[]> {
   await settle();
   return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 }
-const closeMenu = () =>
-  act(async () => {
-    document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 30));
-  });
-
 describe("InstallsTable", () => {
   it("lists the installs: the name as the row's link, the template, the dashboards and the status", async () => {
     await mount();
@@ -144,7 +136,7 @@ describe("InstallsTable", () => {
     expect(items[2]!.getAttribute("href")).toBe(ROWS[0]!.dashboardHref);
   });
 
-  it("offers Products and Open dashboard for a Developer Portfolio, and no dashboard where there is none", async () => {
+  it("offers Products and Open dashboard for a Developer Portfolio; a problem row has nothing to offer", async () => {
     await mount();
     const developer = await openMenu("Shop services");
     expect(developer.map((item) => item.textContent)).toEqual([
@@ -152,11 +144,50 @@ describe("InstallsTable", () => {
       t.menu.openDashboard,
     ]);
     expect(developer[0]!.getAttribute("href")).toBe(ROWS[1]!.href);
-    await closeMenu();
-    const problem = await openMenu("Old apps");
-    expect(problem.map((item) => item.textContent)).toEqual([
-      t.menu.changeApps,
+    // Problem: no update, no Change apps (as the update page), no
+    // dashboard: no menu button at all.
+    expect(
+      rowNamed("Old apps").querySelector(
+        `button[aria-label="${t.menuLabel.replace("{name}", "Old apps")}"]`,
+      ),
+    ).toBeNull();
+  });
+
+  it("calls an update under way Continue update and offers no Change apps then, as the update page", async () => {
+    const progress: InstallRow = { ...ROWS[0]!, status: "progress" };
+    await mount({ rows: [progress] });
+    const items = await openMenu("Games");
+    expect(items.map((item) => item.textContent)).toEqual([
+      t.menu.continue,
+      t.menu.openDashboard,
     ]);
+  });
+
+  it("shows the action a row calls for as a visible button above the table, and counts only those", async () => {
+    await mount();
+    const banners = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="install-attention"]',
+      ),
+    ];
+    expect(banners).toHaveLength(1);
+    expect(banners[0]!.textContent).toContain(
+      t.attention.update.replace("{name}", "Games"),
+    );
+    const action = banners[0]!.querySelector("a")!;
+    expect(action.textContent).toBe(t.menu.review);
+    expect(action.getAttribute("href")).toBe(ROWS[0]!.updateHref);
+    // Three installed; only the update needs the person (not the problem).
+    expect(document.body.textContent).toContain("3 installed · 1 needs you");
+  });
+
+  it("shows a viewer no update action and no count of what needs them", async () => {
+    await mount({ can: VIEWER });
+    expect(
+      document.querySelector('[data-testid="install-attention"]'),
+    ).toBeNull();
+    expect(document.body.textContent).toContain("3 installed");
+    expect(document.body.textContent).not.toContain("needs you");
   });
 
   it("gives a viewer only Open dashboard: no Review update, no Change apps", async () => {
@@ -192,6 +223,8 @@ describe("InstallsTable", () => {
     expect(bodyRows()).toHaveLength(1);
     expect(document.body.textContent).toContain(t.unread.developer);
     expect(document.body.textContent).not.toContain(t.unread.stores);
+    // A count of the readable list alone would be partial: none is shown.
+    expect(document.body.textContent).not.toContain("1 installed");
   });
 
   it("speaks German", async () => {

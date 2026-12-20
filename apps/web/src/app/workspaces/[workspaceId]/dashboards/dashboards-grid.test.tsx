@@ -268,6 +268,22 @@ describe("DashboardsGrid", () => {
     expect(window.history.length).toBe(entries);
   });
 
+  it("calls an update under way, and an update's copy, Continue update (one rule with the Templates index)", async () => {
+    const progress = item(4, "App portfolio", {
+      update: "progress",
+      updateHref: "/u/4",
+    });
+    const copy = item(5, "Games copy", { update: "copy", updateHref: "/u/5" });
+    await mount({ items: [...ITEMS, progress, copy] });
+    expect(tile(t.tiles.update)?.textContent).toContain("1");
+    const items = await openMenu("App portfolio");
+    expect(items).toContain(t.menu.continue);
+    expect(items).not.toContain(t.menu.review);
+    await unmount?.();
+    await mount({ items: [...ITEMS, copy] });
+    expect(await openMenu("Games copy")).toContain(t.menu.continue);
+  });
+
   it("shows Update available and Archived tiles while some exist; archived dashboards are muted, open read-only and switch back where an update names them", async () => {
     const update = item(4, "App portfolio", {
       update: "available",
@@ -291,7 +307,9 @@ describe("DashboardsGrid", () => {
     expect(tile(t.tiles.update)?.textContent).toContain("1");
     expect(tile(t.tiles.archived)?.textContent).toContain("3");
     expect(names()).not.toContain(original.name);
-    expect(await openMenu("App portfolio")).toContain(t.menu.review);
+    const updateMenu = await openMenu("App portfolio");
+    expect(updateMenu).toContain(t.menu.review);
+    expect(updateMenu).not.toContain(t.menu.continue);
     await act(async () => tile(t.tiles.archived)!.click());
     expect(names()).toEqual([original.name, copy.name, older.name]);
     // Muted, with why: no link, the reason inside the card.

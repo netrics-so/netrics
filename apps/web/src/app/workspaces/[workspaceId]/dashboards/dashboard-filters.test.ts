@@ -278,6 +278,31 @@ describe("dashboardItems", () => {
     });
   });
 
+  it("calls an update under way progress, not available (one rule with the Templates index)", () => {
+    const [entry] = dashboardItems(
+      [item("App portfolio", { id: "d1" })],
+      [
+        install({
+          updateAvailable: true,
+          dashboardIds: ["d1"],
+          openUpdate: {
+            dashboards: [],
+            drafts: [],
+          } as unknown as StoreInstall["openUpdate"],
+        }),
+      ],
+      WS,
+    );
+    expect(entry).toMatchObject({
+      update: "progress",
+      updateHref: "/workspaces/ws-1/dashboards/stores/updates/req-1",
+    });
+    // Under the Update available tile, as before.
+    expect(
+      filterDashboards([entry!], "update", "", "changed", "en"),
+    ).toHaveLength(1);
+  });
+
   const archivedAt = "2026-12-14T10:00:00.000Z";
   const entry = (
     originalId: string,

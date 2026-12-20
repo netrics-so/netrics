@@ -356,6 +356,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       screens: "Auf Bildschirmen zeigen",
       tv: "TV-Modus",
       review: "Update prüfen",
+      continue: "Update fortsetzen",
       duplicate: "Duplizieren",
       delete: "Löschen",
       switchBack: "Zurückwechseln",
@@ -471,6 +472,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "{count, plural, one {# Entwurf aus dem Vorlagen-Update wartet auf die Veröffentlichung.} other {# Entwürfe aus dem Vorlagen-Update warten auf die Veröffentlichung.}}",
     dataMark: "Update",
     copyChip: "Aktualisierte Kopie",
+    progressChip: "Update läuft",
     previousUpdate: "Vorheriges Update: zurückwechseln oder erneut verwenden",
     bulk: {
       label:
@@ -820,6 +822,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{name} lässt sich mit diesen Entscheidungen nicht aktualisieren: {names}. Entscheide für sie anders und wende es dann erneut an.",
     },
   },
+  /** The Templates index (spec "Templates", plan Task 21). */
   templatesPage: {
     title: "Vorlagen",
     description:
@@ -834,6 +837,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       /** A template whose source the workspace does not have yet. */
       needsSource: "Braucht eine Quelle",
       installed: "{count, plural, one {# installiert} other {# installiert}}",
+      setupPending: "Einrichtung offen",
+      finishSetup: "Richte zuerst {source} fertig ein.",
       stores: {
         description:
           "Downloads, Erlöse und Bewertungen aus App Store Connect oder Google Play.",
@@ -885,6 +890,10 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       update: "Update verfügbar",
       progress: "Update läuft",
       problem: "Problem",
+    },
+    attention: {
+      update: "{name} hat ein Update zum Prüfen",
+      progress: "{name} hat ein laufendes Update",
     },
     menuLabel: "Aktionen für {name}",
     menu: {

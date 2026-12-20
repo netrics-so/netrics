@@ -44,12 +44,17 @@ export default async function TemplatesPage({ params }: TemplatesPageProps) {
   if (!access.allowed) return access.noAccess;
   const { forwarded, membership } = access;
   const role = membership.role;
-  const [{ installs, unread }, connectors, t] = await Promise.all([
+  const [{ installs, unread }, sources, t] = await Promise.all([
     loadTemplateInstalls(forwarded, workspaceId),
     // Every source of the workspace, whatever the active project: the
     // install pages offer them all.
     listConnections(forwarded, workspaceId).then(
-      ({ connections }) => connections.map((c) => c.connectorId),
+      ({ connections }) =>
+        connections.map(({ connectorId, name, setupPending }) => ({
+          connectorId,
+          name,
+          setupPending,
+        })),
       () => null,
     ),
     getT("templatesPage"),
@@ -64,7 +69,7 @@ export default async function TemplatesPage({ params }: TemplatesPageProps) {
       <PageHeader title={t("title")} description={t("description")} />
       <TemplateCards
         workspaceId={workspaceId}
-        connectors={connectors}
+        sources={sources}
         // As the install pages check them.
         can={{
           stores: create && publish,
@@ -72,9 +77,14 @@ export default async function TemplatesPage({ params }: TemplatesPageProps) {
           create,
         }}
         reason={t("roleCannot")}
+        // A list that could not be read has no count (not a wrong one).
         installed={{
-          stores: rows.filter((row) => row.template === "stores").length,
-          developer: rows.filter((row) => row.template === "developer").length,
+          stores: unread.includes("stores")
+            ? null
+            : rows.filter((row) => row.template === "stores").length,
+          developer: unread.includes("developer")
+            ? null
+            : rows.filter((row) => row.template === "developer").length,
         }}
       />
       <InstallsTable

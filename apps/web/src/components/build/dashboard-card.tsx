@@ -17,11 +17,12 @@ import { builtinThemeName } from "@/lib/theme-name";
 
 /**
  * A dashboard as its card shows it: the list's summary, and whether a
- * template update concerns it ("available": an update to review; "copy":
- * the update's copy, not on the screens yet).
+ * template update concerns it ("available": an update to review;
+ * "progress": one under way; "copy": the update's copy, not on the
+ * screens yet).
  */
 export type DashboardCardData = DashboardListResponse["dashboards"][number] & {
-  update?: "available" | "copy" | null;
+  update?: "available" | "progress" | "copy" | null;
 };
 
 type MenuProps =
@@ -134,6 +135,8 @@ export function DashboardCard({
           <StatusChip tone="neutral">{theme}</StatusChip>
           {dashboard.update === "available" ? (
             <StatusChip tone="warning">{updates("badge")}</StatusChip>
+          ) : dashboard.update === "progress" ? (
+            <StatusChip tone="warning">{updates("progressChip")}</StatusChip>
           ) : dashboard.update === "copy" ? (
             <StatusChip tone="warning">{updates("copyChip")}</StatusChip>
           ) : null}

@@ -132,6 +132,9 @@ describe("DashboardCard", () => {
     await mounted!.unmount();
     card = await mount(data({ update: "copy" }));
     expect(chips(card)[2]).toEqual(["warning", "Updated copy"]);
+    await mounted!.unmount();
+    card = await mount(data({ update: "progress" }));
+    expect(chips(card)[2]).toEqual(["warning", "Update in progress"]);
   });
 
   it("a 200-character name keeps one anchor and a title", async () => {

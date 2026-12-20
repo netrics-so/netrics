@@ -20,7 +20,15 @@ vi.mock("next/navigation", () => ({
 }));
 
 const t = dashboardsEn.templatesPage;
-const ADD_SOURCE = "/workspaces/w1/connections/new";
+const source = (
+  connectorId: string,
+  name = connectorId,
+  setupPending = false,
+) => ({
+  connectorId,
+  name,
+  setupPending,
+});
 const ALL = { stores: true, developer: true, create: true };
 const NONE = { stores: false, developer: false, create: false };
 
@@ -35,7 +43,7 @@ async function mount(props: Partial<TemplateCardsProps> = {}) {
   ({ unmount } = await mountI18n(
     <TemplateCards
       workspaceId="w1"
-      connectors={["app-store-connect", "railway"]}
+      sources={[source("app-store-connect"), source("railway")]}
       can={ALL}
       reason={t.roleCannot}
       installed={{ stores: 0, developer: 0 }}
@@ -84,33 +92,54 @@ describe("TemplateCards", () => {
     expect(document.querySelector('[data-tone="warning"]')).toBeNull();
   });
 
-  it("says what a template still needs and leads to Add source", async () => {
-    await mount({ connectors: ["railway"] });
+  it("says what a template still needs, and still leads to the template (its first step offers Add source)", async () => {
+    await mount({ sources: [source("railway")] });
     const stores = card(titles.stores);
     expect(stores.textContent).toContain(t.cards.needsSource);
     expect(stores.textContent).toContain(t.cards.stores.connectFirst);
-    expect(stores.getAttribute("href")).toBe(ADD_SOURCE);
+    expect(stores.getAttribute("href")).toBe(appPortfolioHref("w1"));
     // Railway is a developer source, and any source starts an Overview.
-    expect(card(titles.developer).getAttribute("href")).toBe(
-      developerPortfolioHref("w1"),
+    expect(card(titles.developer).textContent).toContain(
+      t.cards.developer.description,
     );
     expect(card(titles.overview).getAttribute("href")).toBe(
       newDashboardHref("w1", "overview"),
     );
   });
 
-  it("without any source, every template but Blank leads to Add source", async () => {
-    await mount({ connectors: [] });
-    for (const title of [
-      titles.stores,
-      titles.developer,
-      titles.overview,
-      titles.brand,
-    ])
-      expect(card(title).getAttribute("href")).toBe(ADD_SOURCE);
-    expect(card(titles.blank).getAttribute("href")).toBe(
-      newDashboardHref("w1", "blank"),
+  it("without any source, every template but Blank says so and leads to itself", async () => {
+    await mount({ sources: [] });
+    for (const [title, href] of [
+      [titles.stores, appPortfolioHref("w1")],
+      [titles.developer, developerPortfolioHref("w1")],
+      [titles.overview, newDashboardHref("w1", "overview")],
+      [titles.brand, newDashboardHref("w1", "brand")],
+    ] as const) {
+      expect(card(title).getAttribute("href")).toBe(href);
+      expect(card(title).textContent).toContain(t.cards.needsSource);
+    }
+    expect(card(titles.blank).textContent).not.toContain(t.cards.needsSource);
+  });
+
+  it("a source whose setup is unfinished does not count: finish setting it up first", async () => {
+    await mount({
+      sources: [source("google-play", "Play console", true), source("railway")],
+    });
+    const stores = card(titles.stores);
+    expect(stores.textContent).toContain(t.cards.setupPending);
+    expect(stores.textContent).toContain(
+      t.cards.finishSetup.replace("{source}", "Play console"),
     );
+    expect(stores.getAttribute("href")).toBe(appPortfolioHref("w1"));
+    // A set-up source of its kind is enough.
+    await unmount?.();
+    await mount({
+      sources: [
+        source("google-play", "Play console", true),
+        source("app-store-connect"),
+      ],
+    });
+    expect(card(titles.stores).textContent).not.toContain(t.cards.setupPending);
   });
 
   it("says how often each portfolio is installed", async () => {
@@ -119,8 +148,14 @@ describe("TemplateCards", () => {
     expect(card(titles.developer).textContent).not.toContain("installed");
   });
 
+  it("gives no count for a portfolio whose list could not be read", async () => {
+    await mount({ installed: { stores: 2, developer: null } });
+    expect(card(titles.stores).textContent).toContain("2 installed");
+    expect(card(titles.developer).textContent).not.toContain("installed");
+  });
+
   it("shows every template when the sources could not be read, says so and tries again", async () => {
-    await mount({ connectors: null });
+    await mount({ sources: null });
     expect(card(titles.stores).getAttribute("href")).toBe(
       appPortfolioHref("w1"),
     );

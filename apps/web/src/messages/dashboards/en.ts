@@ -344,6 +344,7 @@ export const dashboardsEn = {
       screens: "Show on screens",
       tv: "TV mode",
       review: "Review update",
+      continue: "Continue update",
       duplicate: "Duplicate",
       delete: "Delete",
       switchBack: "Switch back",
@@ -454,6 +455,7 @@ export const dashboardsEn = {
       "{count, plural, one {# draft from the template update waits to be published.} other {# drafts from the template update wait to be published.}}",
     dataMark: "Update",
     copyChip: "Updated copy",
+    progressChip: "Update in progress",
     previousUpdate: "Previous update: switch back or use it again",
     bulk: {
       label:
@@ -787,10 +789,7 @@ export const dashboardsEn = {
         "{name} can’t be updated with these choices: {names}. Choose differently for them, then apply again.",
     },
   },
-  /**
-   * The "New dashboard" flyout of the Dashboards list (spec "Create
-   * dashboard"; the flyout's title is dashboardsPage.newDashboard).
-   */
+  /** The Templates index (spec "Templates", plan Task 21). */
   templatesPage: {
     title: "Templates",
     description:
@@ -805,6 +804,9 @@ export const dashboardsEn = {
       /** A template whose source the workspace does not have yet. */
       needsSource: "Needs a source",
       installed: "{count, plural, one {# installed} other {# installed}}",
+      /** Its only sources of the kind are not set up yet. */
+      setupPending: "Setup unfinished",
+      finishSetup: "Finish setting up {source} first.",
       stores: {
         description:
           "Downloads, proceeds and ratings from App Store Connect or Google Play.",
@@ -854,6 +856,11 @@ export const dashboardsEn = {
       progress: "Update in progress",
       problem: "Problem",
     },
+    /** A row that needs the person, above the table. */
+    attention: {
+      update: "{name} has an update to review",
+      progress: "{name} has an update in progress",
+    },
     menuLabel: "Actions for {name}",
     menu: {
       review: "Review update",
@@ -869,6 +876,10 @@ export const dashboardsEn = {
       text: "The others are listed. Try again in a moment.",
     },
   },
+  /**
+   * The "New dashboard" flyout of the Dashboards list (spec "Create
+   * dashboard"; the flyout's title is dashboardsPage.newDashboard).
+   */
   createDashboard: {
     inProject: "Starts in {project}",
     startWith: "Start with",

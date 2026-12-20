@@ -13,7 +13,6 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
 import {
-  addSourceHref,
   appPortfolioHref,
   developerPortfolioHref,
   newDashboardHref,
@@ -28,17 +27,22 @@ import { useT } from "@/lib/i18n/client";
  * Brand and Blank to the create flyout on their own choice. Each card's
  * line says what it reads; a portfolio's badge how often it is installed.
  *
- * A template whose source the workspace does not have yet says so (the
- * badge "Needs a source", a line naming what to add) and leads to Add
- * source: the card is the way to the fix, never silently disabled. When the sources
- * could not be read, every card leads to its template as usual and a
+ * Every card leads to its template (spec "Templates"). A template whose
+ * source the workspace does not have yet says so on the card (the badge
+ * "Needs a source", a line naming what to add); its own first step links
+ * into Add source. A source whose setup is unfinished cannot be installed
+ * from (the install endpoints answer 409 connection_setup_pending), so it
+ * does not count: the card says "Finish setting up {source} first", and
+ * the template's page lists that source with its "Finish setup" link.
+ * When the sources could not be read, every card is as usual and a
  * Banner says what could not be checked, with Try again. A role that may
  * not start dashboards sees every card disabled with the reason inside.
  */
 
-type Kind = "stores" | "developer" | "overview" | "brand" | "blank";
+export type TemplateCardKind =
+  "stores" | "developer" | "overview" | "brand" | "blank";
 
-const ICONS: Record<Kind, IconName> = {
+const ICONS: Record<TemplateCardKind, IconName> = {
   stores: "activity",
   developer: "build",
   overview: "dashboard",
@@ -46,40 +50,54 @@ const ICONS: Record<Kind, IconName> = {
   blank: "plus",
 };
 
-/** Whether the workspace has what a template reads; null: it needs nothing. */
-function sourceMet(kind: Kind, connectors: readonly string[]): boolean | null {
-  switch (kind) {
-    case "stores":
-      return connectors.some((id) =>
-        (STORE_CONNECTORS as readonly string[]).includes(id),
-      );
-    case "developer":
-      return connectors.some((id) =>
-        (DEVELOPER_TEMPLATE_CONNECTORS as readonly string[]).includes(id),
-      );
-    case "overview":
-    case "brand":
-      return connectors.length > 0;
-    case "blank":
-      return null;
-  }
+/** A source of the workspace, as the cards need it. */
+export type TemplateSource = {
+  connectorId: string;
+  name: string;
+  setupPending: boolean;
+};
+
+/**
+ * Whether the workspace has a source a template can start from: one of
+ * its connectors, set up ("ready"); only unfinished ones (`pending`, the
+ * first one's name); none ("missing"). Null: the template needs none.
+ */
+export function sourceState(
+  kind: TemplateCardKind,
+  sources: readonly TemplateSource[],
+): "ready" | "missing" | { pending: string } | null {
+  if (kind === "blank") return null;
+  const fits = (source: TemplateSource) =>
+    kind === "stores"
+      ? (STORE_CONNECTORS as readonly string[]).includes(source.connectorId)
+      : kind === "developer"
+        ? (DEVELOPER_TEMPLATE_CONNECTORS as readonly string[]).includes(
+            source.connectorId,
+          )
+        : true;
+  const relevant = sources.filter(fits);
+  if (relevant.some((source) => !source.setupPending)) return "ready";
+  return relevant[0] ? { pending: relevant[0].name } : "missing";
 }
 
 export type TemplateCardsProps = {
   workspaceId: string;
-  /** The connector of each of the workspace's sources; null: unread. */
-  connectors: readonly string[] | null;
+  /** The workspace's sources (every project); null: they could not be read. */
+  sources: readonly TemplateSource[] | null;
   /** What the role may start (the install pages' own permissions). */
   can: { stores: boolean; developer: boolean; create: boolean };
   /** Why a card is disabled for a role that may not start it. */
   reason: string;
-  /** How many installs of each portfolio the workspace has. */
-  installed: { stores: number; developer: number };
+  /**
+   * How many installs of each portfolio the workspace has; null: its list
+   * could not be read (no count is shown then, rather than a wrong one).
+   */
+  installed: { stores: number | null; developer: number | null };
 };
 
 export function TemplateCards({
   workspaceId,
-  connectors,
+  sources,
   can,
   reason,
   installed,
@@ -91,7 +109,7 @@ export function TemplateCards({
   const [retrying, startRetry] = useTransition();
 
   const cards: {
-    kind: Kind;
+    kind: TemplateCardKind;
     title: string;
     href: string;
     allowed: boolean;
@@ -130,7 +148,7 @@ export function TemplateCards({
 
   return (
     <Section title={t("start.title")}>
-      {connectors === null ? (
+      {sources === null ? (
         <Banner
           tone="info"
           title={t("sourcesUnread.title")}
@@ -153,36 +171,36 @@ export function TemplateCards({
       {/* Two columns on a tablet, as every card grid (owner, 2026-12-20). */}
       <CardGrid label={t("start.label")} minColumnWidth="small">
         {cards.map(({ kind, title, href, allowed }) => {
-          const met = connectors === null ? null : sourceMet(kind, connectors);
-          // The line under the title says what it reads; while that is
-          // missing, what to add (the card leads there), with a warning.
-          // A portfolio says how often it is installed.
-          const missing = met === false && kind !== "blank";
+          const state = sources === null ? null : sourceState(kind, sources);
+          // The line under the title says what it reads; while no source
+          // can start it, what to do first, with a warning badge. A
+          // portfolio says how often it is installed.
           const count =
-            kind === "stores" || kind === "developer" ? installed[kind] : 0;
-          const badges = missing ? (
-            <StatusChip tone="warning">{t("cards.needsSource")}</StatusChip>
-          ) : count > 0 ? (
-            <StatusChip tone="neutral">
-              {t("cards.installed", { count })}
-            </StatusChip>
-          ) : null;
+            kind === "stores" || kind === "developer" ? installed[kind] : null;
+          const badges =
+            state === "missing" ? (
+              <StatusChip tone="warning">{t("cards.needsSource")}</StatusChip>
+            ) : state !== null && typeof state === "object" ? (
+              <StatusChip tone="warning">{t("cards.setupPending")}</StatusChip>
+            ) : count ? (
+              <StatusChip tone="neutral">
+                {t("cards.installed", { count })}
+              </StatusChip>
+            ) : null;
           const description =
             kind === "blank"
               ? t("cards.blank.description")
-              : missing
+              : state === "missing"
                 ? t(`cards.${kind}.connectFirst`)
-                : t(`cards.${kind}.description`);
+                : state !== null && typeof state === "object"
+                  ? t("cards.finishSetup", { source: state.pending })
+                  : t(`cards.${kind}.description`);
           return (
             <CardLink
               key={kind}
               className="w-full"
               data-template={kind}
-              render={
-                <Link
-                  href={met === false ? addSourceHref(workspaceId) : href}
-                />
-              }
+              render={<Link href={href} />}
               icon={<Icon name={ICONS[kind]} size={20} />}
               title={title}
               description={description}
