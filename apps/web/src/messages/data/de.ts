@@ -465,7 +465,7 @@ export const dataDe: Catalog<typeof dataEn> = {
       backToList: "Zurück zur Liste",
     },
     referenceEditHint:
-      "Beim Speichern wird die Tabelle erst ersetzt, wenn alle Seiten angenommen wurden. Abhängige Kennzahlen und Dashboards lesen danach die neuen Daten. Nach einer gleichzeitigen Änderung muss die Tabelle neu geladen werden.",
+      "Beim Speichern wird die Tabelle erst ersetzt, wenn alle Seiten angenommen wurden. Abhängige Kennzahlen und Dashboards lesen danach die neuen Daten.",
     referenceCellHint:
       'Eine leere Zelle mit erlaubten Leerwerten bedeutet „fehlend“. Gib "" für leeren Text ein. Text, der mit einem Anführungszeichen beginnt, kann die JSON-Zeichenfolgenschreibweise verwenden, um die Zeichen zu erhalten.',
     referenceLoadProgress: "Tabelle wird geladen: {loaded} von {total} Zeilen.",

@@ -302,6 +302,8 @@ for (const size of SIZES.filter((each) =>
           .getByRole("alert")
           .filter({ hasText: "Someone else saved this meanwhile" });
         await expect(banner).toBeFocused();
+        // Off the Save button: no hover in the picture.
+        await page.mouse.move(0, 0);
         await checkDataPage(page, "save-conflict", v, { window: true });
       });
     });

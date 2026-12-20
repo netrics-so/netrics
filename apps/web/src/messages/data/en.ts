@@ -466,7 +466,7 @@ export const dataEn = {
       backToList: "Back to the list",
     },
     referenceEditHint:
-      "Saving replaces this table after every page is accepted. Measures and dashboards using it then read the new data. A concurrent edit requires reloading before saving.",
+      "Saving replaces this table after every page is accepted. Measures and dashboards using it then read the new data.",
     referenceCellHint:
       'An empty nullable cell means missing. Enter "" for empty text. Text beginning with a quote can use JSON string notation to preserve its quotes.',
     referenceLoadProgress: "Loading table: {loaded} of {total} rows.",
