@@ -69,6 +69,22 @@ canvas do not use this package.
   <Flyout open={editing} returnFocusTo={more} …>
   ```
 
+- After the layers close: `afterFocusReturn(then)` (`lib/final-focus.ts`)
+  calls `then` once every Modal, Flyout and Drawer open or closing at
+  the call has closed and given the focus back (at once when none is),
+  so a page can move the focus on from where the layer put it, not on a
+  timer. Layers that open later are not waited for; one that never
+  closes never calls back. It returns a function that cancels the wait.
+  The admin app's `useFocusAfterRemoval` (after a delete, to the next
+  row) is built on it:
+
+  ```tsx
+  const cancel = afterFocusReturn(() => {
+    // The question and the flyout are gone, the focus is back.
+    if (document.activeElement === document.body) next.current?.focus();
+  });
+  ```
+
 - Focus on opening: a Flyout starts on the first control of its body
   (the popup on touch, so the on-screen keyboard does not cover a field
   as it opens). `initialFocus="popup"` starts on the popup itself

@@ -32,6 +32,7 @@ import { GuardedFlyout } from "@/components/guarded-flyout";
 import { HashRedirect } from "@/components/page/hash-redirect";
 import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
+import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
 import { workspacePath } from "@/lib/app-nav";
 import {
@@ -94,14 +95,11 @@ const NEW_CHOICES: readonly NewDashboardChoice[] = [
   "brand",
 ];
 
-/** How long a delete's focus move waits for the question to let go. */
-const FOCUS_WAIT_MS = 1000;
-
 /** The test id of the header's New dashboard (the focus goes there last). */
 const NEW_DASHBOARD = "new-dashboard";
 
-/** Focuses the link of card `next`, else the header's New dashboard. */
-function focusAfterDelete(next: string | null) {
+/** The link of card `next`, else the header's New dashboard. */
+function focusTargetAfterDelete(next: string | null): HTMLElement | null {
   const card = next
     ? document.querySelector(`[data-dashboard-id="${CSS.escape(next)}"]`)
     : null;
@@ -112,7 +110,7 @@ function focusAfterDelete(next: string | null) {
       `[data-testid="${NEW_DASHBOARD}"]`,
     ),
   ].find((button) => !button.closest("[inert]"));
-  (link ?? fallback)?.focus();
+  return link ?? fallback ?? null;
 }
 
 export type DashboardsGridProps = {
@@ -209,51 +207,18 @@ export function DashboardsGrid({
     write({ ...now, show: shownTile });
   }, [stale]);
 
-  // After a delete: the card whose link takes the focus once the list
-  // read again no longer holds the deleted one (null: New dashboard).
-  // Dropped when the card is still there after a refresh (one from before
-  // the delete) or the reader moved the focus meanwhile.
-  const pendingFocus = useRef<{
-    deleted: string;
-    next: string | null;
-    until: number;
-  } | null>(null);
-  useEffect(() => {
-    const pending = pendingFocus.current;
-    if (!pending) return;
-    if (items.some((entry) => entry.id === pending.deleted)) {
-      pendingFocus.current = null;
-      return;
-    }
-    let frame = 0;
-    const settle = () => {
-      if (pendingFocus.current !== pending) return;
-      const active = document.activeElement;
-      if (!active || active === document.body) {
-        pendingFocus.current = null;
-        focusAfterDelete(pending.next);
-      } else if (
-        active.closest('[role="dialog"], [role="alertdialog"]') &&
-        Date.now() < pending.until
-      ) {
-        frame = requestAnimationFrame(settle);
-      } else {
-        pendingFocus.current = null;
-      }
-    };
-    settle();
-    return () => cancelAnimationFrame(frame);
-  }, [items]);
+  // After a delete: once the card is gone and the question has given the
+  // focus back, the next card's link, the one before, or New dashboard.
+  const moveFocusAfter = useFocusAfterRemoval(
+    items,
+    (entry) => entry.id,
+    focusTargetAfterDelete,
+  );
 
   async function remove(entry: DashboardItem) {
     const at = shown.findIndex((other) => other.id === entry.id);
     const next = shown[at + 1] ?? shown[at - 1] ?? null;
-    if (await actions.remove(entry))
-      pendingFocus.current = {
-        deleted: entry.id,
-        next: next?.id ?? null,
-        until: Date.now() + FOCUS_WAIT_MS,
-      };
+    if (await actions.remove(entry)) moveFocusAfter(entry.id, next?.id ?? null);
   }
 
   const newDashboard = (testId?: string) =>

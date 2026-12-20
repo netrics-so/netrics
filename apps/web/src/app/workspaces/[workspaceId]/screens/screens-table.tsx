@@ -24,7 +24,7 @@ import { Toolbar } from "@netrics/ui/components/toolbar";
 import { sortRows } from "@netrics/ui/lib/sort-rows";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 
 import {
   ScreenStatusChip,
@@ -37,6 +37,7 @@ import {
 } from "@/components/page/relative-time";
 import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
+import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
 import { apiErrorMessage, revokeDevice } from "@/lib/api";
 import { dashboardHref, screenHref } from "@/lib/build-links";
@@ -219,6 +220,21 @@ function PairScreen({
   );
 }
 
+/** The link of row `next`, else Pair screen. */
+function focusTargetAfterRevoke(next: string | null): HTMLElement | null {
+  if (next)
+    return document.querySelector<HTMLElement>(
+      `a[data-screen-id="${CSS.escape(next)}"]:not([aria-hidden="true"])`,
+    );
+  // Pair screen is in the header and in its pinned bar: the one in reach
+  // (the other is inert).
+  return (
+    [
+      ...document.querySelectorAll<HTMLElement>('[data-testid="pair-screen"]'),
+    ].find((element) => !element.closest("[inert]")) ?? null
+  );
+}
+
 export function ScreensTable({
   workspaceId,
   rows: given,
@@ -293,32 +309,14 @@ export function ScreensTable({
 
   // One request at a time from the rows: a double click revokes once.
   const busy = useRef(false);
-  // After a revoke: the row whose link takes the focus once the revoked
-  // one has left the list (null: Pair screen).
-  const [refocus, setRefocus] = useState<{
-    gone: string;
-    next: string | null;
-  } | null>(null);
-  const flyoutOpen = flyout.value !== null;
-  useEffect(() => {
-    // Not while the flyout that revoked it is still open: it hands the
-    // focus back as it closes, and this move wins then.
-    if (!refocus || flyoutOpen || sorted.some((row) => row.id === refocus.gone))
-      return;
-    setRefocus(null);
-    const target = refocus.next
-      ? document.querySelector<HTMLElement>(
-          `a[data-screen-id="${CSS.escape(refocus.next)}"]:not([aria-hidden="true"])`,
-        )
-      : // Pair screen is in the header and in its pinned bar: the one in
-        // reach (the other is inert).
-        ([
-          ...document.querySelectorAll<HTMLElement>(
-            '[data-testid="pair-screen"]',
-          ),
-        ].find((element) => !element.closest("[inert]")) ?? null);
-    target?.focus();
-  }, [sorted, refocus, flyoutOpen]);
+  // After a revoke: once the revoked row has left the list and the layers
+  // (the question, the flyout) have given the focus back, the next row's
+  // link, the one before, or Pair screen.
+  const moveFocusAfter = useFocusAfterRemoval(
+    sorted,
+    (row) => row.id,
+    focusTargetAfterRevoke,
+  );
 
   /**
    * A screen revoked (from its row's menu or its flyout): shown revoked
@@ -329,7 +327,7 @@ export function ScreensTable({
   function revoked(row: ScreenRow) {
     const at = sorted.findIndex((other) => other.id === row.id);
     const next = sorted[at + 1] ?? sorted[at - 1] ?? null;
-    setRefocus({ gone: row.id, next: next?.id ?? null });
+    moveFocusAfter(row.id, next?.id ?? null);
     markRevoked(row.id);
     notify({ kind: "success", title: t("revoked", { name: row.name }) });
     router.refresh();
