@@ -3580,6 +3580,27 @@ export const updateDeviceRequestSchema = z
   );
 export type UpdateDeviceRequest = z.infer<typeof updateDeviceRequestSchema>;
 
+/**
+ * The device was revoked (elsewhere, or by itself) before the change
+ * arrived: a revoked device takes no changes, whatever the request holds,
+ * and nothing was changed (#1271).
+ */
+export const DEVICE_REVOKED = "device_revoked";
+
+/** Why a device update answers 409. */
+export const UPDATE_DEVICE_CONFLICTS = [
+  DEVICE_REVOKED,
+  "device_scope_dashboard_changed",
+  "dashboard_archived",
+  "project_archived",
+] as const;
+export type UpdateDeviceConflict = (typeof UPDATE_DEVICE_CONFLICTS)[number];
+
+/** A refused device update names why; other failures are the common codes. */
+export const updateDeviceErrorResponseSchema = z.object({
+  error: z.union([z.enum(UPDATE_DEVICE_CONFLICTS), z.string().min(1)]),
+});
+
 // The device dashboard read model and heartbeat (ADR 0007, #57).
 
 /** How often a device should ask again (ADR 0007: 60 s refresh target). */

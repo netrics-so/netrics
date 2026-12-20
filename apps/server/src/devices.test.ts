@@ -1230,6 +1230,153 @@ describe("device credentials", () => {
     ]);
   });
 
+  describe("a revoked screen takes no changes (#1271)", () => {
+    async function revokedDevice(name: string) {
+      const paired = await pair(name, dashboardId);
+      expect(
+        (
+          await call(
+            "POST",
+            `/v1/workspaces/${workspaceId}/devices/${paired.device.id}/revoke`,
+            { cookie: owner },
+          )
+        ).statusCode,
+      ).toBe(200);
+      return paired;
+    }
+
+    /** The row as stored, and whether any update was audited. */
+    async function stored(deviceId: string) {
+      const [row] = await admin`
+        select name, dashboard_id, rotation, display_mode, scope,
+          revoked_at is not null as revoked
+        from devices where id = ${deviceId}`;
+      const events = await admin`
+        select 1 from audit_events
+        where target = ${deviceId} and action = 'device.updated'`;
+      return { row, updates: events.length };
+    }
+
+    async function expectRefused(
+      paired: Awaited<ReturnType<typeof pair>>,
+      payload: Record<string, unknown>,
+    ) {
+      const before = await stored(paired.device.id);
+      const response = await call(
+        "PATCH",
+        `/v1/workspaces/${workspaceId}/devices/${paired.device.id}`,
+        { cookie: owner, payload },
+      );
+      expectError(response, 409, "device_revoked");
+      // The code only: nothing of the device, let alone a credential.
+      expect(response.json()).toEqual({ error: "device_revoked" });
+      for (const secret of [paired.accessToken, paired.refreshToken]) {
+        expect(response.body).not.toContain(secret);
+      }
+      expect(await stored(paired.device.id)).toEqual(before);
+    }
+
+    it("refuses a new name", async () => {
+      const paired = await revokedDevice("Revoked name TV");
+      await expectRefused(paired, { name: "Renamed" });
+    });
+
+    it("refuses another dashboard or none", async () => {
+      const paired = await revokedDevice("Revoked dashboard TV");
+      const other = await newDashboard(owner, workspaceId);
+      await expectRefused(paired, { dashboardId: other });
+      await expectRefused(paired, { dashboardId: null });
+      // The dashboard it already had, sent again, changes nothing either.
+      await expectRefused(paired, { dashboardId });
+    });
+
+    it("refuses orientation and mode", async () => {
+      const paired = await revokedDevice("Revoked screen TV");
+      await expectRefused(paired, { rotation: 90 });
+      await expectRefused(paired, { displayMode: "scroll" });
+      await expectRefused(paired, {
+        name: "All at once",
+        rotation: 180,
+        displayMode: "scroll",
+      });
+    });
+
+    it("refuses a change that raced a revocation", async () => {
+      // Forced interleaving: a side transaction revokes the screen and
+      // holds the row; the PATCH arrives meanwhile and waits; then the
+      // revocation commits. The update sees it revoked and changes
+      // nothing: the check and the write are one step.
+      const paired = await pair("Racing TV", dashboardId);
+      const side = createRawSqlClient(testAdminUrl, { max: 2 });
+      try {
+        const waiting = async () => {
+          for (let i = 0; i < 250; i += 1) {
+            const [row] = await side<{ waiting: number }[]>`
+              select count(distinct l.pid)::int as waiting
+              from pg_locks l join pg_stat_activity a on a.pid = l.pid
+              where not l.granted and a.datname = current_database()`;
+            if (row!.waiting >= 1) return;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          throw new Error("the update did not wait for the revocation");
+        };
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => (release = resolve));
+        let held!: () => void;
+        const holding = new Promise<void>((resolve) => (held = resolve));
+        const revoker = side.begin(async (tx) => {
+          await tx`
+            update devices set revoked_at = now()
+            where id = ${paired.device.id}`;
+          held();
+          await released;
+        });
+        try {
+          await holding;
+          const updating = call(
+            "PATCH",
+            `/v1/workspaces/${workspaceId}/devices/${paired.device.id}`,
+            { cookie: owner, payload: { name: "Too late", rotation: 90 } },
+          );
+          await waiting();
+          release();
+          await revoker;
+          expectError(await updating, 409, "device_revoked");
+        } finally {
+          release();
+          await revoker.catch(() => undefined);
+        }
+      } finally {
+        await side.end({ timeout: 5 });
+      }
+      expect(await stored(paired.device.id)).toMatchObject({
+        row: { name: "Racing TV", rotation: 0, revoked: true },
+        updates: 0,
+      });
+    });
+
+    it("still reads and revokes a revoked screen as before", async () => {
+      const paired = await revokedDevice("Revoked again TV");
+      const again = await call(
+        "POST",
+        `/v1/workspaces/${workspaceId}/devices/${paired.device.id}/revoke`,
+        { cookie: owner },
+      );
+      expect(again.statusCode).toBe(200);
+      const list = deviceListResponseSchema.parse(
+        (
+          await call("GET", `/v1/workspaces/${workspaceId}/devices`, {
+            cookie: editor,
+          })
+        ).json(),
+      );
+      expect(
+        list.devices.find((device) => device.id === paired.device.id)
+          ?.revokedAt,
+      ).not.toBeNull();
+    });
+  });
+
   it("keeps screen settings inside the device's workspace (#276)", async () => {
     const { device } = await pair("Guarded TV", null);
     const foreign = await newWorkspace(stranger);

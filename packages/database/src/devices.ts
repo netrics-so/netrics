@@ -398,7 +398,7 @@ export async function touchDevice(
 
 /**
  * Renames a device, changes its dashboard or its screen settings; null when
- * it does not exist.
+ * it does not exist or is revoked (a revoked device takes no changes, #1271).
  */
 export async function updateDevice(
   tx: Transaction,
@@ -419,6 +419,7 @@ export async function updateDevice(
       and(
         eq(schema.devices.workspaceId, workspaceId),
         eq(schema.devices.id, deviceId),
+        isNull(schema.devices.revokedAt),
       ),
     )
     .returning();

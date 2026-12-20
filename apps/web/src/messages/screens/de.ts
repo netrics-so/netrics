@@ -147,6 +147,8 @@ export const screensDe: Catalog<typeof screensEn> = {
       revoke: "Bildschirm widerrufen",
       saved: "{name} ist gespeichert.",
       gone: "Diesen Bildschirm gibt es nicht mehr. Deine Änderungen sind nicht gespeichert.",
+      revokedElsewhere:
+        "Dieser Bildschirm wurde anderswo widerrufen. Deine Änderungen sind nicht gespeichert.",
       discardTitle: "Änderungen an diesem Bildschirm verwerfen?",
       discardText: "Was du geändert und nicht gespeichert hast, geht verloren.",
       discard: "Verwerfen",

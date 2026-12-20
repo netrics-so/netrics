@@ -28,9 +28,10 @@ import { expectNoHorizontalOverflow } from "./visual/variants.ts";
  * changed. A new dashboard on a scoped screen removes the limit in the
  * same request (Review Focus 2); a filter of 250 values is searched on
  * the server, paged and takes a typed value (Review Focus 5); unsaved
- * work asks at Back (Review Focus 1); a save that meets a screen revoked
- * elsewhere keeps the input; Revoke asks and closes with a notice; on a
- * phone the flyout is a sheet.
+ * work asks at Back (Review Focus 1); a save that meets a screen deleted
+ * meanwhile keeps the input, one that meets a screen revoked in another
+ * window says so and leaves nothing unsaved (#1271); Revoke asks and
+ * closes with a notice; on a phone the flyout is a sheet.
  */
 
 const text = (locale: Locale) =>
@@ -263,9 +264,8 @@ test("a new dashboard on a scoped screen says the limit is removed; a save answe
   await expect(flyout.getByRole("checkbox")).toHaveCount(0);
 
   // The screen no longer exists (deleted meanwhile): the server's 404 is
-  // said, nothing typed is lost. Stubbed: no page deletes a screen. A
-  // screen revoked elsewhere still saves today; #1271 gives it its own
-  // answer, which then replaces this stub.
+  // said, nothing typed is lost. Stubbed: no page deletes a screen (a
+  // screen revoked elsewhere has its own case, unstubbed, below).
   const route = `**/devices/${ids.scoped}`;
   await page.route(route, (request) =>
     request.request().method() === "PATCH"
@@ -290,6 +290,79 @@ test("a new dashboard on a scoped screen says the limit is removed; a save answe
     scope: null,
   });
   await expect($.row(STORE_SCREEN_NAMES.scoped)).toContainText("Lobby");
+});
+
+test("a screen revoked in another window meanwhile: Save says so, nothing is left unsaved, and the list shows it revoked (#1271)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId, ids } = await setup(page, locale);
+  const $ = screens(page, locale);
+  const sent = patches(page, ids.kiosk);
+
+  await $.link(STORE_SCREEN_NAMES.kiosk).click();
+  const flyout = $.flyout(STORE_SCREEN_NAMES.kiosk);
+  const f = fields(flyout, locale);
+  await f.name.fill("Kiosk by the door");
+
+  // Someone else, signed in to the same workspace in another window,
+  // revokes the screen meanwhile: the real request, nothing stubbed.
+  const elsewhere = await browser.newContext({
+    storageState: await page.context().storageState(),
+    locale: locale === "de" ? "de-DE" : "en-US",
+  });
+  try {
+    const other = await elsewhere.newPage();
+    await gotoReady(
+      other,
+      `/workspaces/${workspaceId}/screens?screen=${ids.kiosk}`,
+    );
+    const theirs = screens(other, locale).flyout(STORE_SCREEN_NAMES.kiosk);
+    await hydrated(theirs);
+    await theirs
+      .getByRole("button", { name: t.flyout.revoke, exact: true })
+      .click();
+    await other
+      .getByRole("alertdialog")
+      .getByRole("button", { name: t.revokeConfirm })
+      .click();
+    await expect(
+      other.getByRole("status").filter({
+        hasText: fill(t.revoked, { name: STORE_SCREEN_NAMES.kiosk }),
+      }),
+    ).toBeVisible();
+  } finally {
+    await elsewhere.close();
+  }
+
+  // Here the flyout still shows the screen as it was; Save meets the
+  // revocation (409 device_revoked) and says so.
+  await f.save.click();
+  await expect(flyout.getByRole("alert")).toContainText(
+    t.flyout.revokedElsewhere,
+  );
+  expect(sent).toHaveLength(1);
+  // Nothing is left to save: the settings are gone, the list was read
+  // again and the flyout shows the screen revoked.
+  await expect(f.name).toHaveCount(0);
+  await expect(f.save).toHaveCount(0);
+  await expect(flyout).toContainText(t.flyout.revokedTitle);
+  await expect(flyout.getByRole("alert")).toContainText(
+    t.flyout.revokedElsewhere,
+  );
+
+  // Nothing unsaved: Back leaves without a question, the row has left
+  // All and is under Revoked.
+  await page.goBack();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(screensUrl(workspaceId));
+  await expect($.row(STORE_SCREEN_NAMES.kiosk)).toHaveCount(0);
+  await gotoReady(page, `/workspaces/${workspaceId}/screens?show=revoked`);
+  await expect($.row(STORE_SCREEN_NAMES.kiosk)).toHaveCount(1);
+  expect(sent).toHaveLength(1);
 });
 
 test("a changed name, then Back: the leave question; Stay keeps the input; Revoke asks, then closes with a notice", async ({

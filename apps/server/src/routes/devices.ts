@@ -26,6 +26,7 @@ import {
   refreshDeviceTokenRequestSchema,
   refreshDeviceTokenResponseSchema,
   serverInfoResponseSchema,
+  updateDeviceErrorResponseSchema,
   updateDeviceRequestSchema,
 } from "@netrics/contracts";
 import type { Database } from "@netrics/database";
@@ -672,13 +673,22 @@ export function registerDeviceRoutes(
             summary:
               "Rename a device, change its dashboard, rotation, display mode " +
               "or fixed scope (the filter values its screen may show; 409 " +
-              "when a scoped screen changes dashboard without a new scope, " +
-              "and dashboard_archived or project_archived when the new " +
+              "device_revoked when the device is revoked, whatever the " +
+              "request changes; 409 device_scope_dashboard_changed when a " +
+              "scoped screen changes dashboard without a new scope, and " +
+              "dashboard_archived or project_archived when the new " +
               "dashboard or its project is archived)",
             tags: ["devices"],
             body: updateDeviceRequestSchema,
             response: deviceResponseSchema,
             errors: [403, 404, 409],
+            errorSchemas: { 409: updateDeviceErrorResponseSchema },
+            errorDescriptions: {
+              409:
+                "Conflict: device_revoked (the device is revoked and takes " +
+                "no changes), device_scope_dashboard_changed, " +
+                "dashboard_archived or project_archived",
+            },
           }),
         },
         async (request, reply) => {

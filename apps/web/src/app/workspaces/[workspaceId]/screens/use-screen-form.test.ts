@@ -233,6 +233,18 @@ describe("screenFormProblem", () => {
       field: "form",
       message: expect.stringContaining("no longer"),
     });
+    // Revoked elsewhere (#1271): its own words, not "no longer exists".
+    expect(problem("device_revoked", 409)).toEqual({
+      field: "form",
+      message: "This screen was revoked elsewhere. Your changes are not saved.",
+    });
+    expect(
+      screenFormProblem(new ApiError(409, "device_revoked"), "de"),
+    ).toEqual({
+      field: "form",
+      message:
+        "Dieser Bildschirm wurde anderswo widerrufen. Deine Änderungen sind nicht gespeichert.",
+    });
     expect(problem("internal_error", 500).field).toBe("form");
     expect(screenFormProblem(new TypeError("Failed to fetch"), "en")).toEqual({
       field: "form",
