@@ -124,7 +124,14 @@ export function GoalFlyout({
   const current = goal ?? shown;
   const existing = current === "new" ? null : current;
 
-  const form = useGoalForm({ workspaceId, goal: existing, metrics, session });
+  const form = useGoalForm({
+    workspaceId,
+    goal: existing,
+    metrics,
+    session,
+    // A save conflict's "Save mine anyway" saved: as after Save.
+    onSaved: (saved) => onSaved(saved, false),
+  });
   const readOnly = !can.edit;
   const dirty = !readOnly && form.dirty;
   const asking = useRef(false);
@@ -220,20 +227,7 @@ export function GoalFlyout({
           onSubmit={(event) => void submit(event)}
           noValidate
         >
-          {form.conflict ? (
-            <Banner
-              tone="warning"
-              role="alert"
-              title={t("conflictTitle")}
-              action={
-                <Button variant="secondary" size="small" onClick={form.reload}>
-                  {t("reload")}
-                </Button>
-              }
-            >
-              {t("conflictText")}
-            </Banner>
-          ) : null}
+          {form.conflict.banner}
           {form.error ? (
             <Banner tone="error" role="alert" title={form.error} />
           ) : null}

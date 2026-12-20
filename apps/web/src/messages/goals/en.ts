@@ -155,10 +155,6 @@ export const goalsEn = {
         tooManyFilters:
           "Remove filters: a goal has at most 10, its app or site and currency included.",
       },
-      conflictTitle: "Someone else changed this goal",
-      conflictText:
-        "Reload to see their version. What you entered here is lost then.",
-      reload: "Reload",
       create: "Create goal",
       save: "Save goal",
       delete: "Delete goal",

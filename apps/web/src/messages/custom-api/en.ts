@@ -456,8 +456,6 @@ export const customApiEn = {
       retry: "Retry",
       promoteFailed:
         "The custom API was saved, but the connection could not be created:",
-      stale:
-        "Someone saved a newer version. Reload the page to edit it; your changes here are not saved.",
       fixFirst: "Fix these first:",
       readOnly: {
         title: "Does this request only read data?",

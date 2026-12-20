@@ -4,6 +4,22 @@ export const dataEn = {
     filterValues: {
       forbidden: "Your role can’t load these values.",
     },
+    /**
+     * A save someone else's save got ahead of (#1207): the draft stays,
+     * the reader chooses (useSaveConflict).
+     */
+    saveConflict: {
+      title: "Someone else saved this meanwhile",
+      description:
+        "Your changes are still here, not saved. Load their version, or save yours over theirs.",
+      loadTheirs: "Load theirs",
+      saveMine: "Save mine anyway",
+      loadTitle: "Discard your changes and load theirs?",
+      loadText: "What you changed here is discarded. This can’t be undone.",
+      loadConfirm: "Discard and load",
+      loadCancel: "Keep my changes",
+      loaded: "Their version is loaded",
+    },
     impact: {
       title: "Publish {name}?",
       loading: "Checking what uses this…",

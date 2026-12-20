@@ -71,6 +71,7 @@ function client(draft: Partial<CustomApiDraft> = {}) {
     promoteDraft: vi.fn(),
     createDefinition: vi.fn(),
     saveDefinitionVersion: vi.fn(),
+    getDefinition: vi.fn(),
     startCustomOAuth: vi.fn(),
     createDefinitionDraft: vi.fn(),
     saveDefinitionDraft: vi.fn(),
@@ -500,10 +501,10 @@ describe("useBuilder: fix round 1", () => {
     expect(window.location.search).toBe("");
   });
 
-  it("a stale save shows one alert", async () => {
+  it("a stale save opens the save conflict choice as one alert; Save mine anyway names the version there now (#1207)", async () => {
     const definition = savedAt("?step=review");
     const api = client();
-    api.saveDefinitionVersion.mockRejectedValue(
+    api.saveDefinitionVersion.mockRejectedValueOnce(
       new CustomApiRequestError(409, "custom_api_definition_stale"),
     );
     ({ unmount } = await mountI18n(
@@ -519,7 +520,29 @@ describe("useBuilder: fix round 1", () => {
     await click(byRole("button", en.review.saveVersion));
     await settle();
     expect(allByRole("alert")).toHaveLength(1);
-    expect(allByRole("alert")[0]!.textContent).toContain(en.review.stale);
+    expect(byRole("alert", /Someone else saved this meanwhile/)).toBeTruthy();
+    // Save stays possible, and only shows the choice again.
+    await click(byRole("button", en.review.saveVersion));
+    expect(api.saveDefinitionVersion).toHaveBeenCalledTimes(1);
+    api.getDefinition.mockResolvedValue({
+      definition: { ...definition, currentVersion: 7 },
+    } as never);
+    api.saveDefinitionVersion.mockResolvedValue({
+      definition: { ...definition, currentVersion: 8 },
+    } as never);
+    await click(
+      byRole(
+        "button",
+        "Save mine anyway",
+        byRole("alert", /Someone else saved this meanwhile/),
+      ),
+    );
+    await settle();
+    expect(api.saveDefinitionVersion).toHaveBeenCalledTimes(2);
+    expect(api.saveDefinitionVersion.mock.calls[1]![2]).toMatchObject({
+      baseVersion: 7,
+    });
+    expect(replace).toHaveBeenCalledWith(`/workspaces/${W}/custom-apis`);
   });
 
   it("a modified click on a done step leaves it to the browser", async () => {

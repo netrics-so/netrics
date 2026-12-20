@@ -147,6 +147,8 @@ function stubApi(
     impact?: DataImpact;
     publish?: () => Response;
     save?: (body: { name: string }) => Response;
+    /** The model as the server has it now (GET /models/:id). */
+    current?: () => Response;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -165,6 +167,8 @@ function stubApi(
         json(200, { model: draft({ version, publishedVersion: version }) })
       );
     if (path.includes("/inputs")) return json(200, { sources: [sales, apps] });
+    if (method === "GET" && options.current && /\/models\/[^/]+$/.test(path))
+      return options.current();
     if (method === "PUT" || method === "POST") {
       if (options.save) return options.save(body as { name: string });
       version++;
@@ -481,6 +485,33 @@ describe("ModelEditor on the editor frame", () => {
     await settle(30);
     expect(writes(calls, "/publish")).toHaveLength(2);
     expect(queryByRole("alert")).toBeNull();
+  });
+
+  it("a save that meets someone else's keeps the draft and offers the choice; Save mine anyway names their version (#1207)", async () => {
+    let refused = 1;
+    const calls = stubApi({
+      save: (body) =>
+        refused-- > 0
+          ? json(409, { error: "version_conflict" })
+          : json(200, { model: draft({ version: 10, name: body.name }) }),
+      current: () =>
+        json(200, { model: draft({ version: 9, name: "Theirs" }) }),
+    });
+    await open(draft());
+    await typeInto(byRole("textbox", "Model name"), "Mine");
+    await click(headerButton(/^Save draft$/));
+    await settle(30);
+    expect(allByRole("alert")).toHaveLength(1);
+    const banner = byRole("alert", /Someone else saved this meanwhile/);
+    expect((byRole("textbox", "Model name") as HTMLInputElement).value).toBe(
+      "Mine",
+    );
+    await click(byRole("button", "Save mine anyway", banner));
+    await settle(30);
+    const puts = writes(calls).filter((c) => c.method === "PUT");
+    expect(puts).toHaveLength(2);
+    expect(puts[1]!.body).toMatchObject({ name: "Mine", version: 9 });
+    expect(queryByRole("alert", /Someone else saved/)).toBeNull();
   });
 
   it("sends one save for two clicks before the busy state renders", async () => {

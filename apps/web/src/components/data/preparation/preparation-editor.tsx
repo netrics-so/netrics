@@ -82,6 +82,7 @@ export function PreparationEditor({
     inputs: inputMetadata,
     error,
     failure: stepMessage,
+    conflict: editor.conflictBanner,
   });
   return (
     <>

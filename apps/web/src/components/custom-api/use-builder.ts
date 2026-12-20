@@ -41,6 +41,7 @@ import {
   readStoredBuilder,
   writeStoredBuilder,
 } from "@/lib/custom-api-storage";
+import { useSaveConflict } from "@/components/data/editor/use-save-conflict";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
   pushPageState,
@@ -328,6 +329,7 @@ export function useBuilder({
   api = defaultClient,
 }: CustomApiBuilderProps) {
   const t = useT("customApi");
+  const data = useT("data");
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
@@ -393,7 +395,6 @@ export function useBuilder({
     null,
   );
   const [saved, setSaved] = useState<CustomApiDefinitionResponse | null>(null);
-  const [stale, setStale] = useState(false);
   // Editing: the version this editor's state was loaded from. A reload or
   // the OAuth round trip keeps it, so a newer save by someone else answers
   // custom_api_definition_stale instead of being overwritten.
@@ -857,54 +858,101 @@ export function useBuilder({
     }
   }
 
+  // Someone else saved a newer version first (#1207): the input stays;
+  // the reader loads theirs or saves this over it, naming their version.
+  const conflict = useSaveConflict({
+    isConflict: (cause) =>
+      cause instanceof CustomApiRequestError &&
+      cause.code === "custom_api_definition_stale",
+    errorText: message,
+    overwrite: async () => {
+      if (busyRef.current || !definition) return false;
+      await once("save", async () => {
+        setError(null);
+        const { definition: current } = await api.getDefinition(
+          workspaceId,
+          definition.id,
+        );
+        setBaseVersion(current.currentVersion);
+        await send(current.currentVersion);
+      });
+    },
+    load: async () => {
+      if (!definition) return;
+      const { definition: theirs } = await api.getDefinition(
+        workspaceId,
+        definition.id,
+      );
+      const next = {
+        ...stateFromDefinition(theirs.document),
+        projectId: theirs.projectId,
+      };
+      setState(next);
+      setBaseline(next);
+      setSecretInputs({});
+      setBaseVersion(theirs.currentVersion);
+      setError(null);
+      notify({ kind: "success", title: data("saveConflict.loaded") });
+      // The page (its header, the builder's document) on their version.
+      router.refresh();
+    },
+  });
+
   /** Saves the definition (and connects a new one); one save at a time. */
   function save() {
+    // While the conflict's choice is open, only its Banner overwrites.
+    if (conflict.intercept()) return Promise.resolve();
     return once("save", async () => {
       setError(null);
       try {
-        const result = await saveAndConnect(api, {
-          workspaceId,
-          draftId,
-          state,
-          ...(definition
-            ? {
-                editing: {
-                  id: definition.id,
-                  currentVersion: baseVersion ?? definition.currentVersion,
-                  document: definition.document,
-                },
-              }
-            : {}),
-          ...(saved ? { saved } : {}),
-          definitionDraftId,
-        });
-        if (result.kind === "promoteFailed") {
-          setSaved(result.saved);
-          setError(`${t("review.promoteFailed")} ${message(result.error)}`);
-          return;
-        }
-        flushSync(() => setFinished(true));
-        if (draftId) writeStoredBuilder(workspaceId, draftId, null);
-        await releaseHistoryGuard();
-        // In place of the builder's entry (as Add source after create):
-        // Back does not return to a builder whose work is saved.
-        if (result.kind === "connected")
-          router.replace(
-            `/workspaces/${workspaceId}/connections/${result.connectionId}`,
-          );
-        else {
-          router.replace(listHref);
-          router.refresh();
-        }
+        await send(baseVersion ?? definition?.currentVersion ?? null);
       } catch (cause) {
-        if (
-          cause instanceof CustomApiRequestError &&
-          cause.code === "custom_api_definition_stale"
-        )
-          setStale(true);
+        if (conflict.report(cause)) return;
         fail("save", cause);
       }
     });
+  }
+
+  /**
+   * Saves the definition naming `base` (an edit: the version it was
+   * loaded at, or the one there now for "Save mine anyway"), then leaves
+   * for what was saved. Rejects when it fails.
+   */
+  async function send(base: number | null) {
+    const result = await saveAndConnect(api, {
+      workspaceId,
+      draftId,
+      state,
+      ...(definition
+        ? {
+            editing: {
+              id: definition.id,
+              currentVersion: base ?? definition.currentVersion,
+              document: definition.document,
+            },
+          }
+        : {}),
+      ...(saved ? { saved } : {}),
+      definitionDraftId,
+    });
+    if (result.kind === "promoteFailed") {
+      setSaved(result.saved);
+      setError(`${t("review.promoteFailed")} ${message(result.error)}`);
+      return;
+    }
+    flushSync(() => setFinished(true));
+    if (draftId) writeStoredBuilder(workspaceId, draftId, null);
+    await releaseHistoryGuard();
+    // In place of the builder's entry (as Add source after create):
+    // Back does not return to a builder whose work is saved.
+    if (result.kind === "connected")
+      router.replace(
+        `/workspaces/${workspaceId}/connections/${result.connectionId}`,
+      );
+    else {
+      router.replace(listHref);
+      router.refresh();
+    }
   }
 
   /**
@@ -990,7 +1038,8 @@ export function useBuilder({
     error,
     failure,
     testError,
-    stale,
+    /** Someone else saved a newer version first: the choice (#1207). */
+    conflict,
     saved,
     secretsLost,
     secretInputs,

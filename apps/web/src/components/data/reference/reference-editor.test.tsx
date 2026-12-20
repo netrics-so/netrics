@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { choose, click, settle, typeInto } from "@/test/interact";
 import {
   accessibleDescription,
@@ -121,7 +121,7 @@ describe("ReferenceEditor", () => {
     ).toContain("contain-inline-size");
   });
 
-  it("Save failure keeps rows and fields", async () => {
+  it("a save conflict keeps rows and fields and offers the choice; Save mine anyway names the generation there now (#1207)", async () => {
     const calls = stubApi(true);
     await open(table(2));
     await editCell(1, 1, "Changed label");
@@ -131,10 +131,38 @@ describe("ReferenceEditor", () => {
     expect(kit.saved).toBe(0);
     // One banner, and everything as it was typed.
     expect(allByRole("alert")).toHaveLength(1);
-    expect(byRole("alert").textContent).toContain("changed");
+    const banner = byRole("alert", /Someone else saved this meanwhile/);
     expect(cell(1, 1).textContent).toBe("Changed label");
     expect(headers()).toHaveLength(3);
     expect(kit.dirtyStates.at(-1)).toBe(true);
+    // The server has a newer generation now; the save naming it succeeds.
+    const theirs = "00000000-0000-4000-8000-000000000099";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ method: init?.method ?? "GET", url: String(url), body });
+        const answer = String(url).endsWith("/read")
+          ? {
+              definition: table(0).definition,
+              generationId: theirs,
+              records: [],
+              offset: 0,
+              total: 2,
+            }
+          : { datasetId: table(0).datasetId, generationId: theirs };
+        return new Response(JSON.stringify(answer), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }),
+    );
+    await click(byRole("button", "Save mine anyway", banner));
+    await settle(50);
+    const last = writes(calls).at(-1)!;
+    expect(last.url).toMatch(/\/manual\/pages$/);
+    expect(last.body).toMatchObject({ generationId: theirs });
+    expect(kit.saved).toBe(1);
   });
 
   it("sends one save for a double click on Save", async () => {

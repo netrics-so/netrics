@@ -157,10 +157,6 @@ export const goalsDe: Catalog<typeof goalsEn> = {
         tooManyFilters:
           "Entferne Filter: Ein Ziel hat höchstens 10, App oder Website und Währung eingerechnet.",
       },
-      conflictTitle: "Jemand anderes hat dieses Ziel geändert",
-      conflictText:
-        "Lade neu, um die andere Fassung zu sehen. Was du hier eingegeben hast, geht dann verloren.",
-      reload: "Neu laden",
       create: "Ziel anlegen",
       save: "Ziel speichern",
       delete: "Ziel löschen",

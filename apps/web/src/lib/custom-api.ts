@@ -181,6 +181,21 @@ export function createDefinition(
   );
 }
 
+/**
+ * A definition as the server has it now (its current version): what a
+ * save conflict loads, and the version "Save mine anyway" names (#1207).
+ */
+export function getDefinition(
+  workspaceId: string,
+  definitionId: string,
+): Promise<CustomApiDefinitionResponse> {
+  return send(
+    customApiDefinitionResponseSchema,
+    "GET",
+    `${base(workspaceId)}/definitions/${encodeURIComponent(definitionId)}`,
+  );
+}
+
 export function saveDefinitionVersion(
   workspaceId: string,
   definitionId: string,

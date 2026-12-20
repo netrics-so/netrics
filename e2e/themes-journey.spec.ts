@@ -8,7 +8,7 @@ import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
-import { fill, type Locale } from "./support/labels.ts";
+import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { hydrated } from "./support/hydrated.ts";
 import { gotoReady } from "./support/ready.ts";
@@ -410,11 +410,11 @@ test("a changed colour, then a link in the menu: the leave question; Stay keeps 
   await expect(questions).toHaveCount(0);
 });
 
-test("a save while a newer version exists shows the banner; Reload shows the other person's colours", async ({
+test("a save while a newer version exists shows the save conflict banner; Load theirs shows the other person's colours (#1207)", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const t = themes(locale);
+  const conflict = labels(locale).saveConflict;
   const seed = await seedBuildWorkspace(page, { locale, theme: true });
   const themeId = seed.themeId!;
   await openEditor(page, locale, seed.workspaceId, themeId);
@@ -437,16 +437,16 @@ test("a save while a newer version exists shows the banner; Reload shows the oth
   await $.colour("accent").fill("#ff5a1f");
   await $.save.click();
   const banner = page.getByRole("alert").filter({
-    hasText: t.editor.conflictTitle,
+    hasText: conflict.title,
   });
   await expect(banner).toBeVisible();
   // Nothing lost: the colour typed is still there.
   await expect($.colour("accent")).toHaveValue("#ff5a1f");
 
-  await banner.getByRole("button", { name: t.editor.reload }).click();
+  await banner.getByRole("button", { name: conflict.loadTheirs }).click();
   const question = page.getByRole("alertdialog");
-  await expect(question).toContainText(t.editor.reloadTitle);
-  await question.getByRole("button", { name: t.editor.reloadConfirm }).click();
+  await expect(question).toContainText(conflict.loadTitle);
+  await question.getByRole("button", { name: conflict.loadConfirm }).click();
   await expect($.colour("accent")).toHaveValue("#22aa66");
   await expect(banner).toHaveCount(0);
   await expect($.save).toHaveAttribute("aria-disabled", "true");

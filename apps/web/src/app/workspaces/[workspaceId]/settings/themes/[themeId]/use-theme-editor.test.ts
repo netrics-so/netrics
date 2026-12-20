@@ -9,6 +9,8 @@ import { parseHex } from "@netrics/ui/lib/hex-color";
 
 import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { click } from "@/test/interact";
+import { byRole } from "@/test/roles";
 import { settingsEn } from "@/messages/settings/en";
 
 import { ThemeInUseModal } from "./theme-in-use-modal";
@@ -41,9 +43,10 @@ type Editor = ReturnType<typeof useThemeEditor>;
 let editor: Editor;
 let unmount: (() => Promise<void>) | null = null;
 
+const onSaved = vi.fn();
 function Harness({ theme }: { theme: WorkspaceTheme }) {
-  editor = useThemeEditor(WS, theme);
-  return null;
+  editor = useThemeEditor(WS, theme, { onSaved });
+  return editor.conflict.banner;
 }
 
 async function mount(theme: WorkspaceTheme = THEME) {
@@ -197,7 +200,7 @@ describe("useThemeEditor", () => {
     await act(async () => answer({ theme: { ...THEME, name: "Lobby" } }));
   });
 
-  it("a 409 sets conflict and keeps the draft; reload replaces it and clears dirty", async () => {
+  it("a 409 opens the save conflict choice and keeps the draft; Load theirs asks, then replaces it and clears dirty (#1207)", async () => {
     await mount();
     await act(async () => {
       editor.setName("Mine");
@@ -209,7 +212,8 @@ describe("useThemeEditor", () => {
       saved = await editor.save();
     });
     expect(saved).toBe(false);
-    expect(editor.conflict).toBe(true);
+    expect(editor.conflict.open).toBe(true);
+    expect(editor.error).toBe(null);
     expect(editor.draft.name).toBe("Mine");
     expect(editor.draft.tokens.accent).toBe("#ddeeff");
     expect(editor.dirty).toBe(true);
@@ -221,9 +225,10 @@ describe("useThemeEditor", () => {
       version: 4,
     };
     loadTheme.mockResolvedValue({ theme: theirs });
-    await act(async () => editor.reload());
+    await click(byRole("button", "Load theirs", byRole("alert")));
+    await click(byRole("button", "Discard and load", byRole("alertdialog")));
     expect(loadTheme).toHaveBeenCalledWith(WS, ID);
-    expect(editor.conflict).toBe(false);
+    expect(editor.conflict.open).toBe(false);
     expect(editor.dirty).toBe(false);
     expect(editor.draft.name).toBe("Theirs");
     expect(editor.draft.tokens.accent).toBe("#a0c4ff");
@@ -235,6 +240,31 @@ describe("useThemeEditor", () => {
       await editor.save();
     });
     expect(updateTheme.mock.calls[0]![2]).toMatchObject({ version: 4 });
+  });
+
+  it("Save mine anyway after a 409 sends the draft naming the version there now (#1207)", async () => {
+    await mount();
+    await act(async () => editor.setName("Mine"));
+    updateTheme.mockRejectedValueOnce(new ApiError(409, "version_conflict"));
+    await act(async () => {
+      await editor.save();
+    });
+    loadTheme.mockResolvedValue({
+      theme: { ...THEME, name: "Theirs", version: 7 },
+    });
+    updateTheme.mockResolvedValueOnce({
+      theme: { ...THEME, name: "Mine", version: 8 },
+    });
+    await click(byRole("button", "Save mine anyway", byRole("alert")));
+    expect(updateTheme.mock.calls[1]![2]).toMatchObject({
+      version: 7,
+      name: "Mine",
+    });
+    expect(editor.conflict.open).toBe(false);
+    expect(editor.dirty).toBe(false);
+    expect(onSaved).toHaveBeenCalledWith(
+      expect.objectContaining({ version: 8 }),
+    );
   });
 
   it("a taken name lands at the name, another failure is the general error; the input stays", async () => {

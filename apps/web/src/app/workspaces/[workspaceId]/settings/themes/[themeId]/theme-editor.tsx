@@ -70,7 +70,8 @@ const RESULT_TONE = { pass: "ok", warn: "warning", fail: "error" } as const;
  *
  * This component holds the draft (useThemeEditor) and its leave guard,
  * and stays mounted for the page's whole life. A save conflict keeps the
- * draft and offers Reload, which asks before it discards. Delete asks;
+ * draft and offers Load theirs (asks first) or Save mine anyway (#1207,
+ * the shared useSaveConflict). Delete asks;
  * a theme in use is told with ThemeInUseModal; a deleted theme leaves
  * for Themes, the action busy until the page changes. Without
  * `dashboards:update` (`readOnlyReason`) every field is read-only, Save
@@ -101,7 +102,13 @@ export function ThemeEditor({
   const router = useRouter();
   const notify = useNotify();
   const confirm = useConfirmation();
-  const editor = useThemeEditor(workspaceId, theme);
+  const editor = useThemeEditor(workspaceId, theme, {
+    // "Save mine anyway" after a save conflict: as after Save.
+    onSaved: (saved) => {
+      notify({ kind: "success", title: t("saved", { name: saved.name }) });
+      router.refresh();
+    },
+  });
   const { draft, stored, fieldErrors } = editor;
   const canEdit = readOnlyReason === null;
 
@@ -144,20 +151,6 @@ export function ThemeEditor({
     if (!(await editor.save())) return;
     notify({ kind: "success", title: t("saved", { name }) });
     router.refresh();
-  }
-
-  async function reload() {
-    if (editor.dirty) {
-      const sure = await confirm.ask({
-        title: t("reloadTitle"),
-        text: t("reloadText"),
-        confirm: t("reloadConfirm"),
-        cancel: common("cancel"),
-        destructive: true,
-      });
-      if (!sure) return;
-    }
-    await editor.reload();
   }
 
   async function remove() {
@@ -220,25 +213,8 @@ export function ThemeEditor({
   const blocked =
     editor.saveBlockedReason ?? (nothingToSave ? t("nothingToSave") : null);
 
-  const banner = editor.conflict ? (
-    <Banner
-      tone="error"
-      role="alert"
-      title={t("conflictTitle")}
-      action={
-        <Button
-          variant="secondary"
-          size="small"
-          icon="refresh"
-          loading={editor.reloading}
-          onClick={() => void reload()}
-        >
-          {t("reload")}
-        </Button>
-      }
-    >
-      {t("conflictText")}
-    </Banner>
+  const banner = editor.conflict.banner ? (
+    editor.conflict.banner
   ) : editor.error ? (
     <Banner tone="error" role="alert" title={editor.error} />
   ) : null;

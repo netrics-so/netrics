@@ -4,7 +4,12 @@ import { canonicalJson, type DataField, type DataType } from "@netrics/domain";
 import { validateDatasetPage } from "@netrics/contracts";
 import type { EditableGridHandle } from "@netrics/ui/components/editable-grid";
 import { useConfirmation } from "@/components/confirm-dialog";
-import { saveReferencePages, type ReferenceTable } from "@/lib/data-api";
+import {
+  readReference,
+  readReferenceGeneration,
+  saveReferencePages,
+  type ReferenceTable,
+} from "@/lib/data-api";
 import type { TextReading } from "@netrics/domain";
 import {
   dataErrorKey,
@@ -13,6 +18,7 @@ import {
 } from "@/lib/data-editing";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
+import { useSaveConflict } from "../editor/use-save-conflict";
 import {
   importPasted,
   NO_PASTE,
@@ -47,6 +53,11 @@ export type ReferenceEditorProps = {
   onClose: () => void;
   /** Unsaved changes, for the host's leave guard. */
   onDirty: (dirty: boolean) => void;
+  /**
+   * A save conflict's "Load theirs" read the table as the server has it
+   * now: the host opens the editor again on it, clean (#1207).
+   */
+  onLoaded?: (table: ReferenceTable) => void;
 };
 
 /** The flyout open: a field's (its id), a new field's (null), or none. */
@@ -65,6 +76,7 @@ export function useReferenceEditor({
   onSaved,
   onDirty,
   onClose,
+  onLoaded,
 }: ReferenceEditorProps) {
   const t = useT("data");
   const locale = useLocale();
@@ -471,10 +483,43 @@ export function useReferenceEditor({
     return true;
   }
 
+  // Someone else saved first (#1207): the draft stays; the reader loads
+  // theirs (the host opens the editor on it again) or saves the draft over
+  // it, naming the generation there now.
+  const conflict = useSaveConflict({
+    errorText: (failure) => t(`errors.${dataErrorKey(failure)}`),
+    overwrite: async () => {
+      if (!initial || persisting.current || !valid()) return false;
+      await send(await readReferenceGeneration(workspaceId, initial.datasetId));
+    },
+    load: async () => {
+      if (!initial) return;
+      const theirs = await readReference(workspaceId, initial.datasetId);
+      onDirty(false);
+      notify({ kind: "success", title: t("saveConflict.loaded") });
+      onLoaded?.(theirs);
+    },
+  });
+
   async function save() {
     // A second Save while one runs is ignored.
     if (persisting.current) return;
+    // While the conflict's choice is open, only its Banner overwrites.
+    if (conflict.intercept()) return;
     if (!valid()) return;
+    try {
+      await send(initial?.generationId ?? null);
+    } catch (failure) {
+      if (!conflict.report(failure))
+        setError(t(`errors.${dataErrorKey(failure)}`));
+    }
+  }
+
+  /**
+   * Sends the table naming `generationId` (the one it was opened at, or
+   * the one there now for "Save mine anyway"). Rejects when it fails.
+   */
+  async function send(generationId: string | null) {
     persisting.current = true;
     setError(null);
     setBusy(true);
@@ -504,12 +549,7 @@ export function useReferenceEditor({
         {
           definition,
           records,
-          ...(initial
-            ? {
-                datasetId: initial.datasetId,
-                generationId: initial.generationId,
-              }
-            : {}),
+          ...(initial ? { datasetId: initial.datasetId, generationId } : {}),
         },
         (saved, total) => setProgress({ saved, total }),
       );
@@ -528,8 +568,6 @@ export function useReferenceEditor({
           : {}),
       });
       onSaved();
-    } catch (failure) {
-      setError(t(`errors.${dataErrorKey(failure)}`));
     } finally {
       persisting.current = false;
       setBusy(false);
@@ -562,6 +600,8 @@ export function useReferenceEditor({
     daysInput,
     busy,
     error,
+    /** Someone else saved first: the choice's Banner (#1207). */
+    conflictBanner: conflict.banner,
     progress,
     dirty,
     pasted,

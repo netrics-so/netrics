@@ -91,6 +91,7 @@ function client() {
     promoteDraft: vi.fn(async () => ({ connectionId: "c1" })),
     createDefinition: vi.fn(),
     saveDefinitionVersion: vi.fn(),
+    getDefinition: vi.fn(),
     startCustomOAuth: vi.fn(),
     createDefinitionDraft: vi.fn(async (_w: string, body) => stored(body)),
     saveDefinitionDraft: vi.fn(async (_w: string, _id: string, body) =>

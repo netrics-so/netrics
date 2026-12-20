@@ -390,6 +390,7 @@ function client(draft: Partial<CustomApiDraft> = {}) {
     promoteDraft: vi.fn(),
     createDefinition: vi.fn(),
     saveDefinitionVersion: vi.fn(),
+    getDefinition: vi.fn(),
     startCustomOAuth: vi.fn(),
     createDefinitionDraft: vi.fn(),
     saveDefinitionDraft: vi.fn(),

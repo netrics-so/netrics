@@ -9,6 +9,7 @@ import {
   type SemanticModelDefinition,
 } from "@netrics/domain";
 import {
+  currentDraft,
   previewModelDefinition,
   saveModel,
   publishModel,
@@ -162,6 +163,7 @@ export function useModelEditor({
       impact: (saved) => modelImpact(workspaceId, saved.id, saved.definition),
       publish: async (saved) =>
         (await publishModel(workspaceId, saved.id, saved.version)).model,
+      current: (saved) => currentDraft(workspaceId, "model", saved.id),
       restore: async (saved, version) =>
         (await restoreModel(workspaceId, saved.id, saved.version, version))
           .model,
@@ -383,6 +385,8 @@ export function useModelEditor({
     stepHistory,
     preview,
     fixScope,
+    /** Someone else saved first: the choice's Banner (#1207). */
+    conflictBanner: draft.conflict.banner,
     save: draft.save,
     publish: draft.publish,
     restore: draft.restore,

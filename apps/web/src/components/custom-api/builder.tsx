@@ -193,10 +193,8 @@ function Builder({ banner, ...props }: BuilderProps) {
       {step === "review" ? (
         <Button
           loading={b.pending === "save"}
-          disabled={b.busy || incomplete !== null || b.stale}
-          disabledReason={
-            b.stale ? t("review.stale") : (incomplete ?? undefined)
-          }
+          disabled={b.busy || incomplete !== null}
+          disabledReason={incomplete ?? undefined}
           onClick={() => void b.save()}
         >
           {b.saved
@@ -295,7 +293,7 @@ function Builder({ banner, ...props }: BuilderProps) {
     if (firstRefused) reveal(firstRefused);
   }, [b.failure, firstRefused, reveal]);
   const failureShown =
-    b.failure && b.failure.kind !== "save" && !b.stale
+    b.failure && b.failure.kind !== "save" && !b.conflict.open
       ? Object.keys(refusals).length === 0
       : false;
   const content = b.restoring ? (
@@ -323,9 +321,7 @@ function Builder({ banner, ...props }: BuilderProps) {
             {t("nav.draftUnreadableHelp")}
           </Banner>
         ) : null}
-        {b.stale ? (
-          <Banner tone="warning" role="alert" title={t("review.stale")} />
-        ) : null}
+        {b.conflict.banner}
         <Card className="min-w-0">
           <RevealProvider value={revealers.register}>
             <FieldIssuesProvider
@@ -351,7 +347,9 @@ function Builder({ banner, ...props }: BuilderProps) {
             description={t(`failures.${b.failure.kind as "draft"}Help`)}
             detail={failureDetail(b.failure.cause, b.error, locale)}
           />
-        ) : b.error && !b.stale && Object.keys(refusals).length === 0 ? (
+        ) : b.error &&
+          !b.conflict.open &&
+          Object.keys(refusals).length === 0 ? (
           <Banner tone="error" role="alert" title={b.error} />
         ) : null}
         <StepChecks b={b} placed={placed} onReveal={revealers.reveal} />
@@ -455,7 +453,7 @@ function refusalsAt(
   locale: ReturnType<typeof useLocale>,
 ): Record<string, FieldRefusal> {
   const cause = b.failure?.cause;
-  if (!(cause instanceof CustomApiRequestError) || b.stale) return {};
+  if (!(cause instanceof CustomApiRequestError) || b.conflict.open) return {};
   const out: Record<string, FieldRefusal> = {};
   for (const issue of cause.issues) {
     const field = fieldOfPath(issue.path, b.state);

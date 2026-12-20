@@ -8,6 +8,7 @@ import {
   usePublishImpact,
   type ImpactCheck,
 } from "@/components/page/publish-impact";
+import { useSaveConflict } from "./use-save-conflict";
 
 /**
  * A saved draft as the server returns it (a preparation, a model, later
@@ -53,6 +54,12 @@ export interface DraftApi<R extends DraftRecord> {
   restore(record: R, version: number): Promise<R>;
   /** Saves what is shown, named `name`, with the latest published inputs. */
   adoptLatestInputs(record: R, name: string): Promise<R>;
+  /**
+   * The saved draft as the server has it now (someone else may have
+   * saved since): what a save conflict loads, and the version "Save mine
+   * anyway" names (#1207).
+   */
+  current(record: R): Promise<R>;
 }
 
 /**
@@ -118,10 +125,12 @@ export interface DraftRecordOptions<R extends DraftRecord> {
   /** After a restore, once nothing runs (a preparation checks it again). */
   afterRestore?: (record: R) => void;
   /**
-   * A save or publish failed (a conflict, HTTP 409, among others). By
-   * default its text is the one error banner; an editor can place it
-   * elsewhere (a preparation marks the step that failed). The draft stays
-   * as typed and unsaved, and Save and Publish stay enabled: each retries.
+   * A save or publish failed otherwise than by a conflict. By default its
+   * text is the one error banner; an editor can place it elsewhere (a
+   * preparation marks the step that failed). The draft stays as typed and
+   * unsaved, and Save and Publish stay enabled: each retries. A conflict
+   * (someone else saved first) opens the save conflict choice instead
+   * (`conflict`, useSaveConflict, #1207).
    */
   onPersistError?: (failure: unknown) => void;
   api: DraftApi<R>;
@@ -208,6 +217,8 @@ export function useDraftRecord<R extends DraftRecord>(
   /** Saves the draft, or saves and publishes it (after its impact check). */
   async function persist(publish: boolean) {
     if (persisting.current) return;
+    // While the conflict's choice is open, only its Banner overwrites.
+    if (conflict.intercept()) return;
     if (!name) return;
     if (options.ready && !options.ready(publish)) return;
     persisting.current = true;
@@ -252,6 +263,7 @@ export function useDraftRecord<R extends DraftRecord>(
       if (outcome === "published") setNotice(t("publishedNotice"));
       else if (saved) setNotice(t("saved"));
     } catch (failure) {
+      if (conflict.report(failure)) return;
       if (options.onPersistError) options.onPersistError(failure);
       else setError(errorText(failure));
     } finally {
@@ -259,6 +271,65 @@ export function useDraftRecord<R extends DraftRecord>(
       setBusy(null);
     }
   }
+  /**
+   * Puts a record the server returned (restored, or theirs after a
+   * conflict) in the editor as saved: the editor resets its own state.
+   */
+  function take(next: R, published: boolean) {
+    setRecord(next);
+    if (published) setPublishedRelease(release.of(next));
+    setSavedSignature(options.signatureOf(next));
+    options.onRestored?.(next);
+    onSaved(next);
+  }
+  // Someone else saved first (#1207): the draft stays; the reader loads
+  // theirs or saves the draft over it, naming the version there now.
+  const conflict = useSaveConflict({
+    errorText,
+    overwrite: async () => {
+      if (!record || !name || persisting.current) return false;
+      persisting.current = true;
+      setBusy("save");
+      setError(null);
+      setNotice(null);
+      options.onStart?.("save");
+      try {
+        const result = await api.save(await api.current(record), name);
+        setRecord(result);
+        setSavedSignature(signature);
+        options.afterSave?.(result);
+        onSaved(result);
+        setNotice(t("saved"));
+      } finally {
+        persisting.current = false;
+        setBusy(null);
+      }
+    },
+    load: async () => {
+      if (!record) return;
+      setBusy("history");
+      setError(null);
+      setNotice(null);
+      options.onStart?.("history");
+      let theirs: R;
+      try {
+        theirs = await api.current(record);
+        // Their release, when the server says the draft is it.
+        setPublishedRelease(
+          theirs.publishedVersion &&
+            (theirs.publishedVersion === theirs.version ||
+              theirs.hasUnpublishedChanges === false)
+            ? release.of(theirs)
+            : undefined,
+        );
+        take(theirs, false);
+      } finally {
+        setBusy(null);
+      }
+      options.afterRestore?.(theirs);
+      setNotice(t("saveConflict.loaded"));
+    },
+  });
   /**
    * Restores a published `version` as the draft, or, without one, saves
    * the shown draft with the latest published inputs.
@@ -277,13 +348,8 @@ export function useDraftRecord<R extends DraftRecord>(
         version === undefined
           ? await api.adoptLatestInputs(record, name)
           : await api.restore(record, version);
-      setRecord(next);
       // Restoring the live release shows the published definition.
-      if (version !== undefined && version === record.publishedVersion)
-        setPublishedRelease(release.of(next));
-      setSavedSignature(options.signatureOf(next));
-      options.onRestored?.(next);
-      onSaved(next);
+      take(next, version !== undefined && version === record.publishedVersion);
       restored = next;
     } catch (failure) {
       setError(errorText(failure));
@@ -311,6 +377,8 @@ export function useDraftRecord<R extends DraftRecord>(
     nameBlocked,
     unpublishedChanges,
     confirmation,
+    /** Someone else saved first: the choice's Banner (useSaveConflict). */
+    conflict,
     save: () => persist(false),
     publish: () => persist(true),
     restore,

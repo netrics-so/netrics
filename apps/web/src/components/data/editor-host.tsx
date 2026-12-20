@@ -176,6 +176,7 @@ export function EditorHost({
         notice={deleter.notice}
         onDirty={setDirty}
         onClose={() => void close()}
+        onLoaded={editor.reopen}
         onSaved={() => {
           setDirty(false);
           void toList();

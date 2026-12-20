@@ -6,6 +6,19 @@ export const dataDe: Catalog<typeof dataEn> = {
     filterValues: {
       forbidden: "Deine Rolle kann diese Werte nicht laden.",
     },
+    saveConflict: {
+      title: "Jemand anderes hat das inzwischen gespeichert",
+      description:
+        "Deine Änderungen sind noch da, aber nicht gespeichert. Lade neu, um die andere Fassung zu sehen, oder speichere deine trotzdem darüber.",
+      loadTheirs: "Neu laden",
+      saveMine: "Trotzdem speichern",
+      loadTitle: "Deine Änderungen verwerfen und neu laden?",
+      loadText:
+        "Was du hier geändert hast, wird verworfen. Das lässt sich nicht rückgängig machen.",
+      loadConfirm: "Verwerfen und neu laden",
+      loadCancel: "Meine Änderungen behalten",
+      loaded: "Die andere Fassung ist geladen",
+    },
     impact: {
       title: "{name} veröffentlichen?",
       loading: "Prüfe, was das verwendet …",

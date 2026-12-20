@@ -78,6 +78,13 @@ function fakeApi() {
         publishedVersion: saved.publishedVersion,
       }),
     ),
+    /** The draft as the server has it now: someone else's, at version 5. */
+    current: vi.fn(async (saved: Record) =>
+      record("theirs", {
+        version: 5,
+        publishedVersion: saved.publishedVersion,
+      }),
+    ),
   };
 }
 type FakeApi = ReturnType<typeof fakeApi>;
@@ -124,6 +131,7 @@ async function open({
       publish: api.publish,
       restore: api.restore,
       adoptLatestInputs: (saved, name) => api.adoptLatestInputs(saved, name),
+      current: api.current,
     };
     const draft = useDraftRecord<Record>({
       initial,
@@ -140,7 +148,12 @@ async function open({
     });
     useUnsavedReport(draft.dirty, onDirty);
     view.current = { ...draft, setText };
-    return draft.confirmation.dialog;
+    return (
+      <>
+        {draft.conflict.banner}
+        {draft.confirmation.dialog}
+      </>
+    );
   }
   mounted = await mountI18n(<Harness />);
   await settle();
@@ -370,21 +383,58 @@ describe.each<Editor>(["preparation", "model"])(
       expect(view.get().unpublishedChanges).toBe(false);
     });
 
-    it("reports a conflict as the error banner, keeps the input, and retries on the next save", async () => {
+    it("routes a conflict into the save conflict choice: the draft stays, Save shows the choice again, Save mine anyway names the current version (#1207)", async () => {
       const api = fakeApi();
       api.save.mockRejectedValueOnce(conflict());
       const view = await open({ editor, initial: record("a"), api });
       await view.type("b");
       await view.run(() => view.get().save());
-      expect(view.get().error).toBe(CONFLICT);
+      expect(byRole("alert", /Someone else saved this meanwhile/)).toBeTruthy();
+      expect(view.get().error).toBe(null);
       expect(view.get().dirty).toBe(true);
       expect(view.get().record).toMatchObject({ version: 1 });
       expect(view.get().busy).toBe(null);
-      // Save stays possible: it clears the error and sends again.
+      // The editor's own Save does not overwrite while the choice is open.
       await view.run(() => view.get().save());
-      expect(api.save).toHaveBeenCalledTimes(2);
-      expect(view.get().error).toBe(null);
+      expect(api.save).toHaveBeenCalledTimes(1);
+      const banner = byRole("alert", /Someone else saved this meanwhile/);
+      await click(byRole("button", "Save mine anyway", banner));
+      await settle();
+      expect(api.current).toHaveBeenCalledTimes(1);
+      expect(api.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({ version: 5 }),
+        "b",
+      );
+      expect(view.get().record).toMatchObject({ version: 6, text: "b" });
       expect(view.get().dirty).toBe(false);
+      expect(view.get().notice).toBe(SAVED);
+      expect(queryByRole("alert", /Someone else saved/)).toBeNull();
+    });
+
+    it("routes a conflict of a publish's save into the choice; Load theirs asks, then shows theirs, clean (#1207)", async () => {
+      const api = fakeApi();
+      api.save.mockRejectedValueOnce(conflict());
+      const onRestored = vi.fn();
+      const view = await open({
+        editor,
+        initial: record("a"),
+        api,
+        options: { onRestored },
+      });
+      await view.type("b");
+      await view.run(() => view.get().publish());
+      const banner = byRole("alert", /Someone else saved this meanwhile/);
+      await click(byRole("button", "Load theirs", banner));
+      await click(byRole("button", "Discard and load", byRole("alertdialog")));
+      await settle();
+      expect(onRestored).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "theirs", version: 5 }),
+      );
+      expect(view.get().record).toMatchObject({ version: 5, text: "theirs" });
+      await view.type("theirs");
+      expect(view.get().dirty).toBe(false);
+      expect(api.publish).not.toHaveBeenCalled();
+      expect(queryByRole("alert", /Someone else saved/)).toBeNull();
     });
 
     it("retries a failed publish with Publish (#1213)", async () => {
@@ -412,7 +462,7 @@ describe.each<Editor>(["preparation", "model"])(
 
     it("hands a failed save to the editor when it places the error itself", async () => {
       const api = fakeApi();
-      const failure = conflict();
+      const failure = new ApiError(400, "data_invalid_graph");
       api.save.mockRejectedValueOnce(failure);
       const onPersistError = vi.fn();
       const view = await open({

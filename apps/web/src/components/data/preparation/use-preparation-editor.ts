@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type { DataField, PreparationGraph } from "@netrics/domain";
 import { canonicalJson } from "@netrics/domain";
 import {
+  currentDraft,
   savePreparation,
   publishPreparation,
   readDataImpact,
@@ -155,6 +156,7 @@ export function usePreparationEditor({
       publish: async (saved) =>
         (await publishPreparation(workspaceId, saved.id, saved.version))
           .preparation,
+      current: (saved) => currentDraft(workspaceId, "preparation", saved.id),
       restore: async (saved, version) =>
         (
           await restorePreparation(
@@ -375,6 +377,8 @@ export function usePreparationEditor({
     draftKey,
     previewDraft,
     show,
+    /** Someone else saved first: the choice's Banner (#1207). */
+    conflictBanner: draft.conflict.banner,
     save: draft.save,
     publish: draft.publish,
     restore: draft.restore,

@@ -44,6 +44,7 @@ export function ModelEditor({
     busy,
     dirty,
     error,
+    conflictBanner,
     inputMetadata,
     restore,
     onClose,
@@ -54,9 +55,15 @@ export function ModelEditor({
     onHistory: () => setHistoryOpen(true),
     menuActions,
   });
-  // One banner: what failed last, else the input versions (failed, with
+  // One banner: a save conflict's choice, else what failed last, else
+  // the input versions (failed, with
   // Try again, or loading). The preview's own failure stays in its pane.
-  const banner = draftBanner({ t, inputs: inputMetadata, error });
+  const banner = draftBanner({
+    t,
+    inputs: inputMetadata,
+    error,
+    conflict: conflictBanner,
+  });
   return (
     <>
       <EditorFrame

@@ -15,6 +15,7 @@ import {
 } from "@netrics/domain";
 import { isFullHex, parseHex } from "@netrics/ui/lib/hex-color";
 
+import { useSaveConflict } from "@/components/data/editor/use-save-conflict";
 import { ApiError, apiErrorMessage, loadTheme, updateTheme } from "@/lib/api";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -97,13 +98,22 @@ export function ratioNumber(ratio: number, locale: string): string {
  *   runs sends nothing. Afterwards the fields not changed meanwhile take
  *   what the server answered.
  * - A refusal lands where it belongs: a taken name at the name, a pair
- *   below 3:1 at its colours, a newer version as `conflict` (the draft
- *   stays: nothing typed is lost), anything else as `error`.
- * - `reload` discards the draft and loads the server's version (the
- *   page asks first); `reset` puts the base built-in's colours and text
- *   size back (unsaved until saved).
+ *   below 3:1 at its colours, a newer version as the save conflict's
+ *   choice (`conflict`, #1207: the draft stays; "Load theirs" asks, then
+ *   loads the server's version; "Save mine anyway" saves the draft
+ *   naming the version there now, then `onSaved` as after a save),
+ *   anything else as `error`.
+ * - `reset` puts the base built-in's colours and text size back (unsaved
+ *   until saved).
  */
-export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
+export function useThemeEditor(
+  workspaceId: string,
+  theme: WorkspaceTheme,
+  options: {
+    /** "Save mine anyway" saved: what the page does after a save. */
+    onSaved?: (theme: WorkspaceTheme) => void;
+  } = {},
+) {
   const t = useT("themes.editor");
   const list = useT("themes.list");
   const tokenText = useT("themes.tokens");
@@ -113,8 +123,6 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
   const [tokens, setTokens] = useState<ThemeTokens>(theme.tokens);
   const [texts, setTexts] = useState<Texts>(() => textsOf(theme.tokens));
   const [saving, setSaving] = useState(false);
-  const [reloading, setReloading] = useState(false);
-  const [conflict, setConflict] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [serverErrors, setServerErrors] = useState<ThemeFieldErrors>({
     tokens: {},
@@ -254,67 +262,40 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
     setNameState(next.name);
     take(next.tokens);
     setServerErrors({ tokens: {} });
-    setConflict(false);
     setError(null);
   }
 
-  async function reload() {
-    if (busy.current) return;
-    busy.current = true;
-    setReloading(true);
-    try {
-      const { theme: current } = await loadTheme(workspaceId, stored.id);
-      replace(current);
-    } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-    } finally {
-      busy.current = false;
-      setReloading(false);
-    }
-  }
+  // Someone else saved first (#1207).
+  const conflict = useSaveConflict({
+    errorText: (cause) => apiErrorMessage(cause, locale),
+    overwrite: async () => {
+      if (busy.current || saveBlockedReason) return false;
+      busy.current = true;
+      try {
+        const { theme: current } = await loadTheme(workspaceId, stored.id);
+        options.onSaved?.(await send(current.version));
+      } finally {
+        busy.current = false;
+      }
+    },
+    load: async () => {
+      replace((await loadTheme(workspaceId, stored.id)).theme);
+    },
+  });
 
   async function save(): Promise<boolean> {
     if (busy.current || saveBlockedReason) return false;
+    // While the conflict's choice is open, only its Banner overwrites.
+    if (conflict.intercept()) return false;
     busy.current = true;
-    setSaving(true);
     setError(null);
-    // The colour each field names; an untouched one exactly as it came.
-    const sent: ThemeTokens = { ...tokens };
-    for (const token of THEME_COLOR_TOKENS)
-      if (texts[token] !== tokens[token])
-        sent[token] = parseHex(texts[token]) ?? tokens[token];
-    const body = { version: stored.version, name: name.trim(), tokens: sent };
     try {
-      const { theme: saved } = await updateTheme(workspaceId, stored.id, body);
-      setStored(saved);
-      setConflict(false);
-      setServerErrors({ tokens: {} });
-      // What was not changed while the request ran takes the server's
-      // answer (a trimmed name, a tidied colour).
-      setNameState((current) =>
-        current.trim() === body.name ? saved.name : current,
-      );
-      setTokens((current) => {
-        const next = { ...current };
-        for (const token of THEME_COLOR_TOKENS)
-          if (current[token] === body.tokens[token])
-            next[token] = saved.tokens[token];
-        if (current.fontScale === body.tokens.fontScale)
-          next.fontScale = saved.tokens.fontScale;
-        return next;
-      });
-      setTexts((current) => {
-        const next = { ...current };
-        for (const token of THEME_COLOR_TOKENS)
-          if (parseHex(current[token]) === body.tokens[token])
-            next[token] = saved.tokens[token];
-        return next;
-      });
+      await send(stored.version);
       return true;
     } catch (cause) {
       const code = cause instanceof ApiError ? cause.code : null;
-      if (code === "version_conflict") setConflict(true);
-      else if (code === "theme_name_taken")
+      if (conflict.report(cause)) return false;
+      if (code === "theme_name_taken")
         setServerErrors((current) => ({
           ...current,
           name: apiErrorMessage(cause, locale),
@@ -338,6 +319,48 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
       return false;
     } finally {
       busy.current = false;
+    }
+  }
+
+  /**
+   * Sends the draft naming `version` (the one loaded, or the one there now
+   * for "Save mine anyway"); the saved theme, or it rejects.
+   */
+  async function send(version: number): Promise<WorkspaceTheme> {
+    setSaving(true);
+    // The colour each field names; an untouched one exactly as it came.
+    const sent: ThemeTokens = { ...tokens };
+    for (const token of THEME_COLOR_TOKENS)
+      if (texts[token] !== tokens[token])
+        sent[token] = parseHex(texts[token]) ?? tokens[token];
+    const body = { version, name: name.trim(), tokens: sent };
+    try {
+      const { theme: saved } = await updateTheme(workspaceId, stored.id, body);
+      setStored(saved);
+      setServerErrors({ tokens: {} });
+      // What was not changed while the request ran takes the server's
+      // answer (a trimmed name, a tidied colour).
+      setNameState((current) =>
+        current.trim() === body.name ? saved.name : current,
+      );
+      setTokens((current) => {
+        const next = { ...current };
+        for (const token of THEME_COLOR_TOKENS)
+          if (current[token] === body.tokens[token])
+            next[token] = saved.tokens[token];
+        if (current.fontScale === body.tokens.fontScale)
+          next.fontScale = saved.tokens.fontScale;
+        return next;
+      });
+      setTexts((current) => {
+        const next = { ...current };
+        for (const token of THEME_COLOR_TOKENS)
+          if (parseHex(current[token]) === body.tokens[token])
+            next[token] = saved.tokens[token];
+        return next;
+      });
+      return saved;
+    } finally {
       setSaving(false);
     }
   }
@@ -360,12 +383,11 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
     dirty,
     saveBlockedReason,
     saving,
-    reloading,
+    /** Someone else saved first: the choice (#1207). */
     conflict,
     error,
     save,
     reset,
-    reload,
   };
 }
 
