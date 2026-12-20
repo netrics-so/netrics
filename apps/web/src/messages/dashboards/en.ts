@@ -662,8 +662,12 @@ export const dashboardsEn = {
       publishAllName:
         "{count, plural, one {the draft of this update} other {the # drafts of this update}}",
       publishFailed: "Publishing stopped at {name}",
-      publishFix:
-        "{count, plural, =0 {No draft is published yet.} one {The draft above it is published.} other {The # drafts above it are published.}} Fix it in data settings, then publish the rest.",
+      publishDone:
+        "{count, plural, =0 {No draft is published yet.} one {The draft above it is published.} other {The # drafts above it are published.}}",
+      publishFix: "Fix it in data settings, then publish the rest.",
+      publishAgain: "Publish all in order again to review what changed.",
+      publishedAll:
+        "Every draft is published, and your data reads them now. Nothing is left to do here.",
       noDrafts: "This update changes no data.",
       draftsLabel: "Drafts of this update, in publishing order",
       columns: { item: "Draft", kind: "Kind", state: "State" },
@@ -723,8 +727,6 @@ export const dashboardsEn = {
       doneTitle: "Update finished",
       doneOnScreens:
         "Every step is done. Switch back below at any time to put your original on the screens again.",
-      doneSwitchedBack:
-        "Your original is back on your screens. You can use the updated dashboard again.",
       closeUpdate: "Close update",
       unmergeable:
         "The updated dashboard can’t be made with these widgets: {names}. Stop this update, then review it again and keep your version of them.",

@@ -687,8 +687,14 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       publishAllName:
         "{count, plural, one {den Entwurf dieses Updates} other {die # Entwürfe dieses Updates}}",
       publishFailed: "Veröffentlichen bei {name} angehalten",
+      publishDone:
+        "{count, plural, =0 {Noch kein Entwurf ist veröffentlicht.} one {Der Entwurf darüber ist veröffentlicht.} other {Die # Entwürfe darüber sind veröffentlicht.}}",
       publishFix:
-        "{count, plural, =0 {Noch kein Entwurf ist veröffentlicht.} one {Der Entwurf darüber ist veröffentlicht.} other {Die # Entwürfe darüber sind veröffentlicht.}} Behebe das Problem in den Dateneinstellungen und veröffentliche dann den Rest.",
+        "Behebe das Problem in den Dateneinstellungen und veröffentliche dann den Rest.",
+      publishAgain:
+        "Veröffentliche erneut alle der Reihe nach, um die Änderungen zu prüfen.",
+      publishedAll:
+        "Alle Entwürfe sind veröffentlicht, und deine Daten lesen sie jetzt. Hier ist nichts mehr zu tun.",
       noDrafts: "Dieses Update ändert keine Daten.",
       draftsLabel:
         "Entwürfe dieses Updates, in der Reihenfolge der Veröffentlichung",
@@ -720,7 +726,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{count, plural, =0 {Noch kein Bildschirm zeigt dieses Dashboard.} one {Verschiebt # Bildschirm: {screens}} other {Verschiebt # Bildschirme: {screens}}}",
       swap: "Auf meinen Bildschirmen nutzen",
       switchScreens:
-        "{count, plural, =0 {Aktualisiertes Dashboard nutzen} one {# Bildschirm wechseln} other {# Bildschirme wechseln}}",
+        "{count, plural, =0 {Aktualisiertes Dashboard nutzen} one {# Bildschirm umstellen} other {# Bildschirme umstellen}}",
       swapping: "Bildschirme werden verschoben …",
       swapHint:
         "Alle Bildschirme wechseln in einem Schritt. Das Original wird archiviert, nicht gelöscht.",
@@ -751,8 +757,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       doneTitle: "Update abgeschlossen",
       doneOnScreens:
         "Alle Schritte sind erledigt. Wechsle unten jederzeit zurück, um dein Original wieder auf die Bildschirme zu bringen.",
-      doneSwitchedBack:
-        "Dein Original ist wieder auf deinen Bildschirmen. Du kannst das aktualisierte Dashboard wieder nutzen.",
       closeUpdate: "Update schließen",
       unmergeable:
         "Das aktualisierte Dashboard lässt sich mit diesen Widgets nicht erstellen: {names}. Brich dieses Update ab, prüf es erneut und behalte für sie deine Version.",

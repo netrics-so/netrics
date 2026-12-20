@@ -2,7 +2,6 @@ import Link from "next/link";
 import { useEffect, useRef, type Ref } from "react";
 
 import type { StoreTemplateUpdate } from "@netrics/contracts";
-import { Actions } from "@netrics/ui/components/actions";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Card } from "@netrics/ui/components/card";
@@ -25,6 +24,7 @@ import {
   type Problem,
   type PublishFailure,
 } from "./dashboard-steps";
+import { dashboardStepStates } from "./update-steps";
 import type { Screen } from "./use-store-update";
 
 /** A step that succeeded, announced to the customer. */
@@ -131,7 +131,6 @@ export function ProgressView({
   const once = useOnce();
   const current = progressStep(update);
   const unpublished = update.drafts.some((draft) => !draft.published);
-  const busy = pending !== null;
   const finished = current === 6 && !previous;
   return (
     <div
@@ -145,11 +144,10 @@ export function ProgressView({
         <Card
           headingLevel={2}
           title={t("progress.doneTitle")}
-          description={
-            update.dashboards.every((entry) => swapState(entry) === "swapped")
-              ? t("progress.doneOnScreens")
-              : t("progress.doneSwitchedBack")
-          }
+          // Finished means every dashboard is switched (progressStep 6;
+          // the server closes the update with the last switch), so the
+          // screens show the updated dashboards.
+          description={t("progress.doneOnScreens")}
           actions={
             <Button variant="secondary" size="small" asChild>
               <Link href={dashboardsHref(workspaceId)}>
@@ -198,26 +196,12 @@ export function ProgressView({
             pending={pending}
             problem={problem?.key === entry.key ? problem : null}
             actions={actions}
+            steps={dashboardStepStates(update, entry)}
             once={once}
           />
         ))
       )}
       {problem && problem.key === "" ? <ProblemText problem={problem} /> : null}
-      {closable ? (
-        <Actions>
-          <Button
-            variant="ghost"
-            loading={pending === "close:"}
-            disabled={busy}
-            {...(busy && pending !== "close:"
-              ? { disabledReason: t("progress.busyReason") }
-              : {})}
-            onClick={once(actions.close)}
-          >
-            {pending === "close:" ? t("progress.closing") : t("progress.close")}
-          </Button>
-        </Actions>
-      ) : null}
     </div>
   );
 }
@@ -328,27 +312,23 @@ function PublishStep({
       description={
         update.drafts.length === 0
           ? t("progress.noDrafts")
-          : t("progress.publishIntro")
+          : unpublished
+            ? t("progress.publishIntro")
+            : t("progress.publishedAll")
+      }
+      actions={
+        update.drafts.length > 0 && !unpublished ? (
+          <StatusChip tone="ok">{t("progress.stepDone")}</StatusChip>
+        ) : null
       }
       footer={footer}
     >
       {publishFailure ? (
-        <Banner
-          tone="error"
-          role="alert"
-          title={t("progress.publishFailed", { name: publishFailure.name })}
-          action={
-            <Button variant="secondary" size="small" asChild>
-              <Link href={draftHref(publishFailure)}>
-                {t("progress.openDraft")}
-              </Link>
-            </Button>
-          }
-        >
-          {t("progress.publishFix", {
-            count: update.drafts.filter((draft) => draft.published).length,
-          })}
-        </Banner>
+        <StopBanner
+          workspaceId={workspaceId}
+          update={update}
+          publishFailure={publishFailure}
+        />
       ) : null}
       {update.drafts.length > 0 ? (
         <DataTable
@@ -371,5 +351,52 @@ function PublishStep({
         />
       ) : null}
     </Card>
+  );
+}
+
+/**
+ * Where "Publish all in order" stopped: the draft, how many drafts above
+ * it it published (the run goes in order, so a draft published by hand
+ * further down is not counted), and the one next step its error asks
+ * for: Publish all again for a draft edited since the question (as the
+ * row's error says), else fix it in data settings.
+ */
+function StopBanner({
+  workspaceId,
+  update,
+  publishFailure,
+}: {
+  workspaceId: string;
+  update: StoreTemplateUpdate;
+  publishFailure: PublishFailure;
+}) {
+  const t = useT("storeUpdate");
+  const at = update.drafts.findIndex(
+    (draft) => draft.key === publishFailure.key,
+  );
+  const before = (at < 0 ? [] : update.drafts.slice(0, at)).filter(
+    (draft) => draft.published,
+  ).length;
+  const again = publishFailure.error === "store_update_draft_changed";
+  return (
+    <Banner
+      tone="error"
+      role="alert"
+      title={t("progress.publishFailed", { name: publishFailure.name })}
+      action={
+        again ? null : (
+          <Button variant="secondary" size="small" asChild>
+            <Link
+              href={`/workspaces/${workspaceId}/data?${publishFailure.kind}=${encodeURIComponent(publishFailure.recordId)}`}
+            >
+              {t("progress.openDraft")}
+            </Link>
+          </Button>
+        )
+      }
+    >
+      {t("progress.publishDone", { count: before })}{" "}
+      {again ? t("progress.publishAgain") : t("progress.publishFix")}
+    </Banner>
   );
 }

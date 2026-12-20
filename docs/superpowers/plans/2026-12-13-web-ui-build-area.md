@@ -55,7 +55,7 @@ Input classes most likely to bite users that no page test would otherwise exerci
 - `W/components/build/`: what Build pages share (`dashboard-card`, `screen-status-chip`, `show-on-screens-flyout`, `pairing-form`, `use-pairing`, `scope-fields`, `use-filter-values`). `W/lib/screens.ts`: screen state, thumbnail stubs, `assignmentChanges`.
 - `ws/`: new route `templates/`; `page.tsx` (Overview), `dashboards/`, `goals/`, `screens/`, `settings/themes/` rebuilt in place; `W/app/(site)/devices/approve/` rebuilt in place.
 - `e2e/visual/build.visual.spec.ts`, `build-seed.ts`, `build-page.ts`, `area-page.ts`; `e2e/support/pairing.ts`.
-- Deleted by Task 29: `W/app/styles/{dashboards,goals,screens}.css`.
+- Deleted by Task 29: `W/app/styles/goals.css` (`dashboards.css` went with Task 28, `screens.css` with Task 11).
 
 Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and lane B Tasks 3 to 8 (3 first). Then lane A: 18, 13, 26, 14, 15, 16, 27, 28, 17; lane B: 10, 11, 12, 19, 20, 21, 22, 23, 24, 25. Across the lanes: 13 waits for 10; 14 and 15 for 12; 21 for 13, 14 and 15; 22 for 16; 17 for 11 and 12. Task 29 closes both. Each task's "Consumes" names what must be merged first.
 
@@ -966,7 +966,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 - [ ] **Step 1:** Failing unit tests. `install-steps.test.ts`: `step=review with no source resolves to sources`, `step=nope → sources`, `step=done before the install → review` (Review Focus 4). `use-store-install.test.ts`: the request cases of today's `store-template-form.test.tsx`, moved; `more than 11 products sets the warning, not an error`; `install twice sends one request`.
 - [ ] **Step 2:** Journeys rewritten on roles: `store-quick-setup-journey` walks Sources, Scope, Products, Review, Done by the footer and asserts `?step=` at each; `a reload on Products keeps the chosen sources or steps back, never ahead` (Review Focus 4); `a done step in the Stepper is a link back, an upcoming one is not`; `a changed name, then Back to Templates: the leave question`; `the German Stepper at 375 px shows "Schritt 2 von 5" without overflow`.
 - [ ] **Step 3:** Implement. States `stores-wizard-sources`, `stores-wizard-products`, `stores-wizard-review` (`wizard: true`).
-- [ ] **Step 4:** `pnpm test`, the four store journeys plus `templates-journey`, `pnpm visual:update build -g stores-wizard`, `pnpm visual build`. Commit, PR. Allowance: 30 baselines.
+- [ ] **Step 4:** `pnpm test`, the four store journeys plus `templates-journey`, `pnpm visual:update build -g stores-wizard`, `pnpm visual build`. Commit, PR. Allowance: 30 baselines. (`templates-journey` exists only once Task 21 has landed: run it when it has, else name its absence in the report)
 
 ---
 
@@ -997,7 +997,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 - [ ] **Step 1:** Failing unit tests: the moved cases; `one source more than the limit sets limitError and blocks Continue`; `resolveDeveloperStep` garbage and ahead-of-state cases (Review Focus 4); `omitted projects reach the done step`.
 - [ ] **Step 2:** `developer-portfolio-journey` rewritten on the steps; `Done links to the products page of the new install`; `the page no longer lists installs and the Templates index does`.
 - [ ] **Step 3:** Implement. State `developer-wizard-sources`.
-- [ ] **Step 4:** `pnpm test`, the journey plus `templates-journey developer-products-journey`, `pnpm visual:update build -g developer-wizard`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
+- [ ] **Step 4:** `pnpm test`, the journey plus `templates-journey developer-products-journey`, `pnpm visual:update build -g developer-wizard`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines. (`templates-journey` exists only once Task 21 has landed: run it when it has, else name its absence in the report)
 
 ---
 
@@ -1024,7 +1024,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 - [ ] **Step 1:** Failing unit tests: the moved cases per hook; `tabFromParam` with `nope` → `apps` (Review Focus 4); `the scope hook does not know the identity hook` (no import between the three).
 - [ ] **Step 2:** Journeys. Before deleting the old guard code, add to `store-identity-journey.spec.ts`: `unsaved identity choices, then the Apps tab: the leave question; Stay keeps the choices; Leave drops them and shows Apps` (Review Focus 1); `a saved identity survives a scope change made afterwards on the Apps tab`; `?tab=nope shows Apps`; `Identity failing to load shows its error under the tabs and Apps still saves`. The three journeys lose `section.store-product-*`, `[data-product=…]`, `selectOption` and the bare `select` for roles and names.
 - [ ] **Step 3:** Implement; delete the old files. States `install-apps`, `install-identity`.
-- [ ] **Step 4:** `pnpm test`, the three journeys plus `store-app-slides-journey product-slide-journey templates-journey`, `pnpm visual:update build -g install-`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines.
+- [ ] **Step 4:** `pnpm test`, the three journeys plus `store-app-slides-journey product-slide-journey templates-journey`, `pnpm visual:update build -g install-`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines. (`templates-journey` exists only once Task 21 has landed: run it when it has, else name its absence in the report)
 
 ---
 
@@ -1057,7 +1057,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 - [ ] **Step 1:** Failing unit tests: the moved cases; `two ready installs give one outcome with two entries, and PublishModal renders two impact lists and one publish button`; `publish runs once for all of them`; `Unlink is not sent when the question is cancelled`. `products-table.test.tsx`: rows from fixtures; no product (the empty state with Add product); the disabled actions of a role that may not change products.
 - [ ] **Step 2:** `developer-products-journey.spec.ts` on roles: `Add product opens the flyout at ?product=new; saving links the resources and the table has the row`; `a change that needs publishing for two installs asks once, in one dialog that names both` (replaces `.developer-products-confirm`); `?product=<unknown> opens nothing and tells it` (Review Focus 4); `a half-filled flyout, then Back: the leave question` (Review Focus 1); `Rename by the row menu`; `Unlink asks and removes the row`.
 - [ ] **Step 3:** Implement. States `products` and `product-flyout` (`layer`: the flyout).
-- [ ] **Step 4:** `pnpm test`, the journey plus `developer-portfolio-journey templates-journey`, `pnpm visual:update build -g product`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines.
+- [ ] **Step 4:** `pnpm test`, the journey plus `developer-portfolio-journey templates-journey`, `pnpm visual:update build -g product`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines. (`templates-journey` exists only once Task 21 has landed: run it when it has, else name its absence in the report)
 
 ---
 
@@ -1129,7 +1129,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 - [ ] **Step 1:** Failing tests: `the drafts table lists them in publish order and marks the one publishing stopped at with its error as detail`; `Publish all asks through the impact dialog and does not publish when the impact cannot be loaded` (`requireImpact`); `Switch 2 screens names both screens in the question`; `a failed copy shows the card's banner and keeps the other dashboards' actions`; `a finished update offers Switch back and Close update`.
 - [ ] **Step 2:** `store-update-journey.spec.ts` on roles for the four steps (`.store-update-progress` and the step classes are gone; `details.store-update-previous` and its `summary` were replaced in Task 27 by a text query; `details.dashboards-archived` already went in Task 13): `publish, create the copy, open both, switch the screens: the Stepper advances at each and the screens show the copy`; `Switch back returns the screens to the original`; keeps (Task 13 built it) `the archived original is under the Dashboards list's Archived tile, its menu Open and Switch back`; `Publish clicked twice publishes once`.
 - [ ] **Step 3:** Implement. States `update-publish` (stopped at a draft) and `update-switch`, both from seed `installs: ["update"]`, carried through the API to their step (as `finishUpdate` in `e2e/support/store-template.ts` does, stopping before the step shown).
-- [ ] **Step 4:** `pnpm test`, `pnpm e2e store-update-journey store-quick-setup-journey store-scope-journey dashboards-list-journey templates-journey --project=en --project=de` (`store-quick-setup-journey` publishes all in order on the update page, `store-scope-journey` lands on its Publish step), `pnpm visual:update build -g "update-publish|update-switch"`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines.
+- [ ] **Step 4:** `pnpm test`, `pnpm e2e store-update-journey store-quick-setup-journey store-scope-journey dashboards-list-journey templates-journey --project=en --project=de` (`store-quick-setup-journey` publishes all in order on the update page, `store-scope-journey` lands on its Publish step), `pnpm visual:update build -g "update-publish|update-switch"`, `pnpm visual build`. Commit, PR. Allowance: 20 baselines. (`templates-journey` exists only once Task 21 has landed: run it when it has, else name its absence in the report)
 
 ---
 
@@ -1137,7 +1137,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Files:**
 
-- Delete: `W/app/styles/{dashboards,goals}.css` and their imports (`screens.css` goes with Task 11, its last reader)
+- Delete: `W/app/styles/goals.css` and its import (`dashboards.css` and its `eslint.layering.test.ts` entry went with Task 28; `screens.css` goes with Task 11, its last reader)
 - Modify: `W/app/globals.css`, `eslint.config.mjs`, `eslint.layering.test.ts` (the stylesheet list), `packages/ui/README.md`, `docs/milestones/18-web-ui-redesign.md`, `CLAUDE.md` (the `LEGACY_WEB` sentence if its examples changed)
 
 **Interfaces:**

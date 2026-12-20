@@ -128,16 +128,14 @@ test("links the same app across stores and updates the screens in a few clicks",
     page.getByRole("status").filter({ hasText: u.done.copy }),
   ).toBeVisible();
   await expect(page.getByText(u.progress.noDrafts)).toBeVisible();
-  // The screen shows the original: "Switch 1 screen".
-  await page
-    .getByRole("button", {
-      name: /^(?:Switch 1 screen|1 Bildschirm wechseln)$/,
-    })
-    .click();
+  // The screen shows the original: "Switch 1 screen", and the
+  // question's confirm button says the same.
+  const switchOne = /one \{([^}]*)\}/
+    .exec(u.progress.switchScreens)![1]!
+    .replace("#", "1");
+  await page.getByRole("button", { name: switchOne, exact: true }).click();
   const question = page.getByRole("dialog");
-  await question
-    .getByRole("button", { name: u.progress.swap, exact: true })
-    .click();
+  await question.getByRole("button", { name: switchOne, exact: true }).click();
   await expect(
     page.getByRole("status").filter({ hasText: u.done.swap }),
   ).toBeVisible();

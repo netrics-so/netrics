@@ -327,13 +327,13 @@ test("a paired browser screen plays offline and changes only on publish or swap"
     await unchanged(published, "after creating the updated copy");
 
     // The swap moves the screen to the copy at its next poll.
-    // One screen shows the original: "Switch 1 screen".
-    await page
-      .getByRole("button", {
-        name: /^(?:Switch 1 screen|1 Bildschirm wechseln)$/,
-      })
-      .click();
-    await confirmIn(u.progress.swap);
+    // One screen shows the original: "Switch 1 screen", and the
+    // question's confirm button says the same.
+    const switchOne = /one \{([^}]*)\}/
+      .exec(u.progress.switchScreens)![1]!
+      .replace("#", "1");
+    await page.getByRole("button", { name: switchOne, exact: true }).click();
+    await confirmIn(switchOne);
     await expect(
       page.getByRole("status").filter({ hasText: u.done.swap }),
     ).toBeVisible();

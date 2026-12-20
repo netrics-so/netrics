@@ -98,6 +98,17 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
       applying.current = false;
     });
   };
+  // Stopping asks first (the hook's question); a second press in the
+  // same moment asks nothing more.
+  const stopping = useRef(false);
+  const onStop = () => {
+    if (stopping.current) return;
+    stopping.current = true;
+    actions.close();
+    window.setTimeout(() => {
+      stopping.current = false;
+    });
+  };
   const title = t("title", { name: install.name });
   const back = (
     <Button variant="ghost" icon="chevron-left" asChild>
@@ -181,6 +192,20 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
           <Decided progress={progress} />
         ) : stage === "finished" ? (
           changeApps
+        ) : stage === "progress" && update ? (
+          // The way out of an open update, where a wizard keeps its
+          // cancel: the footer's start. The steps hold their own actions.
+          <Button
+            variant="ghost"
+            loading={pending === "close:"}
+            disabled={pending !== null}
+            {...(pending !== null && pending !== "close:"
+              ? { disabledReason: t("progress.busyReason") }
+              : {})}
+            onClick={onStop}
+          >
+            {pending === "close:" ? t("progress.closing") : t("progress.close")}
+          </Button>
         ) : null
       }
       footer={

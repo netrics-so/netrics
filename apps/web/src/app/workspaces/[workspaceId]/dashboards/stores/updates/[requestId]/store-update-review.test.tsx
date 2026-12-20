@@ -543,6 +543,11 @@ const disabledWith = (control: HTMLElement, reason: string) => {
   expect(control.getAttribute("aria-disabled")).toBe("true");
   expect(accessibleDescription(control)).toBe(reason);
 };
+/** Text a sighted person reads (not a hidden description). */
+const visible = (text: string, within: ParentNode = document) =>
+  [...within.querySelectorAll("p")].some(
+    (line) => !line.closest("[hidden]") && line.textContent === text,
+  );
 const enabled = (control: HTMLElement) =>
   control.getAttribute("aria-disabled") !== "true" &&
   !(control as HTMLButtonElement).disabled;
@@ -558,6 +563,8 @@ describe("publishing, copying and swapping an update (11E)", () => {
       const create = t("progress.createCopy");
       shown(progress({}, locale));
       disabledWith(byRole("button", create), t("progress.copyWaiting"));
+      // The reason is also said beside the button, where it is seen.
+      expect(visible(t("progress.copyWaiting"))).toBe(true);
       // Each draft links to its editor in data settings.
       expect(byRole("link", "App downloads").getAttribute("href")).toBe(
         `/workspaces/${W}/data?model=${MODEL}`,
@@ -644,7 +651,7 @@ describe("publishing, copying and swapping an update (11E)", () => {
       disabledWith(
         byRole(
           "button",
-          locale === "en" ? "Switch 2 screens" : "2 Bildschirme wechseln",
+          locale === "en" ? "Switch 2 screens" : "2 Bildschirme umstellen",
         ),
         locale === "en"
           ? "A workspace admin or owner can move screens."
@@ -724,6 +731,10 @@ describe("publishing, copying and swapping an update (11E)", () => {
           locale === "en" ? "Needs publishing again" : "Erneut veröffentlichen",
         ),
       ).toBe(true);
+      // Why, under its row: the draft's link is described by it.
+      expect(accessibleDescription(byRole("link", "App downloads"))).toBe(
+        webTranslator(locale, "storeUpdate")("progress.staleDetail"),
+      );
       expect(byRole("link", "App downloads").getAttribute("href")).toBe(
         `/workspaces/${W}/data?model=${MODEL}`,
       );
@@ -870,18 +881,75 @@ describe("publishing, copying and swapping an update (11E)", () => {
       "It was edited after you confirmed publishing it",
     );
     expect(accessibleDescription(after!)).toBe("");
-    // What was done, what was not, and the way to the draft.
+    // What was done, and the one next step the row's error names too:
+    // edited since the question, so Publish all again (no data settings).
     const alert = byRole("alert");
     expect(hasText("Publishing stopped at App downloads", alert)).toBe(true);
     expect(
       hasText(
-        "The draft above it is published. Fix it in data settings, then publish the rest.",
+        "The draft above it is published. Publish all in order again to review what changed.",
         alert,
       ),
     ).toBe(true);
+    expect(queryByRole("link", "Open in data settings", alert)).toBeNull();
+  });
+
+  /** Four drafts; publishing stopped at `at`; `published` by index. */
+  const stoppedAt = (
+    at: number,
+    published: readonly boolean[],
+    error = "data_source_not_found",
+  ) => {
+    const names = ["Stores", "App downloads", "Revenue", "Ratings"];
+    const ids = [PREP, MODEL, REVENUE, SECOND];
+    shown(
+      progress({
+        canPublish: true,
+        update: applied({
+          drafts: names.map((name, index) => ({
+            key: `model:${index}`,
+            kind: "model" as const,
+            recordId: ids[index]!,
+            name,
+            version: 2,
+            published: published[index]!,
+            stale: false,
+          })),
+        }),
+        publishFailure: {
+          key: `model:${at}`,
+          kind: "model",
+          recordId: ids[at]!,
+          name: names[at]!,
+          error,
+        },
+      }),
+    );
+    return byRole("alert");
+  };
+
+  it("says how many drafts were published before the one it stopped at, in the middle and at the first", () => {
+    // Stopped at the third; the fourth was published by hand before:
+    // only the two above the stop count.
+    const middle = stoppedAt(2, [true, true, false, true]);
+    expect(hasText("Publishing stopped at Revenue", middle)).toBe(true);
     expect(
-      byRole("link", "Open in data settings", alert).getAttribute("href"),
-    ).toBe(`/workspaces/${W}/data?model=${MODEL}`);
+      hasText(
+        "The 2 drafts above it are published. Fix it in data settings, then publish the rest.",
+        middle,
+      ),
+    ).toBe(true);
+    expect(
+      byRole("link", "Open in data settings", middle).getAttribute("href"),
+    ).toBe(`/workspaces/${W}/data?model=${REVENUE}`);
+    // Stopped at the first: nothing is published.
+    const first = stoppedAt(0, [false, false, false, true]);
+    expect(
+      hasText(
+        "No draft is published yet. Fix it in data settings, then publish the rest.",
+        first,
+      ),
+    ).toBe(true);
   });
 
   it("a failed copy shows the card's banner and keeps the other dashboards' actions", () => {
@@ -917,6 +985,32 @@ describe("publishing, copying and swapping an update (11E)", () => {
       expect(
         enabled(byRole("button", "Create the updated dashboard", card)),
       ).toBe(true);
+  });
+
+  it("shows Publish as done once every draft is published, with nothing left to do there", () => {
+    shown(
+      progress({
+        canPublish: true,
+        update: applied({
+          drafts: [{ ...applied().drafts[0]!, published: true }],
+          dashboards: [entry({ ready: true })],
+        }),
+      }),
+    );
+    const publish = byRole("heading", "Publish the data drafts").closest(
+      "section",
+    ) as HTMLElement;
+    expect(
+      visible(
+        "Every draft is published, and your data reads them now. Nothing is left to do here.",
+        publish,
+      ),
+    ).toBe(true);
+    expect(hasText("Done", publish)).toBe(true);
+    expect(hasText("Publish all drafts in the order listed", publish)).toBe(
+      false,
+    );
+    expect(allByRole("button", undefined, publish)).toEqual([]);
   });
 
   it("names a switched dashboard's card by the copy in use, not the archived original", () => {
@@ -962,7 +1056,8 @@ describe("publishing, copying and swapping an update (11E)", () => {
     expect(ask).toHaveBeenCalledWith(
       expect.objectContaining({
         text: "Move 2 screens (Lobby and Kitchen) to the updated dashboard? The original is archived, and you can switch back.",
-        confirm: "Use it on my screens",
+        // The confirm button repeats the button that asked.
+        confirm: "Switch 2 screens",
       }),
     );
     await view.unmount();
@@ -993,6 +1088,62 @@ describe("publishing, copying and swapping an update (11E)", () => {
     expect(copy).toHaveBeenCalledWith("dashboard:portfolio");
     await view.unmount();
   });
+
+  it.each([
+    [
+      "Publish all in order",
+      "publishAll",
+      applied({ dashboards: [entry({ ready: false })] }),
+    ],
+    [
+      "Check again",
+      "refresh",
+      applied({ dashboards: [entry({ ready: false })] }),
+    ],
+    [
+      "Switch 2 screens",
+      "ask",
+      applied({ drafts: [], dashboards: [entry({ copyId: COPY })] }),
+    ],
+    [
+      "Switch back",
+      "ask",
+      applied({
+        drafts: [],
+        dashboards: [
+          entry({ copyId: COPY, swappedAt: "2026-11-14T11:00:00.000Z" }),
+        ],
+      }),
+    ],
+  ] as const)(
+    "sends once when %s is clicked twice",
+    async (label, action, value) => {
+      const spy = vi.fn(async () => false);
+      const view = await mountI18n(
+        <ProgressView
+          workspaceId={W}
+          update={value}
+          screens={screens}
+          dashboardNames={{ [ORIGINAL]: "App portfolio" }}
+          canCopy
+          canSwap
+          canPublish
+          pending={null}
+          problem={null}
+          actions={{ ...noActions, [action]: spy }}
+          closable
+        />,
+      );
+      const button = byRole("button", label);
+      // The second press comes while the first is on its way.
+      await act(async () => {
+        button.click();
+        button.click();
+      });
+      expect(spy).toHaveBeenCalledOnce();
+      await view.unmount();
+    },
+  );
 
   it("a finished update offers Switch back and Close update", async () => {
     const view = await mountI18n(
@@ -1186,7 +1337,8 @@ describe("fix round 2 (#602 review)", () => {
     expect(cancel).toHaveBeenCalledWith({
       title: "Use the updated dashboard?",
       text: "Move 2 screens (Lobby and Kitchen) to the updated dashboard? The original is archived, and you can switch back.",
-      confirm: "Use it on my screens",
+      // The words of the button that asked (Task 28 fix round 1).
+      confirm: "Switch 2 screens",
       cancel: "Cancel",
     });
     await expect(
@@ -1836,7 +1988,7 @@ describe("the update's frame: a Stepper of server state, no ?step= (Task 27)", (
     await view.unmount();
   });
 
-  it("has no footer bar while an applied update's steps hold their own actions", async () => {
+  it("holds only Stop this update in the footer while an update is open, and asks before stopping", async () => {
     const open = applied();
     const view = await mountI18n(
       <StoreUpdateReview
@@ -1850,9 +2002,22 @@ describe("the update's frame: a Stepper of server state, no ?step= (Task 27)", (
       />,
     );
     expect(currentStep()).toContain("Publish");
-    expect(document.querySelector('[data-slot="wizard-footer"]')).toBeNull();
+    // The footer's start holds the way to stop the update (Task 28 fix
+    // round 1), and nothing else: the steps hold their own actions.
+    const footer = document.querySelector<HTMLElement>(
+      '[data-slot="wizard-footer"]',
+    )!;
+    expect(allByRole("button", undefined, footer).map(accessibleName)).toEqual([
+      "Stop this update",
+    ]);
+    expect(allByRole("button", "Stop this update")).toHaveLength(1);
     // An update comes first: no "Change apps" while one is open.
     expect(queryByRole("link", "Change apps")).toBeNull();
+    // Its question is unchanged; Cancel stops nothing.
+    await click(byRole("button", "Stop this update", footer));
+    const question = byRole("dialog", "Stop this update?");
+    await click(byRole("button", "Cancel", question));
+    expect(queryByRole("dialog")).toBeNull();
     await view.unmount();
   });
 

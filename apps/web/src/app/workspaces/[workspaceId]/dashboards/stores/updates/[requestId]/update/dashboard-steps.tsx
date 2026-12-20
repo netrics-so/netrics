@@ -7,6 +7,7 @@ import { Actions } from "@netrics/ui/components/actions";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Card } from "@netrics/ui/components/card";
+import type { StepState } from "@netrics/ui/components/stepper";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 
 import type { Question } from "@/components/confirm-dialog";
@@ -73,13 +74,34 @@ export async function confirmSwap(
       direction === "swap" ? "confirm.swapTitle" : "confirm.swapBackTitle",
     ),
     text: swapConfirmation(t, direction, names, locale),
-    confirm: t(direction === "swap" ? "progress.swap" : "progress.switchBack"),
+    // The words of the button that asked, its count included.
+    confirm:
+      direction === "swap"
+        ? swapLabel(t, entry, names)
+        : t("progress.switchBack"),
     cancel: t("confirm.cancel"),
   });
   if (!confirmed) return false;
   if (direction === "swap") actions.swap(entry.key);
   else actions.swapBack(entry.key);
   return true;
+}
+
+/**
+ * The words of the button that moves the screens to the copy, and of
+ * its question's confirm button: "Switch 2 screens", "Use the updated
+ * dashboard again" after a switch back, or "Use it on my screens" when
+ * the screens cannot be listed.
+ */
+function swapLabel(
+  t: WebTranslator<"storeUpdate">,
+  entry: UpdateDashboard,
+  names: readonly string[] | null,
+): string {
+  if (swapState(entry) === "swappedBack") return t("progress.swapAgain");
+  return names
+    ? t("progress.switchScreens", { count: names.length })
+    : t("progress.swap");
 }
 
 export type Problem = {
@@ -124,6 +146,7 @@ export function DashboardSteps({
   pending,
   problem,
   actions,
+  steps,
   once = (run) => run,
 }: {
   workspaceId: string;
@@ -135,6 +158,8 @@ export function DashboardSteps({
   pending: string | null;
   problem: Problem | null;
   actions: DashboardActions;
+  /** Its steps as the Stepper counts them (dashboardStepStates). */
+  steps: Record<"copy" | "compare" | "switch", StepState>;
   /** One request at a time from the page (ProgressView's guard). */
   once?: (run: () => void) => () => void;
 }) {
@@ -195,12 +220,16 @@ export function DashboardSteps({
         )
       ) : null}
       <ol className="m-0 flex list-none flex-col p-0">
-        <Step title={t("stepper.copy")} done={copied}>
+        <Step title={t("stepper.copy")} done={steps.copy === "done"}>
           {copied ? (
             <StepText>{t("progress.copyCreated")}</StepText>
           ) : (
             <>
               <StepText>{t("progress.copyHint", { name })}</StepText>
+              {canCopy && !entry.ready ? (
+                // Said where it is seen, as well as on the button.
+                <StepText tone="ink">{t("progress.copyWaiting")}</StepText>
+              ) : null}
               <Actions>
                 <Button
                   variant="primary"
@@ -222,7 +251,7 @@ export function DashboardSteps({
             </>
           )}
         </Step>
-        <Step title={t("stepper.compare")} done={state !== "notSwapped"}>
+        <Step title={t("stepper.compare")} done={steps.compare === "done"}>
           {copied ? (
             <>
               <StepText>{t("progress.compareHint")}</StepText>
@@ -252,7 +281,7 @@ export function DashboardSteps({
             <StepText>{t("progress.afterCopy")}</StepText>
           )}
         </Step>
-        <Step title={t("stepper.switch")} done={state === "swapped"}>
+        <Step title={t("stepper.switch")} done={steps.switch === "done"}>
           {state === "swapped" ? (
             <>
               <StepText>{t("progress.switchBackHint")}</StepText>
@@ -293,11 +322,7 @@ export function DashboardSteps({
                 >
                   {pending === `swap:${entry.key}`
                     ? t("progress.swapping")
-                    : state === "swappedBack"
-                      ? t("progress.swapAgain")
-                      : screens
-                        ? t("progress.switchScreens", { count: moving.length })
-                        : t("progress.swap")}
+                    : swapLabel(t, entry, screens ? moving : null)}
                 </Button>
               </Actions>
             </>

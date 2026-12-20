@@ -347,12 +347,17 @@ test("a customer reviews and applies a store-template update", async ({
         .replace("{screens}", "Lobby"),
     ),
   ).toBeVisible();
+  const switchOne = pluralBranch(u.progress.switchScreens, "one").replace(
+    "#",
+    "1",
+  );
   const switchScreens = dashboardCard.getByRole("button", {
-    name: pluralBranch(u.progress.switchScreens, "one").replace("#", "1"),
+    name: switchOne,
   });
   await hydrated(switchScreens);
   await switchScreens.click();
-  expect(await confirmIn(u.progress.swap)).toContain(
+  // The question's confirm button repeats the button that asked.
+  expect(await confirmIn(switchOne)).toContain(
     pluralBranch(u.progress.confirmSwap, "one")
       .replace("#", "1")
       .replace("{screens}", "Lobby"),
