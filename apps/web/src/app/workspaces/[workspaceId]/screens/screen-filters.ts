@@ -123,8 +123,13 @@ export function filterScreens(
   );
 }
 
-/** Each tile's figure: All is Online and Offline together. */
-export function screenCounts(rows: ScreenRow[]): Record<ScreenShow, number> {
+/**
+ * Each tile's figure: All is Online and Offline together. The Overview
+ * counts its screens with it too, so its figures are the tiles'.
+ */
+export function screenCounts(
+  rows: readonly Pick<ScreenRow, "state">[],
+): Record<ScreenShow, number> {
   const counts: Record<ScreenShow, number> = {
     all: 0,
     online: 0,

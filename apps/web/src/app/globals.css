@@ -1827,58 +1827,6 @@ a.button.primary:hover {
   border-color: color-mix(in srgb, var(--accent-fill) 88%, black);
 }
 
-/* The Overview is in a Page, which spaces its parts (no margin here). */
-.overview-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
-}
-
-.overview-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-}
-
-.overview-card p {
-  margin: 0;
-}
-
-.overview-value {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--size-20);
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
-.overview-health {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: var(--size-13);
-}
-
-.overview-health.attention {
-  color: var(--warning-text);
-}
-
-.overview-card .overview-link {
-  margin-top: auto;
-  padding-top: 6px;
-  font-size: var(--size-13-5);
-  font-weight: 600;
-}
-
-.quick-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 /* Wide tables scroll inside their card on narrow screens. */
 .table-scroll {
   overflow-x: auto;

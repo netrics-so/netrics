@@ -1,0 +1,217 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { renderI18n } from "@/lib/i18n/test-render";
+
+/*
+ * The Overview's server page on mocked lists: what it reads (the active
+ * project's lists, never the workspace's sources unscoped), and that a
+ * list that cannot be read is said in its place while the rest stays.
+ */
+
+const W = "11111111-1111-4111-8111-111111111111";
+const P = "22222222-2222-4222-8222-222222222222";
+const NOW = Date.parse("2026-12-20T12:00:00.000Z");
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT ${url}`);
+  },
+  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  usePathname: () => `/workspaces/${W}`,
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("@/lib/i18n/server", async () => {
+  const { webTranslator } = await import("@/lib/i18n/catalogs");
+  return {
+    getLocale: async () => "en",
+    getT: async (namespace: string) => webTranslator("en", namespace as never),
+  };
+});
+
+const state = vi.hoisted(() => ({
+  role: "owner" as string,
+  activeProjectId: null as string | null,
+  devicesFail: false,
+}));
+
+vi.mock("@/lib/membership", () => ({
+  requireMembership: async () => ({
+    forwarded: new Headers(),
+    user: { id: "u", name: "A", email: "a@example.com" },
+    workspaces: [],
+    membership: {
+      id: W,
+      name: "Northwind",
+      role: state.role,
+      activeProjectId: state.activeProjectId,
+    },
+  }),
+}));
+
+/** A dashboard as listDashboards answers it. */
+function dashboard(id: string, name: string, updatedMinutesAgo: number) {
+  return {
+    id,
+    name,
+    projectId: P,
+    slideCount: 1,
+    widgetCount: 0,
+    screenCount: 0,
+    archivedAt: null,
+    updatedAt: ago(updatedMinutesAgo),
+    createdAt: ago(1000),
+    primaryFormat: "16x9",
+    accent: "#ff5a1f",
+    theme: { builtin: null, name: "Signal" },
+    preview: {
+      background: "#111111",
+      surface: "#222222",
+      border: "#333333",
+      widgets: [],
+    },
+  };
+}
+
+/** A screen as listDevices answers it. */
+function device(
+  id: string,
+  name: string,
+  dashboardId: string | null,
+  seenMinutesAgo: number,
+) {
+  return {
+    id,
+    name,
+    platform: "tvos",
+    dashboardId,
+    lastSeenAt: ago(seenMinutesAgo),
+    revokedAt: null,
+    heartbeat: null,
+    screen: null,
+    rotation: 0,
+    scope: null,
+  };
+}
+
+const api = vi.hoisted(() => ({
+  listConnections: vi.fn(),
+  listDashboards: vi.fn(),
+  listDevices: vi.fn(),
+  listProjects: vi.fn(),
+  readTemplateInstalls: vi.fn(),
+}));
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  ...api,
+}));
+
+import OverviewPage from "./page";
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  state.role = "owner";
+  state.activeProjectId = P;
+  state.devicesFail = false;
+  api.listProjects.mockResolvedValue({
+    projects: [{ id: P, name: "Mobile apps", archivedAt: null }],
+  });
+  api.listDashboards.mockResolvedValue({
+    dashboards: [dashboard("d-1", "Lobby", 5), dashboard("d-2", "Sales", 120)],
+  });
+  api.readTemplateInstalls.mockResolvedValue({ installs: [], failed: false });
+  api.listDevices.mockImplementation(async () => {
+    if (state.devicesFail) throw new Error("upstream down");
+    return {
+      devices: [
+        device("s-1", "Lobby TV", "d-1", 1),
+        device("s-2", "Wall in another project", "d-other", 1),
+        device("s-3", "Spare TV", null, 1),
+      ],
+    };
+  });
+  api.listConnections.mockResolvedValue({ connections: [] });
+});
+
+async function render() {
+  return renderI18n(
+    await OverviewPage({
+      params: Promise.resolve({ workspaceId: W }),
+      searchParams: Promise.resolve({}),
+    }),
+  );
+}
+
+describe("the Overview page", () => {
+  it("reads the active project's sources and dashboards only: no unscoped list", async () => {
+    await render();
+    expect(api.listConnections).toHaveBeenCalledTimes(1);
+    expect(api.listConnections.mock.calls[0]![2]).toEqual({ project: P });
+    expect(api.listDashboards.mock.calls[0]![2]).toMatchObject({
+      project: P,
+    });
+  });
+
+  it("with a project, lists only the screens that show its dashboards", async () => {
+    const html = await render();
+    expect(html).toContain("Lobby TV");
+    expect(html).not.toContain("Wall in another project");
+    expect(html).not.toContain("Spare TV");
+    expect(html).toContain("1 of 1 online");
+  });
+
+  it("a list that cannot be read says so in its place with Try again; the rest of the page stays", async () => {
+    state.devicesFail = true;
+    const html = await render();
+    expect(html).toContain("Screens could not load");
+    expect(html).toContain("Try again");
+    // The dashboards and the sources are still there.
+    expect(html).toContain("Recently changed");
+    expect(html).toContain("Lobby");
+    expect(html).toContain("No sources yet");
+  });
+
+  it("sources that cannot be read: the one banner says so with Try again", async () => {
+    api.listConnections.mockRejectedValue(new Error("upstream down"));
+    const html = await render();
+    expect(html).toContain("Sources could not load");
+    expect(html).toContain("Lobby TV");
+  });
+
+  it("a viewer: no actions, the hint with its Team link, no screens", async () => {
+    state.role = "viewer";
+    const html = await render();
+    expect(api.listDevices).not.toHaveBeenCalled();
+    expect(html).toContain('role="note"');
+    expect(html).toContain(`href="/workspaces/${W}/team"`);
+    expect(html).not.toContain("New dashboard");
+    expect(html).not.toContain("Screens");
+  });
+
+  it("a project without dashboards gets Get started, its steps open for an owner", async () => {
+    api.listDashboards.mockResolvedValue({ dashboards: [] });
+    const html = await render();
+    expect(html).toContain("Get started");
+    expect(html).toContain("Mobile apps has no dashboard yet.");
+    expect(html).not.toContain("Recently changed");
+    expect(html).toContain(`href="/workspaces/${W}/dashboards?new=blank"`);
+    expect(html).toContain(`href="/workspaces/${W}/screens?pair=1"`);
+  });
+
+  it("the old ?disconnected= links still end on Sources", async () => {
+    await expect(
+      OverviewPage({
+        params: Promise.resolve({ workspaceId: W }),
+        searchParams: Promise.resolve({
+          disconnected: "revoked",
+          provider: "google",
+        }),
+      }),
+    ).rejects.toThrow(
+      `NEXT_REDIRECT /workspaces/${W}/sources?disconnected=revoked&provider=google`,
+    );
+  });
+});

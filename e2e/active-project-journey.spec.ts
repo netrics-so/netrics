@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import { salesEu } from "./fixtures/journey.ts";
 import { labels, type Locale } from "./support/labels.ts";
+import { gotoReady } from "./support/ready.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { dataTab } from "./support/data-page.ts";
@@ -122,6 +123,44 @@ test("switching projects refreshes the page; un-archiving does not switch back",
   await page.reload();
   await expect(switcher).toContainText(shell.allProjects);
   await expect(models).toContainText("2");
+});
+
+/**
+ * The Overview is scoped like every other page (spec "Overview"): its
+ * dashboards card counts the active project's, and its header names
+ * the project; picking "All projects" counts the workspace.
+ */
+test("the Overview follows the active project", async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const shell = (locale === "de" ? shellDe : shellEn).shell;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const projectId = await post<{ project: { id: string } }>(
+    page,
+    `/v1/workspaces/${workspaceId}/projects`,
+    { name: "Marketing" },
+  ).then((body) => body.project.id);
+  for (const [name, inProject] of [
+    ["Campaigns", true],
+    ["Unassigned board", false],
+  ] as const)
+    await post(page, `/v1/workspaces/${workspaceId}/dashboards`, {
+      name,
+      projectId: inProject ? projectId : null,
+    });
+
+  await gotoReady(page, `/workspaces/${workspaceId}`);
+  const dashboards = page.getByTestId("overview-dashboards");
+  await expect(dashboards).toContainText("2");
+  await chooseProject(page, "Marketing");
+  await expect(dashboards).toContainText("1");
+  await expect(page.getByTestId("content")).toContainText(
+    locale === "de" ? "Marketing · Deine Rolle" : "Marketing · Your role",
+  );
+  await expect(
+    page.getByTestId("dashboard-card").filter({ hasText: "Unassigned board" }),
+  ).toHaveCount(0);
+  await chooseProject(page, shell.allProjects);
+  await expect(dashboards).toContainText("2");
 });
 
 /** The app router's refresh, as router.refresh() after a save runs it. */
