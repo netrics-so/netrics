@@ -296,6 +296,7 @@ export function useGoalForm(input: {
 }): GoalForm {
   const { workspaceId, goal, metrics } = input;
   const t = useT("goals.flyout.errors");
+  const conflictText = useT("data");
   const locale = useLocale();
   const router = useRouter();
   const key = `${input.session ?? 0}|${goal?.id ?? "new"}`;
@@ -347,22 +348,35 @@ export function useGoalForm(input: {
   };
 
   // Someone else saved first (#1207): the input stays; the reader loads
-  // theirs or saves the input over it, naming the version there now.
+  // theirs or saves the input over it, naming the version there now. The
+  // choice belongs to this draft (an opening of this goal): `key`.
   const conflict = useSaveConflict({
+    key,
     errorText: (cause) => apiErrorMessage(cause, locale),
-    overwrite: async () => {
+    overwrite: async (signal) => {
       const id = current.base?.id;
-      if (busy.current || !id) return false;
+      if (busy.current || !id) return;
+      // The checks a normal save runs: they mark what stops it.
+      const request = prepare();
+      if (!request) return conflictText("saveConflict.fixFirst");
       const found = await fetchGoal(workspaceId, id);
+      if (signal.aborted) return;
       if (!found) throw new ApiError(404, "goal_not_found");
-      const saved = await save(found.goal.version, true);
-      if (!saved) return false;
-      input.onSaved?.(saved);
+      let saved: Goal | null;
+      try {
+        saved = await send(request, found.goal.version, signal);
+      } catch (cause) {
+        // A refusal of a field (a taken name) goes to its field.
+        if (placeRefusal(cause)) return conflictText("saveConflict.fixFirst");
+        throw cause;
+      }
+      if (saved && !signal.aborted) input.onSaved?.(saved);
     },
-    load: async () => {
+    load: async (signal) => {
       const id = current.base?.id;
       if (!id) return;
       const found = await fetchGoal(workspaceId, id);
+      if (signal.aborted) return;
       if (!found) throw new ApiError(404, "goal_not_found");
       setDraft(draftOf(key, found.goal, metrics, locale));
       // The list behind the flyout shows their version too.
@@ -370,18 +384,9 @@ export function useGoalForm(input: {
     },
   });
 
-  /**
-   * Sends the goal: naming the version it was loaded at, or `version`
-   * (the one there now, for "Save mine anyway", which then rejects on a
-   * failure the choice's Banner shows).
-   */
-  async function save(
-    version?: number,
-    overwrite = false,
-  ): Promise<Goal | null> {
-    if (busy.current || !current.binding) return null;
-    // While the conflict's choice is open, only its Banner overwrites.
-    if (!overwrite && conflict.intercept()) return null;
+  /** The request the input makes, or null with its problems marked. */
+  function prepare() {
+    if (!current.binding) return null;
     const base = current.base;
     const input: GoalInput = {
       name: current.name,
@@ -412,7 +417,20 @@ export function useGoalForm(input: {
       return null;
     }
     const request = goalRequest(input);
-    if (!request.ok) return null;
+    return request.ok ? request : null;
+  }
+
+  /**
+   * Sends the goal, naming `version` (the one it was loaded at, or the
+   * one there now for "Save mine anyway"); the saved goal, or it rejects.
+   * Nothing of an answer that arrives after `signal` aborted is applied.
+   */
+  async function send(
+    request: Extract<ReturnType<typeof goalRequest>, { ok: true }>,
+    version: number | undefined,
+    signal?: AbortSignal,
+  ): Promise<Goal | null> {
+    const base = current.base;
     busy.current = true;
     let succeeded = false;
     setSaving(true);
@@ -424,28 +442,50 @@ export function useGoalForm(input: {
             version: version ?? base.version,
           })
         : await createGoal(workspaceId, request.body);
+      if (signal?.aborted) return null;
       // Clean before the caller navigates: no question on the way. The
       // draft stays sent: a click while the flyout slides out sends
       // nothing (busy stays set until the next draft).
       succeeded = true;
       update(() => ({ saved: true }));
       return saved;
-    } catch (cause) {
-      if (overwrite) throw cause;
-      if (conflict.report(cause)) return null;
-      if (cause instanceof ApiError && cause.code === "goal_name_taken")
-        update((draft) => ({
-          errors: { ...draft.errors, name: apiErrorMessage(cause, locale) },
-        }));
-      else if (cause instanceof ApiError && cause.code === "currency_required")
-        update((draft) => ({
-          errors: { ...draft.errors, currency: t("currencyRequired") },
-        }));
-      else update(() => ({ error: apiErrorMessage(cause, locale) }));
-      return null;
     } finally {
       if (!succeeded) busy.current = false;
       setSaving(false);
+    }
+  }
+
+  /** A refusal of a field (a taken name, a missing currency): true. */
+  function placeRefusal(cause: unknown): boolean {
+    if (cause instanceof ApiError && cause.code === "goal_name_taken") {
+      update((draft) => ({
+        errors: { ...draft.errors, name: apiErrorMessage(cause, locale) },
+      }));
+      return true;
+    }
+    if (cause instanceof ApiError && cause.code === "currency_required") {
+      update((draft) => ({
+        errors: { ...draft.errors, currency: t("currencyRequired") },
+      }));
+      return true;
+    }
+    return false;
+  }
+
+  /** Sends the goal; the saved goal, or null when nothing was saved. */
+  async function save(): Promise<Goal | null> {
+    if (busy.current || !current.binding) return null;
+    try {
+      // While the conflict's choice is open, only its Banner overwrites.
+      const outcome = await conflict.guard(async () => {
+        const request = prepare();
+        return request ? send(request, undefined) : null;
+      });
+      return outcome.status === "done" ? outcome.value : null;
+    } catch (cause) {
+      if (!placeRefusal(cause))
+        update(() => ({ error: apiErrorMessage(cause, locale) }));
+      return null;
     }
   }
 
@@ -473,7 +513,7 @@ export function useGoalForm(input: {
     errors: current.errors,
     conflict,
     error: current.error,
-    save: () => save(),
+    save,
   };
 }
 

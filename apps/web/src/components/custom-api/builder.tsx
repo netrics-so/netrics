@@ -315,8 +315,10 @@ function Builder({ banner, ...props }: BuilderProps) {
         <Heading ref={heading} id={headingId} tabIndex={-1}>
           {t(`steps.${step}`)}
         </Heading>
-        {banner}
-        {b.unreadableDraft ? (
+        {/* One banner (#1207): a save conflict's choice replaces the
+            others while it is open. */}
+        {b.conflict.open ? null : banner}
+        {!b.conflict.open && b.unreadableDraft ? (
           <Banner tone="warning" role="alert" title={t("nav.draftUnreadable")}>
             {t("nav.draftUnreadableHelp")}
           </Banner>

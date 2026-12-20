@@ -117,6 +117,7 @@ export function useThemeEditor(
   const t = useT("themes.editor");
   const list = useT("themes.list");
   const tokenText = useT("themes.tokens");
+  const conflictText = useT("data");
   const locale = useLocale();
   const [stored, setStored] = useState(theme);
   const [name, setNameState] = useState(theme.name);
@@ -265,60 +266,82 @@ export function useThemeEditor(
     setError(null);
   }
 
-  // Someone else saved first (#1207).
+  // Someone else saved first (#1207). The choice is this theme's: the
+  // theme the page shows is the key (a route to another theme mounts the
+  // page anew; the key holds even if it did not).
   const conflict = useSaveConflict({
+    key: theme.id,
     errorText: (cause) => apiErrorMessage(cause, locale),
-    overwrite: async () => {
-      if (busy.current || saveBlockedReason) return false;
+    overwrite: async (signal) => {
+      // Why a normal Save could not run either (a pair below 3:1).
+      if (saveBlockedReason) return saveBlockedReason;
+      if (busy.current) return;
       busy.current = true;
       try {
         const { theme: current } = await loadTheme(workspaceId, stored.id);
+        if (signal.aborted) return;
         options.onSaved?.(await send(current.version));
+      } catch (cause) {
+        // A refusal of a field (a taken name) goes to its field.
+        if (placeRefusal(cause)) return conflictText("saveConflict.fixFirst");
+        throw cause;
       } finally {
         busy.current = false;
       }
     },
-    load: async () => {
-      replace((await loadTheme(workspaceId, stored.id)).theme);
+    load: async (signal) => {
+      const { theme: theirs } = await loadTheme(workspaceId, stored.id);
+      if (!signal.aborted) replace(theirs);
     },
   });
 
+  /** A refusal of a field (name, a pair's colours) at its field: true. */
+  function placeRefusal(cause: unknown): boolean {
+    const code = cause instanceof ApiError ? cause.code : null;
+    if (code === "theme_name_taken") {
+      setServerErrors((current) => ({
+        ...current,
+        name: apiErrorMessage(cause, locale),
+      }));
+      return true;
+    }
+    if (
+      code === "contrast_too_low" &&
+      cause instanceof ApiError &&
+      cause.details.contrast?.length
+    ) {
+      const next: ThemeFieldErrors["tokens"] = {};
+      for (const pair of cause.details.contrast) {
+        const message = t("pairTooLow", {
+          pair: pairLabel(pair, t, tokenText),
+          ratio: ratioNumber(pair.ratio, locale),
+        });
+        next[pair.foreground] ??= message;
+        next[pair.background] ??= message;
+      }
+      setServerErrors((current) => ({ ...current, tokens: next }));
+      return true;
+    }
+    return false;
+  }
+
   async function save(): Promise<boolean> {
     if (busy.current || saveBlockedReason) return false;
-    // While the conflict's choice is open, only its Banner overwrites.
-    if (conflict.intercept()) return false;
-    busy.current = true;
-    setError(null);
     try {
-      await send(stored.version);
-      return true;
-    } catch (cause) {
-      const code = cause instanceof ApiError ? cause.code : null;
-      if (conflict.report(cause)) return false;
-      if (code === "theme_name_taken")
-        setServerErrors((current) => ({
-          ...current,
-          name: apiErrorMessage(cause, locale),
-        }));
-      else if (
-        code === "contrast_too_low" &&
-        cause instanceof ApiError &&
-        cause.details.contrast?.length
-      ) {
-        const next: ThemeFieldErrors["tokens"] = {};
-        for (const pair of cause.details.contrast) {
-          const message = t("pairTooLow", {
-            pair: pairLabel(pair, t, tokenText),
-            ratio: ratioNumber(pair.ratio, locale),
-          });
-          next[pair.foreground] ??= message;
-          next[pair.background] ??= message;
+      // While the conflict's choice is open, only its Banner overwrites.
+      const outcome = await conflict.guard(async () => {
+        busy.current = true;
+        setError(null);
+        try {
+          await send(stored.version);
+        } finally {
+          busy.current = false;
         }
-        setServerErrors((current) => ({ ...current, tokens: next }));
-      } else setError(apiErrorMessage(cause, locale));
+      });
+      return outcome.status === "done";
+    } catch (cause) {
+      if (!placeRefusal(cause)) setError(apiErrorMessage(cause, locale));
       return false;
-    } finally {
-      busy.current = false;
     }
   }
 

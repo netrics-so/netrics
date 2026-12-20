@@ -860,29 +860,37 @@ export function useBuilder({
 
   // Someone else saved a newer version first (#1207): the input stays;
   // the reader loads theirs or saves this over it, naming their version.
+  // The builder edits one definition for its whole mount: its id is the key.
   const conflict = useSaveConflict({
+    key: definition?.id ?? "new",
     isConflict: (cause) =>
       cause instanceof CustomApiRequestError &&
       cause.code === "custom_api_definition_stale",
     errorText: message,
-    overwrite: async () => {
-      if (busyRef.current || !definition) return false;
+    overwrite: async (signal) => {
+      if (!definition) return;
+      let ran = false;
       await once("save", async () => {
+        ran = true;
         setError(null);
         const { definition: current } = await api.getDefinition(
           workspaceId,
           definition.id,
         );
+        if (signal.aborted) return;
         setBaseVersion(current.currentVersion);
         await send(current.currentVersion);
       });
+      // Another request ran (nothing sent): the choice stays as it is.
+      if (!ran) return "";
     },
-    load: async () => {
+    load: async (signal) => {
       if (!definition) return;
       const { definition: theirs } = await api.getDefinition(
         workspaceId,
         definition.id,
       );
+      if (signal.aborted) return;
       const next = {
         ...stateFromDefinition(theirs.document),
         projectId: theirs.projectId,
@@ -900,14 +908,14 @@ export function useBuilder({
 
   /** Saves the definition (and connects a new one); one save at a time. */
   function save() {
-    // While the conflict's choice is open, only its Banner overwrites.
-    if (conflict.intercept()) return Promise.resolve();
     return once("save", async () => {
       setError(null);
       try {
-        await send(baseVersion ?? definition?.currentVersion ?? null);
+        // While the conflict's choice is open, only its Banner overwrites.
+        await conflict.guard(() =>
+          send(baseVersion ?? definition?.currentVersion ?? null),
+        );
       } catch (cause) {
-        if (conflict.report(cause)) return;
         fail("save", cause);
       }
     });
@@ -940,9 +948,9 @@ export function useBuilder({
       setError(`${t("review.promoteFailed")} ${message(result.error)}`);
       return;
     }
+    // Clean, then away (the leave guard has nothing to ask).
     flushSync(() => setFinished(true));
     if (draftId) writeStoredBuilder(workspaceId, draftId, null);
-    await releaseHistoryGuard();
     // In place of the builder's entry (as Add source after create):
     // Back does not return to a builder whose work is saved.
     if (result.kind === "connected")

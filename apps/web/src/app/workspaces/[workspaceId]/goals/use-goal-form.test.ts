@@ -462,6 +462,24 @@ describe("useGoalForm", () => {
     expect(form.dirty).toBe(false);
   });
 
+  it("Save mine anyway with a name taken meanwhile marks the name field, not the Banner alone (#1207 M-2)", async () => {
+    const { ApiError } = await import("@/lib/api");
+    updateGoal.mockRejectedValueOnce(new ApiError(409, "version_conflict"));
+    await mount(goal());
+    act(() => form.setTargetText("4500"));
+    await act(async () => {
+      await form.save();
+    });
+    fetchGoal.mockResolvedValue({ goal: goal({ version: 9 }) });
+    updateGoal.mockRejectedValueOnce(new ApiError(409, "goal_name_taken"));
+    await click(byRole("button", "Save mine anyway", byRole("alert")));
+    expect(form.errors.name).toBeTruthy();
+    expect(form.conflict.open).toBe(true);
+    expect(byRole("alert").textContent).toContain(
+      "Not saved: fix what is marked first.",
+    );
+  });
+
   it("after a save, another click while the flyout closes sends nothing", async () => {
     createGoal.mockResolvedValue({ goal: goal() });
     await mount(null);

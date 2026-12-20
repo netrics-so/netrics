@@ -8,7 +8,11 @@ import {
   usePublishImpact,
   type ImpactCheck,
 } from "@/components/page/publish-impact";
-import { useSaveConflict } from "./use-save-conflict";
+import {
+  isGone,
+  isVersionConflict,
+  useSaveConflict,
+} from "./use-save-conflict";
 
 /**
  * A saved draft as the server returns it (a preparation, a model, later
@@ -217,58 +221,69 @@ export function useDraftRecord<R extends DraftRecord>(
   /** Saves the draft, or saves and publishes it (after its impact check). */
   async function persist(publish: boolean) {
     if (persisting.current) return;
-    // While the conflict's choice is open, only its Banner overwrites.
-    if (conflict.intercept()) return;
-    if (!name) return;
-    if (options.ready && !options.ready(publish)) return;
-    persisting.current = true;
-    const action = publish ? "publish" : "save";
-    setBusy(action);
-    setError(null);
-    setNotice(null);
-    options.onStart?.(action);
-    let saved = false;
-    const save = async () => {
-      const result =
-        record &&
-        !dirty &&
-        !(publish && options.saveAgainBeforePublish?.(record))
-          ? record
-          : await api.save(record, name);
-      saved = result !== record;
-      setRecord(result);
-      setSavedSignature(signature);
-      options.afterSave?.(result);
-      onSaved(result);
-      return result;
-    };
+    // Whether the draft as shown is saved: a publish refused after its
+    // save says so (the conflict's Banner, #1207).
+    let savedStep = false;
+    let started = false;
     try {
-      if (!publish) {
-        await save();
-        setNotice(t("saved"));
-        return;
-      }
-      const outcome = await publishAfterConfirmation({
-        save,
-        // Every publish asks (#632): what reads the draft, or that
-        // nothing does yet.
-        confirm: (draft) => confirmation.ask(() => api.impact(draft)),
-        publish: async (draft) => {
-          const published = await api.publish(draft);
-          setRecord(published);
-          setPublishedRelease(release.of(published));
-          onSaved(published);
+      // While the conflict's choice is open, only its Banner overwrites.
+      await conflict.guard(
+        async () => {
+          if (!name) return;
+          if (options.ready && !options.ready(publish)) return;
+          started = true;
+          persisting.current = true;
+          const action = publish ? "publish" : "save";
+          setBusy(action);
+          setError(null);
+          setNotice(null);
+          options.onStart?.(action);
+          let saved = false;
+          const save = async () => {
+            const result =
+              record &&
+              !dirty &&
+              !(publish && options.saveAgainBeforePublish?.(record))
+                ? record
+                : await api.save(record, name);
+            saved = result !== record;
+            savedStep = true;
+            setRecord(result);
+            setSavedSignature(signature);
+            options.afterSave?.(result);
+            onSaved(result);
+            return result;
+          };
+          if (!publish) {
+            await save();
+            setNotice(t("saved"));
+            return;
+          }
+          const outcome = await publishAfterConfirmation({
+            save,
+            // Every publish asks (#632): what reads the draft, or that
+            // nothing does yet.
+            confirm: (draft) => confirmation.ask(() => api.impact(draft)),
+            publish: async (draft) => {
+              const published = await api.publish(draft);
+              setRecord(published);
+              setPublishedRelease(release.of(published));
+              onSaved(published);
+            },
+          });
+          if (outcome === "published") setNotice(t("publishedNotice"));
+          else if (saved) setNotice(t("saved"));
         },
-      });
-      if (outcome === "published") setNotice(t("publishedNotice"));
-      else if (saved) setNotice(t("saved"));
+        { savedFirst: () => publish && savedStep },
+      );
     } catch (failure) {
-      if (conflict.report(failure)) return;
       if (options.onPersistError) options.onPersistError(failure);
       else setError(errorText(failure));
     } finally {
-      persisting.current = false;
-      setBusy(null);
+      if (started) {
+        persisting.current = false;
+        setBusy(null);
+      }
     }
   }
   /**
@@ -284,28 +299,50 @@ export function useDraftRecord<R extends DraftRecord>(
   }
   // Someone else saved first (#1207): the draft stays; the reader loads
   // theirs or saves the draft over it, naming the version there now.
+  // The editor is mounted per draft (the host keys it), so the record's
+  // id is the draft's identity.
   const conflict = useSaveConflict({
+    key: record?.id ?? "new",
     errorText,
-    overwrite: async () => {
-      if (!record || !name || persisting.current) return false;
+    overwrite: async (signal) => {
+      if (!record) return;
+      // The checks a normal save runs (M-1): nothing unsendable is sent.
+      if (!name) return nameBlocked;
+      if (options.ready && !options.ready(false))
+        return t("saveConflict.fixFirst");
       persisting.current = true;
       setBusy("save");
       setError(null);
       setNotice(null);
       options.onStart?.("save");
       try {
-        const result = await api.save(await api.current(record), name);
+        const current = await api.current(record);
+        if (signal.aborted) return;
+        const result = await api.save(current, name);
+        if (signal.aborted) return;
         setRecord(result);
         setSavedSignature(signature);
         options.afterSave?.(result);
         onSaved(result);
         setNotice(t("saved"));
+      } catch (failure) {
+        // A refusal the editor marks itself (a preparation's step): there,
+        // and the choice stays saying the draft is not saved.
+        if (
+          options.onPersistError &&
+          !isVersionConflict(failure) &&
+          !isGone(failure)
+        ) {
+          options.onPersistError(failure);
+          return t("saveConflict.fixFirst");
+        }
+        throw failure;
       } finally {
         persisting.current = false;
         setBusy(null);
       }
     },
-    load: async () => {
+    load: async (signal) => {
       if (!record) return;
       setBusy("history");
       setError(null);
@@ -314,6 +351,7 @@ export function useDraftRecord<R extends DraftRecord>(
       let theirs: R;
       try {
         theirs = await api.current(record);
+        if (signal.aborted) return;
         // Their release, when the server says the draft is it.
         setPublishedRelease(
           theirs.publishedVersion &&

@@ -486,15 +486,25 @@ export function useReferenceEditor({
   // Someone else saved first (#1207): the draft stays; the reader loads
   // theirs (the host opens the editor on it again) or saves the draft over
   // it, naming the generation there now.
+  // The editor is mounted per table (the host keys it): its id is the key.
   const conflict = useSaveConflict({
+    key: initial?.datasetId ?? "new",
     errorText: (failure) => t(`errors.${dataErrorKey(failure)}`),
-    overwrite: async () => {
-      if (!initial || persisting.current || !valid()) return false;
-      await send(await readReferenceGeneration(workspaceId, initial.datasetId));
+    overwrite: async (signal) => {
+      if (!initial) return;
+      // The checks a normal save runs: they mark what stops it.
+      if (!valid()) return t("saveConflict.fixFirst");
+      const generation = await readReferenceGeneration(
+        workspaceId,
+        initial.datasetId,
+      );
+      if (signal.aborted) return;
+      await send(generation);
     },
-    load: async () => {
+    load: async (signal) => {
       if (!initial) return;
       const theirs = await readReference(workspaceId, initial.datasetId);
+      if (signal.aborted) return;
       onDirty(false);
       notify({ kind: "success", title: t("saveConflict.loaded") });
       onLoaded?.(theirs);
@@ -504,14 +514,13 @@ export function useReferenceEditor({
   async function save() {
     // A second Save while one runs is ignored.
     if (persisting.current) return;
-    // While the conflict's choice is open, only its Banner overwrites.
-    if (conflict.intercept()) return;
-    if (!valid()) return;
     try {
-      await send(initial?.generationId ?? null);
+      // While the conflict's choice is open, only its Banner overwrites.
+      await conflict.guard(async () => {
+        if (valid()) await send(initial?.generationId ?? null);
+      });
     } catch (failure) {
-      if (!conflict.report(failure))
-        setError(t(`errors.${dataErrorKey(failure)}`));
+      setError(t(`errors.${dataErrorKey(failure)}`));
     }
   }
 

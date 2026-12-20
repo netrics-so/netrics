@@ -11,7 +11,7 @@ export const dataEn = {
     saveConflict: {
       title: "Someone else saved this meanwhile",
       description:
-        "Your changes are still here, not saved. Load their version, or save yours over theirs.",
+        "Your changes are still here, not saved. Load theirs to discard yours, or save yours over theirs.",
       loadTheirs: "Load theirs",
       saveMine: "Save mine anyway",
       loadTitle: "Discard your changes and load theirs?",
@@ -19,6 +19,13 @@ export const dataEn = {
       loadConfirm: "Discard and load",
       loadCancel: "Keep my changes",
       loaded: "Their version is loaded",
+      publishedTitle: "Saved, but not published",
+      publishedDescription:
+        "Someone else saved this before it was published. Load theirs to discard yours, or save yours over theirs and publish again.",
+      goneTitle: "Someone else deleted this meanwhile",
+      goneDescription:
+        "It can’t be saved any more. Your changes stay on screen so you can copy them until you leave.",
+      fixFirst: "Not saved: fix what is marked first.",
     },
     impact: {
       title: "Publish {name}?",

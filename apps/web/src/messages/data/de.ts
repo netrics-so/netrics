@@ -7,17 +7,24 @@ export const dataDe: Catalog<typeof dataEn> = {
       forbidden: "Deine Rolle kann diese Werte nicht laden.",
     },
     saveConflict: {
-      title: "Jemand anderes hat das inzwischen gespeichert",
+      title: "Jemand anders hat das inzwischen gespeichert",
       description:
-        "Deine Änderungen sind noch da, aber nicht gespeichert. Lade neu, um die andere Fassung zu sehen, oder speichere deine trotzdem darüber.",
-      loadTheirs: "Neu laden",
+        "Deine Änderungen sind noch nicht gespeichert. Verwirf sie und lade die andere Fassung, oder speichere deine trotzdem darüber.",
+      loadTheirs: "Andere laden",
       saveMine: "Trotzdem speichern",
-      loadTitle: "Deine Änderungen verwerfen und neu laden?",
+      loadTitle: "Deine Änderungen verwerfen und die andere Fassung laden?",
       loadText:
         "Was du hier geändert hast, wird verworfen. Das lässt sich nicht rückgängig machen.",
-      loadConfirm: "Verwerfen und neu laden",
+      loadConfirm: "Verwerfen und laden",
       loadCancel: "Meine Änderungen behalten",
       loaded: "Die andere Fassung ist geladen",
+      publishedTitle: "Gespeichert, aber nicht veröffentlicht",
+      publishedDescription:
+        "Jemand anders hat das vor dem Veröffentlichen gespeichert. Verwirf deine Fassung und lade die andere, oder speichere deine trotzdem darüber und veröffentliche erneut.",
+      goneTitle: "Jemand anders hat das inzwischen gelöscht",
+      goneDescription:
+        "Es lässt sich nicht mehr speichern. Deine Änderungen bleiben sichtbar, damit du sie kopieren kannst, bis du gehst.",
+      fixFirst: "Nicht gespeichert: Behebe zuerst, was markiert ist.",
     },
     impact: {
       title: "{name} veröffentlichen?",

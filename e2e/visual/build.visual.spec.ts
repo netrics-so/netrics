@@ -1370,3 +1370,53 @@ test.describe("templates", () => {
     });
   });
 });
+
+// A goal's save that met someone else's (#1207): the save conflict
+// Banner inside the goal flyout, on a phone in German (the longest
+// labels at the narrowest width), light, Chromium only: 1 baseline. The
+// refusal is the server's answer to a stale version, given here by the
+// route (save-conflict-journey.spec.ts makes a real one).
+test.describe("save-conflict-goal", () => {
+  const v = variant(
+    SIZES.find((size) => size.name === "phone")!,
+    "de",
+    "light",
+  );
+  test.skip(
+    ({ browserName }) => browserName !== "chromium",
+    "the goal flyout's save conflict is checked in Chromium only",
+  );
+  test(`save-conflict-goal ${v.id}`, async ({ page, context }) => {
+    await openBuildPage(
+      page,
+      context,
+      v,
+      (s) => `/workspaces/${s.workspaceId}/goals?goal=${s.goals!.amount}`,
+      { goals: true },
+    );
+    const layer = page.locator('[data-slot="flyout"]');
+    await expect(layer).toBeVisible();
+    await expect(layer).not.toHaveAttribute("data-starting-style");
+    await hydrated(layer);
+    await expect(layer).toContainText("620");
+    await page.route("**/goals/*", (route) =>
+      route.request().method() === "PUT"
+        ? route.fulfill({
+            status: 409,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "version_conflict" }),
+          })
+        : route.fallback(),
+    );
+    await layer
+      .getByRole("textbox", { name: "Name", exact: true })
+      .fill("Werbeausgaben DE");
+    await layer.getByRole("button", { name: "Ziel speichern" }).click();
+    const banner = layer
+      .getByRole("alert")
+      .filter({ hasText: "Jemand anders hat das inzwischen gespeichert" });
+    await expect(banner).toBeFocused();
+    await page.mouse.move(0, 0);
+    await checkBuildPage(page, "save-conflict-goal", v, { layer });
+  });
+});

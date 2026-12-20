@@ -53,6 +53,9 @@ type View = {
   error: string | null;
   setText(text: string): void;
   save(): Promise<void>;
+  /** Another record or draft session in the same mounted editor. */
+  setKey(key: string): void;
+  dismiss(): void;
 };
 
 async function open(server: Server) {
@@ -61,32 +64,49 @@ async function open(server: Server) {
     const [base, setBase] = useState<Stored>(server.stored);
     const [text, setText] = useState(base.text);
     const [error, setError] = useState<string | null>(null);
+    const [key, setKey] = useState("record-1|1");
     const dirty = text !== base.text;
     const latest = useRef(text);
     latest.current = text;
     const conflict = useSaveConflict({
+      key,
       errorText: () => "It failed",
-      overwrite: async () => {
+      overwrite: async (signal) => {
+        if (latest.current === "") return "Enter a text first.";
         const current = await server.read();
-        setBase(await server.save(current.version, latest.current));
+        if (signal.aborted) return;
+        const saved = await server.save(current.version, latest.current);
+        if (!signal.aborted) setBase(saved);
       },
-      load: async () => {
+      load: async (signal) => {
         const current = await server.read();
+        if (signal.aborted) return;
         setBase(current);
         setText(current.text);
       },
     });
     async function save() {
-      if (conflict.intercept()) return;
       setError(null);
       try {
-        setBase(await server.save(base.version, text));
-      } catch (failure) {
-        if (!conflict.report(failure)) setError("It failed");
+        const outcome = await conflict.guard(() =>
+          server.save(base.version, text),
+        );
+        if (outcome.status === "done") setBase(outcome.value);
+      } catch {
+        setError("It failed");
       }
     }
     const leave = useLeaveGuard(dirty, undefined, { history: true });
-    view.current = { text, dirty, base, error, setText, save };
+    view.current = {
+      text,
+      dirty,
+      base,
+      error,
+      setText,
+      save,
+      setKey,
+      dismiss: conflict.dismiss,
+    };
     return (
       <>
         {conflict.banner}
@@ -106,6 +126,10 @@ async function open(server: Server) {
       await act(async () => {
         await get().save();
       });
+      await settle();
+    },
+    setKey: async (key: string) => {
+      await act(async () => get().setKey(key));
       await settle();
     },
   };
@@ -278,23 +302,102 @@ describe("useSaveConflict", () => {
   });
 });
 
+describe("useSaveConflict: one draft of one record", () => {
+  it("drops the choice when the key changes (another record or draft): no Banner, and Save sends that draft's own save", async () => {
+    const { server, view } = await conflicted();
+    await view.setKey("record-2|2");
+    expect(banner()).toBeNull();
+    // The other draft's own save is sent (here against the same fake).
+    server.save.mockClear();
+    await view.save();
+    expect(server.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("an action still running for the old key cannot complete against the new one", async () => {
+    const { server, view } = await conflicted();
+    let release: (value: Stored) => void = () => {};
+    server.read.mockImplementationOnce(
+      () => new Promise<Stored>((resolve) => (release = resolve)),
+    );
+    await click(action("Save mine anyway"));
+    expect(server.read).toHaveBeenCalledTimes(1);
+    await view.setKey("record-2|2");
+    await act(async () => release({ ...server.stored }));
+    await settle();
+    // Nothing of the old draft was saved, and no Banner came back.
+    expect(server.save).toHaveBeenCalledTimes(1);
+    expect(server.stored.text).toBe("theirs");
+    expect(banner()).toBeNull();
+    // The new key's choice works from scratch.
+    server.theirs("theirs again");
+    await view.type("mine 2");
+    await view.save();
+    expect(banner()).not.toBeNull();
+    await click(action("Save mine anyway"));
+    expect(server.stored.text).toBe("mine 2");
+  });
+
+  it("dismiss() drops the choice (the draft was discarded)", async () => {
+    const { view } = await conflicted();
+    await act(async () => view.get().dismiss());
+    expect(banner()).toBeNull();
+  });
+
+  it("a Save mine anyway that cannot send says why and keeps the choice", async () => {
+    const { server, view } = await conflicted();
+    await view.type("");
+    await click(action("Save mine anyway"));
+    expect(server.read).not.toHaveBeenCalled();
+    expect(banner()!.textContent).toContain("Enter a text first.");
+  });
+
+  it("says the record was deleted when an action finds it gone, without actions", async () => {
+    const { server } = await conflicted();
+    server.read.mockRejectedValueOnce(new ApiError(404, "goal_not_found"));
+    await click(action("Save mine anyway"));
+    const gone = byRole("alert", /Someone else deleted this meanwhile/);
+    expect(queryByRole("button", undefined, gone)).toBeNull();
+  });
+
+  it("a publish refused after its save says the draft is saved", async () => {
+    let shown: ReturnType<typeof useSaveConflict> | null = null;
+    function Editor() {
+      shown = useSaveConflict({
+        key: "k",
+        errorText: () => "",
+        overwrite: async () => {},
+        load: async () => {},
+      });
+      return <>{shown.banner}</>;
+    }
+    mounted = await mountI18n(<Editor />);
+    await act(async () => {
+      await shown!.guard(
+        async () => {
+          throw conflict();
+        },
+        { savedFirst: () => true },
+      );
+    });
+    await settle();
+    expect(byRole("alert", /Saved, but not published/)).toBeTruthy();
+  });
+});
+
 describe("useSaveConflict in German", () => {
-  it("names the choice with the informal du", async () => {
+  it("names the choice with the informal du, and says loading discards", async () => {
     const server = fakeServer({ version: 1, text: "a" });
     const view = await (async () => {
       const result: { save?: () => Promise<void> } = {};
       function Editor() {
         const conflict = useSaveConflict({
+          key: "k",
           errorText: () => "",
           overwrite: async () => {},
           load: async () => {},
         });
         result.save = async () => {
-          try {
-            await server.save(0, "b");
-          } catch (failure) {
-            conflict.report(failure);
-          }
+          await conflict.guard(() => server.save(0, "b"));
         };
         return <>{conflict.banner}</>;
       }
@@ -305,10 +408,10 @@ describe("useSaveConflict in German", () => {
     await settle();
     const shown = byRole(
       "alert",
-      /Jemand anderes hat das inzwischen gespeichert/,
+      /Jemand anders hat das inzwischen gespeichert/,
     );
-    expect(shown.textContent).toContain("Deine Änderungen");
-    expect(byRole("button", "Neu laden", shown)).toBeTruthy();
+    expect(shown.textContent).toContain("Verwirf sie");
+    expect(byRole("button", "Andere laden", shown)).toBeTruthy();
     expect(byRole("button", "Trotzdem speichern", shown)).toBeTruthy();
   });
 });

@@ -147,7 +147,10 @@ export function GoalFlyout({
       destructive: true,
     });
     asking.current = false;
-    if (discard) onOpenChange(false);
+    if (!discard) return;
+    // The draft is discarded: its save conflict's choice too (#1207).
+    form.conflict.dismiss();
+    onOpenChange(false);
   }
   const requestClose = () =>
     form.saving ? undefined : dirty ? void askToDiscard() : onOpenChange(false);

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Goal, WorkspaceMetric } from "@netrics/contracts";
 
+import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { typeInto } from "@/test/interact";
 import { goalsEn } from "@/messages/goals/en";
 
 import { GoalFlyout } from "./goal-flyout";
@@ -25,6 +27,12 @@ vi.mock("@/components/studio-editor/use-metric-choices", () => ({
     values: [{ key: "DE", label: "Germany" }],
     error: null,
   }),
+}));
+
+const updateGoal = vi.fn();
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  updateGoal: (...args: unknown[]) => updateGoal(...args) as unknown,
 }));
 
 const t = goalsEn.goals.flyout;
@@ -201,5 +209,76 @@ describe("GoalFlyout", () => {
       expect(control(label)?.getAttribute("aria-readonly")).toBe("true");
     // Nothing to remove, nothing to type.
     expect(flyout().querySelector('[aria-label^="Remove filter"]')).toBeNull();
+  });
+});
+
+describe("GoalFlyout: a save conflict belongs to its draft (#1207)", () => {
+  const other: Goal = {
+    ...goal,
+    id: "00000000-0000-4000-8000-000000000011",
+    name: "Revenue AT",
+    dimensions: { country: "AT" },
+    version: 7,
+  };
+  const CONFLICT = "Someone else saved this meanwhile";
+  const conflictBanner = () =>
+    [...document.querySelectorAll('[role="alert"]')].find((element) =>
+      element.textContent?.includes(CONFLICT),
+    ) ?? null;
+
+  it("conflict on X, discard, then Y: no Banner and Save sends Y's own save; then New goal: no Banner", async () => {
+    let show: (target: Goal | "new" | null) => void = () => {};
+    function Host() {
+      const [target, setTarget] = useState<Goal | "new" | null>(goal);
+      show = setTarget;
+      return (
+        <GoalFlyout
+          workspaceId={WORKSPACE}
+          goal={target}
+          metrics={METRICS}
+          currency={{ displayCurrency: "EUR", convertible: ["EUR", "USD"] }}
+          can={{ edit: true, remove: true }}
+          onOpenChange={(next) => {
+            if (!next) setTarget(null);
+          }}
+          onSaved={() => setTarget(null)}
+          onDelete={() => {}}
+        />
+      );
+    }
+    updateGoal.mockReset();
+    updateGoal.mockRejectedValueOnce(new ApiError(409, "version_conflict"));
+    ({ unmount } = await mountI18n(<Host />));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await typeInto(control("Name")!, "Revenue DE (mine)");
+    await click(buttons(t.save)[0]!);
+    expect(conflictBanner()).not.toBeNull();
+
+    // Cancel → Discard: the flyout closes, the draft is gone.
+    await click(buttons("Cancel")[0]!);
+    const discard = [
+      ...document.querySelectorAll<HTMLElement>('[role="alertdialog"] button'),
+    ].find((button) => button.textContent === t.discard)!;
+    await click(discard);
+    expect(flyout()).toBeNull();
+
+    // Goal Y: no Banner, and its own save is sent.
+    await act(async () => show(other));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(conflictBanner()).toBeNull();
+    updateGoal.mockResolvedValueOnce({ goal: { ...other, version: 8 } });
+    await typeInto(control("Name")!, "Revenue AT (2)");
+    await click(buttons(t.save)[0]!);
+    expect(updateGoal).toHaveBeenCalledTimes(2);
+    expect(updateGoal.mock.calls[1]![1]).toBe(other.id);
+    expect(updateGoal.mock.calls[1]![2]).toMatchObject({
+      version: 7,
+      name: "Revenue AT (2)",
+    });
+
+    // New goal: no Banner either.
+    await act(async () => show("new"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(conflictBanner()).toBeNull();
   });
 });

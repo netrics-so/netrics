@@ -437,6 +437,48 @@ describe.each<Editor>(["preparation", "model"])(
       expect(queryByRole("alert", /Someone else saved/)).toBeNull();
     });
 
+    it("a publish refused after its save says the draft is saved, not that it is lost (#1207 M-3)", async () => {
+      const api = fakeApi();
+      api.publish.mockRejectedValueOnce(conflict());
+      const view = await open({ editor, initial: record("a"), api });
+      await view.type("b");
+      const done = await view.start(() => view.get().publish());
+      await answer("Publish");
+      await done();
+      await settle();
+      expect(byRole("alert", /Saved, but not published/)).toBeTruthy();
+      expect(view.get().dirty).toBe(false);
+      expect(view.get().error).toBe(null);
+    });
+
+    it("Save mine anyway runs the checks a save runs: a draft that is not ready is not sent (#1207 M-1)", async () => {
+      const api = fakeApi();
+      api.save.mockRejectedValueOnce(conflict());
+      let ready = true;
+      const view = await open({
+        editor,
+        initial: record("a"),
+        api,
+        options: { ready: () => ready },
+      });
+      await view.type("b");
+      await view.run(() => view.get().save());
+      ready = false;
+      await click(
+        byRole(
+          "button",
+          "Save mine anyway",
+          byRole("alert", /Someone else saved this meanwhile/),
+        ),
+      );
+      await settle();
+      expect(api.current).not.toHaveBeenCalled();
+      expect(api.save).toHaveBeenCalledTimes(1);
+      expect(
+        byRole("alert", /Someone else saved this meanwhile/).textContent,
+      ).toContain("Not saved: fix what is marked first.");
+    });
+
     it("retries a failed publish with Publish (#1213)", async () => {
       const api = fakeApi();
       api.publish.mockRejectedValueOnce(new ApiError(503, "unavailable"));

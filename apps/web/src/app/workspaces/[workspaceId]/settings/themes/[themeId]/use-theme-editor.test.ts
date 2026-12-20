@@ -267,6 +267,37 @@ describe("useThemeEditor", () => {
     );
   });
 
+  it("Save mine anyway with a name taken meanwhile marks the name field; the choice says it was not saved (#1207 M-2)", async () => {
+    await mount();
+    await act(async () => editor.setName("Mine"));
+    updateTheme.mockRejectedValueOnce(new ApiError(409, "version_conflict"));
+    await act(async () => {
+      await editor.save();
+    });
+    loadTheme.mockResolvedValue({ theme: { ...THEME, version: 7 } });
+    updateTheme.mockRejectedValueOnce(new ApiError(409, "theme_name_taken"));
+    await click(byRole("button", "Save mine anyway", byRole("alert")));
+    expect(editor.fieldErrors.name).toBeTruthy();
+    expect(editor.conflict.open).toBe(true);
+    expect(byRole("alert").textContent).toContain(
+      "Not saved: fix what is marked first.",
+    );
+  });
+
+  it("Save mine anyway says why it cannot save: a pair below 3:1 (#1207 M-6)", async () => {
+    await mount();
+    await act(async () => editor.setName("Mine"));
+    updateTheme.mockRejectedValueOnce(new ApiError(409, "version_conflict"));
+    await act(async () => {
+      await editor.save();
+    });
+    await act(async () => editor.setToken("text", editor.draft.tokens.surface));
+    expect(editor.saveBlockedReason).toBeTruthy();
+    await click(byRole("button", "Save mine anyway", byRole("alert")));
+    expect(loadTheme).not.toHaveBeenCalled();
+    expect(byRole("alert").textContent).toContain(editor.saveBlockedReason!);
+  });
+
   it("a taken name lands at the name, another failure is the general error; the input stays", async () => {
     await mount();
     await act(async () => editor.setName("Lobby"));
