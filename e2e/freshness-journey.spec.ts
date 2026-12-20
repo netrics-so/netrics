@@ -775,7 +775,7 @@ async function journey(
   await page.setViewportSize({ width: 320, height: 800 });
   // The view switch is a client control: a click before hydration is
   // lost and the page stays in the view it was rendered in.
-  const scrollView = page.getByRole("button", {
+  const scrollView = page.getByRole("radio", {
     name: w.scrollView,
     exact: true,
   });
@@ -785,7 +785,7 @@ async function journey(
     scrollView,
   );
   await scrollView.click();
-  await expect(scrollView).toHaveAttribute("aria-pressed", "true");
+  await expect(scrollView).toBeChecked();
   // The three measure cards with a line (two periodic, one continuous)
   // and the metric card's footer.
   const cardLines = page.locator(".sw-measure-freshness");
@@ -852,7 +852,7 @@ async function journey(
     // view, whose card wraps the line to three (-67.6 px below). That it
     // happened only at some times of day (dates with longer wording) is
     // a guess, not proven.
-    const screenView = tab.getByRole("button", {
+    const screenView = tab.getByRole("radio", {
       name: w.screenView,
       exact: true,
     });
@@ -862,7 +862,7 @@ async function journey(
       screenView,
     );
     await screenView.click();
-    await expect(screenView).toHaveAttribute("aria-pressed", "true");
+    await expect(screenView).toBeChecked();
     const tile = (title: string) =>
       tab
         .locator("article.sw-measure")

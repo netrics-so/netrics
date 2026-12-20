@@ -1,8 +1,9 @@
 "use client";
 
+import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { useEffect, useState } from "react";
 
-import type { DisplayMode } from "@netrics/domain";
+import { DISPLAY_MODES, type DisplayMode } from "@netrics/domain";
 
 import {
   browserStorage,
@@ -15,7 +16,8 @@ import { useT } from "@/lib/i18n/client";
 /**
  * The page's display mode: null until mounted (the server cannot know the
  * screen), then the remembered choice or the default for this screen.
- * Choosing a mode remembers it in this browser.
+ * Choosing a mode remembers it in this browser; it is not URL state (spec
+ * "URL state, in one table").
  */
 export function useDisplayMode(
   initial: DisplayMode | null = null,
@@ -45,7 +47,14 @@ export function useDisplayMode(
   return [mode, choose];
 }
 
-/** "Scroll view / Screen view": two toggle buttons, one pressed. */
+const isMode = (value: string): value is DisplayMode =>
+  (DISPLAY_MODES as readonly string[]).includes(value);
+
+/**
+ * "View: Scroll view / Screen view", a SegmentedControl whose label is
+ * not shown (it sits alone in its row under the page header). Until the
+ * browser's default is known (`mode` null) no segment is chosen.
+ */
 export function DisplayModeSwitch({
   mode,
   onChange,
@@ -54,26 +63,19 @@ export function DisplayModeSwitch({
   onChange: (mode: DisplayMode) => void;
 }) {
   const t = useT("dashboard");
-  const options: Array<{ value: DisplayMode; label: string }> = [
-    { value: "scroll", label: t("scrollView") },
-    { value: "screen", label: t("screenView") },
-  ];
   return (
-    <div
-      className="display-mode-switch"
-      role="group"
-      aria-label={t("displayMode")}
-    >
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={mode === option.value}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      label={t("displayMode")}
+      labelHidden
+      data-testid="display-mode"
+      value={mode}
+      onValueChange={(next) => {
+        if (isMode(next)) onChange(next);
+      }}
+      options={[
+        { value: "scroll", label: t("scrollView") },
+        { value: "screen", label: t("screenView") },
+      ]}
+    />
   );
 }

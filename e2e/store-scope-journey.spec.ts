@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
@@ -22,7 +23,11 @@ test("a customer adds and removes a store connection of a template dashboard", a
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { storeTemplate: s, storeUpdate: u } = catalog(locale);
+  const {
+    storeTemplate: s,
+    storeUpdate: u,
+    dashboardsPage: list,
+  } = catalog(locale);
   const name = "App portfolio";
 
   const { workspaceId } = await startWorkspace(page, locale);
@@ -39,9 +44,16 @@ test("a customer adds and removes a store connection of a template dashboard", a
     return (await response.json()) as { connections: string[] };
   };
 
-  // 1. The dashboard links to changing its apps.
+  // 1. The dashboard's header menu links to changing its apps.
   await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
-  await page.getByRole("link", { name: u.changeApps }).click();
+  const more = page
+    .getByTestId("content")
+    .locator("header")
+    .first()
+    .getByRole("button", { name: list.moreActions });
+  await hydrated(more);
+  await more.click();
+  await page.getByRole("menuitem", { name: u.changeApps }).click();
   await expect(page).toHaveURL(
     `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`,
   );

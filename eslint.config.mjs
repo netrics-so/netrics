@@ -363,12 +363,7 @@ export const LEGACY_WEB = [
     // folders is linted from its first line; each task removes the files
     // it replaces. The Studio's page stays for stage 5, TV mode is a
     // dashboard surface (it moves to DASHBOARD_SURFACES_WEB in stage 3).
-    "dashboards/\\[dashboardId\\]/dashboard-view.tsx", // stage 3
-    "dashboards/\\[dashboardId\\]/display-mode-switch.tsx", // stage 3
-    "dashboards/\\[dashboardId\\]/error.tsx", // stage 3
-    "dashboards/\\[dashboardId\\]/loading.tsx", // stage 3
     "dashboards/\\[dashboardId\\]/metric-tile.tsx", // stage 3
-    "dashboards/\\[dashboardId\\]/page.tsx", // stage 3
     "dashboards/\\[dashboardId\\]/slide-viewer.tsx", // stage 3
     "dashboards/\\[dashboardId\\]/studio/page.tsx", // stage 5
     "dashboards/\\[dashboardId\\]/tv/page.tsx", // stage 3

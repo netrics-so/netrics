@@ -167,10 +167,11 @@ function card(widget: StudioWidget, size: ScrollCardSize) {
 
 function render(
   slides: DashboardSlide[],
-  options: { locale?: Locale; width?: number } = {},
+  options: { locale?: Locale; width?: number; headingLevel?: 1 | 2 } = {},
 ) {
   return renderI18n(
     <ScrollView
+      {...(options.headingLevel ? { headingLevel: options.headingLevel } : {})}
       name="Wurfel"
       logoImageId={ID(50)}
       slides={slides}
@@ -340,6 +341,66 @@ describe("scroll view (ADR 0017, section 5)", () => {
   });
 });
 
+/**
+ * Three dashboards as the kiosk and the Studio's format preview draw them:
+ * a logo and named slides on a laptop; a slide repeating the name, a
+ * background and a slide logo on a phone; a nameless slide in German.
+ */
+const FIXTURES: Array<{
+  name: string;
+  slides: () => DashboardSlide[];
+  options: { locale?: Locale; width?: number };
+}> = [
+  {
+    name: "named",
+    slides: () => [slide(0, "Sales"), slide(1, "Marketing")],
+    options: { width: 1280 },
+  },
+  {
+    name: "repeated",
+    slides: () => [
+      slide(0, "Wurfel", { logoImageId: ID(52) }),
+      slide(1, "Sales", { background: { imageId: ID(52), dim: 40 } }),
+    ],
+    options: { width: 360 },
+  },
+  {
+    name: "nameless-de",
+    slides: () => [slide(0, null)],
+    options: { locale: "de", width: 768 },
+  },
+];
+
+describe("scroll view heading level (dashboard page, plan Task 16)", () => {
+  // The files were written from the component before `headingLevel`
+  // existed: the kiosk and the Studio's preview render them byte for byte.
+  for (const fixture of FIXTURES)
+    it(`ScrollView without headingLevel renders the same markup as before: ${fixture.name}`, async () => {
+      await expect(
+        render(fixture.slides(), fixture.options),
+      ).toMatchFileSnapshot(`./__fixtures__/scroll-view-${fixture.name}.txt`);
+    });
+
+  it("with headingLevel 2 the only difference is aria-level on the name and the section headings", () => {
+    for (const fixture of FIXTURES) {
+      const before = render(fixture.slides(), fixture.options);
+      const after = render(fixture.slides(), {
+        ...fixture.options,
+        headingLevel: 2,
+      });
+      expect(after).not.toBe(before);
+      // The name: aria-level 2 on its <h1>; each section's <h2>: 3.
+      expect(after).toMatch(/<h1 [^>]*aria-level="2"[^>]*class="scroll-name"/);
+      const sections = before.match(/<h2 /g)?.length ?? 0;
+      expect(after.match(/<h2 [^>]*aria-level="3"/g)?.length ?? 0).toBe(
+        sections,
+      );
+      expect(after.match(/aria-level=/g)).toHaveLength(1 + sections);
+      expect(after.replace(/ aria-level="[23]"/g, "")).toBe(before);
+    }
+  });
+});
+
 describe("scroll view cards", () => {
   const size = { width: 312, rootPx: 16 };
 
@@ -474,13 +535,21 @@ describe("scroll view cards", () => {
 });
 
 describe("display mode switch", () => {
-  it("offers Scroll view and Screen view, the current one pressed", () => {
+  /** Each segment's label and whether it is the chosen one. */
+  const segments = (html: string) =>
+    [
+      ...html.matchAll(
+        /role="radio"[^>]*aria-checked="(true|false)"[^>]*>(?:<[^>]*>)*([^<]+)</g,
+      ),
+    ].map((match) => `${match[2]}: ${match[1]}`);
+
+  it("offers Scroll view and Screen view, the current one chosen, under the hidden label View", () => {
     const html = renderI18n(
       <DisplayModeSwitch mode="scroll" onChange={() => {}} />,
     );
-    expect(html).toContain('role="group" aria-label="View"');
-    expect(html).toContain('aria-pressed="true">Scroll view</button>');
-    expect(html).toContain('aria-pressed="false">Screen view</button>');
+    expect(html).toContain('role="radiogroup"');
+    expect(html).toMatch(/class="[^"]*sr-only[^"]*">View</);
+    expect(segments(html)).toEqual(["Scroll view: true", "Screen view: false"]);
   });
 
   it("speaks German", () => {
@@ -488,8 +557,10 @@ describe("display mode switch", () => {
       <DisplayModeSwitch mode="screen" onChange={() => {}} />,
       "de",
     );
-    expect(html).toContain('aria-label="Ansicht"');
-    expect(html).toContain('aria-pressed="false">Scroll-Ansicht</button>');
-    expect(html).toContain('aria-pressed="true">Bildschirm-Ansicht</button>');
+    expect(html).toMatch(/>Ansicht</);
+    expect(segments(html)).toEqual([
+      "Scroll-Ansicht: false",
+      "Bildschirm-Ansicht: true",
+    ]);
   });
 });

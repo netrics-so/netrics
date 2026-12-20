@@ -1,31 +1,34 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Page } from "@netrics/ui/components/page";
+import Link from "next/link";
 
 import {
   getDashboard,
   getTheme,
   getWorkspace,
   listConnections,
-  listTemplateInstalls,
+  listDevices,
   listStudioImages,
+  listTemplateInstalls,
   listWorkspaceMetrics,
-  listWorkspaces,
 } from "@/lib/api";
+import { dashboardsHref } from "@/lib/build-links";
 import { getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
+import { requireRouteAccess } from "@/lib/route-access";
 import {
-  storeScopePath,
   installUpdatePath,
+  storeScopePath,
   studioUpdateNote,
 } from "@/lib/store-updates";
-import { StoreUpdateNote } from "@/components/studio-editor/studio-status";
 import { resolveDashboardTheme } from "@/lib/studio-theme";
 import { referencedImageIds } from "@/lib/studio-widgets";
 
-import { ViewerHint } from "../../viewer-hint";
+import { DashboardHeader } from "./dashboard-header";
 import { DashboardView } from "./dashboard-view";
 import type { TileConnection } from "./metric-tile";
 
@@ -43,31 +46,70 @@ interface DashboardPageProps {
   params: Promise<{ workspaceId: string; dashboardId: string }>;
 }
 
+/**
+ * A dashboard with live data (spec "Dashboard"; plan Task 16): the header
+ * (DashboardHeader: name, where it is shown, what to do next), at most one
+ * Banner (an archived original's note with the way to its update), then
+ * the view switch, the shared filters and the surface (DashboardView). A
+ * role without `dashboards:view` gets the no-access state; an id that does
+ * not exist is not found (not-found.tsx, back to Dashboards).
+ *
+ * The screens that show it are counted from `listDevices`, for a role
+ * with `devices:view` only (getDashboard carries no count): the chip
+ * "On 2 screens" or "Not shown", and Delete's question.
+ */
 export default async function DashboardPage({ params }: DashboardPageProps) {
   const { workspaceId, dashboardId } = await params;
-  const { forwarded } = await requireSession();
-  const t = await getT("dashboard");
+  const access = await requireRouteAccess(
+    workspaceId,
+    "dashboards:view",
+    dashboardsHref(workspaceId),
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded, membership } = access;
+  const role = membership.role;
 
-  const [{ workspaces }, dashboardResult] = await Promise.all([
-    listWorkspaces(forwarded),
-    getDashboard(forwarded, workspaceId, dashboardId),
-  ]);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership || !dashboardResult) {
-    notFound();
-  }
+  const dashboardResult = await getDashboard(
+    forwarded,
+    workspaceId,
+    dashboardId,
+  );
+  if (!dashboardResult) notFound();
   const { dashboard } = dashboardResult;
   // An archived original (11E) is read-only until it is switched back.
   const archived = dashboard.archivedAt !== null;
   // A store-template dashboard's apps can be changed by those who apply
   // its updates (data:edit and dashboards:create).
   const canChangeApps =
-    can(membership.role, "data:edit") &&
-    can(membership.role, "dashboards:create");
-  const installs =
+    can(role, "data:edit") && can(role, "dashboards:create");
+  const seesScreens = can(role, "devices:view");
+
+  const [
+    installs,
+    devices,
+    { metrics },
+    { connections },
+    workspaceResult,
+    customTheme,
+    images,
+  ] = await Promise.all([
     archived || canChangeApps
-      ? await listTemplateInstalls(forwarded, workspaceId)
-      : [];
+      ? listTemplateInstalls(forwarded, workspaceId)
+      : [],
+    seesScreens
+      ? listDevices(forwarded, workspaceId).then((r) => r.devices)
+      : null,
+    listWorkspaceMetrics(forwarded, workspaceId),
+    listConnections(forwarded, workspaceId),
+    getWorkspace(forwarded, workspaceId),
+    dashboard.settings.themeId
+      ? getTheme(forwarded, workspaceId, dashboard.settings.themeId)
+      : null,
+    // Only dashboards that show images ask for them.
+    referencedImageIds(dashboard).length > 0
+      ? listStudioImages(forwarded, workspaceId)
+      : [],
+  ]);
   const archivedNote = archived ? studioUpdateNote(installs, dashboard) : null;
   // The App Portfolio's apps (the Developer Portfolio has no app scope).
   const scopeInstall =
@@ -79,20 +121,14 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
             install.dashboardIds.includes(dashboard.id),
         )
       : undefined;
-  const tu = await getT("storeUpdate");
-  const [{ metrics }, { connections }, workspaceResult, customTheme, images] =
-    await Promise.all([
-      listWorkspaceMetrics(forwarded, workspaceId),
-      listConnections(forwarded, workspaceId),
-      getWorkspace(forwarded, workspaceId),
-      dashboard.settings.themeId
-        ? getTheme(forwarded, workspaceId, dashboard.settings.themeId)
-        : null,
-      // Only dashboards that show images ask for them.
-      referencedImageIds(dashboard).length > 0
-        ? listStudioImages(forwarded, workspaceId)
-        : [],
-    ]);
+  // As the Dashboards list counts them: screens not revoked.
+  const screenCount =
+    devices === null
+      ? null
+      : devices.filter(
+          (device) =>
+            device.revokedAt === null && device.dashboardId === dashboard.id,
+        ).length;
   const byId: Record<string, TileConnection> = Object.fromEntries(
     connections.map((connection) => [
       connection.id,
@@ -104,27 +140,48 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
       },
     ]),
   );
+  const tu = await getT("storeUpdate");
 
   return (
-    <div className="dashboard-page">
-      <p className="muted">
-        <Link href={`/workspaces/${workspaceId}/dashboards`}>
-          {t("breadcrumb")}
-        </Link>{" "}
-        /
-        {scopeInstall ? (
-          <>
-            {" "}
-            <Link href={storeScopePath(workspaceId, scopeInstall.requestId)}>
-              {tu("changeApps")}
-            </Link>
-          </>
-        ) : null}
-      </p>
+    <Page width="full">
+      <DashboardHeader
+        workspaceId={workspaceId}
+        dashboard={{
+          id: dashboard.id,
+          name: dashboard.name,
+          archived,
+          slideCount: dashboard.slides.length,
+          updatedAt: dashboard.updatedAt,
+        }}
+        screenCount={screenCount}
+        can={{
+          edit: can(role, "dashboards:update"),
+          manageScreens: can(role, "devices:manage"),
+          create: can(role, "dashboards:create"),
+          remove: can(role, "dashboards:delete"),
+        }}
+        changeAppsHref={
+          scopeInstall
+            ? storeScopePath(workspaceId, scopeInstall.requestId)
+            : null
+        }
+      />
       {archivedNote ? (
-        <StoreUpdateNote
-          kind={archivedNote.kind}
-          href={installUpdatePath(workspaceId, archivedNote)}
+        <Banner
+          tone="info"
+          title={tu(
+            archivedNote.kind === "archivedCopy"
+              ? "studioArchivedCopy"
+              : "studioArchived",
+          )}
+          data-testid="archived-note"
+          action={
+            <Button variant="secondary" size="small" asChild>
+              <Link href={installUpdatePath(workspaceId, archivedNote)}>
+                {tu("openUpdate")}
+              </Link>
+            </Button>
+          }
         />
       ) : null}
       <DashboardView
@@ -138,13 +195,9 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         images={images}
         metrics={metrics}
         connections={byId}
-        canEdit={!archived && can(membership.role, "dashboards:update")}
-        canDuplicate={can(membership.role, "dashboards:create")}
-        canDelete={!archived && can(membership.role, "dashboards:delete")}
-        readOnlyNote={
-          <ViewerHint role={membership.role} workspaceId={workspaceId} />
-        }
+        canEdit={!archived && can(role, "dashboards:update")}
+        canAddSource={can(role, "connections:create")}
       />
-    </div>
+    </Page>
   );
 }

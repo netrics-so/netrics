@@ -1,24 +1,20 @@
 "use client";
 
-import Link from "next/link";
+import { RouteError } from "@/components/page/route-states";
 
-import { useT } from "@/lib/i18n/client";
-
-/** A failed page load; individual tiles handle their own errors. */
-export default function DashboardError({ reset }: { reset: () => void }) {
-  const t = useT("dashboard");
-  const common = useT("common");
-  return (
-    <div className="dashboard-page">
-      <div className="error" role="alert">
-        {t("loadFailed")}{" "}
-        <button type="button" onClick={reset}>
-          {common("retry")}
-        </button>
-      </div>
-      <p className="muted">
-        <Link href="/">{t("backToWorkspaces")}</Link>
-      </p>
-    </div>
-  );
+/**
+ * The dashboard could not load: what failed, Try again, the reference.
+ * Next's `retry` fetches the page's server components again (its data
+ * comes from the API there); `reset` alone would show the failure again.
+ * A widget's own failure stays inside its card.
+ */
+export default function DashboardError({
+  error,
+  retry,
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+  retry: () => void;
+}) {
+  return <RouteError retry={retry} digest={error.digest} />;
 }

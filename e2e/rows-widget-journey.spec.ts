@@ -371,7 +371,7 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
   await page
-    .getByRole("button", {
+    .getByRole("radio", {
       name: locale === "de" ? "Scroll-Ansicht" : "Scroll view",
       exact: true,
     })

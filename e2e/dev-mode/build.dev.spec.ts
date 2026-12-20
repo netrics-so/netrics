@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { hydrated } from "../support/hydrated.ts";
 import { seedBuildWorkspace } from "../visual/build-seed.ts";
 import { watchDevErrors } from "./dev-check.ts";
 
@@ -53,8 +54,16 @@ test("Build: Dashboards, New dashboard, a dashboard, its Delete question, Back",
   ).toBeVisible();
   await check.healthy("a dashboard's page");
 
-  // A question from the header's actions, answered No.
-  await page.getByRole("button", { name: "Delete" }).first().click();
+  // A question from the header's overflow menu, answered No (Task 16:
+  // the page's Delete moved into "More actions").
+  const more = page
+    .getByTestId("content")
+    .locator("header")
+    .first()
+    .getByRole("button", { name: "More actions" });
+  await hydrated(more);
+  await more.click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   const question = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   await expect(question).toBeVisible();
   await check.healthy("the Delete question");
