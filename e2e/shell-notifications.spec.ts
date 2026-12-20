@@ -576,8 +576,11 @@ test.describe("in the real top bar", () => {
       );
       await expect(pill).toHaveAttribute("data-state", "notice");
       const after = await row();
-      if (!after.equals(before)) {
-        // What differs, for the report (the comparison below fails).
+      // The same picture, give or take antialiasing: with the Overview
+      // taller than the phone, the search pill's edge can come out a
+      // shade lighter (1 to 2 levels on a few pixels in CI).
+      const changed = await changedPixels(page, before, after);
+      if (changed > 0) {
         await testInfo.attach("top-bar-before", {
           body: before,
           contentType: "image/png",
@@ -587,8 +590,53 @@ test.describe("in the real top bar", () => {
           contentType: "image/png",
         });
       }
-      expect(after).toEqual(before);
+      expect(changed).toBe(0);
       await expectNoHorizontalOverflow(page);
     });
   });
 });
+
+/**
+ * How many pixels of two same-sized PNGs differ by more than `tolerance`
+ * levels in a channel (a different size counts every pixel), decoded in
+ * a blank page of the same browser.
+ */
+async function changedPixels(
+  page: Page,
+  a: Buffer,
+  b: Buffer,
+  tolerance = 16,
+): Promise<number> {
+  const blank = await page.context().newPage();
+  try {
+    return await blank.evaluate(
+      async ([first, second, most]) => {
+        const read = async (base64: string) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${base64}`;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext("2d")!;
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, image.width, image.height).data;
+        };
+        const [p, q] = await Promise.all([read(first), read(second)]);
+        if (p.length !== q.length) return Math.max(p.length, q.length) / 4;
+        let count = 0;
+        for (let i = 0; i < p.length; i += 4)
+          if (
+            Math.abs(p[i]! - q[i]!) > most ||
+            Math.abs(p[i + 1]! - q[i + 1]!) > most ||
+            Math.abs(p[i + 2]! - q[i + 2]!) > most
+          )
+            count += 1;
+        return count;
+      },
+      [a.toString("base64"), b.toString("base64"), tolerance] as const,
+    );
+  } finally {
+    await blank.close();
+  }
+}
