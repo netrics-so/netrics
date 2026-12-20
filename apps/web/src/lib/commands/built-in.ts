@@ -8,7 +8,7 @@ import {
   type NavKey,
   type NavPermissions,
 } from "@/lib/app-nav";
-import { pairHref } from "@/lib/build-links";
+import { newDashboardHref, pairHref } from "@/lib/build-links";
 import type { ThemePreference } from "@/lib/preferences";
 
 import type { Command } from "./registry";
@@ -69,11 +69,6 @@ export interface BuiltInContext {
   actions: BuiltInActions;
 }
 
-/**
- * The hash that opens the dashboards page's create flyout (the page's
- * HashRedirect replaces it with `?new=blank`; Task 14 links there directly).
- */
-export const CREATE_DASHBOARD_HASH = "#new-dashboard";
 /** The team page's invitation field (members-manager.tsx). */
 const INVITE_HASH = "#invite-email";
 
@@ -125,7 +120,7 @@ export function builtInCommands(ctx: BuiltInContext): Command[] {
         "create-dashboard",
         "createDashboard",
         "dashboard",
-        go(`${at("dashboards")}${CREATE_DASHBOARD_HASH}`),
+        go(newDashboardHref(workspaceId)),
       ),
     permissions.viewDevices &&
       permissions.manageDevices === true &&

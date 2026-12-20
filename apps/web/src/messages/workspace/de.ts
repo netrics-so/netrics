@@ -117,48 +117,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         },
       },
     },
-    newDashboard: {
-      legend: "Neues Dashboard",
-      format: "Bildschirmformat",
-      formatHelp:
-        "Das Format, in dem du gestaltest. Alle anderen Formate werden automatisch daraus angeordnet, und du kannst es später im Studio ändern.",
-      templateFormat:
-        "Vorlagen sind für TV (16:9) gestaltet und werden für jedes andere Format automatisch angeordnet.",
-      choices: {
-        blank: {
-          title: "Leer",
-          text: "Eine leere Folie, die du selbst füllst.",
-        },
-        overview: {
-          title: "Übersicht",
-          text: "Downloads, Erlöse, Bewertungen und Web-Zahlen aller Verbindungen.",
-        },
-        brand: {
-          title: "Marke",
-          text: "Eine App oder Website mit ihrem Icon, ihrer Farbe und ihren eigenen Zahlen.",
-        },
-      },
-      overviewEmpty:
-        "Verbinde zuerst eine Quelle: Die Übersicht zeigt die Zahlen deiner Verbindungen.",
-      overviewFrom: "Aus {sources}. Es wird nur gezeigt, was verbunden ist.",
-      brandEmpty:
-        "Noch keine Apps oder Websites: Sie erscheinen, sobald eine Verbindung synchronisiert wurde.",
-      appOrSite: "App oder Website",
-      chooseOne: "Auswählen",
-      accent: "Akzentfarbe",
-      fetchingIcon: "App-Icon wird geladen…",
-      noIcon: "Kein Icon verfügbar; du kannst im Studio ein Logo hochladen.",
-      readingColour: "Farbe des Icons wird ermittelt…",
-      tooLowContrast:
-        "Diese Farbe ist auf einem TV zu schwer zu lesen ({ratio}:1, mindestens 3:1).",
-      accentFromIcon: "Akzent {accent} aus dem Icon, {ratio}:1 auf dem Design.",
-      themeAccent: "Die Akzentfarbe des Designs wird verwendet.",
-      name: "Name",
-      placeholderOverview: "Übersicht",
-      placeholderBrand: "Der Name der App",
-      placeholderBlank: "Vertrieb",
-      createFromTemplate: "Aus Vorlage erstellen",
-    },
     newProject: {
       label: "Neues Projekt",
       create: "Projekt erstellen",

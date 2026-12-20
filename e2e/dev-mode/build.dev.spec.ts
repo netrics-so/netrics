@@ -21,7 +21,7 @@ import { watchDevErrors } from "./dev-check.ts";
  * regression: rewrite the steps with the new pages' roles and catalog
  * names (and keep one header action and one flyout).
  */
-test("Build: Dashboards, a dashboard, its Delete question, Back", async ({
+test("Build: Dashboards, New dashboard, a dashboard, its Delete question, Back", async ({
   page,
 }) => {
   const check = watchDevErrors(page);
@@ -32,6 +32,19 @@ test("Build: Dashboards, a dashboard, its Delete question, Back", async ({
   await page.goto(`${base}/dashboards`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await check.healthy("Dashboards");
+
+  // The create flyout (plan Task 14), opened from the header and closed.
+  await page
+    .getByTestId("content")
+    .getByRole("link", { name: "New dashboard" })
+    .first()
+    .click();
+  const create = page.getByRole("dialog", { name: "New dashboard" });
+  await expect(create).toBeVisible();
+  await check.healthy("the New dashboard flyout");
+  await page.keyboard.press("Escape");
+  await expect(create).toHaveCount(0);
+  await expect(page).toHaveURL(`${base}/dashboards`);
 
   await page.getByRole("link", { name: lobby, exact: true }).first().click();
   await expect(page).toHaveURL(`${base}/dashboards/${seed.dashboards.lobby}`);

@@ -418,24 +418,33 @@ URL state: `?show=`, `?q=`, `?sort=`, `?new=`, `?onscreens=<dashboardId>`.
 ### Create dashboard (flyout on Dashboards)
 
 A `GuardedFlyout`, title "New dashboard", description the active project
-("Starts in Mobile apps") when one is set. Body, in order:
+("Starts in Mobile apps") when one is set. Body, in order (Name first at
+every size, with the focus on opening: it is the one field Blank needs,
+and on a phone it would otherwise sit below eight cards):
 
-1. "Start with" as a `CardOptionGroup` (one column): Blank, Overview ("One
-   slide per connected source"), Brand ("An app or site with its icon and
-   colour"). Each option's icon is a small schematic (`RatioGlyph` for
-   Blank, Lucide icons for the two templates); the dark template glyphs go.
-2. For Blank: "Format" as a `CardOptionGroup` of the screen formats
-   (`PREVIEW_FORMAT_ORDER`), each with a `RatioGlyph`, its ratio and its
-   name; a `description` under the group with today's help text. For the
-   templates: a line that says they start in 16:9.
-3. For Overview: which sources it reads, or an inline `Banner` (info) with
+1. "Name" (`Field` + `Input`; required for Blank; its placeholder reads as
+   an example or a default, never as a value: "e.g. Sales", "Default:
+   Overview", "Default: the app's name").
+2. "Start with" as a `CardOptionGroup` (one column): Blank ("One empty
+   slide in the format you choose"), Overview ("One slide per connected
+   source"), Brand ("An app or site with its icon and colour"). Each
+   option's icon is a Lucide icon (plus, activity, palette); the dark
+   template glyphs go.
+3. For Blank: "Screen format" as a `CardOptionGroup` of the screen formats
+   (`PREVIEW_FORMAT_ORDER`), each with a `RatioGlyph`, the device as its
+   title and the ratio under it ("TV", "16:9"; people think in devices,
+   the glyph shows the shape), named by both ("TV, 16:9"); a `description` under the group with today's help text.
+   For the templates: a line that says they start in 16:9.
+4. For Overview: which sources it reads, or an inline `Banner` (info) with
    "Add source" when there is none; Create is then disabled with that
    reason.
-4. For Brand: "App or site" as a `Combobox` (options grouped by naming the
+5. For Brand: "App or site" as a `Combobox` (options grouped by naming the
    connection in each option's `description`), the fetched icon beside it,
    "Accent" as a `ColorField` with the contrast result as its description or
-   error (today's messages: read from the icon, too low, theme accent).
-5. "Name" (`Field` + `Input`; required for Blank, placeholder per choice).
+   error (read from the icon, a colour of one's own with its ratio and
+   "below AA" between 3:1 and 4.5:1, too low below 3:1, theme accent). An
+   icon that does not arrive within the colour read's time limit gives way
+   to the theme accent, said at the field.
 
 Footer: Cancel and "Create dashboard" (loading while it runs; disabled with
 the reason while the icon or its colour is being read). Success navigates to
@@ -1424,6 +1433,10 @@ overruled.
   column width.** Reason: no breakpoint of its own, and the same rule for
   dashboards, themes and templates. Overruled toward fixed counts per
   window width: a prop and new baselines for the three pages.
+- **New dashboard asks for the name first, then what to start from.**
+  Reason: Name is the one required field, and on a phone it sat below
+  eight cards, off screen; it takes the focus on opening. Overruled: the
+  order of five blocks in one component and three baselines.
 - **Create dashboard in a flyout, not an inline panel or a page.** Reason:
   the layer rule. Overruled toward a full page: the hook is reused in a
   `WizardFrame`; about half a task.

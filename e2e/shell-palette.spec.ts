@@ -463,6 +463,25 @@ test("Pair a screen opens the Screens flyout", async ({ page }, testInfo) => {
   await expect(flyout.getByLabel(p.code, { exact: true })).toBeFocused();
 });
 
+test("Create dashboard opens the flyout", async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const dashboards = (locale === "de" ? dashboardsDe : dashboardsEn)
+    .dashboardsPage as typeof dashboardsEn.dashboardsPage;
+  const workspaceId = await start(page, locale);
+  await openByKey(page);
+  await field(page).fill(`>${t.palette.actions.createDashboard}`);
+  await option(page, t.palette.actions.createDashboard).click();
+  await expect(palette(page)).toHaveCount(0);
+  // The Dashboards list with the create flyout open (plan Task 14).
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/dashboards\\?new=blank$`),
+  );
+  await expect(
+    page.getByRole("dialog", { name: dashboards.newDashboard }),
+  ).toBeVisible();
+});
+
 test("a restricted member does not see what they may not do", async ({
   page,
 }, testInfo) => {

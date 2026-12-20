@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
@@ -64,6 +66,10 @@ import type { AreaSeed } from "./area-page.ts";
  *     server names an archived original with the day of the swap ("…
  *     (archived 2026-12-14)") and refuses to rename it: mask that name
  *     (build-page.ts maskArchivedName).
+ * - `brandApp`: an App Store Connect connection (`names.brandConnection`)
+ *   stored as set up, no network, with one app (`names.brandApp`) and its
+ *   icon stored (a 64 px teal tile with a sun over a hill), fresh, so the
+ *   Brand template offers the app and the icon is used without a fetch.
  * - `role: "viewer"`: the signed-in account is made a viewer at the end.
  */
 export type BuildSeedOptions = {
@@ -74,6 +80,7 @@ export type BuildSeedOptions = {
   theme?: boolean;
   /** Empty or missing: none. */
   installs?: readonly ("stores" | "developer" | "update" | "updated")[];
+  brandApp?: boolean;
   role?: "owner" | "viewer";
 };
 
@@ -152,8 +159,16 @@ export function buildNames(locale: Locale = "en") {
     goalNoData: de ? "Anmeldungen" : "Signups",
     adsSource: de ? "Suchanzeigen" : "Search ads",
     goalAmount: de ? "Werbeausgaben Deutschland" : "Ad spend Germany",
+    brandConnection: de ? "Apple-Team" : "Apple team",
+    brandApp: de ? "Himmelsgarten" : "Sky Garden",
   };
 }
+
+/** The brand app's icon: 64 × 64, a teal tile, a sun over a hill. */
+const BRAND_ICON = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABB0lEQVR42u3byw3CMBBF0SmCsqmBJmiLHoLYZEHiYAt/ZuZdS1PAPYskdmSzynV73LdIY71WtPBuENHD/4LIFt+EkDW+CiF7/CWCSnwRQRpALf6AIA2gGr8jAAAAAAAAAMDc2V7P00kNUIpejWEe42cimNf4WQjmOX4GgnmPH40AAAAB4kciAAAAAAAAwGsQAADYDLEd5kCEI7EQh6K98UIci498hljW8FoIyx7+C8JUwksQphb+Pbbql5SH+B1gxb+51eGnADMgvIRfAoyA8BZeBdADwmt4E8CIz9WwANkGAADUAT5LOh4AUYTDjRF5ACWEy5tj0vHZEZpuj0rHZ4Lodos8a/gblC7W7/NE7bsAAAAASUVORK5CYII=",
+  "base64",
+);
 
 async function send<T>(
   page: Page,
@@ -548,6 +563,27 @@ export async function seedBuildWorkspace(
       await device(screens.revoked, 20 * DAY, tv);
       await sql`update devices set revoked_at = ${ago(2 * DAY)}
         where workspace_id = ${workspaceId} and id = ${screens.revoked}`;
+    }
+
+    if (options.brandApp) {
+      const [apple] = await sql<{ id: string }[]>`
+        insert into connections
+          (workspace_id, connector_id, name, setup_pending)
+        values (${workspaceId}, 'app-store-connect', ${names.brandConnection},
+          false)
+        returning id`;
+      await sql`insert into connection_resources
+          (connection_id, workspace_id, resource_id, name, kind)
+        values (${apple!.id}, ${workspaceId}, '2001', ${names.brandApp},
+          'app')`;
+      await sql`
+        insert into workspace_images
+          (workspace_id, name, content_type, bytes, width, height, sha256,
+           content, origin, connection_id, resource_id)
+        values (${workspaceId}, ${names.brandApp + " icon"}, 'image/png',
+          ${BRAND_ICON.length}, 64, 64,
+          ${createHash("sha256").update(BRAND_ICON).digest("hex")},
+          ${BRAND_ICON}, 'resource_icon', ${apple!.id}, '2001')`;
     }
 
     if (options.role === "viewer") await becomeViewer(workspaceId);

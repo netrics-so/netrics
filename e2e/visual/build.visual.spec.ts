@@ -985,3 +985,117 @@ test.describe("show-on-screens", () => {
     });
   });
 });
+
+// Create dashboard (Task 14): the "New dashboard" flyout open over the
+// Dashboards list (the layer), unscrolled, Name first with the focus, in
+// three states and the task's 10 baselines:
+// - "dashboards-create-brand", at laptop in all three engines: Brand
+//   chosen with the seeded app "Sky Garden" (its stored icon, no
+//   network), the accent read from the icon (teal, "From the icon,
+//   …:1 on the theme"), the app's name as the name, Create free.
+// - "dashboards-create-blank", at phone (both themes) and tablet light:
+//   Blank with the screen formats, TV (16:9) chosen.
+// - "dashboards-create-error", at tablet dark and wide: Create pressed
+//   without a name: the error at Name, which has the focus.
+const createDashboard = dashboardsEn.createDashboard;
+
+async function openCreate(
+  page: Page,
+  context: BrowserContext,
+  v: Variant,
+  choice: "blank" | "brand",
+): Promise<{ flyout: Locator; seed: BuildWorkspace }> {
+  const seed = await openBuildPage(
+    page,
+    context,
+    v,
+    (s) => `/workspaces/${s.workspaceId}/dashboards?new=${choice}`,
+    { brandApp: choice === "brand" },
+  );
+  const flyout = page.getByRole("dialog", {
+    name: dashboardsEn.dashboardsPage.newDashboard,
+  });
+  await expect(flyout).toBeVisible();
+  await expect(flyout).not.toHaveAttribute("data-starting-style");
+  await hydrated(flyout);
+  return { flyout, seed };
+}
+
+test.describe("dashboards-create-brand", () => {
+  forEachPageVariant((v) => {
+    if (v.size.name !== "laptop") return;
+    test(`dashboards-create-brand ${v.id}`, async ({ page, context }) => {
+      const { flyout, seed } = await openCreate(page, context, v, "brand");
+      const app = flyout.getByRole("combobox", {
+        name: createDashboard.appOrSite,
+      });
+      await hydrated(app);
+      await app.click();
+      await page.getByRole("option", { name: seed.names.brandApp }).click();
+      await expect(
+        flyout.getByRole("textbox", {
+          name: createDashboard.accent,
+          exact: true,
+        }),
+      ).toHaveAccessibleDescription(/From the icon/);
+      // The icon decoded (not only its box): its natural width.
+      await expect
+        .poll(() =>
+          flyout
+            .locator("img")
+            .evaluate((img) => (img as HTMLImageElement).naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      await expect(
+        flyout.getByRole("textbox", { name: createDashboard.name }),
+      ).toHaveValue(seed.names.brandApp!);
+      await checkBuildPage(page, "dashboards-create-brand", v, {
+        layer: flyout,
+      });
+    });
+  });
+});
+
+test.describe("dashboards-create-blank", () => {
+  forEachPageVariant((v) => {
+    if (
+      v.size.name !== "phone" &&
+      !(v.size.name === "tablet" && v.theme === "light")
+    )
+      return;
+    test(`dashboards-create-blank ${v.id}`, async ({ page, context }) => {
+      const { flyout } = await openCreate(page, context, v, "blank");
+      await expect(
+        flyout.getByRole("radio", { name: "TV, 16:9", exact: true }),
+      ).toBeChecked();
+      await checkBuildPage(page, "dashboards-create-blank", v, {
+        layer: flyout,
+      });
+    });
+  });
+});
+
+test.describe("dashboards-create-error", () => {
+  forEachPageVariant((v) => {
+    if (
+      v.size.name !== "wide" &&
+      !(v.size.name === "tablet" && v.theme === "dark")
+    )
+      return;
+    test(`dashboards-create-error ${v.id}`, async ({ page, context }) => {
+      const { flyout } = await openCreate(page, context, v, "blank");
+      await flyout
+        .page()
+        .getByRole("button", { name: createDashboard.create })
+        .click();
+      const name = flyout.getByRole("textbox", { name: createDashboard.name });
+      await expect(name).toHaveAccessibleDescription(
+        createDashboard.nameRequired,
+      );
+      await expect(name).toBeFocused();
+      await checkBuildPage(page, "dashboards-create-error", v, {
+        layer: flyout,
+      });
+    });
+  });
+});

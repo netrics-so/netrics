@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { DashboardWidget } from "@netrics/contracts";
 import { BUILTIN_THEMES } from "@netrics/domain";
 
-import { CreateDashboardForm } from "@/app/workspaces/[workspaceId]/create-dashboard-form";
 import { renderI18n } from "@/lib/i18n/test-render";
 import type { StudioDocument, StudioSlide } from "@/lib/studio-document";
 import { autoAsCustom, toSlideLayout } from "@/lib/studio-layouts";
@@ -306,22 +305,5 @@ describe("MakePrimaryButton", () => {
     );
     expect(html).toContain("4:3 zum primären Format machen");
     expect(html).toContain('aria-expanded="false"');
-  });
-});
-
-describe("new dashboard", () => {
-  it("lets a blank dashboard start in any format", () => {
-    const html = renderI18n(<CreateDashboardForm workspaceId={ID(3)} />);
-    expect(html).toContain("Screen format");
-    for (const ratio of ["16:9", "9:16", "21:9", "4:3", "3:4"]) {
-      expect(html).toContain(`>${ratio}<`);
-    }
-    expect(html).toMatch(
-      /<input[^>]*(value="16x9"[^>]*checked=""|checked=""[^>]*value="16x9")/,
-    );
-    expect(html).toContain("Portrait");
-    const de = renderI18n(<CreateDashboardForm workspaceId={ID(3)} />, "de");
-    expect(de).toContain("Bildschirmformat");
-    expect(de).toContain("Hochformat");
   });
 });

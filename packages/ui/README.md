@@ -531,7 +531,9 @@ container and how baselines are made.
   `readOnly` and `name` work as on RadioGroup; an error rings the open
   circles in the danger colour. Native attributes on a `CardOption` reach its radio; a
   caller's `aria-describedby` and `aria-labelledby` are joined with the
-  option's own.
+  option's own. A caller's `aria-label` names the option in place of its
+  title, for a name that says more than the title shows (a format "TV"
+  with "16:9" under it is named "TV, 16:9").
 - `MediaCard` is a card with a picture (`media`: a `SlideThumbnail`,
   a theme preview) above its `title`, for a grid of things that each
   have a page (dashboards, themes, templates). It is an `<article>`

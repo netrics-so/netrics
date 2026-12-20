@@ -784,4 +784,100 @@ export const dashboardsEn = {
         "{name} can’t be updated with these choices: {names}. Choose differently for them, then apply again.",
     },
   },
+  /**
+   * The "New dashboard" flyout of the Dashboards list (spec "Create
+   * dashboard"; the flyout's title is dashboardsPage.newDashboard).
+   */
+  createDashboard: {
+    inProject: "Starts in {project}",
+    startWith: "Start with",
+    choices: {
+      blank: {
+        title: "Blank",
+        description: "One empty slide in the format you choose.",
+      },
+      overview: {
+        title: "Overview",
+        description: "One slide per connected source.",
+      },
+      brand: {
+        title: "Brand",
+        description: "An app or site with its icon and colour.",
+      },
+    },
+    format: "Screen format",
+    /** A format's device, short enough for a card in two columns. */
+    formatNames: {
+      "16x9": "TV",
+      "9x16": "Portrait",
+      "21x9": "Ultra-wide",
+      "4x3": "Classic",
+      "3x4": "Tablet",
+    },
+    formatLabel: "{name}, {ratio}",
+    formatHelp:
+      "The format you design in. Every other format is laid out from it automatically, and you can change it later in the Studio.",
+    templateFormat:
+      "Templates start in TV format (16:9) and are laid out automatically for every other format.",
+    loadingSources: "Loading your sources…",
+    loadFailed: "Your sources could not be loaded.",
+    retry: "Try again",
+    overviewFrom: "From {sources}. Only what is connected is shown.",
+    overviewEmpty: {
+      title: "Connect a source first",
+      text: "The Overview shows the numbers of your connections.",
+    },
+    brandEmpty: {
+      title: "No apps or sites yet",
+      text: "They appear once a connection has synced.",
+    },
+    addSource: "Add source",
+    appOrSite: "App or site",
+    chooseApp: "Choose an app or site",
+    searchApps: "Search apps and sites",
+    noAppMatches: "No app or site matches",
+    appGone: "No longer available",
+    noIcon: "No icon available; you can upload a logo in the Studio.",
+    iconSlow:
+      "The icon took too long; the theme’s accent colour is used. You can add a logo in the Studio.",
+    accent: "Accent colour",
+    pickAccent: "Pick accent colour",
+    accentInvalid: "Enter a colour as #rrggbb.",
+    accentFromIcon: "From the icon, {ratio}:1 on the theme.",
+    accentChosen: "{ratio}:1 on the theme.",
+    accentBelowAa:
+      "{ratio}:1 on the theme, below AA: hard to read from a distance.",
+    themeAccent: "The theme’s accent colour is used.",
+    tooLowContrast:
+      "Too hard to read on a TV: {ratio}:1, at least 3:1 is needed.",
+    name: "Name",
+    placeholders: {
+      blank: "e.g. Sales",
+      overview: "Default: Overview",
+      brand: "Default: the app’s name",
+    },
+    nameRequired: "Give the dashboard a name.",
+    nameTooLong: "Use at most 100 characters.",
+    create: "Create dashboard",
+    reasons: {
+      loading: "Your sources are still loading.",
+      loadFailed: "Your sources could not be loaded.",
+      noSource: "Connect a source first.",
+      chooseApp: "Choose an app or site first.",
+      fetchingIcon: "Fetching the app icon…",
+      readingColour: "Reading the icon’s colour…",
+      accentInvalid: "Enter the accent colour as #rrggbb.",
+      tooLow: "Choose an accent colour that is easier to read.",
+    },
+    created: {
+      title: "{name} is created",
+      text: "Opening it in the Studio took longer than expected. Open it from here, or close this to start another dashboard.",
+      open: "Open {name}",
+    },
+    failed: "The dashboard could not be created",
+    discardTitle: "Discard this dashboard?",
+    discardText: "What you entered is not saved.",
+    discard: "Discard",
+    keepEditing: "Keep editing",
+  },
 } as const;

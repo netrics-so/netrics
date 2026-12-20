@@ -817,4 +817,96 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "{name} lässt sich mit diesen Entscheidungen nicht aktualisieren: {names}. Entscheide für sie anders und wende es dann erneut an.",
     },
   },
+  createDashboard: {
+    inProject: "Startet in {project}",
+    startWith: "Starten mit",
+    choices: {
+      blank: {
+        title: "Leer",
+        description: "Eine leere Folie im Format deiner Wahl.",
+      },
+      overview: {
+        title: "Übersicht",
+        description: "Eine Folie pro verbundener Quelle.",
+      },
+      brand: {
+        title: "Marke",
+        description: "Eine App oder Website mit ihrem Icon und ihrer Farbe.",
+      },
+    },
+    format: "Bildschirmformat",
+    /** A format's device, short enough for a card in two columns. */
+    formatNames: {
+      "16x9": "TV",
+      "9x16": "Hochformat",
+      "21x9": "Ultrabreit",
+      "4x3": "Klassisch",
+      "3x4": "Tablet",
+    },
+    formatLabel: "{name}, {ratio}",
+    formatHelp:
+      "Das Format, in dem du gestaltest. Alle anderen Formate werden automatisch daraus angeordnet, und du kannst es später im Studio ändern.",
+    templateFormat:
+      "Vorlagen starten im TV-Format (16:9) und werden für jedes andere Format automatisch angeordnet.",
+    loadingSources: "Deine Quellen werden geladen…",
+    loadFailed: "Deine Quellen konnten nicht geladen werden.",
+    retry: "Erneut versuchen",
+    overviewFrom: "Aus {sources}. Es wird nur gezeigt, was verbunden ist.",
+    overviewEmpty: {
+      title: "Verbinde zuerst eine Quelle",
+      text: "Die Übersicht zeigt die Zahlen deiner Verbindungen.",
+    },
+    brandEmpty: {
+      title: "Noch keine Apps oder Websites",
+      text: "Sie erscheinen, sobald eine Verbindung synchronisiert wurde.",
+    },
+    addSource: "Quelle hinzufügen",
+    appOrSite: "App oder Website",
+    chooseApp: "App oder Website auswählen",
+    searchApps: "Apps und Websites durchsuchen",
+    noAppMatches: "Keine App oder Website passt",
+    appGone: "Nicht mehr verfügbar",
+    noIcon: "Kein Icon verfügbar; du kannst im Studio ein Logo hochladen.",
+    iconSlow:
+      "Das Icon hat zu lange gebraucht; die Akzentfarbe des Designs wird verwendet. Ein Logo kannst du im Studio hinzufügen.",
+    accent: "Akzentfarbe",
+    pickAccent: "Akzentfarbe wählen",
+    accentInvalid: "Gib eine Farbe als #rrggbb ein.",
+    accentFromIcon: "Aus dem Icon, {ratio}:1 auf dem Design.",
+    accentChosen: "{ratio}:1 auf dem Design.",
+    accentBelowAa:
+      "{ratio}:1 auf dem Design, unter AA: aus der Ferne schwer zu lesen.",
+    themeAccent: "Die Akzentfarbe des Designs wird verwendet.",
+    tooLowContrast:
+      "Auf einem TV zu schwer zu lesen: {ratio}:1, nötig sind mindestens 3:1.",
+    name: "Name",
+    placeholders: {
+      blank: "z. B. Vertrieb",
+      overview: "Standard: Übersicht",
+      brand: "Standard: der Name der App",
+    },
+    nameRequired: "Gib dem Dashboard einen Namen.",
+    nameTooLong: "Verwende höchstens 100 Zeichen.",
+    create: "Dashboard erstellen",
+    reasons: {
+      loading: "Deine Quellen werden noch geladen.",
+      loadFailed: "Deine Quellen konnten nicht geladen werden.",
+      noSource: "Verbinde zuerst eine Quelle.",
+      chooseApp: "Wähle zuerst eine App oder Website aus.",
+      fetchingIcon: "App-Icon wird geladen…",
+      readingColour: "Farbe des Icons wird ermittelt…",
+      accentInvalid: "Gib die Akzentfarbe als #rrggbb ein.",
+      tooLow: "Wähle eine Akzentfarbe, die besser lesbar ist.",
+    },
+    created: {
+      title: "{name} ist erstellt",
+      text: "Das Öffnen im Studio hat länger gedauert als erwartet. Öffne es von hier, oder schließ dies, um ein weiteres Dashboard zu beginnen.",
+      open: "{name} öffnen",
+    },
+    failed: "Das Dashboard konnte nicht erstellt werden",
+    discardTitle: "Dieses Dashboard verwerfen?",
+    discardText: "Was du eingegeben hast, ist nicht gespeichert.",
+    discard: "Verwerfen",
+    keepEditing: "Weiter bearbeiten",
+  },
 };

@@ -29,7 +29,6 @@ import {
 
 import { DashboardCard } from "@/components/build/dashboard-card";
 import { ShowOnScreensFlyout } from "@/components/build/show-on-screens-flyout";
-import { GuardedFlyout } from "@/components/guarded-flyout";
 import { HashRedirect } from "@/components/page/hash-redirect";
 import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
@@ -45,7 +44,6 @@ import {
 } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 
-import { CreateDashboardForm } from "../create-dashboard-form";
 import {
   DASHBOARD_SHOWS,
   DASHBOARD_SORTS,
@@ -56,6 +54,7 @@ import {
   type DashboardItem,
   type DashboardShow,
 } from "./dashboard-filters";
+import { CreateDashboardFlyout } from "./create-dashboard-flyout";
 import { useDashboardActions } from "./use-dashboard-actions";
 
 /*
@@ -72,8 +71,8 @@ import { useDashboardActions } from "./use-dashboard-actions";
  * Tile, search and order are URL state written in place (useListQuery,
  * `?show=&q=&sort=`, each replacing the entry). New dashboard opens the
  * create flyout as URL state (useFlyoutParam, `?new=blank|overview|brand`;
- * the old `#new-dashboard` is replaced by `?new=blank` after load). Until
- * Task 14 the flyout holds the existing CreateDashboardForm as it is.
+ * the old `#new-dashboard` is replaced by `?new=blank` after load):
+ * CreateDashboardFlyout, which opens the new dashboard in the Studio.
  *
  * A card's actions live in its menu, each only for a role that may use
  * it (Open in Studio, Show on screens, TV mode, Review update, Duplicate,
@@ -162,7 +161,6 @@ export function DashboardsGrid({
   const updatesT = useT("storeUpdate");
   const storesT = useT("storeTemplate");
   const developerT = useT("developerTemplate");
-  const common = useT("common");
   const screensT = useT("showOnScreens");
   const locale = useLocale();
   const router = useRouter();
@@ -524,26 +522,13 @@ export function DashboardsGrid({
         </Link>
       </p>
 
-      <GuardedFlyout
-        open={flyout.value !== null}
+      <CreateDashboardFlyout
+        workspaceId={workspaceId}
+        projectId={projectId}
+        projectName={projectName}
+        choice={flyout.value as NewDashboardChoice | null}
         onOpenChange={(open) => (open ? undefined : flyout.close())}
-        title={t("newDashboard")}
-        closeLabel={common("close")}
-        footer={
-          <Button variant="secondary" onClick={() => flyout.close()}>
-            {common("cancel")}
-          </Button>
-        }
-      >
-        {flyout.value !== null ? (
-          <CreateDashboardForm
-            key={flyout.value}
-            workspaceId={workspaceId}
-            initialChoice={flyout.value as NewDashboardChoice}
-            projectId={projectId}
-          />
-        ) : null}
-      </GuardedFlyout>
+      />
       <ShowOnScreensFlyout
         workspaceId={workspaceId}
         dashboard={
