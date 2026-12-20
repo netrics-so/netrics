@@ -70,6 +70,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     },
     home: {
       metaTitle: "Start · netrics",
+      /** The loading state's heading, before the workspace's name is known. */
+      title: "Übersicht",
       /** The header's line: the active project and the role, as text. */
       description: "{project} · Deine Rolle: {role}",
       descriptionAll: "Alle Projekte · Deine Rolle: {role}",
@@ -93,6 +95,10 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         label: "Bildschirme",
         title: "{online} von {total} online",
         none: "Noch keine Bildschirme",
+        /** A project whose dashboards no screen shows (the workspace may have screens). */
+        noneInProject: "Noch zeigt kein Bildschirm {project}",
+        noneInProjectText:
+          "Unter Bildschirme stehen alle Bildschirme des Workspace",
         /** Whose screens the card counts. */
         inProject: "Mit Dashboards aus {project}",
         inWorkspace: "Alle Bildschirme des Workspace",
@@ -157,11 +163,10 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       },
       /** A part of the page whose data could not be read. */
       failed: {
-        dashboards: "Dashboards konnten nicht geladen werden",
-        screens: "Bildschirme konnten nicht geladen werden",
-        sources: "Quellen konnten nicht geladen werden",
+        title: "Ein Teil der Seite konnte nicht geladen werden",
+        /** Where a part would be: a card's chip, a section's line. */
         card: "Nicht geladen",
-        text: "Der Rest der Seite ist aktuell. Versuch es gleich noch einmal.",
+        text: "Der Rest der Seite ist aktuell.",
         retry: "Erneut versuchen",
       },
       /** The result of an OAuth sign-in that ended here (`?oauth=`). */

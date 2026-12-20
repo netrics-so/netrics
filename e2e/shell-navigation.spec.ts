@@ -524,9 +524,13 @@ test("the first Tab stop skips to the content", async ({ page }, testInfo) => {
   const { workspaceId } = await startWorkspace(page, locale);
   await gotoReady(page, `/workspaces/${workspaceId}`);
   // The Overview streams in after its skeleton (loading.tsx): the content
-  // has something to Tab to once its heading is there.
+  // has something to Tab to once its New dashboard is there (the
+  // skeleton has an h1 too, nothing to Tab to).
   await expect(
-    page.getByTestId("content").getByRole("heading", { level: 1 }),
+    page
+      .getByTestId("content")
+      .getByTestId("new-dashboard")
+      .filter({ visible: true }),
   ).toBeVisible();
   const skip = page.getByTestId("skip-link");
   // Out of sight until it has the keyboard focus.

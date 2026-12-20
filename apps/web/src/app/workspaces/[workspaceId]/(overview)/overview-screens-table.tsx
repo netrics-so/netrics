@@ -38,7 +38,8 @@ export type OverviewScreen = {
 /**
  * The Overview's screens (spec "Overview"): up to five of the project's
  * screens as a compact table, each with its state and what it shows (the
- * dashboard's first slide beside its name). A row is one link: the
+ * dashboard's first slide beside the screen's name, the dashboard's name
+ * cut on one line). A row is one link: the
  * screen's flyout, which lives on the Screens page (screenHref), so the
  * link goes there and Back returns here. The list page has the search,
  * the tiles, the sort and the row menus; none of that repeats here.
@@ -60,12 +61,22 @@ export function OverviewScreensTable({
         label: t("columns.screen"),
         role: "primary",
         priority: "always",
-        maxWidth: 16,
+        // The name keeps its room: it grows to its widest value before the
+        // dashboard's name gets more than its least width. Beside it, the
+        // first slide of what the screen shows (an empty box without one,
+        // so the names line up).
         cell: (row) => (
-          <DataTableName
-            title={row.name}
-            description={row.platform ?? undefined}
-          />
+          <span className="flex min-w-0 items-center gap-3">
+            {row.drawing ? (
+              <SlideThumbnail {...row.drawing} size="small" />
+            ) : (
+              <span aria-hidden="true" className="w-10 shrink-0" />
+            )}
+            <DataTableName
+              title={row.name}
+              description={row.platform ?? undefined}
+            />
+          </span>
         ),
       },
       {
@@ -88,20 +99,16 @@ export function OverviewScreensTable({
         label: t("columns.dashboard"),
         width: "fill",
         minWidth: 10,
-        // Stacked rows say it in their phoneDetail. A long name wraps (the
-        // slide beside it would not fit a cut cell).
+        // Stacked rows say it in their phoneDetail. A long name is cut on
+        // one line, whole in its title (and in the screen's flyout).
         omittable: true,
         cell: (row) =>
           row.dashboard ? (
-            <span className="flex min-w-0 items-center gap-2.5">
-              {row.drawing ? (
-                <SlideThumbnail {...row.drawing} size="small" />
-              ) : null}
-              <span className="min-w-0 break-words">{row.dashboard.name}</span>
-            </span>
+            row.dashboard.name
           ) : (
             <span className="text-ink-muted">{t("noDashboard")}</span>
           ),
+        truncate: (row) => row.dashboard?.name ?? t("noDashboard"),
       },
     ],
     [t, locale],

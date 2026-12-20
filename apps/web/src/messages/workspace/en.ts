@@ -68,6 +68,8 @@ export const workspaceEn = {
     },
     home: {
       metaTitle: "Home · netrics",
+      /** The loading state's heading, before the workspace's name is known. */
+      title: "Overview",
       /** The header's line: the active project and the role, as text. */
       description: "{project} · Your role: {role}",
       descriptionAll: "All projects · Your role: {role}",
@@ -91,6 +93,9 @@ export const workspaceEn = {
         label: "Screens",
         title: "{online} of {total} online",
         none: "No screens yet",
+        /** A project whose dashboards no screen shows (the workspace may have screens). */
+        noneInProject: "No screen shows {project} yet",
+        noneInProjectText: "Screens lists every screen of the workspace",
         /** Whose screens the card counts. */
         inProject: "Showing dashboards of {project}",
         inWorkspace: "Every screen of the workspace",
@@ -151,11 +156,10 @@ export const workspaceEn = {
       },
       /** A part of the page whose data could not be read. */
       failed: {
-        dashboards: "Dashboards could not load",
-        screens: "Screens could not load",
-        sources: "Sources could not load",
+        title: "Part of this page could not load",
+        /** Where a part would be: a card's chip, a section's line. */
         card: "Could not load",
-        text: "The rest of the page is current. Try again in a moment.",
+        text: "The rest of the page is current.",
         retry: "Try again",
       },
       /** The result of an OAuth sign-in that ended here (`?oauth=`). */

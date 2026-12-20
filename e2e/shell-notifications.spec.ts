@@ -530,9 +530,13 @@ test.describe("in the real top bar", () => {
       await createProject(page, workspaceId, "Marketing");
       await gotoReady(page, `/workspaces/${workspaceId}`);
       // The Overview streams in after its skeleton (loading.tsx): the
-      // "before" picture is taken once it is there.
+      // "before" picture is taken once it is there (its New dashboard:
+      // the skeleton has an h1 too).
       await expect(
-        page.getByTestId("content").getByRole("heading", { level: 1 }),
+        page
+          .getByTestId("content")
+          .getByTestId("new-dashboard")
+          .filter({ visible: true }),
       ).toBeVisible();
       const pill = page.getByTestId("search-pill");
       await expect(pill).toBeVisible();
@@ -576,13 +580,17 @@ test.describe("in the real top bar", () => {
       );
       await expect(pill).toHaveAttribute("data-state", "notice");
       const after = await row();
-      // The same picture, give or take rendering noise: once the Overview
-      // is taller than the phone, CI draws the search pill's edge and
-      // icon a shade off (up to 32 of its 22,500 pixels, one of them by
-      // more than 16 levels, in the CI runs seen). A change of the bar itself (a control moved,
-      // a badge, the bar hidden) changes hundreds.
+      // The same picture, give or take a re-rendered strip (#1312): in CI,
+      // with the Overview behind, a narrow strip inside the round search
+      // button is drawn again after the drawer closes, deterministically
+      // and in a place that depends on the language. Measured on the
+      // 375 x 60 picture: de, x 231-239, 32 pixels differ, 31 of them by
+      // 1-14 levels and 1 by 25; en, x 221-224, 17 pixels by 1-2 levels.
+      // Counted here: pixels more than 16 levels off in a channel; seen at
+      // most 1, allowed NOISE_PIXELS. A moved control, the pill's colour,
+      // a focus ring or a badge changes far more.
       const changed = await changedPixels(page, before, after);
-      if (changed > NOISE_PIXELS) {
+      if (changed > 0) {
         await testInfo.attach("top-bar-before", {
           body: before,
           contentType: "image/png",
@@ -598,8 +606,11 @@ test.describe("in the real top bar", () => {
   });
 });
 
-/** Pixels of the top bar's picture that may differ by rendering noise. */
-const NOISE_PIXELS = 24;
+/**
+ * Pixels of the top bar's picture that may be more than 16 levels off
+ * (#1312): the most seen in CI (1) and one more.
+ */
+const NOISE_PIXELS = 2;
 
 /**
  * How many pixels of two same-sized PNGs differ by more than `tolerance`

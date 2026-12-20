@@ -163,22 +163,42 @@ describe("the Overview page", () => {
     expect(html).toContain("1 of 1 online");
   });
 
-  it("a list that cannot be read says so in its place with Try again; the rest of the page stays", async () => {
+  /** How often `needle` occurs in `html`. */
+  const count = (html: string, needle: string) => html.split(needle).length - 1;
+
+  it("one list that cannot be read: one notice with one Try again, a quiet line in its place, the rest stays", async () => {
     state.devicesFail = true;
     const html = await render();
-    expect(html).toContain("Screens could not load");
-    expect(html).toContain("Try again");
+    expect(count(html, "Part of this page could not load")).toBe(1);
+    expect(count(html, "Try again")).toBe(1);
+    expect(count(html, 'data-slot="banner"')).toBe(1);
+    expect(html).toContain('data-testid="overview-screens-failed"');
     // The dashboards and the sources are still there.
     expect(html).toContain("Recently changed");
     expect(html).toContain("Lobby");
     expect(html).toContain("No sources yet");
   });
 
-  it("sources that cannot be read: the one banner says so with Try again", async () => {
+  it("every list that cannot be read: still one notice and one Try again", async () => {
+    state.devicesFail = true;
+    api.listDashboards.mockRejectedValue(new Error("upstream down"));
     api.listConnections.mockRejectedValue(new Error("upstream down"));
     const html = await render();
-    expect(html).toContain("Sources could not load");
-    expect(html).toContain("Lobby TV");
+    expect(count(html, 'data-slot="banner"')).toBe(1);
+    expect(count(html, "Try again")).toBe(1);
+    expect(html).toContain('data-testid="overview-screens-failed"');
+    expect(html).toContain('data-testid="overview-dashboards-failed"');
+    // Each card says it in its chip.
+    expect(count(html, "Could not load")).toBe(5);
+  });
+
+  it("a project no screen shows: says so, not that the workspace has none", async () => {
+    api.listDevices.mockResolvedValue({
+      devices: [device("s-2", "Wall in another project", "d-other", 1)],
+    });
+    const html = await render();
+    expect(html).toContain("No screen shows Mobile apps yet");
+    expect(html).not.toContain("No screens yet");
   });
 
   it("a viewer: no actions, the hint with its Team link, no screens", async () => {

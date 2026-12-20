@@ -332,13 +332,21 @@ Layout (`Page width="full"`):
   shared query banner so the parameter is dropped after it is shown), else
   "2 sources in Mobile apps need attention" (warning, action "Open
   Connected", which opens the list on its "Needs attention" tile), counted
-  with `sourcesNeedingAttention` over the project's sources.
+  with `sourcesNeedingAttention` over the project's sources. As built
+  (Task 17): a list the page could not read takes the slot before the
+  attention banner, as one notice ("Part of this page could not load")
+  with one "Try again", and each part it concerns says "Could not load"
+  quietly in its place (a card's chip, a section's line); never a banner
+  per section.
 - A row of three `CardLink`s (one column on phones, three from 900 px):
   Dashboards ("4 dashboards", description "2 on screens"), Screens ("3 of 5
   online", trailing `StatusChip`; absent without `devices:view`), Sources
   ("6 sources", "All fresh" or "2 need attention"). They replace the
   counter cards and their "All …" links.
-- Two sections side by side from 1,280 px, stacked below:
+- Two sections side by side from 1,280 px, stacked below. As built
+  (Task 17), "Screens" comes first (left, and above on smaller windows),
+  then "Recently changed": what the screens show and whether one is down
+  is the page's first question.
   "Recently changed" (up to six dashboards by `updatedAt` as `MediaCard`s,
   the same card as on Dashboards, without the menu; "All dashboards" as the
   section's action) and "Screens" (up to five of the project's screens as
@@ -349,7 +357,10 @@ Layout (`Page width="full"`):
 - A project without a dashboard shows a "Get started" `Card` instead of the
   two sections: three `CardLink` steps (Add a source, Create a dashboard,
   Pair a screen), each marked done from the counts the page has, each with
-  `disabledReason` for a role that may not do it.
+  `disabledReason` for a role that may not do it. As built (Task 17): a
+  project with nothing yet (no dashboard, source or screen) shows "Get
+  started" alone, without the row of cards, so a new workspace is not
+  greeted by three zeros; the menu keeps the way to each area.
 
 States: loading is the header with skeleton cards (`loading.tsx`, new);
 error `PageState kind="error"` (`error.tsx`, new); an unknown workspace is
@@ -1495,6 +1506,18 @@ overruled.
   started" card; the role as text, not a chip.** Reason: say what is shown
   and where, not three counters. Overruled: any section can be dropped
   without touching the others.
+- **Overview, as built (Task 17): "Screens" before "Recently changed".**
+  Reason: what the screens show and whether one is down is read first; on
+  a phone five screen rows come before six tall cards. Overruled: swap the
+  two sections; one line and the baselines.
+- **Overview: a project with nothing yet shows "Get started" alone.**
+  Reason: three cards that each say "none yet" push the first step down
+  and say nothing; the menu has the areas. Overruled: one condition, the
+  cards come back above "Get started".
+- **Overview: one notice for the parts that could not be read.** Reason:
+  at most one Banner per page; a banner and a "Try again" per section
+  would stack up to three identical ones. Each part says "Could not load"
+  quietly where it would be. Overruled: a banner per section; small.
 - **Themes keep their URL under `settings/` but present as a Build page
   (no "Back to settings").** Reason: URLs do not change; the menu decides
   the area. Overruled toward moving the route: a redirect and nav change.

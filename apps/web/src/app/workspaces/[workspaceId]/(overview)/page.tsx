@@ -258,18 +258,20 @@ export default async function OverviewPage({
     },
   ];
 
+  // A list that could not be read: one notice with one Try again, and
+  // "Could not load" where each part would be (a card's chip, a
+  // section's line).
+  const failed =
+    items === null || sources === null || (may.viewScreens && screens === null);
+
   // At most one Banner: a sign-in's outcome wins (OAuthOutcomeBanner,
-  // shown once), else the sources' (that they could not be read, or
-  // how many of the project's need attention).
+  // shown once), else the notice of what could not be read, else how
+  // many of the project's sources need attention.
   const oauthShown = outcome !== null && outcome !== "connected";
   const banner: ReactNode = oauthShown ? (
     <OAuthOutcomeBanner outcome={outcome} />
-  ) : sources === null ? (
-    // The sources have no section of their own: their Try again is here.
-    <OverviewFailure
-      title={t("failed.sources")}
-      data-testid="overview-sources-failed"
-    />
+  ) : failed ? (
+    <OverviewFailure title={t("failed.title")} data-testid="overview-failed" />
   ) : attention > 0 ? (
     <Banner
       tone="warning"
@@ -348,17 +350,22 @@ export default async function OverviewPage({
           <CardLink
             icon={<Icon name="screen" />}
             title={
-              screenTally.all === 0
-                ? t("screens.none")
-                : t("screens.title", {
+              screenTally.all > 0
+                ? t("screens.title", {
                     online: number.format(screenTally.online),
                     total: number.format(screenTally.all),
                   })
+                : project !== null
+                  ? // The workspace may have screens: none shows this project.
+                    t("screens.noneInProject", { project })
+                  : t("screens.none")
             }
             description={
-              project !== null
-                ? t("screens.inProject", { project })
-                : t("screens.inWorkspace")
+              project === null
+                ? t("screens.inWorkspace")
+                : screenTally.all > 0
+                  ? t("screens.inProject", { project })
+                  : t("screens.noneInProjectText")
             }
             badges={
               screenTally.all === 0 ? null : screenTally.offline > 0 ? (
@@ -523,7 +530,7 @@ export default async function OverviewPage({
         <div
           className={
             may.viewScreens
-              ? "grid items-start gap-8 wide:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+              ? "grid items-start gap-8 wide:grid-cols-2"
               : "grid gap-8"
           }
         >
@@ -536,10 +543,12 @@ export default async function OverviewPage({
               )}
             >
               {screens === null ? (
-                <OverviewFailure
-                  title={t("failed.screens")}
+                <p
+                  className="m-0 text-sm text-ink-muted"
                   data-testid="overview-screens-failed"
-                />
+                >
+                  {t("failed.card")}
+                </p>
               ) : screens.length === 0 ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="m-0 text-sm text-ink-muted">
@@ -592,10 +601,12 @@ export default async function OverviewPage({
                 ))}
               </CardGrid>
             ) : (
-              <OverviewFailure
-                title={t("failed.dashboards")}
+              <p
+                className="m-0 text-sm text-ink-muted"
                 data-testid="overview-dashboards-failed"
-              />
+              >
+                {t("failed.card")}
+              </p>
             )}
           </Section>
         </div>
