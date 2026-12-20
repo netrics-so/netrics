@@ -457,12 +457,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     },
     steps: {
       label: "Fortschritt",
-      review: "Prüfen und anwenden",
       publish: "Datenentwürfe veröffentlichen",
-      copy: "Aktualisiertes Dashboard erstellen",
-      compare: "Im Studio vergleichen",
-      swap: "Auf deinen Bildschirmen nutzen",
-      done: "erledigt",
     },
     summary: {
       measures: {
@@ -691,14 +686,22 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       publishingAll: "Wird veröffentlicht …",
       publishAllName:
         "{count, plural, one {den Entwurf dieses Updates} other {die # Entwürfe dieses Updates}}",
-      publishFailed:
-        "Angehalten bei {name}: {error} Die Entwürfe darüber sind veröffentlicht. Behebe das Problem in den Dateneinstellungen und veröffentliche dann den Rest.",
+      publishFailed: "Veröffentlichen bei {name} angehalten",
+      publishFix:
+        "{count, plural, =0 {Noch kein Entwurf ist veröffentlicht.} one {Der Entwurf darüber ist veröffentlicht.} other {Die # Entwürfe darüber sind veröffentlicht.}} Behebe das Problem in den Dateneinstellungen und veröffentliche dann den Rest.",
       noDrafts: "Dieses Update ändert keine Daten.",
+      draftsLabel:
+        "Entwürfe dieses Updates, in der Reihenfolge der Veröffentlichung",
+      columns: { item: "Entwurf", kind: "Art", state: "Status" },
       published: "Veröffentlicht",
-      draft: "Entwurf, noch nicht veröffentlicht",
-      stale:
-        "Erneut veröffentlichen: Er wurde vor den Entwürfen darüber veröffentlicht und liest noch deren frühere Versionen",
+      draft: "Noch nicht veröffentlicht",
+      stale: "Erneut veröffentlichen",
+      staleDetail:
+        "Er wurde vor den Entwürfen darüber veröffentlicht und liest noch deren frühere Versionen.",
       openDraft: "In den Dateneinstellungen öffnen",
+      busyReason: "Warte, bis der laufende Schritt fertig ist.",
+      stepDone: "Erledigt",
+      liveOriginal: "Deine Bildschirme zeigen das Original.",
       checkAgain: "Erneut prüfen",
       copyWaiting:
         "Veröffentliche zuerst alle Entwürfe: Das aktualisierte Dashboard zeigt nur veröffentlichte Daten.",
@@ -716,6 +719,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       screens:
         "{count, plural, =0 {Noch kein Bildschirm zeigt dieses Dashboard.} one {Verschiebt # Bildschirm: {screens}} other {Verschiebt # Bildschirme: {screens}}}",
       swap: "Auf meinen Bildschirmen nutzen",
+      switchScreens:
+        "{count, plural, =0 {Aktualisiertes Dashboard nutzen} one {# Bildschirm wechseln} other {# Bildschirme wechseln}}",
       swapping: "Bildschirme werden verschoben …",
       swapHint:
         "Alle Bildschirme wechseln in einem Schritt. Das Original wird archiviert, nicht gelöscht.",
@@ -743,7 +748,12 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       recreate: "Kopie erneut erstellen",
       discardEdits:
         "Meine Änderungen an der Kopie verwerfen und sie neu erstellen",
-      finished: "Update abgeschlossen.",
+      doneTitle: "Update abgeschlossen",
+      doneOnScreens:
+        "Alle Schritte sind erledigt. Wechsle unten jederzeit zurück, um dein Original wieder auf die Bildschirme zu bringen.",
+      doneSwitchedBack:
+        "Dein Original ist wieder auf deinen Bildschirmen. Du kannst das aktualisierte Dashboard wieder nutzen.",
+      closeUpdate: "Update schließen",
       unmergeable:
         "Das aktualisierte Dashboard lässt sich mit diesen Widgets nicht erstellen: {names}. Brich dieses Update ab, prüf es erneut und behalte für sie deine Version.",
       unmergeableData:

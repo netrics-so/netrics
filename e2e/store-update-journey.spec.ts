@@ -9,6 +9,7 @@ import { ORIGIN } from "./support/origin.ts";
 import { pairScreen } from "./support/pairing.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
+  finishUpdate,
   installWithUpdate,
   OLD_MEASURE_NAME,
   publishedMeasureName,
@@ -240,27 +241,35 @@ test("a customer reviews and applies a store-template update", async ({
   await expect(issues).toHaveCount(0);
   await expect(apply).toBeEnabled();
   await apply.click();
-  // Applied: focus moves to the progress, which says what happened.
+  // Applied: focus moves to the progress, and a notice says what
+  // happened; the Stepper stands on Publish.
   await expect(
     page.getByRole("status").filter({ hasText: u.done.applied }),
   ).toBeVisible();
-  await expect(page.locator(".store-update-progress")).toBeFocused();
+  const progress = page.getByRole("region", { name: u.steps.label });
+  await expect(progress).toBeFocused();
+  await expect(currentStep).toContainText(u.stepper.publish);
   // Drafts only: the published model and the dashboard are as they were.
   await nothingChangedYet();
 
-  // 3. The model draft is published in data settings, impact first.
-  const publishStep = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: u.steps.publish }) });
-  await expect(publishStep.getByText(u.progress.draft)).toBeVisible();
-  const createCopy = page.getByRole("button", {
+  // 3. The model draft is published in data settings, impact first. The
+  // drafts are a table in publishing order, each row a link to its draft.
+  const publishStep = page.getByRole("region", { name: u.steps.publish });
+  const drafts = publishStep.getByRole("table", {
+    name: u.progress.draftsLabel,
+  });
+  await expect(drafts.getByText(u.progress.draft)).toBeVisible();
+  // The dashboard's card says what its screens show and what comes next.
+  const dashboardCard = page.getByRole("region", { name, exact: true });
+  await expect(dashboardCard.getByText(u.progress.liveOriginal)).toBeVisible();
+  const createCopy = dashboardCard.getByRole("button", {
     name: u.progress.createCopy,
   });
-  await expect(createCopy).toBeDisabled();
-  await publishStep
-    .getByRole("link", { name: u.progress.openDraft })
-    .first()
-    .click();
+  // Disabled with its reason: the copy shows published data only.
+  await expect(createCopy).toHaveAttribute("aria-disabled", "true");
+  await expect(createCopy).toHaveAccessibleDescription(u.progress.copyWaiting);
+  await hydrated(drafts.getByRole("link").first());
+  await drafts.getByRole("link").first().click();
   await expect(page).toHaveURL(/\/data\?model=/);
   // The normal flow: preview the draft, then publish it. Store measures
   // keep stores separate; the editor already groups the preview by Store,
@@ -291,14 +300,27 @@ test("a customer reviews and applies a store-template update", async ({
 
   // 4. Back on the update: the copy is made from the published data.
   await page.goto(updatePath);
-  await expect(publishStep.getByText(u.progress.published)).toBeVisible();
+  await expect(drafts.getByText(u.progress.published)).toBeVisible();
+  await expect(currentStep).toContainText(u.stepper.copy);
+  await hydrated(createCopy);
+  await expect(createCopy).not.toHaveAttribute("aria-disabled", "true");
   await expect(createCopy).toBeEnabled();
   await createCopy.click();
   await expect(
     page.getByRole("status").filter({ hasText: u.done.copy }),
   ).toBeVisible();
-  await expect(page.locator(".store-update-progress")).toBeFocused();
-  const openCopy = page.getByRole("link", { name: u.progress.openCopy });
+  await expect(progress).toBeFocused();
+  // Comparing and switching are one stretch: the Stepper stands on Switch.
+  await expect(currentStep).toContainText(u.stepper.switch);
+  const openCopy = dashboardCard.getByRole("link", {
+    name: u.progress.openCopy,
+  });
+  await expect(
+    dashboardCard.getByRole("link", { name: u.progress.openOriginal }),
+  ).toHaveAttribute(
+    "href",
+    `/workspaces/${workspaceId}/dashboards/${dashboardId}`,
+  );
   await expect(openCopy).toBeVisible();
   const copyHref = await openCopy.getAttribute("href");
   const copyId = copyHref!.split("/").at(-2)!;
@@ -325,7 +347,11 @@ test("a customer reviews and applies a store-template update", async ({
         .replace("{screens}", "Lobby"),
     ),
   ).toBeVisible();
-  await page.getByRole("button", { name: u.progress.swap }).click();
+  const switchScreens = dashboardCard.getByRole("button", {
+    name: pluralBranch(u.progress.switchScreens, "one").replace("#", "1"),
+  });
+  await hydrated(switchScreens);
+  await switchScreens.click();
   expect(await confirmIn(u.progress.swap)).toContain(
     pluralBranch(u.progress.confirmSwap, "one")
       .replace("#", "1")
@@ -334,8 +360,17 @@ test("a customer reviews and applies a store-template update", async ({
   await expect(
     page.getByRole("status").filter({ hasText: u.done.swap }),
   ).toBeVisible();
-  await expect(page.getByText(u.progress.swapped)).toBeVisible();
-  await expect(page.getByText(u.progress.finished)).toBeVisible();
+  await expect(dashboardCard.getByText(u.progress.swapped)).toBeVisible();
+  // Finished: every step done, and the update says so with its way out.
+  const done = page.getByRole("region", { name: u.progress.doneTitle });
+  await expect(done.getByText(u.progress.doneOnScreens)).toBeVisible();
+  await expect(
+    done.getByRole("link", { name: u.progress.closeUpdate }),
+  ).toHaveAttribute("href", `/workspaces/${workspaceId}/dashboards`);
+  await expect(currentStep).toHaveCount(0);
+  await expect(
+    stepper.getByText(u.stepper.finished, { exact: true }),
+  ).toBeAttached();
   expect(await servedOnLobby()).toBe(copyId);
 
   // The archived original opens read-only, never in the Studio.
@@ -372,7 +407,9 @@ test("a customer reviews and applies a store-template update", async ({
   await expect(page).toHaveURL(updatePath);
 
   // 8. Switch back: the original returns, the update is offered again.
-  await page.getByRole("button", { name: u.progress.switchBack }).click();
+  const switchBack = page.getByRole("button", { name: u.progress.switchBack });
+  await hydrated(switchBack);
+  await switchBack.click();
   expect(await confirmIn(u.progress.switchBack)).toContain(
     pluralBranch(u.progress.confirmSwapBack, "one")
       .replace("#", "1")
@@ -537,4 +574,50 @@ test("a data-only update finishes and offers nothing empty afterwards", async ({
   await expect(
     page.getByRole("region", { name: fill(u.dataBanner, { name }) }),
   ).toHaveCount(0);
+});
+
+/**
+ * "Publish all in order" publishes once, however often its confirmation
+ * is pressed: a double click on Publish sends one request, and the
+ * drafts table then shows every draft published.
+ */
+test("Publish clicked twice publishes once", async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const u = updateLabels(locale),
+    data = labels(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const { requestId } = await installWithUpdate(page, workspaceId);
+  await finishUpdate(page, workspaceId, requestId, { stopBefore: "publish" });
+  const published: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      /\/updates\/[^/]+\/publish$/.test(request.url())
+    )
+      published.push(request.url());
+  });
+  await page.goto(
+    `/workspaces/${workspaceId}/dashboards/stores/updates/${requestId}`,
+  );
+  const stepper = page.getByRole("navigation", { name: u.stepper.label });
+  await expect(stepper.locator('[aria-current="step"]')).toContainText(
+    u.stepper.publish,
+  );
+  const publishAll = page.getByRole("button", { name: u.progress.publishAll });
+  await hydrated(publishAll);
+  await publishAll.click();
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", {
+    name: data.impact.confirm,
+    exact: true,
+  });
+  await expect(confirm).toBeEnabled();
+  await confirm.dblclick();
+  await expect(dialog).toBeHidden();
+  const drafts = page
+    .getByRole("region", { name: u.steps.publish })
+    .getByRole("table", { name: u.progress.draftsLabel });
+  await expect(drafts.getByText(u.progress.draft)).toHaveCount(0);
+  await expect(drafts.getByText(u.progress.published).first()).toBeVisible();
+  expect(published).toHaveLength(1);
 });

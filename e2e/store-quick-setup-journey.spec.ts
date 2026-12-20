@@ -128,7 +128,12 @@ test("links the same app across stores and updates the screens in a few clicks",
     page.getByRole("status").filter({ hasText: u.done.copy }),
   ).toBeVisible();
   await expect(page.getByText(u.progress.noDrafts)).toBeVisible();
-  await page.getByRole("button", { name: u.progress.swap }).click();
+  // The screen shows the original: "Switch 1 screen".
+  await page
+    .getByRole("button", {
+      name: /^(?:Switch 1 screen|1 Bildschirm wechseln)$/,
+    })
+    .click();
   const question = page.getByRole("dialog");
   await question
     .getByRole("button", { name: u.progress.swap, exact: true })
@@ -242,9 +247,7 @@ test("publishes every draft of an update in order in one step", async ({
   await expect(confirm).toBeEnabled();
   await page.unroute(impactRoute);
   await confirm.click();
-  const publishStep = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: u.steps.publish }) });
+  const publishStep = page.getByRole("region", { name: u.steps.publish });
   await expect(
     publishStep.getByText(u.progress.published).first(),
   ).toBeVisible();

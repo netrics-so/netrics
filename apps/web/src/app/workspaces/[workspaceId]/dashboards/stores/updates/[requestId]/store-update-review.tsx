@@ -21,11 +21,10 @@ import { useLeaveGuard } from "@/lib/leave-guard";
 import { versionLine } from "@/lib/store-updates";
 
 import { withChoice } from "./update/decisions";
-import { ProgressView, StatusLine, Steps } from "./update/progress-view";
+import { ProgressView, StatusLine } from "./update/progress-view";
 import {
   ApplyButton,
   ReviewContent,
-  ReviewView,
   reviewProgress,
   useDecidedText,
 } from "./update/review-view";
@@ -38,14 +37,6 @@ import {
   useStoreUpdate,
   type StoreUpdateReviewProps,
 } from "./update/use-store-update";
-
-// What the tests import from here (the install form imports from update/).
-export {
-  DashboardSteps,
-  confirmSwap,
-  swapConfirmation,
-} from "./update/dashboard-steps";
-export { ProgressView, ReviewView, Steps, withChoice };
 
 /**
  * A store-template update (11E), from review to the screens: 1 review the
@@ -295,7 +286,6 @@ export function StoreUpdateReview(props: StoreUpdateReviewProps) {
             publishFailure={publishFailure}
             actions={actions}
             closable={stage === "progress"}
-            withSteps={false}
           />
         </div>
       ) : null}

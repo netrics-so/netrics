@@ -26,14 +26,11 @@ import {
   type StoreInstall,
 } from "@/lib/store-updates";
 
-import {
-  ProgressView,
-  ReviewView,
-  StoreUpdateReview,
-  confirmSwap,
-  swapConfirmation,
-  withChoice,
-} from "./store-update-review";
+import { StoreUpdateReview } from "./store-update-review";
+import { confirmSwap, swapConfirmation } from "./update/dashboard-steps";
+import { withChoice } from "./update/decisions";
+import { ProgressView } from "./update/progress-view";
+import { ReviewView } from "./update/review-view";
 
 // A case that fails before its unmount leaves nothing for the next one.
 afterEach(() => {
@@ -42,6 +39,13 @@ afterEach(() => {
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+}));
+
+// Successes are notices (the shell reads them out).
+const notify = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/notify/notify-provider", async (original) => ({
+  ...(await original<typeof import("@/lib/notify/notify-provider")>()),
+  useNotify: () => notify,
 }));
 
 // What depends on the drafts: still loading, so nothing is published.
@@ -55,6 +59,9 @@ const api = vi.hoisted(() => ({
     (..._: unknown[]): Promise<unknown> => new Promise<never>(() => {}),
   ),
   readStoreTemplateInstalls: vi.fn(
+    (..._: unknown[]): Promise<unknown> => new Promise<never>(() => {}),
+  ),
+  publishStoreTemplateDrafts: vi.fn(
     (..._: unknown[]): Promise<unknown> => new Promise<never>(() => {}),
   ),
 }));
@@ -457,6 +464,8 @@ const ORIGINAL = DASHBOARD;
 const COPY = "00000000-0000-4000-8000-000000000011";
 const LOBBY = "00000000-0000-4000-8000-000000000041";
 const KITCHEN = "00000000-0000-4000-8000-000000000042";
+const SECOND = "00000000-0000-4000-8000-000000000012";
+const REVENUE = "00000000-0000-4000-8000-0000000000c3";
 const entry = (
   overrides: Partial<StoreTemplateUpdate["dashboards"][number]> = {},
 ) => ({
@@ -525,40 +534,49 @@ const progress = (
     />,
     locale,
   );
-const buttonOf = (html: string, label: string) =>
-  html.slice(html.lastIndexOf("<button", html.indexOf(label)));
+/** Static markup put in the document, to be read by role and name. */
+const shown = (html: string) => {
+  document.body.innerHTML = html;
+  return document.body;
+};
+const disabledWith = (control: HTMLElement, reason: string) => {
+  expect(control.getAttribute("aria-disabled")).toBe("true");
+  expect(accessibleDescription(control)).toBe(reason);
+};
+const enabled = (control: HTMLElement) =>
+  control.getAttribute("aria-disabled") !== "true" &&
+  !(control as HTMLButtonElement).disabled;
+/** A dashboard's Card (a section named by its heading). */
+const cardOf = (name: string) =>
+  byRole("heading", name).closest("section") as HTMLElement;
 
 describe("publishing, copying and swapping an update (11E)", () => {
   it.each(["en", "de"] as const)(
     "keeps the copy step disabled until every draft is published (%s)",
     (locale) => {
-      const create =
-        locale === "en"
-          ? "Create the updated dashboard</button>"
-          : "Aktualisiertes Dashboard erstellen</button>";
-      const waiting = progress({}, locale);
-      expect(buttonOf(waiting, create)).toMatch(/^<button[^>]*disabled/);
-      expect(waiting).toContain(
-        locale === "en"
-          ? "Publish every draft first"
-          : "Veröffentliche zuerst alle Entwürfe",
-      );
+      const t = webTranslator(locale, "storeUpdate");
+      const create = t("progress.createCopy");
+      shown(progress({}, locale));
+      disabledWith(byRole("button", create), t("progress.copyWaiting"));
       // Each draft links to its editor in data settings.
-      expect(waiting).toContain(`href="/workspaces/${W}/data?model=${MODEL}"`);
-      expect(waiting).toMatch(/aria-current="step"[^>]*>.*2<\/span>/s);
-      const published = progress(
-        {
-          update: applied({
-            drafts: [{ ...applied().drafts[0]!, published: true }],
-            dashboards: [entry({ ready: true })],
-          }),
-        },
-        locale,
+      expect(byRole("link", "App downloads").getAttribute("href")).toBe(
+        `/workspaces/${W}/data?model=${MODEL}`,
       );
-      expect(buttonOf(published, create)).not.toMatch(/^<button[^>]*disabled/);
-      expect(published).not.toContain(`data?model=`);
-      // Without dashboards:create the button is not offered.
-      expect(
+      shown(
+        progress(
+          {
+            update: applied({
+              drafts: [{ ...applied().drafts[0]!, published: true }],
+              dashboards: [entry({ ready: true })],
+            }),
+          },
+          locale,
+        ),
+      );
+      expect(enabled(byRole("button", create))).toBe(true);
+      expect(hasText(t("progress.published"))).toBe(true);
+      // Without dashboards:create the button says who can.
+      shown(
         progress(
           {
             canCopy: false,
@@ -566,54 +584,68 @@ describe("publishing, copying and swapping an update (11E)", () => {
           },
           locale,
         ),
-      ).not.toContain(create);
+      );
+      disabledWith(byRole("button", create), t("progress.copyCannot"));
     },
   );
 
   it.each(["en", "de"] as const)(
     "lists the screens a swap would move and those it cannot (%s)",
     (locale) => {
+      const t = webTranslator(locale, "storeUpdate");
       const copied = applied({
         drafts: [],
         dashboards: [entry({ copyId: COPY })],
       });
-      const html = progress({ update: copied }, locale);
-      expect(html).toContain(
-        locale === "en"
-          ? "Moves 2 screens: Lobby and Kitchen"
-          : "Verschiebt 2 Bildschirme: Lobby und Kitchen",
+      shown(progress({ update: copied }, locale));
+      expect(
+        hasText(
+          locale === "en"
+            ? "Moves 2 screens: Lobby and Kitchen"
+            : "Verschiebt 2 Bildschirme: Lobby und Kitchen",
+        ),
+      ).toBe(true);
+      expect(hasText("Old hall")).toBe(false);
+      expect(byRole("link", t("progress.openCopy")).getAttribute("href")).toBe(
+        `/workspaces/${W}/dashboards/${COPY}/studio`,
       );
-      expect(html).not.toContain("Old hall");
-      expect(html).toContain(
-        `href="/workspaces/${W}/dashboards/${COPY}/studio"`,
-      );
-      const refused = progress(
-        {
-          update: copied,
-          problem: {
-            key: "dashboard:portfolio",
-            action: "swap",
-            names: [],
-            error: new ApiError(409, "device_scope_not_applicable", {
-              devices: [
-                {
-                  id: LOBBY,
-                  name: "Lobby",
-                  code: "device_scope_filter_unknown",
-                },
-              ],
-            }),
+      shown(
+        progress(
+          {
+            update: copied,
+            problem: {
+              key: "dashboard:portfolio",
+              action: "swap",
+              names: [],
+              error: new ApiError(409, "device_scope_not_applicable", {
+                devices: [
+                  {
+                    id: LOBBY,
+                    name: "Lobby",
+                    code: "device_scope_filter_unknown",
+                  },
+                ],
+              }),
+            },
           },
-        },
-        locale,
+          locale,
+        ),
       );
-      expect(refused).toContain(
-        locale === "en"
-          ? "No screen moved: Lobby has a fixed scope the updated dashboard can’t show."
-          : "Kein Bildschirm wurde verschoben: Lobby hat einen festen Bereich, den das aktualisierte Dashboard nicht zeigen kann.",
-      );
+      expect(
+        hasText(
+          locale === "en"
+            ? "No screen moved: Lobby has a fixed scope the updated dashboard can’t show."
+            : "Kein Bildschirm wurde verschoben: Lobby hat einen festen Bereich, den das aktualisierte Dashboard nicht zeigen kann.",
+          byRole("alert"),
+        ),
+      ).toBe(true);
       // Moving screens needs devices:manage.
-      expect(progress({ update: copied, canSwap: false }, locale)).toContain(
+      shown(progress({ update: copied, canSwap: false }, locale));
+      disabledWith(
+        byRole(
+          "button",
+          locale === "en" ? "Switch 2 screens" : "2 Bildschirme wechseln",
+        ),
         locale === "en"
           ? "A workspace admin or owner can move screens."
           : "Ein Admin oder Inhaber des Workspaces kann Bildschirme verschieben.",
@@ -630,65 +662,79 @@ describe("publishing, copying and swapping an update (11E)", () => {
           entry({ copyId: COPY, swappedAt: "2026-11-14T11:00:00.000Z" }),
         ],
       });
-      const html = progress({ update: swapped, closable: false }, locale);
-      expect(html).toContain(
-        locale === "en" ? "Switch back</button>" : "Zurückwechseln</button>",
-      );
-      expect(html).toContain(
-        locale === "en" ? "Update finished." : "Update abgeschlossen.",
-      );
-      // Every step is done.
-      expect(html).not.toContain('aria-current="step"');
-      const back = progress(
-        {
-          update: {
-            ...swapped,
-            dashboards: [
-              {
-                ...swapped.dashboards[0]!,
-                swappedBackAt: "2026-11-14T12:00:00.000Z",
-              },
-            ],
+      shown(progress({ update: swapped, closable: false }, locale));
+      expect(
+        enabled(
+          byRole("button", locale === "en" ? "Switch back" : "Zurückwechseln"),
+        ),
+      ).toBe(true);
+      expect(
+        byRole(
+          "heading",
+          locale === "en" ? "Update finished" : "Update abgeschlossen",
+        ),
+      ).toBeTruthy();
+      shown(
+        progress(
+          {
+            update: {
+              ...swapped,
+              dashboards: [
+                {
+                  ...swapped.dashboards[0]!,
+                  swappedBackAt: "2026-11-14T12:00:00.000Z",
+                },
+              ],
+            },
+            closable: false,
+            previous: true,
           },
-          closable: false,
-          previous: true,
-        },
-        locale,
+          locale,
+        ),
       );
-      expect(back).toContain(
-        locale === "en"
-          ? "Use the updated dashboard again</button>"
-          : "Aktualisiertes Dashboard wieder nutzen</button>",
-      );
+      expect(
+        byRole(
+          "button",
+          locale === "en"
+            ? "Use the updated dashboard again"
+            : "Aktualisiertes Dashboard wieder nutzen",
+        ),
+      ).toBeTruthy();
     },
   );
 
   it.each(["en", "de"] as const)(
     "asks to publish again a draft published before its inputs, with its link (%s)",
     (locale) => {
-      const html = progress(
-        {
-          update: applied({
-            drafts: [
-              { ...applied().drafts[0]!, published: false, stale: true },
-            ],
-            dashboards: [entry({ ready: false })],
-          }),
-        },
-        locale,
-      );
-      expect(html).toContain(
-        locale === "en" ? "Needs publishing again" : "Erneut veröffentlichen",
-      );
-      expect(html).toContain(`href="/workspaces/${W}/data?model=${MODEL}"`);
-      expect(
-        buttonOf(
-          html,
-          locale === "en"
-            ? "Create the updated dashboard</button>"
-            : "Aktualisiertes Dashboard erstellen</button>",
+      shown(
+        progress(
+          {
+            update: applied({
+              drafts: [
+                { ...applied().drafts[0]!, published: false, stale: true },
+              ],
+              dashboards: [entry({ ready: false })],
+            }),
+          },
+          locale,
         ),
-      ).toMatch(/^<button[^>]*disabled/);
+      );
+      expect(
+        hasText(
+          locale === "en" ? "Needs publishing again" : "Erneut veröffentlichen",
+        ),
+      ).toBe(true);
+      expect(byRole("link", "App downloads").getAttribute("href")).toBe(
+        `/workspaces/${W}/data?model=${MODEL}`,
+      );
+      expect(
+        byRole(
+          "button",
+          locale === "en"
+            ? "Create the updated dashboard"
+            : "Aktualisiertes Dashboard erstellen",
+        ).getAttribute("aria-disabled"),
+      ).toBe("true");
     },
   );
   it("offers to discard copy edits and to recreate a copy of a changed original", () => {
@@ -696,7 +742,7 @@ describe("publishing, copying and swapping an update (11E)", () => {
       drafts: [],
       dashboards: [entry({ copyId: COPY })],
     });
-    expect(
+    shown(
       progress({
         update: copied,
         problem: {
@@ -706,8 +752,15 @@ describe("publishing, copying and swapping an update (11E)", () => {
           error: new ApiError(409, "store_update_copy_edited"),
         },
       }),
-    ).toContain("Discard my edits to the copy and create it again</button>");
+    );
     expect(
+      byRole(
+        "button",
+        "Discard my edits to the copy and create it again",
+        byRole("alert"),
+      ),
+    ).toBeTruthy();
+    shown(
       progress({
         update: copied,
         problem: {
@@ -717,8 +770,11 @@ describe("publishing, copying and swapping an update (11E)", () => {
           error: new ApiError(409, "store_update_original_changed"),
         },
       }),
-    ).toContain("Create the copy again</button>");
+    );
     expect(
+      byRole("button", "Create the copy again", byRole("alert")),
+    ).toBeTruthy();
+    shown(
       progress({
         update: copied,
         problem: {
@@ -728,7 +784,10 @@ describe("publishing, copying and swapping an update (11E)", () => {
           error: new ApiError(409, "store_update_unmergeable"),
         },
       }),
-    ).toContain("can’t be made with these widgets: Ratings.");
+    );
+    expect(
+      hasText("can’t be made with these widgets: Ratings.", byRole("alert")),
+    ).toBe(true);
   });
 
   it("explains installs updates are not available for", () => {
@@ -761,6 +820,225 @@ describe("publishing, copying and swapping an update (11E)", () => {
     expect(html).toContain("It was set up before templates had versions");
     expect(html).not.toContain("Apply as drafts");
   });
+
+  // Task 28: the steps on @netrics/ui.
+  it("the drafts table lists them in publish order and marks the one publishing stopped at with its error as detail", () => {
+    const drafts = [
+      ["preparation:a", "preparation", PREP, "Downloads, all stores", true],
+      ["model:downloads", "model", MODEL, "App downloads", false],
+      ["model:revenue", "model", REVENUE, "Revenue", false],
+    ] as const;
+    shown(
+      progress({
+        canPublish: true,
+        update: applied({
+          drafts: drafts.map(([key, kind, recordId, name, published]) => ({
+            key,
+            kind,
+            recordId,
+            name,
+            version: 2,
+            published,
+            stale: false,
+          })),
+        }),
+        publishFailure: {
+          key: "model:downloads",
+          kind: "model",
+          recordId: MODEL,
+          name: "App downloads",
+          error: "store_update_draft_changed",
+        },
+      }),
+    );
+    const table = byRole("table", "Drafts of this update, in publishing order");
+    const rows = allByRole("row", undefined, table).slice(1);
+    expect(
+      rows.map((row) => allByRole("link", undefined, row)[0]!.textContent),
+    ).toEqual(["Downloads, all stores", "App downloads", "Revenue"]);
+    expect(rows.map((row) => hasText("Not published yet", row))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(hasText("Published", rows[0]!)).toBe(true);
+    // The draft it stopped at carries its error; the others nothing.
+    const [, stopped, after] = rows.map(
+      (row) => allByRole("link", undefined, row)[0]!,
+    );
+    expect(accessibleDescription(stopped!)).toContain(
+      "It was edited after you confirmed publishing it",
+    );
+    expect(accessibleDescription(after!)).toBe("");
+    // What was done, what was not, and the way to the draft.
+    const alert = byRole("alert");
+    expect(hasText("Publishing stopped at App downloads", alert)).toBe(true);
+    expect(
+      hasText(
+        "The draft above it is published. Fix it in data settings, then publish the rest.",
+        alert,
+      ),
+    ).toBe(true);
+    expect(
+      byRole("link", "Open in data settings", alert).getAttribute("href"),
+    ).toBe(`/workspaces/${W}/data?model=${MODEL}`);
+  });
+
+  it("a failed copy shows the card's banner and keeps the other dashboards' actions", () => {
+    shown(
+      progress({
+        update: applied({
+          drafts: [],
+          dashboards: [
+            entry({ ready: true }),
+            entry({ key: "dashboard:second", originalId: SECOND, ready: true }),
+          ],
+        }),
+        dashboardNames: { [ORIGINAL]: "App portfolio", [SECOND]: "Games" },
+        problem: {
+          key: "dashboard:portfolio",
+          action: "copy",
+          names: [],
+          error: new ApiError(409, "store_update_copy_edited"),
+        },
+      }),
+    );
+    const failed = cardOf("App portfolio"),
+      other = cardOf("Games");
+    expect(
+      byRole(
+        "button",
+        "Discard my edits to the copy and create it again",
+        byRole("alert", undefined, failed),
+      ),
+    ).toBeTruthy();
+    expect(queryByRole("alert", undefined, other)).toBeNull();
+    for (const card of [failed, other])
+      expect(
+        enabled(byRole("button", "Create the updated dashboard", card)),
+      ).toBe(true);
+  });
+
+  it("names a switched dashboard's card by the copy in use, not the archived original", () => {
+    shown(
+      progress({
+        update: applied({
+          drafts: [],
+          dashboards: [
+            entry({ copyId: COPY, swappedAt: "2026-11-14T11:00:00.000Z" }),
+          ],
+        }),
+        dashboardNames: {
+          [ORIGINAL]: "App portfolio (archived 2026-11-14)",
+          [COPY]: "App portfolio",
+        },
+        closable: false,
+      }),
+    );
+    expect(cardOf("App portfolio")).toBeTruthy();
+    expect(
+      queryByRole("heading", "App portfolio (archived 2026-11-14)"),
+    ).toBeNull();
+  });
+
+  it("Switch 2 screens names both screens in the question", async () => {
+    const ask = vi.fn(async () => false);
+    const view = await mountI18n(
+      <ProgressView
+        workspaceId={W}
+        update={applied({ drafts: [], dashboards: [entry({ copyId: COPY })] })}
+        screens={screens}
+        dashboardNames={{ [ORIGINAL]: "App portfolio" }}
+        canCopy
+        canSwap
+        pending={null}
+        problem={null}
+        actions={{ ...noActions, ask }}
+        closable
+      />,
+    );
+    await click(byRole("button", "Switch 2 screens"));
+    expect(ask).toHaveBeenCalledOnce();
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "Move 2 screens (Lobby and Kitchen) to the updated dashboard? The original is archived, and you can switch back.",
+        confirm: "Use it on my screens",
+      }),
+    );
+    await view.unmount();
+  });
+
+  it("sends a copy once when Create the updated dashboard is clicked twice", async () => {
+    const copy = vi.fn();
+    const view = await mountI18n(
+      <ProgressView
+        workspaceId={W}
+        update={applied({ drafts: [], dashboards: [entry({ ready: true })] })}
+        screens={screens}
+        dashboardNames={{ [ORIGINAL]: "App portfolio" }}
+        canCopy
+        canSwap
+        pending={null}
+        problem={null}
+        actions={{ ...noActions, copy }}
+        closable
+      />,
+    );
+    const create = byRole("button", "Create the updated dashboard");
+    await act(async () => {
+      create.click();
+      create.click();
+    });
+    expect(copy).toHaveBeenCalledOnce();
+    expect(copy).toHaveBeenCalledWith("dashboard:portfolio");
+    await view.unmount();
+  });
+
+  it("a finished update offers Switch back and Close update", async () => {
+    const view = await mountI18n(
+      <StoreUpdateReview
+        workspaceId={W}
+        install={{
+          requestId: REQUEST,
+          name: "App portfolio",
+          templateVersion: 2,
+          latestVersion: 2,
+          newerVersion: false,
+          updateAvailable: false,
+          summary: null,
+          error: null,
+          dashboardIds: [COPY],
+          modelIds: [],
+          preparationIds: [],
+          openUpdate: null,
+          lastUpdate: applied({
+            drafts: [{ ...applied().drafts[0]!, published: true }],
+            dashboards: [
+              entry({ copyId: COPY, swappedAt: "2026-11-14T11:00:00.000Z" }),
+            ],
+          }),
+        }}
+        screens={screens}
+        dashboardNames={{ [ORIGINAL]: "App portfolio" }}
+        canCopy
+        canSwap
+      />,
+    );
+    const done = byRole("heading", "Update finished").closest(
+      "section",
+    ) as HTMLElement;
+    expect(
+      hasText("Every step is done. Switch back below at any time", done),
+    ).toBe(true);
+    expect(byRole("link", "Close update", done).getAttribute("href")).toBe(
+      `/workspaces/${W}/dashboards`,
+    );
+    expect(enabled(byRole("button", "Switch back"))).toBe(true);
+    // Nothing is left to stop or publish.
+    expect(queryByRole("button", "Stop this update")).toBeNull();
+    expect(queryByRole("button", "Publish all in order")).toBeNull();
+    await view.unmount();
+  });
 });
 
 describe("fix round 1 (#602 review)", () => {
@@ -791,16 +1069,35 @@ describe("fix round 1 (#602 review)", () => {
     ["en", "swapBack", "Screens moved back to your original."],
     ["de", "swap", "Bildschirme auf das aktualisierte Dashboard verschoben."],
   ] as const)(
-    "announces what succeeded in a status line (%s, %s)",
-    (locale, done, text) => {
-      const html = progress({ announcement: done }, locale);
-      expect(html).toMatch(
-        new RegExp(
-          `<p[^>]*role="status"[^>]*>${text.replace(/\./g, "\\.")}</p>`,
-        ),
+    "announces what succeeded once, as a notice (%s, %s)",
+    async (locale, done, text) => {
+      notify.mockReset();
+      const view = await mountI18n(
+        <ProgressView
+          workspaceId={W}
+          update={applied()}
+          screens={screens}
+          dashboardNames={{ [ORIGINAL]: "App portfolio" }}
+          canCopy
+          canSwap
+          pending={null}
+          problem={null}
+          actions={noActions}
+          closable
+          announcement={done}
+        />,
+        locale,
       );
+      expect(notify).toHaveBeenCalledOnce();
+      expect(notify).toHaveBeenCalledWith({ kind: "success", title: text });
       // The progress can take focus for the announcement.
-      expect(html).toContain('tabindex="-1"');
+      expect(
+        byRole(
+          "region",
+          locale === "en" ? "Progress" : "Fortschritt",
+        ).getAttribute("tabindex"),
+      ).toBe("-1");
+      await view.unmount();
     },
   );
 
@@ -825,34 +1122,37 @@ describe("fix round 1 (#602 review)", () => {
         ],
       }),
     };
-    const html = renderI18n(
-      <StoreUpdateReview
-        workspaceId={W}
-        install={install}
-        screens={null}
-        dashboardNames={{}}
-        canCopy
-        canSwap
-      />,
+    shown(
+      renderI18n(
+        <StoreUpdateReview
+          workspaceId={W}
+          install={install}
+          screens={null}
+          dashboardNames={{}}
+          canCopy
+          canSwap
+        />,
+      ),
     );
-    expect(html).toContain("Switch back</button>");
-    expect(html).toContain("Loading the update…");
+    expect(byRole("button", "Switch back")).toBeTruthy();
+    expect(hasText("Loading the update…")).toBe(true);
   });
 
   it("offers to stop the update when the copy cannot be made", () => {
-    const html = progress({
-      update: applied({ drafts: [], dashboards: [entry({ ready: true })] }),
-      problem: {
-        key: "dashboard:portfolio",
-        action: "copy",
-        names: ["Ratings"],
-        error: new ApiError(409, "store_update_unmergeable"),
-      },
-    });
-    const alert = html.slice(html.indexOf("can’t be made with these widgets"));
-    expect(alert.slice(0, alert.indexOf("</section>"))).toContain(
-      "Stop this update</button>",
+    shown(
+      progress({
+        update: applied({ drafts: [], dashboards: [entry({ ready: true })] }),
+        problem: {
+          key: "dashboard:portfolio",
+          action: "copy",
+          names: ["Ratings"],
+          error: new ApiError(409, "store_update_unmergeable"),
+        },
+      }),
     );
+    const alert = byRole("alert");
+    expect(hasText("can’t be made with these widgets", alert)).toBe(true);
+    expect(byRole("button", "Stop this update", alert)).toBeTruthy();
   });
 });
 
@@ -909,29 +1209,51 @@ describe("fix round 2 (#602 review)", () => {
     expect(swap).toHaveBeenCalledWith("dashboard:portfolio");
   });
 
-  it("keeps an empty status line ready before anything succeeded", () => {
-    expect(progress()).toMatch(/<p[^>]*role="status"[^>]*><\/p>/);
+  it("announces nothing before anything succeeded", async () => {
+    notify.mockReset();
+    const view = await mountI18n(
+      <ProgressView
+        workspaceId={W}
+        update={applied()}
+        screens={screens}
+        dashboardNames={{}}
+        canCopy
+        canSwap
+        pending={null}
+        problem={null}
+        actions={noActions}
+        closable
+      />,
+    );
+    expect(notify).not.toHaveBeenCalled();
+    await view.unmount();
   });
 
   it("links an archived copy read-only after switching back", () => {
-    const html = progress({
-      update: applied({
-        drafts: [],
-        dashboards: [
-          entry({
-            copyId: COPY,
-            swappedAt: "2026-11-14T11:00:00.000Z",
-            swappedBackAt: "2026-11-14T12:00:00.000Z",
-          }),
-        ],
+    shown(
+      progress({
+        update: applied({
+          drafts: [],
+          dashboards: [
+            entry({
+              copyId: COPY,
+              swappedAt: "2026-11-14T11:00:00.000Z",
+              swappedBackAt: "2026-11-14T12:00:00.000Z",
+            }),
+          ],
+        }),
+        previous: true,
+        closable: false,
       }),
-      previous: true,
-      closable: false,
-    });
-    expect(html).not.toContain(`/dashboards/${COPY}/studio`);
-    expect(html).toContain(
-      `href="/workspaces/${W}/dashboards/${COPY}">View the archived updated copy</a>`,
     );
+    expect(
+      allByRole("link").some((link) =>
+        link.getAttribute("href")?.includes(`/dashboards/${COPY}/studio`),
+      ),
+    ).toBe(false);
+    expect(
+      byRole("link", "View the archived updated copy").getAttribute("href"),
+    ).toBe(`/workspaces/${W}/dashboards/${COPY}`);
   });
 });
 
@@ -1131,16 +1453,18 @@ describe("fewer steps for an update (#783)", () => {
   });
 
   it("offers to publish every draft in order, for those who may publish", () => {
-    const button = 'class="primary">Publish all in order</button>';
-    expect(progress({ canPublish: true })).toContain(button);
-    expect(progress({ canPublish: false })).not.toContain(button);
+    const button = "Publish all in order";
+    shown(progress({ canPublish: true }));
+    expect(byRole("button", button).dataset.variant).toBe("primary");
+    shown(progress({ canPublish: false }));
+    expect(queryByRole("button", button)).toBeNull();
     // A finished or stopped update publishes nothing from here.
-    expect(progress({ canPublish: true, closable: false })).not.toContain(
-      button,
-    );
-    expect(progress({ canPublish: true }, "de")).toContain(
-      "Alle der Reihe nach veröffentlichen",
-    );
+    shown(progress({ canPublish: true, closable: false }));
+    expect(queryByRole("button", button)).toBeNull();
+    shown(progress({ canPublish: true }, "de"));
+    expect(
+      byRole("button", "Alle der Reihe nach veröffentlichen"),
+    ).toBeTruthy();
   });
 
   it("asks before publishing all, in a dialog named by the publish title", async () => {
@@ -1171,18 +1495,57 @@ describe("fewer steps for an update (#783)", () => {
   });
 
   it("says where publishing stopped, with the way to the draft", () => {
-    const html = progress({
-      canPublish: true,
-      publishFailure: {
-        key: "model:downloads",
-        kind: "model",
-        recordId: MODEL,
-        name: "App downloads",
-        error: "data_source_not_found",
-      },
-    });
-    expect(html).toContain("Stopped at App downloads:");
-    expect(html).toContain(`data?model=${MODEL}`);
+    shown(
+      progress({
+        canPublish: true,
+        publishFailure: {
+          key: "model:downloads",
+          kind: "model",
+          recordId: MODEL,
+          name: "App downloads",
+          error: "data_source_not_found",
+        },
+      }),
+    );
+    const alert = byRole("alert");
+    expect(hasText("Publishing stopped at App downloads", alert)).toBe(true);
+    expect(hasText("No draft is published yet.", alert)).toBe(true);
+    expect(
+      byRole("link", "Open in data settings", alert).getAttribute("href"),
+    ).toBe(`/workspaces/${W}/data?model=${MODEL}`);
+  });
+
+  it("Publish all asks through the impact dialog and does not publish when the impact cannot be loaded", async () => {
+    readImpact.mockClear();
+    readImpact.mockImplementationOnce(() =>
+      Promise.reject(new ApiError(500, "internal_error")),
+    );
+    api.publishStoreTemplateDrafts.mockClear();
+    const open = applied();
+    const view = await mountI18n(
+      <StoreUpdateReview
+        workspaceId={W}
+        install={install({ openUpdate: open, lastUpdate: open })}
+        screens={null}
+        dashboardNames={{}}
+        canCopy
+        canSwap
+        canPublish
+      />,
+    );
+    await click(byRole("button", "Publish all in order"));
+    const dialog = byRole("dialog", "Publish the draft of this update?");
+    expect(readImpact).toHaveBeenCalledOnce();
+    // Never published without the impact: Publish says why, Try again reads it.
+    const publish = byRole("button", "Publish", dialog);
+    expect(publish.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(publish)).not.toBe("");
+    expect(byRole("button", "Try again", dialog)).toBeTruthy();
+    await click(publish);
+    expect(api.publishStoreTemplateDrafts).not.toHaveBeenCalled();
+    await click(byRole("button", "Cancel", dialog));
+    expect(api.publishStoreTemplateDrafts).not.toHaveBeenCalled();
+    await view.unmount();
   });
 
   it.each([

@@ -1,7 +1,13 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import type { StoreTemplatePublishResult } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
+import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { Card } from "@netrics/ui/components/card";
+import { StatusChip } from "@netrics/ui/components/status-chip";
 
 import type { Question } from "@/components/confirm-dialog";
 import { ApiError, apiErrorMessage } from "@/lib/api";
@@ -101,183 +107,260 @@ export type DashboardActions = {
   ask: (question: Question) => Promise<boolean>;
 };
 
-/** Steps 3–5 for one dashboard of the update. */
+/**
+ * Steps 3–5 for one dashboard of the update, as one Card: what its
+ * screens show now (the description), then Copy, Compare and Switch
+ * screens, each with its action and whether it is done. A failure of
+ * this dashboard's copy or switch is the Card's Banner, worded with what
+ * to do next; the other dashboards keep their actions.
+ */
 export function DashboardSteps({
   workspaceId,
   entry,
   name,
   screens,
-  unpublished,
   canCopy,
   canSwap,
   pending,
   problem,
   actions,
+  once = (run) => run,
 }: {
   workspaceId: string;
   entry: UpdateDashboard;
   name: string;
   screens: Screen[] | null;
-  unpublished: boolean;
   canCopy: boolean;
   canSwap: boolean;
   pending: string | null;
   problem: Problem | null;
   actions: DashboardActions;
+  /** One request at a time from the page (ProgressView's guard). */
+  once?: (run: () => void) => () => void;
 }) {
   const t = useT("storeUpdate"),
     locale = useLocale();
   const state = swapState(entry);
-  const busy = pending !== null;
+  const copied = entry.copyId !== null;
   const moving =
     screens && state !== "swapped" ? screensOn(screens, entry.originalId) : [];
   const list = new Intl.ListFormat(locale, { type: "conjunction" });
   const base = `/workspaces/${workspaceId}/dashboards`;
+  /**
+   * A step's button: busy while its own request runs; disabled with the
+   * reason when the role or the update does not allow it, or while
+   * another step's request runs.
+   */
+  const gate = (cannot: string | null, running: string) => {
+    const busy = pending !== null && pending !== running;
+    const reason = cannot ?? (busy ? t("progress.busyReason") : null);
+    return {
+      loading: pending === running,
+      disabled: reason !== null,
+      ...(reason ? { disabledReason: reason } : {}),
+    };
+  };
+  const swap = (direction: "swap" | "swapBack") =>
+    once(() => void confirmSwap(direction, entry, screens, t, locale, actions));
   return (
-    <>
-      <section className="card store-update-stage">
-        <h2>{t("steps.copy")}</h2>
-        {entry.copyId === null ? (
-          <>
-            <p className="muted">{t("progress.copyHint", { name })}</p>
-            {unpublished ? (
-              <p className="muted">{t("progress.copyWaiting")}</p>
-            ) : null}
-            {canCopy ? (
-              <button
-                type="button"
-                className="primary"
-                disabled={!entry.ready || busy}
-                onClick={() => actions.copy(entry.key)}
-              >
-                {pending === `copy:${entry.key}`
-                  ? t("progress.creating")
-                  : t("progress.createCopy")}
-              </button>
-            ) : (
-              <p className="muted">{t("progress.copyCannot")}</p>
-            )}
-          </>
-        ) : (
-          <p className="store-update-state store-update-state--done">
-            {t("progress.copyCreated")}
-          </p>
-        )}
-        {problem?.action === "copy" ? (
+    <Card
+      headingLevel={2}
+      title={name || t("kinds.dashboard")}
+      description={
+        state === "swapped"
+          ? t("progress.swapped")
+          : state === "swappedBack"
+            ? t("progress.switchedBack")
+            : t("progress.liveOriginal")
+      }
+    >
+      {problem ? (
+        problem.action === "copy" ? (
           <ProblemText
             problem={problem}
-            onDiscard={() =>
-              actions.copy(entry.key, { replace: true, discardCopyEdits: true })
-            }
-            onClose={actions.close}
+            onDiscard={once(() =>
+              actions.copy(entry.key, {
+                replace: true,
+                discardCopyEdits: true,
+              }),
+            )}
+            onClose={once(actions.close)}
           />
-        ) : null}
-      </section>
-      <section className="card store-update-stage">
-        <h2>{t("steps.compare")}</h2>
-        {entry.copyId ? (
-          <>
-            <p className="muted">{t("progress.compareHint")}</p>
-            <p className="store-update-links">
-              {state === "swappedBack" ? (
-                // Archived since the switch back: read-only, not the Studio.
-                <Link href={`${base}/${entry.copyId}`}>
-                  {t("progress.viewArchivedCopy")}
-                </Link>
-              ) : (
-                <Link href={`${base}/${entry.copyId}/studio`}>
-                  {t("progress.openCopy")}
-                </Link>
-              )}
-              <Link href={`${base}/${entry.originalId}`}>
-                {t("progress.openOriginal")}
-              </Link>
-            </p>
-          </>
         ) : (
-          <p className="muted">{t("progress.afterCopy")}</p>
-        )}
-      </section>
-      <section className="card store-update-stage">
-        <h2>{t("steps.swap")}</h2>
-        {state === "swapped" ? (
-          <>
-            <p className="store-update-state store-update-state--done">
-              {t("progress.swapped")}
-            </p>
-            <p className="muted">{t("progress.switchBackHint")}</p>
-            {canSwap ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void confirmSwap(
-                    "swapBack",
-                    entry,
-                    screens,
-                    t,
-                    locale,
-                    actions,
-                  )
-                }
-              >
-                {pending === `swapBack:${entry.key}`
-                  ? t("progress.switchingBack")
-                  : t("progress.switchBack")}
-              </button>
-            ) : (
-              <p className="muted">{t("progress.swapCannot")}</p>
-            )}
-          </>
-        ) : entry.copyId ? (
-          <>
-            {state === "swappedBack" ? (
-              <p className="muted">{t("progress.switchedBack")}</p>
-            ) : null}
-            {screens ? (
-              <p>
-                {t("progress.screens", {
-                  count: moving.length,
-                  screens: list.format(moving),
-                })}
-              </p>
-            ) : null}
-            <p className="muted">{t("progress.swapHint")}</p>
-            {canSwap ? (
-              <button
-                type="button"
-                className="primary"
-                disabled={busy}
-                onClick={() =>
-                  void confirmSwap("swap", entry, screens, t, locale, actions)
-                }
-              >
-                {pending === `swap:${entry.key}`
-                  ? t("progress.swapping")
-                  : state === "swappedBack"
-                    ? t("progress.swapAgain")
-                    : t("progress.swap")}
-              </button>
-            ) : (
-              <p className="muted">{t("progress.swapCannot")}</p>
-            )}
-          </>
-        ) : (
-          <p className="muted">{t("progress.afterCopy")}</p>
-        )}
-        {problem && problem.action !== "copy" ? (
           <ProblemText
             problem={problem}
-            onRecreate={() => actions.copy(entry.key, { replace: true })}
-            onClose={actions.close}
+            onRecreate={once(() => actions.copy(entry.key, { replace: true }))}
+            onClose={once(actions.close)}
           />
-        ) : null}
-      </section>
-    </>
+        )
+      ) : null}
+      <ol className="m-0 flex list-none flex-col p-0">
+        <Step title={t("stepper.copy")} done={copied}>
+          {copied ? (
+            <StepText>{t("progress.copyCreated")}</StepText>
+          ) : (
+            <>
+              <StepText>{t("progress.copyHint", { name })}</StepText>
+              <Actions>
+                <Button
+                  variant="primary"
+                  {...gate(
+                    !canCopy
+                      ? t("progress.copyCannot")
+                      : !entry.ready
+                        ? t("progress.copyWaiting")
+                        : null,
+                    `copy:${entry.key}`,
+                  )}
+                  onClick={once(() => actions.copy(entry.key))}
+                >
+                  {pending === `copy:${entry.key}`
+                    ? t("progress.creating")
+                    : t("progress.createCopy")}
+                </Button>
+              </Actions>
+            </>
+          )}
+        </Step>
+        <Step title={t("stepper.compare")} done={state !== "notSwapped"}>
+          {copied ? (
+            <>
+              <StepText>{t("progress.compareHint")}</StepText>
+              <Actions>
+                {state === "swappedBack" ? (
+                  // Archived since the switch back: read-only, not the Studio.
+                  <Button variant="secondary" asChild>
+                    <Link href={`${base}/${entry.copyId}`}>
+                      {t("progress.viewArchivedCopy")}
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button variant="secondary" asChild>
+                    <Link href={`${base}/${entry.copyId}/studio`}>
+                      {t("progress.openCopy")}
+                    </Link>
+                  </Button>
+                )}
+                <Button variant="secondary" asChild>
+                  <Link href={`${base}/${entry.originalId}`}>
+                    {t("progress.openOriginal")}
+                  </Link>
+                </Button>
+              </Actions>
+            </>
+          ) : (
+            <StepText>{t("progress.afterCopy")}</StepText>
+          )}
+        </Step>
+        <Step title={t("stepper.switch")} done={state === "swapped"}>
+          {state === "swapped" ? (
+            <>
+              <StepText>{t("progress.switchBackHint")}</StepText>
+              <Actions>
+                <Button
+                  variant="secondary"
+                  {...gate(
+                    canSwap ? null : t("progress.swapCannot"),
+                    `swapBack:${entry.key}`,
+                  )}
+                  onClick={swap("swapBack")}
+                >
+                  {pending === `swapBack:${entry.key}`
+                    ? t("progress.switchingBack")
+                    : t("progress.switchBack")}
+                </Button>
+              </Actions>
+            </>
+          ) : copied ? (
+            <>
+              {screens ? (
+                <StepText tone="ink">
+                  {t("progress.screens", {
+                    count: moving.length,
+                    screens: list.format(moving),
+                  })}
+                </StepText>
+              ) : null}
+              <StepText>{t("progress.swapHint")}</StepText>
+              <Actions>
+                <Button
+                  variant="primary"
+                  {...gate(
+                    canSwap ? null : t("progress.swapCannot"),
+                    `swap:${entry.key}`,
+                  )}
+                  onClick={swap("swap")}
+                >
+                  {pending === `swap:${entry.key}`
+                    ? t("progress.swapping")
+                    : state === "swappedBack"
+                      ? t("progress.swapAgain")
+                      : screens
+                        ? t("progress.switchScreens", { count: moving.length })
+                        : t("progress.swap")}
+                </Button>
+              </Actions>
+            </>
+          ) : (
+            <StepText>{t("progress.afterCopy")}</StepText>
+          )}
+        </Step>
+      </ol>
+    </Card>
   );
 }
 
-/** A failed copy or swap, worded with what to do next. */
+/** One of a dashboard's steps: its name, Done once done, then its body. */
+function Step({
+  title,
+  done,
+  children,
+}: {
+  title: string;
+  done: boolean;
+  children: ReactNode;
+}) {
+  const t = useT("storeUpdate");
+  return (
+    <li className="flex min-w-0 flex-col gap-2 border-t border-line-soft py-4 first:border-t-0 first:pt-0 last:pb-0">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <h3 className="m-0 text-sm leading-5 font-semibold text-ink">
+          {title}
+        </h3>
+        {done ? (
+          <StatusChip tone="ok">{t("progress.stepDone")}</StatusChip>
+        ) : null}
+      </div>
+      {children}
+    </li>
+  );
+}
+
+/** A line of a step: muted, or in ink for what the next click changes. */
+function StepText({
+  children,
+  tone = "muted",
+}: {
+  children: ReactNode;
+  tone?: "muted" | "ink";
+}) {
+  return (
+    <p
+      className={
+        tone === "ink"
+          ? "m-0 text-sm leading-5 break-words text-ink"
+          : "m-0 text-[13px] leading-5 break-words text-ink-muted"
+      }
+    >
+      {children}
+    </p>
+  );
+}
+
+/**
+ * A failed copy or switch (or close), as an error Banner worded with
+ * what to do next and the action that does it.
+ */
 export function ProblemText({
   problem,
   onDiscard,
@@ -294,27 +377,31 @@ export function ProblemText({
   const { error } = problem;
   const list = new Intl.ListFormat(locale, { type: "conjunction" });
   const describe = useDescribe();
+  const action = (label: string, run: () => void) => (
+    <Button variant="secondary" size="small" onClick={run}>
+      {label}
+    </Button>
+  );
+  const close = onClose ? action(t("progress.close"), onClose) : null;
   if (error.code === "device_scope_not_applicable" && error.details.devices)
     return (
-      <p className="error" role="alert">
-        {t("progress.scopeProblems", {
+      <Banner
+        tone="error"
+        role="alert"
+        title={t("progress.scopeProblems", {
           count: error.details.devices.length,
           screens: list.format(error.details.devices.map((d) => d.name)),
         })}
-      </p>
+      />
     );
   if (error.code === "store_update_unmergeable")
     return (
-      <div className="error" role="alert">
-        <p>
-          {t("progress.unmergeable", { names: list.format(problem.names) })}
-        </p>
-        {onClose ? (
-          <button type="button" onClick={onClose}>
-            {t("progress.close")}
-          </button>
-        ) : null}
-      </div>
+      <Banner
+        tone="error"
+        role="alert"
+        title={t("progress.unmergeable", { names: list.format(problem.names) })}
+        action={close}
+      />
     );
   if (error.code === "store_update_review_changed") {
     const items = (error.details.records ?? [])
@@ -326,38 +413,36 @@ export function ProblemText({
             error.details.refs.includes(item.ref)),
       );
     return (
-      <div className="error" role="alert">
-        <p>{t("progress.reviewChanged")}</p>
-        <ul>
+      <Banner
+        tone="error"
+        role="alert"
+        title={t("progress.reviewChanged")}
+        action={close}
+      >
+        <ul className="m-0 mt-1 list-disc pl-5">
           {items.map((item) => (
             <li key={item.ref}>
               {describe(itemSubject(item.ref, itemValue(item)))}
             </li>
           ))}
         </ul>
-        {onClose ? (
-          <button type="button" onClick={onClose}>
-            {t("progress.close")}
-          </button>
-        ) : null}
-      </div>
+      </Banner>
     );
   }
   return (
-    <div className="error" role="alert">
-      <p>{apiErrorMessage(error, locale)}</p>
-      {error.code === "store_update_copy_edited" && onDiscard ? (
-        <button type="button" onClick={onDiscard}>
-          {t("progress.discardEdits")}
-        </button>
-      ) : null}
-      {(error.code === "store_update_original_changed" ||
-        error.code === "store_update_copy_missing") &&
-      onRecreate ? (
-        <button type="button" onClick={onRecreate}>
-          {t("progress.recreate")}
-        </button>
-      ) : null}
-    </div>
+    <Banner
+      tone="error"
+      role="alert"
+      title={apiErrorMessage(error, locale)}
+      action={
+        error.code === "store_update_copy_edited" && onDiscard
+          ? action(t("progress.discardEdits"), onDiscard)
+          : (error.code === "store_update_original_changed" ||
+                error.code === "store_update_copy_missing") &&
+              onRecreate
+            ? action(t("progress.recreate"), onRecreate)
+            : null
+      }
+    />
   );
 }

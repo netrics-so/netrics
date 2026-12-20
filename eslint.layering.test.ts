@@ -463,7 +463,6 @@ describe("tokens only, outside the legacy parts", () => {
         "app/gallery/gallery.css",
         "app/globals.css",
         "app/styles/auth.css",
-        "app/styles/dashboards.css",
         "app/styles/goals.css",
         "app/styles/studio.css",
         "app/tv.css",

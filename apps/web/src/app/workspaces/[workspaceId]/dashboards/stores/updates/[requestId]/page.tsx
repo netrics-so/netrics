@@ -3,8 +3,6 @@ import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
 
-// The steps after Review still render legacy classes until Task 28.
-import "@/app/styles/dashboards.css";
 import { RouteNoAccess } from "@/components/page/route-states";
 import {
   listDashboards,
