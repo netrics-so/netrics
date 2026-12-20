@@ -99,7 +99,7 @@ test("New dashboard opens the flyout and the URL has new=blank; a name and Creat
   await expect($.name).toBeFocused();
 
   await $.name.fill("  Lobby wall  ");
-  await $.flyout.getByRole("radio", { name: /^Portrait|^Hochformat/ }).click();
+  await $.flyout.getByRole("radio", { name: "9:16", exact: true }).click();
   await $.create.click();
   await expect(page).toHaveURL(studioUrl(workspaceId));
   // The name trimmed.
@@ -215,7 +215,7 @@ test("a failed request shows the banner, keeps the input and takes the focus", a
   const $ = flyout$(page, locale);
   await hydrated($.name);
   await $.name.fill("Lobby wall");
-  const classic = $.flyout.getByRole("radio", { name: /^Classic|^Klassisch/ });
+  const classic = $.flyout.getByRole("radio", { name: "4:3", exact: true });
   await classic.click();
   await $.create.click();
 
@@ -276,7 +276,14 @@ test("Brand at 375 px in German: nothing overflows", async ({
   await page.getByRole("option", { name: seed.names.brandApp }).click();
   await expect($.name).toHaveValue(seed.names.brandApp!);
   // The stored icon, its colour read: Create is free.
-  await expect($.flyout.locator("img")).toHaveCount(1);
+  // The icon decoded (not only its box): its natural width.
+  await expect
+    .poll(() =>
+      $.flyout
+        .locator("img")
+        .evaluate((img) => (img as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
   await expect($.create).not.toHaveAttribute("aria-disabled", "true");
   await expect(
     $.flyout.getByRole("textbox", { name: t.accent, exact: true }),

@@ -829,19 +829,23 @@ export const dashboardsEn = {
     noAppMatches: "No app or site matches",
     appGone: "No longer available",
     noIcon: "No icon available; you can upload a logo in the Studio.",
+    iconSlow:
+      "The icon took too long; the theme’s accent colour is used. You can add a logo in the Studio.",
     accent: "Accent colour",
     pickAccent: "Pick accent colour",
     accentInvalid: "Enter a colour as #rrggbb.",
     accentFromIcon: "From the icon, {ratio}:1 on the theme.",
     accentChosen: "{ratio}:1 on the theme.",
+    accentBelowAa:
+      "{ratio}:1 on the theme, below AA: hard to read from a distance.",
     themeAccent: "The theme’s accent colour is used.",
     tooLowContrast:
       "Too hard to read on a TV: {ratio}:1, at least 3:1 is needed.",
     name: "Name",
     placeholders: {
-      blank: "Sales",
-      overview: "Overview",
-      brand: "The app’s name",
+      blank: "e.g. Sales",
+      overview: "Default: Overview",
+      brand: "Default: the app’s name",
     },
     nameRequired: "Give the dashboard a name.",
     nameTooLong: "Use at most 100 characters.",

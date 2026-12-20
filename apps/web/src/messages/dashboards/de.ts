@@ -858,19 +858,23 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     noAppMatches: "Keine App oder Website passt",
     appGone: "Nicht mehr verfügbar",
     noIcon: "Kein Icon verfügbar; du kannst im Studio ein Logo hochladen.",
+    iconSlow:
+      "Das Icon hat zu lange gebraucht; die Akzentfarbe des Designs wird verwendet. Ein Logo kannst du im Studio hinzufügen.",
     accent: "Akzentfarbe",
     pickAccent: "Akzentfarbe wählen",
     accentInvalid: "Gib eine Farbe als #rrggbb ein.",
     accentFromIcon: "Aus dem Icon, {ratio}:1 auf dem Design.",
     accentChosen: "{ratio}:1 auf dem Design.",
+    accentBelowAa:
+      "{ratio}:1 auf dem Design, unter AA: aus der Ferne schwer zu lesen.",
     themeAccent: "Die Akzentfarbe des Designs wird verwendet.",
     tooLowContrast:
       "Auf einem TV zu schwer zu lesen: {ratio}:1, nötig sind mindestens 3:1.",
     name: "Name",
     placeholders: {
-      blank: "Vertrieb",
-      overview: "Übersicht",
-      brand: "Der Name der App",
+      blank: "z. B. Vertrieb",
+      overview: "Standard: Übersicht",
+      brand: "Standard: der Name der App",
     },
     nameRequired: "Gib dem Dashboard einen Namen.",
     nameTooLong: "Verwende höchstens 100 Zeichen.",

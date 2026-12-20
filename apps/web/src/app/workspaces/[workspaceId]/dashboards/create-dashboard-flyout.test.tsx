@@ -222,14 +222,30 @@ describe("CreateDashboardFlyout", () => {
     expect(flyout()!.textContent).toContain("Apple team");
   });
 
+  it("puts Name first, with the focus, and a placeholder that reads as an example", async () => {
+    await mount("blank");
+    const fields = [
+      ...flyout()!.querySelectorAll<HTMLElement>(
+        'input[name="name"], [role="radiogroup"]',
+      ),
+    ];
+    expect(fields[0]).toBe(nameInput());
+    expect(document.activeElement).toBe(nameInput());
+    expect(nameInput().placeholder).toBe(t.placeholders.blank);
+    expect(t.placeholders.blank).toMatch(/^e\.g\. /);
+    // The formats are named by their ratio, then their name.
+    expect(labelOf(radio("16:9"))).toBe("16:9");
+    expect(described(radio("16:9"))).toContain("TV");
+  });
+
   it("lets a blank dashboard start in any format", async () => {
     await mount("blank");
     expect(flyout()!.textContent).toContain(t.format);
     for (const ratio of ["16:9", "9:16", "21:9", "4:3", "3:4"])
       expect(flyout()!.textContent).toContain(ratio);
-    expect(radio("TV").getAttribute("aria-checked")).toBe("true");
+    expect(radio("16:9").getAttribute("aria-checked")).toBe("true");
     expect(flyout()!.textContent).toContain("Portrait");
-    await act(async () => radio("Portrait").click());
+    await act(async () => radio("9:16").click());
     await type(nameInput(), "Lobby wall");
     await submit();
     expect(createDashboard).toHaveBeenCalledWith(W, {
@@ -291,6 +307,16 @@ describe("CreateDashboardFlyout", () => {
     expect(described(createButton())).toContain(t.reasons.tooLow);
   });
 
+  it("a chosen accent below AA says so and blocks nothing", async () => {
+    await mount("brand");
+    await chooseApp();
+    await type(accentInput(), "#6b6b6b");
+    await settle();
+    expect(described(accentInput())).toMatch(/below AA/);
+    expect(accentInput().getAttribute("aria-invalid")).not.toBe("true");
+    expect(createButton().getAttribute("aria-disabled")).toBeNull();
+  });
+
   it("a blank name lands at the Name field and takes the focus; nothing is sent", async () => {
     await mount("blank");
     await type(nameInput(), "   ");
@@ -315,14 +341,14 @@ describe("CreateDashboardFlyout", () => {
   it("any other failure shows the banner, takes the focus and keeps the input", async () => {
     createDashboard.mockRejectedValueOnce(new ApiError(500, "internal_error"));
     await mount("blank");
-    await act(async () => radio("Classic").click());
+    await act(async () => radio("4:3").click());
     await type(nameInput(), "Lobby wall");
     await submit();
     const banner = flyout()!.querySelector<HTMLElement>('[role="alert"]')!;
     expect(banner.textContent).toContain(t.failed);
     expect(document.activeElement).toBe(banner);
     expect(nameInput().value).toBe("Lobby wall");
-    expect(radio("Classic").getAttribute("aria-checked")).toBe("true");
+    expect(radio("4:3").getAttribute("aria-checked")).toBe("true");
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -388,7 +414,7 @@ describe("CreateDashboardFlyout", () => {
 
   it("starts empty when it opens again", async () => {
     await mount("blank");
-    await act(async () => radio("Classic").click());
+    await act(async () => radio("4:3").click());
     await type(nameInput(), "   ");
     await submit();
     expect(nameInput().getAttribute("aria-invalid")).toBe("true");
@@ -399,6 +425,6 @@ describe("CreateDashboardFlyout", () => {
     await settle();
     expect(nameInput().value).toBe("");
     expect(nameInput().getAttribute("aria-invalid")).not.toBe("true");
-    expect(radio("TV").getAttribute("aria-checked")).toBe("true");
+    expect(radio("16:9").getAttribute("aria-checked")).toBe("true");
   });
 });

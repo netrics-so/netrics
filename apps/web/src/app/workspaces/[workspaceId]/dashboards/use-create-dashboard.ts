@@ -25,7 +25,7 @@ import {
 import type { NewDashboardChoice } from "@/lib/build-links";
 import { brandAccent } from "@/lib/dominant-color";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { readIconPixels } from "@/lib/icon-pixels";
+import { READ_TIMEOUT_MS, readIconPixels } from "@/lib/icon-pixels";
 import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
 import { inProject } from "@/lib/project-scope";
 
@@ -113,6 +113,8 @@ export type CreateDashboardTemplates =
       resources: BrandResource[];
     };
 
+export type IconState = "idle" | "loading" | "ready" | "missing" | "slow";
+
 export type AccentState = "fromIcon" | "chosen" | "tooLow" | "theme";
 
 export type CreateDashboard = {
@@ -131,8 +133,17 @@ export type CreateDashboard = {
   retryTemplates(): void;
   /** The chosen app's icon, once fetched. */
   icon: WorkspaceImage | null;
+  /**
+   * The chosen app's icon: none chosen, being fetched, fetched, none to
+   * be had, or given up after READ_TIMEOUT_MS (the theme accent then).
+   */
+  iconState: IconState;
   /** True when the chosen app has no icon (or it could not be fetched). */
   iconMissing: boolean;
+  /** The icon's colour is being read. */
+  readingColour: boolean;
+  /** The accent reads (3:1 or more) but is below AA (4.5:1). */
+  accentBelowAa: boolean;
   /** The accent shown: chosen, read from the icon, or the theme's. */
   accent: string;
   /** A colour taken (the ColorField's onValueChange). */
@@ -176,9 +187,7 @@ export function useCreateDashboard(input: {
   const [reading, setReading] = useState(0);
   const [target, setTargetState] = useState("");
   const [icon, setIcon] = useState<WorkspaceImage | null>(null);
-  const [iconState, setIconState] = useState<
-    "idle" | "loading" | "missing" | "ready"
-  >("idle");
+  const [iconState, setIconState] = useState<IconState>("idle");
   // The accent read from the icon (null: none, the theme's), the one the
   // person chose (null: none), and the field's text.
   const [readAccent, setReadAccent] = useState<string | null>(null);
@@ -255,8 +264,17 @@ export function useCreateDashboard(input: {
     }
     let cancelled = false;
     setIconState("loading");
+    // The icon may take as long as its colour may (READ_TIMEOUT_MS): a
+    // request that hangs gives way to the theme accent, and Create is
+    // free again. A late answer is ignored.
+    const giveUpIcon = setTimeout(() => {
+      if (cancelled) return;
+      cancelled = true;
+      setIconState("slow");
+    }, READ_TIMEOUT_MS);
     fetchResourceIcon(workspaceId, chosen.connectionId, chosen.resourceId)
       .then(async ({ image }) => {
+        clearTimeout(giveUpIcon);
         if (cancelled) return;
         setIcon(image);
         setIconState("ready");
@@ -270,6 +288,7 @@ export function useCreateDashboard(input: {
         setReadingAccent(false);
       })
       .catch(() => {
+        clearTimeout(giveUpIcon);
         if (!cancelled) {
           setIconState("missing");
           setReadingAccent(false);
@@ -277,6 +296,7 @@ export function useCreateDashboard(input: {
       });
     return () => {
       cancelled = true;
+      clearTimeout(giveUpIcon);
     };
   }, [selectedKey, workspaceId]);
 
@@ -379,6 +399,8 @@ export function useCreateDashboard(input: {
     giveUp.current = null;
     busy.current = false;
     setSubmitting(false);
+    // Usable again: what is typed from here on is unsaved work.
+    setDone(false);
   }, []);
   useEffect(() => {
     const restored = (event: PageTransitionEvent) => {
@@ -469,7 +491,10 @@ export function useCreateDashboard(input: {
     templates,
     retryTemplates,
     icon,
+    iconState,
     iconMissing: iconState === "missing",
+    readingColour: readingAccent,
+    accentBelowAa: contrast?.level === "warn",
     accent,
     setAccent,
     accentText,

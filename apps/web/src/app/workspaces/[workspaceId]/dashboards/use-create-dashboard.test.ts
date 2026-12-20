@@ -6,6 +6,7 @@ import type { DashboardTemplateOptionsResponse } from "@netrics/contracts";
 
 import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { READ_TIMEOUT_MS } from "@/lib/icon-pixels";
 import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
 import { apiErrorsEn } from "@/messages/api-errors/en";
 import { dashboardsEn } from "@/messages/dashboards/en";
@@ -238,6 +239,46 @@ describe("useCreateDashboard", () => {
     });
   });
 
+  it("an icon request that never answers gives way to the theme accent after READ_TIMEOUT_MS", async () => {
+    fetchResourceIcon.mockReturnValue(new Promise(() => {}));
+    await mount("brand");
+    vi.useFakeTimers();
+    await run(() => hook.setTarget(`${CONNECTION}|1001`));
+    expect(hook.iconState).toBe("loading");
+    expect(hook.busyReason).toBe(t.reasons.fetchingIcon);
+    await act(async () => {
+      vi.advanceTimersByTime(READ_TIMEOUT_MS - 100);
+    });
+    expect(hook.busyReason).toBe(t.reasons.fetchingIcon);
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(hook.iconState).toBe("slow");
+    expect(hook.accentState).toBe("theme");
+    expect(hook.busyReason).toBeNull();
+    vi.useRealTimers();
+    await submit();
+    expect(createDashboardFromTemplate).toHaveBeenCalledWith(
+      WORKSPACE,
+      expect.objectContaining({ accentColor: null, logoImageId: null }),
+    );
+  });
+
+  it("a chosen accent between 3:1 and 4.5:1 is below AA, said and not blocked", async () => {
+    await mount("brand");
+    await run(() => hook.setTarget(`${CONNECTION}|1001`));
+    await settle();
+    // Mid grey on the dark surface: about 3.5:1.
+    await run(() => hook.setAccent("#6b6b6b"));
+    expect(hook.accentRatio).toBeGreaterThanOrEqual(3);
+    expect(hook.accentRatio).toBeLessThan(4.5);
+    expect(hook.accentState).toBe("chosen");
+    expect(hook.accentBelowAa).toBe(true);
+    expect(hook.busyReason).toBeNull();
+    await run(() => hook.setAccent("#ffd166"));
+    expect(hook.accentBelowAa).toBe(false);
+  });
+
   it("an untouched accent sends no colour of its own: none read is the theme's", async () => {
     readIconPixels.mockResolvedValue(null);
     await mount("brand");
@@ -343,6 +384,19 @@ describe("useCreateDashboard", () => {
     await settle();
     expect(getDashboardTemplates).toHaveBeenCalledTimes(2);
 
+    // Read again without it: no icon is being fetched any more.
+    getDashboardTemplates.mockResolvedValueOnce(NO_SOURCES);
+    createDashboardFromTemplate.mockRejectedValueOnce(
+      new ApiError(404, "resource_not_found"),
+    );
+    await submit();
+    await settle();
+    expect(hook.iconState).toBe("idle");
+    expect(hook.busyReason).toBe(t.reasons.chooseApp);
+    // The sources are back.
+    await act(async () => hook.retryTemplates());
+    await settle();
+
     await run(() => hook.setChoice("overview"));
     createDashboardFromTemplate.mockRejectedValueOnce(
       new ApiError(409, "none_connected"),
@@ -433,5 +487,8 @@ describe("useCreateDashboard", () => {
       vi.advanceTimersByTime(200);
     });
     expect(hook.submitting).toBe(false);
+    // Usable again: what is typed now is unsaved work.
+    await run(() => hook.setName("Wall three"));
+    expect(hook.dirty).toBe(true);
   });
 });

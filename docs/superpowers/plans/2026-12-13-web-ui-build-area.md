@@ -687,15 +687,21 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 - Produces:
   <!-- prettier-ignore -->
   ```ts
-  // use-create-dashboard.ts — the requests, icon fetch and accent reading of create-dashboard-form.tsx, moved unchanged
-  export function blankDashboardRequest(…): CreateDashboardRequest;        // signature as today
+  // use-create-dashboard.ts — the requests, icon fetch and accent reading of create-dashboard-form.tsx, moved (as built, PR #1295)
+  export function blankDashboardRequest(name: string, format: ScreenFormat, projectId: string | null): CreateDashboardRequest;
+  export function resourceKey(resource: { connectionId: string; resourceId: string }): string;   // the Brand Combobox's value
   export function useCreateDashboard(input: { workspaceId: string; projectId: string | null; initial: NewDashboardChoice }): {
-    choice: NewDashboardChoice; setChoice(choice: NewDashboardChoice): void; format; setFormat; name; setName;
-    target; setTarget; accent: string; setAccent(hex: string): void; accentState: "fromIcon" | "tooLow" | "theme" | null;
-    busyReason: string | null;                                              // why Create is disabled (the icon is being read)
-    dirty: boolean; submitting: boolean; error: string | null; submit(): Promise<string | null> };   // the new dashboard's id
-  CreateDashboardFlyout: { workspaceId: string; projectName: string | null; choice: NewDashboardChoice | null;
-    sources: …; onOpenChange: (open: boolean) => void }
+    choice; setChoice; format; setFormat; name; setName; target; setTarget;
+    templates: { state: "loading" } | { state: "failed"; message: string } | { state: "ready"; sources: string[]; resources: BrandResource[] };
+    retryTemplates(): void;
+    icon: WorkspaceImage | null; iconState: "idle" | "loading" | "ready" | "missing" | "slow"; iconMissing: boolean; readingColour: boolean;
+    accent: string; setAccent(hex: string): void; accentText: string; setAccentText(text: string, value: string | null): void;
+    accentState: "fromIcon" | "chosen" | "tooLow" | "theme" | null; accentRatio: number | null; accentBelowAa: boolean;
+    busyReason: string | null;                                              // every reason Create is disabled
+    dirty: boolean; submitting: boolean; error: string | null; nameError: string | null; templateError: string | null;
+    submit(): Promise<string | null> };                                     // the new dashboard's id
+  CreateDashboardFlyout: { workspaceId: string; projectId: string | null; projectName: string | null;
+    choice: NewDashboardChoice | null; onOpenChange: (open: boolean) => void }   // reads its templates itself
   ```
 - `?new=blank|overview|brand` opens it (`useFlyoutParam("new", { valid })`); `#new-dashboard` is replaced by `?new=blank` (`HashRedirect`). Success navigates to the new dashboard's Studio. Dirty once anything beyond the opening choice was typed or chosen.
 
@@ -939,7 +945,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 - Page: header; "Start from a template" (a `CardGrid` of `CardLink`s: App Portfolio, Developer Portfolio, Overview, Brand, Blank; `disabled` with `disabledReason` for a role that may not install; what each needs as its `badges` (`StatusChip`s); a template whose store or developer source is missing says so on the card, badge "Needs App Store Connect or Google Play", and its wizard's first step links into Add source); "Installed" (a `DataTable`: Name primary with link, Template, Dashboards, Status as `status`; row menu Review update, Change apps or Products, Open dashboard; empty: one line). For each entry of `unread` an info `Banner` with "Try again", and the empty line is not shown.
 
 - [ ] **Step 1:** Failing unit tests. `api-template-installs.test.ts`: `one list failing gives the other's installs and names the failed one; both failing gives [] and both names` (Review Focus 5). `install-rows.test.ts`: each stage's status; a Developer Portfolio row links to its products, an App Portfolio row to `?install=`. `app-nav.test.ts`: `templates`, `dashboards/stores`, `dashboards/developer/products/x` → templates active; `dashboards/x` → dashboards; the spec-table test reads route `templates`. `installs-table.test.tsx`: rows from fixtures; empty (the one line); the row menu per template kind; a viewer's menu without Review update.
-- [ ] **Step 2:** `templates-journey.spec.ts` (en, de): `the menu item opens …/templates and is marked current, also on dashboards/stores`; `App Portfolio opens its wizard; Blank opens the create flyout`; `an installed row opens its page; its menu's Review update opens the update`; `with the developer list failing (route stubbed to 500) the banner says so and "Nothing installed yet" is not shown` (Review Focus 5); `a viewer sees the install cards disabled with the reason`; `a workspace without a store source: the App Portfolio card says it needs one`; `Tab reaches each card, then each row link and its menu`.
+- [ ] **Step 2:** `templates-journey.spec.ts` (en, de): `the menu item opens …/templates and is marked current, also on dashboards/stores`; `App Portfolio opens its wizard; Blank opens the create flyout`; the Overview and Brand cards link to `newDashboardHref(ws, "overview" | "brand")` (the flyout opens on that choice, not on Blank); `an installed row opens its page; its menu's Review update opens the update`; `with the developer list failing (route stubbed to 500) the banner says so and "Nothing installed yet" is not shown` (Review Focus 5); `a viewer sees the install cards disabled with the reason`; `a workspace without a store source: the App Portfolio card says it needs one`; `Tab reaches each card, then each row link and its menu`.
 - [ ] **Step 3:** Implement. State `templates` (seed `installs: ["stores", "developer", "update"]`: one install of each kind, one offering an update; add `"updated"` for a finished row and mask its archived name).
 - [ ] **Step 4:** `pnpm test`, the journey plus `shell-navigation shell-menus store-header developer-portfolio-journey`, `pnpm visual:update build -g templates`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
 
@@ -1157,7 +1163,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 - [ ] **Step 1:** Add `globals-css.test.ts` beside `eslint.layering.test.ts`: it reads `globals.css` and fails when a class of the "Removed" list is still defined, and when `.theme-preview` or `.tp-` rules, `.tile`, `.sparkline`, `.device-screen`, `.studio-dialog`, `.assign-list`, `.measure-fields`, `.group-by-choice`, `.studio-update-note`, `.role-badge`, `.section-label` or `.page-header` are missing. Expected: FAIL on the first half.
 - [ ] **Step 2:** Before deleting, prove each class of the "Removed" list has no reader: `grep -rn "<class>" apps/web/src` for each, outside `globals.css`. A class that still has one stays, is taken off the test's list and is named in the PR with its reader and stage. Delete the rules, the three files and their imports; `pnpm build`.
-- [ ] **Step 3:** `LEGACY_WEB`: no file of `dashboards` but `[dashboardId]/studio/page.tsx` (stage 5), none of `goals`, `screens`, `settings/themes`, `app/(site)/devices`; no `create-dashboard-form.tsx`, `device-controls.tsx`, `device-scope.tsx`, `connections/oauth-outcome.tsx`, `publish-impact-dialog.tsx`, `store-update-summary.tsx`; `components/goals/goal-form.tsx` (stage 5) and the stage 4 files stay, each with its stage. The `tv` folder is listed under `DASHBOARD_SURFACES_WEB` if lint needs it, not under `LEGACY_WEB`. `pnpm lint` passes with no new disable comment.
+- [ ] **Step 3:** `LEGACY_WEB`: no file of `dashboards` but `[dashboardId]/studio/page.tsx` (stage 5), none of `goals`, `screens`, `settings/themes`, `app/(site)/devices`; (`create-dashboard-form.tsx` already removed in Task 14), `device-controls.tsx`, `device-scope.tsx`, `connections/oauth-outcome.tsx`, `publish-impact-dialog.tsx`, `store-update-summary.tsx`; `components/goals/goal-form.tsx` (stage 5) and the stage 4 files stay, each with its stage. The `tv` folder is listed under `DASHBOARD_SURFACES_WEB` if lint needs it, not under `LEGACY_WEB`. `pnpm lint` passes with no new disable comment.
 - [ ] **Step 4:** Full run: `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test`, `pnpm web:build-check`, `pnpm openapi:check` (no diff: the stage changed no contract), `pnpm e2e` (both projects, no `test.fixme`), `pnpm visual` in all three engines. `git diff --stat <stage start>..HEAD -- e2e/visual/__screenshots__/tv-safety.visual.spec` prints nothing. Count the stage's new baselines: `git diff --diff-filter=A --name-only <stage start>..HEAD -- e2e/visual/__screenshots__ | wc -l` is at most 400.
 - [ ] **Step 5:** Walk the stage 3 spec section by section in a browser: both themes, both languages, 320, 375, 768, 1280 and 1920 px, keyboard only once per page; the Studio's goal dialog and "Show on screens" dialog and the theme previews once each. Each deviation becomes an issue in the milestone.
 - [ ] **Step 5b:** Tile figures and the search: the Build area's tiles count the whole list (spec "Page patterns", "Filter tiles and the search"); the Data area's Connected page (`ws/sources`, `sourceCounts(rows, search)`) counts under the search. Reconcile the two here, or record the difference for the owner in the close-out; do not change either page before.

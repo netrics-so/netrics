@@ -30,10 +30,11 @@ import { resourceKey, useCreateDashboard } from "./use-create-dashboard";
 /*
  * The "New dashboard" flyout of the Dashboards list (spec "Create
  * dashboard"): `?new=blank|overview|brand` opens it with that choice.
- * In order: Start with (Blank, Overview, Brand), then for Blank the
- * screen format and for the templates a line that they start in 16:9;
- * the Overview's sources (or Add source when there is none); the Brand's
- * app or site with its icon and accent; the name. Create makes the
+ * In order: the name first (the one field Blank needs; it takes the
+ * focus), then Start with (Blank, Overview, Brand), for Blank the screen
+ * format and for the templates a line that they start in 16:9; the
+ * Overview's sources (or Add source when there is none); the Brand's
+ * app or site with its icon and accent. Create makes the
  * dashboard and opens it in the Studio. The work is useCreateDashboard's.
  *
  * Typed or chosen input is unsaved work: Cancel, Escape, Back, a link or
@@ -183,13 +184,16 @@ function CreateDashboardPanel({
     create.accentState === "fromIcon"
       ? t("accentFromIcon", { ratio: create.accentRatio ?? "" })
       : create.accentState === "chosen"
-        ? t("accentChosen", { ratio: create.accentRatio ?? "" })
+        ? t(create.accentBelowAa ? "accentBelowAa" : "accentChosen", {
+            ratio: create.accentRatio ?? "",
+          })
         : create.accentState === "theme"
           ? t("themeAccent")
-          : create.busyReason === t("reasons.fetchingIcon") ||
-              create.busyReason === t("reasons.readingColour")
-            ? create.busyReason
-            : undefined;
+          : create.iconState === "loading"
+            ? t("reasons.fetchingIcon")
+            : create.readingColour
+              ? t("reasons.readingColour")
+              : undefined;
 
   return (
     <>
@@ -251,6 +255,23 @@ function CreateDashboardPanel({
             </Banner>
           ) : null}
 
+          <Field
+            label={t("name")}
+            {...(create.nameError ? { error: create.nameError } : {})}
+          >
+            <Input
+              ref={nameField}
+              name="name"
+              autoComplete="off"
+              maxLength={100}
+              required={choice === "blank"}
+              value={create.name}
+              disabled={create.submitting}
+              placeholder={t(`placeholders.${choice}`)}
+              onChange={(event) => create.setName(event.target.value)}
+            />
+          </Field>
+
           <CardOptionGroup
             label={t("startWith")}
             value={choice}
@@ -270,14 +291,16 @@ function CreateDashboardPanel({
                 title={t(`choices.${entry}.title`)}
                 description={t(`choices.${entry}.description`)}
                 icon={
-                  entry === "blank" ? (
-                    <RatioGlyph aspectRatio={16 / 9} />
-                  ) : (
-                    <Icon
-                      name={entry === "overview" ? "activity" : "palette"}
-                      size={20}
-                    />
-                  )
+                  <Icon
+                    name={
+                      entry === "blank"
+                        ? "plus"
+                        : entry === "overview"
+                          ? "activity"
+                          : "palette"
+                    }
+                    size={20}
+                  />
                 }
               />
             ))}
@@ -300,8 +323,10 @@ function CreateDashboardPanel({
                   <CardOption
                     key={entry}
                     value={entry}
-                    title={formats(`names.${entry}`)}
-                    description={formatRatio(entry)}
+                    // The ratio is the name: the glyphs of 16:9, 21:9
+                    // and 4:3 are close at their size.
+                    title={formatRatio(entry)}
+                    description={formats(`names.${entry}`)}
                     icon={<RatioGlyph aspectRatio={width / height} />}
                   />
                 );
@@ -347,11 +372,7 @@ function CreateDashboardPanel({
                 <div className="flex min-w-0 items-start gap-4">
                   <BrandIcon
                     url={create.icon?.url ?? null}
-                    loading={
-                      create.target !== "" &&
-                      create.icon === null &&
-                      !create.iconMissing
-                    }
+                    loading={create.iconState === "loading"}
                   />
                   <div className="flex min-w-0 flex-1 flex-col gap-5">
                     <Field
@@ -360,7 +381,9 @@ function CreateDashboardPanel({
                         ? { error: create.templateError }
                         : create.iconMissing
                           ? { description: t("noIcon") }
-                          : {})}
+                          : create.iconState === "slow"
+                            ? { description: t("iconSlow") }
+                            : {})}
                     >
                       <Combobox
                         value={create.target === "" ? null : create.target}
@@ -404,23 +427,6 @@ function CreateDashboardPanel({
                 </div>
               ) : null))
             : null}
-
-          <Field
-            label={t("name")}
-            {...(create.nameError ? { error: create.nameError } : {})}
-          >
-            <Input
-              ref={nameField}
-              name="name"
-              autoComplete="off"
-              maxLength={100}
-              required={choice === "blank"}
-              value={create.name}
-              disabled={create.submitting}
-              placeholder={t(`placeholders.${choice}`)}
-              onChange={(event) => create.setName(event.target.value)}
-            />
-          </Field>
         </form>
       </GuardedFlyout>
       {confirm.dialog}

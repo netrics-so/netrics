@@ -987,14 +987,14 @@ test.describe("show-on-screens", () => {
 });
 
 // Create dashboard (Task 14): the "New dashboard" flyout open over the
-// Dashboards list (the layer), unscrolled, in three states and the
-// task's 10 baselines:
+// Dashboards list (the layer), unscrolled, Name first with the focus, in
+// three states and the task's 10 baselines:
 // - "dashboards-create-brand", at laptop in all three engines: Brand
 //   chosen with the seeded app "Sky Garden" (its stored icon, no
 //   network), the accent read from the icon (teal, "From the icon,
 //   …:1 on the theme"), the app's name as the name, Create free.
 // - "dashboards-create-blank", at phone (both themes) and tablet light:
-//   Blank with the screen formats, TV chosen.
+//   Blank with the screen formats, 16:9 (TV) chosen.
 // - "dashboards-create-error", at tablet dark and wide: Create pressed
 //   without a name: the error at Name, which has the focus.
 const createDashboard = dashboardsEn.createDashboard;
@@ -1038,7 +1038,14 @@ test.describe("dashboards-create-brand", () => {
           exact: true,
         }),
       ).toHaveAccessibleDescription(/From the icon/);
-      await expect(flyout.locator("img")).toBeVisible();
+      // The icon decoded (not only its box): its natural width.
+      await expect
+        .poll(() =>
+          flyout
+            .locator("img")
+            .evaluate((img) => (img as HTMLImageElement).naturalWidth),
+        )
+        .toBeGreaterThan(0);
       await expect(
         flyout.getByRole("textbox", { name: createDashboard.name }),
       ).toHaveValue(seed.names.brandApp!);
@@ -1058,7 +1065,9 @@ test.describe("dashboards-create-blank", () => {
       return;
     test(`dashboards-create-blank ${v.id}`, async ({ page, context }) => {
       const { flyout } = await openCreate(page, context, v, "blank");
-      await expect(flyout.getByRole("radio", { name: /^TV/ })).toBeChecked();
+      await expect(
+        flyout.getByRole("radio", { name: "16:9", exact: true }),
+      ).toBeChecked();
       await checkBuildPage(page, "dashboards-create-blank", v, {
         layer: flyout,
       });
