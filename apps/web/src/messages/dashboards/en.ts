@@ -417,6 +417,8 @@ export const dashboardsEn = {
     willShowNone: "{screen} will show no dashboard",
     outstanding: "Not saved yet: {list}. Save again to try.",
     nothingLeft: "Nothing is left to save: the screens are as you chose.",
+    unread:
+      "The screens could not be read again, so this list may be out of date. Save again reads it first.",
     repeated: "Changing {name} failed again for the same reason",
     repeatedText:
       "Saving again will not help now. Change your choice, or close and try later.",

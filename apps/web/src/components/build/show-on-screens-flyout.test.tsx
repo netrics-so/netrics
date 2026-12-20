@@ -246,6 +246,88 @@ describe("ShowOnScreensFlyout", () => {
     expect(flyout()!.textContent).toContain(t.intro);
   });
 
+  it("only what the person touched is sent: a screen changed by someone else meanwhile is left alone", async () => {
+    await mount();
+    // Someone else, after this flyout read the screens: Kitchen comes here
+    // and Lobby TV leaves.
+    change("s3", { dashboardId: LOBBY });
+    change("s1", { dashboardId: null });
+    await tick("Hall");
+    await act(async () => saveButton().click());
+    await settle();
+    expect(updateDevice.mock.calls).toEqual([
+      ["w1", "s2", { dashboardId: LOBBY }],
+    ]);
+  });
+
+  it("after a failure the screens nobody here touched take their tick from the screens as they are now", async () => {
+    await mount();
+    await tick("Hall");
+    // Ticked, then unticked: not touched.
+    await tick("Kitchen");
+    await tick("Kitchen");
+    refuse = (id, call) =>
+      id === "s2" && call === 1 ? new ApiError(500, "internal_error") : null;
+    // Meanwhile someone puts Kitchen (left unticked here) on Lobby and
+    // takes Lobby TV (left ticked here) off it.
+    change("s3", { dashboardId: LOBBY });
+    change("s1", { dashboardId: null });
+    await act(async () => saveButton().click());
+    await settle();
+    expect(ticked("Kitchen")).toBe(true);
+    expect(rowText("Kitchen")).not.toContain("Shows");
+    expect(ticked("Lobby TV")).toBe(false);
+    expect(rowText("Lobby TV")).toContain(t.row.showsNone);
+    expect(ticked("Hall")).toBe(true);
+    // Only Hall waits; nothing else is sent.
+    expect(flyout()!.querySelector('[role="alert"]')!.textContent).toContain(
+      "Not saved yet: Hall will show Lobby.",
+    );
+    await act(async () => saveButton().click());
+    await settle();
+    expect(updateDevice.mock.calls.map((call) => call[1])).toEqual([
+      "s2",
+      "s2",
+    ]);
+    expect(changes).toEqual([false]);
+  });
+
+  it("opened again, a screen someone else moved here shows ticked and nothing is sent for it", async () => {
+    await mount();
+    await act(async () => button(flyout(), common.cancel)!.click());
+    await settle();
+    change("s3", { dashboardId: LOBBY });
+    change("s1", { dashboardId: null });
+    await act(async () => show(LOBBY_DASHBOARD));
+    await settle();
+    expect(ticked("Kitchen")).toBe(true);
+    expect(ticked("Lobby TV")).toBe(false);
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("a re-read that fails after a failure is said in the same Banner, the ticks kept, and Save reads first", async () => {
+    await mount();
+    await tick("Hall");
+    refuse = (_id, call) =>
+      call === 1 ? new ApiError(500, "internal_error") : null;
+    fetchDevices.mockRejectedValueOnce(new ApiError(503, "unavailable"));
+    await act(async () => saveButton().click());
+    await settle();
+    const alerts = flyout()!.querySelectorAll('[role="alert"]');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.textContent).toContain(t.unread);
+    expect(ticked("Hall")).toBe(true);
+    const reads = fetchDevices.mock.calls.length;
+    // Meanwhile Hall was put here by someone else: the read before the
+    // retry finds nothing left to send.
+    change("s2", { dashboardId: LOBBY });
+    await act(async () => saveButton().click());
+    await settle();
+    expect(fetchDevices.mock.calls.length).toBe(reads + 1);
+    expect(updateDevice).toHaveBeenCalledTimes(1);
+    expect(saveButton().disabled).toBe(true);
+  });
+
   it("a scope left on a screen without a dashboard is said too", async () => {
     await mount([
       device("s9", "Spare", null, {

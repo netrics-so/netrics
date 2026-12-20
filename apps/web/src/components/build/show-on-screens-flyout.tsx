@@ -135,6 +135,8 @@ type Failure = {
   key: string;
   /** The same request failed the same way as the time before. */
   repeated: boolean;
+  /** The screens could not be read again: the list may be out of date. */
+  unread: boolean;
   /** What was left to send then: a repeat holds Save until it changes. */
   outstanding: string;
 };
@@ -170,6 +172,49 @@ async function readScreens(
 
 const keyOf = (changes: readonly AssignmentChange[]) => JSON.stringify(changes);
 
+/**
+ * What the person touched: the screens whose tick they changed, and to
+ * what. A screen they did not touch takes its tick from the screens as
+ * last read, so nobody else's change meanwhile is undone.
+ */
+type Touched = ReadonlyMap<string, boolean>;
+
+/** The ticks shown: the person's choice, else what each screen shows. */
+function ticksOf(
+  devices: readonly Device[],
+  touched: Touched,
+  dashboardId: string,
+): ReadonlySet<string> {
+  return new Set(
+    devices
+      .filter(
+        (device) =>
+          touched.get(device.id) ?? device.dashboardId === dashboardId,
+      )
+      .map((device) => device.id),
+  );
+}
+
+/**
+ * The touches still worth keeping against `devices`: a screen gone (revoked)
+ * or one that already is as the person chose (saved, or someone did the
+ * same) is no longer a change of theirs.
+ */
+function prune(
+  devices: readonly Device[],
+  touched: Touched,
+  dashboardId: string,
+): Touched {
+  return new Map(
+    [...touched].filter(([id, on]) => {
+      const device = devices.find((other) => other.id === id);
+      return (
+        device !== undefined && on !== (device.dashboardId === dashboardId)
+      );
+    }),
+  );
+}
+
 function ShowOnScreensPanel({
   workspaceId,
   dashboard,
@@ -190,7 +235,7 @@ function ShowOnScreensPanel({
   const notify = useNotify();
   const confirm = useConfirmation();
   const [load, setLoad] = useState<Load>({ status: "loading" });
-  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+  const [touched, setTouched] = useState<Touched>(new Map());
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   /** Screens revoked while this flyout was open, by name: left out. */
@@ -210,7 +255,7 @@ function ShowOnScreensPanel({
     setCurrent(session);
     if (session !== null) {
       setLoad({ status: "loading" });
-      setChecked(new Set());
+      setTouched(new Map());
       setFailure(null);
       setRevoked([]);
       setCloseWhenClean(false);
@@ -235,13 +280,6 @@ function ShowOnScreensPanel({
           names: read.names,
           now: Date.now(),
         });
-        setChecked(
-          new Set(
-            read.devices
-              .filter((device) => device.dashboardId === dashboardId)
-              .map((device) => device.id),
-          ),
-        );
       })
       .catch((cause: unknown) => {
         if (!stale)
@@ -253,6 +291,10 @@ function ShowOnScreensPanel({
     // A new read only per attempt: an opening or "Try again".
   }, [attempt]);
 
+  const checked =
+    load.status === "ready"
+      ? ticksOf(load.devices, touched, dashboardId)
+      : new Set<string>();
   const changes =
     load.status === "ready"
       ? assignmentChanges(load.devices, dashboardId, checked)
@@ -295,16 +337,54 @@ function ShowOnScreensPanel({
       return;
     busy.current = true;
     setSaving(true);
+    let base: Loaded = load;
+    let touches = touched;
+    if (failure?.unread) {
+      // The last read after a failure did not arrive: read first, so what
+      // is sent is worked out against the screens as they are now.
+      try {
+        const read = await readScreens(workspaceId, dashboardId, locale);
+        if (!read.exists) {
+          setLoad({ status: "gone" });
+          setFailure(null);
+          busy.current = false;
+          setSaving(false);
+          return;
+        }
+        base = {
+          status: "ready",
+          devices: read.devices,
+          names: read.names,
+          now: Date.now(),
+        };
+        touches = prune(base.devices, touches, dashboardId);
+      } catch {
+        // Still not read: sent as chosen; the server checks each change.
+      }
+    }
+    const todo = assignmentChanges(
+      base.devices,
+      dashboardId,
+      ticksOf(base.devices, touches, dashboardId),
+    );
+    if (todo.length === 0) {
+      setLoad(base);
+      setTouched(touches);
+      setFailure(null);
+      busy.current = false;
+      setSaving(false);
+      return;
+    }
     const notice = notify({
       kind: "progress",
       title: t("saving", { name: dashboard.name }),
     });
-    let devices = load.devices;
+    let devices = base.devices;
     let done = 0;
     /** Answered revoked: the server takes a change to one (#1271). */
     const gone: string[] = [];
     let failed: { change: AssignmentChange; cause: unknown } | null = null;
-    for (const change of changes) {
+    for (const change of todo) {
       const { deviceId, ...body } = change;
       try {
         const { device } = await updateDevice(workspaceId, deviceId, body);
@@ -326,13 +406,13 @@ function ShowOnScreensPanel({
       }
     }
     if (gone.length > 0) setRevoked((before) => [...before, ...gone]);
-    const ids = new Set(devices.map((device) => device.id));
 
     if (failed === null) {
-      setLoad({ ...load, devices });
-      setChecked((before) => new Set([...before].filter((id) => ids.has(id))));
+      const left = prune(devices, touches, dashboardId);
+      setLoad({ ...base, devices });
+      setTouched(left);
       setFailure(null);
-      const count = devices.filter((device) => checked.has(device.id)).length;
+      const count = ticksOf(devices, left, dashboardId).size;
       notice.update({
         kind: "success",
         title: t("saved", { name: dashboard.name, count }),
@@ -352,10 +432,12 @@ function ShowOnScreensPanel({
     const code = cause instanceof ApiError ? cause.code : "network";
     const key = `${keyOf([change])}:${code}`;
     const name =
-      load.devices.find((device) => device.id === change.deviceId)?.name ?? "";
+      base.devices.find((device) => device.id === change.deviceId)?.name ?? "";
     // What is left is worked out against the screens as they are now: a
-    // scope gained or a screen revoked meanwhile, a dashboard archived.
-    let next: Loaded = { ...load, devices };
+    // scope gained or a screen revoked meanwhile, a dashboard archived,
+    // and a screen nobody here touched as someone else left it.
+    let next: Loaded = { ...base, devices };
+    let unread = false;
     try {
       const read = await readScreens(workspaceId, dashboardId, locale);
       if (!read.exists) {
@@ -366,7 +448,7 @@ function ShowOnScreensPanel({
         return;
       }
       const fresh = new Set(read.devices.map((device) => device.id));
-      const left = changes.filter(
+      const left = todo.filter(
         (outstanding) =>
           !fresh.has(outstanding.deviceId) &&
           devices.some((device) => device.id === outstanding.deviceId),
@@ -387,23 +469,27 @@ function ShowOnScreensPanel({
         now: Date.now(),
       };
     } catch {
-      // Not read: what is left is worked out against what was read before.
+      // Not read: worked out against what was read before, and said.
+      unread = true;
     }
-    const ticks = new Set(
-      [...checked].filter((id) =>
-        next.devices.some((device) => device.id === id),
-      ),
-    );
+    const kept = prune(next.devices, touches, dashboardId);
     setLoad(next);
-    setChecked(ticks);
+    setTouched(kept);
     setFailure({
       done,
-      total: changes.length,
+      total: todo.length,
       reason: apiErrorMessage(cause, locale),
       name,
       key,
       repeated: failure?.key === key,
-      outstanding: keyOf(assignmentChanges(next.devices, dashboardId, ticks)),
+      unread,
+      outstanding: keyOf(
+        assignmentChanges(
+          next.devices,
+          dashboardId,
+          ticksOf(next.devices, kept, dashboardId),
+        ),
+      ),
     });
     busy.current = false;
     setSaving(false);
@@ -500,6 +586,7 @@ function ShowOnScreensPanel({
                   ? t("outstanding", { list: waiting })
                   : t("nothingLeft")}
             </p>
+            {failure.unread ? <p className="m-0">{t("unread")}</p> : null}
           </Banner>
         ) : null}
         {revoked.length > 0 && load.status === "ready" ? (
@@ -597,10 +684,12 @@ function ShowOnScreensPanel({
                   checked={on}
                   disabled={saving}
                   onCheckedChange={(next) =>
-                    setChecked((before) => {
-                      const after = new Set(before);
-                      if (next) after.add(device.id);
-                      else after.delete(device.id);
+                    setTouched((before) => {
+                      const after = new Map(before);
+                      // Back to what it shows: not touched any more.
+                      if (next === (device.dashboardId === dashboardId))
+                        after.delete(device.id);
+                      else after.set(device.id, next);
                       return after;
                     })
                   }

@@ -433,6 +433,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "Noch nicht gespeichert: {list}. Speichere noch einmal, um es zu versuchen.",
     nothingLeft:
       "Es ist nichts mehr zu speichern: Die Bildschirme sind so, wie du sie gewählt hast.",
+    unread:
+      "Die Bildschirme konnten nicht neu gelesen werden, die Liste ist also vielleicht nicht aktuell. Beim nächsten Speichern werden sie zuerst gelesen.",
     repeated: "Das Ändern von {name} schlug wieder aus demselben Grund fehl",
     repeatedText:
       "Noch einmal speichern hilft gerade nicht. Ändere deine Auswahl oder schließe und versuche es später.",
