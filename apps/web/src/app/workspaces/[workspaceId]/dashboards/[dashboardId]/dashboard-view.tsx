@@ -58,6 +58,7 @@ export function DashboardView({
   connections,
   canEdit,
   canAddSource,
+  archived = false,
   theme,
   timeZone,
   images,
@@ -77,6 +78,8 @@ export function DashboardView({
   canEdit: boolean;
   /** Add source, in the empty state of a workspace without data. */
   canAddSource: boolean;
+  /** An archived dashboard: its empty state says it is read-only. */
+  archived?: boolean;
   /** Tests: the mode to render with, instead of the browser's default. */
   initialMode?: DisplayMode | null;
 }) {
@@ -146,20 +149,24 @@ export function DashboardView({
 
   if (widgetCount === 0) {
     // Nothing a widget could show yet: the way to data comes first, for
-    // who may add a source; a role that may not is told what it can do.
-    const needsSource = pickableMetrics(metrics).length === 0;
+    // who may add a source; a role that may not is told what it can do,
+    // and an archived dashboard why it is read-only.
+    const addSource =
+      !archived && canAddSource && pickableMetrics(metrics).length === 0;
     return (
       <EmptyState
         icon="dashboard"
         title={t("emptyTitle")}
         description={
-          needsSource && canAddSource
-            ? t("emptyNeedsSource")
-            : canEdit
-              ? t("emptyText")
-              : t("emptyReadOnly")
+          archived
+            ? t("emptyArchived")
+            : addSource
+              ? t("emptyNeedsSource")
+              : canEdit
+                ? t("emptyText")
+                : t("emptyReadOnly")
         }
-        {...(needsSource && canAddSource
+        {...(addSource
           ? {
               action: (
                 <Button icon="plus" asChild>
@@ -169,7 +176,7 @@ export function DashboardView({
                 </Button>
               ),
             }
-          : !needsSource && canEdit
+          : canEdit
             ? {
                 action: (
                   <Button icon="pencil" asChild>
@@ -208,7 +215,8 @@ export function DashboardView({
         <DisplayModeSwitch mode={mode} onChange={setMode} />
       </div>
       {(dashboard.settings.dataFilters ?? []).length > 0 ? (
-        // The shared filter bar, drawn by tv.css like the surface.
+        // The shared filter bar, drawn by tv.css like the surface (its
+        // contrast, phone wrapping and inset: #1302).
         <div data-testid="dashboard-filters" className="min-w-0">
           <DashboardFilters
             workspaceId={workspaceId}

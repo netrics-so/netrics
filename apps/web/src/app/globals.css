@@ -614,6 +614,13 @@ button.danger:hover:not(:disabled) {
 
 /* ─── Dashboards (#50) ───────────────────────────────────────────────── */
 
+/* TV mode's and the Studio's loading.tsx ([dashboardId]/loading.tsx). */
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 16px;
+}
+
 .tile {
   display: flex;
   flex-direction: column;
@@ -623,6 +630,11 @@ button.danger:hover:not(:disabled) {
   border-radius: 8px;
   padding: 16px 18px 12px;
   background: #11141a;
+}
+
+.tile-skeleton {
+  background: var(--raised);
+  border-color: var(--border);
 }
 
 .tile-placeholder {

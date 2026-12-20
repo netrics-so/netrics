@@ -744,6 +744,8 @@ export const studioDe: Catalog<typeof studioEn> = {
   },
   dashboard: {
     slideShow: "Diashow",
+    loadFailed: "Dieses Dashboard konnte nicht geladen werden.",
+    backToWorkspaces: "Zurück zu deinen Workspaces",
     loading: "Dashboard wird geladen…",
     pageTitle: "Dashboard · netrics",
     breadcrumb: "Dashboards",
@@ -765,6 +767,8 @@ export const studioDe: Catalog<typeof studioEn> = {
     emptyText: "Füg im Studio Widgets hinzu, dann zeigen sie hier Live-Daten.",
     emptyReadOnly:
       "Noch hat niemand Widgets hinzugefügt. Deine Rolle kann Dashboards ansehen, nicht ändern.",
+    emptyArchived:
+      "Es ist archiviert und darum schreibgeschützt. Wechsle über sein Update zurück, um es zu bearbeiten.",
     emptyNeedsSource:
       "Widgets zeigen Zahlen aus deinen Quellen. Füg zuerst eine Quelle hinzu, dann baust du dieses Dashboard im Studio.",
     addSource: "Quelle hinzufügen",

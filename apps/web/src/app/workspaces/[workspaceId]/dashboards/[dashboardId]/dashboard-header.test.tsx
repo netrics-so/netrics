@@ -184,6 +184,36 @@ describe("DashboardHeader (plan Task 16)", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("an archived dashboard a screen still shows says both", async () => {
+    await mount({
+      dashboard: { id: ID, name: "Lobby (archived)", archived: true },
+      screenCount: 1,
+    });
+    expect(header().textContent).toContain(card.archived);
+    expect(header().textContent).toContain("On 1 screen");
+  });
+
+  it("screens that could not be read: no chip, and Delete asks without a count", async () => {
+    deleteDashboard.mockResolvedValue(undefined);
+    await mount({ screenCount: null });
+    expect(header().textContent).not.toContain(card.notShown);
+    expect(header().textContent).not.toMatch(/On \d+ screens?/);
+    const more = document.querySelector<HTMLButtonElement>(
+      `header button[aria-label="${list.moreActions}"]`,
+    )!;
+    await act(async () => {
+      more.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await act(async () => {
+      named('[role="menuitem"]', list.menu.delete)[0]!.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain(list.deleteScreensUnknown);
+    expect(dialog.textContent).not.toContain(list.deleteNotShown);
+  });
+
   it("offers Change apps for a store-template dashboard", async () => {
     await mount({ changeAppsHref: `/workspaces/${WS}/dashboards/stores?x=1` });
     const more = document.querySelector<HTMLButtonElement>(

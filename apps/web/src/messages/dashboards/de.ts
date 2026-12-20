@@ -368,6 +368,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "{count, plural, one {Der Bildschirm, der es zeigt, zeigt dann nichts mehr.} other {Die # Bildschirme, die es zeigen, zeigen dann nichts mehr.}} Das lässt sich nicht rückgängig machen.",
     deleteNotShown:
       "Kein Bildschirm zeigt es. Das lässt sich nicht rückgängig machen.",
+    deleteScreensUnknown:
+      "Jeder Bildschirm, der es zeigt, zeigt dann nichts mehr. Das lässt sich nicht rückgängig machen.",
     deleteConfirm: "Dashboard löschen",
     deleted: "{name} gelöscht",
     empty: {

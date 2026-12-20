@@ -730,6 +730,8 @@ export const studioEn = {
   },
   dashboard: {
     slideShow: "slide show",
+    loadFailed: "This dashboard could not be loaded.",
+    backToWorkspaces: "Back to your workspaces",
     loading: "Loading dashboard…",
     pageTitle: "Dashboard · netrics",
     breadcrumb: "Dashboards",
@@ -751,6 +753,8 @@ export const studioEn = {
     emptyText: "Add widgets in the Studio, and they show here with live data.",
     emptyReadOnly:
       "Nobody has added widgets yet. Your role can view dashboards, not change them.",
+    emptyArchived:
+      "It is archived, so it is read-only. Switch back from its update to edit it.",
     emptyNeedsSource:
       "Widgets show numbers from your sources. Add a source first, then build this dashboard in the Studio.",
     addSource: "Add source",

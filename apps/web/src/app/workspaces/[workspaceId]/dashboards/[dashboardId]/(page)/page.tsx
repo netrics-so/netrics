@@ -12,7 +12,6 @@ import {
   getTheme,
   getWorkspace,
   listConnections,
-  listDevices,
   listStudioImages,
   listTemplateInstalls,
   listWorkspaceMetrics,
@@ -30,6 +29,7 @@ import { referencedImageIds } from "@/lib/studio-widgets";
 
 import { DashboardHeader } from "../dashboard-header";
 import { DashboardView } from "../dashboard-view";
+import { readScreenCount } from "../screen-count";
 import type { TileConnection } from "../metric-tile";
 
 export const dynamic = "force-dynamic";
@@ -54,14 +54,17 @@ interface DashboardPageProps {
  * role without `dashboards:view` gets the no-access state; an id that does
  * not exist is not found (not-found.tsx, back to Dashboards).
  *
- * The screens that show it are counted from `listDevices`, for a role
- * with `devices:view` only (getDashboard carries no count): the chip
+ * The screens that show it are counted from `listDevices`
+ * (readScreenCount), for a role with `devices:view` only (getDashboard
+ * carries no count), and only as an extra: a failed read leaves the count
+ * unknown and the page renders without the chip. The count feeds the chip
  * "On 2 screens" or "Not shown", and Delete's question.
  *
- * It sits in the route group `(page)` with its loading.tsx, so that
- * skeleton is this page's alone: TV mode and the Studio below
- * `[dashboardId]` keep loading as they did (an admin skeleton in front of
- * a wall screen would be wrong, and it shifted their first render).
+ * It sits in the route group `(page)` with its own loading.tsx, error.tsx
+ * and not-found.tsx, so those are this page's alone. A boundary file at
+ * `[dashboardId]` or above also reaches TV mode and the Studio below it:
+ * theirs stay `[dashboardId]/loading.tsx` and `error.tsx` as they were,
+ * and they have no not-found.tsx (Next's own 404).
  */
 export default async function DashboardPage({ params }: DashboardPageProps) {
   const { workspaceId, dashboardId } = await params;
@@ -91,7 +94,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
 
   const [
     installs,
-    devices,
+    screenCount,
     { metrics },
     { connections },
     workspaceResult,
@@ -101,9 +104,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
     archived || canChangeApps
       ? listTemplateInstalls(forwarded, workspaceId)
       : [],
-    seesScreens
-      ? listDevices(forwarded, workspaceId).then((r) => r.devices)
-      : null,
+    seesScreens ? readScreenCount(forwarded, workspaceId, dashboard.id) : null,
     listWorkspaceMetrics(forwarded, workspaceId),
     listConnections(forwarded, workspaceId),
     getWorkspace(forwarded, workspaceId),
@@ -126,14 +127,6 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
             install.dashboardIds.includes(dashboard.id),
         )
       : undefined;
-  // As the Dashboards list counts them: screens not revoked.
-  const screenCount =
-    devices === null
-      ? null
-      : devices.filter(
-          (device) =>
-            device.revokedAt === null && device.dashboardId === dashboard.id,
-        ).length;
   const byId: Record<string, TileConnection> = Object.fromEntries(
     connections.map((connection) => [
       connection.id,
@@ -202,6 +195,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         connections={byId}
         canEdit={!archived && can(role, "dashboards:update")}
         canAddSource={can(role, "connections:create")}
+        archived={archived}
       />
     </Page>
   );

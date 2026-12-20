@@ -355,6 +355,8 @@ export const dashboardsEn = {
     deleteOnScreens:
       "{count, plural, one {The screen that shows it will show nothing.} other {The # screens that show it will show nothing.}} This can’t be undone.",
     deleteNotShown: "No screen shows it. This can’t be undone.",
+    deleteScreensUnknown:
+      "Any screen that shows it will show nothing. This can’t be undone.",
     deleteConfirm: "Delete dashboard",
     deleted: "{name} deleted",
     empty: {

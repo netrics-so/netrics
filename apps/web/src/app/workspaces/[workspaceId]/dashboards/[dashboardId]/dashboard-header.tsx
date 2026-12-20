@@ -85,8 +85,6 @@ export function DashboardHeader({
   const router = useRouter();
   const actions = useDashboardActions(workspaceId);
   const { archived } = dashboard;
-  // Why an archived dashboard is read-only, in a word: the Banner below
-  // the header says which update archived it and the way back.
   const href = dashboardHref(workspaceId, dashboard.id);
 
   const onScreens = useFlyoutParam("onscreens", {
@@ -100,6 +98,8 @@ export function DashboardHeader({
         : {}),
   });
 
+  // An archived dashboard's reason in a word; the Banner below the header
+  // says which update archived it and the way back.
   const studioReason = archived
     ? list("card.archivedOther")
     : can.edit
@@ -162,23 +162,37 @@ export function DashboardHeader({
             {
               id: dashboard.id,
               name: dashboard.name,
-              // Who may delete may see screens: never null then.
-              screenCount: screenCount ?? 0,
+              // Null when the screens could not be read: the question
+              // then says it without a count.
+              screenCount,
             },
             { after: { navigate: dashboardsHref(workspaceId) } },
           ),
       },
   ];
 
-  const chips = archived ? (
-    <StatusChip tone="neutral">{list("card.archived")}</StatusChip>
-  ) : screenCount === null ? null : screenCount > 0 ? (
-    <StatusChip tone="ok">
-      {list("card.onScreens", { count: screenCount })}
-    </StatusChip>
-  ) : (
-    <StatusChip tone="neutral">{list("card.notShown")}</StatusChip>
-  );
+  // Archived, and where it is shown: an archived dashboard a screen still
+  // shows says so too. No screen chip while the count is unknown (a role
+  // without `devices:view`, or the screens could not be read).
+  const screenChip =
+    screenCount === null ? null : screenCount > 0 ? (
+      <StatusChip tone="ok">
+        {list("card.onScreens", { count: screenCount })}
+      </StatusChip>
+    ) : archived ? null : (
+      <StatusChip tone="neutral">{list("card.notShown")}</StatusChip>
+    );
+  const chips =
+    archived && screenChip ? (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <StatusChip tone="neutral">{list("card.archived")}</StatusChip>
+        {screenChip}
+      </span>
+    ) : archived ? (
+      <StatusChip tone="neutral">{list("card.archived")}</StatusChip>
+    ) : (
+      screenChip
+    );
 
   const { slideCount, updatedAt } = dashboard;
   return (
