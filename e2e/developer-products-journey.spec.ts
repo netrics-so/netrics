@@ -7,6 +7,13 @@ import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
+import { hydrated } from "./support/hydrated.ts";
+import { gotoReady } from "./support/ready.ts";
+import { templates } from "./support/templates-page.ts";
+import {
+  developerProductsHref,
+  templatesHref,
+} from "../apps/web/src/lib/build-links.ts";
 import { pairScreen } from "./support/pairing.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
@@ -161,28 +168,23 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
     connections: [connections.apple, connections.play],
     groups: [],
   });
-  const { dashboardId: developerId } = await install(
-    page,
-    workspaceId,
-    "developer",
-    {
+  const { dashboardId: developerId, requestId: developerRequest } =
+    await install(page, workspaceId, "developer", {
       name: "Developer portfolio",
       connections: Object.values(connections),
       links: [],
-    },
-  );
+    });
   const screen = await pairScreen(page, workspaceId, {
     name: "Office TV",
     dashboardId: developerId,
   });
 
-  // From the template page to the install's products.
-  await page.goto(`/workspaces/${workspaceId}/dashboards/developer`);
-  await page
-    .getByRole("link", {
-      name: fill(d.productsLinkNamed, { name: "Developer portfolio" }),
-    })
-    .click();
+  // From the Templates index (the installs' list, plan Task 21) to the
+  // install's products.
+  await gotoReady(page, templatesHref(workspaceId));
+  const row = templates(page, locale).rowLink("Developer portfolio");
+  await hydrated(row);
+  await row.click();
   await expect(
     page.getByRole("heading", {
       name: fill(p.titleNamed, { name: "Developer portfolio" }),
@@ -251,12 +253,7 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
   await expect(storeTabs.filter({ hasText: "Focus" })).toHaveCount(1);
 
   // Rename it: the project, its slide and the App Portfolio product.
-  await page.goto(`/workspaces/${workspaceId}/dashboards/developer`);
-  await page
-    .getByRole("link", {
-      name: fill(d.productsLinkNamed, { name: "Developer portfolio" }),
-    })
-    .click();
+  await gotoReady(page, developerProductsHref(workspaceId, developerRequest));
   await page
     .getByRole("button", { name: fill(p.renameNamed, { name: "Focus" }) })
     .click();
@@ -288,12 +285,7 @@ test("adds, renames and unlinks a product in one flow, slides included", async (
   const showing = await screen();
 
   // Unlink it: its slide goes, the resources are free again.
-  await page.goto(`/workspaces/${workspaceId}/dashboards/developer`);
-  await page
-    .getByRole("link", {
-      name: fill(d.productsLinkNamed, { name: "Developer portfolio" }),
-    })
-    .click();
+  await gotoReady(page, developerProductsHref(workspaceId, developerRequest));
   await page
     .getByRole("button", { name: fill(p.unlinkNamed, { name: "Focus Pro" }) })
     .click();

@@ -1762,3 +1762,116 @@ test.describe("stores-wizard", () => {
     });
   });
 });
+
+// The Developer Portfolio install wizard (Task 23): `developer-wizard-
+// sources` (the name and four sources: Railway in the seed's project,
+// PostHog and Vercel without one, an HTTP check still being set up with
+// its reason, chip and "Finish setting up"), laptop in all three
+// engines, tablet, wide and both phones; `developer-wizard-review` (the
+// choices, the project's slide, what creating it does), laptop dark and
+// phone light; `developer-wizard-done` (made: Open dashboard, Add
+// products, Install another), tablet light. The empty state (no source)
+// has no baseline: the journeys and the gallery cover it. 10 baselines.
+test.describe("developer-wizard", () => {
+  const d = dashboardsEn.developerInstall;
+  /** Four developer sources, as set up by a sync (no network). */
+  async function sources(seed: { workspaceId: string; projectId: string }) {
+    const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+    try {
+      for (const [connector, name, pending, project, resources] of [
+        ["railway", "Railway team", false, seed.projectId, 3],
+        ["posthog", "PostHog EU", false, null, 1],
+        ["vercel", "Vercel", false, null, 2],
+        ["http-check", "Uptime checks", true, null, 0],
+      ] as const) {
+        const [row] = await sql<{ id: string }[]>`
+          insert into connections
+            (workspace_id, connector_id, name, setup_pending, project_id)
+          values (${seed.workspaceId}, ${connector}, ${name}, ${pending},
+            ${project})
+          returning id`;
+        for (let at = 0; at < resources; at++)
+          await sql`insert into connection_resources
+              (connection_id, workspace_id, resource_id, name, kind)
+            values (${row!.id}, ${seed.workspaceId}, ${`${connector}-${at}`},
+              ${`service-${at}`}, 'project')`;
+      }
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+  async function open(page: Page, context: BrowserContext, v: Variant) {
+    const seed = await openBuildPage(
+      page,
+      context,
+      v,
+      (s) => `/workspaces/${s.workspaceId}/templates`,
+    );
+    await sources(seed);
+    await page.goto(
+      `${ORIGIN}/workspaces/${seed.workspaceId}/dashboards/developer`,
+    );
+    const frame = page.getByTestId("developer-install");
+    await expect(frame.getByRole("checkbox")).toHaveCount(4);
+    const next = frame.getByRole("button", {
+      name: d.footer.continue,
+      exact: true,
+    });
+    await hydrated(next);
+    return { frame, next };
+  }
+
+  forEachPageVariant((v) => {
+    const size = v.size.name;
+    if (
+      !(size === "laptop" && v.theme === "light") &&
+      !(size === "tablet" && v.theme === "dark") &&
+      !(size === "wide" && v.theme === "light") &&
+      size !== "phone"
+    )
+      return;
+    test(`developer-wizard-sources ${v.id}`, async ({ page, context }) => {
+      await open(page, context, v);
+      await checkBuildPage(page, "developer-wizard-sources", v, {
+        unpinned: true,
+      });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    if (
+      !(v.size.name === "laptop" && v.theme === "dark") &&
+      !(v.size.name === "phone" && v.theme === "light")
+    )
+      return;
+    test(`developer-wizard-review ${v.id}`, async ({ page, context }) => {
+      const { frame, next } = await open(page, context, v);
+      await next.click();
+      await expect(
+        page.getByRole("heading", { name: d.review.title }),
+      ).toBeVisible();
+      await expect(frame.getByText("Railway team (Railway)")).toBeVisible();
+      await checkBuildPage(page, "developer-wizard-review", v, {
+        unpinned: true,
+      });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    if (!(v.size.name === "tablet" && v.theme === "light")) return;
+    test(`developer-wizard-done ${v.id}`, async ({ page, context }) => {
+      const { frame, next } = await open(page, context, v);
+      await next.click();
+      const create = frame.getByRole("button", {
+        name: d.footer.create,
+        exact: true,
+      });
+      await expect(create).toBeVisible();
+      await create.click();
+      const dashboard = page.getByRole("link", { name: d.done.open });
+      await expect(dashboard).toBeVisible({ timeout: 90_000 });
+      await hydrated(dashboard);
+      await checkBuildPage(page, "developer-wizard-done", v);
+    });
+  });
+});

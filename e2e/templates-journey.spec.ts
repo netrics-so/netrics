@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 
-import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
-import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import {
@@ -19,6 +17,7 @@ import { ownerUrl } from "./support/owner-db.ts";
 import { hydrated } from "./support/hydrated.ts";
 import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
+import { templates, templatesText } from "./support/templates-page.ts";
 import { seedBuildWorkspace } from "./visual/build-seed.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
@@ -37,41 +36,10 @@ import { expectNoHorizontalOverflow } from "./visual/variants.ts";
  * its menu.
  */
 
-const text = (locale: Locale) =>
-  (locale === "de" ? dashboardsDe : dashboardsEn) as typeof dashboardsEn;
+const text = templatesText;
 
 const url = (path: string) => `${ORIGIN}${path}`;
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-function templates(page: Page, locale: Locale) {
-  const t = text(locale);
-  const p = t.templatesPage;
-  const grid = page.getByRole("list", { name: p.start.label });
-  const table = page.getByRole("table", { name: p.table.label });
-  const titles = {
-    stores: t.storeTemplate.title,
-    developer: t.developerTemplate.title,
-    overview: p.cards.overview.title,
-    brand: p.cards.brand.title,
-    blank: p.cards.blank.title,
-  };
-  return {
-    p,
-    u: t.storeUpdate,
-    titles,
-    grid,
-    table,
-    // A card is one link named by its title first (a disabled one is a
-    // role="link" without href).
-    card: (title: string) =>
-      grid.getByRole("link", { name: new RegExp(`^${escape(title)}`) }),
-    row: (name: string) => table.getByRole("row", { name: new RegExp(name) }),
-    rowLink: (name: string) =>
-      table.getByRole("link", { name: new RegExp(`^${escape(name)}`) }),
-    rowMenu: (name: string) =>
-      table.getByRole("button", { name: fill(p.menuLabel, { name }) }),
-  };
-}
 
 async function openTemplates(page: Page, workspaceId: string) {
   await gotoReady(page, templatesHref(workspaceId));
@@ -358,7 +326,8 @@ test("a workspace without a source: each card says what it needs and still opens
   await addSource.click();
   await expect(page).toHaveURL(url(addSourceHref(workspaceId)));
 
-  // The Developer Portfolio's page (legacy until Task 23) likewise.
+  // The Developer Portfolio's wizard (plan Task 23): its first step
+  // says what it reads and how to come back, and leads to Add source.
   await openTemplates(page, workspaceId);
   const developer = $.card($.titles.developer);
   await expect(developer).toContainText($.p.cards.needsSource);
@@ -367,10 +336,17 @@ test("a workspace without a source: each card says what it needs and still opens
   await expect(page).toHaveURL(
     url(`/workspaces/${workspaceId}/dashboards/developer`),
   );
-  await expect(page.getByText(t.developerTemplate.empty)).toBeVisible();
   await expect(
-    page.getByRole("link", { name: t.developerTemplate.connect }),
-  ).toHaveAttribute("href", `/workspaces/${workspaceId}/sources`);
+    page.getByText(t.developerInstall.sources.emptyTitle),
+  ).toBeVisible();
+  await expect(
+    page.getByText(t.developerInstall.sources.emptyText),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByTestId("developer-install")
+      .getByRole("link", { name: t.developerInstall.sources.addSource }),
+  ).toHaveAttribute("href", addSourceHref(workspaceId));
 
   // Overview opens the create flyout on its choice, which offers Add
   // source itself.

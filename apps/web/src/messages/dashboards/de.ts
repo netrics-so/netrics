@@ -135,28 +135,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
   },
   developerTemplate: {
     title: "Developer-Portfolio",
-    subtitle:
-      "Was nicht läuft, was heute ausgeliefert wurde, die Kosten dieses Monats und aktive Nutzer, mit einer Folie je Projekt. Die Zahlen bleiben bearbeitbare Kennzahlen.",
-    back: "Zurück zu den Dashboards",
-    roleCannot:
-      "Bearbeiter, Admins und Inhaber eines Workspaces können diese Vorlagen installieren.",
     defaultName: "Developer-Portfolio",
-    empty:
-      "Verbinde Railway, Vercel, Hetzner Cloud, HTTP-Checks, PostHog, Search Console, App Store Connect oder Google Play, um zu beginnen.",
-    connect: "Quellen verbinden",
-    name: "Name des Dashboards",
-    connections: "1. Quellen wählen",
-    connectionsHelp:
-      "Jede Auswahl funktioniert: Eine Quelle, die du weglässt, lässt nur ihre Zahlen weg.",
-    projectsTitle: "2. Projekte",
-    projectsHelp:
-      "Jedes Projekt bekommt eine Folie. Die Ressourcen einer Quelle gehören zum Projekt ihrer Verbindung; du kannst sie später in der Zuordnungstabelle unter Daten anders zuordnen.",
-    noProjects:
-      "Dieser Workspace hat noch keine Projekte: Das Dashboard beginnt nur mit der Übersicht.",
-    inProject: "Projekt: {name}",
-    noProject: "Kein Projekt",
-    resources: "{count, plural, one {# Ressource} other {# Ressourcen}}",
-    setupPending: "Einrichtung abschließen",
     connectors: {
       railway: "Railway",
       vercel: "Vercel",
@@ -167,18 +146,101 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "app-store-connect": "App Store Connect",
       "google-play": "Google Play",
     },
-    install: "Dashboard erstellen",
-    chosen:
-      "{count, plural, one {# Quelle} other {# Quellen}} gewählt, höchstens {max}.",
-    tooMany: "Wähle höchstens {max} Quellen: Ein Dashboard liest bis zu {max}.",
-    installing: "Dashboard wird erstellt…",
-    omitted: "Das Dashboard ist voll: {names} erscheinen nur in der Übersicht.",
-    open: "Dashboard öffnen",
-    installed: "Deine Developer-Portfolios",
-    installedHelp:
-      "Füge einem davon ein Produkt hinzu: Seine App, Website, Dienste und Checks bekommen eine Folie.",
-    productsLink: "Produkte",
-    productsLinkNamed: "Produkte von {name}",
+  },
+  developerInstall: {
+    title: "Developer-Portfolio installieren",
+    description:
+      "Was nicht läuft, was heute ausgeliefert wurde, die Kosten dieses Monats und aktive Nutzer, mit einer Folie je Projekt. Die Zahlen bleiben bearbeitbare Kennzahlen.",
+    back: "Zurück zu Vorlagen",
+    stepper: {
+      label: "Installationsschritte",
+      compact: "Schritt {current} von {total}",
+      completed: "erledigt",
+      upcoming: "noch nicht begonnen",
+      steps: {
+        sources: "Quellen",
+        review: "Prüfen",
+        done: "Fertig",
+      },
+    },
+    footer: {
+      back: "Zurück",
+      continue: "Weiter",
+      create: "Dashboard erstellen",
+      creating: "Dashboard wird erstellt…",
+    },
+    sources: {
+      title: "Benenne es und wähle seine Quellen",
+      name: "Dashboard-Name",
+      nameHelp:
+        "Steht auf dem Dashboard und auf jedem Bildschirm, der es zeigt.",
+      nameMissing: "Gib einen Namen für das Dashboard ein.",
+      label: "Quellen",
+      help: "Jede Auswahl funktioniert: Eine Quelle, die du weglässt, lässt nur ihre Zahlen weg. {count, plural, =0 {Keine gewählt} one {# gewählt} other {# gewählt}}, höchstens {max}.",
+      tooMany:
+        "Wähle höchstens {max} Quellen: Ein Dashboard liest bis zu {max}.",
+      none: "Wähle mindestens eine Quelle.",
+      noneReady: "Richte zuerst eine Quelle fertig ein.",
+      row: "{connector} · {count, plural, one {# Ressource} other {# Ressourcen}} · {project}",
+      inProject: "Projekt: {name}",
+      noProject: "Kein Projekt",
+      pending: "Einrichtung offen",
+      pendingReason: "Richte sie fertig ein, bevor du sie wählst.",
+      finishSetup: "{name} fertig einrichten",
+      loading: "Deine Quellen werden geladen…",
+      loadFailed: "Deine Quellen konnten nicht geladen werden.",
+      retry: "Erneut versuchen",
+      emptyTitle: "Verbinde zuerst eine Quelle",
+      emptyText:
+        "Das Developer-Portfolio liest Railway, Vercel, Hetzner Cloud, HTTP-Checks, PostHog, Search Console, App Store Connect oder Google Play. Füge eine davon als Quelle hinzu und komm dann über Vorlagen und Developer-Portfolio hierher zurück.",
+      emptyNoRole:
+        "Das Developer-Portfolio liest Railway, Vercel, Hetzner Cloud, HTTP-Checks, PostHog, Search Console, App Store Connect oder Google Play. Ein Workspace-Editor, Admin oder Inhaber kann eine davon als Quelle hinzufügen.",
+      addSource: "Quelle hinzufügen",
+    },
+    review: {
+      title: "Prüfen und erstellen",
+      facts: {
+        name: "Dashboard",
+        sources: "Quellen",
+        slides: "Folien",
+      },
+      source: "{name} ({connector})",
+      slidesProjects:
+        "Eine Übersicht, danach eine Folie je Projekt: {projects}",
+      slidesOverview:
+        "Nur die Übersicht: Keine der gewählten Quellen gehört zu einem Projekt.",
+      slidesNoProject: "Quellen ohne Projekt zählen nur in der Übersicht.",
+      creates: "Was das Erstellen bewirkt",
+      createsDashboard:
+        "Erstellt das Dashboard „{name}“ und unter Daten & Kennzahlen seine Aufbereitungen und Kennzahlen, veröffentlicht, damit die Zahlen sofort erscheinen.",
+      createsReads:
+        "Liest, was die gewählten Quellen schon sammeln; an den Quellen selbst ändert sich nichts.",
+      createsScreens:
+        "Ändert keinen Bildschirm: Das Dashboard erscheint erst auf einem Bildschirm, wenn du es dort zeigst.",
+      createsUndo:
+        "Alles bleibt änderbar: die Produkte und ihre Folien unter Vorlagen, das Projekt einer Ressource in der Zuordnungstabelle unter Daten, Folien und Widgets im Studio. Löschst du das Dashboard auf seiner Seite, bleiben die Daten.",
+      issues: "Bevor du es erstellst",
+      issueName: "Gib einen Namen für das Dashboard ein.",
+      blocked:
+        "{count, plural, one {Fülle zuerst # Angabe aus.} other {Fülle zuerst # Angaben aus.}}",
+      failed: "Das Dashboard konnte nicht erstellt werden",
+      failedText: "Deine Auswahl bleibt erhalten. {reason}",
+    },
+    done: {
+      title: "{name} ist bereit",
+      text: "Das Dashboard hat seine Übersicht und Folien. Füge ein Produkt hinzu, damit seine App, Website, Dienste und Checks eine eigene Folie bekommen. Noch zeigt es kein Bildschirm: Zeig es auf einem, wann du willst.",
+      omitted:
+        "Ein Dashboard zeigt höchstens 12 Folien und 48 Daten-Widgets, daher erscheinen diese Projekte nur in der Übersicht: {projects}.",
+      open: "Dashboard öffnen",
+      products: "Produkte hinzufügen",
+      another: "Weiteres installieren",
+    },
+    errors: {
+      sourceUnusable:
+        "{names} lässt sich nicht mehr nutzen. Richte die Quelle fertig ein oder installiere mit den anderen Quellen.",
+      sourceGone:
+        "Eine gewählte Quelle wurde inzwischen gelöscht. Prüfe die Quellen und mach weiter.",
+    },
   },
   developerProducts: {
     title: "Produkte",
