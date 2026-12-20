@@ -18,7 +18,8 @@ import {
  * it; before that, Back walks the steps one at a time and asks nothing
  * between them. In all six setups (Next's history patch not at all,
  * outside or inside the module's wrapper; with and without the
- * Navigation API).
+ * Navigation API). The wizard as the tab's first entry needs a history
+ * of its own: leave-guard-finished-first-*.test.tsx.
  */
 
 vi.mock("next/navigation", () => ({
@@ -66,9 +67,15 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-/** Templates, then the wizard: work on Sources, Scope, Review, then Done. */
-async function walkToDone(setup: Setup): Promise<Kit> {
-  const kit = await startHistory(setup, ["/templates", "/w/stores"], loadKit);
+/**
+ * The wizard after `before` (Templates, or nothing: the wizard as the
+ * tab's first entry): work on Sources, Scope, Review, then Done.
+ */
+async function walkToDone(
+  setup: Setup,
+  before: string[] = ["/templates"],
+): Promise<Kit> {
+  const kit = await startHistory(setup, [...before, "/w/stores"], loadKit);
   ({ unmount } = await kit.mountI18n(kit.h(kit.Wizard)));
   await settle(kit);
   await kit.act(async () => kit.page.setDirty(true));
@@ -83,45 +90,47 @@ async function walkToDone(setup: Setup): Promise<Kit> {
   await kit.act(async () => kit.page.setDirty(false));
   await kit.act(async () => kit.guard.pushPageState("/w/stores?step=done"));
   await settle(kit);
+  await kit.act(async () => kit.page.setDone(true));
+  await settle(kit);
   return kit;
 }
 
 describe.each(SETUPS)("a finished flow ($name)", (setup) => {
-  it("one Back from Done leaves the page, past every step, asking nothing", async () => {
+  it("rule 1: it only carries on a Back the reader pressed (one press leaves, past every step; no press, no move)", async () => {
     const kit = await walkToDone(setup);
-    await kit.act(async () => kit.page.setDone(true));
-    await settle(kit);
     model.codeMoves = 0;
+    await settle(kit, 600);
+    expect(model.codeMoves).toBe(0);
     await kit.act(async () => user.back());
     await settle(kit, 120);
     expect(where(), describeHistory()).toBe("/templates");
     expect(question()).toBeNull();
-    // The module only carried the reader's one press on.
     expect(model.codeMoves).toBeGreaterThan(0);
   });
 
-  it("not marked finished, Back from Done shows the step before it", async () => {
+  it("rule 2: it never acts on Forward (Back leaves; Forward returns; Forward again goes on)", async () => {
     const kit = await walkToDone(setup);
     await kit.act(async () => user.back());
     await settle(kit, 120);
-    expect(where(), describeHistory()).toBe("/w/stores?step=review");
-    expect(question()).toBeNull();
-  });
-
-  it("let go (the page unmounts, or the flow starts again): Back is a plain Back", async () => {
-    const kit = await walkToDone(setup);
-    await kit.act(async () => kit.page.setDone(true));
-    await settle(kit);
+    expect(where(), describeHistory()).toBe("/templates");
+    model.codeMoves = 0;
+    await kit.act(async () => user.forward());
+    await settle(kit, 120);
+    expect(where(), describeHistory()).toBe("/w/stores");
+    // The wizard shows Done there: the flow is marked on that entry.
     await kit.act(async () => kit.page.setDone(false));
+    await kit.act(async () => kit.page.setDone(true));
     await settle(kit);
-    await kit.act(async () => user.back());
+    await kit.act(async () => user.forward());
     await settle(kit, 120);
-    expect(where(), describeHistory()).toBe("/w/stores?step=review");
+    expect(where(), describeHistory()).toBe("/w/stores?step=scope");
+    await settle(kit, 600);
+    expect(where(), describeHistory()).toBe("/w/stores?step=scope");
+    expect(model.codeMoves).toBe(0);
   });
 
-  it("while a guard holds unsaved work, the guard's own rules decide Back", async () => {
+  it("rule 3: while a guard holds unsaved work, the guard's own rules decide Back", async () => {
     const kit = await walkToDone(setup);
-    await kit.act(async () => kit.page.setDone(true));
     await kit.act(async () => kit.page.setDirty(true));
     await settle(kit);
     await kit.act(async () => user.back());
@@ -130,5 +139,14 @@ describe.each(SETUPS)("a finished flow ($name)", (setup) => {
     // there, as without a finished flow; never off the page unasked.
     expect(where(), describeHistory()).toBe("/w/stores?step=review");
     expect(question()).toBeNull();
+  });
+
+  it("rule 4: it never outlives its flow (released, Back is a plain Back)", async () => {
+    const kit = await walkToDone(setup);
+    await kit.act(async () => kit.page.setDone(false));
+    await settle(kit);
+    await kit.act(async () => user.back());
+    await settle(kit, 120);
+    expect(where(), describeHistory()).toBe("/w/stores?step=review");
   });
 });

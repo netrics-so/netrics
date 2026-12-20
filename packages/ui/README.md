@@ -870,6 +870,12 @@ sees:
   first tab) is asked about one Back early; Stay keeps everything.
 - Forward after a Leave can reach the clean create form of a flyout
   that had moved to what it made.
+- A finished wizard (`useFinishedPageStates`): one Back from its done
+  step leaves it, past its steps; Forward and a guard with unsaved work
+  are left alone. Without the Navigation API, after a reload on done its
+  steps' entries are of another load: Back then shows done once per
+  earlier step. Opened as the tab's first page, the walk stops on its
+  first step's entry, which shows done.
 
 ## Tables
 

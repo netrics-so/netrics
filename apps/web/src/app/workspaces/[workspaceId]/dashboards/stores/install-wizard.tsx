@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -14,12 +13,14 @@ import { flushSync } from "react-dom";
 
 import type { StoreTemplateOptions } from "@netrics/contracts";
 import { Button } from "@netrics/ui/components/button";
+import { Skeleton } from "@netrics/ui/components/skeleton";
 import { Stepper, type StepperStep } from "@netrics/ui/components/stepper";
 import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 
 import { ShallowLink } from "@/components/page/shallow-link";
 import { appPortfolioHref, templatesHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
+import { usePressGate } from "@/lib/press-gate";
 import {
   pushPageState,
   replacePageState,
@@ -158,7 +159,9 @@ export function InstallWizard({
   // Back or Forward to a step the choices no longer reach) is written as
   // the step shown, whenever the URL changes to one, once the sources are
   // known. Not once installed: every step shows Done then.
-  const known = install.optionsState === "ready";
+  // Not before the session's install was looked for: a reload on Done
+  // or Back from its dashboard must not be written as another step.
+  const known = install.optionsState === "ready" && install.checked;
   const installed = install.result !== null;
   useEffect(() => {
     if (!known || installed) return;
@@ -171,14 +174,12 @@ export function InstallWizard({
   // leaves the wizard, past its steps (lib/leave-guard).
   useFinishedPageStates(step === "done" && installed);
 
-  // "Create dashboard" takes a pointer's press only when that press began
-  // on it, on Review: never one that began on the step before (a double
-  // click on Products' Continue, Create now under the pointer). A press by
-  // keyboard (Enter, Space on the focused button) is its own.
-  const createPressed = useRef(false);
-  useLayoutEffect(() => {
-    createPressed.current = false;
-  }, [step]);
+  // The action of a step that just appeared ("Create dashboard", and the
+  // Continue that leads to Review) takes a pointer press only once the
+  // step has been on screen for a moment (usePressGate): a double click,
+  // a slow second click or a double tap that began on the step before
+  // never installs. Keyboard presses count at once.
+  const gate = usePressGate(step);
 
   // The focus after a step change goes to the title (WizardFrame), unless
   // a field is waiting for it: this effect runs after the frame's.
@@ -252,8 +253,7 @@ export function InstallWizard({
   // the same answer), and one move to Done for it.
   const toDone = useRef(false);
   const create = async (event: MouseEvent<HTMLButtonElement>) => {
-    if (!deliberate(event) || install.missing.length) return;
-    if (event.detail > 0 && !createPressed.current) return;
+    if (!gate.accept(event) || install.missing.length) return;
     if ((await install.install()) && !toDone.current) {
       toDone.current = true;
       go("done");
@@ -340,9 +340,10 @@ export function InstallWizard({
         <Button
           key="continue"
           icon="chevron-right"
-          onKeyDown={noRepeat}
+          onPointerDown={gate.onPointerDown}
+          onKeyDown={gate.onKeyDown}
           onClick={(event) => {
-            if (deliberate(event)) go("review");
+            if (gate.accept(event)) go("review");
           }}
         >
           {t("footer.continue")}
@@ -363,10 +364,8 @@ export function InstallWizard({
                 }),
               }
             : {})}
-          onKeyDown={noRepeat}
-          onPointerDown={() => {
-            createPressed.current = true;
-          }}
+          onPointerDown={gate.onPointerDown}
+          onKeyDown={gate.onKeyDown}
           onClick={(event) => void create(event)}
         >
           {busy ? t("footer.creating") : t("footer.create")}
@@ -383,14 +382,23 @@ export function InstallWizard({
           <Link href={templatesHref(workspaceId)}>{t("back")}</Link>
         </Button>
       }
-      stepper={stepper}
+      // Until the session's install was looked for (a moment after
+      // hydration): the frame without a step, so neither the screen nor
+      // the URL shows a step that is not the one to show.
+      stepper={install.checked ? stepper : null}
       step={step}
-      footer={footer}
+      footer={install.checked ? footer : null}
       data-testid="store-install"
-      data-step={step}
+      {...(install.checked ? { "data-step": step } : {})}
     >
       {leaveDialog}
-      {step === "sources" ? (
+      {!install.checked ? (
+        <div className="flex min-w-0 flex-col gap-4" aria-busy="true">
+          <Skeleton className="h-5 w-1/2" />
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-11 w-full" />
+        </div>
+      ) : step === "sources" ? (
         <SourcesStep
           install={install}
           workspaceId={workspaceId}

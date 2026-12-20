@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { appPortfolioHref } from "../apps/web/src/lib/build-links.ts";
+import { PRESS_SETTLE_MS } from "../apps/web/src/lib/press-gate.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
@@ -31,6 +32,9 @@ async function toReview(
       "data-step",
       step,
     );
+    // The person reads the step before its action (usePressGate).
+    if (step === "products" || step === "review")
+      await page.waitForTimeout(PRESS_SETTLE_MS);
   }
 }
 

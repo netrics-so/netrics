@@ -16,6 +16,7 @@ import {
 const installStoreTemplate = vi.fn();
 const listStoreTemplateOptions = vi.fn();
 const listConnectionResources = vi.fn();
+const readStoreTemplateInstalls = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   installStoreTemplate: (...args: unknown[]) =>
@@ -24,6 +25,8 @@ vi.mock("@/lib/api", async (original) => ({
     listStoreTemplateOptions(...args) as unknown,
   listConnectionResources: (...args: unknown[]) =>
     listConnectionResources(...args) as unknown,
+  readStoreTemplateInstalls: (...args: unknown[]) =>
+    readStoreTemplateInstalls(...args) as unknown,
 }));
 
 const W = "00000000-0000-4000-8000-000000000001";
@@ -99,6 +102,8 @@ beforeEach(() => {
   installStoreTemplate.mockReset();
   listStoreTemplateOptions.mockReset();
   listConnectionResources.mockReset();
+  readStoreTemplateInstalls.mockReset();
+  readStoreTemplateInstalls.mockRejectedValue(new ApiError(503, "x"));
 });
 afterEach(async () => {
   while (mounted.length) await mounted.pop()!.unmount();
@@ -379,6 +384,120 @@ describe("useStoreInstall: the install request", () => {
     await mount();
     await run(() => hook.install());
     expect(hook.fieldError).toMatchObject({ step: "scope", field: "scope" });
+  });
+});
+
+describe("useStoreInstall: the session's install, checked with the server", () => {
+  const REQUEST = "00000000-0000-4000-8000-0000000000e1";
+  const listed = (dashboardIds: string[]) => ({
+    installs: [{ requestId: REQUEST, dashboardIds }],
+  });
+  const keep = (value: Record<string, unknown>) =>
+    window.sessionStorage.setItem(storeInstallKey(W), JSON.stringify(value));
+  const kept = () =>
+    JSON.parse(
+      window.sessionStorage.getItem(storeInstallKey(W)) ?? "null",
+    ) as Record<string, unknown> | null;
+
+  it("without one, the steps show at once", async () => {
+    await mount();
+    expect(hook.checked).toBe(true);
+    expect(readStoreTemplateInstalls).not.toHaveBeenCalled();
+  });
+
+  it("one the server lists shows Done", async () => {
+    readStoreTemplateInstalls.mockResolvedValue(listed([DASHBOARD]));
+    keep({
+      requestId: REQUEST,
+      dashboardId: DASHBOARD,
+      name: "Apps",
+      omitted: [],
+    });
+    await mount();
+    expect(hook.checked).toBe(true);
+    expect(hook.result).toMatchObject({
+      requestId: REQUEST,
+      dashboardId: DASHBOARD,
+    });
+  });
+
+  it("one whose dashboard is gone is forgotten: a fresh wizard", async () => {
+    readStoreTemplateInstalls.mockResolvedValue({ installs: [] });
+    keep({
+      requestId: REQUEST,
+      dashboardId: DASHBOARD,
+      name: "Apps",
+      omitted: [],
+    });
+    await mount();
+    expect(hook.checked).toBe(true);
+    expect(hook.result).toBeNull();
+    expect(kept()).toBeNull();
+  });
+
+  it("one sent and not answered (the page was left meanwhile) is Done once listed", async () => {
+    readStoreTemplateInstalls.mockResolvedValue(listed([DASHBOARD]));
+    keep({ requestId: REQUEST, name: "Apps" });
+    await mount();
+    expect(hook.result).toMatchObject({
+      requestId: REQUEST,
+      dashboardId: DASHBOARD,
+      name: "Apps",
+    });
+    expect(kept()).toMatchObject({ dashboardId: DASHBOARD });
+  });
+
+  it("one sent and not listed yet keeps its request id: installing again cannot make a second", async () => {
+    readStoreTemplateInstalls.mockResolvedValue({ installs: [] });
+    installStoreTemplate.mockResolvedValue(answered);
+    keep({ requestId: REQUEST, name: "Apps" });
+    await mount();
+    expect(hook.result).toBeNull();
+    await run(() => hook.install());
+    expect(
+      (installStoreTemplate.mock.calls[0]![1] as { requestId: string })
+        .requestId,
+    ).toBe(REQUEST);
+  });
+
+  it("is kept before the request is sent, so leaving while Create is pending never installs twice", async () => {
+    let answer!: (value: unknown) => void;
+    installStoreTemplate.mockReturnValue(
+      new Promise((done) => (answer = done)),
+    );
+    await mount();
+    await run(() => {
+      void hook.install();
+    });
+    const sentId = (
+      installStoreTemplate.mock.calls[0]![1] as { requestId: string }
+    ).requestId;
+    expect(kept()).toEqual({
+      requestId: sentId,
+      name: dashboardsEn.storeTemplate.defaultName,
+    });
+    // Left: the page unmounts while it is on its way; the answer still
+    // lands in the session.
+    await mounted.pop()!.unmount();
+    await act(async () => {
+      answer(answered);
+      await Promise.resolve();
+    });
+    expect(kept()).toMatchObject({ requestId: sentId, dashboardId: DASHBOARD });
+  });
+
+  it("the list cannot be read: a made install still shows Done", async () => {
+    keep({
+      requestId: REQUEST,
+      dashboardId: DASHBOARD,
+      name: "Apps",
+      omitted: ["Notes"],
+    });
+    await mount();
+    expect(hook.result).toMatchObject({
+      dashboardId: DASHBOARD,
+      omitted: ["Notes"],
+    });
   });
 });
 

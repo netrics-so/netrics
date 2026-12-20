@@ -16,6 +16,7 @@ import { clientRendered } from "../support/client-rendered.ts";
 import { hydrated } from "../support/hydrated.ts";
 import { fill } from "../support/labels.ts";
 import { ORIGIN } from "../support/origin.ts";
+import { PRESS_SETTLE_MS } from "../../apps/web/src/lib/press-gate.ts";
 import { ownerUrl } from "../support/owner-db.ts";
 import { startWorkspace } from "../support/session.ts";
 import { finishUpdate } from "../support/store-template.ts";
@@ -1601,6 +1602,9 @@ test.describe("stores-wizard", () => {
         "data-step",
         step,
       );
+      // The person reads the step before its action (usePressGate).
+      if (step === "products" || step === "review")
+        await page.waitForTimeout(PRESS_SETTLE_MS);
     }
   }
   const linkFocus = (page: Page) =>

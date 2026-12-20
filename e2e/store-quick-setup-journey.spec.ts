@@ -15,6 +15,7 @@ import { pairScreen } from "./support/pairing.ts";
 import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
+import { PRESS_SETTLE_MS } from "../apps/web/src/lib/press-gate.ts";
 import {
   installWithUpdate,
   OLD_MEASURE_NAME,
@@ -315,6 +316,9 @@ async function openWizard(page: Page, locale: Locale) {
         "data-step",
         step,
       );
+      // The person reads the step before its action (usePressGate).
+      if (step === "products" || step === "review")
+        await page.waitForTimeout(PRESS_SETTLE_MS);
     },
   };
 }
@@ -391,9 +395,11 @@ test("the install wizard walks Sources, Scope, Products, Review and Done by its 
     await expect(create).toHaveCount(0);
   };
 
-  // The session keeps it: a reload on Done shows Done, never the install.
+  // The session keeps it: a reload on Done shows Done, never the install,
+  // and the URL stays on Done (no step is written before it is known).
   await page.reload();
   await doneShown();
+  await expect(page).toHaveURL(url(`${w.base}?step=done`));
   // So does a link to any step.
   await gotoReady(page, `${w.base}?step=sources`);
   await doneShown();
@@ -407,6 +413,7 @@ test("the install wizard walks Sources, Scope, Products, Review and Done by its 
   );
   await page.goBack();
   await doneShown();
+  await expect(page).toHaveURL(url(`${w.base}?step=done`));
   await hydrated(page.getByRole("link", { name: i.done.open }));
   await page.goBack();
   await expect(page).toHaveURL(url(templatesHref(w.workspaceId)));

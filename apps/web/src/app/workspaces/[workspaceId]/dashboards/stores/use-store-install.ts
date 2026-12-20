@@ -10,6 +10,7 @@ import {
   installStoreTemplate,
   listConnectionResources,
   listStoreTemplateOptions,
+  readStoreTemplateInstalls,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { randomUuid } from "@/lib/uuid";
@@ -124,34 +125,42 @@ export function storeInstallKey(workspaceId: string): string {
   return `netrics.templateInstall.stores.${workspaceId}`;
 }
 
-function readInstalled(workspaceId: string): StoreInstallResult | null {
+/**
+ * What the session keeps: the install made (a result), or one sent and
+ * not answered yet (`dashboardId` missing: the page was left while it
+ * was on its way, or its answer was lost).
+ */
+type Kept = Omit<StoreInstallResult, "dashboardId" | "omitted"> &
+  Partial<Pick<StoreInstallResult, "dashboardId" | "omitted">>;
+
+function readInstalled(workspaceId: string): Kept | null {
   try {
     const raw = window.sessionStorage.getItem(storeInstallKey(workspaceId));
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<StoreInstallResult>;
-    return typeof value.requestId === "string" &&
-      typeof value.dashboardId === "string" &&
-      typeof value.name === "string" &&
-      Array.isArray(value.omitted)
-      ? {
-          requestId: value.requestId,
-          dashboardId: value.dashboardId,
-          name: value.name,
-          omitted: value.omitted.filter(
-            (app): app is string => typeof app === "string",
-          ),
-        }
-      : null;
+    if (typeof value.requestId !== "string" || typeof value.name !== "string")
+      return null;
+    return {
+      requestId: value.requestId,
+      name: value.name,
+      ...(typeof value.dashboardId === "string"
+        ? { dashboardId: value.dashboardId }
+        : {}),
+      ...(Array.isArray(value.omitted)
+        ? {
+            omitted: value.omitted.filter(
+              (app): app is string => typeof app === "string",
+            ),
+          }
+        : {}),
+    };
   } catch {
     // No storage (private mode, blocked): Done lasts for this page only.
     return null;
   }
 }
 
-function writeInstalled(
-  workspaceId: string,
-  value: StoreInstallResult | null,
-): void {
+function writeInstalled(workspaceId: string, value: Kept | null): void {
   try {
     const key = storeInstallKey(workspaceId);
     if (value) window.sessionStorage.setItem(key, JSON.stringify(value));
@@ -483,6 +492,13 @@ export function useStoreInstall(input: StoreInstallInput) {
       setFieldError(null);
       try {
         const sent = body();
+        // Kept before it is sent: leaving while it is on its way, and
+        // coming back, never installs a second one (the same request id
+        // answers the same install, or is refused for other choices).
+        writeInstalled(workspaceId, {
+          requestId: sent.requestId,
+          name: sent.name,
+        });
         const answer = await installStoreTemplate(workspaceId, sent);
         installed.current = true;
         const made: StoreInstallResult = {
@@ -519,12 +535,57 @@ export function useStoreInstall(input: StoreInstallInput) {
   }
 
   // The install this session made already: Done for it, never a fresh
-  // wizard (read after hydration; the server has no session storage).
+  // wizard. Read after hydration (the server has no session storage) and
+  // checked against the installs the server lists: one that is gone (its
+  // dashboard deleted) is forgotten; one sent and not answered keeps its
+  // request id. Until then the wizard shows no step (`checked`).
+  const [checked, setChecked] = useState(false);
   useEffect(() => {
-    const made = readInstalled(workspaceId);
-    if (!made || installed.current) return;
-    installed.current = true;
-    setResult(made);
+    const kept = readInstalled(workspaceId);
+    if (!kept) {
+      setChecked(true);
+      return;
+    }
+    let alive = true;
+    readStoreTemplateInstalls(workspaceId)
+      .then(
+        ({ installs }) =>
+          installs.find((entry) => entry.requestId === kept.requestId) ?? null,
+        () => undefined,
+      )
+      .then((listed) => {
+        if (!alive || installed.current) return;
+        const dashboardId =
+          listed === undefined
+            ? kept.dashboardId
+            : listed?.dashboardIds.find(
+                (id) => !kept.dashboardId || id === kept.dashboardId,
+              );
+        if (dashboardId) {
+          // Made (and still there, or the list could not be read).
+          const made: StoreInstallResult = {
+            requestId: kept.requestId,
+            dashboardId,
+            name: kept.name,
+            omitted: kept.omitted ?? [],
+          };
+          installed.current = true;
+          writeInstalled(workspaceId, made);
+          setResult(made);
+        } else if (kept.dashboardId) {
+          // Made, and gone since: a fresh wizard.
+          writeInstalled(workspaceId, null);
+        } else {
+          // Sent, not answered, not listed (yet): its request id again.
+          setRequestId(kept.requestId);
+        }
+      })
+      .finally(() => {
+        if (alive) setChecked(true);
+      });
+    return () => {
+      alive = false;
+    };
   }, [workspaceId]);
 
   /**
@@ -544,6 +605,8 @@ export function useStoreInstall(input: StoreInstallInput) {
   }
 
   return {
+    /** The session's install was looked for: the step can be shown. */
+    checked,
     startOver,
     state,
     options,

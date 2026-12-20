@@ -184,7 +184,8 @@ export function leavesPage(
  *    on another path. No entry of another page lies above the work
  *    (Forward cannot leave it).
  * 4. The module moves through the history only inside a Back the reader
- *    pressed, a Leave, or a close the page asked for (backPageState,
+ *    pressed (a finished flow's walk included, finishPageStates), a
+ *    Leave, or a close the page asked for (backPageState,
  *    releaseHistoryGuard). Typing, saving, Stay and the router's writes
  *    never move it and never change the URL.
  * 5. The module runs no timer to judge what the page shows. (One timer
@@ -238,6 +239,12 @@ export function leavesPage(
  *   stay.
  * - the router's own writes: a replace on the same path keeps the
  *   marks; a push on the same path becomes a page state of the family.
+ * - a Back while a flow is finished (finishPageStates: a wizard shows
+ *   Done for what it made), every guard clean, landing on an earlier
+ *   state of the flow's family: on past every state of that family, one
+ *   Back of the module's own each, as a Leave goes; it stops on the
+ *   first entry. Its listener runs while a flow is finished, guards or
+ *   none. Forward, a dirty guard, a released flow: nothing.
  *
  * Known limits (also in packages/ui/README.md), each with what the
  * reader sees
@@ -295,6 +302,14 @@ export function leavesPage(
  *   everything.
  * - Forward after a Leave can reach a state the reader saved past: the
  *   clean create form of a flyout that had moved to what it made.
+ * - A finished flow cannot tell Back from Forward without the Navigation
+ *   API when the entries are of another load (Done reloaded, or reached
+ *   again after leaving the tab's document): it does nothing then, and
+ *   Back from Done shows Done once per earlier step, as without it.
+ * - A finished flow as the tab's first entries: the walk stops on the
+ *   first entry, where Done shows; the press that found nothing below
+ *   leaves the reader there (without the Navigation API it is told only
+ *   after a moment).
  *
  * Marks carry a token unique to the document that made them; an earlier
  * document's are read the same way (they say what the entry is), never
@@ -468,14 +483,14 @@ function keepMarks() {
     existing.writing = false;
     existing.homeOfHere = homeOfHere;
     existing.replaced = followSentinel;
-    existing.pushed = notOnTop;
+    existing.pushed = pushedHere;
     return;
   }
   const state: Shared = {
     writing: false,
     homeOfHere,
     replaced: followSentinel,
-    pushed: notOnTop,
+    pushed: pushedHere,
   };
   history[SHARED] = state;
   const replace = history.replaceState.bind(history);
@@ -529,6 +544,15 @@ function followSentinel() {
 let topToken: string | null = null;
 function notOnTop() {
   topToken = null;
+}
+/**
+ * Somebody pushed an entry: it is not on top, and a finished flow stands
+ * on the new entry (not from a popstate listener: the flow compares the
+ * entry a traversal lands on with the one it left).
+ */
+function pushedHere() {
+  notOnTop();
+  if (finished) standHere(finished);
 }
 if (typeof window !== "undefined")
   window.addEventListener("popstate", notOnTop);
@@ -1163,11 +1187,10 @@ function onHistoryPop() {
     own();
     return;
   }
-  if (!sentinel && finished && onEarlierFinishedState(finished)) {
+  if (finished && finishedFlowPop(finished)) {
     // A Back from a finished flow (finishPageStates) onto one of its
     // earlier states: on past every state of the page, as Leave goes.
     guardsOwnPop = true;
-    pastFinishedFamily(finished)();
     return;
   }
   if (cameFromStale !== null && stateOf()?.[BASE] === cameFromStale) {
@@ -1399,11 +1422,27 @@ function stayInPlace(target: HistoryGuard, href: string) {
  * one page (`?step=`) ends on a state that shows what it made (Done);
  * every earlier state of the page would show that same Done again once
  * the flow is finished, so the reader's Back from it would seem to do
- * nothing, once per step. While a flow is marked finished, a Back that
- * lands on another state of its page's family goes on past every state
- * of that family (the walk Leave makes at Back, leaveAtBack) to the
- * entry before the page. The module never steps back by itself here: it
- * only carries on a Back the reader pressed. Forward is not touched.
+ * nothing, once per step. While a flow is marked finished, a Back the
+ * reader pressed that lands on an earlier state of its page's family
+ * goes on past every state of that family (the walk Leave makes at Back,
+ * leaveAtBack) to the entry before the page.
+ *
+ * Its five rules, each a test (leave-guard-finished.test.tsx):
+ * 1. It only carries on a Back the reader pressed; it never moves by
+ *    itself.
+ * 2. It never acts on Forward: it acts only when the entry landed on lies
+ *    below the one the page stood on, told by the Navigation API's index,
+ *    else by the entries' own ids (`${DOCUMENT}.${n}`, counted up as
+ *    entries are made, so of one document a smaller n is older). Where
+ *    neither tells (no Navigation API and entries of another load), it
+ *    does nothing.
+ * 3. It never acts while any guard of the page holds unsaved work: that
+ *    guard's own rules decide Back then.
+ * 4. It never outlives its flow: releasing the flow drops its queued
+ *    steps, and each step checks that its flow is still the current one.
+ * 5. It never steps back from the first entry: with the Navigation API
+ *    the walk stops at index 0; without it a step that finds nothing
+ *    below (no popstate within a moment) is dropped.
  */
 type Finished = {
   /** The family (home) of the page's states. */
@@ -1412,28 +1451,124 @@ type Finished = {
   path: string;
   /** The entry that shows the finished flow. */
   id: string;
+  /** Where the page stood last: its index (Navigation API) and id. */
+  at: { index: number | null; id: string | null };
+  /** Its queued steps and their give-up timers. */
+  pops: Set<() => void>;
+  timers: Set<ReturnType<typeof setTimeout>>;
 };
 let finished: Finished | null = null;
 
-/** The page stands on a state of the finished flow other than its own. */
-function onEarlierFinishedState(flow: Finished): boolean {
+/** The current entry's id, as its own state or its extra entry tells. */
+function idHere(): string | null {
+  const state = stateOf();
+  const dead = deadExtraToken();
+  return text(state?.[ID]) ?? (dead === null ? null : underOf(state).id);
+}
+
+/** The page stands on a state of the finished flow's family. */
+function onFinishedFamily(flow: Finished): boolean {
   if (window.location.pathname !== flow.path) return false;
   const state = stateOf();
   const dead = deadExtraToken();
   const identity = dead === null ? NO_UNDER : underOf(state);
   const id = text(state?.[ID]) ?? identity.id;
-  const family = text(state?.[HOME]) ?? id ?? identity.home;
-  return family === flow.family && id !== flow.id;
+  return (text(state?.[HOME]) ?? id ?? identity.home) === flow.family;
 }
 
-/** On past every entry of the finished flow's family, one Back each. */
-function pastFinishedFamily(flow: Finished) {
-  return () => {
-    if (window.location.pathname !== flow.path || !onEarlierFinishedState(flow))
+/** An id's place among the entries one load made; null: not ours. */
+function ordinal(id: string | null): { load: string; n: number } | null {
+  const at = id?.lastIndexOf(".") ?? -1;
+  if (!id || at < 0) return null;
+  const n = Number(id.slice(at + 1));
+  return Number.isInteger(n) ? { load: id.slice(0, at), n } : null;
+}
+
+/**
+ * The entry the page landed on lies below the one it stood on (a Back):
+ * by the Navigation API's index, else by the ids of one load; false when
+ * neither can tell.
+ */
+function landedBelow(flow: Finished): boolean {
+  const index = currentIndex();
+  if (index !== null && flow.at.index !== null) return index < flow.at.index;
+  const here = ordinal(idHere());
+  const before = ordinal(flow.at.id);
+  return !!here && !!before && here.load === before.load && here.n < before.n;
+}
+
+/** Remembers where the page stands now, for the next traversal. */
+function standHere(flow: Finished) {
+  flow.at = { index: currentIndex(), id: idHere() };
+}
+
+/** Lets go of a flow: no step of it may act any more. */
+function dropFlow(flow: Finished) {
+  for (const timer of flow.timers) clearTimeout(timer);
+  flow.timers.clear();
+  if (flow.pops.size) ownPops = ownPops.filter((pop) => !flow.pops.has(pop));
+  flow.pops.clear();
+  if (finished === flow) finished = null;
+}
+
+/**
+ * A traversal while a flow is finished, before the guards look at it:
+ * true when it was the flow's (a Back it carries on). Rule 2: only a
+ * Back; rule 3: not while a guard holds unsaved work.
+ */
+function finishedFlowPop(flow: Finished): boolean {
+  const back = landedBelow(flow);
+  if (
+    !back ||
+    sentinel !== null ||
+    needsSentinel() ||
+    !onFinishedFamily(flow)
+  ) {
+    standHere(flow);
+    return false;
+  }
+  stepPastFamily(flow);
+  return true;
+}
+
+/**
+ * One step of the walk past the flow's family: a Back of the module's
+ * own, queued as the flow's, given up when nothing lies below (rule 5).
+ * Each step checks first that its flow is still the finished one and
+ * that no guard turned dirty meanwhile (rules 3 and 4).
+ */
+function stepPastFamily(flow: Finished) {
+  if (finished !== flow) return;
+  if (currentIndex() === 0) {
+    standHere(flow);
+    return;
+  }
+  let moved = false;
+  const step = () => {
+    moved = true;
+    flow.pops.delete(step);
+    if (finished !== flow) return;
+    if (needsSentinel() || !onFinishedFamily(flow)) {
+      standHere(flow);
       return;
-    ownPops.push(pastFinishedFamily(flow));
-    window.history.back();
+    }
+    stepPastFamily(flow);
   };
+  flow.pops.add(step);
+  ownPops.push(step);
+  if (currentIndex() === null) {
+    // Without the Navigation API: a Back that goes nowhere within a
+    // moment found nothing below; its step is dropped.
+    const timer = setTimeout(() => {
+      flow.timers.delete(timer);
+      if (moved) return;
+      flow.pops.delete(step);
+      ownPops = ownPops.filter((pop) => pop !== step);
+      standHere(flow);
+    }, 500);
+    flow.timers.add(timer);
+  }
+  window.history.back();
 }
 
 /**
@@ -1442,20 +1577,26 @@ function pastFinishedFamily(flow: Finished) {
  * returned function is called, the reader's Back from it leaves the page
  * in one press, past every state the page pushed on the way (its steps),
  * to the entry before the page. Call it on the entry that shows the
- * finished flow, with every guard of the page clean; call the returned
- * function when the page unmounts (useFinishedPageStates does both).
- * Without effect while a guard holds unsaved work (its sentinel decides
- * Back then).
+ * finished flow; call the returned function when the flow is no longer
+ * finished (a new one starts) or the page unmounts (useFinishedPageStates
+ * does both). Without effect while a guard holds unsaved work.
  */
 export function finishPageStates(): () => void {
   if (typeof window === "undefined") return () => {};
+  if (finished) dropFlow(finished);
   const { id, home } = placeOfHere();
-  const flow: Finished = { family: home, path: window.location.pathname, id };
+  const flow: Finished = {
+    family: home,
+    path: window.location.pathname,
+    id,
+    at: { index: currentIndex(), id },
+    pops: new Set(),
+    timers: new Set(),
+  };
   finished = flow;
   syncHistoryListener();
   return () => {
-    if (finished !== flow) return;
-    finished = null;
+    dropFlow(flow);
     syncHistoryListener();
   };
 }
