@@ -333,10 +333,12 @@ Layout (`Page width="full"`):
   "2 sources in Mobile apps need attention" (warning, action "Open
   Connected", which opens the list on its "Needs attention" tile), counted
   with `sourcesNeedingAttention` over the project's sources. As built
-  (Task 17): a list the page could not read takes the slot before the
-  attention banner, as one notice ("Part of this page could not load")
-  with one "Try again", and each part it concerns says "Could not load"
-  quietly in its place (a card's chip, a section's line); never a banner
+  (Task 17): a list the page could not read is said in one notice ("Part
+  of this page could not load") with one "Try again", in the slot after
+  the attention banner (what needs a person among the parts that loaded
+  is still said); each part it concerns says "Could not load" quietly in
+  its place (a card's chip, a section's line), and when the notice is not
+  the Banner that line carries its own small "Try again"; never a banner
   per section.
 - A row of three `CardLink`s (one column on phones, three from 900 px):
   Dashboards ("4 dashboards", description "2 on screens"), Screens ("3 of 5
