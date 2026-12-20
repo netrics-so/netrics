@@ -15,7 +15,6 @@ import {
   screensHref,
   sourcesHref,
   teamHref,
-  addSourceHref,
   templatesHref,
   themeHref,
 } from "./build-links";
@@ -85,8 +84,7 @@ describe("build-links", () => {
     );
   });
 
-  it("addSourceHref and teamHref: Add source's first step, the Team page", () => {
-    expect(addSourceHref("w1")).toBe(`${W}/connections/new`);
+  it("teamHref: the Team page", () => {
     expect(teamHref("w 1")).toBe("/workspaces/w%201/team");
   });
 

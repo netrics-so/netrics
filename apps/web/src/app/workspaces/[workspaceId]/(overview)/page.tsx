@@ -23,7 +23,7 @@ import {
   listDashboards,
   listDevices,
   listProjects,
-  readTemplateInstalls,
+  loadTemplateInstalls,
 } from "@/lib/api";
 import { sourcesNeedingAttention, workspacePath } from "@/lib/app-nav";
 import {
@@ -180,7 +180,7 @@ export default async function OverviewPage({
       }),
     ),
     // Updates are an extra: without them no card says one is waiting.
-    readTemplateInstalls(forwarded, workspaceId),
+    loadTemplateInstalls(forwarded, workspaceId),
     may.viewScreens ? settle(listDevices(forwarded, workspaceId)) : null,
     settle(listConnections(forwarded, workspaceId, listed)),
   ]);

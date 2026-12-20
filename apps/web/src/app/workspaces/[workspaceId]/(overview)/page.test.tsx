@@ -102,7 +102,7 @@ const api = vi.hoisted(() => ({
   listDashboards: vi.fn(),
   listDevices: vi.fn(),
   listProjects: vi.fn(),
-  readTemplateInstalls: vi.fn(),
+  loadTemplateInstalls: vi.fn(),
 }));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
@@ -122,7 +122,7 @@ beforeEach(() => {
   api.listDashboards.mockResolvedValue({
     dashboards: [dashboard("d-1", "Lobby", 5), dashboard("d-2", "Sales", 120)],
   });
-  api.readTemplateInstalls.mockResolvedValue({ installs: [], failed: false });
+  api.loadTemplateInstalls.mockResolvedValue({ installs: [], unread: [] });
   api.listDevices.mockImplementation(async () => {
     if (state.devicesFail) throw new Error("upstream down");
     return {
