@@ -1,27 +1,44 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { WorkspaceTheme } from "@netrics/contracts";
 import {
-  BUILTIN_THEMES,
-  THEME_COLOR_TOKENS,
   THEME_FONT_SCALES,
-  checkThemeContrast,
-  isHexColor,
-  type ContrastCheck,
   type ThemeColorToken,
   type ThemeFontScale,
-  type Locale,
-  type ThemeTokens,
 } from "@netrics/domain";
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { ColorField } from "@netrics/ui/components/color-field";
+import {
+  DataTable,
+  type DataTableColumn,
+} from "@netrics/ui/components/data-table";
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
+import { Section } from "@netrics/ui/components/section";
+import { Select } from "@netrics/ui/components/select";
+import { StatusChip } from "@netrics/ui/components/status-chip";
 
 import { useConfirmation } from "@/components/confirm-dialog";
-import { ThemePreview } from "@/components/theme-preview";
-import { apiErrorMessage, deleteTheme, updateTheme } from "@/lib/api";
-import type { WebTranslator } from "@/lib/i18n/catalogs";
+import { EditorFrame } from "@/components/data/editor/editor-frame";
+import { ThemePreviewFrame } from "@/components/theme-preview-frame";
+import { apiErrorMessage, deleteTheme } from "@/lib/api";
+import { themesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useLeaveGuard } from "@/lib/leave-guard";
+import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
+import { useNotify } from "@/lib/notify/notify-provider";
+
+import { contrastChip } from "../theme-rows";
+import { inUseBy, ThemeInUseModal } from "./theme-in-use-modal";
+import {
+  ratioNumber,
+  useThemeEditor,
+  type ThemePair,
+} from "./use-theme-editor";
 
 const SCALE_NAMES: Record<ThemeFontScale, "normal" | "large" | "larger"> = {
   1: "normal",
@@ -29,281 +46,382 @@ const SCALE_NAMES: Record<ThemeFontScale, "normal" | "large" | "larger"> = {
   1.3: "larger",
 };
 
-type EditorT = WebTranslator<"themes.editor">;
-type TokensT = WebTranslator<"themes.tokens">;
+/** The colours in the order a theme is read: canvas, text, signals, charts. */
+const GROUPS: readonly {
+  key: "canvas" | "text" | "signals" | "charts";
+  tokens: readonly ThemeColorToken[];
+}[] = [
+  { key: "canvas", tokens: ["background", "surface", "border"] },
+  { key: "text", tokens: ["text", "label", "muted"] },
+  { key: "signals", tokens: ["accent", "up", "down", "warning"] },
+  { key: "charts", tokens: ["chartLine", "chartFill"] },
+];
 
-function ratioText(ratio: number, locale: Locale): string {
-  return new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(ratio);
-}
+const RESULT_TONE = { pass: "ok", warn: "warning", fail: "error" } as const;
 
-function pairName(check: ContrastCheck, t: EditorT, tokens: TokensT): string {
-  const background = tokens(`${check.background}.label`);
-  return t("pair", {
-    foreground: tokens(`${check.foreground}.label`),
-    // "Text on surface"; German nouns keep their capital ("Text auf Fläche").
-    background: tokens.locale === "de" ? background : background.toLowerCase(),
-  });
-}
-
-function ContrastBadge({ check }: { check: ContrastCheck }) {
-  const locale = useLocale();
-  const t = useT("themes.editor");
-  return (
-    <span className={`contrast-badge ${check.level}`}>
-      {ratioText(check.ratio, locale)}:1 · {t(`levels.${check.level}`)}
-    </span>
-  );
-}
-
+/**
+ * The theme editor (spec "Themes", Editor; the editor frame): the theme's
+ * name as the page's title with its contrast chip, live; Save; Reset to
+ * the base and Delete in the header's menu. The form at the start (Name,
+ * Text size, one ColorField per colour token in four groups), the sample
+ * slide (ThemePreview in its frame) above the contrast table at the end,
+ * the two side by side with a divider remembered per browser, stacked
+ * behind Edit and Preview tabs below 1020 px.
+ *
+ * This component holds the draft (useThemeEditor) and its leave guard,
+ * and stays mounted for the page's whole life. A save conflict keeps the
+ * draft and offers Reload, which asks before it discards. Delete asks;
+ * a theme in use is told with ThemeInUseModal; a deleted theme leaves
+ * for Themes, the action busy until the page changes. Without
+ * `dashboards:update` (`readOnlyReason`) every field is read-only, Save
+ * is absent and the menu's actions say why they are disabled.
+ */
 export function ThemeEditor({
   workspaceId,
   theme,
   baseName,
-  canEdit,
+  readOnlyReason,
+  initialSplit,
 }: {
   workspaceId: string;
   theme: WorkspaceTheme;
+  /** The base built-in's name in the reader's language. */
   baseName: string;
-  canEdit: boolean;
+  /** Why the role cannot change themes; null when it can. */
+  readOnlyReason: string | null;
+  /** The divider's place from the split cookie (parseSplit). */
+  initialSplit: number;
 }) {
-  const locale = useLocale();
   const t = useT("themes.editor");
+  const list = useT("themes.list");
+  const themesT = useT("themes");
   const tokenText = useT("themes.tokens");
   const common = useT("common");
-  const confirmation = useConfirmation();
+  const locale = useLocale();
   const router = useRouter();
-  const [name, setName] = useState(theme.name);
-  const [tokens, setTokens] = useState<ThemeTokens>(
-    theme.tokens as ThemeTokens,
+  const notify = useNotify();
+  const confirm = useConfirmation();
+  const editor = useThemeEditor(workspaceId, theme);
+  const { draft, stored, fieldErrors } = editor;
+  const canEdit = readOnlyReason === null;
+
+  // Delete: one at a time; after a delete the page leaves, and nothing
+  // releases the action until it has: only the page coming back from the
+  // back/forward cache, or a navigation that never lands (given up after
+  // NAVIGATION_GIVE_UP_MS), frees it.
+  const deleting = useRef(false);
+  const [removing, setRemoving] = useState(false);
+  const [left, setLeft] = useState(false);
+  const giveUp = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const release = useCallback(() => {
+    if (giveUp.current) clearTimeout(giveUp.current);
+    giveUp.current = null;
+    deleting.current = false;
+    setRemoving(false);
+  }, []);
+  // The dashboards a refused delete named; kept while the dialog closes.
+  const [inUse, setInUse] = useState<string[]>([]);
+  const [inUseOpen, setInUseOpen] = useState(false);
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) release();
+    };
+    window.addEventListener("pageshow", restored);
+    return () => {
+      window.removeEventListener("pageshow", restored);
+      if (giveUp.current) clearTimeout(giveUp.current);
+    };
+  }, [release]);
+
+  const leaveDialog = useLeaveGuard(
+    canEdit && editor.dirty && !left,
+    common("leaveUnsaved"),
+    { history: true },
   );
-  // What the text fields show while a colour is being typed.
-  const [drafts, setDrafts] = useState<
-    Partial<Record<ThemeColorToken, string>>
-  >({});
-  const [version, setVersion] = useState(theme.version);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
 
-  const checks = useMemo(() => checkThemeContrast(tokens), [tokens]);
-  const failing = checks.some((check) => check.level === "fail");
-  const invalid = Object.keys(drafts).length > 0;
-  const tokenChecks = (token: ThemeColorToken) =>
-    checks.filter(
-      (check) => check.foreground === token || check.background === token,
-    );
-
-  function setColor(token: ThemeColorToken, value: string) {
-    setSaved(false);
-    const normalized = value.trim().toLowerCase();
-    if (isHexColor(normalized)) {
-      setTokens((current) => ({ ...current, [token]: normalized }));
-      setDrafts(({ [token]: _dropped, ...rest }) => rest);
-    } else {
-      setDrafts((current) => ({ ...current, [token]: value }));
-    }
+  async function save() {
+    const name = draft.name.trim();
+    if (!(await editor.save())) return;
+    notify({ kind: "success", title: t("saved", { name }) });
+    router.refresh();
   }
 
-  function resetToBase() {
-    setSaved(false);
-    setDrafts({});
-    setTokens(BUILTIN_THEMES[theme.base].tokens);
-  }
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-    setSaved(false);
-    setPending(true);
-    try {
-      const { theme: updated } = await updateTheme(workspaceId, theme.id, {
-        version,
-        name,
-        tokens,
+  async function reload() {
+    if (editor.dirty) {
+      const sure = await confirm.ask({
+        title: t("reloadTitle"),
+        text: t("reloadText"),
+        confirm: t("reloadConfirm"),
+        cancel: common("cancel"),
+        destructive: true,
       });
-      setVersion(updated.version);
-      setTokens(updated.tokens as ThemeTokens);
-      setSaved(true);
-      router.refresh();
-    } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-    } finally {
-      setPending(false);
+      if (!sure) return;
     }
+    await editor.reload();
   }
 
-  async function onDelete() {
-    const confirmed = await confirmation.ask({
-      title: t("confirmDelete", { name: theme.name }),
-      confirm: common("delete"),
-      cancel: common("cancel"),
-      destructive: true,
-    });
-    if (!confirmed) return;
-    setError(null);
-    setPending(true);
+  async function remove() {
+    if (deleting.current || !canEdit) return;
+    deleting.current = true;
+    setRemoving(true);
     try {
-      await deleteTheme(workspaceId, theme.id);
-      router.push(`/workspaces/${workspaceId}/settings/themes`);
-      router.refresh();
+      const sure = await confirm.ask({
+        title: list("deleteTitle", { name: stored.name }),
+        text: list("deleteText"),
+        confirm: list("deleteConfirm"),
+        cancel: common("cancel"),
+        destructive: true,
+      });
+      if (!sure) {
+        release();
+        return;
+      }
+      await deleteTheme(workspaceId, stored.id);
+      // Gone: nothing is left unsaved. The page leaves for Themes in
+      // place of its own entry, so Back from Themes never shows the
+      // deleted theme; busy until it has left.
+      setLeft(true);
+      notify({
+        kind: "success",
+        title: list("deleted", { name: stored.name }),
+      });
+      router.replace(themesHref(workspaceId));
+      giveUp.current = setTimeout(release, NAVIGATION_GIVE_UP_MS);
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-      setPending(false);
+      release();
+      const users = inUseBy(cause);
+      if (users) {
+        setInUse(users);
+        setInUseOpen(true);
+      } else notify({ kind: "error", title: apiErrorMessage(cause, locale) });
     }
   }
 
-  const disabled = !canEdit || pending;
+  // As on the Themes card ("AA", "2 pairs below AA"), but in its own
+  // words and red while pairs are too low to save.
+  const chip =
+    editor.tooLow > 0
+      ? {
+          tone: "error" as const,
+          text: t("chipTooLow", { count: editor.tooLow }),
+        }
+      : contrastChip(editor.failing, list);
+  // Below AA but saveable: said beside Save, under the title.
+  const saveWarning =
+    canEdit && editor.tooLow === 0 && editor.failing > 0
+      ? t("saveWarning", { count: editor.failing })
+      : null;
+  const description = readOnlyReason ?? saveWarning;
+  const readOnly = canEdit ? {} : { readOnly: true };
+  const disabledMenu = readOnlyReason
+    ? { disabled: true, disabledReason: readOnlyReason }
+    : {};
+  const nothingToSave = !editor.dirty;
+  const blocked =
+    editor.saveBlockedReason ?? (nothingToSave ? t("nothingToSave") : null);
 
-  return (
-    <form className="theme-editor" onSubmit={onSubmit}>
-      <div className="dashboard-header">
-        <div className="field">
-          <label htmlFor="theme-name">{t("name")}</label>
-          <input
-            id="theme-name"
-            className="dashboard-name-input"
-            value={name}
+  const banner = editor.conflict ? (
+    <Banner
+      tone="error"
+      role="alert"
+      title={t("conflictTitle")}
+      action={
+        <Button
+          variant="secondary"
+          size="small"
+          icon="refresh"
+          loading={editor.reloading}
+          onClick={() => void reload()}
+        >
+          {t("reload")}
+        </Button>
+      }
+    >
+      {t("conflictText")}
+    </Banner>
+  ) : editor.error ? (
+    <Banner tone="error" role="alert" title={editor.error} />
+  ) : null;
+
+  const columns: DataTableColumn<ThemePair>[] = [
+    {
+      id: "pair",
+      label: t("columns.pair"),
+      role: "primary",
+      priority: "always",
+      cell: (pair) => pair.label,
+    },
+    {
+      id: "ratio",
+      label: t("columns.ratio"),
+      align: "end",
+      priority: "always",
+      cell: (pair) => (
+        <span className="tabular-nums">
+          {t("ratio", { ratio: ratioNumber(pair.ratio, locale) })}
+        </span>
+      ),
+    },
+    {
+      id: "result",
+      label: t("columns.result"),
+      role: "status",
+      priority: "always",
+      cell: (pair) => (
+        <StatusChip tone={RESULT_TONE[pair.level]}>
+          {t(`levels.${pair.level}`)}
+        </StatusChip>
+      ),
+    },
+  ];
+
+  const edit = (
+    <div className="flex max-w-180 min-w-0 flex-col gap-8 p-1 narrow:pe-4">
+      <div className="grid min-w-0 gap-5 phone:grid-cols-2">
+        <Field
+          label={t("name")}
+          description={t("basedOn", { name: baseName })}
+          {...(fieldErrors.name ? { error: fieldErrors.name } : {})}
+        >
+          <Input
+            autoComplete="off"
             maxLength={100}
-            required
-            disabled={disabled}
-            onChange={(event) => {
-              setSaved(false);
-              setName(event.target.value);
-            }}
+            value={draft.name}
+            onChange={(event) => editor.setName(event.target.value)}
+            {...readOnly}
           />
-        </div>
-        <span className="muted">{t("basedOn", { name: baseName })}</span>
+        </Field>
+        <Field label={t("textSize")} description={t("textSizeHint")}>
+          <Select
+            value={String(draft.tokens.fontScale)}
+            onValueChange={(value) =>
+              editor.setTextSize(Number(value) as ThemeFontScale)
+            }
+            options={THEME_FONT_SCALES.map((scale) => ({
+              value: String(scale),
+              label: t(`scales.${SCALE_NAMES[scale]}`, {
+                factor: new Intl.NumberFormat(locale, {
+                  minimumFractionDigits: 1,
+                }).format(scale),
+              }),
+            }))}
+            {...readOnly}
+          />
+        </Field>
       </div>
-
-      <div className="theme-editor-layout">
-        <div className="theme-editor-side">
-          <fieldset className="theme-tokens" disabled={disabled}>
-            <legend>{t("colours")}</legend>
-            {THEME_COLOR_TOKENS.map((token) => {
+      {GROUPS.map((group) => (
+        <Section key={group.key} title={t(`groups.${group.key}`)}>
+          {/* Two colours a row from 720 px: a hex code needs no more. */}
+          <div className="grid min-w-0 gap-5 phone:grid-cols-2">
+            {group.tokens.map((token) => {
               const label = tokenText(`${token}.label`);
-              const help = tokenText(`${token}.help`);
-              const draft = drafts[token];
-              const worst = tokenChecks(token).find(
-                (check) => check.level === "fail",
-              );
+              const error = fieldErrors.tokens[token];
               return (
-                <div className="theme-token" key={token}>
-                  <input
-                    type="color"
-                    aria-label={t("colourPicker", { label })}
-                    value={tokens[token]}
-                    onChange={(event) => setColor(token, event.target.value)}
-                  />
-                  <div className="field">
-                    <label htmlFor={`token-${token}`}>{label}</label>
-                    <input
-                      id={`token-${token}`}
-                      className="theme-hex"
-                      value={draft ?? tokens[token]}
-                      spellCheck={false}
-                      aria-invalid={draft !== undefined || worst !== undefined}
-                      aria-describedby={`token-${token}-help`}
-                      onChange={(event) => setColor(token, event.target.value)}
-                    />
-                    <p className="help" id={`token-${token}-help`}>
-                      {draft !== undefined
-                        ? t("enterColour")
-                        : worst
-                          ? t("pairTooLow", {
-                              pair: pairName(worst, t, tokenText),
-                              ratio: ratioText(worst.ratio, locale),
-                            })
-                          : help}
-                    </p>
-                  </div>
-                </div>
+                <ColorField
+                  key={token}
+                  label={label}
+                  description={
+                    editor.fieldWarnings[token] ?? tokenText(`${token}.help`)
+                  }
+                  {...(error ? { error } : {})}
+                  pickerLabel={t("colourPicker", { label })}
+                  invalidLabel={t("enterColour")}
+                  value={draft.tokens[token]}
+                  text={draft.texts[token]}
+                  onTextChange={(text, colour) =>
+                    editor.setText(token, text, colour)
+                  }
+                  onValueChange={(colour) => editor.setToken(token, colour)}
+                  {...readOnly}
+                />
               );
             })}
-            <div className="field">
-              <label htmlFor="theme-font-scale">{t("textSize")}</label>
-              <select
-                id="theme-font-scale"
-                value={String(tokens.fontScale)}
-                onChange={(event) => {
-                  setSaved(false);
-                  setTokens((current) => ({
-                    ...current,
-                    fontScale: Number(event.target.value) as ThemeFontScale,
-                  }));
-                }}
-              >
-                {THEME_FONT_SCALES.map((scale) => (
-                  <option key={scale} value={String(scale)}>
-                    {t(`scales.${SCALE_NAMES[scale]}`, {
-                      factor: new Intl.NumberFormat(locale, {
-                        minimumFractionDigits: 1,
-                      }).format(scale),
-                    })}
-                  </option>
-                ))}
-              </select>
-              <p className="help">{t("textSizeHint")}</p>
-            </div>
-          </fieldset>
-        </div>
+          </div>
+        </Section>
+      ))}
+    </div>
+  );
 
-        <div className="theme-editor-main">
-          <ThemePreview tokens={tokens} />
-
-          <section className="theme-contrast" aria-labelledby="contrast-title">
-            <h2 id="contrast-title">{t("contrast")}</h2>
-            <p className="muted">{t("contrastHint")}</p>
-            <ul aria-live="polite">
-              {checks.map((check) => (
-                <li key={`${check.foreground}-${check.background}`}>
-                  <span>{pairName(check, t, tokenText)}</span>
-                  <ContrastBadge check={check} />
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          {canEdit ? (
-            <div className="actions">
-              <button
-                type="submit"
-                className="primary"
-                disabled={pending || failing || invalid || !name.trim()}
-              >
-                {pending ? common("saving") : t("save")}
-              </button>
-              <button type="button" onClick={resetToBase} disabled={pending}>
-                {t("resetTo", { name: baseName })}
-              </button>
-              <button
-                type="button"
-                className="danger"
-                onClick={onDelete}
-                disabled={pending}
-              >
-                {common("delete")}
-              </button>
-              {saved ? <span className="muted">{t("saved")}</span> : null}
-            </div>
-          ) : (
-            <p className="muted">{t("readOnly")}</p>
-          )}
-          {failing ? (
-            <div className="error" role="status">
-              {t("raiseContrast")}
-            </div>
-          ) : null}
-          {error ? (
-            <div className="error" role="alert">
-              {error}
-            </div>
-          ) : null}
-        </div>
+  const preview = (
+    <div className="flex min-w-0 flex-col gap-6 p-1 narrow:ps-4">
+      <div data-testid="theme-preview" className="min-w-0">
+        <ThemePreviewFrame tokens={draft.tokens} />
       </div>
-      {confirmation.dialog}
-    </form>
+      <Section title={t("contrast")} description={t("contrastHint")}>
+        <DataTable
+          label={t("contrast")}
+          columns={columns}
+          rows={editor.pairs}
+          rowKey={(pair) => pair.id}
+          locale={locale}
+          empty={null}
+        />
+      </Section>
+    </div>
+  );
+
+  return (
+    <>
+      <EditorFrame
+        title={stored.name}
+        status={<StatusChip tone={chip.tone}>{chip.text}</StatusChip>}
+        {...(description ? { description } : {})}
+        back={{ href: themesHref(workspaceId), label: themesT("allThemes") }}
+        primaryAction={
+          canEdit ? (
+            <Button
+              icon="check"
+              loading={editor.saving}
+              disabled={blocked !== null}
+              disabledReason={blocked ?? undefined}
+              onClick={() => void save()}
+            >
+              {t("save")}
+            </Button>
+          ) : null
+        }
+        menuActions={[
+          {
+            label: t("resetTo", { name: baseName }),
+            icon: "refresh",
+            onClick: editor.reset,
+            ...disabledMenu,
+          },
+          {
+            label: list("delete"),
+            icon: "trash",
+            tone: "danger",
+            onClick: () => void remove(),
+            ...(removing ? { disabled: true } : {}),
+            ...disabledMenu,
+          },
+        ]}
+        moreLabel={t("more")}
+        banner={banner}
+        edit={edit}
+        preview={preview}
+        splitKey="theme"
+        initialSplit={initialSplit}
+        labels={{
+          divider: t("divider"),
+          panes: t("panes"),
+          edit: t("edit"),
+          preview: t("preview"),
+        }}
+      />
+      <ThemeInUseModal
+        open={inUseOpen}
+        themeName={stored.name}
+        dashboards={inUse}
+        onOpenChange={setInUseOpen}
+      />
+      {/* The verdict in one line, said as it changes, whichever pane
+          shows (the table itself is not re-read on every colour). */}
+      <span aria-live="polite" className="sr-only">
+        {chip.text}
+      </span>
+      {confirm.dialog}
+      {leaveDialog}
+    </>
   );
 }

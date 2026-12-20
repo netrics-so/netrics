@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { dashboardsEn } from "../../apps/web/src/messages/dashboards/en.ts";
 import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
+import { settingsEn } from "../../apps/web/src/messages/settings/en.ts";
 import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
 import { hydrated } from "../support/hydrated.ts";
 import { fill } from "../support/labels.ts";
@@ -780,6 +781,92 @@ test.describe("update-switch", () => {
           .locator('[aria-current="step"]'),
       ).toContainText(u.stepper.switch);
       await checkBuildPage(page, "update-switch", v, { wizard: true });
+    });
+  });
+});
+
+// Theme editor (Task 20): the seeded theme "Signal" (from netrics Dark)
+// in the editor frame, as the window shows it (the panes scroll on their
+// own).
+// - "theme-editor": clean, all pairs AA: the form (Name and Text size,
+//   then the colour groups two fields a row) beside the sample slide and
+//   the contrast table at laptop and wide; the form behind the Edit tab
+//   on tablets and phones. Not at wide-en-light and tablet-en-dark (their
+//   other theme shows the same layout), which the two states below use.
+// - "theme-editor-warn" (laptop, dark): Muted darkened to 4.02:1 on the
+//   surface: "1 pair below AA" in the chip, the line beside Save, the
+//   warning at Muted's field, "Below AA" in the table; Save enabled.
+// - "theme-editor-blocked" (wide, light): Text the colour of the canvas
+//   (too low on both its pairs) and an unfinished Border "#2a": the chip
+//   "2 pairs too low", the errors at the fields, "Too low" in the table,
+//   Save disabled.
+async function openThemeEditor(
+  page: Page,
+  context: BrowserContext,
+  v: Variant,
+) {
+  const seed = await openBuildPage(
+    page,
+    context,
+    v,
+    (s) => `/workspaces/${s.workspaceId}/settings/themes/${s.themeId}`,
+    { theme: true },
+  );
+  const content = page.locator(CONTENT);
+  const name = content.getByRole("textbox").first();
+  await expect(name).toHaveValue(seed.names.theme!);
+  // Hydrated: the fields answer, the preview is final.
+  await hydrated(name);
+  const t = settingsEn.themes;
+  return (token: keyof typeof t.tokens) =>
+    content.getByRole("textbox", { name: t.tokens[token].label, exact: true });
+}
+
+test.describe("theme-editor", () => {
+  dashboardsVariants(
+    [
+      "laptop-en-light",
+      "laptop-en-dark",
+      "wide-en-dark",
+      "tablet-en-light",
+      "phone-en-light",
+      "phone-en-dark",
+    ],
+    (v) => {
+      test(`theme-editor ${v.id}`, async ({ page, context }) => {
+        await openThemeEditor(page, context, v);
+        await checkBuildPage(page, "theme-editor", v, { window: true });
+      });
+    },
+  );
+
+  dashboardsVariants(["laptop-en-dark"], (v) => {
+    test(`theme-editor-warn ${v.id}`, async ({ page, context }) => {
+      const colour = await openThemeEditor(page, context, v);
+      await colour("muted").fill("#6b7280");
+      await colour("muted").press("Tab");
+      // The line beside Save ("1 pair is below AA: …").
+      await expect(
+        page.getByText("1 pair is below AA", { exact: false }).first(),
+      ).toBeVisible();
+      // The sample slide shows Muted below AA on purpose: its text is
+      // the state, not the page's; axe checks the rest.
+      await checkBuildPage(page, "theme-editor-warn", v, {
+        window: true,
+        axeExclude: ['[data-testid="theme-preview"]'],
+      });
+    });
+  });
+
+  dashboardsVariants(["wide-en-light"], (v) => {
+    test(`theme-editor-blocked ${v.id}`, async ({ page, context }) => {
+      const colour = await openThemeEditor(page, context, v);
+      await colour("text").fill("#11141a");
+      await colour("text").press("Tab");
+      await colour("border").fill("#2a");
+      await colour("border").press("Tab");
+      await expect(colour("border")).toHaveAttribute("aria-invalid", "true");
+      await checkBuildPage(page, "theme-editor-blocked", v, { window: true });
     });
   });
 });

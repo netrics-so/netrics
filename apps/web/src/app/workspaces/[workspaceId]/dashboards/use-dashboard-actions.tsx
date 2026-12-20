@@ -11,6 +11,7 @@ import {
 } from "@/lib/api";
 import { dashboardHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 /*
@@ -37,8 +38,7 @@ import { useNotify } from "@/lib/notify/notify-provider";
  * Render `dialog` once in the page.
  */
 
-/** How long a delete waits for its navigation before it frees the action. */
-export const NAVIGATION_GIVE_UP_MS = 15_000;
+export { NAVIGATION_GIVE_UP_MS };
 
 /** What happens after a delete: read the page again, or leave for `navigate`. */
 export type AfterDelete = "refresh" | { navigate: string };

@@ -883,18 +883,26 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
   <!-- prettier-ignore -->
   ```ts
   export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme): {
-    draft; setName(name: string): void; setToken(token: ThemeColorToken, hex: string): void; setTextSize(size): void;
-    pairs: { id: string; label: string; ratio: number; passes: boolean }[]; failing: number;
-    dirty: boolean; saveBlockedReason: string | null;        // an empty name, an invalid colour, a failing pair
-    saving: boolean; conflict: boolean; error: string | null;
+    stored: WorkspaceTheme;                                  // as last saved or loaded
+    draft: { name: string; tokens: ThemeTokens; texts: Record<ThemeColorToken, string> };
+    setName(name: string): void; setToken(token: ThemeColorToken, hex: string): void;
+    setText(token: ThemeColorToken, text: string, colour: string | null): void;   // takes only a whole 6-digit colour
+    setTextSize(size: ThemeFontScale): void;
+    pairs: { id: string; label: string; ratio: number; passes: boolean; level: "pass" | "warn" | "fail" }[];
+    failing: number; tooLow: number;                         // pairs below AA; pairs below 3:1
+    fieldErrors: { name?: string; tokens: Partial<Record<ThemeColorToken, string>> };
+    fieldWarnings: Partial<Record<ThemeColorToken, string>>; // a pair below AA, at its colours
+    dirty: boolean; saveBlockedReason: string | null;        // an invalid colour, an empty name, a pair below 3:1
+    saving: boolean; reloading: boolean; conflict: boolean; error: string | null;
     save(): Promise<boolean>; reset(): void; reload(): Promise<void> };   // reload: discard and load the server's version
-  ThemeInUseModal: { open: boolean; themeName: string; dashboards: string[]; onOpenChange: (open: boolean) => void }
+  ThemeInUseModal: { open: boolean; themeName: string; dashboards: readonly string[]; onOpenChange: (open: boolean) => void }
+  inUseBy(cause: unknown): string[] | null                   // the names of a 409 theme_in_use, beside the modal
   // built on Modal directly: title, the dashboards named, one footer button "Close"; not useConfirmation
   ```
 - Task 19 as built: the preview goes in `ThemePreviewFrame` (`components/theme-preview-frame.tsx`, the size container its `cqw` spacing needs), as on the Themes cards; never a bare `ThemePreview`. Delete on the Themes list shows a 409 `theme_in_use` as an error notice in the `catch` of `remove()` in `themes-grid.tsx`: this task replaces that `catch` with `ThemeInUseModal`.
 - Editor frame: header (back to Themes, the name, the contrast chip live, primary "Save" disabled with `saveBlockedReason`, menu "Reset to {base}", Delete, as `PageActions` data); `SplitPane` (its ratio remembered per browser, as the Data editors) with the form (Name, one `ColorField` per token, Text size) and `ThemePreview` above the "Contrast" table in a polite live region; stacked behind "Edit" and "Preview" tabs below 1020 px. `useLeaveGuard(dirty)`. A 409 on save: error `Banner` "Someone else saved this theme" with "Reload". Delete: `useConfirmation`, then on 409 `theme_in_use` the `ThemeInUseModal`. Without `dashboards:update`: read-only, no Save. `generateMetadata` with the theme's name. Missing theme: `RouteNotFound`.
 
-- [ ] **Step 1:** Failing unit tests: `a half-typed hex keeps the last colour, blocks Save with its reason and is not sent` (Review Focus 5); `a pair that falls below AA appears in pairs and blocks Save`; `save sends version and only the draft`; `a 409 sets conflict and keeps the draft; reload replaces it and clears dirty` (Review Focus 5); `reset returns to the base and is dirty`; `ThemeInUseModal has exactly one button and names two dashboards with "and"`.
+- [ ] **Step 1:** Failing unit tests: `a half-typed hex keeps the last colour, blocks Save with its reason and is not sent` (Review Focus 5); `a pair that falls below AA appears in pairs; one below 3:1 blocks Save` (as built: the server refuses only below 3:1); `typing #1a2b3c key by key takes no colour before it is whole`; `save sends version and only the draft`; `a 409 sets conflict and keeps the draft; reload replaces it and clears dirty` (Review Focus 5); `reset returns to the base and is dirty`; `ThemeInUseModal has exactly one button and names two dashboards with "and"`.
 - [ ] **Step 2:** `themes-journey.spec.ts` gains: `a changed colour, then a link in the menu: the leave question; Stay keeps the colour` (Review Focus 1); `a save while a newer version exists shows the banner; Reload shows the other person's colours`; `Delete of a theme a dashboard uses shows the informing dialog with only Close, and the theme is still there`; `Delete of an unused theme asks and returns to Themes`; `the divider moves by keyboard and the preview follows a colour as it is typed`; `at 375 px the Edit and Preview tabs switch and nothing overflows`.
 - [ ] **Step 3:** Implement. State `theme-editor` (`window: true`).
 - [ ] **Step 4:** `pnpm test`, the journey, `pnpm visual tv-safety`, `pnpm visual:update build -g theme-editor`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines.
@@ -1144,7 +1152,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 - Consumes: every task.
 - `globals.css`, by the spec's lists ("How the legacy CSS shrinks"):
-  - Removed: `.dashboard-header`, `.dashboard-name-input`, `.tile-grid`, `.tile-skeleton`; `.device-mode-fixed` (`.pairing-*` went with Task 12); `.theme-*` except the preview, `.contrast-badge`; `.new-dashboard-*`, `.data-badge`, `.publish-impact-list`, `.page-actions`, `.overview-*`, `.quick-actions`, `.table-scroll`; `.app-picker-list`, `.checkbox-row`, `.store-template-*`, `.developer-products-list`, `.store-product-*`, `.viewer-hint`, `.nowrap`; and the already unused `.tile-placeholder`, `.tile-unconverted`, `.device-list`, `.device-error`, `.new-dashboard-swatch`, `.workspace-list`, `.health-badge`, `.studio-link`.
+  - Removed: `.dashboard-header`, `.dashboard-name-input`, `.tile-grid`, `.tile-skeleton`; `.device-mode-fixed` (`.pairing-*` went with Task 12); `.theme-*` except the preview, `.contrast-badge` (these and `.dashboard-name-input` already went with Task 20; the test still checks them); `.new-dashboard-*`, `.data-badge`, `.publish-impact-list`, `.page-actions`, `.overview-*`, `.quick-actions`, `.table-scroll`; `.app-picker-list`, `.checkbox-row`, `.store-template-*`, `.developer-products-list`, `.store-product-*`, `.viewer-hint`, `.nowrap`; and the already unused `.tile-placeholder`, `.tile-unconverted`, `.device-list`, `.device-error`, `.new-dashboard-swatch`, `.workspace-list`, `.health-badge`, `.studio-link`.
   - Kept: the whole section "A sample slide drawn with a theme's tokens" (`.theme-preview*`, `.tp-*`: `ThemePreview`'s CSS, which is not in `tv.css`); `.tile`, `.sparkline`; `.device-screen`; `.studio-dialog`, `.assign-list`; `.measure-fields`, `.group-by-choice`; `.studio-update-note`; everything else the Studio uses; for stage 4 `.page-header`, `.page-meta`, `.role-badge`, `.section-label`, `.checkbox`, `.inline`, the shared bare classes, "Projects (#640)", the slim top bar's brand dot, "New deployment notice", the Signal tokens.
 
 - [ ] **Step 1:** Add `globals-css.test.ts` beside `eslint.layering.test.ts`: it reads `globals.css` and fails when a class of the "Removed" list is still defined, and when `.theme-preview` or `.tp-` rules, `.tile`, `.sparkline`, `.device-screen`, `.studio-dialog`, `.assign-list`, `.measure-fields`, `.group-by-choice`, `.studio-update-note`, `.role-badge`, `.section-label` or `.page-header` are missing. Expected: FAIL on the first half.

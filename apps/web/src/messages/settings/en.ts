@@ -160,10 +160,14 @@ export const settingsEn = {
     editor: {
       name: "Theme name",
       basedOn: "Based on {name}",
-      colours: "Colours",
       colourPicker: "{label} colour picker",
       enterColour: "Enter a colour like #7aa2f7.",
       pairTooLow: "{pair} is {ratio}:1, below 3:1.",
+      pairBelowAa: "{pair} is {ratio}:1, below AA (4.5:1).",
+      chipTooLow:
+        "{count, plural, one {# pair too low} other {# pairs too low}}",
+      saveWarning:
+        "{count, plural, one {# pair is below AA: hard to read from a distance.} other {# pairs are below AA: hard to read from a distance.}}",
       pair: "{foreground} on {background}",
       textSize: "Text size",
       textSizeHint:
@@ -183,11 +187,41 @@ export const settingsEn = {
       },
       save: "Save theme",
       resetTo: "Reset to {name}",
-      saved: "Saved.",
+      saved: "{name} is saved.",
       readOnly: "Your role can view themes but not change them.",
       raiseContrast:
         "Raise the contrast of the pairs marked “Too low” to save.",
-      confirmDelete: "Delete the theme “{name}”?",
+      invalidColours: "Finish the colours marked invalid to save.",
+      nothingToSave: "No changes to save.",
+      metaTitle: "{name} · Themes · netrics",
+      more: "More actions",
+      divider: "Resize the form and the preview",
+      panes: "Form and preview",
+      edit: "Edit",
+      preview: "Preview",
+      groups: {
+        canvas: "Canvas and widgets",
+        text: "Text colours",
+        signals: "Accent and states",
+        charts: "Charts",
+      },
+      columns: {
+        pair: "Pair",
+        ratio: "Ratio",
+        result: "Result",
+      },
+      ratio: "{ratio}:1",
+      conflictTitle: "Someone else saved this theme",
+      conflictText:
+        "Your changes are still here. Reload to see their version; your changes are then discarded.",
+      reload: "Reload",
+      reloadTitle: "Discard your changes and reload?",
+      reloadText:
+        "The theme is shown as it was last saved. What you changed here is lost.",
+      reloadConfirm: "Discard and reload",
+      inUseTitle: "“{name}” is still in use",
+      inUseText:
+        "{count, plural, one {{names} uses it.} other {{names} use it.}} Change their theme in the Studio first.",
     },
     tokens: {
       background: {

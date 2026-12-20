@@ -171,17 +171,17 @@ describe("EditorFrame", () => {
     mounted = await mountI18n(frame({ splitKey: "model", initialSplit: 0.4 }));
     await press(separator(), "End");
     expect(separator().getAttribute("aria-valuenow")).toBe("75");
-    expect(cookie()).toBe("preparation:0.5|model:0.75|reference:0.6");
+    expect(cookie()).toBe("preparation:0.5|model:0.75|reference:0.6|theme:0.5");
     await press(separator(), "ArrowLeft");
-    expect(cookie()).toBe("preparation:0.5|model:0.73|reference:0.6");
+    expect(cookie()).toBe("preparation:0.5|model:0.73|reference:0.6|theme:0.5");
     await press(separator(), "Home");
-    expect(cookie()).toBe("preparation:0.5|model:0.25|reference:0.6");
+    expect(cookie()).toBe("preparation:0.5|model:0.25|reference:0.6|theme:0.5");
   });
 
   it("writes a cookie when none was there, the others even", async () => {
     mounted = await mountI18n(frame({ splitKey: "reference" }));
     await press(separator(), "ArrowRight");
-    expect(cookie()).toBe("preparation:0.5|model:0.5|reference:0.52");
+    expect(cookie()).toBe("preparation:0.5|model:0.5|reference:0.52|theme:0.5");
   });
 
   it("shows one banner above the panes", async () => {

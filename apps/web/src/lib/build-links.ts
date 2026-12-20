@@ -102,6 +102,11 @@ export function templatesHref(workspaceId: string): string {
   return workspacePath(workspaceId, "templates");
 }
 
+/** The Themes page. */
+export function themesHref(workspaceId: string): string {
+  return workspacePath(workspaceId, "settings/themes");
+}
+
 /** A workspace theme's editor. */
 export function themeHref(workspaceId: string, themeId: string): string {
   return workspacePath(

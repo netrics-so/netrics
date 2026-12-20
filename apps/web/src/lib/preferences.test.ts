@@ -67,7 +67,7 @@ describe("themeCookie", () => {
 });
 
 describe("parseSplit", () => {
-  const even = { preparation: 0.5, model: 0.5, reference: 0.5 };
+  const even = { preparation: 0.5, model: 0.5, reference: 0.5, theme: 0.5 };
 
   it.each([
     undefined,
@@ -90,10 +90,13 @@ describe("parseSplit", () => {
   );
 
   it("keeps valid values", () => {
-    expect(parseSplit("preparation:0.4|model:0.62|reference:0.5")).toEqual({
+    expect(
+      parseSplit("preparation:0.4|model:0.62|reference:0.5|theme:0.6"),
+    ).toEqual({
       preparation: 0.4,
       model: 0.62,
       reference: 0.5,
+      theme: 0.6,
     });
   });
 
@@ -102,6 +105,7 @@ describe("parseSplit", () => {
       preparation: 0.25,
       model: 0.75,
       reference: 0.25,
+      theme: 0.5,
     });
   });
 
@@ -123,26 +127,43 @@ describe("parseSplit", () => {
 describe("serializeSplit", () => {
   it("writes every editor in a fixed order, clamped", () => {
     expect(
-      serializeSplit({ preparation: 0.4, model: 0.9, reference: 0.5 }),
-    ).toBe("preparation:0.4|model:0.75|reference:0.5");
+      serializeSplit({
+        preparation: 0.4,
+        model: 0.9,
+        reference: 0.5,
+        theme: 0.1,
+      }),
+    ).toBe("preparation:0.4|model:0.75|reference:0.5|theme:0.25");
   });
 
   it("is read back as written", () => {
-    const split = { preparation: 0.3, model: 0.6542, reference: 0.75 };
+    const split = {
+      preparation: 0.3,
+      model: 0.6542,
+      reference: 0.75,
+      theme: 0.4,
+    };
     expect(parseSplit(serializeSplit(split))).toEqual(split);
   });
 
   it("gives a cookie value without separators a cookie cannot hold", () => {
     expect(
-      serializeSplit({ preparation: 0.25, model: 0.5, reference: 0.75 }),
+      serializeSplit({
+        preparation: 0.25,
+        model: 0.5,
+        reference: 0.75,
+        theme: 0.5,
+      }),
     ).toMatch(/^[a-z0-9.:|]+$/);
   });
 });
 
 describe("splitCookie", () => {
   it("stores the pane split for the whole site, for a year", () => {
-    expect(splitCookie({ preparation: 0.5, model: 0.6, reference: 0.5 })).toBe(
-      `${SPLIT_COOKIE}=preparation:0.5|model:0.6|reference:0.5; Path=/; Max-Age=31536000; SameSite=Lax`,
+    expect(
+      splitCookie({ preparation: 0.5, model: 0.6, reference: 0.5, theme: 0.5 }),
+    ).toBe(
+      `${SPLIT_COOKIE}=preparation:0.5|model:0.6|reference:0.5|theme:0.5; Path=/; Max-Age=31536000; SameSite=Lax`,
     );
     expect(SPLIT_COOKIE).toBe("netrics_split");
   });

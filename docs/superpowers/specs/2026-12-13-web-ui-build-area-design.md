@@ -740,6 +740,11 @@ The URL stays; the page stops presenting itself as part of Settings (no
   size (`Select`); end, the `ThemePreview` above "Contrast", a `DataTable`
   of the pairs (Pair, Ratio, Result chip) in a polite live region. Below
   1,020 px the panes stack behind "Edit" and "Preview" tabs.
+  As built (Task 20): ratios show two decimals ("Text on surface is
+  1.20:1, below 3:1", "15.14:1"), as the old editor did, because the
+  domain floors a ratio to two decimals so a shown 4.49 never passes as
+  4.5; Save is blocked only below 3:1 (the server's limit), a pair below
+  AA is a warning at its field, in the chip and beside Save.
 - Dirty on any change: a leave guard (new; the page has none today).
 - Save conflicts: the request sends `version`; on 409 a `Banner` (error)
   "Someone else saved this theme" with "Reload" (discard and load theirs).
@@ -748,7 +753,9 @@ The URL stays; the page stops presenting itself as part of Settings (no
   asked: an informing `Modal` built on `Modal` directly, title "This theme
   is still in use", text "Lobby and Sales use it. Change their theme in the
   Studio first.", one button, "Close". `useConfirmation` always has a
-  confirm button and is not used for it.
+  confirm button and is not used for it. As built (Task 20): the title
+  names the theme ("“Signal” is still in use"), since the list opens the
+  same dialog and a title naming its object reads right there too.
 - A role without `dashboards:update` sees every field read-only and no
   Save, with the reason in the header's description.
 

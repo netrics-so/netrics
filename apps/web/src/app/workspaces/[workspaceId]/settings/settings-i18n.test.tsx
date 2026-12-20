@@ -81,7 +81,8 @@ function editorHtml(locale: Locale) {
       workspaceId={ID(9)}
       theme={theme}
       baseName={locale === "de" ? "Papier" : "Paper"}
-      canEdit
+      readOnlyReason={null}
+      initialSplit={0.5}
     />,
     locale,
   );
@@ -131,7 +132,7 @@ describe("theme editor", () => {
     expect(html).toContain("Text on surface");
     expect(html).toContain("Normal (1.0×)");
     expect(html).toContain("Save theme");
-    expect(html).toContain("Reset to Paper");
+    expect(html).toContain("Canvas and widgets");
   });
 
   it("renders in German", () => {
@@ -142,8 +143,8 @@ describe("theme editor", () => {
     expect(html).toContain("Normal (1,0×)");
     expect(html).toContain("Kontrast");
     expect(html).toContain("Design speichern");
-    expect(html).toContain("Auf Papier zurücksetzen");
-    expect(html).toMatch(/\d+,\d\d:1 · /);
+    expect(html).toContain("Hintergrund und Widgets");
+    expect(html).toMatch(/\d+,\d\d:1/);
     expect(html).not.toContain("Save theme");
   });
 });

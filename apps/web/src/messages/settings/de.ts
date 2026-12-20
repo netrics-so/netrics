@@ -163,10 +163,14 @@ export const settingsDe: Catalog<typeof settingsEn> = {
     editor: {
       name: "Name des Designs",
       basedOn: "Basiert auf {name}",
-      colours: "Farben",
       colourPicker: "Farbwähler für {label}",
       enterColour: "Gib eine Farbe wie #7aa2f7 ein.",
       pairTooLow: "{pair} hat {ratio}:1, weniger als 3:1.",
+      pairBelowAa: "{pair} hat {ratio}:1, weniger als AA (4,5:1).",
+      chipTooLow:
+        "{count, plural, one {# Paar zu niedrig} other {# Paare zu niedrig}}",
+      saveWarning:
+        "{count, plural, one {# Paar liegt unter AA: aus der Entfernung schwer zu lesen.} other {# Paare liegen unter AA: aus der Entfernung schwer zu lesen.}}",
       pair: "{foreground} auf {background}",
       textSize: "Textgröße",
       textSizeHint:
@@ -186,11 +190,42 @@ export const settingsDe: Catalog<typeof settingsEn> = {
       },
       save: "Design speichern",
       resetTo: "Auf {name} zurücksetzen",
-      saved: "Gespeichert.",
+      saved: "{name} ist gespeichert.",
       readOnly: "Deine Rolle kann Designs ansehen, aber nicht ändern.",
       raiseContrast:
         "Erhöh den Kontrast der Paare mit „Zu niedrig“, um zu speichern.",
-      confirmDelete: "Das Design „{name}“ löschen?",
+      invalidColours:
+        "Vervollständige die als ungültig markierten Farben, um zu speichern.",
+      nothingToSave: "Keine Änderungen zu speichern.",
+      metaTitle: "{name} · Designs · netrics",
+      more: "Weitere Aktionen",
+      divider: "Größe von Formular und Vorschau ändern",
+      panes: "Formular und Vorschau",
+      edit: "Bearbeiten",
+      preview: "Vorschau",
+      groups: {
+        canvas: "Hintergrund und Widgets",
+        text: "Textfarben",
+        signals: "Akzent und Zustände",
+        charts: "Diagramme",
+      },
+      columns: {
+        pair: "Paar",
+        ratio: "Verhältnis",
+        result: "Ergebnis",
+      },
+      ratio: "{ratio}:1",
+      conflictTitle: "Jemand anderes hat dieses Design gespeichert",
+      conflictText:
+        "Deine Änderungen sind noch da. Lade neu, um die andere Fassung zu sehen; deine Änderungen werden dabei verworfen.",
+      reload: "Neu laden",
+      reloadTitle: "Änderungen verwerfen und neu laden?",
+      reloadText:
+        "Das Design wird so gezeigt, wie es zuletzt gespeichert wurde. Was du hier geändert hast, geht verloren.",
+      reloadConfirm: "Verwerfen und neu laden",
+      inUseTitle: "„{name}“ wird noch verwendet",
+      inUseText:
+        "{count, plural, one {{names} verwendet es.} other {{names} verwenden es.}} Ändere zuerst ihr Design im Studio.",
     },
     tokens: {
       background: {
