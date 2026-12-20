@@ -32,10 +32,13 @@ import type { InstallRow, InstallStatus } from "./install-rows";
  * Change apps follows the update page: not while an update is under way
  * (the scope page says the update comes first), not for a problem.
  *
- * A row that needs the person (an update to review or to carry on, for a
- * role that may) also stands above the table as a warning Banner with
- * that action as a visible button: the package's DataTable keeps row
- * actions in the row menu only, which a pointer sees on hover.
+ * The rows that need the person (an update to review or to carry on,
+ * updateAction, for a role that may) also stand above the table in ONE
+ * warning Banner: one install is named with its action as a button
+ * ("Review update", named with the install); several are counted, each
+ * a link of its own to its update, so no install is favoured over the
+ * others and the page shows one notice, not a stack. Interim: the
+ * package's DataTable keeps row actions in the row menu only (#1307).
  * The section's line counts them ("4 installed · 1 needs you"); while a
  * list is unread it is left out, since any count would be partial.
  *
@@ -122,20 +125,23 @@ function useColumns(): DataTableColumn<InstallRow>[] {
 
 export function InstallsTable({ rows, unread, can }: InstallsTableProps) {
   const t = useT("templatesPage");
+  const updatesT = useT("storeUpdate");
   const locale = useLocale();
   const router = useRouter();
   const [retrying, startRetry] = useTransition();
   const columns = useColumns();
   // The rows whose update the person can review or carry on.
   const attention = can.update
-    ? rows.filter((row) => row.updateHref !== null)
+    ? rows.filter((row) => row.updateAction !== null && row.updateHref)
     : [];
   const updateLabel = (row: InstallRow) =>
-    row.status === "progress" ? t("menu.continue") : t("menu.review");
+    updatesT(`actions.${row.updateAction ?? "review"}`);
+  const namedLabel = (row: InstallRow) =>
+    t("attention.actionLabel", { action: updateLabel(row), name: row.name });
 
   function menuOf(row: InstallRow): ReactNode {
     const items: ReactNode[] = [];
-    if (can.update && row.updateHref)
+    if (can.update && row.updateAction && row.updateHref)
       items.push(
         <DropdownMenuItem
           key="update"
@@ -195,24 +201,48 @@ export function InstallsTable({ rows, unread, can }: InstallsTableProps) {
           }
         : {})}
     >
-      {attention.map((row) => (
+      {/* Interim until the DataTable has a visible row action (#1307). */}
+      {attention.length === 1 ? (
         <Banner
-          key={row.requestId}
           tone="warning"
           title={t(
-            row.status === "progress"
+            attention[0]!.updateAction === "continue"
               ? "attention.progress"
               : "attention.update",
-            { name: row.name },
+            { name: attention[0]!.name },
           )}
           data-testid="install-attention"
           action={
             <Button variant="secondary" size="small" icon="refresh" asChild>
-              <Link href={row.updateHref!}>{updateLabel(row)}</Link>
+              <Link
+                href={attention[0]!.updateHref!}
+                aria-label={namedLabel(attention[0]!)}
+              >
+                {updateLabel(attention[0]!)}
+              </Link>
             </Button>
           }
         />
-      ))}
+      ) : attention.length > 1 ? (
+        <Banner
+          tone="warning"
+          title={t("attention.several", { count: attention.length })}
+          data-testid="install-attention"
+        >
+          <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
+            {attention.map((row) => (
+              <li key={row.requestId}>
+                <Link
+                  href={row.updateHref!}
+                  className="rounded-small font-medium underline underline-offset-2 outline-none focus-visible:focus-ring"
+                >
+                  {namedLabel(row)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Banner>
+      ) : null}
       {unread.map((template) => (
         <Banner
           key={template}

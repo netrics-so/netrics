@@ -81,6 +81,7 @@ function item(
       widgets: [{ type: "metric", x: 0, y: 0, w: 3, h: 2 }],
     },
     update: null,
+    updateAction: null,
     updateHref: null,
     archivedAs: null,
     ...overrides,
@@ -271,22 +272,36 @@ describe("DashboardsGrid", () => {
   it("calls an update under way, and an update's copy, Continue update (one rule with the Templates index)", async () => {
     const progress = item(4, "App portfolio", {
       update: "progress",
+      updateAction: "continue",
       updateHref: "/u/4",
     });
-    const copy = item(5, "Games copy", { update: "copy", updateHref: "/u/5" });
+    const copy = item(5, "Games copy", {
+      update: "copy",
+      updateAction: "continue",
+      updateHref: "/u/5",
+    });
     await mount({ items: [...ITEMS, progress, copy] });
     expect(tile(t.tiles.update)?.textContent).toContain("1");
     const items = await openMenu("App portfolio");
-    expect(items).toContain(t.menu.continue);
-    expect(items).not.toContain(t.menu.review);
+    expect(items).toContain(dashboardsEn.storeUpdate.actions.continue);
+    expect(items).not.toContain(dashboardsEn.storeUpdate.actions.review);
     await unmount?.();
     await mount({ items: [...ITEMS, copy] });
-    expect(await openMenu("Games copy")).toContain(t.menu.continue);
+    expect(await openMenu("Games copy")).toContain(
+      dashboardsEn.storeUpdate.actions.continue,
+    );
+    // The copy of a closed update (named by lastUpdate) calls for nothing.
+    await unmount?.();
+    await mount({ items: [...ITEMS, { ...copy, updateAction: null }] });
+    const closed = await openMenu("Games copy");
+    expect(closed).not.toContain(dashboardsEn.storeUpdate.actions.continue);
+    expect(closed).not.toContain(dashboardsEn.storeUpdate.actions.review);
   });
 
   it("shows Update available and Archived tiles while some exist; archived dashboards are muted, open read-only and switch back where an update names them", async () => {
     const update = item(4, "App portfolio", {
       update: "available",
+      updateAction: "review",
       updateHref: "/u/4",
     });
     const original = item(5, "Games (archived 2026-12-14)", {
@@ -308,8 +323,8 @@ describe("DashboardsGrid", () => {
     expect(tile(t.tiles.archived)?.textContent).toContain("3");
     expect(names()).not.toContain(original.name);
     const updateMenu = await openMenu("App portfolio");
-    expect(updateMenu).toContain(t.menu.review);
-    expect(updateMenu).not.toContain(t.menu.continue);
+    expect(updateMenu).toContain(dashboardsEn.storeUpdate.actions.review);
+    expect(updateMenu).not.toContain(dashboardsEn.storeUpdate.actions.continue);
     await act(async () => tile(t.tiles.archived)!.click());
     expect(names()).toEqual([original.name, copy.name, older.name]);
     // Muted, with why: no link, the reason inside the card.

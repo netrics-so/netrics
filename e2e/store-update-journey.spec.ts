@@ -111,7 +111,7 @@ test("a customer reviews and applies a store-template update", async ({
   await card
     .getByRole("button", { name: fill(listT.menuLabel, { name }) })
     .click();
-  await page.getByRole("menuitem", { name: listT.menu.review }).click();
+  await page.getByRole("menuitem", { name: u.actions.review }).click();
   await expect(page).toHaveURL(updatePath);
   await expect(
     page.getByRole("heading", { level: 1, name: fill(u.title, { name }) }),

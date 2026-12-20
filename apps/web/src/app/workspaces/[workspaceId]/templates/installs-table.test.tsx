@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 
 const t = dashboardsEn.templatesPage;
 const de = dashboardsDe.templatesPage;
+const actions = dashboardsEn.storeUpdate.actions;
 const W = "/workspaces/w1";
 
 const ROWS: InstallRow[] = [
@@ -28,6 +29,7 @@ const ROWS: InstallRow[] = [
     dashboards: 1,
     status: "update",
     href: `${W}/dashboards/stores?install=r1`,
+    updateAction: "review",
     updateHref: `${W}/dashboards/stores/updates/r1`,
     dashboardHref: `${W}/dashboards/d1`,
   },
@@ -38,6 +40,7 @@ const ROWS: InstallRow[] = [
     dashboards: 1,
     status: "upToDate",
     href: `${W}/dashboards/developer/products/r2`,
+    updateAction: null,
     updateHref: null,
     dashboardHref: `${W}/dashboards/d2`,
   },
@@ -48,6 +51,7 @@ const ROWS: InstallRow[] = [
     dashboards: 0,
     status: "problem",
     href: `${W}/dashboards/stores?install=r3`,
+    updateAction: null,
     updateHref: null,
     dashboardHref: null,
   },
@@ -127,7 +131,7 @@ describe("InstallsTable", () => {
     await mount();
     const items = await openMenu("Games");
     expect(items.map((item) => item.textContent)).toEqual([
-      t.menu.review,
+      actions.review,
       t.menu.changeApps,
       t.menu.openDashboard,
     ]);
@@ -154,16 +158,20 @@ describe("InstallsTable", () => {
   });
 
   it("calls an update under way Continue update and offers no Change apps then, as the update page", async () => {
-    const progress: InstallRow = { ...ROWS[0]!, status: "progress" };
+    const progress: InstallRow = {
+      ...ROWS[0]!,
+      status: "progress",
+      updateAction: "continue",
+    };
     await mount({ rows: [progress] });
     const items = await openMenu("Games");
     expect(items.map((item) => item.textContent)).toEqual([
-      t.menu.continue,
+      actions.continue,
       t.menu.openDashboard,
     ]);
   });
 
-  it("shows the action a row calls for as a visible button above the table, and counts only those", async () => {
+  it("names the one install that needs the person in one Banner, its action named with the install, and counts only those", async () => {
     await mount();
     const banners = [
       ...document.querySelectorAll<HTMLElement>(
@@ -175,10 +183,52 @@ describe("InstallsTable", () => {
       t.attention.update.replace("{name}", "Games"),
     );
     const action = banners[0]!.querySelector("a")!;
-    expect(action.textContent).toBe(t.menu.review);
+    expect(action.textContent).toBe(actions.review);
+    expect(action.getAttribute("aria-label")).toBe("Review update: Games");
     expect(action.getAttribute("href")).toBe(ROWS[0]!.updateHref);
     // Three installed; only the update needs the person (not the problem).
     expect(document.body.textContent).toContain("3 installed · 1 needs you");
+  });
+
+  it("with three installs that need the person, ONE Banner counts them and links each to its own update", async () => {
+    const three: InstallRow[] = [
+      ROWS[0]!,
+      {
+        ...ROWS[0]!,
+        requestId: "r4",
+        name: "Store apps",
+        status: "progress",
+        updateAction: "continue",
+        updateHref: `${W}/dashboards/stores/updates/r4`,
+      },
+      {
+        ...ROWS[1]!,
+        requestId: "r5",
+        name: "Shop services",
+        status: "update",
+        updateAction: "review",
+        updateHref: `${W}/dashboards/developer/updates/r5`,
+      },
+    ];
+    await mount({ rows: three });
+    const banners = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="install-attention"]',
+      ),
+    ];
+    expect(banners).toHaveLength(1);
+    expect(banners[0]!.textContent).toContain(
+      "3 templates have an update for you",
+    );
+    const links = [...banners[0]!.querySelectorAll("a")];
+    expect(
+      links.map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["Review update: Games", `${W}/dashboards/stores/updates/r1`],
+      ["Continue update: Store apps", `${W}/dashboards/stores/updates/r4`],
+      ["Review update: Shop services", `${W}/dashboards/developer/updates/r5`],
+    ]);
+    expect(document.body.textContent).toContain("3 installed · 3 need you");
   });
 
   it("shows a viewer no update action and no count of what needs them", async () => {

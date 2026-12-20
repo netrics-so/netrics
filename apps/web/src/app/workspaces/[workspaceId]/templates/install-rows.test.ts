@@ -76,6 +76,7 @@ describe("installRows", () => {
       dashboards: 1,
       status: "upToDate",
       href: storeScopePath(W, REQUEST),
+      updateAction: null,
       updateHref: null,
       dashboardHref: dashboardHref(W, DASHBOARD),
     });
@@ -95,8 +96,25 @@ describe("installRows", () => {
     });
     const [a, b] = installRows([stores, developer], W);
     expect(a!.updateHref).toBe(installUpdatePath(W, stores));
+    expect(a!.updateAction).toBe("review");
     expect(b!.updateHref).toBe(installUpdatePath(W, developer));
+    expect(b!.updateAction).toBe("continue");
     expect(b!.updateHref).toContain("/dashboards/developer/updates/");
+  });
+
+  it("calls for no update once one is finished, or closed before its copy was swapped in", () => {
+    const rows = installRows(
+      [
+        install({ lastUpdate: update("2026-12-02T10:00:00Z") }),
+        install({ lastUpdate: update(null) }),
+      ],
+      W,
+    );
+    for (const row of rows) {
+      expect(row.status).toBe("upToDate");
+      expect(row.updateAction).toBeNull();
+      expect(row.updateHref).toBeNull();
+    }
   });
 
   it("has no update for a problem and no dashboard without one", () => {

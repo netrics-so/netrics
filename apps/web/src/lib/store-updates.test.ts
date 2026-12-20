@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   scopeNeedsUpdateFirst,
+  stageOf,
+  updateAction,
   versionLine,
   type StoreInstall,
 } from "./store-updates";
@@ -72,5 +74,62 @@ describe("changing an install's apps", () => {
         }),
       ),
     ).toBe(false);
+  });
+});
+
+describe("updateAction: the one rule for Review update and Continue update", () => {
+  const update = (swappedAt: string | null) =>
+    ({
+      dashboards: [
+        {
+          key: "dashboard",
+          originalId: "00000000-0000-4000-8000-0000000000d1",
+          copyId: "00000000-0000-4000-8000-0000000000d2",
+          swappedAt,
+          swappedBackAt: null,
+          ready: true,
+        },
+      ],
+      drafts: [],
+    }) as unknown as StoreInstall["openUpdate"];
+
+  it.each<[string, Partial<StoreInstall>, string, string | null]>([
+    ["up to date", {}, "upToDate", null],
+    [
+      "an update available, not started",
+      { updateAvailable: true },
+      "review",
+      "review",
+    ],
+    [
+      "an update under way",
+      { updateAvailable: true, openUpdate: update(null) },
+      "progress",
+      "continue",
+    ],
+    [
+      "a problem",
+      { error: "store_template_baseline_unavailable" },
+      "unavailable",
+      null,
+    ],
+    [
+      "a finished update",
+      { lastUpdate: update("2026-12-02T10:00:00.000Z") },
+      "finished",
+      null,
+    ],
+    // An update closed before the swap: its copy is still named by
+    // lastUpdate, but nothing is under way.
+    [
+      "a closed update whose copy was never swapped in",
+      { lastUpdate: update(null) },
+      "upToDate",
+      null,
+    ],
+  ])("%s", (_, values, stage, action) => {
+    const entry = install(values);
+    expect(stageOf(entry)).toBe(stage);
+    expect(updateAction(entry)).toBe(action);
   });
 });

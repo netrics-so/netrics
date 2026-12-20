@@ -39,6 +39,7 @@ function item(
       widgets: [],
     },
     update: null,
+    updateAction: null,
     updateHref: null,
     archivedAs: null,
     ...rest,
@@ -274,6 +275,7 @@ describe("dashboardItems", () => {
     );
     expect(entry).toMatchObject({
       update: "available",
+      updateAction: "review",
       updateHref: "/workspaces/ws-1/dashboards/stores/updates/req-1",
     });
   });
@@ -295,6 +297,7 @@ describe("dashboardItems", () => {
     );
     expect(entry).toMatchObject({
       update: "progress",
+      updateAction: "continue",
       updateHref: "/workspaces/ws-1/dashboards/stores/updates/req-1",
     });
     // Under the Update available tile, as before.
@@ -340,6 +343,21 @@ describe("dashboardItems", () => {
       ["Copy", "copy", href, null],
       ["Original", null, href, "original"],
     ]);
+  });
+
+  it("an update's copy calls for Continue while the update is open, and for nothing once it is closed (lastUpdate)", () => {
+    const [open] = dashboardItems(
+      [item("Copy", { id: "copy" })],
+      [install({ openUpdate: entry("orig", "copy", null, null) })],
+      WS,
+    );
+    expect(open).toMatchObject({ update: "copy", updateAction: "continue" });
+    const [closed] = dashboardItems(
+      [item("Copy", { id: "copy" })],
+      [install({ lastUpdate: entry("orig", "copy", null, null) })],
+      WS,
+    );
+    expect(closed).toMatchObject({ update: "copy", updateAction: null });
   });
 
   it("keeps the archived copy after switching back, with the way to its update", () => {

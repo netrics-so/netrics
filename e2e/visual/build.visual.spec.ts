@@ -1259,6 +1259,7 @@ test.describe("dashboard-page", () => {
       });
     });
   });
+});
 
 // The Templates index (Task 21): "Start from a template" (five CardLinks
 // with what each needs) above "Installed" (a DataTable with the status

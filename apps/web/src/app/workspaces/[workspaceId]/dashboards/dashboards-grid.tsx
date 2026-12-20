@@ -301,17 +301,14 @@ export function DashboardsGrid({
         <DropdownMenuItem icon="show" render={<Link href={`${href}/tv`} />}>
           {t("menu.tv")}
         </DropdownMenuItem>
-        {can.edit && entry.update !== null && entry.updateHref ? (
+        {can.edit && entry.updateAction && entry.updateHref ? (
           <DropdownMenuItem
             icon="refresh"
             render={<Link href={entry.updateHref} />}
           >
-            {/* One rule with the Templates index: Review until the
-                update is started, Continue while it is under way (an
-                update's copy exists only then). */}
-            {entry.update === "available"
-              ? t("menu.review")
-              : t("menu.continue")}
+            {/* updateAction: Review until the update is started,
+                Continue while it is under way (as on Templates). */}
+            {updatesT(`actions.${entry.updateAction}`)}
           </DropdownMenuItem>
         ) : null}
         {can.create ? (

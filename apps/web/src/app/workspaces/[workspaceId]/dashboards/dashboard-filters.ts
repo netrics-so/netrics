@@ -4,9 +4,10 @@ import type { DashboardCardData } from "@/components/build/dashboard-card";
 import { searchKey } from "@/components/page/search-key";
 import {
   installUpdatePath,
-  stageOf,
   studioUpdateNote,
+  updateAction,
   type StoreInstall,
+  type UpdateAction,
 } from "@/lib/store-updates";
 
 /*
@@ -36,6 +37,11 @@ export type DashboardSort = "changed" | "name" | "screens";
  */
 export type DashboardItem = DashboardCardData & {
   update: "available" | "progress" | "copy" | null;
+  /**
+   * What its update calls for (updateAction: the Templates index's rule);
+   * null also for the copy of an update that is closed.
+   */
+  updateAction: UpdateAction | null;
   updateHref: string | null;
   archivedAs: "original" | "copy" | "other" | null;
 };
@@ -198,18 +204,23 @@ export function dashboardItems(
     const install = note
       ? installs.find((entry) => entry.requestId === note.requestId)
       : undefined;
+    const action =
+      install && (note?.kind === "available" || note?.kind === "copy")
+        ? updateAction(install)
+        : null;
     return {
       ...dashboard,
-      // One rule with the Templates index: an update to review until it
-      // is started, then one in progress.
+      // One rule with the Templates index (updateAction): an update to
+      // review until it is started, then one in progress.
       update:
         note?.kind === "available"
-          ? install && stageOf(install) === "progress"
+          ? action === "continue"
             ? "progress"
             : "available"
           : note?.kind === "copy"
             ? "copy"
             : null,
+      updateAction: action,
       updateHref: install ? installUpdatePath(workspaceId, install) : null,
       archivedAs:
         dashboard.archivedAt === null

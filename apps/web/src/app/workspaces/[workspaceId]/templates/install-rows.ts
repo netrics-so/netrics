@@ -3,7 +3,9 @@ import {
   installUpdatePath,
   stageOf,
   storeScopePath,
+  updateAction,
   type StoreInstall,
+  type UpdateAction,
 } from "@/lib/store-updates";
 
 /*
@@ -46,6 +48,8 @@ export type InstallRow = {
   status: InstallStatus;
   /** The row's link: an App Portfolio's installed page, a Developer Portfolio's products. */
   href: string;
+  /** What the install's update calls for (updateAction); null: nothing. */
+  updateAction: UpdateAction | null;
   /** The update to review or carry on; null without one. */
   updateHref: string | null;
   /** The install's dashboard; null when it has none. */
@@ -60,6 +64,7 @@ export function installRows(
   return installs.map((install) => {
     const template = install.template === "developer" ? "developer" : "stores";
     const status = installStatus(install);
+    const action = updateAction(install);
     const dashboard = install.dashboardIds[0];
     return {
       requestId: install.requestId,
@@ -71,10 +76,8 @@ export function installRows(
         template === "developer"
           ? developerProductsHref(workspaceId, install.requestId)
           : storeScopePath(workspaceId, install.requestId),
-      updateHref:
-        status === "update" || status === "progress"
-          ? installUpdatePath(workspaceId, install)
-          : null,
+      updateAction: action,
+      updateHref: action ? installUpdatePath(workspaceId, install) : null,
       dashboardHref: dashboard ? dashboardHref(workspaceId, dashboard) : null,
     };
   });

@@ -56,6 +56,7 @@ function templates(page: Page, locale: Locale) {
   };
   return {
     p,
+    u: t.storeUpdate,
     titles,
     grid,
     table,
@@ -197,12 +198,17 @@ test("an installed row opens its page; its menu's Review update opens the update
   await expect($.row(names.installDeveloper!)).toContainText(
     $.p.status.upToDate,
   );
-  // The row that needs the person also stands above the table with its
-  // action as a visible button.
+  // The row that needs the person also stands above the table, in one
+  // Banner, with its action as a visible button named with the install.
   const attention = page.getByTestId("install-attention");
   await expect(attention).toHaveCount(1);
   await expect(
-    attention.getByRole("link", { name: $.p.menu.review }),
+    attention.getByRole("link", {
+      name: fill($.p.attention.actionLabel, {
+        action: $.u.actions.review,
+        name: names.installUpdate!,
+      }),
+    }),
   ).toHaveAttribute(
     "href",
     `/workspaces/${ws}/dashboards/stores/updates/${seed.installs.update!.requestId}`,
@@ -231,7 +237,7 @@ test("an installed row opens its page; its menu's Review update opens the update
   await hydrated($.rowLink(names.installUpdate!));
   await $.row(names.installUpdate!).hover();
   await $.rowMenu(names.installUpdate!).click();
-  await page.getByRole("menuitem", { name: $.p.menu.review }).click();
+  await page.getByRole("menuitem", { name: $.u.actions.review }).click();
   await expect(page).toHaveURL(
     url(`/workspaces/${ws}/dashboards/stores/updates/${requestId}`),
   );

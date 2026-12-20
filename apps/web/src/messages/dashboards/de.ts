@@ -355,8 +355,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       studio: "Im Studio öffnen",
       screens: "Auf Bildschirmen zeigen",
       tv: "TV-Modus",
-      review: "Update prüfen",
-      continue: "Update fortsetzen",
       duplicate: "Duplizieren",
       delete: "Löschen",
       switchBack: "Zurückwechseln",
@@ -473,6 +471,11 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     dataMark: "Update",
     copyChip: "Aktualisierte Kopie",
     progressChip: "Update läuft",
+    /** What an update calls for (updateAction), wherever it is offered. */
+    actions: {
+      review: "Update prüfen",
+      continue: "Update fortsetzen",
+    },
     previousUpdate: "Vorheriges Update: zurückwechseln oder erneut verwenden",
     bulk: {
       label:
@@ -894,11 +897,12 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     attention: {
       update: "{name} hat ein Update zum Prüfen",
       progress: "{name} hat ein laufendes Update",
+      several:
+        "{count, plural, one {# Vorlage hat ein Update für dich} other {# Vorlagen haben ein Update für dich}}",
+      actionLabel: "{action}: {name}",
     },
     menuLabel: "Aktionen für {name}",
     menu: {
-      review: "Update prüfen",
-      continue: "Update fortsetzen",
       changeApps: "Apps ändern",
       products: "Produkte",
       openDashboard: "Dashboard öffnen",

@@ -343,8 +343,6 @@ export const dashboardsEn = {
       studio: "Open in Studio",
       screens: "Show on screens",
       tv: "TV mode",
-      review: "Review update",
-      continue: "Continue update",
       duplicate: "Duplicate",
       delete: "Delete",
       switchBack: "Switch back",
@@ -456,6 +454,11 @@ export const dashboardsEn = {
     dataMark: "Update",
     copyChip: "Updated copy",
     progressChip: "Update in progress",
+    /** What an update calls for (updateAction), wherever it is offered. */
+    actions: {
+      review: "Review update",
+      continue: "Continue update",
+    },
     previousUpdate: "Previous update: switch back or use it again",
     bulk: {
       label:
@@ -860,11 +863,14 @@ export const dashboardsEn = {
     attention: {
       update: "{name} has an update to review",
       progress: "{name} has an update in progress",
+      /** Several installs: how many, each then a link of its own. */
+      several:
+        "{count, plural, one {# template has an update for you} other {# templates have an update for you}}",
+      /** An update action named with its install. */
+      actionLabel: "{action}: {name}",
     },
     menuLabel: "Actions for {name}",
     menu: {
-      review: "Review update",
-      continue: "Continue update",
       changeApps: "Change apps",
       products: "Products",
       openDashboard: "Open dashboard",
