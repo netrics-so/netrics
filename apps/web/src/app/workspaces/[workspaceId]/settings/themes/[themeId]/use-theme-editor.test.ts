@@ -1,0 +1,268 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { WorkspaceTheme } from "@netrics/contracts";
+import { BUILTIN_THEMES } from "@netrics/domain";
+
+import { ApiError } from "@/lib/api";
+import { mountI18n } from "@/lib/i18n/test-render";
+import { settingsEn } from "@/messages/settings/en";
+
+import { ThemeInUseModal } from "./theme-in-use-modal";
+import { useThemeEditor } from "./use-theme-editor";
+
+const updateTheme = vi.fn();
+const loadTheme = vi.fn();
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  updateTheme: (...args: unknown[]) => updateTheme(...args) as unknown,
+  loadTheme: (...args: unknown[]) => loadTheme(...args) as unknown,
+}));
+
+const t = settingsEn.themes.editor;
+const WS = "00000000-0000-4000-8000-000000000001";
+const ID = "00000000-0000-4000-8000-0000000000a1";
+
+const THEME: WorkspaceTheme = {
+  id: ID,
+  name: "Signal",
+  base: "netrics_dark",
+  tokens: { ...BUILTIN_THEMES.netrics_dark.tokens },
+  version: 3,
+  warnings: [],
+  createdAt: "2026-12-01T00:00:00.000Z",
+  updatedAt: "2026-12-10T00:00:00.000Z",
+};
+
+type Editor = ReturnType<typeof useThemeEditor>;
+let editor: Editor;
+let unmount: (() => Promise<void>) | null = null;
+
+function Harness({ theme }: { theme: WorkspaceTheme }) {
+  editor = useThemeEditor(WS, theme);
+  return null;
+}
+
+async function mount(theme: WorkspaceTheme = THEME) {
+  unmount = (await mountI18n(createElement(Harness, { theme }))).unmount;
+}
+
+beforeEach(() => {
+  updateTheme.mockReset();
+  loadTheme.mockReset();
+});
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+});
+
+describe("useThemeEditor", () => {
+  it("is clean for a theme opened and not touched", async () => {
+    await mount();
+    expect(editor.dirty).toBe(false);
+    expect(editor.failing).toBe(0);
+    expect(editor.draft.tokens).toEqual(THEME.tokens);
+  });
+
+  it("a half-typed hex keeps the last colour, blocks Save with its reason and is not sent", async () => {
+    await mount();
+    await act(async () => editor.setText("accent", "#12", null));
+    expect(editor.draft.tokens.accent).toBe(THEME.tokens.accent);
+    expect(editor.draft.texts.accent).toBe("#12");
+    expect(editor.dirty).toBe(true);
+    expect(editor.saveBlockedReason).toBe(t.invalidColours);
+    let saved = true;
+    await act(async () => {
+      saved = await editor.save();
+    });
+    expect(saved).toBe(false);
+    expect(updateTheme).not.toHaveBeenCalled();
+  });
+
+  it("a pair that falls below AA appears in pairs; one below 3:1 blocks Save", async () => {
+    await mount();
+    // Muted a little darker: below 4.5:1 on the surface, still above 3:1.
+    await act(async () => editor.setToken("muted", "#6b7280"));
+    const muted = editor.pairs.filter((pair) => !pair.passes);
+    expect(muted.length).toBeGreaterThan(0);
+    expect(editor.failing).toBe(muted.length);
+    expect(editor.saveBlockedReason).toBeNull();
+    // Text the colour of its surface: below 3:1, the server would refuse.
+    await act(async () =>
+      editor.setToken("text", THEME.tokens.surface.toLowerCase()),
+    );
+    const text = editor.pairs.find((pair) => pair.id === "text-surface")!;
+    expect(text.passes).toBe(false);
+    expect(text.ratio).toBeLessThan(3);
+    expect(editor.saveBlockedReason).toBe(t.raiseContrast);
+    expect(editor.fieldErrors.tokens.text).toMatch(/:1/);
+  });
+
+  it("blocks Save without a name, and trims the name it sends", async () => {
+    await mount();
+    await act(async () => editor.setName("   "));
+    expect(editor.saveBlockedReason).toBe(settingsEn.themes.list.nameRequired);
+    await act(async () => editor.setName("  Lobby  "));
+    expect(editor.saveBlockedReason).toBeNull();
+    updateTheme.mockResolvedValue({
+      theme: { ...THEME, name: "Lobby", version: 4 },
+    });
+    await act(async () => {
+      await editor.save();
+    });
+    expect(updateTheme.mock.calls[0]![2]).toMatchObject({ name: "Lobby" });
+    expect(editor.draft.name).toBe("Lobby");
+    expect(editor.dirty).toBe(false);
+  });
+
+  it("save sends version and only the draft", async () => {
+    await mount();
+    await act(async () => {
+      editor.setText("accent", "#AABBCC", "#aabbcc");
+      editor.setToken("accent", "#aabbcc");
+      editor.setTextSize(1.15);
+    });
+    expect(editor.dirty).toBe(true);
+    updateTheme.mockResolvedValue({
+      theme: {
+        ...THEME,
+        tokens: { ...THEME.tokens, accent: "#aabbcc", fontScale: 1.15 },
+        version: 4,
+      },
+    });
+    let saved = false;
+    await act(async () => {
+      saved = await editor.save();
+    });
+    expect(saved).toBe(true);
+    expect(updateTheme).toHaveBeenCalledTimes(1);
+    expect(updateTheme).toHaveBeenCalledWith(WS, ID, {
+      version: 3,
+      name: "Signal",
+      tokens: { ...THEME.tokens, accent: "#aabbcc", fontScale: 1.15 },
+    });
+    expect(editor.dirty).toBe(false);
+    // The next save sends the version the server answered.
+    await act(async () => editor.setName("Signal 2"));
+    updateTheme.mockResolvedValue({
+      theme: { ...THEME, name: "Signal 2", version: 5 },
+    });
+    await act(async () => {
+      await editor.save();
+    });
+    expect(updateTheme.mock.calls[1]![2]).toMatchObject({ version: 4 });
+  });
+
+  it("a double save sends once", async () => {
+    await mount();
+    await act(async () => editor.setName("Lobby"));
+    let answer: (value: unknown) => void = () => {};
+    updateTheme.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await act(async () => {
+      void editor.save();
+      void editor.save();
+    });
+    expect(updateTheme).toHaveBeenCalledTimes(1);
+    await act(async () => answer({ theme: { ...THEME, name: "Lobby" } }));
+  });
+
+  it("a 409 sets conflict and keeps the draft; reload replaces it and clears dirty", async () => {
+    await mount();
+    await act(async () => {
+      editor.setName("Mine");
+      editor.setToken("accent", "#ddeeff");
+    });
+    updateTheme.mockRejectedValue(new ApiError(409, "version_conflict"));
+    let saved = true;
+    await act(async () => {
+      saved = await editor.save();
+    });
+    expect(saved).toBe(false);
+    expect(editor.conflict).toBe(true);
+    expect(editor.draft.name).toBe("Mine");
+    expect(editor.draft.tokens.accent).toBe("#ddeeff");
+    expect(editor.dirty).toBe(true);
+
+    const theirs: WorkspaceTheme = {
+      ...THEME,
+      name: "Theirs",
+      tokens: { ...THEME.tokens, accent: "#a0c4ff" },
+      version: 4,
+    };
+    loadTheme.mockResolvedValue({ theme: theirs });
+    await act(async () => editor.reload());
+    expect(loadTheme).toHaveBeenCalledWith(WS, ID);
+    expect(editor.conflict).toBe(false);
+    expect(editor.dirty).toBe(false);
+    expect(editor.draft.name).toBe("Theirs");
+    expect(editor.draft.tokens.accent).toBe("#a0c4ff");
+    expect(editor.draft.texts.accent).toBe("#a0c4ff");
+    updateTheme.mockReset();
+    updateTheme.mockResolvedValue({ theme: { ...theirs, version: 5 } });
+    await act(async () => editor.setName("Theirs 2"));
+    await act(async () => {
+      await editor.save();
+    });
+    expect(updateTheme.mock.calls[0]![2]).toMatchObject({ version: 4 });
+  });
+
+  it("a taken name lands at the name, another failure is the general error; the input stays", async () => {
+    await mount();
+    await act(async () => editor.setName("Lobby"));
+    updateTheme.mockRejectedValueOnce(new ApiError(409, "theme_name_taken"));
+    await act(async () => {
+      await editor.save();
+    });
+    expect(editor.fieldErrors.name).toBeTruthy();
+    expect(editor.error).toBeNull();
+    // Typing again clears the field's error.
+    await act(async () => editor.setName("Lobby 2"));
+    expect(editor.fieldErrors.name).toBeUndefined();
+    updateTheme.mockRejectedValueOnce(new ApiError(500, "internal_error"));
+    await act(async () => {
+      await editor.save();
+    });
+    expect(editor.error).toBeTruthy();
+    expect(editor.draft.name).toBe("Lobby 2");
+    expect(editor.dirty).toBe(true);
+  });
+
+  it("reset returns to the base and is dirty", async () => {
+    await mount({
+      ...THEME,
+      tokens: { ...THEME.tokens, accent: "#123456", fontScale: 1.3 },
+    });
+    await act(async () => editor.setText("text", "#ff", null));
+    await act(async () => editor.reset());
+    expect(editor.draft.tokens).toEqual(BUILTIN_THEMES.netrics_dark.tokens);
+    expect(editor.draft.texts.text).toBe(
+      BUILTIN_THEMES.netrics_dark.tokens.text,
+    );
+    expect(editor.dirty).toBe(true);
+    expect(editor.saveBlockedReason).toBeNull();
+  });
+});
+
+describe("ThemeInUseModal", () => {
+  it('has exactly one button and names two dashboards with "and"', async () => {
+    unmount = (
+      await mountI18n(
+        createElement(ThemeInUseModal, {
+          open: true,
+          themeName: "Signal",
+          dashboards: ["Lobby", "Sales"],
+          onOpenChange: () => {},
+        }),
+      )
+    ).unmount;
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain("“Signal” is still in use");
+    expect(dialog.textContent).toContain("Lobby and Sales use it.");
+    const buttons = dialog.querySelectorAll("button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]!.textContent).toBe("Close");
+  });
+});

@@ -14,8 +14,13 @@ export type ThemePreference = "system" | "light" | "dark";
 export type MenuPreference = "full" | "minimized";
 
 /** The editors with a SplitPane (form beside a live preview). */
-export type SplitKey = "preparation" | "model" | "reference";
-const SPLIT_KEYS: readonly SplitKey[] = ["preparation", "model", "reference"];
+export type SplitKey = "preparation" | "model" | "reference" | "theme";
+const SPLIT_KEYS: readonly SplitKey[] = [
+  "preparation",
+  "model",
+  "reference",
+  "theme",
+];
 
 const THEMES: readonly ThemePreference[] = ["system", "light", "dark"];
 const MENUS: readonly MenuPreference[] = ["full", "minimized"];
@@ -62,7 +67,7 @@ const RATIO = /^\d+(\.\d+)?$/;
 
 /**
  * Each editor's share of the form pane from a cookie value written by
- * serializeSplit (`preparation:0.5|model:0.6|reference:0.5`). The value
+ * serializeSplit (`preparation:0.5|model:0.6|reference:0.5|theme:0.5`). The value
  * may be hand-edited: unknown keys and unreadable values are skipped, a
  * value out of range is clamped (SPLIT_MIN..SPLIT_MAX), and an editor
  * without a valid value gets an even split.
@@ -74,6 +79,7 @@ export function parseSplit(
     preparation: 0.5,
     model: 0.5,
     reference: 0.5,
+    theme: 0.5,
   };
   for (const part of (value ?? "").split("|")) {
     const pair = part.split(":");

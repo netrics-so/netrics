@@ -186,11 +186,42 @@ export const settingsDe: Catalog<typeof settingsEn> = {
       },
       save: "Design speichern",
       resetTo: "Auf {name} zurücksetzen",
-      saved: "Gespeichert.",
+      saved: "{name} ist gespeichert.",
       readOnly: "Deine Rolle kann Designs ansehen, aber nicht ändern.",
       raiseContrast:
         "Erhöh den Kontrast der Paare mit „Zu niedrig“, um zu speichern.",
-      confirmDelete: "Das Design „{name}“ löschen?",
+      invalidColours:
+        "Vervollständige die als ungültig markierten Farben, um zu speichern.",
+      nothingToSave: "Keine Änderungen zu speichern.",
+      metaTitle: "{name} · Designs · netrics",
+      more: "Weitere Aktionen",
+      divider: "Größe von Formular und Vorschau ändern",
+      panes: "Formular und Vorschau",
+      edit: "Bearbeiten",
+      preview: "Vorschau",
+      groups: {
+        canvas: "Hintergrund und Widgets",
+        text: "Textfarben",
+        signals: "Akzent und Zustände",
+        charts: "Diagramme",
+      },
+      columns: {
+        pair: "Paar",
+        ratio: "Verhältnis",
+        result: "Ergebnis",
+      },
+      ratio: "{ratio}:1",
+      conflictTitle: "Jemand anderes hat dieses Design gespeichert",
+      conflictText:
+        "Deine Änderungen sind noch da. Lade neu, um die andere Fassung zu sehen; deine Änderungen werden dabei verworfen.",
+      reload: "Neu laden",
+      reloadTitle: "Änderungen verwerfen und neu laden?",
+      reloadText:
+        "Das Design wird so gezeigt, wie es zuletzt gespeichert wurde. Was du hier geändert hast, geht verloren.",
+      reloadConfirm: "Verwerfen und neu laden",
+      inUseTitle: "„{name}“ wird noch verwendet",
+      inUseText:
+        "{count, plural, one {{names} verwendet es.} other {{names} verwenden es.}} Ändere zuerst ihr Design im Studio.",
     },
     tokens: {
       background: {

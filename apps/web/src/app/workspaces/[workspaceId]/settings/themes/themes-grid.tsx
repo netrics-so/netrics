@@ -25,6 +25,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { copyName } from "@/lib/theme-name";
 
+import { inUseBy, ThemeInUseModal } from "./[themeId]/theme-in-use-modal";
 import { NewThemeFlyout } from "./new-theme-flyout";
 import { contrastChip, type ThemeCard } from "./theme-rows";
 
@@ -97,6 +98,13 @@ export function ThemesGrid({
   // failed or was stopped), given up after NAVIGATION_GIVE_UP_MS.
   const busy = useRef(false);
   const [customizing, setCustomizing] = useState<string | null>(null);
+  // A delete the server refused because dashboards show the theme.
+  // Kept while the dialog closes, so its text stays as it animates out.
+  const [inUse, setInUse] = useState<{
+    name: string;
+    dashboards: string[];
+    open: boolean;
+  } | null>(null);
   const giveUp = useRef<ReturnType<typeof setTimeout> | null>(null);
   const release = useCallback(() => {
     if (giveUp.current) clearTimeout(giveUp.current);
@@ -178,8 +186,10 @@ export function ThemesGrid({
       });
       router.refresh();
     } catch (cause) {
-      // In use (409 theme_in_use): the server's words name the dashboards.
-      notify({ kind: "error", title: apiErrorMessage(cause, locale) });
+      // In use (409 theme_in_use): told, with the dashboards named.
+      const users = inUseBy(cause);
+      if (users) setInUse({ name: theme.name, dashboards: users, open: true });
+      else notify({ kind: "error", title: apiErrorMessage(cause, locale) });
     } finally {
       busy.current = false;
     }
@@ -292,6 +302,14 @@ export function ThemesGrid({
         open={flyout.value !== null}
         builtins={builtin}
         onOpenChange={(open) => (open ? flyout.open("1") : flyout.close())}
+      />
+      <ThemeInUseModal
+        open={inUse?.open ?? false}
+        themeName={inUse?.name ?? ""}
+        dashboards={inUse?.dashboards ?? []}
+        onOpenChange={(open) => {
+          if (!open) setInUse((shown) => shown && { ...shown, open: false });
+        }}
       />
       {confirm.dialog}
     </>

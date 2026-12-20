@@ -1,19 +1,21 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { apiErrorsDe } from "../apps/web/src/messages/api-errors/de.ts";
-import { apiErrorsEn } from "../apps/web/src/messages/api-errors/en.ts";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { settingsDe } from "../apps/web/src/messages/settings/de.ts";
 import { settingsEn } from "../apps/web/src/messages/settings/en.ts";
+import { studioDe } from "../apps/web/src/messages/studio/de.ts";
+import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { seedBuildWorkspace } from "./visual/build-seed.ts";
+import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
  * The Themes page (stage 3, plan Task 19; spec "Themes"): the workspace's
@@ -33,9 +35,8 @@ const common = (locale: Locale) =>
   (locale === "de" ? commonDe : commonEn).common as typeof commonEn.common;
 const viewerReason = (locale: Locale) =>
   (locale === "de" ? workspaceDe : workspaceEn).workspace.viewerHint.text;
-const apiErrors = (locale: Locale) =>
-  (locale === "de" ? apiErrorsDe : apiErrorsEn)
-    .apiErrors as typeof apiErrorsEn.apiErrors;
+const previewLabel = (locale: Locale) =>
+  (locale === "de" ? studioDe : studioEn).themePreview.label;
 
 const themesPath = (workspaceId: string) =>
   `/workspaces/${workspaceId}/settings/themes`;
@@ -272,13 +273,14 @@ test("Delete of a theme in use tells which dashboards use it", async ({
   const question = page.getByRole("alertdialog");
   await expect(question).toContainText(fill(t.list.deleteTitle, { name }));
   await question.getByRole("button", { name: t.list.deleteConfirm }).click();
-  await expect(
-    page
-      .getByText(
-        fill(apiErrors(locale).theme_in_use_by, { names: seed.names.brand! }),
-      )
-      .first(),
-  ).toBeVisible();
+  // Told, not asked: the dashboards named, one button.
+  const told = page.getByRole("dialog", {
+    name: fill(t.editor.inUseTitle, { name }),
+  });
+  await expect(told).toContainText(seed.names.brand!);
+  await expect(told.getByRole("button")).toHaveText([common(locale).close]);
+  await told.getByRole("button").click();
+  await expect(told).toHaveCount(0);
   await expect(card).toBeVisible();
   expect(await readThemes(page, seed.workspaceId)).toHaveLength(1);
 });
@@ -313,4 +315,257 @@ test("Tab reaches a card's link, then its menu; a built-in card's only stop is C
     ).toBeFocused();
     await page.keyboard.press("Tab");
   }
+});
+
+// The theme editor (plan Task 20; spec "Themes", Editor): the form beside
+// the live preview and the contrast table, Save in the header, Reset and
+// Delete in its menu.
+
+const editorPath = (workspaceId: string, themeId: string) =>
+  `${themesPath(workspaceId)}/${themeId}`;
+
+/** The editor's parts a journey uses. */
+function editor$(page: Page, locale: Locale) {
+  const t = themes(locale);
+  // The header's copies (the pinned bar's are not reachable meanwhile).
+  return {
+    colour: (token: keyof typeof t.tokens) =>
+      page.getByRole("textbox", { name: t.tokens[token].label, exact: true }),
+    name: page.getByRole("textbox", { name: t.editor.name, exact: true }),
+    save: page.getByRole("button", { name: t.editor.save, exact: true }),
+    more: page.getByRole("button", { name: t.editor.more, exact: true }),
+    preview: page.getByRole("img", { name: previewLabel(locale) }),
+    divider: page.getByRole("separator", { name: t.editor.divider }),
+  };
+}
+
+/** Opens the editor once its client part answers. */
+async function openEditor(
+  page: Page,
+  locale: Locale,
+  workspaceId: string,
+  themeId: string,
+) {
+  await gotoReady(page, editorPath(workspaceId, themeId));
+  await hydrated(editor$(page, locale).name);
+}
+
+/** A theme of the workspace's own, made through the API. */
+async function makeTheme(page: Page, workspaceId: string, name: string) {
+  const response = await page.request.post(
+    `/v1/workspaces/${workspaceId}/themes`,
+    { data: { name, base: "netrics_dark" } },
+  );
+  expect(response.status(), await response.text()).toBe(200);
+  return ((await response.json()) as { theme: { id: string } }).theme.id;
+}
+
+async function readTheme(page: Page, workspaceId: string, themeId: string) {
+  const response = await page.request.get(
+    `/v1/workspaces/${workspaceId}/themes/${themeId}`,
+  );
+  expect(response.status()).toBe(200);
+  return (
+    (await response.json()) as {
+      theme: {
+        name: string;
+        version: number;
+        tokens: Record<string, string | number>;
+      };
+    }
+  ).theme;
+}
+
+test("a changed colour, then a link in the menu: the leave question; Stay keeps the colour", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const c = common(locale);
+  const seed = await seedBuildWorkspace(page, { locale, theme: true });
+  await openEditor(page, locale, seed.workspaceId, seed.themeId!);
+  const $ = editor$(page, locale);
+  const questions = page.getByRole("alertdialog");
+
+  await $.colour("accent").fill("#ff5a1f");
+  await page.getByTestId("nav-dashboards").click();
+  await expect(questions).toHaveCount(1);
+  await expect(questions).toContainText(c.leaveUnsaved);
+  await questions.getByRole("button", { name: c.stay }).click();
+  await expect(questions).toHaveCount(0);
+  await expect(page).toHaveURL(
+    `${ORIGIN}${editorPath(seed.workspaceId, seed.themeId!)}`,
+  );
+  await expect($.colour("accent")).toHaveValue("#ff5a1f");
+
+  // Saved, the same link leaves without a question.
+  await $.save.click();
+  await expect($.save).toHaveAttribute("aria-disabled", "true");
+  expect(
+    (await readTheme(page, seed.workspaceId, seed.themeId!)).tokens.accent,
+  ).toBe("#ff5a1f");
+  await page.getByTestId("nav-dashboards").click();
+  await expect(page).toHaveURL(
+    `${ORIGIN}/workspaces/${seed.workspaceId}/dashboards`,
+  );
+  await expect(questions).toHaveCount(0);
+});
+
+test("a save while a newer version exists shows the banner; Reload shows the other person's colours", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = themes(locale);
+  const seed = await seedBuildWorkspace(page, { locale, theme: true });
+  const themeId = seed.themeId!;
+  await openEditor(page, locale, seed.workspaceId, themeId);
+  const $ = editor$(page, locale);
+
+  // Someone else saves meanwhile.
+  const before = await readTheme(page, seed.workspaceId, themeId);
+  const theirs = await page.request.put(
+    `/v1/workspaces/${seed.workspaceId}/themes/${themeId}`,
+    {
+      data: {
+        version: before.version,
+        name: before.name,
+        tokens: { ...before.tokens, accent: "#22aa66" },
+      },
+    },
+  );
+  expect(theirs.status(), await theirs.text()).toBe(200);
+
+  await $.colour("accent").fill("#ff5a1f");
+  await $.save.click();
+  const banner = page.getByRole("alert").filter({
+    hasText: t.editor.conflictTitle,
+  });
+  await expect(banner).toBeVisible();
+  // Nothing lost: the colour typed is still there.
+  await expect($.colour("accent")).toHaveValue("#ff5a1f");
+
+  await banner.getByRole("button", { name: t.editor.reload }).click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText(t.editor.reloadTitle);
+  await question.getByRole("button", { name: t.editor.reloadConfirm }).click();
+  await expect($.colour("accent")).toHaveValue("#22aa66");
+  await expect(banner).toHaveCount(0);
+  await expect($.save).toHaveAttribute("aria-disabled", "true");
+});
+
+test("Delete of a theme a dashboard uses shows the informing dialog with only Close, and the theme is still there", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = themes(locale);
+  const seed = await seedBuildWorkspace(page, { locale, theme: true });
+  await openEditor(page, locale, seed.workspaceId, seed.themeId!);
+  const $ = editor$(page, locale);
+
+  await $.more.click();
+  await page.getByRole("menuitem", { name: t.list.delete }).click();
+  const question = page.getByRole("alertdialog");
+  await question.getByRole("button", { name: t.list.deleteConfirm }).click();
+  const told = page.getByRole("dialog", {
+    name: fill(t.editor.inUseTitle, { name: seed.names.theme! }),
+  });
+  await expect(told).toContainText(seed.names.brand!);
+  await expect(told.getByRole("button")).toHaveText([common(locale).close]);
+  await told.getByRole("button").click();
+  await expect(told).toHaveCount(0);
+  await expect(page).toHaveURL(
+    `${ORIGIN}${editorPath(seed.workspaceId, seed.themeId!)}`,
+  );
+  expect(await readThemes(page, seed.workspaceId)).toHaveLength(1);
+});
+
+test("Delete of an unused theme asks and returns to Themes", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = themes(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const themeId = await makeTheme(page, workspaceId, "Unused");
+  await openEditor(page, locale, workspaceId, themeId);
+  const $ = editor$(page, locale);
+
+  await $.more.click();
+  await page.getByRole("menuitem", { name: t.list.delete }).click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText(
+    fill(t.list.deleteTitle, { name: "Unused" }),
+  );
+  await question.getByRole("button", { name: t.list.deleteConfirm }).click();
+  await expect(page).toHaveURL(`${ORIGIN}${themesPath(workspaceId)}`);
+  expect(await readThemes(page, workspaceId)).toEqual([]);
+});
+
+test("the divider moves by keyboard and the preview follows a colour as it is typed", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const seed = await seedBuildWorkspace(page, { locale, theme: true });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openEditor(page, locale, seed.workspaceId, seed.themeId!);
+  const $ = editor$(page, locale);
+
+  const start = Number(await $.divider.getAttribute("aria-valuenow"));
+  await $.divider.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect($.divider).toHaveAttribute("aria-valuenow", String(start + 2));
+
+  const background = () =>
+    $.preview.evaluate((node) => getComputedStyle(node).backgroundColor);
+  const field = $.colour("background");
+  await field.fill("");
+  await field.pressSequentially("#30", { delay: 20 });
+  // Half typed: the preview keeps the last colour.
+  expect(await background()).toBe("rgb(7, 9, 12)");
+  await field.pressSequentially("6090", { delay: 20 });
+  await expect.poll(background).toBe("rgb(48, 96, 144)");
+});
+
+test("at 375 px the Edit and Preview tabs switch and nothing overflows", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = themes(locale);
+  const seed = await seedBuildWorkspace(page, { locale, theme: true });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openEditor(page, locale, seed.workspaceId, seed.themeId!);
+  const $ = editor$(page, locale);
+
+  const edit = page.getByRole("tab", { name: t.editor.edit, exact: true });
+  const preview = page.getByRole("tab", {
+    name: t.editor.preview,
+    exact: true,
+  });
+  await expect(edit).toHaveAttribute("aria-selected", "true");
+  await expect($.colour("accent")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
+  await preview.click();
+  await expect($.preview).toBeVisible();
+  await expect($.colour("accent")).toBeHidden();
+  await expect(
+    page.getByRole("table", { name: t.editor.contrast }),
+  ).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
+  await edit.click();
+  await expect($.colour("accent")).toBeVisible();
+});
+
+test("a member without dashboards:update sees the theme read-only, without Save", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const seed = await seedBuildWorkspace(page, { locale, theme: true });
+  await becomeViewer(seed.workspaceId);
+  await openEditor(page, locale, seed.workspaceId, seed.themeId!);
+  const $ = editor$(page, locale);
+
+  await expect(page.getByText(viewerReason(locale)).first()).toBeVisible();
+  await expect($.save).toHaveCount(0);
+  await expect($.name).toHaveAttribute("readonly", "");
+  await expect($.colour("accent")).toHaveAttribute("readonly", "");
 });

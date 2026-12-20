@@ -1541,6 +1541,21 @@ export function createTheme(
   );
 }
 
+/**
+ * A theme as the server has it now, read from the browser (the editor's
+ * Reload after a save conflict).
+ */
+export function loadTheme(
+  workspaceId: string,
+  themeId: string,
+): Promise<ThemeResponse> {
+  return browserSend(
+    themeResponseSchema,
+    "GET",
+    `/v1/workspaces/${workspaceId}/themes/${themeId}`,
+  );
+}
+
 /** Throws ApiError "version_conflict" (409) when someone saved first. */
 export function updateTheme(
   workspaceId: string,

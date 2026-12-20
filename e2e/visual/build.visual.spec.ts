@@ -783,3 +783,26 @@ test.describe("update-switch", () => {
     });
   });
 });
+
+// Theme editor (Task 20): the seeded theme "Signal" (from netrics Dark)
+// in the editor frame, as the window shows it (the panes scroll on their
+// own): the form beside the sample slide and the contrast table at
+// laptop and wide, the form behind the Edit tab on tablets and phones.
+test.describe("theme-editor", () => {
+  forEachPageVariant((v) => {
+    test(`theme-editor ${v.id}`, async ({ page, context }) => {
+      const seed = await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/settings/themes/${s.themeId}`,
+        { theme: true },
+      );
+      const name = page.locator(CONTENT).getByRole("textbox").first();
+      await expect(name).toHaveValue(seed.names.theme!);
+      // Hydrated: the fields answer, the preview is final.
+      await hydrated(name);
+      await checkBuildPage(page, "theme-editor", v, { window: true });
+    });
+  });
+});
