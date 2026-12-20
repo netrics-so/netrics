@@ -59,7 +59,9 @@ import { inProject } from "@/lib/project-scope";
  * - `submit` sends once (a second call while one runs returns null) and
  *   answers the new dashboard's id. After a create it stays busy while
  *   the caller navigates, released when the browser restores the page
- *   from its back/forward cache or after NAVIGATION_GIVE_UP_MS.
+ *   from its back/forward cache or after NAVIGATION_GIVE_UP_MS. Once the
+ *   request succeeded, `created` names the dashboard and submit sends
+ *   nothing more: the same input never makes a second one.
  */
 
 type BrandResource =
@@ -112,6 +114,8 @@ export type CreateDashboardTemplates =
       /** What a Brand dashboard can be made for. */
       resources: BrandResource[];
     };
+
+export type CreatedDashboard = { id: string; name: string };
 
 export type IconState = "idle" | "loading" | "ready" | "missing" | "slow";
 
@@ -168,6 +172,13 @@ export type CreateDashboard = {
   templateError: string | null;
   /** The new dashboard's id, or null when nothing was created. */
   submit(): Promise<string | null>;
+  /**
+   * The dashboard made, once the request succeeded: from then on submit
+   * sends nothing, and the form is clean. Shown when the way to it was
+   * released (the navigation gave up, or the page came back from the
+   * back/forward cache).
+   */
+  created: CreatedDashboard | null;
 };
 
 export function useCreateDashboard(input: {
@@ -198,6 +209,9 @@ export function useCreateDashboard(input: {
   const [readingAccent, setReadingAccent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  // The dashboard made: never made twice from the same input.
+  const [created, setCreated] = useState<CreatedDashboard | null>(null);
+  const createdRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [templateError, setTemplateError] = useState<string | null>(null);
@@ -399,8 +413,6 @@ export function useCreateDashboard(input: {
     giveUp.current = null;
     busy.current = false;
     setSubmitting(false);
-    // Usable again: what is typed from here on is unsaved work.
-    setDone(false);
   }, []);
   useEffect(() => {
     const restored = (event: PageTransitionEvent) => {
@@ -414,7 +426,7 @@ export function useCreateDashboard(input: {
   }, [release]);
 
   async function submit(): Promise<string | null> {
-    if (busy.current) return null;
+    if (busy.current || createdRef.current) return null;
     const trimmed = name.trim();
     if (choice === "blank" && trimmed === "") {
       setNameError(t("nameRequired"));
@@ -464,6 +476,8 @@ export function useCreateDashboard(input: {
               );
       // Clean, and busy while the caller navigates.
       setDone(true);
+      createdRef.current = true;
+      setCreated({ id: dashboard.id, name: dashboard.name });
       giveUp.current = setTimeout(release, NAVIGATION_GIVE_UP_MS);
       return dashboard.id;
     } catch (cause) {
@@ -508,5 +522,6 @@ export function useCreateDashboard(input: {
     nameError,
     templateError,
     submit,
+    created,
   };
 }

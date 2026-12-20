@@ -124,7 +124,9 @@ beforeEach(() => {
   fetchResourceIcon.mockResolvedValue({ image: ICON });
   // An orange icon: read as a readable accent on the default theme.
   readIconPixels.mockResolvedValue(pixels(255, 90, 31));
-  createDashboard.mockResolvedValue({ dashboard: { id: "d1" } });
+  createDashboard.mockResolvedValue({
+    dashboard: { id: "d1", name: "Wall" },
+  });
   createDashboardFromTemplate.mockResolvedValue({ dashboard: { id: "d2" } });
 });
 afterEach(async () => {
@@ -457,7 +459,7 @@ describe("useCreateDashboard", () => {
     expect(createDashboard).toHaveBeenCalledTimes(1);
   });
 
-  it("stays busy until the route changes, released when the page is restored or after NAVIGATION_GIVE_UP_MS", async () => {
+  it("stays busy until the route changes; restored from the back/forward cache it offers the dashboard made, never a second create", async () => {
     await mount("blank");
     await run(() => hook.setName("Wall"));
     expect(await submit()).toBe("d1");
@@ -465,16 +467,27 @@ describe("useCreateDashboard", () => {
     expect(hook.submitting).toBe(true);
     expect(await submit()).toBeNull();
     expect(createDashboard).toHaveBeenCalledTimes(1);
-    // Back from the Studio into a page the browser kept: free again.
+    // Back from the Studio into a page the browser kept: released.
     await act(async () => {
       window.dispatchEvent(
         new PageTransitionEvent("pageshow", { persisted: true }),
       );
     });
     expect(hook.submitting).toBe(false);
-
-    vi.useFakeTimers();
+    expect(hook.created).toEqual({ id: "d1", name: "Wall" });
+    expect(hook.dirty).toBe(false);
+    // The same input never makes a second dashboard.
+    expect(await submit()).toBeNull();
     await run(() => hook.setName("Wall two"));
+    expect(hook.dirty).toBe(false);
+    expect(await submit()).toBeNull();
+    expect(createDashboard).toHaveBeenCalledTimes(1);
+  });
+
+  it("after NAVIGATION_GIVE_UP_MS it offers the dashboard made, never a second create", async () => {
+    await mount("blank");
+    vi.useFakeTimers();
+    await run(() => hook.setName("Wall"));
     await act(async () => {
       await hook.submit();
     });
@@ -483,12 +496,15 @@ describe("useCreateDashboard", () => {
       vi.advanceTimersByTime(NAVIGATION_GIVE_UP_MS - 100);
     });
     expect(hook.submitting).toBe(true);
+    expect(hook.created).toEqual({ id: "d1", name: "Wall" });
     await act(async () => {
       vi.advanceTimersByTime(200);
     });
     expect(hook.submitting).toBe(false);
-    // Usable again: what is typed now is unsaved work.
-    await run(() => hook.setName("Wall three"));
-    expect(hook.dirty).toBe(true);
+    expect(hook.dirty).toBe(false);
+    await act(async () => {
+      expect(await hook.submit()).toBeNull();
+    });
+    expect(createDashboard).toHaveBeenCalledTimes(1);
   });
 });

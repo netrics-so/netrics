@@ -99,7 +99,7 @@ test("New dashboard opens the flyout and the URL has new=blank; a name and Creat
   await expect($.name).toBeFocused();
 
   await $.name.fill("  Lobby wall  ");
-  await $.flyout.getByRole("radio", { name: "9:16", exact: true }).click();
+  await $.flyout.getByRole("radio", { name: /, 9:16$/ }).click();
   await $.create.click();
   await expect(page).toHaveURL(studioUrl(workspaceId));
   // The name trimmed.
@@ -215,7 +215,7 @@ test("a failed request shows the banner, keeps the input and takes the focus", a
   const $ = flyout$(page, locale);
   await hydrated($.name);
   await $.name.fill("Lobby wall");
-  const classic = $.flyout.getByRole("radio", { name: "4:3", exact: true });
+  const classic = $.flyout.getByRole("radio", { name: /, 4:3$/ });
   await classic.click();
   await $.create.click();
 

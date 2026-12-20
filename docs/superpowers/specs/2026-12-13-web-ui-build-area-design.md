@@ -431,9 +431,9 @@ and on a phone it would otherwise sit below eight cards):
    option's icon is a Lucide icon (plus, activity, palette); the dark
    template glyphs go.
 3. For Blank: "Screen format" as a `CardOptionGroup` of the screen formats
-   (`PREVIEW_FORMAT_ORDER`), each with a `RatioGlyph`, its ratio as the
-   option's name and its name under it ("16:9", "TV": the glyphs of 16:9,
-   21:9 and 4:3 are close at their size); a `description` under the group with today's help text.
+   (`PREVIEW_FORMAT_ORDER`), each with a `RatioGlyph`, the device as its
+   title and the ratio under it ("TV", "16:9"; people think in devices,
+   the glyph shows the shape), named by both ("TV, 16:9"); a `description` under the group with today's help text.
    For the templates: a line that says they start in 16:9.
 4. For Overview: which sources it reads, or an inline `Banner` (info) with
    "Add source" when there is none; Create is then disabled with that

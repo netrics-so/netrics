@@ -305,6 +305,25 @@ describe("CardOptionGroup", () => {
     expect(labelled).toContain("extra");
   });
 
+  it("CardOption with an aria-label is named by it, not by its title", async () => {
+    await mount(
+      <CardOptionGroup label="Format" value="tv" onValueChange={() => {}}>
+        <CardOption
+          value="tv"
+          title="TV"
+          description="16:9"
+          aria-label="TV, 16:9"
+        />
+      </CardOptionGroup>,
+    );
+    const radio = document.querySelector('[role="radio"]')!;
+    expect(radio.getAttribute("aria-label")).toBe("TV, 16:9");
+    expect(radio.hasAttribute("aria-labelledby")).toBe(false);
+    // The description still describes it.
+    const described = radio.getAttribute("aria-describedby")!;
+    expect(document.getElementById(described)?.textContent).toBe("16:9");
+  });
+
   it("checks nothing while the value is null", () => {
     const html = renderToStaticMarkup(
       <CardOptionGroup label="Plan" value={null} onValueChange={() => {}}>

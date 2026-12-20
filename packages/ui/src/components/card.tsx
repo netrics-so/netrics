@@ -437,7 +437,10 @@ export type CardOptionProps = {
   disabled?: boolean;
 } & NativeAttributes;
 
-/** One card of a CardOptionGroup: a radio named by its title. */
+/**
+ * One card of a CardOptionGroup: a radio named by its title, or by a
+ * caller's `aria-label` when one is given.
+ */
 export function CardOption({
   value,
   icon,
@@ -456,7 +459,11 @@ export function CardOption({
       {...native}
       value={value}
       disabled={disabled}
-      aria-labelledby={joinIds(ownLabelledBy, titleId)}
+      // A caller's aria-label names it in place of the title (a name
+      // that says more than the title shows: "TV, 16:9").
+      aria-labelledby={
+        native["aria-label"] ? ownLabelledBy : joinIds(ownLabelledBy, titleId)
+      }
       aria-describedby={joinIds(ownDescribedBy, descriptionId)}
       render={<div />}
       data-slot="card-option"

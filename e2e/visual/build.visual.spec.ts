@@ -994,7 +994,7 @@ test.describe("show-on-screens", () => {
 //   network), the accent read from the icon (teal, "From the icon,
 //   …:1 on the theme"), the app's name as the name, Create free.
 // - "dashboards-create-blank", at phone (both themes) and tablet light:
-//   Blank with the screen formats, 16:9 (TV) chosen.
+//   Blank with the screen formats, TV (16:9) chosen.
 // - "dashboards-create-error", at tablet dark and wide: Create pressed
 //   without a name: the error at Name, which has the focus.
 const createDashboard = dashboardsEn.createDashboard;
@@ -1066,7 +1066,7 @@ test.describe("dashboards-create-blank", () => {
     test(`dashboards-create-blank ${v.id}`, async ({ page, context }) => {
       const { flyout } = await openCreate(page, context, v, "blank");
       await expect(
-        flyout.getByRole("radio", { name: "16:9", exact: true }),
+        flyout.getByRole("radio", { name: "TV, 16:9", exact: true }),
       ).toBeChecked();
       await checkBuildPage(page, "dashboards-create-blank", v, {
         layer: flyout,

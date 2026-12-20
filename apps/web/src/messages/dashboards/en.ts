@@ -806,6 +806,15 @@ export const dashboardsEn = {
       },
     },
     format: "Screen format",
+    /** A format's device, short enough for a card in two columns. */
+    formatNames: {
+      "16x9": "TV",
+      "9x16": "Portrait",
+      "21x9": "Ultra-wide",
+      "4x3": "Classic",
+      "3x4": "Tablet",
+    },
+    formatLabel: "{name}, {ratio}",
     formatHelp:
       "The format you design in. Every other format is laid out from it automatically, and you can change it later in the Studio.",
     templateFormat:
@@ -859,6 +868,11 @@ export const dashboardsEn = {
       readingColour: "Reading the icon’s colour…",
       accentInvalid: "Enter the accent colour as #rrggbb.",
       tooLow: "Choose an accent colour that is easier to read.",
+    },
+    created: {
+      title: "{name} is created",
+      text: "Opening it in the Studio took longer than expected. Open it from here, or close this to start another dashboard.",
+      open: "Open {name}",
     },
     failed: "The dashboard could not be created",
     discardTitle: "Discard this dashboard?",

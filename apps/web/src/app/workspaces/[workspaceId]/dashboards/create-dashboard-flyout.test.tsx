@@ -117,7 +117,9 @@ beforeEach(() => {
     image: { id: "00000000-0000-4000-8000-0000000000e1", url: "/i.png" },
   });
   readIconPixels.mockResolvedValue(null);
-  createDashboard.mockResolvedValue({ dashboard: { id: "d1" } });
+  createDashboard.mockResolvedValue({
+    dashboard: { id: "d1", name: "Lobby wall" },
+  });
   createDashboardFromTemplate.mockResolvedValue({ dashboard: { id: "d2" } });
 });
 afterEach(async () => {
@@ -233,9 +235,9 @@ describe("CreateDashboardFlyout", () => {
     expect(document.activeElement).toBe(nameInput());
     expect(nameInput().placeholder).toBe(t.placeholders.blank);
     expect(t.placeholders.blank).toMatch(/^e\.g\. /);
-    // The formats are named by their ratio, then their name.
-    expect(labelOf(radio("16:9"))).toBe("16:9");
-    expect(described(radio("16:9"))).toContain("TV");
+    // A format leads with its device; its name says the ratio too.
+    expect(labelOf(radio("TV"))).toBe("TV, 16:9");
+    expect(described(radio("TV"))).toBe("16:9");
   });
 
   it("lets a blank dashboard start in any format", async () => {
@@ -243,9 +245,9 @@ describe("CreateDashboardFlyout", () => {
     expect(flyout()!.textContent).toContain(t.format);
     for (const ratio of ["16:9", "9:16", "21:9", "4:3", "3:4"])
       expect(flyout()!.textContent).toContain(ratio);
-    expect(radio("16:9").getAttribute("aria-checked")).toBe("true");
+    expect(radio("TV").getAttribute("aria-checked")).toBe("true");
     expect(flyout()!.textContent).toContain("Portrait");
-    await act(async () => radio("9:16").click());
+    await act(async () => radio("Portrait").click());
     await type(nameInput(), "Lobby wall");
     await submit();
     expect(createDashboard).toHaveBeenCalledWith(W, {
@@ -341,14 +343,14 @@ describe("CreateDashboardFlyout", () => {
   it("any other failure shows the banner, takes the focus and keeps the input", async () => {
     createDashboard.mockRejectedValueOnce(new ApiError(500, "internal_error"));
     await mount("blank");
-    await act(async () => radio("4:3").click());
+    await act(async () => radio("Classic").click());
     await type(nameInput(), "Lobby wall");
     await submit();
     const banner = flyout()!.querySelector<HTMLElement>('[role="alert"]')!;
     expect(banner.textContent).toContain(t.failed);
     expect(document.activeElement).toBe(banner);
     expect(nameInput().value).toBe("Lobby wall");
-    expect(radio("4:3").getAttribute("aria-checked")).toBe("true");
+    expect(radio("Classic").getAttribute("aria-checked")).toBe("true");
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -369,6 +371,38 @@ describe("CreateDashboardFlyout", () => {
     expect(push).toHaveBeenCalledTimes(1);
     // Busy until the route changes.
     expect(createButton().getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("when the way to the Studio gives up, it offers the dashboard made and Close, never a second Create", async () => {
+    await mount("blank");
+    await type(nameInput(), "Lobby wall");
+    await submit();
+    expect(push).toHaveBeenCalledTimes(1);
+    // Back from the Studio into the kept page (or the navigation gave up).
+    await act(async () => {
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      );
+    });
+    await settle();
+    expect(flyout()!.querySelector("form")).toBeNull();
+    expect(flyout()!.textContent).toContain(
+      t.created.title.replace("{name}", "Lobby wall"),
+    );
+    const open = [...document.querySelectorAll("a")].find(
+      (link) =>
+        link.textContent === t.created.open.replace("{name}", "Lobby wall"),
+    );
+    expect(open?.getAttribute("href")).toBe(
+      `/workspaces/${W}/dashboards/d1/studio`,
+    );
+    expect(button(document.body, t.create)).toBeUndefined();
+    // Clean: Close closes without a question, and nothing more is sent.
+    await act(async () => button(document.body, common.close).click());
+    await settle();
+    expect(question()).toBeNull();
+    expect(changes).toEqual([false]);
+    expect(createDashboard).toHaveBeenCalledTimes(1);
   });
 
   it("asks before Cancel or Escape drop what was typed, and closes at once when clean", async () => {
@@ -414,7 +448,7 @@ describe("CreateDashboardFlyout", () => {
 
   it("starts empty when it opens again", async () => {
     await mount("blank");
-    await act(async () => radio("4:3").click());
+    await act(async () => radio("Classic").click());
     await type(nameInput(), "   ");
     await submit();
     expect(nameInput().getAttribute("aria-invalid")).toBe("true");
@@ -425,6 +459,6 @@ describe("CreateDashboardFlyout", () => {
     await settle();
     expect(nameInput().value).toBe("");
     expect(nameInput().getAttribute("aria-invalid")).not.toBe("true");
-    expect(radio("16:9").getAttribute("aria-checked")).toBe("true");
+    expect(radio("TV").getAttribute("aria-checked")).toBe("true");
   });
 });

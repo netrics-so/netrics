@@ -101,7 +101,6 @@ function CreateDashboardPanel({
 }) {
   const t = useT("createDashboard");
   const page = useT("dashboardsPage");
-  const formats = useT("studio.formats");
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
@@ -112,6 +111,15 @@ function CreateDashboardPanel({
   const banner = useRef<HTMLDivElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const { choice, templates } = create;
+  // Made, and the way to it released (the navigation gave up, or the
+  // page came back from the back/forward cache): the flyout says so and
+  // offers the dashboard, never a second Create.
+  const made =
+    create.created !== null && !create.submitting ? create.created : null;
+  const madeBanner = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (made) madeBanner.current?.focus();
+  }, [made]);
 
   // A failure takes the focus where it is told.
   useEffect(() => {
@@ -214,220 +222,254 @@ function CreateDashboardPanel({
         onDiscardRequest={() => void askToDiscard()}
         data-testid="create-dashboard-flyout"
         footer={
-          <>
-            <Button
-              variant="secondary"
-              disabled={create.submitting}
-              onClick={requestClose}
-            >
-              {common("cancel")}
-            </Button>
-            <Button
-              type="submit"
-              form={formId}
-              loading={create.submitting}
-              disabled={create.busyReason !== null}
-              {...(create.busyReason !== null
-                ? { disabledReason: create.busyReason }
-                : {})}
-            >
-              {t("create")}
-            </Button>
-          </>
+          made ? (
+            <>
+              <Button variant="secondary" onClick={() => onOpenChange(false)}>
+                {common("close")}
+              </Button>
+              <Button asChild>
+                <Link href={`${dashboardHref(workspaceId, made.id)}/studio`}>
+                  {t("created.open", { name: made.name })}
+                </Link>
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                disabled={create.submitting}
+                onClick={requestClose}
+              >
+                {common("cancel")}
+              </Button>
+              <Button
+                type="submit"
+                form={formId}
+                loading={create.submitting}
+                disabled={create.busyReason !== null}
+                {...(create.busyReason !== null
+                  ? { disabledReason: create.busyReason }
+                  : {})}
+              >
+                {t("create")}
+              </Button>
+            </>
+          )
         }
       >
-        <form
-          id={formId}
-          className="flex min-w-0 flex-col gap-6"
-          onSubmit={(event) => void submit(event)}
-          noValidate
-        >
-          {create.error ? (
-            <Banner
-              ref={banner}
-              tone="error"
-              role="alert"
-              tabIndex={-1}
-              title={t("failed")}
-              className="outline-none focus-visible:focus-ring"
+        {made ? (
+          <Banner
+            ref={madeBanner}
+            tone="info"
+            role="status"
+            tabIndex={-1}
+            title={t("created.title", { name: made.name })}
+            className="outline-none focus-visible:focus-ring"
+          >
+            {t("created.text")}
+          </Banner>
+        ) : (
+          <form
+            id={formId}
+            className="flex min-w-0 flex-col gap-6"
+            onSubmit={(event) => void submit(event)}
+            noValidate
+          >
+            {create.error ? (
+              <Banner
+                ref={banner}
+                tone="error"
+                role="alert"
+                tabIndex={-1}
+                title={t("failed")}
+                className="outline-none focus-visible:focus-ring"
+              >
+                {create.error}
+              </Banner>
+            ) : null}
+
+            <Field
+              label={t("name")}
+              {...(create.nameError ? { error: create.nameError } : {})}
             >
-              {create.error}
-            </Banner>
-          ) : null}
-
-          <Field
-            label={t("name")}
-            {...(create.nameError ? { error: create.nameError } : {})}
-          >
-            <Input
-              ref={nameField}
-              name="name"
-              autoComplete="off"
-              maxLength={100}
-              required={choice === "blank"}
-              value={create.name}
-              disabled={create.submitting}
-              placeholder={t(`placeholders.${choice}`)}
-              onChange={(event) => create.setName(event.target.value)}
-            />
-          </Field>
-
-          <CardOptionGroup
-            label={t("startWith")}
-            value={choice}
-            onValueChange={(next) =>
-              create.setChoice(next as NewDashboardChoice)
-            }
-            disabled={create.submitting}
-            columns={1}
-            {...(choice === "overview" && create.templateError
-              ? { error: create.templateError }
-              : {})}
-          >
-            {CHOICES.map((entry) => (
-              <CardOption
-                key={entry}
-                value={entry}
-                title={t(`choices.${entry}.title`)}
-                description={t(`choices.${entry}.description`)}
-                icon={
-                  <Icon
-                    name={
-                      entry === "blank"
-                        ? "plus"
-                        : entry === "overview"
-                          ? "activity"
-                          : "palette"
-                    }
-                    size={20}
-                  />
-                }
+              <Input
+                ref={nameField}
+                name="name"
+                autoComplete="off"
+                maxLength={100}
+                required={choice === "blank"}
+                value={create.name}
+                disabled={create.submitting}
+                placeholder={t(`placeholders.${choice}`)}
+                onChange={(event) => create.setName(event.target.value)}
               />
-            ))}
-          </CardOptionGroup>
+            </Field>
 
-          {choice === "blank" ? (
             <CardOptionGroup
-              label={t("format")}
-              description={t("formatHelp")}
-              value={create.format}
+              label={t("startWith")}
+              value={choice}
               onValueChange={(next) =>
-                create.setFormat(next as typeof create.format)
+                create.setChoice(next as NewDashboardChoice)
               }
               disabled={create.submitting}
-              columns={2}
+              columns={1}
+              {...(choice === "overview" && create.templateError
+                ? { error: create.templateError }
+                : {})}
             >
-              {PREVIEW_FORMAT_ORDER.map((entry) => {
-                const { width, height } = SCREEN_FORMATS[entry].reference;
-                return (
-                  <CardOption
-                    key={entry}
-                    value={entry}
-                    // The ratio is the name: the glyphs of 16:9, 21:9
-                    // and 4:3 are close at their size.
-                    title={formatRatio(entry)}
-                    description={formats(`names.${entry}`)}
-                    icon={<RatioGlyph aspectRatio={width / height} />}
-                  />
-                );
-              })}
+              {CHOICES.map((entry) => (
+                <CardOption
+                  key={entry}
+                  value={entry}
+                  title={t(`choices.${entry}.title`)}
+                  description={t(`choices.${entry}.description`)}
+                  icon={
+                    <Icon
+                      name={
+                        entry === "blank"
+                          ? "plus"
+                          : entry === "overview"
+                            ? "activity"
+                            : "palette"
+                      }
+                      size={20}
+                    />
+                  }
+                />
+              ))}
             </CardOptionGroup>
-          ) : (
-            <p className="m-0 text-sm text-ink-muted">{t("templateFormat")}</p>
-          )}
 
-          {choice === "overview"
-            ? (sourcesState ??
-              (templates.state === "ready" && templates.sources.length === 0 ? (
-                <Banner
-                  tone="info"
-                  title={t("overviewEmpty.title")}
-                  action={addSource}
-                >
-                  {t("overviewEmpty.text")}
-                </Banner>
-              ) : templates.state === "ready" ? (
-                <p className="m-0 text-sm text-ink">
-                  {t("overviewFrom", {
-                    sources: new Intl.ListFormat(locale).format(
-                      templates.sources,
-                    ),
-                  })}
-                </p>
-              ) : null))
-            : null}
+            {choice === "blank" ? (
+              <CardOptionGroup
+                label={t("format")}
+                description={t("formatHelp")}
+                value={create.format}
+                onValueChange={(next) =>
+                  create.setFormat(next as typeof create.format)
+                }
+                disabled={create.submitting}
+                columns={2}
+              >
+                {PREVIEW_FORMAT_ORDER.map((entry) => {
+                  const { width, height } = SCREEN_FORMATS[entry].reference;
+                  return (
+                    <CardOption
+                      key={entry}
+                      value={entry}
+                      // The device first (people think in devices; the
+                      // glyph shows the shape), the ratio under it; the
+                      // name says both.
+                      title={t(`formatNames.${entry}`)}
+                      description={formatRatio(entry)}
+                      aria-label={t("formatLabel", {
+                        name: t(`formatNames.${entry}`),
+                        ratio: formatRatio(entry),
+                      })}
+                      icon={<RatioGlyph aspectRatio={width / height} />}
+                    />
+                  );
+                })}
+              </CardOptionGroup>
+            ) : (
+              <p className="m-0 text-sm text-ink-muted">
+                {t("templateFormat")}
+              </p>
+            )}
 
-          {choice === "brand"
-            ? (sourcesState ??
-              (templates.state === "ready" &&
-              templates.resources.length === 0 ? (
-                <Banner
-                  tone="info"
-                  title={t("brandEmpty.title")}
-                  action={addSource}
-                >
-                  {t("brandEmpty.text")}
-                </Banner>
-              ) : templates.state === "ready" ? (
-                <div className="flex min-w-0 items-start gap-4">
-                  <BrandIcon
-                    url={create.icon?.url ?? null}
-                    loading={create.iconState === "loading"}
-                  />
-                  <div className="flex min-w-0 flex-1 flex-col gap-5">
-                    <Field
-                      label={t("appOrSite")}
-                      {...(create.templateError
-                        ? { error: create.templateError }
-                        : create.iconMissing
-                          ? { description: t("noIcon") }
-                          : create.iconState === "slow"
-                            ? { description: t("iconSlow") }
-                            : {})}
-                    >
-                      <Combobox
-                        value={create.target === "" ? null : create.target}
-                        onValueChange={(next) => create.setTarget(next ?? "")}
-                        options={templates.resources.map((entry) => ({
-                          value: resourceKey(entry),
-                          label: entry.name,
-                          description: entry.connectionName,
-                        }))}
-                        placeholder={t("chooseApp")}
-                        searchLabel={t("searchApps")}
-                        emptyLabel={t("noAppMatches")}
-                        unavailableLabel={t("appGone")}
-                        disabled={create.submitting}
-                      />
-                    </Field>
-                    {create.target !== "" ? (
-                      <ColorField
-                        label={t("accent")}
-                        pickerLabel={t("pickAccent")}
-                        invalidLabel={t("accentInvalid")}
-                        value={create.accent}
-                        onValueChange={create.setAccent}
-                        text={create.accentText}
-                        onTextChange={create.setAccentText}
-                        disabled={
-                          create.submitting || create.accentState === null
-                        }
-                        {...(create.accentState === "tooLow"
-                          ? {
-                              error: t("tooLowContrast", {
-                                ratio: create.accentRatio ?? "",
-                              }),
-                            }
-                          : accentDescription
-                            ? { description: accentDescription }
-                            : {})}
-                      />
-                    ) : null}
+            {choice === "overview"
+              ? (sourcesState ??
+                (templates.state === "ready" &&
+                templates.sources.length === 0 ? (
+                  <Banner
+                    tone="info"
+                    title={t("overviewEmpty.title")}
+                    action={addSource}
+                  >
+                    {t("overviewEmpty.text")}
+                  </Banner>
+                ) : templates.state === "ready" ? (
+                  <p className="m-0 text-sm text-ink">
+                    {t("overviewFrom", {
+                      sources: new Intl.ListFormat(locale).format(
+                        templates.sources,
+                      ),
+                    })}
+                  </p>
+                ) : null))
+              : null}
+
+            {choice === "brand"
+              ? (sourcesState ??
+                (templates.state === "ready" &&
+                templates.resources.length === 0 ? (
+                  <Banner
+                    tone="info"
+                    title={t("brandEmpty.title")}
+                    action={addSource}
+                  >
+                    {t("brandEmpty.text")}
+                  </Banner>
+                ) : templates.state === "ready" ? (
+                  <div className="flex min-w-0 items-start gap-4">
+                    <BrandIcon
+                      url={create.icon?.url ?? null}
+                      loading={create.iconState === "loading"}
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col gap-5">
+                      <Field
+                        label={t("appOrSite")}
+                        {...(create.templateError
+                          ? { error: create.templateError }
+                          : create.iconMissing
+                            ? { description: t("noIcon") }
+                            : create.iconState === "slow"
+                              ? { description: t("iconSlow") }
+                              : {})}
+                      >
+                        <Combobox
+                          value={create.target === "" ? null : create.target}
+                          onValueChange={(next) => create.setTarget(next ?? "")}
+                          options={templates.resources.map((entry) => ({
+                            value: resourceKey(entry),
+                            label: entry.name,
+                            description: entry.connectionName,
+                          }))}
+                          placeholder={t("chooseApp")}
+                          searchLabel={t("searchApps")}
+                          emptyLabel={t("noAppMatches")}
+                          unavailableLabel={t("appGone")}
+                          disabled={create.submitting}
+                        />
+                      </Field>
+                      {create.target !== "" ? (
+                        <ColorField
+                          label={t("accent")}
+                          pickerLabel={t("pickAccent")}
+                          invalidLabel={t("accentInvalid")}
+                          value={create.accent}
+                          onValueChange={create.setAccent}
+                          text={create.accentText}
+                          onTextChange={create.setAccentText}
+                          disabled={
+                            create.submitting || create.accentState === null
+                          }
+                          {...(create.accentState === "tooLow"
+                            ? {
+                                error: t("tooLowContrast", {
+                                  ratio: create.accentRatio ?? "",
+                                }),
+                              }
+                            : accentDescription
+                              ? { description: accentDescription }
+                              : {})}
+                        />
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              ) : null))
-            : null}
-        </form>
+                ) : null))
+              : null}
+          </form>
+        )}
       </GuardedFlyout>
       {confirm.dialog}
     </>
