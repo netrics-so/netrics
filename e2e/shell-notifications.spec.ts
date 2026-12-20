@@ -591,7 +591,19 @@ test.describe("in the real top bar", () => {
         if (getComputedStyle(document.documentElement).overflowY === "hidden")
           window.scrollTo(0, 0);
       });
-      expect(await row()).toEqual(before);
+      const after = await row();
+      if (!after.equals(before)) {
+        // What differs, for the report (the comparison below fails).
+        await testInfo.attach("top-bar-before", {
+          body: before,
+          contentType: "image/png",
+        });
+        await testInfo.attach("top-bar-after", {
+          body: after,
+          contentType: "image/png",
+        });
+      }
+      expect(after).toEqual(before);
       await expectNoHorizontalOverflow(page);
     });
   });
