@@ -4,6 +4,32 @@ export const dataEn = {
     filterValues: {
       forbidden: "Your role can’t load these values.",
     },
+    /**
+     * A save someone else's save got ahead of (#1207): the draft stays,
+     * the reader chooses (useSaveConflict).
+     */
+    saveConflict: {
+      title: "Someone else saved this meanwhile",
+      description:
+        "Your changes are still here, not saved. Load theirs to discard yours, or save yours over theirs.",
+      loadTheirs: "Load theirs",
+      saveMine: "Save mine anyway",
+      loadTitle: "Discard your changes and load theirs?",
+      loadText: "What you changed here is discarded. This can’t be undone.",
+      loadConfirm: "Discard and load",
+      loadCancel: "Keep my changes",
+      loaded: "Their version is loaded",
+      publishedTitle: "Saved, but not published",
+      publishedDescription:
+        "Someone else saved this before it was published. Load theirs to discard yours, or save yours over theirs and publish again.",
+      goneTitle: "Someone else deleted this meanwhile",
+      goneDescription:
+        "It can’t be saved any more. Your changes stay on screen so you can copy them; leave when you are done.",
+      loadSavedTitle: "Load their version?",
+      loadSavedText:
+        "Their save replaced your saved draft. Loading shows their version here, and yours is gone. This can’t be undone.",
+      fixFirst: "Not saved: fix what is marked first.",
+    },
     impact: {
       title: "Publish {name}?",
       loading: "Checking what uses this…",
@@ -450,7 +476,7 @@ export const dataEn = {
       backToList: "Back to the list",
     },
     referenceEditHint:
-      "Saving replaces this table after every page is accepted. Measures and dashboards using it then read the new data. A concurrent edit requires reloading before saving.",
+      "Saving replaces this table after every page is accepted. Measures and dashboards using it then read the new data.",
     referenceCellHint:
       'An empty nullable cell means missing. Enter "" for empty text. Text beginning with a quote can use JSON string notation to preserve its quotes.',
     referenceLoadProgress: "Loading table: {loaded} of {total} rows.",

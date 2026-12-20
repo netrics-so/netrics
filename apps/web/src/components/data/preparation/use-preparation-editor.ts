@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type { DataField, PreparationGraph } from "@netrics/domain";
 import { canonicalJson } from "@netrics/domain";
 import {
+  currentDraft,
   savePreparation,
   publishPreparation,
   readDataImpact,
@@ -15,6 +16,7 @@ import { useT } from "@/lib/i18n/client";
 import { redoEdit, startHistory, undoEdit } from "@/lib/edit-history";
 import { useDraftSources } from "@/lib/data-source-metadata";
 import { useDraftRecord, useUnsavedReport } from "../editor/use-draft-record";
+import { goneBy } from "../editor/use-save-conflict";
 import {
   useDraftPreview,
   useDraftReset,
@@ -155,6 +157,7 @@ export function usePreparationEditor({
       publish: async (saved) =>
         (await publishPreparation(workspaceId, saved.id, saved.version))
           .preparation,
+      current: (saved) => currentDraft(workspaceId, "preparation", saved.id),
       restore: async (saved, version) =>
         (
           await restorePreparation(
@@ -172,6 +175,11 @@ export function usePreparationEditor({
             saved.id,
           )
         ).preparation,
+    },
+    // Its own not-found is "deleted meanwhile"; a source's is not.
+    conflict: {
+      isGone: goneBy("data_preparation_not_found"),
+      leave: { label: t("back"), onLeave: onClose },
     },
     onSaved,
   });
@@ -375,6 +383,8 @@ export function usePreparationEditor({
     draftKey,
     previewDraft,
     show,
+    /** Someone else saved first: the choice's Banner (#1207). */
+    conflictBanner: draft.conflict.banner,
     save: draft.save,
     publish: draft.publish,
     restore: draft.restore,

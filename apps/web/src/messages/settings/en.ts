@@ -211,14 +211,6 @@ export const settingsEn = {
         result: "Result",
       },
       ratio: "{ratio}:1",
-      conflictTitle: "Someone else saved this theme",
-      conflictText:
-        "Your changes are still here. Reload to see their version; your changes are then discarded.",
-      reload: "Reload",
-      reloadTitle: "Discard your changes and reload?",
-      reloadText:
-        "The theme is shown as it was last saved. What you changed here is lost.",
-      reloadConfirm: "Discard and reload",
       inUseTitle: "“{name}” is still in use",
       inUseText:
         "{count, plural, one {{names} uses it.} other {{names} use it.}} Change their theme in the Studio first.",

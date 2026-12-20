@@ -468,8 +468,6 @@ export const customApiDe: Catalog<typeof customApiEn> = {
       retry: "Erneut versuchen",
       promoteFailed:
         "Die eigene API ist gespeichert, aber die Verbindung konnte nicht angelegt werden:",
-      stale:
-        "Jemand hat eine neuere Version gespeichert. Lade die Seite neu, um sie zu bearbeiten; deine Änderungen hier sind nicht gespeichert.",
       fixFirst: "Behebe zuerst:",
       readOnly: {
         title: "Lesen diese Anfragen nur Daten?",

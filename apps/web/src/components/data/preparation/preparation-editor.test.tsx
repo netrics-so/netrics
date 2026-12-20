@@ -457,6 +457,50 @@ describe("PreparationEditor", () => {
     expect(saves()).toBe(1);
   });
 
+  it("a save that meets someone else's keeps the draft and offers the choice; Save mine anyway names their version (#1207)", async () => {
+    let refused = 1;
+    const sent: { method: string; body: unknown }[] = [];
+    stubApi(answers, (url, init) => {
+      const method = init?.method ?? "GET";
+      if (!/\/preparations\/[^/]+$/.test(url)) return undefined;
+      if (method === "GET")
+        return json(200, {
+          preparation: draft({ version: 7, name: "Theirs" }),
+        });
+      const body = JSON.parse(String(init?.body)) as { name: string };
+      sent.push({ method, body });
+      return refused-- > 0
+        ? json(409, { error: "version_conflict" })
+        : json(200, { preparation: draft({ version: 8, name: body.name }) });
+    });
+    await open(draft());
+    await act(async () => {
+      const name = byRole("textbox", "Preparation name") as HTMLInputElement;
+      const set = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      set.call(name, "Mine");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(20);
+    const header = document.querySelector('[data-slot="page-header"]')!;
+    const save = [...header.querySelectorAll("button")].find(
+      (button) => button.textContent === "Save draft",
+    )!;
+    await act(async () => save.click());
+    await settle(30);
+    const banner = byRole("alert", /Someone else saved this meanwhile/);
+    expect(
+      (byRole("textbox", "Preparation name") as HTMLInputElement).value,
+    ).toBe("Mine");
+    await act(async () => byRole("button", "Save mine anyway", banner).click());
+    await settle(30);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.body).toMatchObject({ name: "Mine", version: 7 });
+    expect(queryByRole("alert", /Someone else saved/)).toBeNull();
+  });
+
   it("opens History from `&history=1` once and takes it out of the URL", async () => {
     stubApi(answers);
     window.history.replaceState(

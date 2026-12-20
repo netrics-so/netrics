@@ -49,6 +49,7 @@ function mockClient(draft: Partial<CustomApiDraft> = {}) {
     promoteDraft: vi.fn(),
     createDefinition: vi.fn(),
     saveDefinitionVersion: vi.fn(),
+    getDefinition: vi.fn(),
     startCustomOAuth: vi.fn(async () => ({
       authorizationUrl: "https://auth.example.test/authorize?state=s",
       purpose: "reauthorize" as const,

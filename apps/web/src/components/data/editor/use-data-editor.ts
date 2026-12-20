@@ -354,6 +354,18 @@ export function useDataEditor({
         );
       }
     },
+    /**
+     * The open item as the server has it now replaces the one the editor
+     * opened with (a save conflict's "Load theirs", #1207): the editor
+     * starts again on it, clean, in the same URL.
+     */
+    reopen(initial: ReferenceTable) {
+      setSession((current) =>
+        current && current.state === "ready"
+          ? { ...current, key: newDataId(), initial }
+          : current,
+      );
+    },
     /** The open item moved to another project. */
     moved(projectId: string | null) {
       if (record) setSaved({ ...record, projectId });

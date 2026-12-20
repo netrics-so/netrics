@@ -6,6 +6,29 @@ export const dataDe: Catalog<typeof dataEn> = {
     filterValues: {
       forbidden: "Deine Rolle kann diese Werte nicht laden.",
     },
+    saveConflict: {
+      title: "Jemand anders hat das inzwischen gespeichert",
+      description:
+        "Deine Änderungen sind noch nicht gespeichert. Verwirf sie und lade die andere Fassung, oder speichere deine trotzdem darüber.",
+      loadTheirs: "Andere laden",
+      saveMine: "Trotzdem speichern",
+      loadTitle: "Deine Änderungen verwerfen und die andere Fassung laden?",
+      loadText:
+        "Was du hier geändert hast, wird verworfen. Das lässt sich nicht rückgängig machen.",
+      loadConfirm: "Verwerfen und laden",
+      loadCancel: "Meine Änderungen behalten",
+      loaded: "Die andere Fassung ist geladen",
+      publishedTitle: "Gespeichert, aber nicht veröffentlicht",
+      publishedDescription:
+        "Jemand anders hat das vor dem Veröffentlichen gespeichert. Verwirf deine Fassung und lade die andere, oder speichere deine trotzdem darüber und veröffentliche erneut.",
+      goneTitle: "Jemand anders hat das inzwischen gelöscht",
+      goneDescription:
+        "Es lässt sich nicht mehr speichern. Deine Änderungen bleiben sichtbar, damit du sie kopieren kannst; geh danach zurück.",
+      loadSavedTitle: "Die andere Fassung laden?",
+      loadSavedText:
+        "Die andere Speicherung hat deinen gespeicherten Entwurf ersetzt. Beim Laden siehst du hier die andere Fassung, und deine ist weg. Das lässt sich nicht rückgängig machen.",
+      fixFirst: "Nicht gespeichert: Behebe zuerst, was markiert ist.",
+    },
     impact: {
       title: "{name} veröffentlichen?",
       loading: "Prüfe, was das verwendet …",
@@ -452,7 +475,7 @@ export const dataDe: Catalog<typeof dataEn> = {
       backToList: "Zurück zur Liste",
     },
     referenceEditHint:
-      "Beim Speichern wird die Tabelle erst ersetzt, wenn alle Seiten angenommen wurden. Abhängige Kennzahlen und Dashboards lesen danach die neuen Daten. Nach einer gleichzeitigen Änderung muss die Tabelle neu geladen werden.",
+      "Beim Speichern wird die Tabelle erst ersetzt, wenn alle Seiten angenommen wurden. Abhängige Kennzahlen und Dashboards lesen danach die neuen Daten.",
     referenceCellHint:
       'Eine leere Zelle mit erlaubten Leerwerten bedeutet „fehlend“. Gib "" für leeren Text ein. Text, der mit einem Anführungszeichen beginnt, kann die JSON-Zeichenfolgenschreibweise verwenden, um die Zeichen zu erhalten.',
     referenceLoadProgress: "Tabelle wird geladen: {loaded} von {total} Zeilen.",

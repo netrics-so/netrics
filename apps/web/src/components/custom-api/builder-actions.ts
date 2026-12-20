@@ -38,6 +38,7 @@ export type BuilderClient = Pick<
   | "promoteDraft"
   | "createDefinition"
   | "saveDefinitionVersion"
+  | "getDefinition"
   | "startCustomOAuth"
   | "createDefinitionDraft"
   | "saveDefinitionDraft"

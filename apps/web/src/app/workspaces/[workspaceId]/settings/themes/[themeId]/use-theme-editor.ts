@@ -15,6 +15,12 @@ import {
 } from "@netrics/domain";
 import { isFullHex, parseHex } from "@netrics/ui/lib/hex-color";
 
+import {
+  goneBy,
+  kept,
+  SAVED,
+  useSaveConflict,
+} from "@/components/data/editor/use-save-conflict";
 import { ApiError, apiErrorMessage, loadTheme, updateTheme } from "@/lib/api";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -97,24 +103,34 @@ export function ratioNumber(ratio: number, locale: string): string {
  *   runs sends nothing. Afterwards the fields not changed meanwhile take
  *   what the server answered.
  * - A refusal lands where it belongs: a taken name at the name, a pair
- *   below 3:1 at its colours, a newer version as `conflict` (the draft
- *   stays: nothing typed is lost), anything else as `error`.
- * - `reload` discards the draft and loads the server's version (the
- *   page asks first); `reset` puts the base built-in's colours and text
- *   size back (unsaved until saved).
+ *   below 3:1 at its colours, a newer version as the save conflict's
+ *   choice (`conflict`, #1207: the draft stays; "Load theirs" asks, then
+ *   loads the server's version; "Save mine anyway" saves the draft
+ *   naming the version there now, then `onSaved` as after a save),
+ *   anything else as `error`.
+ * - `reset` puts the base built-in's colours and text size back (unsaved
+ *   until saved).
  */
-export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
+export function useThemeEditor(
+  workspaceId: string,
+  theme: WorkspaceTheme,
+  options: {
+    /** "Save mine anyway" saved: what the page does after a save. */
+    onSaved?: (theme: WorkspaceTheme) => void;
+    /** The page's way back (All themes), offered when the theme is gone. */
+    leave?: { label: string; onLeave: () => void };
+  } = {},
+) {
   const t = useT("themes.editor");
   const list = useT("themes.list");
   const tokenText = useT("themes.tokens");
+  const conflictText = useT("data");
   const locale = useLocale();
   const [stored, setStored] = useState(theme);
   const [name, setNameState] = useState(theme.name);
   const [tokens, setTokens] = useState<ThemeTokens>(theme.tokens);
   const [texts, setTexts] = useState<Texts>(() => textsOf(theme.tokens));
   const [saving, setSaving] = useState(false);
-  const [reloading, setReloading] = useState(false);
-  const [conflict, setConflict] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [serverErrors, setServerErrors] = useState<ThemeFieldErrors>({
     tokens: {},
@@ -254,40 +270,109 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
     setNameState(next.name);
     take(next.tokens);
     setServerErrors({ tokens: {} });
-    setConflict(false);
     setError(null);
   }
 
-  async function reload() {
-    if (busy.current) return;
-    busy.current = true;
-    setReloading(true);
-    try {
-      const { theme: current } = await loadTheme(workspaceId, stored.id);
-      replace(current);
-    } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-    } finally {
-      busy.current = false;
-      setReloading(false);
+  // Someone else saved first (#1207). The choice is this theme's: the
+  // theme the page shows is the key (a route to another theme mounts the
+  // page anew; the key holds even if it did not).
+  const conflict = useSaveConflict({
+    key: theme.id,
+    errorText: (cause) => apiErrorMessage(cause, locale),
+    isGone: goneBy("theme_not_found"),
+    leave: options.leave ?? { label: "", onLeave: () => {} },
+    overwrite: async (signal) => {
+      // Why a normal Save could not run either (a pair below 3:1).
+      if (saveBlockedReason) return kept(saveBlockedReason);
+      if (busy.current) return kept();
+      busy.current = true;
+      try {
+        const { theme: current } = await loadTheme(workspaceId, stored.id);
+        if (signal.aborted) return kept();
+        const saved = await send(current.version);
+        if (signal.aborted) return kept();
+        options.onSaved?.(saved);
+        return SAVED;
+      } catch (cause) {
+        // A refusal of a field (a taken name) goes to its field.
+        if (placeRefusal(cause))
+          return kept(conflictText("saveConflict.fixFirst"));
+        throw cause;
+      } finally {
+        busy.current = false;
+      }
+    },
+    load: async (signal) => {
+      const { theme: theirs } = await loadTheme(workspaceId, stored.id);
+      if (!signal.aborted) replace(theirs);
+    },
+  });
+
+  /** A refusal of a field (name, a pair's colours) at its field: true. */
+  function placeRefusal(cause: unknown): boolean {
+    const code = cause instanceof ApiError ? cause.code : null;
+    if (code === "theme_name_taken") {
+      setServerErrors((current) => ({
+        ...current,
+        name: apiErrorMessage(cause, locale),
+      }));
+      return true;
     }
+    if (
+      code === "contrast_too_low" &&
+      cause instanceof ApiError &&
+      cause.details.contrast?.length
+    ) {
+      const next: ThemeFieldErrors["tokens"] = {};
+      for (const pair of cause.details.contrast) {
+        const message = t("pairTooLow", {
+          pair: pairLabel(pair, t, tokenText),
+          ratio: ratioNumber(pair.ratio, locale),
+        });
+        next[pair.foreground] ??= message;
+        next[pair.background] ??= message;
+      }
+      setServerErrors((current) => ({ ...current, tokens: next }));
+      return true;
+    }
+    return false;
   }
 
   async function save(): Promise<boolean> {
     if (busy.current || saveBlockedReason) return false;
-    busy.current = true;
+    try {
+      // While the conflict's choice is open, only its Banner overwrites.
+      const outcome = await conflict.guard(async () => {
+        busy.current = true;
+        setError(null);
+        try {
+          await send(stored.version);
+        } finally {
+          busy.current = false;
+        }
+      });
+      return outcome.status === "done";
+    } catch (cause) {
+      if (!placeRefusal(cause)) setError(apiErrorMessage(cause, locale));
+      return false;
+    }
+  }
+
+  /**
+   * Sends the draft naming `version` (the one loaded, or the one there now
+   * for "Save mine anyway"); the saved theme, or it rejects.
+   */
+  async function send(version: number): Promise<WorkspaceTheme> {
     setSaving(true);
-    setError(null);
     // The colour each field names; an untouched one exactly as it came.
     const sent: ThemeTokens = { ...tokens };
     for (const token of THEME_COLOR_TOKENS)
       if (texts[token] !== tokens[token])
         sent[token] = parseHex(texts[token]) ?? tokens[token];
-    const body = { version: stored.version, name: name.trim(), tokens: sent };
+    const body = { version, name: name.trim(), tokens: sent };
     try {
       const { theme: saved } = await updateTheme(workspaceId, stored.id, body);
       setStored(saved);
-      setConflict(false);
       setServerErrors({ tokens: {} });
       // What was not changed while the request ran takes the server's
       // answer (a trimmed name, a tidied colour).
@@ -310,34 +395,8 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
             next[token] = saved.tokens[token];
         return next;
       });
-      return true;
-    } catch (cause) {
-      const code = cause instanceof ApiError ? cause.code : null;
-      if (code === "version_conflict") setConflict(true);
-      else if (code === "theme_name_taken")
-        setServerErrors((current) => ({
-          ...current,
-          name: apiErrorMessage(cause, locale),
-        }));
-      else if (
-        code === "contrast_too_low" &&
-        cause instanceof ApiError &&
-        cause.details.contrast?.length
-      ) {
-        const next: ThemeFieldErrors["tokens"] = {};
-        for (const pair of cause.details.contrast) {
-          const message = t("pairTooLow", {
-            pair: pairLabel(pair, t, tokenText),
-            ratio: ratioNumber(pair.ratio, locale),
-          });
-          next[pair.foreground] ??= message;
-          next[pair.background] ??= message;
-        }
-        setServerErrors((current) => ({ ...current, tokens: next }));
-      } else setError(apiErrorMessage(cause, locale));
-      return false;
+      return saved;
     } finally {
-      busy.current = false;
       setSaving(false);
     }
   }
@@ -360,12 +419,11 @@ export function useThemeEditor(workspaceId: string, theme: WorkspaceTheme) {
     dirty,
     saveBlockedReason,
     saving,
-    reloading,
+    /** Someone else saved first: the choice (#1207). */
     conflict,
     error,
     save,
     reset,
-    reload,
   };
 }
 

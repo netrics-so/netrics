@@ -40,7 +40,11 @@ export function ReferenceEditor({
   // Nothing typed yet (a new table too): nothing to save, as in the
   // other editors.
   const nothingToSave = !dirty;
-  const banner = progress ? (
+  // One banner: a save conflict's choice (#1207), else the save's
+  // progress, else what failed last.
+  const banner = editor.conflictBanner ? (
+    editor.conflictBanner
+  ) : progress ? (
     <Banner
       tone="info"
       role="status"

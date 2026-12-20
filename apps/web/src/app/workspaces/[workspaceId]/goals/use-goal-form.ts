@@ -11,7 +11,20 @@ import {
 } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
-import { ApiError, apiErrorMessage, createGoal, updateGoal } from "@/lib/api";
+import {
+  goneBy,
+  kept,
+  SAVED,
+  useSaveConflict,
+  type SaveConflict,
+} from "@/components/data/editor/use-save-conflict";
+import {
+  ApiError,
+  apiErrorMessage,
+  createGoal,
+  fetchGoal,
+  updateGoal,
+} from "@/lib/api";
 import {
   initialBinding,
   parseTargetInput,
@@ -213,18 +226,18 @@ function targetText(
 type Draft = {
   /** Which opening of which goal the draft belongs to. */
   key: string;
-  /** The goal as loaded; a newer version replaces it only on reload. */
+  /**
+   * The goal as loaded; a newer version replaces it only while the draft
+   * is clean, or by a save conflict's "Load theirs".
+   */
   base: Goal | null;
   name: string;
   binding: GoalBinding | null;
   targetText: string;
   errors: Partial<Record<GoalFormField, string>>;
-  conflict: boolean;
   error: string | null;
   /** Saved: clean from then on, whatever the fields say. */
   saved: boolean;
-  /** Reload was asked for: the next version from the server replaces it. */
-  reloading: boolean;
 };
 
 function draftOf(
@@ -240,10 +253,8 @@ function draftOf(
     binding: initialBinding(goal, metrics),
     targetText: targetText(goal, metrics, locale),
     errors: {},
-    conflict: false,
     error: null,
     saved: false,
-    reloading: false,
   };
 }
 
@@ -259,21 +270,22 @@ export type GoalForm = {
   dirty: boolean;
   saving: boolean;
   errors: Partial<Record<GoalFormField, string>>;
-  /** A save met a newer version (409): the input stays, Reload replaces it. */
-  conflict: boolean;
+  /**
+   * A save met a newer version (409, #1207): the input stays, and the
+   * choice's Banner offers Load theirs or Save mine anyway.
+   */
+  conflict: SaveConflict;
   /** Any other failure of the last save, in words. */
   error: string | null;
   /** Sends the goal; the saved goal, or null when nothing was saved. */
   save(): Promise<Goal | null>;
-  /** Drops the input and loads the goal as the server has it now. */
-  reload(): void;
 };
 
 /**
  * The state of the goal flyout's form for `goal` (null: a new goal).
  * A new opening (`session`) or another goal starts a new draft; a new
  * version of the same goal replaces the draft only while it is clean or
- * after `reload()`, never under someone's input. A new goal nobody
+ * by a save conflict's "Load theirs", never under someone's input. A new goal nobody
  * touched is not unsaved.
  */
 export function useGoalForm(input: {
@@ -282,9 +294,14 @@ export function useGoalForm(input: {
   metrics: readonly WorkspaceMetric[];
   /** Counts the flyout's openings: each starts a new draft. */
   session?: number;
+  /** A save conflict's "Save mine anyway" saved: as after a save. */
+  onSaved?: (goal: Goal) => void;
+  /** The flyout's way out (Close), offered when the goal is gone. */
+  leave?: { label: string; onLeave: () => void };
 }): GoalForm {
   const { workspaceId, goal, metrics } = input;
   const t = useT("goals.flyout.errors");
+  const conflictText = useT("data");
   const locale = useLocale();
   const router = useRouter();
   const key = `${input.session ?? 0}|${goal?.id ?? "new"}`;
@@ -305,9 +322,8 @@ export function useGoalForm(input: {
   } else if (
     goal &&
     draft.base &&
-    goal.version !== draft.base.version &&
-    (draft.reloading ||
-      !changed(draft, initialFor(draft, goal, metrics, locale)))
+    goal.version > draft.base.version &&
+    !changed(draft, initialFor(draft, goal, metrics, locale))
   ) {
     current = draftOf(key, goal, metrics, locale);
     setDraft(current);
@@ -336,8 +352,53 @@ export function useGoalForm(input: {
     return next;
   };
 
-  async function save(): Promise<Goal | null> {
-    if (busy.current || !current.binding) return null;
+  // Someone else saved first (#1207): the input stays; the reader loads
+  // theirs or saves the input over it, naming the version there now. The
+  // choice belongs to this draft (an opening of this goal): `key`.
+  const conflict = useSaveConflict({
+    key,
+    errorText: (cause) => apiErrorMessage(cause, locale),
+    // The goal itself gone; a metric that left (tile_metric_not_found) is
+    // an ordinary refusal.
+    isGone: goneBy("goal_not_found"),
+    leave: input.leave ?? { label: "", onLeave: () => {} },
+    overwrite: async (signal) => {
+      const id = current.base?.id;
+      if (busy.current || !id) return kept();
+      // The checks a normal save runs: they mark what stops it.
+      const request = prepare();
+      if (!request) return kept(conflictText("saveConflict.fixFirst"));
+      const found = await fetchGoal(workspaceId, id);
+      if (signal.aborted) return kept();
+      if (!found) throw new ApiError(404, "goal_not_found");
+      let saved: Goal | null;
+      try {
+        saved = await send(request, found.goal.version, signal);
+      } catch (cause) {
+        // A refusal of a field (a taken name) goes to its field.
+        if (placeRefusal(cause))
+          return kept(conflictText("saveConflict.fixFirst"));
+        throw cause;
+      }
+      if (!saved || signal.aborted) return kept();
+      input.onSaved?.(saved);
+      return SAVED;
+    },
+    load: async (signal) => {
+      const id = current.base?.id;
+      if (!id) return;
+      const found = await fetchGoal(workspaceId, id);
+      if (signal.aborted) return;
+      if (!found) throw new ApiError(404, "goal_not_found");
+      setDraft(draftOf(key, found.goal, metrics, locale));
+      // The list behind the flyout shows their version too.
+      router.refresh();
+    },
+  });
+
+  /** The request the input makes, or null with its problems marked. */
+  function prepare() {
+    if (!current.binding) return null;
     const base = current.base;
     const input: GoalInput = {
       name: current.name,
@@ -368,40 +429,75 @@ export function useGoalForm(input: {
       return null;
     }
     const request = goalRequest(input);
-    if (!request.ok) return null;
+    return request.ok ? request : null;
+  }
+
+  /**
+   * Sends the goal, naming `version` (the one it was loaded at, or the
+   * one there now for "Save mine anyway"); the saved goal, or it rejects.
+   * Nothing of an answer that arrives after `signal` aborted is applied.
+   */
+  async function send(
+    request: Extract<ReturnType<typeof goalRequest>, { ok: true }>,
+    version: number | undefined,
+    signal?: AbortSignal,
+  ): Promise<Goal | null> {
+    const base = current.base;
     busy.current = true;
     let succeeded = false;
     setSaving(true);
-    update(() => ({ error: null, conflict: false }));
+    update(() => ({ error: null }));
     try {
       const { goal: saved } = base
         ? await updateGoal(workspaceId, base.id, {
             ...request.body,
-            version: base.version,
+            version: version ?? base.version,
           })
         : await createGoal(workspaceId, request.body);
+      if (signal?.aborted) return null;
       // Clean before the caller navigates: no question on the way. The
       // draft stays sent: a click while the flyout slides out sends
       // nothing (busy stays set until the next draft).
       succeeded = true;
       update(() => ({ saved: true }));
       return saved;
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.code === "version_conflict")
-        update(() => ({ conflict: true }));
-      else if (cause instanceof ApiError && cause.code === "goal_name_taken")
-        update((draft) => ({
-          errors: { ...draft.errors, name: apiErrorMessage(cause, locale) },
-        }));
-      else if (cause instanceof ApiError && cause.code === "currency_required")
-        update((draft) => ({
-          errors: { ...draft.errors, currency: t("currencyRequired") },
-        }));
-      else update(() => ({ error: apiErrorMessage(cause, locale) }));
-      return null;
     } finally {
       if (!succeeded) busy.current = false;
       setSaving(false);
+    }
+  }
+
+  /** A refusal of a field (a taken name, a missing currency): true. */
+  function placeRefusal(cause: unknown): boolean {
+    if (cause instanceof ApiError && cause.code === "goal_name_taken") {
+      update((draft) => ({
+        errors: { ...draft.errors, name: apiErrorMessage(cause, locale) },
+      }));
+      return true;
+    }
+    if (cause instanceof ApiError && cause.code === "currency_required") {
+      update((draft) => ({
+        errors: { ...draft.errors, currency: t("currencyRequired") },
+      }));
+      return true;
+    }
+    return false;
+  }
+
+  /** Sends the goal; the saved goal, or null when nothing was saved. */
+  async function save(): Promise<Goal | null> {
+    if (busy.current || !current.binding) return null;
+    try {
+      // While the conflict's choice is open, only its Banner overwrites.
+      const outcome = await conflict.guard(async () => {
+        const request = prepare();
+        return request ? send(request, undefined) : null;
+      });
+      return outcome.status === "done" ? outcome.value : null;
+    } catch (cause) {
+      if (!placeRefusal(cause))
+        update(() => ({ error: apiErrorMessage(cause, locale) }));
+      return null;
     }
   }
 
@@ -427,13 +523,9 @@ export function useGoalForm(input: {
     dirty,
     saving,
     errors: current.errors,
-    conflict: current.conflict,
+    conflict,
     error: current.error,
     save,
-    reload: () => {
-      update(() => ({ reloading: true, conflict: false, error: null }));
-      router.refresh();
-    },
   };
 }
 

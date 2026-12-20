@@ -6,8 +6,8 @@ import { dataErrorKey } from "@/lib/data-editing";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 
 /**
- * A draft editor's one banner: the input versions' failure (with Try
- * again), else what failed last, else the editor's own failure (a
+ * A draft editor's one banner: a save conflict's choice (#1207), else the
+ * input versions' failure (with Try again), else what failed last, else the editor's own failure (a
  * preparation's failed step), else the input versions while they load.
  */
 export function draftBanner({
@@ -15,8 +15,11 @@ export function draftBanner({
   inputs,
   error,
   failure,
+  conflict,
 }: {
   t: WebTranslator<"data">;
+  /** The save conflict's Banner (useDraftRecord's `conflict.banner`). */
+  conflict?: ReactNode;
   /** The input versions (useDraftSources). */
   inputs: { loading: boolean; error: unknown; retry: () => void };
   /** What failed last (useDraftRecord's error). */
@@ -24,7 +27,9 @@ export function draftBanner({
   /** The editor's own failure, after `error`. */
   failure?: string | null;
 }): ReactNode {
-  return inputs.error ? (
+  return conflict ? (
+    conflict
+  ) : inputs.error ? (
     <Banner
       tone="error"
       role="alert"

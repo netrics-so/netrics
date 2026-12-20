@@ -257,6 +257,58 @@ forEachPageVariant((v) => {
   });
 });
 
+// A save that met someone else's (#1207): the reference editor's draft
+// (its name changed) with the save conflict Banner at the top of the
+// frame, Load theirs and Save mine anyway. The refusal is the server's
+// answer to a stale generation, given here by the route (the journey
+// save-conflict-journey.spec.ts makes a real one). Chromium only, laptop
+// and phone in both themes: 4 baselines.
+for (const size of SIZES.filter((each) =>
+  ["laptop", "phone"].includes(each.name),
+))
+  for (const theme of ["light", "dark"] as const) {
+    const v = variant(size, "en", theme);
+    test.describe(v.id, () => {
+      test.skip(
+        ({ browserName }) => browserName !== "chromium",
+        "the save conflict Banner is checked in Chromium only",
+      );
+      test(`save-conflict ${v.id}`, async ({ page, context }) => {
+        await openDataPage(
+          page,
+          context,
+          v,
+          (seed) =>
+            `/data?reference=${encodeURIComponent(seed.referenceTableId!)}`,
+          { sources: false, runs: false, data: true },
+        );
+        await expect(page.locator(`${CONTENT} h1`)).toHaveText("Sales EU");
+        await page.route("**/manual/pages", (route) =>
+          route.fulfill({
+            status: 409,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "version_conflict" }),
+          }),
+        );
+        const name = page.getByRole("textbox", {
+          name: "Reference table name",
+        });
+        await hydrated(name);
+        await name.fill("Sales EU 2027");
+        await page
+          .getByRole("button", { name: "Save reference table" })
+          .click();
+        const banner = page
+          .getByRole("alert")
+          .filter({ hasText: "Someone else saved this meanwhile" });
+        await expect(banner).toBeFocused();
+        // Off the Save button: no hover in the picture.
+        await page.mouse.move(0, 0);
+        await checkDataPage(page, "save-conflict", v, { window: true });
+      });
+    });
+  }
+
 // A table's read-only preview (?table=): Sales EU's rows in the preview
 // grid, with the way to a new preparation and to the reference editor.
 forEachPageVariant((v) => {

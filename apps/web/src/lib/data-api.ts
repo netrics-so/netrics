@@ -125,6 +125,23 @@ export async function getModel(
     throw failure;
   }
 }
+/**
+ * A saved model or preparation as the server has it now (a save conflict
+ * loads it, and saves over it naming its version, #1207); refused as not
+ * found when it is gone.
+ */
+export async function currentDraft<K extends "model" | "preparation">(
+  workspaceId: string,
+  kind: K,
+  id: string,
+): Promise<K extends "model" ? ModelDraft : PreparationDraft> {
+  const found =
+    kind === "model"
+      ? await getModel(workspaceId, id)
+      : await getPreparation(workspaceId, id);
+  if (!found) throw new ApiError(404, `data_${kind}_not_found`);
+  return found as K extends "model" ? ModelDraft : PreparationDraft;
+}
 /** One preparation by id, whatever its project; null when it is gone. */
 export async function getPreparation(
   workspaceId: string,
@@ -382,6 +399,25 @@ export async function readReference(
     if (!page.records.length)
       throw new ApiError(409, "data_snapshot_unavailable");
   }
+}
+/**
+ * The generation a reference table's save must name now (someone else may
+ * have saved since, #1207): one row's read is enough to learn it.
+ */
+export async function readReferenceGeneration(
+  workspaceId: string,
+  datasetId: string,
+): Promise<string | null> {
+  const { manualDatasetReadResponseSchema } =
+    await import("@netrics/contracts");
+  return (
+    await browserSend(
+      manualDatasetReadResponseSchema,
+      "POST",
+      base(workspaceId) + `/manual/${datasetId}/read`,
+      { offset: 0, limit: 1 },
+    )
+  ).generationId;
 }
 export async function saveReferencePages(
   workspaceId: string,

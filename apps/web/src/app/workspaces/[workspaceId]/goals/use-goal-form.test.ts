@@ -6,13 +6,17 @@ import type { Goal, WorkspaceMetric } from "@netrics/contracts";
 
 import { initialBinding, targetUnit, type GoalBinding } from "@/lib/goals";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { click } from "@/test/interact";
+import { byRole } from "@/test/roles";
 
 import { goalRequest, useGoalForm, type GoalForm } from "./use-goal-form";
 
 const createGoal = vi.fn();
 const updateGoal = vi.fn();
+const fetchGoal = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
+  fetchGoal: (...args: unknown[]) => fetchGoal(...args) as unknown,
   createGoal: (...args: unknown[]) => createGoal(...args) as unknown,
   updateGoal: (...args: unknown[]) => updateGoal(...args) as unknown,
 }));
@@ -227,11 +231,17 @@ describe("useGoalForm", () => {
   let form: GoalForm;
   let unmount: (() => Promise<void>) | null = null;
   let setGoal: (goal: Goal | null) => void = () => {};
+  const onSaved = vi.fn();
   function Harness({ initial }: { initial: Goal | null }) {
     const [goal, set] = useState(initial);
     setGoal = set;
-    form = useGoalForm({ workspaceId: WORKSPACE, goal, metrics: METRICS });
-    return null;
+    form = useGoalForm({
+      workspaceId: WORKSPACE,
+      goal,
+      metrics: METRICS,
+      onSaved,
+    });
+    return form.conflict.banner;
   }
   async function mount(initial: Goal | null, locale: "en" | "de" = "en") {
     ({ unmount } = await mountI18n(
@@ -313,7 +323,7 @@ describe("useGoalForm", () => {
     await act(async () => {
       expect(await form.save()).toBeNull();
     });
-    expect(form.conflict).toBe(true);
+    expect(form.conflict.open).toBe(true);
     expect(form.name).toBe("Mine");
     expect(form.targetText).toBe("4500");
     expect(form.dirty).toBe(true);
@@ -345,7 +355,7 @@ describe("useGoalForm", () => {
       fail(new ApiError(409, "goal_name_taken"));
       await first;
     });
-    expect(form.conflict).toBe(false);
+    expect(form.conflict.open).toBe(false);
     expect(form.errors.name).toBeTruthy();
   });
 
@@ -390,7 +400,7 @@ describe("useGoalForm", () => {
       expect(await form.save()).toBeNull();
     });
     expect(form.error).toBeTruthy();
-    expect(form.conflict).toBe(false);
+    expect(form.conflict.open).toBe(false);
     expect(form.targetText).toBe("4500");
     expect(form.dirty).toBe(true);
     // Not stuck: the next attempt sends again.
@@ -401,7 +411,7 @@ describe("useGoalForm", () => {
     expect(updateGoal).toHaveBeenCalledTimes(2);
   });
 
-  it("Reload after a conflict puts the newer version in place of the input", async () => {
+  it("a conflict opens the save conflict choice; Load theirs asks, then puts the newer version in place of the input (#1207)", async () => {
     const { ApiError } = await import("@/lib/api");
     updateGoal.mockRejectedValue(new ApiError(409, "version_conflict"));
     refresh.mockClear();
@@ -410,16 +420,82 @@ describe("useGoalForm", () => {
     await act(async () => {
       await form.save();
     });
-    expect(form.conflict).toBe(true);
-    act(() => form.reload());
-    expect(refresh).toHaveBeenCalledTimes(1);
-    // The input stays until the newer version is in.
+    expect(form.conflict.open).toBe(true);
+    expect(form.error).toBe(null);
     expect(form.targetText).toBe("4500");
-    act(() => setGoal(goal({ version: 5, target: 5000, name: "Theirs" })));
+    // Save again does not overwrite: it shows the choice again.
+    await act(async () => {
+      expect(await form.save()).toBeNull();
+    });
+    expect(updateGoal).toHaveBeenCalledTimes(1);
+    fetchGoal.mockResolvedValue({
+      goal: goal({ version: 5, target: 5000, name: "Theirs" }),
+    });
+    await click(byRole("button", "Load theirs", byRole("alert")));
+    await click(byRole("button", "Discard and load", byRole("alertdialog")));
+    expect(refresh).toHaveBeenCalledTimes(1);
     expect(form.targetText).toBe("5000");
     expect(form.name).toBe("Theirs");
-    expect(form.conflict).toBe(false);
+    expect(form.conflict.open).toBe(false);
     expect(form.dirty).toBe(false);
+    // The list's older copy arriving late does not replace it.
+    act(() => setGoal(goal()));
+    expect(form.name).toBe("Theirs");
+  });
+
+  it("Save mine anyway after a conflict sends the input naming the version there now (#1207)", async () => {
+    const { ApiError } = await import("@/lib/api");
+    updateGoal.mockRejectedValueOnce(new ApiError(409, "version_conflict"));
+    await mount(goal());
+    act(() => form.setTargetText("4500"));
+    await act(async () => {
+      await form.save();
+    });
+    fetchGoal.mockResolvedValue({ goal: goal({ version: 9 }) });
+    updateGoal.mockResolvedValueOnce({ goal: goal({ version: 10 }) });
+    await click(byRole("button", "Save mine anyway", byRole("alert")));
+    expect(updateGoal.mock.calls[1]![2]).toMatchObject({ version: 9 });
+    expect(onSaved).toHaveBeenCalledWith(
+      expect.objectContaining({ version: 10 }),
+    );
+    expect(form.conflict.open).toBe(false);
+    expect(form.dirty).toBe(false);
+  });
+
+  it("Save mine anyway with a name taken meanwhile marks the name field, not the Banner alone (#1207 M-2)", async () => {
+    const { ApiError } = await import("@/lib/api");
+    updateGoal.mockRejectedValueOnce(new ApiError(409, "version_conflict"));
+    await mount(goal());
+    act(() => form.setTargetText("4500"));
+    await act(async () => {
+      await form.save();
+    });
+    fetchGoal.mockResolvedValue({ goal: goal({ version: 9 }) });
+    updateGoal.mockRejectedValueOnce(new ApiError(409, "goal_name_taken"));
+    await click(byRole("button", "Save mine anyway", byRole("alert")));
+    expect(form.errors.name).toBeTruthy();
+    expect(form.conflict.open).toBe(true);
+    expect(byRole("alert").textContent).toContain(
+      "Not saved: fix what is marked first.",
+    );
+  });
+
+  it("a metric that left the source is an ordinary refusal of Save mine anyway, not 'deleted' (#1207 N-1)", async () => {
+    const { ApiError } = await import("@/lib/api");
+    updateGoal.mockRejectedValueOnce(new ApiError(409, "version_conflict"));
+    await mount(goal());
+    act(() => form.setTargetText("4500"));
+    await act(async () => {
+      await form.save();
+    });
+    fetchGoal.mockResolvedValue({ goal: goal({ version: 9 }) });
+    updateGoal.mockRejectedValueOnce(
+      new ApiError(400, "tile_metric_not_found"),
+    );
+    await click(byRole("button", "Save mine anyway", byRole("alert")));
+    expect(document.body.textContent).not.toContain("deleted");
+    expect(byRole("button", "Save mine anyway", byRole("alert"))).toBeTruthy();
+    expect(form.conflict.open).toBe(true);
   });
 
   it("after a save, another click while the flyout closes sends nothing", async () => {
