@@ -55,6 +55,12 @@ export function ProductsStep({
     );
   const { state, suggestions } = install;
   const [page, setPage] = useState(0);
+  // Links with an app an earlier link has too (the server refuses it).
+  const shared = new Set(
+    install.missing.flatMap((item) =>
+      item.kind === "groupShared" ? [item.groupId] : [],
+    ),
+  );
   const pages = Math.max(1, Math.ceil(suggestions.length / SUGGESTIONS));
   const current = Math.min(page, pages - 1);
   return (
@@ -146,11 +152,13 @@ export function ProductsStep({
                   </Field>
                   <Field
                     label={t("products.apps")}
-                    {...(group.keys.length
-                      ? { description: appNames(group.keys) }
-                      : showMissing
-                        ? { error: t("products.appsMissing") }
-                        : {})}
+                    {...(showMissing && shared.has(group.id)
+                      ? { error: t("products.appsShared") }
+                      : group.keys.length
+                        ? { description: appNames(group.keys) }
+                        : showMissing
+                          ? { error: t("products.appsMissing") }
+                          : {})}
                   >
                     <AppPicker
                       id={groupAppsField(group.id)}

@@ -325,6 +325,9 @@ test("the install wizard walks Sources, Scope, Products, Review and Done by its 
   const locale = testInfo.project.name as Locale;
   const w = await openWizard(page, locale);
   const { i } = w;
+  // From Templates, as a person comes.
+  await gotoReady(page, templatesHref(w.workspaceId));
+  await gotoReady(page, w.base, w.continueButton);
   // Exactly one level-1 heading, the wizard's; the step is a level 2.
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(
@@ -379,20 +382,81 @@ test("the install wizard walks Sources, Scope, Products, Review and Done by its 
     }),
   ).toBeVisible();
   expect(requests).toBe(1);
-  // Back shows that it is installed, never Create again.
+  const done = page.getByRole("heading", {
+    level: 2,
+    name: fill(i.done.title, { name: "My apps" }),
+  });
+  const doneShown = async () => {
+    await expect(done).toBeVisible();
+    await expect(create).toHaveCount(0);
+  };
+
+  // The session keeps it: a reload on Done shows Done, never the install.
+  await page.reload();
+  await doneShown();
+  // So does a link to any step.
+  await gotoReady(page, `${w.base}?step=sources`);
+  await doneShown();
   await page.goBack();
-  await expect(
-    page.getByRole("heading", {
-      level: 2,
-      name: fill(i.done.title, { name: "My apps" }),
-    }),
-  ).toBeVisible();
-  await expect(create).toHaveCount(0);
+  await doneShown();
+  // Back from the new dashboard: Done again, and one more Back leaves the
+  // wizard, past every step, to Templates (where the person came from).
   await page.getByRole("link", { name: i.done.open }).click();
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${w.workspaceId}/dashboards/[0-9a-f-]{36}$`),
   );
+  await page.goBack();
+  await doneShown();
+  await hydrated(page.getByRole("link", { name: i.done.open }));
+  await page.goBack();
+  await expect(page).toHaveURL(url(templatesHref(w.workspaceId)));
   expect(requests).toBe(1);
+
+  // Install another: a new wizard from Sources, the made one forgotten.
+  await gotoReady(page, w.base);
+  await doneShown();
+  await page.getByRole("button", { name: i.done.another }).click();
+  await w.atStep("sources");
+  await expect(w.name).toHaveValue(catalog(locale).storeTemplate.defaultName);
+  expect(requests).toBe(1);
+});
+
+test("a second press of the same gesture never acts on the next step", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const w = await openWizard(page, locale);
+  const { i } = w;
+  let requests = 0;
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith("/dashboard-templates/stores")
+    )
+      requests += 1;
+  });
+  // A double click on Continue: one step, not two.
+  await w.continueButton.dblclick();
+  await w.atStep("scope");
+  await page.waitForTimeout(300);
+  await w.atStep("scope");
+  // A held Enter: one step too.
+  await w.continueButton.focus();
+  for (let n = 0; n < 6; n++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await w.atStep("products");
+  await page.waitForTimeout(300);
+  await w.atStep("products");
+  // A double click on the last Continue lands on Create: it does not
+  // install.
+  await w.continueButton.dblclick();
+  await w.atStep("review");
+  await page.waitForTimeout(500);
+  await w.atStep("review");
+  expect(requests).toBe(0);
+  await expect(
+    page.getByRole("button", { name: i.footer.create }),
+  ).toBeEnabled();
 });
 
 test("a reload on Products keeps the chosen sources or steps back, never ahead", async ({

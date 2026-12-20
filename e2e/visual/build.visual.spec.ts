@@ -1563,25 +1563,27 @@ test.describe("overview", () => {
 
 // The App Portfolio install wizard (Task 22), on the `storeApps` seed
 // (two store sources of thirteen apps, a third whose setup is
-// unfinished; build-seed.ts). Seven states, 30 baselines in all, each
-// with the light English phone (axe and the 320 px check) and a laptop:
+// unfinished; build-seed.ts). Seven states, 29 baselines; each but the
+// open picker with the light English phone (axe and the 320 px check)
+// and a laptop. The empty state (no store source) has no page baseline:
+// the gallery covers EmptyState and templates-journey asserts it.
 // - "stores-wizard-sources": Sources: the name, the three sources (the
 //   unfinished one with its reason and "Finish setting up"), Refresh
 //   apps, Continue (7).
-// - "stores-wizard-no-source": a workspace without a store source: the
-//   EmptyState that says how to come back, with Add source (2).
-// - "stores-wizard-scope": Scope set to one app, the app picker open
-//   (search, "13 of 13 apps", each app with its source) (2).
+// - "stores-wizard-scope": Scope set to one app, the app chosen, the
+//   picker closed: Stepper, heading, the choice and its help (2).
 // - "stores-wizard-products": Products after "Link “Focus” across
-//   stores", a second link's app picker open, choosing apps: the first
-//   link's apps listed but not choosable (7).
-// - "stores-wizard-review": Review with that link: every choice, the
+//   stores" and a second, empty link: suggestions, both link Cards (7).
+// - "stores-wizard-products-picker": that second link's picker open,
+//   choosing apps: the first link's apps listed but not choosable
+//   (laptop, dark: 1; the gallery checks the picker at every size).
+// - "stores-wizard-review": Review with the Focus link: every choice, the
 //   warning for more than 11 products on the Slides row, what creating
 //   it does, "How the numbers are counted" open (7).
 // - "stores-wizard-review-missing": Review with a link left without a
 //   name or apps: "Before you create it" names both, Create disabled (2).
 // - "stores-wizard-done": Done after the install: ready, the apps on the
-//   overview only, Open dashboard and Back to Templates (3).
+//   overview only before the ways on, Install another (3).
 test.describe("stores-wizard", () => {
   const i = dashboardsEn.storeInstall;
   const only = (v: Variant, ids: readonly string[]) => ids.includes(v.id);
@@ -1631,18 +1633,6 @@ test.describe("stores-wizard", () => {
 
   forEachPageVariant((v) => {
     if (!only(v, ["laptop-en-dark", "phone-en-light"])) return;
-    test(`stores-wizard-no-source ${v.id}`, async ({ page, context }) => {
-      await openBuildPage(page, context, v, wizardPath);
-      const add = page.getByRole("link", { name: i.sources.addSource });
-      await hydrated(add);
-      await checkBuildPage(page, "stores-wizard-no-source", v, {
-        wizard: true,
-      });
-    });
-  });
-
-  forEachPageVariant((v) => {
-    if (!only(v, ["laptop-en-dark", "phone-en-light"])) return;
     test(`stores-wizard-scope ${v.id}`, async ({ page, context }) => {
       await openBuildPage(page, context, v, wizardPath, { storeApps: true });
       await hydrated(next(page));
@@ -1653,7 +1643,12 @@ test.describe("stores-wizard", () => {
       await page.getByRole("combobox", { name: i.scope.app }).click();
       const list = page.getByRole("listbox");
       await expect(list.getByRole("option")).toHaveCount(13);
-      await checkBuildPage(page, "stores-wizard-scope", v, { layer: list });
+      await list
+        .getByRole("option", { name: /^Habits/ })
+        .first()
+        .click();
+      await expect(list).toHaveCount(0);
+      await checkBuildPage(page, "stores-wizard-scope", v, { wizard: true });
     });
   });
 
@@ -1674,6 +1669,23 @@ test.describe("stores-wizard", () => {
       await walk(page, ["scope", "products"]);
       await linkFocus(page);
       await page.getByRole("button", { name: i.products.add }).click();
+      await expect(
+        page.getByRole("combobox", { name: i.products.apps }),
+      ).toHaveCount(2);
+      await checkBuildPage(page, "stores-wizard-products", v, {
+        wizard: true,
+      });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    if (!only(v, ["laptop-en-dark"])) return;
+    test(`stores-wizard-products-picker ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(page, context, v, wizardPath, { storeApps: true });
+      await hydrated(next(page));
+      await walk(page, ["scope", "products"]);
+      await linkFocus(page);
+      await page.getByRole("button", { name: i.products.add }).click();
       await page
         .getByRole("combobox", { name: i.products.apps })
         .last()
@@ -1683,7 +1695,9 @@ test.describe("stores-wizard", () => {
       await expect(
         list.getByRole("option", { name: /^Focus/, disabled: true }),
       ).toHaveCount(2);
-      await checkBuildPage(page, "stores-wizard-products", v, { layer: list });
+      await checkBuildPage(page, "stores-wizard-products-picker", v, {
+        layer: list,
+      });
     });
   });
 

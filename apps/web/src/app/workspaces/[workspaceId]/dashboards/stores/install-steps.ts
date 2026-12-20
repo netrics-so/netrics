@@ -79,7 +79,8 @@ export type ProductGroup = { id: string; name: string; keys: string[] };
 export type MissingItem =
   | { kind: "name"; step: "sources" }
   | {
-      kind: "groupName" | "groupApps";
+      /** No name; no apps; an app that an earlier link has too. */
+      kind: "groupName" | "groupApps" | "groupShared";
       step: "products";
       groupId: string;
       /** The link's place, from 1, for "Name product link 2". */
@@ -88,7 +89,8 @@ export type MissingItem =
 
 /**
  * What is still missing before the install, in step order: a blank
- * dashboard name, a product link without a name or without apps. The
+ * dashboard name, a product link without a name or without apps, or with
+ * an app an earlier link has too (the server refuses an app in two). The
  * review lists them ("Before you continue"), each a link to its field.
  */
 export function missingItems(state: {
@@ -96,6 +98,7 @@ export function missingItems(state: {
   groups: readonly ProductGroup[];
 }): MissingItem[] {
   const items: MissingItem[] = [];
+  const seen = new Set<string>();
   if (!state.name.trim()) items.push({ kind: "name", step: "sources" });
   state.groups.forEach((group, at) => {
     if (!group.name.trim())
@@ -112,6 +115,14 @@ export function missingItems(state: {
         groupId: group.id,
         index: at + 1,
       });
+    else if (group.keys.some((key) => seen.has(key)))
+      items.push({
+        kind: "groupShared",
+        step: "products",
+        groupId: group.id,
+        index: at + 1,
+      });
+    for (const key of group.keys) seen.add(key);
   });
   return items;
 }

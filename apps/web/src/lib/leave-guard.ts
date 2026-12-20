@@ -1122,7 +1122,7 @@ function pastTwins(via: string | null, done: () => void = () => {}) {
  */
 let listening = false;
 function syncHistoryListener() {
-  const wanted = historyGuards.size > 0;
+  const wanted = historyGuards.size > 0 || finished !== null;
   if (wanted === listening) return;
   listening = wanted;
   if (wanted) {
@@ -1161,6 +1161,13 @@ function onHistoryPop() {
   if (own) {
     guardsOwnPop = true;
     own();
+    return;
+  }
+  if (!sentinel && finished && onEarlierFinishedState(finished)) {
+    // A Back from a finished flow (finishPageStates) onto one of its
+    // earlier states: on past every state of the page, as Leave goes.
+    guardsOwnPop = true;
+    pastFinishedFamily(finished)();
     return;
   }
   if (cameFromStale !== null && stateOf()?.[BASE] === cameFromStale) {
@@ -1385,6 +1392,80 @@ function stayInPlace(target: HistoryGuard, href: string) {
   void releaseHistoryGuard().then(() => {
     if (target.alive) close();
   });
+}
+
+/*
+ * A finished flow (finishPageStates). A wizard whose steps are states of
+ * one page (`?step=`) ends on a state that shows what it made (Done);
+ * every earlier state of the page would show that same Done again once
+ * the flow is finished, so the reader's Back from it would seem to do
+ * nothing, once per step. While a flow is marked finished, a Back that
+ * lands on another state of its page's family goes on past every state
+ * of that family (the walk Leave makes at Back, leaveAtBack) to the
+ * entry before the page. The module never steps back by itself here: it
+ * only carries on a Back the reader pressed. Forward is not touched.
+ */
+type Finished = {
+  /** The family (home) of the page's states. */
+  family: string;
+  /** The page's path. */
+  path: string;
+  /** The entry that shows the finished flow. */
+  id: string;
+};
+let finished: Finished | null = null;
+
+/** The page stands on a state of the finished flow other than its own. */
+function onEarlierFinishedState(flow: Finished): boolean {
+  if (window.location.pathname !== flow.path) return false;
+  const state = stateOf();
+  const dead = deadExtraToken();
+  const identity = dead === null ? NO_UNDER : underOf(state);
+  const id = text(state?.[ID]) ?? identity.id;
+  const family = text(state?.[HOME]) ?? id ?? identity.home;
+  return family === flow.family && id !== flow.id;
+}
+
+/** On past every entry of the finished flow's family, one Back each. */
+function pastFinishedFamily(flow: Finished) {
+  return () => {
+    if (window.location.pathname !== flow.path || !onEarlierFinishedState(flow))
+      return;
+    ownPops.push(pastFinishedFamily(flow));
+    window.history.back();
+  };
+}
+
+/**
+ * Marks the flow on the page's current entry as finished (a wizard made
+ * what it set up and shows it, its Done step): from now on, until the
+ * returned function is called, the reader's Back from it leaves the page
+ * in one press, past every state the page pushed on the way (its steps),
+ * to the entry before the page. Call it on the entry that shows the
+ * finished flow, with every guard of the page clean; call the returned
+ * function when the page unmounts (useFinishedPageStates does both).
+ * Without effect while a guard holds unsaved work (its sentinel decides
+ * Back then).
+ */
+export function finishPageStates(): () => void {
+  if (typeof window === "undefined") return () => {};
+  const { id, home } = placeOfHere();
+  const flow: Finished = { family: home, path: window.location.pathname, id };
+  finished = flow;
+  syncHistoryListener();
+  return () => {
+    if (finished !== flow) return;
+    finished = null;
+    syncHistoryListener();
+  };
+}
+
+/**
+ * finishPageStates for a component: while `done` (a wizard's Done step is
+ * shown for what it made), Back leaves the page in one press.
+ */
+export function useFinishedPageStates(done: boolean): void {
+  useEffect(() => (done ? finishPageStates() : undefined), [done]);
 }
 
 /**

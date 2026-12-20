@@ -1023,6 +1023,7 @@ export const dashboardsEn = {
       appsSummary:
         "{count, plural, =0 {Choose apps} one {# app} other {# apps}}",
       appsMissing: "Choose at least one app.",
+      appsShared: "An app here is in another link too: keep it in one.",
       add: "Add a link",
       remove: "Remove link {index}",
     },
@@ -1071,6 +1072,8 @@ export const dashboardsEn = {
       issueName: "Enter a name for the dashboard.",
       issueGroupName: "Enter a name for product link {index}.",
       issueGroupApps: "Choose the apps of product link {index}.",
+      issueGroupShared:
+        "Product link {index} has an app of another link: keep it in one.",
       blocked:
         "{count, plural, one {Fill in # item first.} other {Fill in # items first.}}",
       failed: "The dashboard could not be created",
@@ -1103,6 +1106,7 @@ export const dashboardsEn = {
         "A dashboard shows at most 12 slides and 48 data widgets, so these apps appear on the overview only: {apps}.",
       open: "Open dashboard",
       templates: "Back to Templates",
+      another: "Install another App portfolio",
     },
     errors: {
       sourceUnusable:

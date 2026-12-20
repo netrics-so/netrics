@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { flushSync } from "react-dom";
 
 import type { StoreTemplateOptions } from "@netrics/contracts";
@@ -16,6 +23,7 @@ import { useT } from "@/lib/i18n/client";
 import {
   pushPageState,
   replacePageState,
+  useFinishedPageStates,
   useLeaveGuard,
 } from "@/lib/leave-guard";
 
@@ -52,6 +60,21 @@ const FIELD_IDS = {
   scope: APP_FIELD,
   products: PRODUCTS_FIELD,
 } as const;
+
+/**
+ * A footer press that is the person's own decision on this step: not the
+ * second click of a double click (`detail` > 1), which the browser hit-
+ * tests anew after the step changed, so it lands on the next step's
+ * button.
+ */
+function deliberate(event: MouseEvent<HTMLButtonElement>): boolean {
+  return event.detail <= 1;
+}
+/** A held Enter repeats: only its first press acts. */
+function noRepeat(event: KeyboardEvent<HTMLButtonElement>): void {
+  if (event.repeat && (event.key === "Enter" || event.key === " "))
+    event.preventDefault();
+}
 
 /** A step's control to focus once that step shows. */
 type PendingFocus = { step: StoreInstallStep; id: string };
@@ -131,18 +154,31 @@ export function InstallWizard({
     onLeaveInPlace: () => router.push(templatesHref(workspaceId)),
   });
 
-  // A `?step=` the choices do not reach (a reload, a link typed by hand)
-  // is written as the step shown, once, when the sources are known. The
-  // wizard's own moves only ever go to a step the choices reach.
+  // A `?step=` the choices do not reach (a reload, a link typed by hand,
+  // Back or Forward to a step the choices no longer reach) is written as
+  // the step shown, whenever the URL changes to one, once the sources are
+  // known. Not once installed: every step shows Done then.
   const known = install.optionsState === "ready";
-  const corrected = useRef(false);
+  const installed = install.result !== null;
   useEffect(() => {
-    if (!known || corrected.current) return;
-    corrected.current = true;
+    if (!known || installed) return;
     if (requested !== undefined && requested !== step)
       replacePageState(href(step));
     // href follows base and connection, which the URL holds.
-  }, [known, requested, step]);
+  }, [known, installed, requested, step]);
+
+  // Installed: Done for what it made on every step, and one Back from it
+  // leaves the wizard, past its steps (lib/leave-guard).
+  useFinishedPageStates(step === "done" && installed);
+
+  // "Create dashboard" takes a pointer's press only when that press began
+  // on it, on Review: never one that began on the step before (a double
+  // click on Products' Continue, Create now under the pointer). A press by
+  // keyboard (Enter, Space on the focused button) is its own.
+  const createPressed = useRef(false);
+  useLayoutEffect(() => {
+    createPressed.current = false;
+  }, [step]);
 
   // The focus after a step change goes to the title (WizardFrame), unless
   // a field is waiting for it: this effect runs after the frame's.
@@ -215,18 +251,26 @@ export function InstallWizard({
   // One install at a time (the hook sends once; a second press waits for
   // the same answer), and one move to Done for it.
   const toDone = useRef(false);
-  const create = async () => {
-    if (install.missing.length) return;
+  const create = async (event: MouseEvent<HTMLButtonElement>) => {
+    if (!deliberate(event) || install.missing.length) return;
+    if (event.detail > 0 && !createPressed.current) return;
     if ((await install.install()) && !toDone.current) {
       toDone.current = true;
       go("done");
     }
   };
+  /** "Install another": forget the made one, a new wizard from Sources. */
+  const startOver = () => {
+    install.startOver();
+    toDone.current = false;
+    setReviewSeen(false);
+    go("sources");
+  };
 
   const busy = install.submitting;
-  // Keyed footer buttons: a step's Continue is never reused as the next
-  // step's Back (React unwraps the footer's fragment), so a quick second
-  // press on Continue cannot land on Back.
+  // Keyed footer buttons keep each its own node (React unwraps the
+  // footer's fragment); every press is checked (deliberate, noRepeat), so
+  // a double click or a held Enter never acts on the next step's button.
   const backButton =
     index > 0 && step !== "done" ? (
       <Button
@@ -234,7 +278,10 @@ export function InstallWizard({
         variant="secondary"
         icon="chevron-left"
         disabled={busy}
-        onClick={() => go(STORE_INSTALL_STEPS[index - 1]!)}
+        onKeyDown={noRepeat}
+        onClick={(event) => {
+          if (deliberate(event)) go(STORE_INSTALL_STEPS[index - 1]!);
+        }}
       >
         {t("footer.back")}
       </Button>
@@ -257,7 +304,9 @@ export function InstallWizard({
                   : t("sources.noneReady"),
               }
             : {})}
-          onClick={() => {
+          onKeyDown={noRepeat}
+          onClick={(event) => {
+            if (!deliberate(event)) return;
             // Confirmed before the URL moves on, so the next step never
             // renders on choices that do not reach it yet.
             if (flushSync(() => install.confirmSources())) go("scope");
@@ -272,7 +321,9 @@ export function InstallWizard({
         <Button
           key="continue"
           icon="chevron-right"
-          onClick={() => {
+          onKeyDown={noRepeat}
+          onClick={(event) => {
+            if (!deliberate(event)) return;
             if (flushSync(() => install.confirmScope())) go("products");
             else {
               setAppMissing(true);
@@ -289,7 +340,10 @@ export function InstallWizard({
         <Button
           key="continue"
           icon="chevron-right"
-          onClick={() => go("review")}
+          onKeyDown={noRepeat}
+          onClick={(event) => {
+            if (deliberate(event)) go("review");
+          }}
         >
           {t("footer.continue")}
         </Button>
@@ -309,7 +363,11 @@ export function InstallWizard({
                 }),
               }
             : {})}
-          onClick={() => void create()}
+          onKeyDown={noRepeat}
+          onPointerDown={() => {
+            createPressed.current = true;
+          }}
+          onClick={(event) => void create(event)}
         >
           {busy ? t("footer.creating") : t("footer.create")}
         </Button>
@@ -373,8 +431,8 @@ export function InstallWizard({
       ) : install.result ? (
         <DoneStep
           workspaceId={workspaceId}
-          name={install.state.name.trim()}
           result={install.result}
+          onInstallAnother={startOver}
         />
       ) : null}
     </WizardFrame>

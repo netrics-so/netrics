@@ -116,6 +116,20 @@ describe("missingItems", () => {
     ]);
   });
 
+  it("names a link that shares an app with an earlier one", () => {
+    expect(
+      missingItems({
+        name: "Apps",
+        groups: [
+          group("g1", "Focus", ["a:1"]),
+          group("g2", "Two", ["a:1", "p:1"]),
+        ],
+      }),
+    ).toEqual([
+      { kind: "groupShared", step: "products", groupId: "g2", index: 2 },
+    ]);
+  });
+
   it("is empty when everything is filled in", () => {
     expect(
       missingItems({ name: "Apps", groups: [group("g1", "Focus", ["a:1"])] }),

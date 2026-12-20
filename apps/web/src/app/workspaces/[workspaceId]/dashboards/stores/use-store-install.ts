@@ -104,6 +104,63 @@ function initialSelection(
     .map((connection) => connection.id);
 }
 
+/** The install this browser session made, as Done shows it. */
+export type StoreInstallResult = {
+  requestId: string;
+  dashboardId: string;
+  /** The dashboard's name, as it was sent. */
+  name: string;
+  /** The apps on the overview only (past the dashboard's limits). */
+  omitted: string[];
+};
+
+/**
+ * Where the session keeps the install it just made, per workspace: ids
+ * and names only. So a reload on Done, a link to any step, or Back from
+ * the new dashboard shows Done for it instead of a fresh wizard that
+ * would install a second portfolio; "Install another" clears it.
+ */
+export function storeInstallKey(workspaceId: string): string {
+  return `netrics.templateInstall.stores.${workspaceId}`;
+}
+
+function readInstalled(workspaceId: string): StoreInstallResult | null {
+  try {
+    const raw = window.sessionStorage.getItem(storeInstallKey(workspaceId));
+    if (!raw) return null;
+    const value = JSON.parse(raw) as Partial<StoreInstallResult>;
+    return typeof value.requestId === "string" &&
+      typeof value.dashboardId === "string" &&
+      typeof value.name === "string" &&
+      Array.isArray(value.omitted)
+      ? {
+          requestId: value.requestId,
+          dashboardId: value.dashboardId,
+          name: value.name,
+          omitted: value.omitted.filter(
+            (app): app is string => typeof app === "string",
+          ),
+        }
+      : null;
+  } catch {
+    // No storage (private mode, blocked): Done lasts for this page only.
+    return null;
+  }
+}
+
+function writeInstalled(
+  workspaceId: string,
+  value: StoreInstallResult | null,
+): void {
+  try {
+    const key = storeInstallKey(workspaceId);
+    if (value) window.sessionStorage.setItem(key, JSON.stringify(value));
+    else window.sessionStorage.removeItem(key);
+  } catch {
+    // As above.
+  }
+}
+
 export function useStoreInstall(input: StoreInstallInput) {
   const { workspaceId, preselectedConnectionId, projectId } = input;
   const locale = useLocale();
@@ -116,29 +173,29 @@ export function useStoreInstall(input: StoreInstallInput) {
   const [optionsState, setOptionsState] = useState<
     "ready" | "loading" | "failed"
   >(input.options ? "ready" : "loading");
-  const [state, setState] = useState<StoreInstallState>(() => ({
+  const freshState = (
+    from: StoreTemplateOptions | null,
+  ): StoreInstallState => ({
     name: defaultName,
-    selected: input.options
-      ? initialSelection(input.options, preselectedConnectionId)
-      : [],
+    selected: from ? initialSelection(from, preselectedConnectionId) : [],
     mode: "portfolio",
     scope: "",
     groups: [],
     sourcesConfirmed: false,
     scopeConfirmed: false,
-  }));
+  });
+  const [state, setState] = useState<StoreInstallState>(() =>
+    freshState(input.options),
+  );
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<InstallFieldError | null>(null);
-  const [result, setResult] = useState<{
-    dashboardId: string;
-    omitted: string[];
-  } | null>(null);
+  const [result, setResult] = useState<StoreInstallResult | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [refreshed, setRefreshed] = useState(false);
-  const [requestId] = useState(randomUuid);
+  const [requestId, setRequestId] = useState(randomUuid);
 
   // The sources, read here when the page could not (and on "Try again").
   const initialized = useRef(input.options !== null);
@@ -223,10 +280,14 @@ export function useStoreInstall(input: StoreInstallInput) {
         : {
             ...current,
             selected: current.selected.filter((id) => id !== connectionId),
-            groups: current.groups.map((group) => ({
-              ...group,
-              keys: group.keys.filter((key) => !key.startsWith(prefix)),
-            })),
+            // A link this leaves without apps goes with them, as it always
+            // did; one that had none yet stays.
+            groups: current.groups.flatMap((group) => {
+              const keys = group.keys.filter((key) => !key.startsWith(prefix));
+              return keys.length || !group.keys.length
+                ? [{ ...group, keys }]
+                : [];
+            }),
             scope: current.scope.startsWith(prefix) ? "" : current.scope,
           },
     );
@@ -421,12 +482,17 @@ export function useStoreInstall(input: StoreInstallInput) {
       setError(null);
       setFieldError(null);
       try {
-        const answer = await installStoreTemplate(workspaceId, body());
+        const sent = body();
+        const answer = await installStoreTemplate(workspaceId, sent);
         installed.current = true;
-        setResult({
+        const made: StoreInstallResult = {
+          requestId: sent.requestId,
           dashboardId: answer.dashboardId,
+          name: sent.name,
           omitted: answer.omittedApps ?? [],
-        });
+        };
+        writeInstalled(workspaceId, made);
+        setResult(made);
         return true;
       } catch (cause) {
         const place =
@@ -452,7 +518,33 @@ export function useStoreInstall(input: StoreInstallInput) {
     return run;
   }
 
+  // The install this session made already: Done for it, never a fresh
+  // wizard (read after hydration; the server has no session storage).
+  useEffect(() => {
+    const made = readInstalled(workspaceId);
+    if (!made || installed.current) return;
+    installed.current = true;
+    setResult(made);
+  }, [workspaceId]);
+
+  /**
+   * "Install another": forgets the install this session made and starts
+   * a new wizard with its own request id.
+   */
+  function startOver() {
+    writeInstalled(workspaceId, null);
+    installed.current = false;
+    inFlight.current = null;
+    setResult(null);
+    setRequestId(randomUuid());
+    setState(freshState(options));
+    setTouched(false);
+    setError(null);
+    setFieldError(null);
+  }
+
   return {
+    startOver,
     state,
     options,
     optionsState,

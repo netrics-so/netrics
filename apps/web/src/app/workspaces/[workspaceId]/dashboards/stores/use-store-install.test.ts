@@ -7,7 +7,11 @@ import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { dashboardsEn } from "@/messages/dashboards/en";
 
-import { useStoreInstall, type StoreInstall } from "./use-store-install";
+import {
+  storeInstallKey,
+  useStoreInstall,
+  type StoreInstall,
+} from "./use-store-install";
 
 const installStoreTemplate = vi.fn();
 const listStoreTemplateOptions = vi.fn();
@@ -98,6 +102,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   while (mounted.length) await mounted.pop()!.unmount();
+  window.sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -153,9 +158,14 @@ describe("useStoreInstall: choices", () => {
     await run(() => hook.confirmScope());
     expect(hook.scopeChosen).toBe(true);
     await run(() => hook.addGroup([hook.apps[0]!, hook.apps[2]!]));
+    // A link of Play's apps only, and one not filled in yet.
+    await run(() => hook.addGroup([hook.apps[2]!]));
+    await run(() => hook.addGroup());
     await run(() => hook.toggleSource(PLAY, false));
     expect(hook.state.scope).toBe("");
     expect(hook.state.groups[0]!.keys).toEqual([`${APPLE}:123`]);
+    // The link left without apps goes; the empty one stays.
+    expect(hook.state.groups.map((group) => group.keys.length)).toEqual([1, 0]);
     // One app chosen no longer: the scope must be chosen again.
     expect(hook.scopeChosen).toBe(false);
   });
@@ -229,7 +239,12 @@ describe("useStoreInstall: the install request", () => {
       ],
       appScope: { connectionId: APPLE, appId: "123" },
     });
-    expect(hook.result).toEqual({ dashboardId: DASHBOARD, omitted: ["Notes"] });
+    expect(hook.result).toEqual({
+      requestId: expect.any(String),
+      dashboardId: DASHBOARD,
+      name: "My apps",
+      omitted: ["Notes"],
+    });
     // Installed: nothing is unsaved, and Install sends nothing again.
     expect(hook.dirty).toBe(false);
     await run(async () => {
@@ -237,6 +252,54 @@ describe("useStoreInstall: the install request", () => {
     });
     expect(ok).toBe(true);
     expect(installStoreTemplate).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the install for the session: a new wizard shows it done; Install another forgets it", async () => {
+    window.sessionStorage.clear();
+    installStoreTemplate.mockResolvedValue({
+      ...answered,
+      omittedApps: ["Notes"],
+    });
+    await mount();
+    await run(() => hook.setName("Kept apps"));
+    await run(() => hook.install());
+    const first = (
+      installStoreTemplate.mock.calls[0]![1] as {
+        requestId: string;
+      }
+    ).requestId;
+    const stored = JSON.parse(
+      window.sessionStorage.getItem(storeInstallKey(W))!,
+    ) as Record<string, unknown>;
+    // Ids and names only.
+    expect(stored).toEqual({
+      requestId: first,
+      dashboardId: DASHBOARD,
+      name: "Kept apps",
+      omitted: ["Notes"],
+    });
+    // A reload, a link to a step, Back from the dashboard: a new mount.
+    await mounted.pop()!.unmount();
+    await mount();
+    expect(hook.result).toEqual(stored);
+    let ok = false;
+    await run(async () => {
+      ok = await hook.install();
+    });
+    expect(ok).toBe(true);
+    expect(installStoreTemplate).toHaveBeenCalledOnce();
+    // Install another: a fresh wizard with a request id of its own.
+    await run(() => hook.startOver());
+    expect(hook.result).toBeNull();
+    expect(window.sessionStorage.getItem(storeInstallKey(W))).toBeNull();
+    expect(hook.state.name).toBe(dashboardsEn.storeTemplate.defaultName);
+    await run(() => hook.install());
+    expect(installStoreTemplate).toHaveBeenCalledTimes(2);
+    expect(
+      (installStoreTemplate.mock.calls[1]![1] as { requestId: string })
+        .requestId,
+    ).not.toBe(first);
+    window.sessionStorage.clear();
   });
 
   it("install twice sends one request", async () => {
@@ -260,7 +323,7 @@ describe("useStoreInstall: the install request", () => {
     expect(await second).toBe(true);
     expect(installStoreTemplate).toHaveBeenCalledOnce();
     expect(hook.submitting).toBe(false);
-    expect(hook.result).toEqual({ dashboardId: DASHBOARD, omitted: [] });
+    expect(hook.result).toMatchObject({ dashboardId: DASHBOARD, omitted: [] });
   });
 
   it("a failure keeps every choice and the same request id", async () => {

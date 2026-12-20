@@ -1048,6 +1048,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       appsSummary:
         "{count, plural, =0 {Apps auswählen} one {# App} other {# Apps}}",
       appsMissing: "Wähle mindestens eine App.",
+      appsShared:
+        "Eine App hier steckt auch in einer anderen Verknüpfung: Behalte sie in einer.",
       add: "Verknüpfung hinzufügen",
       remove: "Verknüpfung {index} entfernen",
     },
@@ -1096,6 +1098,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       issueName: "Gib einen Namen für das Dashboard ein.",
       issueGroupName: "Gib einen Namen für Produktverknüpfung {index} ein.",
       issueGroupApps: "Wähle die Apps von Produktverknüpfung {index}.",
+      issueGroupShared:
+        "Produktverknüpfung {index} hat eine App einer anderen Verknüpfung: Behalte sie in einer.",
       blocked:
         "{count, plural, one {Fülle zuerst # Angabe aus.} other {Fülle zuerst # Angaben aus.}}",
       failed: "Das Dashboard konnte nicht erstellt werden",
@@ -1127,6 +1131,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "Ein Dashboard zeigt höchstens 12 Folien und 48 Daten-Widgets, daher erscheinen diese Apps nur in der Übersicht: {apps}.",
       open: "Dashboard öffnen",
       templates: "Zurück zu Vorlagen",
+      another: "Weiteres App-Portfolio installieren",
     },
     errors: {
       sourceUnusable:

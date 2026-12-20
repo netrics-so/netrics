@@ -67,7 +67,9 @@ export function ReviewStep({
       ? t("scope.portfolio")
       : scopeGroup?.name.trim()
         ? t("review.showsProduct", { name: scopeGroup.name.trim() })
-        : (scopeApp?.name ?? "");
+        : scopeApp
+          ? `${scopeApp.name} (${scopeApp.account})`
+          : "";
   const slideCount = Math.min(APP_SLIDES, install.productCount);
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -83,7 +85,9 @@ export function ReviewStep({
                 ? t("review.issueName")
                 : item.kind === "groupName"
                   ? t("review.issueGroupName", { index: item.index })
-                  : t("review.issueGroupApps", { index: item.index }),
+                  : item.kind === "groupShared"
+                    ? t("review.issueGroupShared", { index: item.index })
+                    : t("review.issueGroupApps", { index: item.index }),
             target: missingTarget(item),
           }))}
         />

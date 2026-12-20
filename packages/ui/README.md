@@ -338,8 +338,9 @@ container and how baselines are made.
   `multiple` keeps it open while options are ticked: the trigger reads
   the caller's `summary`, and "select all shown" / "clear shown"
   buttons (`selectShownLabel`, `clearShownLabel`, 44 px on phones)
-  tick or untick every option the search shows; chosen values missing
-  from the options stay chosen. `required` works as on Select: the
+  tick or untick every option the search shows but a disabled one,
+  which keeps its state; chosen values missing from the options stay
+  chosen. `required` works as on Select: the
   form cannot be sent without a value (native validation on Base UI's
   hidden input; with `multiple`, at least one) and the trigger is
   `aria-required`. A form that checks its fields itself sets
@@ -705,6 +706,12 @@ container and how baselines are made.
 - The step lives in the URL (`?step=`), owned by the page: the
   components know no router. The page never lets `?step=` resolve
   ahead of what is filled in, and a wizard ends on a "done" step.
+- A wizard that makes something (an install) shows its done step for
+  what it made from then on, on every `?step=`, so it never offers to
+  make it again; and the app marks that flow finished
+  (`useFinishedPageStates(done)`, `apps/web/src/lib/leave-guard.ts`):
+  one Back from done leaves the wizard, past every step it pushed, to
+  where the person came from, instead of showing done once per step.
 - One exception: a wizard whose step is state on the server, not the
   person's progress through a form (a template update: Review, Publish,
   Copy, Compare, Switch screens). It has no `?step=`: the page derives the
@@ -807,7 +814,9 @@ as they are.
      `GuardedFlyout` closes in place and its page stays. Only a
      component that stays mounted while the URL changes what it holds
      passes `entryKey`: Data & measures' workspace (`?model=`), a
-     wizard's `?step=` (one step's form at a time).
+     wizard whose steps are separate forms (`?step=`, one step's form
+     at a time). A wizard whose work spans its steps (an install
+     wizard) has no `entryKey`: Back between its steps never asks.
   3. A save may navigate at once (`router.push`, `replace`, `refresh`):
      turning clean is enough. Never step back or call
      `releaseHistoryGuard` after a save. That call is only for a page
