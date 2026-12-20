@@ -332,6 +332,20 @@ test("a member builds, tests and connects a custom API", async ({
       exact: true,
     }),
   ).toBeVisible();
+  // Back after the save (#1207 N-3): the save only turned clean and
+  // navigated, so Back shows the builder's entry below the list once,
+  // clean, on the saved version (its schedule as saved), no question.
+  await page.goBack();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/custom-apis/[^/?]+`),
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Shop API" }),
+  ).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await stepperLink(page, locale, "review").click();
+  await expect(page.locator("#custom-api-refresh")).toHaveValue("30");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
   for (const body of await Promise.all(answers))
     expect(body).not.toContain(TOKEN);

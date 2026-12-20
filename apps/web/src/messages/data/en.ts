@@ -24,7 +24,10 @@ export const dataEn = {
         "Someone else saved this before it was published. Load theirs to discard yours, or save yours over theirs and publish again.",
       goneTitle: "Someone else deleted this meanwhile",
       goneDescription:
-        "It can’t be saved any more. Your changes stay on screen so you can copy them until you leave.",
+        "It can’t be saved any more. Your changes stay on screen so you can copy them; leave when you are done.",
+      loadSavedTitle: "Load their version?",
+      loadSavedText:
+        "Their save replaced your saved draft. Loading shows their version here, and yours is gone. This can’t be undone.",
       fixFirst: "Not saved: fix what is marked first.",
     },
     impact: {

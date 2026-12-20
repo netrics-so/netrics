@@ -12,6 +12,9 @@ import {
 import type { Locale } from "@netrics/domain";
 
 import {
+  goneBy,
+  kept,
+  SAVED,
   useSaveConflict,
   type SaveConflict,
 } from "@/components/data/editor/use-save-conflict";
@@ -293,6 +296,8 @@ export function useGoalForm(input: {
   session?: number;
   /** A save conflict's "Save mine anyway" saved: as after a save. */
   onSaved?: (goal: Goal) => void;
+  /** The flyout's way out (Close), offered when the goal is gone. */
+  leave?: { label: string; onLeave: () => void };
 }): GoalForm {
   const { workspaceId, goal, metrics } = input;
   const t = useT("goals.flyout.errors");
@@ -353,24 +358,31 @@ export function useGoalForm(input: {
   const conflict = useSaveConflict({
     key,
     errorText: (cause) => apiErrorMessage(cause, locale),
+    // The goal itself gone; a metric that left (tile_metric_not_found) is
+    // an ordinary refusal.
+    isGone: goneBy("goal_not_found"),
+    leave: input.leave ?? { label: "", onLeave: () => {} },
     overwrite: async (signal) => {
       const id = current.base?.id;
-      if (busy.current || !id) return;
+      if (busy.current || !id) return kept();
       // The checks a normal save runs: they mark what stops it.
       const request = prepare();
-      if (!request) return conflictText("saveConflict.fixFirst");
+      if (!request) return kept(conflictText("saveConflict.fixFirst"));
       const found = await fetchGoal(workspaceId, id);
-      if (signal.aborted) return;
+      if (signal.aborted) return kept();
       if (!found) throw new ApiError(404, "goal_not_found");
       let saved: Goal | null;
       try {
         saved = await send(request, found.goal.version, signal);
       } catch (cause) {
         // A refusal of a field (a taken name) goes to its field.
-        if (placeRefusal(cause)) return conflictText("saveConflict.fixFirst");
+        if (placeRefusal(cause))
+          return kept(conflictText("saveConflict.fixFirst"));
         throw cause;
       }
-      if (saved && !signal.aborted) input.onSaved?.(saved);
+      if (!saved || signal.aborted) return kept();
+      input.onSaved?.(saved);
+      return SAVED;
     },
     load: async (signal) => {
       const id = current.base?.id;

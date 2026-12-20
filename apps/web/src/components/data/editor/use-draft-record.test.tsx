@@ -142,6 +142,11 @@ async function open({
       release: { current: text, of: (saved) => saved.text },
       inputs: { current: "[]", of: () => "[]" },
       api: draftApi,
+      conflict: {
+        isGone: (failure) =>
+          failure instanceof ApiError && failure.code === "data_x_not_found",
+        leave: { label: "Back to data", onLeave: () => {} },
+      },
       onSaved,
       ...EDITORS[editor],
       ...options,
@@ -477,6 +482,22 @@ describe.each<Editor>(["preparation", "model"])(
       expect(
         byRole("alert", /Someone else saved this meanwhile/).textContent,
       ).toContain("Not saved: fix what is marked first.");
+    });
+
+    it("a source that went missing (a referenced record) is an ordinary failure of Save mine anyway, not 'deleted' (#1207 N-1)", async () => {
+      const api = fakeApi();
+      api.save.mockRejectedValueOnce(conflict());
+      api.save.mockRejectedValueOnce(
+        new ApiError(404, "data_source_not_found"),
+      );
+      const view = await open({ editor, initial: record("a"), api });
+      await view.type("b");
+      await view.run(() => view.get().save());
+      const choice = () => byRole("alert", /Someone else saved this meanwhile/);
+      await click(byRole("button", "Save mine anyway", choice()));
+      await settle();
+      expect(queryByRole("alert", /deleted/)).toBeNull();
+      expect(byRole("button", "Save mine anyway", choice())).toBeTruthy();
     });
 
     it("retries a failed publish with Publish (#1213)", async () => {

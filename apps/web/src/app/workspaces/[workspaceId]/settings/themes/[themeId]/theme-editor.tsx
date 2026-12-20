@@ -108,6 +108,12 @@ export function ThemeEditor({
       notify({ kind: "success", title: t("saved", { name: saved.name }) });
       router.refresh();
     },
+    // The theme deleted meanwhile: the page's own way back (its leave
+    // guard asks about the unsaved draft).
+    leave: {
+      label: themesT("allThemes"),
+      onLeave: () => router.push(themesHref(workspaceId)),
+    },
   });
   const { draft, stored, fieldErrors } = editor;
   const canEdit = readOnlyReason === null;

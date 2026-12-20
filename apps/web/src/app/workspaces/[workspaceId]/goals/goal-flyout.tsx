@@ -131,6 +131,9 @@ export function GoalFlyout({
     session,
     // A save conflict's "Save mine anyway" saved: as after Save.
     onSaved: (saved) => onSaved(saved, false),
+    // The goal deleted meanwhile: the flyout's own Close (it asks about
+    // the unsaved input).
+    leave: { label: common("close"), onLeave: () => requestClose() },
   });
   const readOnly = !can.edit;
   const dirty = !readOnly && form.dirty;

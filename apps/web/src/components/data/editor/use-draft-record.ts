@@ -9,9 +9,11 @@ import {
   type ImpactCheck,
 } from "@/components/page/publish-impact";
 import {
-  isGone,
   isVersionConflict,
+  kept,
+  SAVED,
   useSaveConflict,
+  type SaveConflictOptions,
 } from "./use-save-conflict";
 
 /**
@@ -138,6 +140,11 @@ export interface DraftRecordOptions<R extends DraftRecord> {
    */
   onPersistError?: (failure: unknown) => void;
   api: DraftApi<R>;
+  /**
+   * Save conflict (#1207): which failures mean this draft's record is
+   * gone (`goneBy` its own not-found code), and the editor's way out.
+   */
+  conflict: Pick<SaveConflictOptions, "isGone" | "leave">;
   /** The host: what was saved, published or restored. */
   onSaved: (record: R) => void;
 }
@@ -304,12 +311,13 @@ export function useDraftRecord<R extends DraftRecord>(
   const conflict = useSaveConflict({
     key: record?.id ?? "new",
     errorText,
+    ...options.conflict,
     overwrite: async (signal) => {
-      if (!record) return;
+      if (!record) return kept();
       // The checks a normal save runs (M-1): nothing unsendable is sent.
-      if (!name) return nameBlocked;
+      if (!name) return kept(nameBlocked);
       if (options.ready && !options.ready(false))
-        return t("saveConflict.fixFirst");
+        return kept(t("saveConflict.fixFirst"));
       persisting.current = true;
       setBusy("save");
       setError(null);
@@ -317,24 +325,25 @@ export function useDraftRecord<R extends DraftRecord>(
       options.onStart?.("save");
       try {
         const current = await api.current(record);
-        if (signal.aborted) return;
+        if (signal.aborted) return kept();
         const result = await api.save(current, name);
-        if (signal.aborted) return;
+        if (signal.aborted) return kept();
         setRecord(result);
         setSavedSignature(signature);
         options.afterSave?.(result);
         onSaved(result);
         setNotice(t("saved"));
+        return SAVED;
       } catch (failure) {
         // A refusal the editor marks itself (a preparation's step): there,
         // and the choice stays saying the draft is not saved.
         if (
           options.onPersistError &&
           !isVersionConflict(failure) &&
-          !isGone(failure)
+          !options.conflict.isGone(failure)
         ) {
           options.onPersistError(failure);
-          return t("saveConflict.fixFirst");
+          return kept(t("saveConflict.fixFirst"));
         }
         throw failure;
       } finally {

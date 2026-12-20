@@ -480,6 +480,24 @@ describe("useGoalForm", () => {
     );
   });
 
+  it("a metric that left the source is an ordinary refusal of Save mine anyway, not 'deleted' (#1207 N-1)", async () => {
+    const { ApiError } = await import("@/lib/api");
+    updateGoal.mockRejectedValueOnce(new ApiError(409, "version_conflict"));
+    await mount(goal());
+    act(() => form.setTargetText("4500"));
+    await act(async () => {
+      await form.save();
+    });
+    fetchGoal.mockResolvedValue({ goal: goal({ version: 9 }) });
+    updateGoal.mockRejectedValueOnce(
+      new ApiError(400, "tile_metric_not_found"),
+    );
+    await click(byRole("button", "Save mine anyway", byRole("alert")));
+    expect(document.body.textContent).not.toContain("deleted");
+    expect(byRole("button", "Save mine anyway", byRole("alert"))).toBeTruthy();
+    expect(form.conflict.open).toBe(true);
+  });
+
   it("after a save, another click while the flyout closes sends nothing", async () => {
     createGoal.mockResolvedValue({ goal: goal() });
     await mount(null);

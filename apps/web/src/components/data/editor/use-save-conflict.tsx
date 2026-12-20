@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { useConfirmation } from "@/components/confirm-dialog";
@@ -15,14 +21,34 @@ export function isVersionConflict(failure: unknown): boolean {
 }
 
 /**
- * Whether a re-read or an overwrite found the record gone (deleted
- * meanwhile): a 404, or a `…_not_found` code.
+ * A test for `isGone`: the failure carries one of `codes`, the record's
+ * OWN not-found answers (`goal_not_found`), never a referenced record's
+ * (a metric, a project, a source), which is an ordinary failure.
  */
-export function isGone(failure: unknown): boolean {
-  if (typeof failure !== "object" || failure === null) return false;
-  const status = (failure as { status?: unknown }).status;
-  return status === 404 || /_not_found$/.test(codeOf(failure) ?? "");
+export function goneBy(...codes: string[]): (failure: unknown) => boolean {
+  return (failure) => {
+    const code = codeOf(failure);
+    return code !== null && codes.includes(code);
+  };
 }
+
+/** How "Save mine anyway" ended, when it did not throw. */
+export type OverwriteResult =
+  /** Saved over theirs: the choice closes. */
+  | { status: "saved" }
+  /**
+   * Not sent, or sent for a draft no longer shown (`reason` empty): the
+   * choice stays, saying `reason` when there is one.
+   */
+  | { status: "kept"; reason: string };
+
+/** "Save mine anyway" saved. */
+export const SAVED: OverwriteResult = { status: "saved" };
+/** "Save mine anyway" did not save: the choice stays, saying `reason`. */
+export const kept = (reason = ""): OverwriteResult => ({
+  status: "kept",
+  reason,
+});
 
 function codeOf(failure: unknown): string | null {
   return typeof failure === "object" &&
@@ -43,15 +69,16 @@ export interface SaveConflictOptions {
   key: string;
   /**
    * "Save mine anyway": reads the version the server has now and saves the
-   * draft as shown, naming it (never without one). Resolves `undefined`
-   * once saved (the choice closes), or a reason (text) when it did not
-   * send because the draft cannot be saved as it is (the choice stays,
-   * with that reason). Rejects when the save fails: a conflict again
-   * (someone saved in between) shows the choice again; the record gone
-   * says so; anything else shows `errorText` in the Banner. Results that
-   * arrive after `signal` aborted must not be applied.
+   * draft as shown, naming it (never without one). Resolves `SAVED` once
+   * saved (the choice closes), or `kept(reason)` when it did not send
+   * (the draft cannot be saved as it is, or `signal` aborted): the choice
+   * stays, with that reason. Rejects when the save fails: a conflict
+   * again (someone saved in between) shows the choice again; the record
+   * gone (`isGone`) says so; anything else shows `errorText` in the
+   * Banner, the choice still usable. Results that arrive after `signal`
+   * aborted must not be applied.
    */
-  overwrite: (signal: AbortSignal) => Promise<string | undefined | void>;
+  overwrite: (signal: AbortSignal) => Promise<OverwriteResult>;
   /**
    * "Load theirs", once the reader confirmed: reads the record as the
    * server has it now and puts it in the editor, clean. Results that
@@ -62,6 +89,16 @@ export interface SaveConflictOptions {
   errorText: (failure: unknown) => string;
   /** Which failures are a conflict; `isVersionConflict` by default. */
   isConflict?: (failure: unknown) => boolean;
+  /**
+   * Which failures mean THIS record no longer exists (`goneBy` its own
+   * not-found codes). A referenced record's not-found is not one.
+   */
+  isGone: (failure: unknown) => boolean;
+  /**
+   * The editor's own way out, offered when the record is gone (its Back
+   * or Close: it asks about the unsaved draft as always).
+   */
+  leave: { label: string; onLeave: () => void };
 }
 
 /** How a guarded save ended (anything else it throws, for the editor). */
@@ -109,9 +146,11 @@ type Mode = "conflict" | "published" | "gone";
  * alert, and the focus moves to it each time it is shown.
  *
  * The contract, for an editor (stage 5's Studio editor too):
- * - Pass `key` (record id + draft session), `overwrite(signal)`,
- *   `load(signal)`, `errorText`, and `isConflict` when the server's code
- *   is not `version_conflict`.
+ * - Pass `key` (record id + draft session), `overwrite(signal)` (resolving
+ *   `SAVED` or `kept(reason)`: a bare return does not compile),
+ *   `load(signal)`, `errorText`, `isGone` (`goneBy` the record's own
+ *   not-found codes), `leave` (the editor's own Back or Close), and
+ *   `isConflict` when the server's code is not `version_conflict`.
  * - Run every save through `guard(() => send(...))`: never a save of its
  *   own around it, so the normal Save can never overwrite while the
  *   choice is open. A "blocked" or "conflict" result needs nothing more.
@@ -120,8 +159,10 @@ type Mode = "conflict" | "published" | "gone";
  *
  * The 409 answers name no one and no time, so the Banner says only that
  * someone saved. A record deleted meanwhile (an action finds it gone)
- * turns the Banner into that news, without actions: the draft stays on
- * screen to copy until the reader leaves the way the editor offers.
+ * turns the Banner into that news, with only the editor's way out: the
+ * draft stays on screen to copy until the reader leaves. After a publish
+ * refused once its save went through ("Saved, but not published"), Load
+ * theirs asks in its own words: their save replaced the saved draft.
  */
 export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
   const t = useT("data");
@@ -148,8 +189,9 @@ export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
     setPending(null);
     setFailure(null);
   }
-  // What still runs for the old key is aborted and let go.
-  useEffect(
+  // What still runs for the old key is aborted and let go, before the
+  // browser paints the new draft (no gap after the commit).
+  useLayoutEffect(
     () => () => {
       controller.current?.abort();
       controller.current = null;
@@ -169,7 +211,7 @@ export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
 
   async function run(
     kind: "overwrite" | "load",
-    work: (signal: AbortSignal) => Promise<unknown>,
+    work: (signal: AbortSignal) => Promise<OverwriteResult>,
   ) {
     const own = new AbortController();
     controller.current = own;
@@ -179,12 +221,12 @@ export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
     try {
       const result = await work(own.signal);
       if (own.signal.aborted) return;
-      if (typeof result === "string") setFailure(result);
+      if (result.status === "kept") setFailure(result.reason || null);
       else setShown(null);
     } catch (cause) {
       if (own.signal.aborted) return;
       if (isConflict(cause)) show("conflict");
-      else if (isGone(cause)) show("gone");
+      else if (latest.current.isGone(cause)) show("gone");
       else setFailure(latest.current.errorText(cause));
     } finally {
       if (!own.signal.aborted) {
@@ -204,16 +246,27 @@ export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
     if (running.current) return;
     running.current = true;
     const key = latest.current.key;
+    // After "Saved, but not published": their save replaced the saved
+    // draft on the server; loading replaces what is shown too.
+    const published = shown?.mode === "published";
     const confirmed = await confirmation.ask({
-      title: t("saveConflict.loadTitle"),
-      text: t("saveConflict.loadText"),
+      title: t(
+        published ? "saveConflict.loadSavedTitle" : "saveConflict.loadTitle",
+      ),
+      text: t(
+        published ? "saveConflict.loadSavedText" : "saveConflict.loadText",
+      ),
       confirm: t("saveConflict.loadConfirm"),
       cancel: t("saveConflict.loadCancel"),
       destructive: true,
     });
     if (key !== latest.current.key) return;
     running.current = false;
-    if (confirmed) await run("load", (signal) => latest.current.load(signal));
+    if (confirmed)
+      await run("load", async (signal) => {
+        await latest.current.load(signal);
+        return SAVED;
+      });
   }
 
   async function guard<T>(
@@ -253,7 +306,16 @@ export function useSaveConflict(options: SaveConflictOptions): SaveConflict {
                 : "saveConflict.title",
           )}
           action={
-            mode === "gone" ? undefined : (
+            mode === "gone" ? (
+              <Button
+                variant="secondary"
+                size="small"
+                icon="chevron-left"
+                onClick={() => latest.current.leave.onLeave()}
+              >
+                {latest.current.leave.label}
+              </Button>
+            ) : (
               <>
                 <Button
                   variant="secondary"

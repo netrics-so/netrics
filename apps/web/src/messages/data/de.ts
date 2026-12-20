@@ -23,7 +23,10 @@ export const dataDe: Catalog<typeof dataEn> = {
         "Jemand anders hat das vor dem Veröffentlichen gespeichert. Verwirf deine Fassung und lade die andere, oder speichere deine trotzdem darüber und veröffentliche erneut.",
       goneTitle: "Jemand anders hat das inzwischen gelöscht",
       goneDescription:
-        "Es lässt sich nicht mehr speichern. Deine Änderungen bleiben sichtbar, damit du sie kopieren kannst, bis du gehst.",
+        "Es lässt sich nicht mehr speichern. Deine Änderungen bleiben sichtbar, damit du sie kopieren kannst; geh danach zurück.",
+      loadSavedTitle: "Die andere Fassung laden?",
+      loadSavedText:
+        "Die andere Speicherung hat deinen gespeicherten Entwurf ersetzt. Beim Laden siehst du hier die andere Fassung, und deine ist weg. Das lässt sich nicht rückgängig machen.",
       fixFirst: "Nicht gespeichert: Behebe zuerst, was markiert ist.",
     },
     impact: {

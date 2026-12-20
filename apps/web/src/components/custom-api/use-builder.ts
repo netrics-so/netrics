@@ -41,7 +41,12 @@ import {
   readStoredBuilder,
   writeStoredBuilder,
 } from "@/lib/custom-api-storage";
-import { useSaveConflict } from "@/components/data/editor/use-save-conflict";
+import {
+  goneBy,
+  kept,
+  SAVED,
+  useSaveConflict,
+} from "@/components/data/editor/use-save-conflict";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
   pushPageState,
@@ -867,9 +872,14 @@ export function useBuilder({
       cause instanceof CustomApiRequestError &&
       cause.code === "custom_api_definition_stale",
     errorText: message,
+    // The definition itself gone; a project or environment it names is
+    // an ordinary refusal.
+    isGone: goneBy("custom_api_definition_not_found"),
+    leave: { label: t("nav.backToList"), onLeave: () => router.push(listHref) },
     overwrite: async (signal) => {
-      if (!definition) return;
+      if (!definition) return kept();
       let ran = false;
+      let sent = false;
       await once("save", async () => {
         ran = true;
         setError(null);
@@ -880,9 +890,10 @@ export function useBuilder({
         if (signal.aborted) return;
         setBaseVersion(current.currentVersion);
         await send(current.currentVersion);
+        sent = true;
       });
-      // Another request ran (nothing sent): the choice stays as it is.
-      if (!ran) return "";
+      // Another request ran, or the key moved on: the choice stays.
+      return ran && sent ? SAVED : kept();
     },
     load: async (signal) => {
       if (!definition) return;
@@ -948,11 +959,12 @@ export function useBuilder({
       setError(`${t("review.promoteFailed")} ${message(result.error)}`);
       return;
     }
-    // Clean, then away (the leave guard has nothing to ask).
-    flushSync(() => setFinished(true));
-    if (draftId) writeStoredBuilder(workspaceId, draftId, null);
-    // In place of the builder's entry (as Add source after create):
-    // Back does not return to a builder whose work is saved.
+    // Clean, then away: after a save the page only turns clean and
+    // navigates (never releases the leave guard or steps back). The
+    // replace takes the guard's own extra entry, so Back from the list
+    // (or the connection) shows the builder's entry below it once, clean:
+    // a saved definition at its new version, nothing to ask (README
+    // "Known limits": a save that replaces the route).
     if (result.kind === "connected")
       router.replace(
         `/workspaces/${workspaceId}/connections/${result.connectionId}`,

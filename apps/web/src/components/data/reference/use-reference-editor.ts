@@ -18,7 +18,12 @@ import {
 } from "@/lib/data-editing";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
-import { useSaveConflict } from "../editor/use-save-conflict";
+import {
+  goneBy,
+  kept,
+  SAVED,
+  useSaveConflict,
+} from "../editor/use-save-conflict";
 import {
   importPasted,
   NO_PASTE,
@@ -490,16 +495,20 @@ export function useReferenceEditor({
   const conflict = useSaveConflict({
     key: initial?.datasetId ?? "new",
     errorText: (failure) => t(`errors.${dataErrorKey(failure)}`),
+    // The table itself gone (it reads no other record).
+    isGone: goneBy("data_source_not_found"),
+    leave: { label: t("back"), onLeave: onClose },
     overwrite: async (signal) => {
-      if (!initial) return;
+      if (!initial) return kept();
       // The checks a normal save runs: they mark what stops it.
-      if (!valid()) return t("saveConflict.fixFirst");
+      if (!valid()) return kept(t("saveConflict.fixFirst"));
       const generation = await readReferenceGeneration(
         workspaceId,
         initial.datasetId,
       );
-      if (signal.aborted) return;
+      if (signal.aborted) return kept();
       await send(generation);
+      return SAVED;
     },
     load: async (signal) => {
       if (!initial) return;

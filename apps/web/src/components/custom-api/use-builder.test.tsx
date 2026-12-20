@@ -501,6 +501,37 @@ describe("useBuilder: fix round 1", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("a project that went missing is an ordinary refusal of Save mine anyway, not 'deleted' (#1207 N-1)", async () => {
+    const definition = savedAt("?step=review");
+    const api = client();
+    api.saveDefinitionVersion.mockRejectedValueOnce(
+      new CustomApiRequestError(409, "custom_api_definition_stale"),
+    );
+    ({ unmount } = await mountI18n(
+      <CustomApiBuilder
+        workspaceId={W}
+        definition={definition}
+        canEdit
+        projects={[]}
+        api={api as unknown as BuilderClient}
+      />,
+    ));
+    await settle();
+    await click(byRole("button", en.review.saveVersion));
+    await settle();
+    api.getDefinition.mockResolvedValue({
+      definition: { ...definition, currentVersion: 7 },
+    } as never);
+    api.saveDefinitionVersion.mockRejectedValueOnce(
+      new CustomApiRequestError(404, "project_not_found"),
+    );
+    const choice = () => byRole("alert", /Someone else saved this meanwhile/);
+    await click(byRole("button", "Save mine anyway", choice()));
+    await settle();
+    expect(document.body.textContent).not.toContain("deleted this meanwhile");
+    expect(byRole("button", "Save mine anyway", choice())).toBeTruthy();
+  });
+
   it("a stale save opens the save conflict choice as one alert; Save mine anyway names the version there now (#1207)", async () => {
     const definition = savedAt("?step=review");
     const api = client();

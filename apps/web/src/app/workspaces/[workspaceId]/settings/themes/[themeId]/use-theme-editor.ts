@@ -15,7 +15,12 @@ import {
 } from "@netrics/domain";
 import { isFullHex, parseHex } from "@netrics/ui/lib/hex-color";
 
-import { useSaveConflict } from "@/components/data/editor/use-save-conflict";
+import {
+  goneBy,
+  kept,
+  SAVED,
+  useSaveConflict,
+} from "@/components/data/editor/use-save-conflict";
 import { ApiError, apiErrorMessage, loadTheme, updateTheme } from "@/lib/api";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -112,6 +117,8 @@ export function useThemeEditor(
   options: {
     /** "Save mine anyway" saved: what the page does after a save. */
     onSaved?: (theme: WorkspaceTheme) => void;
+    /** The page's way back (All themes), offered when the theme is gone. */
+    leave?: { label: string; onLeave: () => void };
   } = {},
 ) {
   const t = useT("themes.editor");
@@ -272,18 +279,24 @@ export function useThemeEditor(
   const conflict = useSaveConflict({
     key: theme.id,
     errorText: (cause) => apiErrorMessage(cause, locale),
+    isGone: goneBy("theme_not_found"),
+    leave: options.leave ?? { label: "", onLeave: () => {} },
     overwrite: async (signal) => {
       // Why a normal Save could not run either (a pair below 3:1).
-      if (saveBlockedReason) return saveBlockedReason;
-      if (busy.current) return;
+      if (saveBlockedReason) return kept(saveBlockedReason);
+      if (busy.current) return kept();
       busy.current = true;
       try {
         const { theme: current } = await loadTheme(workspaceId, stored.id);
-        if (signal.aborted) return;
-        options.onSaved?.(await send(current.version));
+        if (signal.aborted) return kept();
+        const saved = await send(current.version);
+        if (signal.aborted) return kept();
+        options.onSaved?.(saved);
+        return SAVED;
       } catch (cause) {
         // A refusal of a field (a taken name) goes to its field.
-        if (placeRefusal(cause)) return conflictText("saveConflict.fixFirst");
+        if (placeRefusal(cause))
+          return kept(conflictText("saveConflict.fixFirst"));
         throw cause;
       } finally {
         busy.current = false;

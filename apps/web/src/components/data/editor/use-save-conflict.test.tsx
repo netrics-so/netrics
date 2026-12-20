@@ -8,7 +8,10 @@ import { useLeaveGuard } from "@/lib/leave-guard";
 import { click, settle } from "@/test/interact";
 import { byRole, queryByRole } from "@/test/roles";
 
-import { useSaveConflict } from "./use-save-conflict";
+import { goneBy, kept, SAVED, useSaveConflict } from "./use-save-conflict";
+
+/** How often the editor's way out was taken. */
+let left = 0;
 
 /**
  * The save conflict pattern every editor shares (#1207): a save the
@@ -71,12 +74,16 @@ async function open(server: Server) {
     const conflict = useSaveConflict({
       key,
       errorText: () => "It failed",
+      isGone: goneBy("goal_not_found"),
+      leave: { label: "Back to goals", onLeave: () => left++ },
       overwrite: async (signal) => {
-        if (latest.current === "") return "Enter a text first.";
+        if (latest.current === "") return kept("Enter a text first.");
         const current = await server.read();
-        if (signal.aborted) return;
+        if (signal.aborted) return kept();
         const saved = await server.save(current.version, latest.current);
-        if (!signal.aborted) setBase(saved);
+        if (signal.aborted) return kept();
+        setBase(saved);
+        return SAVED;
       },
       load: async (signal) => {
         const current = await server.read();
@@ -351,12 +358,73 @@ describe("useSaveConflict: one draft of one record", () => {
     expect(banner()!.textContent).toContain("Enter a text first.");
   });
 
-  it("says the record was deleted when an action finds it gone, without actions", async () => {
+  it("says the record was deleted when an action finds it gone, offering only the editor's way out", async () => {
     const { server } = await conflicted();
     server.read.mockRejectedValueOnce(new ApiError(404, "goal_not_found"));
     await click(action("Save mine anyway"));
     const gone = byRole("alert", /Someone else deleted this meanwhile/);
-    expect(queryByRole("button", undefined, gone)).toBeNull();
+    expect(gone.textContent).toContain("leave when you are done");
+    const buttons = gone.querySelectorAll("button");
+    expect(buttons).toHaveLength(1);
+    left = 0;
+    await click(byRole("button", "Back to goals", gone));
+    expect(left).toBe(1);
+  });
+
+  it("a referenced record's not-found is an ordinary failure: the choice stays usable (N-1)", async () => {
+    const { server, view } = await conflicted();
+    server.read.mockRejectedValueOnce(
+      new ApiError(400, "tile_metric_not_found"),
+    );
+    await click(action("Save mine anyway"));
+    expect(queryByRole("alert", /deleted/)).toBeNull();
+    expect(banner()!.textContent).toContain("It failed");
+    // Still usable: the next try saves.
+    await click(action("Save mine anyway"));
+    expect(server.stored.text).toBe(view.get().text);
+    expect(banner()).toBeNull();
+  });
+
+  it("after a publish refused once saved, Load theirs asks in its own words", async () => {
+    let shown: ReturnType<typeof useSaveConflict> | null = null;
+    function Editor() {
+      shown = useSaveConflict({
+        key: "k",
+        errorText: () => "",
+        isGone: () => false,
+        leave: { label: "Back", onLeave: () => {} },
+        overwrite: async () => SAVED,
+        load: async () => {},
+      });
+      return (
+        <>
+          {shown.banner}
+          {shown.open ? null : null}
+        </>
+      );
+    }
+    mounted = await mountI18n(<Editor />);
+    await act(async () => {
+      await shown!.guard(
+        async () => {
+          throw conflict();
+        },
+        { savedFirst: () => true },
+      );
+    });
+    await settle();
+    await click(
+      byRole(
+        "button",
+        "Load theirs",
+        byRole("alert", /Saved, but not published/),
+      ),
+    );
+    const question = byRole("alertdialog");
+    expect(question.textContent).toContain("Load their version?");
+    expect(question.textContent).toContain(
+      "Their save replaced your saved draft",
+    );
   });
 
   it("a publish refused after its save says the draft is saved", async () => {
@@ -365,7 +433,9 @@ describe("useSaveConflict: one draft of one record", () => {
       shown = useSaveConflict({
         key: "k",
         errorText: () => "",
-        overwrite: async () => {},
+        isGone: () => false,
+        leave: { label: "Back", onLeave: () => {} },
+        overwrite: async () => SAVED,
         load: async () => {},
       });
       return <>{shown.banner}</>;
@@ -393,7 +463,9 @@ describe("useSaveConflict in German", () => {
         const conflict = useSaveConflict({
           key: "k",
           errorText: () => "",
-          overwrite: async () => {},
+          isGone: () => false,
+          leave: { label: "Back", onLeave: () => {} },
+          overwrite: async () => SAVED,
           load: async () => {},
         });
         result.save = async () => {
