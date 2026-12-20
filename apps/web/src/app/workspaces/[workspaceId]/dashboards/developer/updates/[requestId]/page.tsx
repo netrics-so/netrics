@@ -1,18 +1,19 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
 
+// The steps after Review still render legacy classes until Task 28.
 import "@/app/styles/dashboards.css";
+import { RouteNoAccess } from "@/components/page/route-states";
 import {
   listDashboards,
   listDevices,
   listStoreTemplateInstalls,
-  listWorkspaces,
 } from "@/lib/api";
+import { dashboardsHref } from "@/lib/build-links";
 import { getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
+import { requireMembership } from "@/lib/membership";
 
 import { StoreUpdateReview } from "../../../stores/updates/[requestId]/store-update-review";
 
@@ -25,8 +26,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * An update of a Developer Portfolio install (#876), reviewed, applied,
- * copied and swapped like an App Portfolio update (11E). It has no app
- * scope to change.
+ * copied and swapped like an App Portfolio update (11E), in the same
+ * frame. It has no app scope to change.
  */
 export default async function DeveloperUpdatePage({
   params,
@@ -34,27 +35,10 @@ export default async function DeveloperUpdatePage({
   params: Promise<{ workspaceId: string; requestId: string }>;
 }) {
   const { workspaceId, requestId } = await params;
-  const { forwarded } = await requireSession();
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) notFound();
+  const { forwarded, membership } = await requireMembership(workspaceId);
   const role = membership.role;
-  const t = await getT("storeUpdate");
-  const back = (
-    <Link href={`/workspaces/${workspaceId}/dashboards`}>{t("back")}</Link>
-  );
   if (!can(role, "data:edit") || !can(role, "dashboards:create"))
-    return (
-      <div className="area-page store-update-page">
-        <header className="page-header">
-          <div>
-            <h1>{t("review")}</h1>
-          </div>
-          {back}
-        </header>
-        <p className="notice">{t("roleCannot")}</p>
-      </div>
-    );
+    return <RouteNoAccess backHref={dashboardsHref(workspaceId)} role={role} />;
   const [{ installs }, devices, { dashboards }] = await Promise.all([
     listStoreTemplateInstalls(forwarded, workspaceId, "developer"),
     can(role, "devices:view")
@@ -66,32 +50,24 @@ export default async function DeveloperUpdatePage({
   if (!found) notFound();
   const install = { ...found, template: "developer" as const };
   return (
-    <div className="area-page store-update-page">
-      <header className="page-header">
-        <div>
-          <h1>{t("title", { name: install.name })}</h1>
-        </div>
-        <div className="actions">{back}</div>
-      </header>
-      <StoreUpdateReview
-        workspaceId={workspaceId}
-        install={install}
-        template="developer"
-        screens={
-          devices?.map(({ id, name, dashboardId, revokedAt }) => ({
-            id,
-            name,
-            dashboardId,
-            revokedAt,
-          })) ?? null
-        }
-        dashboardNames={Object.fromEntries(
-          dashboards.map((dashboard) => [dashboard.id, dashboard.name]),
-        )}
-        canCopy={can(role, "dashboards:create")}
-        canSwap={can(role, "dashboards:update") && can(role, "devices:manage")}
-        canPublish={can(role, "data:publish")}
-      />
-    </div>
+    <StoreUpdateReview
+      workspaceId={workspaceId}
+      install={install}
+      template="developer"
+      screens={
+        devices?.map(({ id, name, dashboardId, revokedAt }) => ({
+          id,
+          name,
+          dashboardId,
+          revokedAt,
+        })) ?? null
+      }
+      dashboardNames={Object.fromEntries(
+        dashboards.map((dashboard) => [dashboard.id, dashboard.name]),
+      )}
+      canCopy={can(role, "dashboards:create")}
+      canSwap={can(role, "dashboards:update") && can(role, "devices:manage")}
+      canPublish={can(role, "data:publish")}
+    />
   );
 }

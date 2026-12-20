@@ -1,11 +1,23 @@
+// @vitest-environment jsdom
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   StoreTemplateOptions,
   StoreTemplatePlan,
 } from "@netrics/contracts";
 
-import { renderI18n } from "@/lib/i18n/test-render";
-import { storeScopePath } from "@/lib/store-updates";
+import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { storeScopePath, type Decisions } from "@/lib/store-updates";
+import { click } from "@/test/interact";
+import {
+  accessibleDescription,
+  allByRole,
+  byRole,
+  hasText,
+  queryByRole,
+} from "@/test/roles";
+
+import { withChoice } from "./updates/[requestId]/update/decisions";
 
 import {
   ScopeReview,
@@ -187,17 +199,126 @@ describe("store template form", () => {
       },
     ],
   };
-  const review = (locale: "en" | "de", decided = false) =>
-    renderI18n(
+  /** A second removed connection: two preparations to detach. */
+  const twoRemoved: StoreTemplatePlan = {
+    ...plan,
+    records: [
+      ...plan.records,
+      {
+        key: `preparation:source:${OTHER}:ratings`,
+        kind: "preparation",
+        recordId: "00000000-0000-4000-8000-0000000000c3",
+        name: "Ratings · Second Play",
+        hasUnpublishedDraft: false,
+        items: [
+          {
+            ref: `preparation:source:${OTHER}:ratings#step:raw`,
+            change: "removed",
+            outcome: "propose_removal",
+            original: { type: "source" },
+            current: { type: "source" },
+          },
+        ],
+      },
+    ],
+  };
+  /** The form's scope review, holding its decisions as the form does. */
+  function Scoped({
+    value = plan,
+    onApply = () => {},
+  }: {
+    value?: StoreTemplatePlan;
+    onApply?: () => void;
+  }) {
+    const [decisions, setDecisions] = useState<Decisions>({});
+    return (
+      <ScopeReview
+        plan={value}
+        decisions={decisions}
+        connections={["Apple team", "Play account"]}
+        app={null}
+        reloaded={false}
+        pending={false}
+        onDecide={(ref, choice) =>
+          setDecisions((current) => withChoice(current, ref, choice))
+        }
+        onEdit={() => {}}
+        onApply={onApply}
+      />
+    );
+  }
+
+  it("shows the scope plan before applying", async () => {
+    const view = await mountI18n(<Scoped />);
+    expect(byRole("heading", "What changes")).toBeTruthy();
+    expect(hasText("Apple team · Play account")).toBe(true);
+    expect(hasText("All apps in these connections")).toBe(true);
+    // One choice for the removed connection's preparation, never deleted.
+    const card = byRole("heading", "Downloads · Second Play").closest(
+      "section",
+    )!;
+    expect(hasText("it is never deleted", card)).toBe(true);
+    // Remove and keep both detach: one acknowledgement for the record,
+    // counted once; no radio.
+    expect(allByRole("radio")).toEqual([]);
+    expect(
+      allByRole("checkbox", "Detach (kept in Data & measures)", card),
+    ).toHaveLength(1);
+    expect(hasText("0 of 1 decided")).toBe(true);
+    expect(hasText("Store name")).toBe(false);
+    // What follows from the apps is regenerated, not asked about.
+    expect(hasText("1 part follows your app selection")).toBe(true);
+    // No template version summary for a change of apps.
+    expect(hasText("No changes to measures")).toBe(false);
+    await view.unmount();
+  });
+
+  it("a change of apps (scopeChange) asks one Detach checkbox per removed preparation and enables Apply once all are ticked", async () => {
+    const onApply = vi.fn();
+    const view = await mountI18n(
+      <Scoped value={twoRemoved} onApply={onApply} />,
+    );
+    const boxes = allByRole("checkbox", "Detach (kept in Data & measures)");
+    expect(boxes).toHaveLength(2);
+    const apply = byRole("button", "Apply as drafts");
+    expect(apply.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(apply)).toContain(
+      "Decide on 2 more items first.",
+    );
+    // Each preparation to detach is named, with a link to its box.
+    const issues = byRole("group", "Before you continue");
+    expect(
+      allByRole("link", undefined, issues).map((link) => link.textContent),
+    ).toEqual([
+      "Confirm that Downloads · Second Play is detached.",
+      "Confirm that Ratings · Second Play is detached.",
+    ]);
+    await click(boxes[0]!);
+    expect(hasText("1 of 2 decided")).toBe(true);
+    expect(
+      byRole("button", "Apply as drafts").getAttribute("aria-disabled"),
+    ).toBe("true");
+    await click(boxes[1]!);
+    expect(hasText("2 of 2 decided")).toBe(true);
+    expect(queryByRole("group", "Before you continue")).toBeNull();
+    // The button is drawn anew once it has no reason to give.
+    const ready = byRole("button", "Apply as drafts");
+    expect(ready.getAttribute("aria-disabled")).toBeNull();
+    await click(ready);
+    expect(onApply).toHaveBeenCalledOnce();
+    // Unticked again: asked again.
+    await click(boxes[0]!);
+    expect(
+      byRole("button", "Apply as drafts").getAttribute("aria-disabled"),
+    ).toBe("true");
+    await view.unmount();
+  });
+
+  it("shows the scope plan in German", () => {
+    const html = renderI18n(
       <ScopeReview
         plan={plan}
-        decisions={
-          decided
-            ? Object.fromEntries(
-                plan.records[0]!.items.map((item) => [item.ref, "remove"]),
-              )
-            : {}
-        }
+        decisions={{}}
         connections={["Apple team", "Play account"]}
         app={null}
         reloaded={false}
@@ -206,37 +327,8 @@ describe("store template form", () => {
         onEdit={() => {}}
         onApply={() => {}}
       />,
-      locale,
+      "de",
     );
-
-  it("shows the scope plan before applying", () => {
-    const html = review("en");
-    expect(html).toContain("What changes");
-    expect(html).toContain("Apple team · Play account");
-    expect(html).toContain("All apps in these connections");
-    // One choice for the removed connection's preparation, never deleted.
-    expect(html).toContain("Downloads · Second Play");
-    expect(html).toContain("it is never deleted");
-    // Remove and keep both detach: one acknowledgement for the record,
-    // counted once.
-    expect(html).not.toContain('type="radio"');
-    expect(html.match(/type="checkbox"/g)).toHaveLength(1);
-    expect(html).toContain("Detach (kept in Data &amp; measures)");
-    expect(html).toContain("0 of 1 decided");
-    expect(review("en", true)).toContain("1 of 1 decided");
-    expect(html).not.toContain("Store name");
-    // What follows from the apps is regenerated, not asked about.
-    expect(html).toContain("1 part follows your app selection");
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Apply as drafts/);
-    expect(review("en", true)).not.toMatch(
-      /<button[^>]*disabled=""[^>]*>Apply as drafts/,
-    );
-    // No template version summary for a change of apps.
-    expect(html).not.toContain("No changes to measures");
-  });
-
-  it("shows the scope plan in German", () => {
-    const html = review("de");
     expect(html).toContain("Was sich ändert");
     expect(html).toContain("Alle Apps dieser Verbindungen");
     expect(html).toContain("sie wird nie gelöscht");

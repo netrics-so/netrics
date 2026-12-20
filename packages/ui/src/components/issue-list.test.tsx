@@ -6,6 +6,7 @@ import { act, useEffect, useState } from "react";
 import { cleanup, mount, press, settle } from "../test/dom";
 
 import { IssueList, REVEAL_FRAMES } from "./issue-list";
+import { RadioGroup } from "./radio-group";
 
 afterEach(cleanup);
 
@@ -73,6 +74,46 @@ describe("IssueList", () => {
     document.removeEventListener("click", seen);
     expect(prevented).toBe(true);
     expect(revealed).toEqual(["missing"]);
+  });
+
+  it("moves the focus into a target that cannot take it itself: a radio group's chosen, else first, radio", async () => {
+    const options = [
+      { value: "template", label: "Use the template’s version" },
+      { value: "customer", label: "Keep mine" },
+    ];
+    await mount(
+      <>
+        <RadioGroup id="open" label="Measure Downloads" options={options} />
+        <RadioGroup
+          id="chosen"
+          label="Widget Ratings"
+          options={options}
+          defaultValue="customer"
+        />
+        <IssueList
+          title="Before you continue"
+          items={[
+            { id: "open", label: "Decide on Downloads.", target: "open" },
+            { id: "chosen", label: "Decide on Ratings.", target: "chosen" },
+          ]}
+        />
+      </>,
+    );
+    const [first, second] = [...document.querySelectorAll("a")];
+    await act(async () => first!.click());
+    await settle(30);
+    const focused = document.activeElement!;
+    expect(focused.getAttribute("role")).toBe("radio");
+    expect(focused.closest('[role="radiogroup"]')?.id).toBe("open");
+    expect(
+      focused.textContent + (focused.parentElement?.textContent ?? ""),
+    ).toContain("Use the template’s version");
+    await act(async () => second!.click());
+    await settle(30);
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement?.closest('[role="radiogroup"]')?.id).toBe(
+      "chosen",
+    );
   });
 
   it("lets the caller reveal a hidden field, then focuses it", async () => {

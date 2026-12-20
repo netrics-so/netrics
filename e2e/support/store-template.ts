@@ -12,6 +12,11 @@ type Json = Record<string, unknown>;
 /** The template's downloads measure, and its name in the older version. */
 const DOWNLOADS_MEASURE = "downloads";
 export const OLD_MEASURE_NAME = "Downloads (v0)";
+/** Measures only v0 of the template had (installWithUpdate `removals`). */
+const LEGACY_MEASURES = [
+  ["downloads_total_v0", "Total downloads (v0)"],
+  ["downloads_weekly_v0", "Weekly downloads (v0)"],
+] as const;
 
 /**
  * The downloads measure's name in the model's published release, read past
@@ -142,11 +147,16 @@ export async function templateRecords(
  *
  * With `dashboard: false` only the measure differs: the dashboard record is
  * older but the same as the template's, so the update changes data only.
+ *
+ * With `removals` the v0 model also had two measures the current template
+ * no longer has (copies of downloads, LEGACY_MEASURES), which the customer
+ * kept unchanged: two removals the update proposes, so its review shows
+ * "Remove all suggested" and "Keep all". Nothing on a dashboard reads them.
  */
 export async function installWithUpdate(
   page: Page,
   workspaceId: string,
-  options: { dashboard?: boolean; name?: string } = {},
+  options: { dashboard?: boolean; name?: string; removals?: boolean } = {},
 ): Promise<{ requestId: string; dashboardId: string; modelId: string }> {
   const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
   try {
@@ -180,6 +190,16 @@ export async function installWithUpdate(
           ...(measure!.aggregate as Json),
           name: OLD_MEASURE_NAME,
         };
+      if (options.removals)
+        for (const [id, name] of LEGACY_MEASURES)
+          (definition.measures as Json[]).push({
+            ...measure!,
+            id,
+            name,
+            ...(measure!.aggregate
+              ? { aggregate: { ...(measure!.aggregate as Json), id, name } }
+              : {}),
+          });
       return definition;
     };
     const [modelRecord] = await sql<{ original: { definition: Json } }[]>`

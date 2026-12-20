@@ -31,7 +31,11 @@ export type WizardFrameProps = WizardHeading & {
   stepper: ReactNode;
   /** The current step's content. */
   children: ReactNode;
-  /** The step's actions, at the end of the pinned footer (Back, Continue). */
+  /**
+   * The step's actions, at the end of the pinned footer (Back, Continue).
+   * With neither `footer` nor `footerStart` (null: a step whose actions
+   * are its own) there is no footer bar.
+   */
   footer: ReactNode;
   /** An action at the footer's start (Save draft). */
   footerStart?: ReactNode;
@@ -78,6 +82,9 @@ const TOUCH = "max-phone:[&_[data-slot=button]]:min-h-11";
  * stays inside the container's own padding box, so nothing widens the
  * page; outside a Page container both are 0. The container keeps a
  * focused control clear of it (scroll padding, page.tsx).
+ *
+ * Without actions (no `footer`, no `footerStart`) the footer bar is left
+ * out, so a step whose actions are its own has no empty bar pinned over it.
  *
  * On phones, the buttons in the back slot and the footer are 44 px high
  * (touch targets), 40 px elsewhere as everywhere.
@@ -169,38 +176,44 @@ export function WizardFrame({
       >
         {children}
       </div>
-      <div
-        data-slot="wizard-footer"
-        className={cn(
-          "sticky bottom-[calc(var(--page-pad-y,0px)*-1)] z-10",
-          "-mx-(--page-pad-x) -mb-(--page-pad-y) px-(--page-pad-x)",
-          "border-t border-line-soft bg-surface",
-          "py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
-          TOUCH,
-        )}
-      >
+      {hasContent(footer) || hasContent(footerStart) ? (
         <div
+          data-slot="wizard-footer"
           className={cn(
-            "flex w-full min-w-0 flex-wrap items-center gap-2",
-            width === "column" && COLUMN,
+            "sticky bottom-[calc(var(--page-pad-y,0px)*-1)] z-10",
+            "-mx-(--page-pad-x) -mb-(--page-pad-y) px-(--page-pad-x)",
+            "border-t border-line-soft bg-surface",
+            "py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+            TOUCH,
           )}
         >
-          {footerStart ? (
-            <div
-              data-slot="wizard-footer-start"
-              className="flex max-w-full min-w-0 flex-wrap items-center gap-2"
-            >
-              {footerStart}
-            </div>
-          ) : null}
           <div
-            data-slot="wizard-footer-actions"
-            className="ms-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2"
+            className={cn(
+              "flex w-full min-w-0 flex-wrap items-center gap-2",
+              width === "column" && COLUMN,
+            )}
           >
-            {footer}
+            {footerStart ? (
+              <div
+                data-slot="wizard-footer-start"
+                className="flex max-w-full min-w-0 flex-wrap items-center gap-2"
+              >
+                {footerStart}
+              </div>
+            ) : null}
+            <div
+              data-slot="wizard-footer-actions"
+              className="ms-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2"
+            >
+              {footer}
+            </div>
           </div>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }
+
+/** Whether a slot holds anything React renders. */
+const hasContent = (node: ReactNode) =>
+  node !== null && node !== undefined && node !== false && node !== "";

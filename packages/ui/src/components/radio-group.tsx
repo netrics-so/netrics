@@ -39,6 +39,12 @@ export type RadioGroupProps = ChoiceValueProps &
     label: string;
     /** One line under the options saying what the choice is for. */
     description?: string;
+    /**
+     * Where the description and error stand: under the options (end,
+     * default), or under the label, before the options (start), for a
+     * question whose reason must be read before answering it.
+     */
+    descriptionPlacement?: "start" | "end";
     /** What is wrong; replaces the description while set. */
     error?: string;
     /** The error's language when it is not the page's (`lang` on its text). */
@@ -57,6 +63,7 @@ export function RadioGroup({
   onValueChange,
   label,
   description,
+  descriptionPlacement = "end",
   error,
   errorLang,
   disabled,
@@ -87,6 +94,7 @@ export function RadioGroup({
       >
         {label}
       </div>
+      {descriptionPlacement === "start" ? messages : null}
       <RadioGroupPrimitive
         {...native}
         value={value}
@@ -149,7 +157,7 @@ export function RadioGroup({
           );
         })}
       </RadioGroupPrimitive>
-      {messages}
+      {descriptionPlacement === "end" ? messages : null}
     </div>
   );
 }

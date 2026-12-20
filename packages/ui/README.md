@@ -148,6 +148,7 @@ fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
 | A heading (a group's, a section's, a dialog's, a card's)  | `title`                                                                                                 | `string`                                                                                                                                                                                                                                                                                                                                         | Card, CardLink, CardOption, Section, Modal, Flyout, PageHeader, PageState, WizardFrame, IssueList, EmptyState (a Drawer, untitled, is named by `label`)                                                                                                                                                                                                                                                                                                                                               |
 | A control's, landmark's or table column's name            | `label`                                                                                                 | `string`                                                                                                                                                                                                                                                                                                                                         | every control, Field, FieldGroup, DataTable and its columns, EditableGrid and its columns, Stepper and its steps, Toolbar, Pagination, LinkTabs, SplitPane, CodeBlock, StatTile                                                                                                                                                                                                                                                                                                                       |
 | The line under a title or label                           | `description`                                                                                           | `string`                                                                                                                                                                                                                                                                                                                                         | everywhere but three: Modal (the things affected, a list), PageHeader (inline marks such as a role badge) and MediaCard (a relative time) take a `ReactNode`                                                                                                                                                                                                                                                                                                                                          |
+| Where the description stands                              | `descriptionPlacement`                                                                                  | `"end"` (default: under the options) or `"start"` (under the label, before the options: a reason to read before answering)                                                                                                                                                                                                                       | RadioGroup                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | The label is not shown but still names the control        | `labelHidden`                                                                                           | `boolean`                                                                                                                                                                                                                                                                                                                                        | Field, SegmentedControl                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | One word of a component's own (a button's, a part's name) | `<x>Label`                                                                                              | `string` or `(n) => string`                                                                                                                                                                                                                                                                                                                      | Pagination (`previousLabel`), Combobox (`searchLabel`), CodeBlock (`copyLabel`), Flyout (`closeLabel`), DataTable (`rowMenuLabel`), SecretInput and SecretTextarea (`revealLabel`, the show/hide toggle's name in both states; `aria-pressed` is its state), ColorField (`pickerLabel`, `invalidLabel`)                                                                                                                                                                                               |
 | Several words for one part                                | `<part>Labels`                                                                                          | object                                                                                                                                                                                                                                                                                                                                           | SplitPane `stackedLabels` (tab list, start, end), DataTable `sortByLabels` (control, ascending, descending), Stepper `stateLabels`; EditableGrid's words for all its parts are `labels`                                                                                                                                                                                                                                                                                                               |
@@ -427,7 +428,9 @@ container and how baselines are made.
   (`title`) with one line per open item (`items`: `id`, `label`,
   `target`). An item with a `target` (a control's id) is a link: a click
   or Enter calls `onReveal(target)`, where the caller opens what hides
-  the field (a collapsed part), then moves the focus to it: at once, or
+  the field (a collapsed part), then moves the focus to it (to a group
+  that cannot take the focus itself, such as a RadioGroup's `id`, its
+  first control in the tab order: the chosen radio, else the first): at once, or
   as soon as it shows when it shows only later (a render or a
   transition), for at most `REVEAL_FRAMES` frames. It never changes the URL or the
   history, also when the field cannot take the focus; a click with a
@@ -664,7 +667,8 @@ container and how baselines are made.
 - `WizardFrame` is a wizard's page: `back` (a back or cancel link),
   the one `<h1>` (`title`, `description`), `stepper`, the step as
   `children`, and a footer with the step's actions (`footer`, at the
-  end: Back, Continue; `footerStart`: Save draft). It goes straight
+  end: Back, Continue; `footerStart`: Save draft; with neither, as for
+  a step whose actions are its own, there is no footer bar). It goes straight
   into the page's scroll container in place of a `Page` and fills at
   least its height. The footer is pinned to the bottom of that
   container and reaches its edges through `--page-pad-x` and
@@ -699,6 +703,13 @@ container and how baselines are made.
 - The step lives in the URL (`?step=`), owned by the page: the
   components know no router. The page never lets `?step=` resolve
   ahead of what is filled in, and a wizard ends on a "done" step.
+- One exception: a wizard whose step is state on the server, not the
+  person's progress through a form (a template update: Review, Publish,
+  Copy, Compare, Switch screens). It has no `?step=`: the page derives the
+  step from what the server says, its Stepper only shows progress, and
+  its done steps are not links (no `render`), since a URL could claim a
+  step that has not happened. It covers no wizard whose step is the
+  person's own progress.
 
 ## Page patterns
 
@@ -733,7 +744,9 @@ as they are.
 - **Wizard.** `WizardFrame` in place of a `Page`, its `Stepper` driven
   by `?step=`, which never resolves ahead of what is filled in (secrets
   stay in memory, so a reload may step back), ending on a "done" step.
-  A dirty wizard registers a leave guard.
+  A dirty wizard registers a leave guard. A wizard whose step is server
+  state (a template update) has no `?step=` and no step links (see
+  "Wizard").
 - **Editor frame.** A full-width `Page fill`: header with name, status
   and Save/Publish, then a `SplitPane` with the form or steps at the
   start and the live preview (`DataTable overflow="scroll"`) at the

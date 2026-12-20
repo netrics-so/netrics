@@ -56,7 +56,8 @@ import type { AreaSeed } from "./area-page.ts";
  *   - "developer": a Developer portfolio of one Railway connection;
  *   - "update": an App portfolio (`names.installUpdate`) that offers an
  *     update, not started (the Templates row "Update available", the
- *     update's Review step);
+ *     update's Review step: the dashboard's conflict and two measures the
+ *     template no longer has, proposed for removal);
  *   - "updated": an App portfolio (`names.installUpdated`) whose update was
  *     carried through to the swap (support/store-template.ts finishUpdate),
  *     so its original dashboard is archived (`dashboards.archived`). The
@@ -482,6 +483,7 @@ export async function seedBuildWorkspace(
     if (installs.has("update")) {
       const { requestId } = await installWithUpdate(page, workspaceId, {
         name: names.installUpdate,
+        removals: true,
       });
       result.update = { installId: requestId, requestId };
     }
