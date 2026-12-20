@@ -342,12 +342,10 @@ const noNavigatorClipboard = {
 export const LEGACY_WEB = [
   "apps/web/src/app/(auth)/**",
   "apps/web/src/app/(onboarding)/**",
-  // The pages outside the workspace, file by file: the pairing page is
-  // the Build area's (stage 3); the kiosk, the account settings and the
-  // status page go with stage 4.
+  // The pages outside the workspace, file by file: the kiosk, the
+  // account settings and the status page go with stage 4 (the pairing
+  // page was rebuilt in stage 3).
   ...[
-    "devices/approve/approve-form.tsx", // stage 3
-    "devices/approve/page.tsx", // stage 3
     "kiosk/kiosk-view.tsx", // stage 4
     "kiosk/page.tsx", // stage 4
     "layout.tsx", // stage 4

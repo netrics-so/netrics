@@ -5,12 +5,13 @@ import type { NativeAttributes } from "#lib/native";
 
 import { Icon, type IconName } from "./icon";
 
-export type PageStateKind = "error" | "no-access" | "not-found";
+export type PageStateKind = "error" | "no-access" | "not-found" | "success";
 
 export type PageStateProps = {
   /**
    * error: the page failed to load (an alert); no-access: the user may
-   * not see it; not-found: there is nothing at this address.
+   * not see it; not-found: there is nothing at this address; success: a
+   * flow on its own page is done (a polite status), with what comes next.
    */
   kind: PageStateKind;
   /** What happened, in one line: the page's heading. */
@@ -42,6 +43,7 @@ const LOOK: Record<PageStateKind, { icon: IconName; tile: string }> = {
   error: { icon: "error", tile: "bg-bad-tint text-bad" },
   "no-access": { icon: "lock", tile: "bg-subtle text-ink-muted" },
   "not-found": { icon: "search", tile: "bg-subtle text-ink-muted" },
+  success: { icon: "check", tile: "bg-ok-tint text-ok" },
 };
 
 /** Buttons (and button-styled links) 44 px high for a finger on phones. */
@@ -50,14 +52,16 @@ const TOUCH = "max-phone:[&_[data-slot=button]]:min-h-11";
 /*
  * A whole page that cannot show its content (spec "Whole-page states"):
  * an error (what failed, "Try again"), no access (who can grant it, a
- * way back) or not found. It goes in place of the page's content, fills
+ * way back) or not found; or a flow on a page of its own that is done
+ * (success: what was done, what happens next, the ways on). It goes in place of the page's content, fills
  * its container (a flex item, or a box of definite height) and centres
  * an icon tile, the page's one <h1>, a description, the actions and an
  * optional detail such as an error digest.
  *
  * An error's title and description are an alert (role="alert" on their
  * wrapper, not on the actions or the detail): when error.tsx swaps it in
- * after a client navigation, screen readers read what failed once; the
+ * after a client navigation, screen readers read what failed once. A
+ * success's are a polite status (it replaces the form that did it); the
  * other kinds are quiet, as a page that loaded is. Nothing moves the
  * focus here: the caller's action (a button or link) is the next Tab
  * stop, and error.tsx moves the focus after a retry (README): the
@@ -97,7 +101,9 @@ export function PageState({
       </span>
       <div
         data-slot="page-state-message"
-        role={kind === "error" ? "alert" : undefined}
+        role={
+          kind === "error" ? "alert" : kind === "success" ? "status" : undefined
+        }
         className="flex w-full min-w-0 flex-col items-center"
       >
         <Heading

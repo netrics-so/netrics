@@ -13,7 +13,6 @@ import {
   SyncNowProvider,
 } from "./connections/[connectionId]/sync-now";
 import { ConnectionStatusChip } from "@/components/data-area/connection-status-chip";
-import { ApproveDeviceForm } from "@/app/(site)/devices/approve/approve-form";
 import { renderI18n } from "@/lib/i18n/test-render";
 import { signedKeyStrategyOf } from "@/lib/signed-key";
 
@@ -128,10 +127,6 @@ function render(locale: Locale) {
         onChange={() => {}}
       />
       <SignedKeyFields strategy={ASC} values={{}} onChange={() => {}} />
-      <ApproveDeviceForm
-        initialCode=""
-        workspaces={[{ id: "w", name: "Acme", dashboards: [] }]}
-      />
     </>,
     locale,
   );
@@ -153,7 +148,7 @@ describe("workspace, connections and devices", () => {
     // The field's label, with the quiet "optional" marker (Field).
     expect(html).toMatch(/>Flag <span[^>]*>optional<\/span><\/label>/);
     expect(html).toContain("Private key");
-    expect(html).toContain("Code on the TV");
+    // Pairing a screen: components/build/pairing-form.test.tsx.
     // A screen's settings (#276) are the screen flyout's:
     // screens/screen-flyout.test.tsx.
   });
@@ -176,14 +171,11 @@ describe("workspace, connections and devices", () => {
     // Yes/No are the options of a Select, which open in a popup: covered
     // in config-fields.test.tsx.
     expect(html).toContain("Privater Schlüssel");
-    expect(html).toContain("Code auf dem TV");
-    expect(html).toContain("TV verbinden");
     for (const english of [
       "Sync now",
       "Choose source",
       "Search connectors",
       "Private key",
-      "Connect TV",
     ]) {
       expect(html).not.toContain(english);
     }

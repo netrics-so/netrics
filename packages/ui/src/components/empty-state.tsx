@@ -8,7 +8,10 @@ export type EmptyStateProps = Omit<ComponentProps<"div">, "title"> & {
   icon: IconName;
   title: string;
   description?: string;
-  /** What to do about it, usually one Button. */
+  /**
+   * What to do about it: one Button, or two side by side; actions that
+   * do not fit on one line wrap, centred.
+   */
   action?: ReactNode;
 };
 
@@ -39,7 +42,13 @@ export function EmptyState({
           {description}
         </p>
       ) : null}
-      {action ? <div className="mt-3 flex gap-2">{action}</div> : null}
+      {action ? (
+        // Two actions that do not fit side by side (a phone, German)
+        // wrap, centred, instead of leaving the box.
+        <div className="mt-3 flex max-w-full flex-wrap justify-center gap-2">
+          {action}
+        </div>
+      ) : null}
     </div>
   );
 }

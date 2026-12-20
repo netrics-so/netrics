@@ -10,6 +10,7 @@ import {
   onScreensHref,
   pairHref,
   screenHref,
+  screensHref,
   templatesHref,
   themeHref,
 } from "./build-links";
@@ -52,7 +53,8 @@ describe("build-links", () => {
     );
   });
 
-  it("screenHref, goalHref, templatesHref", () => {
+  it("screensHref, screenHref, goalHref, templatesHref", () => {
+    expect(screensHref("w1")).toBe(`${W}/screens`);
     expect(screenHref("w1", "s1")).toBe(`${W}/screens?screen=s1`);
     expect(goalHref("w1", "g1")).toBe(`${W}/goals?goal=g1`);
     expect(goalHref("w1", "new")).toBe(`${W}/goals?goal=new`);

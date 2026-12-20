@@ -1200,7 +1200,11 @@ its content.
 - `PageState` stands in for a page that cannot show its content:
   `kind` `error` (what failed; `action` is "Try again"), `no-access`
   (the `description` says who can grant it; `action` is the way back)
-  or `not-found` (`action` is the way back). `secondaryAction` is a
+  or `not-found` (`action` is the way back); `success` stands for a
+  flow on a page of its own that is done (a screen paired on
+  `/devices/approve`): what was done as the title, what happens next,
+  the next step as `action` (green check tile; title and description a
+  polite `role="status"`). `secondaryAction` is a
   quieter second way on. `detail` is a bare reference such as an error
   digest: small, monospace, selected whole with one click and broken
   anywhere; `detailLabel` ("Reference") stands before it as plain
@@ -1209,8 +1213,8 @@ its content.
   page's one `<h1>` (`title`), description and actions; on phones the
   buttons are 44 px high. For `error`, title and description are an
   alert (`role="alert"` on their wrapper, without the actions and the
-  detail), read out once when it replaces a page; the other kinds are
-  quiet. `data-kind` names the kind on the root. Loading is not a
+  detail), read out once when it replaces a page; for `success` a
+  polite status; the other kinds are quiet. `data-kind` names the kind on the root. Loading is not a
   kind: a loading page shows its own skeleton.
 - Wiring it in Next.js: `not-found.tsx` and a page's no-access branch
   render it as they are. `error.tsx` is a client component that passes

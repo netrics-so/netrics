@@ -845,7 +845,13 @@ so the workspace select goes here.
 QR code (and of the sign-in round trip, `here` in `approveQuery`): the same
 form component in a `Card` in the 720 px column, with the Workspace `Select`
 when the person can pair in more than one, ending on a done state ("Open
-Screens" of that workspace, "Pair another"). Nobody without
+Screens" of that workspace, "Pair another"). Above "Pair screen", in
+the flyout and on this page alike, the form always says which workspace
+gets the screen ("Pairs this screen into the workspace {workspace}.",
+also with one workspace) and that only a screen in sight showing this
+code should be paired; both lines are quiet text, never dismissed. The
+code a link brings is read once and then taken out of the URL in place,
+and a code the server already refused is not sent again. Nobody without
 `devices:manage` anywhere gets `PageState kind="no-access"`. Its frame
 (`app/(site)/layout.tsx`, `components/nav.tsx`) is stage 4's; only the
 `devices` folder leaves `LEGACY_WEB`.
@@ -1412,6 +1418,11 @@ overruled.
 - **Pairing inside the workspace as a flyout; `/devices/approve` stays for
   the QR code.** Reason: pairing from Screens should end on Screens.
   Overruled: the entry points point back at `/devices/approve`; small.
+- **The pairing form always names the target workspace and says "Only
+  pair a screen you can see showing this code."** Reason: a planted QR
+  code or a shared pairing link must not get someone else's screen into
+  the workspace with one tap (device-code phishing). Overruled: two
+  catalog lines and their tests go; small.
 - **One Save for a screen's settings and scope.** Reason: two Save buttons
   in one panel. Overruled: two `Actions` rows in the flyout; small.
 - **Changing a screen's dashboard clears its fixed scope in the same

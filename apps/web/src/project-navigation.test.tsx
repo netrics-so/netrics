@@ -9,8 +9,8 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApproveDeviceForm } from "@/app/(site)/devices/approve/approve-form";
 import { screenDashboardOptions } from "@/app/workspaces/[workspaceId]/screens/use-screen-form";
+import { pairingDashboardOptions } from "@/components/build/pairing-form";
 import { ProjectSelect } from "@/components/project-select";
 import { listConnections, listDashboards } from "@/lib/api";
 import { loadPublishedModels } from "@/lib/dashboard-data-api";
@@ -149,23 +149,18 @@ const PICKERS: PickerCase[] = [
         .map((option) => option.label),
   },
   {
-    name: "device approval dashboard select",
+    // Pairing a screen (the Screens flyout and /devices/approve): the
+    // Show field's options from the pickable dashboards, but its last
+    // one, "No dashboard".
+    name: "pairing dashboard choice",
     keepsCurrent: false,
-    render: ({ scope }) => {
-      const html = renderI18n(
-        <ApproveDeviceForm
-          initialCode=""
-          workspaces={[
-            {
-              id: W,
-              name: "Sales",
-              dashboards: pickableDashboards(ITEMS, scope, null),
-            },
-          ]}
-        />,
-      );
-      return optionNames(html, "pairing-dashboard");
-    },
+    render: ({ scope }) =>
+      pairingDashboardOptions(
+        pickableDashboards(ITEMS, scope, null),
+        "No dashboard",
+      )
+        .slice(0, -1)
+        .map((option) => option.label),
   },
   {
     name: "data editors' source picker",

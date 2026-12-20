@@ -1,23 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Button } from "@netrics/ui/components/button";
+import { Page } from "@netrics/ui/components/page";
+import { PageState } from "@netrics/ui/components/page-state";
 
-import { ApproveDeviceForm, type ApprovableWorkspace } from "./approve-form";
 import { listDashboards, listProjects, listWorkspaces } from "@/lib/api";
 import { forwardedHeaders } from "@/lib/api-fetch";
-import { getT } from "@/lib/i18n/server";
 import { approveQuery } from "@/lib/device-platform";
+import { getT } from "@/lib/i18n/server";
 import { pickableDashboards } from "@/lib/project-pickers";
 import { projectScope } from "@/lib/project-scope";
 import { getSessionUser } from "@/lib/session";
-import { headers } from "next/headers";
+
+import { ApprovePairing, type PairableWorkspace } from "./approve-pairing";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getT("deviceApproval");
+  const t = await getT("devices.pairing.approve");
   return { title: t("pageTitle") };
 }
 
@@ -30,9 +34,23 @@ interface ApproveDevicePageProps {
 }
 
 /**
- * Where a TV sends people to approve its pairing code (ADR 0010). The TV's
- * QR code lands here with ?code=; on the hosted service via netrics.tv/<CODE>
- * (see src/proxy.ts).
+ * Where a TV's QR code lands (ADR 0010; spec "Pair a screen"): `?code=`,
+ * on the hosted service through netrics.tv/<CODE> (src/proxy.ts), and
+ * where "Connect a TV" in the Studio and the onboarding still lead
+ * (`?workspace=&dashboard=`, connectTvHref). Pairing from Screens is the
+ * flyout there.
+ *
+ * - Signed out: sign-in first, then back here with the same query
+ *   (`here`), so the code survives the round trip.
+ * - The workspaces where the person may pair (`devices:manage`), each with
+ *   its active project's and unassigned dashboards (#573); the Workspace
+ *   select shows when there is more than one. Nowhere: the no-access
+ *   state, which says who can pair.
+ * - The form in a Card in the slim layout's 720 px column, ending on a
+ *   done state (Open Screens of that workspace, Pair another).
+ *
+ * The code is read from the URL the QR code opened and shown in its field;
+ * it is never written anywhere else, and once paired it leaves the URL.
  */
 export default async function ApproveDevicePage({
   searchParams,
@@ -56,7 +74,7 @@ export default async function ApproveDevicePage({
   );
   // Each workspace offers its active project's and unassigned dashboards,
   // never those of archived projects (#573).
-  const approvable: ApprovableWorkspace[] = await Promise.all(
+  const pairable: PairableWorkspace[] = await Promise.all(
     manageable.map(async (workspace) => {
       const [{ dashboards }, { projects }] = await Promise.all([
         listDashboards(forwarded, workspace.id),
@@ -74,29 +92,29 @@ export default async function ApproveDevicePage({
     }),
   );
 
-  const t = await getT("deviceApproval");
-  const common = await getT("common");
+  const t = await getT("devices.pairing.approve");
+  if (pairable.length === 0)
+    return (
+      <PageState
+        kind="no-access"
+        title={t("noAccessTitle")}
+        description={t("noAccessDescription")}
+        action={
+          <Button icon="chevron-left" asChild>
+            <Link href="/">{t("back")}</Link>
+          </Button>
+        }
+      />
+    );
+
   return (
-    <>
-      <h1>{t("title")}</h1>
-      <p className="subtitle">{t("subtitle")}</p>
-      {approvable.length === 0 ? (
-        <div className="card">
-          <p>{t("notAllowed")}</p>
-          <p className="muted">
-            <Link href="/">{common("back")}</Link>
-          </p>
-        </div>
-      ) : (
-        <div className="card">
-          <ApproveDeviceForm
-            initialCode={code}
-            workspaces={approvable}
-            initialWorkspaceId={wantedWorkspace || undefined}
-            initialDashboardId={wantedDashboard || undefined}
-          />
-        </div>
-      )}
-    </>
+    <Page>
+      <ApprovePairing
+        initialCode={code}
+        workspaces={pairable}
+        initialWorkspaceId={wantedWorkspace || undefined}
+        initialDashboardId={wantedDashboard || undefined}
+      />
+    </Page>
   );
 }

@@ -30,7 +30,10 @@ export function LoginForm({ next }: { next: string }) {
       setError(authErrorMessage(authError, locale, "signIn"));
       return;
     }
-    router.push(next);
+    // In place of the sign-in entry: Back from where it lands does not
+    // return here (signed in, this page would only send the person on to
+    // `next` again, with a pairing code in it once more).
+    router.replace(next);
     router.refresh();
   }
 

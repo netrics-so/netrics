@@ -4,11 +4,9 @@ import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { screenDe } from "../apps/web/src/messages/screen/de.ts";
 import { screenEn } from "../apps/web/src/messages/screen/en.ts";
-import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
-import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
-import { watchPairings } from "./support/pairing.ts";
+import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { choose, pick } from "./support/select.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import {
@@ -68,10 +66,6 @@ test("fields and widgets show numbers in their formats", async ({
   const kioskText = (
     (de ? screenDe : screenEn).screen as (typeof screenEn)["screen"]
   ).kiosk;
-  const approval = (
-    (de ? workspaceDe : workspaceEn)
-      .deviceApproval as (typeof workspaceEn)["deviceApproval"]
-  ).connect;
   page.on("dialog", (dialog) => {
     throw new Error(`native dialog: ${dialog.message()}`);
   });
@@ -270,11 +264,11 @@ test("fields and widgets show numbers in their formats", async ({
     const code = (await kiosk
       .getByLabel(kioskText.pairingCode)
       .textContent())!.trim();
-    await page.goto(`/devices/approve?code=${encodeURIComponent(code)}`);
-    await page.locator("#pairing-dashboard").selectOption(dashboardId);
-    await page.locator("#pairing-name").fill("Formats");
-    await page.getByRole("button", { name: approval }).click();
-    await expect(page.getByText("Formats").first()).toBeVisible();
+    await approvePairing(page, locale, {
+      code,
+      dashboardName: "Formats board",
+      name: "Formats",
+    });
     const screen = (name: string) =>
       kiosk.locator("article.sw-measure").filter({
         has: kiosk.getByRole("heading", { name, exact: true }),

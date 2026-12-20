@@ -183,30 +183,62 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       ios: "iPhone",
       web: "Browser",
     },
-  },
-  deviceApproval: {
-    pageTitle: "TV verbinden · netrics",
-    title: "TV verbinden",
-    subtitle:
-      "Gib den Code ein, den der TV zeigt, und wähl aus, was er anzeigen soll.",
-    notAllowed:
-      "Nur Inhaber und Admins eines Workspaces können TVs verbinden. Bitte eine dieser Personen, den Code einzugeben oder dich zum Admin zu machen.",
-    connected: "{name} ist verbunden.",
-    showsSoon: "Der TV zeigt das Dashboard in wenigen Sekunden.",
-    code: "Code auf dem TV",
-    workspace: "Workspace",
-    dashboard: "Dashboard",
-    noDashboard: "Noch keins",
-    name: "Name des TVs",
-    nameExample: "Zum Beispiel „Empfang Büro“.",
-    names: {
-      tvos: "Apple TV",
-      ipados: "iPad",
-      ios: "iPhone",
-      web: "Browser",
+    /**
+     * Pairing a screen (spec "Pair a screen"): the form in the Screens
+     * flyout (`?pair=1`) and on /devices/approve, where a TV's QR code
+     * lands. The code may be shown in its field; it is never put in a
+     * message.
+     */
+    pairing: {
+      code: "Code",
+      codeRequired: "Gib den Code ein, den der Bildschirm zeigt.",
+      codeIncomplete:
+        "Ein Code hat acht Zeichen, so wie der Bildschirm sie zeigt: XXXX-XXXX.",
+      codeInvalid:
+        "Dieser Code ist falsch, abgelaufen oder schon benutzt. Prüf den Code, den der Bildschirm jetzt zeigt: Er zeigt alle 10 Minuten einen neuen.",
+      show: "Anzeigen",
+      noDashboard: "Kein Dashboard",
+      searchDashboards: "Dashboards durchsuchen",
+      noDashboardMatches: "Kein Dashboard passt.",
+      dashboardGone: "Dieses Dashboard gibt es nicht mehr.",
+      name: "Name",
+      nameDescription: "Zum Beispiel „Empfang links“.",
+      nameRequired: "Gib dem Bildschirm einen Namen.",
+      workspace: "Workspace",
+      pair: "Bildschirm koppeln",
+      /** Above Pair screen, always: where the screen goes (device-code phishing, I1). */
+      target: "Koppelt diesen Bildschirm in den Workspace {workspace}.",
+      caution:
+        "Kopple nur einen Bildschirm, den du vor dir siehst und der diesen Code zeigt.",
+      flyoutTitle: "Bildschirm koppeln",
+      flyoutDescription:
+        "Gib den Code ein, den dein TV oder Browser-Bildschirm zeigt, und wähl aus, was er anzeigt.",
+      paired:
+        "{name} ist gekoppelt. Er zeigt {dashboard} innerhalb einer Minute.",
+      pairedNoDashboard:
+        "{name} ist gekoppelt. Wähl in seinen Einstellungen aus, was er zeigt.",
+      discardTitle: "Kopplung verwerfen?",
+      discardText: "Der Code und deine Auswahl werden nicht behalten.",
+      discard: "Verwerfen",
+      keepEditing: "Weiter koppeln",
+      approve: {
+        pageTitle: "Bildschirm koppeln · netrics",
+        title: "Bildschirm koppeln",
+        description:
+          "Gib den Code ein, den dein TV oder Browser-Bildschirm zeigt, und wähl dann aus, was er anzeigt.",
+        noAccessTitle: "Du kannst keine Bildschirme koppeln",
+        noAccessDescription:
+          "Nur Inhaber und Admins eines Workspaces koppeln Bildschirme. Bitte eine dieser Personen, den Code einzugeben oder dich zum Admin zu machen.",
+        back: "Zurück zu netrics",
+        doneTitle: "{name} ist gekoppelt",
+        doneText:
+          "Er gehört jetzt zu {workspace} und zeigt {dashboard} innerhalb einer Minute. Was er zeigt, änderst du unter Bildschirme.",
+        doneTextNoDashboard:
+          "Er gehört jetzt zu {workspace} und zeigt noch nichts: Wähl unter Bildschirme in seinen Einstellungen ein Dashboard aus.",
+        openScreens: "Bildschirme öffnen",
+        pairAnother: "Weiteren koppeln",
+      },
     },
-    connecting: "Wird verbunden…",
-    connect: "TV verbinden",
   },
   connections: {
     apps: {

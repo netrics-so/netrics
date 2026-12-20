@@ -1,7 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { dashboardsEn } from "../../apps/web/src/messages/dashboards/en.ts";
 import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
+import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
 import { hydrated } from "../support/hydrated.ts";
 import { fill } from "../support/labels.ts";
 import { CONTENT } from "./area-page.ts";
@@ -543,6 +544,122 @@ test.describe("update-review", () => {
       ).toBeVisible();
       await hydrated(page.getByRole("button", { name: u.apply }));
       await checkBuildPage(page, "update-review", v, { wizard: true });
+    });
+  });
+});
+
+// Pairing a screen (Task 12). The code in each is the tests' obviously
+// fake fixture code, and the API's pairing answers are stood in for
+// (fakePairing), so no state pairs a real screen or meets the pairing
+// rate limit:
+// - "pair-flyout": Screens with the pairing flyout open as a link opens
+//   it (`?pair=1&dashboard=<Lobby>&code=`): the code grouped as the TV
+//   shows it, Show on Lobby, the Name suggested by the code's platform
+//   ("Browser"), the workspace that gets the screen and the caution to
+//   pair only a screen in sight, Cancel and Pair screen.
+// - "approve": /devices/approve?code= (a TV's QR code) in the slim
+//   layout: the header, the same form in a Card with the workspace and
+//   the caution above Pair screen in its footer; one workspace, so no
+//   Workspace select.
+// - "approve-done": that page after Pair screen: the success page state
+//   in place of header and form ("Lobby left is paired", where it went,
+//   what the TV does next), Open Screens (focused) and Pair another.
+const FAKE_CODE = "ACDE-FGHJ";
+
+/** The pairing API's answers for FAKE_CODE: a browser screen. */
+async function fakePairing(page: Page): Promise<void> {
+  await page.route("**/v1/device-pairings/lookup", (route) =>
+    route.fulfill({ json: { pairing: { platform: "web" } } }),
+  );
+  await page.route("**/v1/workspaces/*/devices/approve", (route) => {
+    const body = route.request().postDataJSON() as {
+      name: string;
+      dashboardId: string | null;
+    };
+    return route.fulfill({
+      json: {
+        device: {
+          id: "00000000-0000-4000-8000-0000000000a1",
+          name: body.name,
+          dashboardId: body.dashboardId,
+          rotation: 0,
+          displayMode: "scroll",
+          screen: null,
+          platform: "web",
+          scope: null,
+          createdAt: "2026-12-14T09:00:00.000Z",
+          lastSeenAt: null,
+          revokedAt: null,
+          heartbeat: null,
+        },
+      },
+    });
+  });
+}
+
+test.describe("pair-flyout", () => {
+  forEachPageVariant((v) => {
+    test(`pair-flyout ${v.id}`, async ({ page, context }) => {
+      await fakePairing(page);
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) =>
+          `/workspaces/${s.workspaceId}/screens?pair=1&dashboard=${s.dashboards.lobby}&code=${FAKE_CODE}`,
+      );
+      const pairing = workspaceEn.devices.pairing;
+      const flyout = page.getByRole("dialog", { name: pairing.flyoutTitle });
+      await expect(flyout).toBeVisible();
+      await expect(flyout).not.toHaveAttribute("data-starting-style");
+      await hydrated(flyout);
+      await expect(flyout.getByLabel(pairing.code)).toBeFocused();
+      await expect(flyout.getByLabel(pairing.name)).toHaveValue("Browser");
+      await checkBuildPage(page, "pair-flyout", v, { layer: flyout });
+    });
+  });
+});
+
+/** /devices/approve?code=, filled in and hydrated. */
+async function openApprove(
+  page: Page,
+  context: BrowserContext,
+  v: Variant,
+): Promise<void> {
+  await fakePairing(page);
+  await openBuildPage(
+    page,
+    context,
+    v,
+    () => `/devices/approve?code=${FAKE_CODE}`,
+  );
+  const pairing = workspaceEn.devices.pairing;
+  await hydrated(page.getByRole("button", { name: pairing.pair }));
+  await expect(page.getByLabel(pairing.name)).toHaveValue("Browser");
+}
+
+test.describe("approve", () => {
+  forEachPageVariant((v) => {
+    test(`approve ${v.id}`, async ({ page, context }) => {
+      await openApprove(page, context, v);
+      await checkBuildPage(page, "approve", v, {
+        target: page.locator("main"),
+      });
+    });
+
+    test(`approve-done ${v.id}`, async ({ page, context }) => {
+      await openApprove(page, context, v);
+      const pairing = workspaceEn.devices.pairing;
+      await page.getByLabel(pairing.name).fill("Lobby left");
+      await page.getByRole("button", { name: pairing.pair }).click();
+      const open = page.getByRole("link", {
+        name: pairing.approve.openScreens,
+      });
+      await expect(open).toBeFocused();
+      await expect(page).not.toHaveURL(/code=/);
+      await checkBuildPage(page, "approve-done", v, {
+        target: page.locator("main"),
+      });
     });
   });
 });
