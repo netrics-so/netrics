@@ -67,7 +67,7 @@ export const workspaceEn = {
       team: "Team",
     },
     home: {
-      metaTitle: "Home · netrics",
+      metaTitle: "Overview · netrics",
       /** The loading state's heading, before the workspace's name is known. */
       title: "Overview",
       /** The header's line: the active project and the role, as text. */

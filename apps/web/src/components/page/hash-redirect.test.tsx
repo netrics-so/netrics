@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
@@ -7,9 +7,9 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { HashRedirect } from "./hash-redirect";
 
 const replace = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, replace, refresh: () => {} }),
-}));
+// One router for every render, as Next's.
+const router = { push: () => {}, replace, refresh: () => {} };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => replace.mockClear());
@@ -26,6 +26,20 @@ describe("HashRedirect", () => {
     window.history.replaceState(null, "", "/workspaces/w1/sources#sync");
     ({ unmount } = await mountI18n(<HashRedirect map={MAP} />));
     expect(replace).toHaveBeenCalledExactlyOnceWith("/workspaces/w1/sync");
+  });
+
+  it("a re-render with an inline map (a new object, the same entries) replaces no more", async () => {
+    window.history.replaceState(null, "", "/workspaces/w1/sources#sync");
+    let render: () => void = () => {};
+    function Caller() {
+      const [, set] = useState(0);
+      render = () => set((count) => count + 1);
+      return <HashRedirect map={{ "#sync": "/workspaces/w1/sync" }} />;
+    }
+    ({ unmount } = await mountI18n(<Caller />));
+    await act(async () => render());
+    await act(async () => render());
+    expect(replace).toHaveBeenCalledTimes(1);
   });
 
   it("does nothing without a hash or with another one", async () => {

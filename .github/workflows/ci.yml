@@ -211,7 +211,7 @@ jobs:
   # spec registers its tests so that every shard holds every size
   # (e2e/visual/gallery.visual.spec.ts). The matrix grows with every stage
   # of milestone 18: keep each job under about 15 of its 30 minutes
-  # (budget in the milestone). The required check is the job `visual`
+  # (the budget; the milestone record refers to this number). The required check is the job `visual`
   # below, green only when every one of these is (a failed or cancelled
   # leg fails it); it reads the result of the whole matrix, so a new
   # shard needs no change there.

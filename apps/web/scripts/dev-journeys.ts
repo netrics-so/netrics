@@ -390,17 +390,24 @@ let journeys: string[] = [];
 let devOutput = "";
 let recompiles: string[] = [];
 let ran = false;
+// The e2e seeds' own guard (#1094), imported at run time: it lives
+// outside this app's TypeScript project. Before the run's folder is
+// made, so a refused run leaves nothing behind.
+try {
+  const { throwawayOwnerUrl } = (await import(
+    pathToFileURL(path.join(repoDir, "e2e/support/owner-db.ts")).href
+  )) as { throwawayOwnerUrl: () => string };
+  throwawayOwnerUrl();
+} catch (error) {
+  console.error(`next dev journeys failed:\n${String(error)}`);
+  printResult("failed");
+  process.exit(1);
+}
 const base = process.env.NETRICS_DEV_JOURNEYS_OUTPUT ?? tmpdir();
 mkdirSync(base, { recursive: true });
 const runDir = mkdtempSync(path.join(base, "netrics-dev-journeys-"));
 console.log(`dev journeys: output in ${runDir}`);
 try {
-  // The e2e seeds' own guard (#1094), imported at run time: it lives
-  // outside this app's TypeScript project.
-  const { throwawayOwnerUrl } = (await import(
-    pathToFileURL(path.join(repoDir, "e2e/support/owner-db.ts")).href
-  )) as { throwawayOwnerUrl: () => string };
-  throwawayOwnerUrl();
   const apiPort = await freePort();
   let webPort = await freePort();
   while (webPort === apiPort) webPort = await freePort();

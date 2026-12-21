@@ -7,8 +7,9 @@ import { getT } from "@/lib/i18n/server";
 import { GoalsListSkeleton } from "./goals-table";
 
 /**
- * The Goals page while it loads: the page frame with its header, then the
- * tiles, toolbar and table in their loading form, the page's own shape.
+ * The Goals page while it loads: the page frame with its header (no
+ * description: the toolbar's spinner says it is loading, as on Screens and
+ * Dashboards), then the tiles, toolbar and table in their loading form.
  * Filter and search change on the client, so this shows on arrival only.
  */
 export default async function GoalsLoading() {
@@ -19,7 +20,6 @@ export default async function GoalsLoading() {
           arrives (enabled or with its reason then). */}
       <PageHeader
         title={page("title")}
-        description={t("loading")}
         primaryAction={
           <Button icon="plus" disabled>
             {t("newGoal")}

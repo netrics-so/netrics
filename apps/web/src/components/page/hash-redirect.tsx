@@ -25,10 +25,14 @@ export function HashRedirect({
   keepQuery?: boolean;
 }) {
   const router = useRouter();
+  // By value, as HashFocus: a caller's inline map must not re-run the
+  // effect (and replace again) on every render.
+  const key = JSON.stringify(map);
   useEffect(() => {
+    const targets = JSON.parse(key) as Record<string, string>;
     const follow = () => {
-      const target = Object.hasOwn(map, window.location.hash)
-        ? map[window.location.hash]
+      const target = Object.hasOwn(targets, window.location.hash)
+        ? targets[window.location.hash]
         : undefined;
       if (target === undefined) return;
       router.replace(keepQuery ? withQuery(target) : target);
@@ -36,7 +40,7 @@ export function HashRedirect({
     follow();
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
-  }, [map, router, keepQuery]);
+  }, [key, router, keepQuery]);
   return null;
 }
 

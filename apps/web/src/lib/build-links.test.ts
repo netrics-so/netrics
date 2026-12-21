@@ -22,11 +22,8 @@ import {
   templatesHref,
   themeHref,
   DEFAULT_INSTALL_TAB,
-  INSTALL_TABS,
-} from "./build-links";
-import {
   developerProductHref,
-  developerProductRenameHref,
+  INSTALL_TABS,
 } from "./build-links";
 
 const W = "/workspaces/w1";
@@ -157,15 +154,12 @@ describe("build-links", () => {
 
 describe("a Developer Portfolio product's flyouts", () => {
   const products = "/workspaces/w1/dashboards/developer/products/r1";
-  it("opens the product flyout (new or a project) and the rename flyout", () => {
+  it("opens the product flyout (new or a project)", () => {
     expect(developerProductHref("w1", "r1", "new")).toBe(
       `${products}?product=new`,
     );
     expect(developerProductHref("w1", "r1", "p 1")).toBe(
       `${products}?product=p+1`,
-    );
-    expect(developerProductRenameHref("w1", "r1", "p1")).toBe(
-      `${products}?rename=p1`,
     );
   });
 });

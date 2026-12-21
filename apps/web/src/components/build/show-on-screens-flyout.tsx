@@ -314,6 +314,18 @@ function ShowOnScreensPanel({
       return;
     busy.current = true;
     setSaving(true);
+    // Released on every way out, an unexpected throw included: while
+    // saving, nothing closes the flyout.
+    try {
+      await send(load);
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  }
+
+  /** The save's work, on the screens as read (`load`). */
+  async function send(load: Loaded) {
     let base: Loaded = load;
     let touches = touched;
     if (failure?.unread) {
@@ -324,8 +336,6 @@ function ShowOnScreensPanel({
         if (!read.exists) {
           setLoad({ status: "gone" });
           setFailure(null);
-          busy.current = false;
-          setSaving(false);
           return;
         }
         base = {
@@ -348,8 +358,6 @@ function ShowOnScreensPanel({
       setLoad(base);
       setTouched(touches);
       setFailure(null);
-      busy.current = false;
-      setSaving(false);
       return;
     }
     const notice = notify({
@@ -407,8 +415,6 @@ function ShowOnScreensPanel({
       // A screen revoked meanwhile is said in the flyout, which stays.
       // A whole save: closes once clean (components/form-flyout).
       if (gone.length === 0) flyout.closeWhenClean();
-      busy.current = false;
-      setSaving(false);
       return;
     }
 
@@ -430,8 +436,6 @@ function ShowOnScreensPanel({
       if (!read.exists) {
         setLoad({ status: "gone" });
         setFailure(null);
-        busy.current = false;
-        setSaving(false);
         return;
       }
       const fresh = new Set(read.devices.map((device) => device.id));
@@ -478,8 +482,6 @@ function ShowOnScreensPanel({
         ),
       ),
     });
-    busy.current = false;
-    setSaving(false);
   }
 
   const ticked =

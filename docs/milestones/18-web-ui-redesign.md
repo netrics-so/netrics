@@ -172,8 +172,9 @@ stage that owns it. "Studio" is the separate Studio editor project.
   in every engine (the page frame and editor frame tests keep 120 s);
   all other specs run in one job per engine (11 jobs; expected 6 to 10
   minutes each, setup included).
-  Budget per stage: each engine's job under 20 minutes and at most about
-  400 new baselines; a page adds the reduced set (English, both themes,
+  Budget per stage: each visual job under about 15 of its 30 minutes
+  (the one number, kept in `.github/workflows/ci.yml` beside the
+  matrix) and at most about 400 new baselines; a page adds the reduced set (English, both themes,
   Chromium and WebKit). Past that, shard within an engine (`--shard`) or
   drop a size.
 - #1273 (before the merge): on iOS the on-screen keyboard does not
@@ -665,7 +666,8 @@ Engine time on CI (the last task's run, #1321, three workers per job),
 with the new `build` suite in its own job per engine: Chromium gallery
 8.6 and 8.2 minutes, build 6.8, pages 8.3; Firefox gallery 7.5 and 7.6,
 build 3.2, pages 10.1; WebKit gallery 7.2, 7.7, 7.2 and 7.7, build 4.3,
-pages 10.6. Every job is under the 20-minute budget. Locally (four
+pages 10.6. Every job is under the budget (about 15 of its 30 minutes,
+`ci.yml`). Locally (four
 workers, one run per suite): build 8.8 minutes and pages 23.9 in all
 three engines, the gallery 8.7 in Chromium.
 
