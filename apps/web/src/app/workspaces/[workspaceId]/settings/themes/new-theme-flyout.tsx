@@ -21,6 +21,7 @@ import { GuardedFlyout } from "@/components/guarded-flyout";
 import { ApiError, apiErrorMessage, createTheme } from "@/lib/api";
 import { themeHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useUntilLeft } from "@/lib/use-until-left";
 
 import type { ThemeCard } from "./theme-rows";
 
@@ -76,6 +77,7 @@ function NewThemePanel({
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const busy = useRef(false);
+  const waitToLeave = useUntilLeft();
 
   const flyout = useFormFlyout({
     open,
@@ -107,6 +109,9 @@ function NewThemePanel({
       // Clean first, then on to the editor: no question on the way.
       setDone(true);
       router.push(themeHref(workspaceId, theme.id));
+      // A navigation that never lands: the flyout can be closed again
+      // (Create stays done: the theme is made, and is in the list).
+      waitToLeave(() => setPending(false));
     } catch (cause) {
       busy.current = false;
       setPending(false);

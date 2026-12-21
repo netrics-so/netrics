@@ -10,6 +10,7 @@ import {
 
 import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
 import { apiErrorsEn } from "@/messages/api-errors/en";
 import { commonEn } from "@/messages/common/en";
 import { settingsEn } from "@/messages/settings/en";
@@ -210,6 +211,31 @@ describe("NewThemeFlyout", () => {
     );
     await settle();
     expect(changes).toEqual([false, false]);
+  });
+
+  it("a navigation to the editor that never lands lets the flyout close again (given up)", async () => {
+    createTheme.mockResolvedValueOnce({ theme: { id: "t7" } });
+    await type("Lobby night");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => {
+        form().requestSubmit();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(push).toHaveBeenCalledWith("/workspaces/w1/settings/themes/t7");
+      // Still on its way: nothing closes it.
+      await act(async () => button(flyout()!, commonEn.common.cancel).click());
+      expect(changes).toEqual([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(NAVIGATION_GIVE_UP_MS);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    await act(async () => button(flyout()!, commonEn.common.cancel).click());
+    expect(changes).toEqual([false]);
+    // Made already: Create sends no second theme.
+    expect(createTheme).toHaveBeenCalledTimes(1);
   });
 
   it("starts empty when it opens again", async () => {
