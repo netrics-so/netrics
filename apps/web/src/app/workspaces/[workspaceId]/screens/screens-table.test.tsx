@@ -291,6 +291,16 @@ describe("ScreensTable", () => {
     );
   });
 
+  it("a row's link and Edit open its flyout with the list's tile, search and sort kept", async () => {
+    await mount({ query: "?show=offline&q=lobby&sort=-name" });
+    const lobby = bodyRows().find((r) => nameOf(r) === "Lobby entrance")!;
+    const expected =
+      "/workspaces/w1/screens?show=offline&q=lobby&sort=-name&screen=d2";
+    expect(linkOf(lobby).getAttribute("href")).toBe(expected);
+    const items = await openMenu("Lobby entrance");
+    expect(items[0]!.getAttribute("href")).toBe(expected);
+  });
+
   it("?pair=1&dashboard=&code= opens the flyout filled; closing drops all three", async () => {
     await mount({ query: "?pair=1&dashboard=dash-sales&code=acde%20fghj" });
     await settle();

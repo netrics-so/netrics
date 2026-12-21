@@ -41,7 +41,7 @@ import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal"
 import { useListQuery } from "@/components/page/use-list-query";
 import { useUrlState } from "@/components/page/use-url-state";
 import { apiErrorMessage, revokeDevice } from "@/lib/api";
-import { dashboardHref, screenHref } from "@/lib/build-links";
+import { dashboardHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { pickableDashboards } from "@/lib/project-pickers";
@@ -541,7 +541,7 @@ export function ScreensTable({
         }
         rowLink={(row, content) => (
           <ShallowLink
-            href={screenHref(workspaceId, row.id)}
+            href={flyout.href(row.id)}
             data-screen-id={row.id}
           >
             {content}
@@ -551,7 +551,7 @@ export function ScreensTable({
           <>
             <DropdownMenuItem
               icon="pencil"
-              render={<ShallowLink href={screenHref(workspaceId, row.id)} />}
+              render={<ShallowLink href={flyout.href(row.id)} />}
             >
               {canManage && row.state !== "revoked"
                 ? t("menu.edit")
