@@ -1,0 +1,53 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { useLayoutEffect, useRef } from "react";
+
+import {
+  forgotPasswordHref,
+  loginHref,
+  resetPasswordHref,
+  setupHref,
+  signupHref,
+} from "@/lib/entry-links";
+import { endNoticeSession } from "@/lib/notify/notify-provider";
+
+/** The entry pages of a person who is signed out. */
+const SIGNED_OUT_PATHS: readonly string[] = [
+  loginHref(),
+  signupHref(),
+  setupHref(),
+  forgotPasswordHref(),
+  resetPasswordHref(),
+];
+
+/** Whether a path is one of the signed-out entry pages. */
+export function isSignedOutPath(pathname: string): boolean {
+  return SIGNED_OUT_PATHS.some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
+  );
+}
+
+/**
+ * Notices do not outlive the signed-in session (spec "Notices outside the
+ * shell"): the provider is the root layout's and keeps its notices across
+ * client-side navigation, so arriving on a signed-out entry page from
+ * anywhere else (signing out, a session that expired and was sent to sign
+ * in by the server) ends the session's notices before the page paints.
+ * Signing out calls endNoticeSession itself as well (lib/use-sign-out,
+ * the invitation's "Sign out"). Rendered once by the root layout; draws
+ * nothing.
+ */
+export function SessionNotices(): null {
+  const pathname = usePathname() ?? "";
+  const before = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const previous = before.current;
+    before.current = pathname;
+    if (previous === null || previous === pathname) return;
+    if (isSignedOutPath(pathname) && !isSignedOutPath(previous)) {
+      endNoticeSession();
+    }
+  }, [pathname]);
+  return null;
+}

@@ -5,9 +5,11 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 
@@ -16,6 +18,7 @@ import {
   EMPTY_QUEUE,
   NOTICE_MS,
   push,
+  timesOut,
   update as updateEntry,
   type Notice,
   type QueueEntry,
@@ -29,8 +32,17 @@ import {
  * timing; the views (the search pill, the bottom bar, the announcer in
  * components/shell) read `useNoticeView()`.
  *
- * Timing: a success or error shows for NOTICE_MS, a progress notice until
- * it is updated or dismissed; an update restarts the time. While the
+ * It is mounted once, in the root layout, so every route can say a result
+ * (spec "Notices outside the shell"), and it draws nothing itself. Who
+ * draws: inside the workspace shell the shell's views (it calls
+ * `useShellNotices()` while mounted); everywhere else (the entry and site
+ * pages, TV mode opened in a browser) `OutsideShellNotices`
+ * (components/shell), the shell's bottom bar at every width, only while a
+ * notice exists. The two never both draw.
+ *
+ * Timing: a success, error or info notice shows for NOTICE_MS; a progress
+ * or sticky notice until it is updated or dismissed (`timesOut`); an
+ * update restarts the time. While the
  * pointer is on the notice or the focus is in it, the time stands still;
  * once both left it, at least RESUME_MS remain. Between two queued
  * notices the pill rests (shows search) for --dur-slow, the time its
@@ -73,9 +85,9 @@ export const RESUME_MS = 2000;
 const NOOP_HANDLE: NoticeHandle = { update() {}, dismiss() {} };
 
 /**
- * Outside a provider (auth pages, kiosk, TV mode: no shell, nowhere to
- * show it) notify does nothing and its handle does nothing: a shared
- * component may notify without knowing where it is rendered.
+ * Outside a provider (a component test without one) notify does nothing
+ * and its handle does nothing: a shared component may notify without
+ * knowing where it is rendered.
  */
 const noopNotify = (): NoticeHandle => NOOP_HANDLE;
 
@@ -87,6 +99,82 @@ const NoticeViewContext = createContext<NoticeView>({
   hold() {},
 });
 
+/**
+ * Who draws the notices (useShellNotices, OutsideShellNotices): a small
+ * store, not a context value. A context value that changed when the shell
+ * mounts would reach every Suspense boundary of the page still waiting
+ * to hydrate (the shell registers during hydration), and React would
+ * render those again on the client instead of hydrating them. Only
+ * OutsideShellNotices subscribes.
+ */
+interface HostState {
+  /** A shell is mounted: its views draw the notices. */
+  shell: boolean;
+  /** The queue holds a notice (showing, or about to after a rest). */
+  active: boolean;
+}
+
+interface NoticeHost {
+  get(): HostState;
+  subscribe(listener: () => void): () => void;
+  /** Says a shell is mounted; returns its removal. */
+  registerShell(): () => void;
+  setActive(active: boolean): void;
+}
+
+const SERVER_HOST: HostState = { shell: false, active: false };
+
+function createNoticeHost(): NoticeHost {
+  let shells = 0;
+  let state: HostState = SERVER_HOST;
+  const listeners = new Set<() => void>();
+  const set = (next: HostState) => {
+    if (next.shell === state.shell && next.active === state.active) return;
+    state = next;
+    for (const listener of listeners) listener();
+  };
+  return {
+    get: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    registerShell() {
+      shells += 1;
+      set({ ...state, shell: true });
+      let removed = false;
+      return () => {
+        if (removed) return;
+        removed = true;
+        shells -= 1;
+        set({ ...state, shell: shells > 0 });
+      };
+    },
+    setActive(active) {
+      set({ ...state, active });
+    },
+  };
+}
+
+const NoticeHostContext = createContext<NoticeHost>(createNoticeHost());
+
+/** The mounted providers' "the session ended" listeners (endNoticeSession). */
+const sessionEnds = new Set<() => void>();
+
+/**
+ * The signed-in session ended (signing out, an expired session sent to
+ * sign in, signing out to switch account): every notice goes, showing or
+ * waiting, without being shown or read out again. Handles of those
+ * notices do nothing from now on (their ids are never reused), so a
+ * request that settles after sign-out shows nothing on the signed-out
+ * page. Notices pushed afterwards show as usual.
+ */
+export function endNoticeSession(): void {
+  for (const end of sessionEnds) end();
+}
+
 /** Shows a notice in the search pill; see NotifyProvider. */
 export function useNotify(): (notice: Notice) => NoticeHandle {
   return useContext(NotifyContext);
@@ -95,6 +183,24 @@ export function useNotify(): (notice: Notice) => NoticeHandle {
 /** For the notification views of the shell only. */
 export function useNoticeView(): NoticeView {
   return useContext(NoticeViewContext);
+}
+
+/**
+ * The shell says it is mounted, so its views (the search pill, the bottom
+ * bar below 900 px, the announcer) draw the notices and
+ * OutsideShellNotices draws nothing. Before the browser paints, so the
+ * two never draw in the same frame; unmounting the shell hands the
+ * notices back.
+ */
+export function useShellNotices(): void {
+  const { registerShell } = useContext(NoticeHostContext);
+  useLayoutEffect(() => registerShell(), [registerShell]);
+}
+
+/** For OutsideShellNotices only. */
+export function useNoticeHost(): HostState {
+  const host = useContext(NoticeHostContext);
+  return useSyncExternalStore(host.subscribe, host.get, () => SERVER_HOST);
 }
 
 /** --dur-slow in ms as the page has it now (0 with reduced motion). */
@@ -147,9 +253,16 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     setQueue(next);
   }, []);
 
+  // The session's generation: a notify kept from before endNoticeSession
+  // (a request of the signed-out session that settles later) does nothing.
+  const [generation, setGeneration] = useState(0);
+  const currentGeneration = useRef(generation);
+  currentGeneration.current = generation;
+
   const notify = useCallback(
     (notice: Notice): NoticeHandle => {
-      if (!mounted.current) return NOOP_HANDLE;
+      if (!mounted.current || currentGeneration.current !== generation)
+        return NOOP_HANDLE;
       const pushed = push(latest.current, notice);
       apply(pushed.state);
       const id = pushed.id;
@@ -158,13 +271,34 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
         dismiss: () => apply(dismissEntry(latest.current, id)),
       };
     },
-    [apply],
+    [apply, generation],
   );
 
   const dismiss = useCallback(
     (id: number) => apply(dismissEntry(latest.current, id)),
     [apply],
   );
+
+  // The session ended: an empty queue (ids go on, so no old handle can
+  // reach a new notice), and no rest before the next one.
+  useEffect(() => {
+    const end = () => {
+      // Callers kept from now on are a new generation's only once they
+      // render again; the old notify goes quiet at once.
+      currentGeneration.current += 1;
+      setGeneration(currentGeneration.current);
+      if (!latest.current.current && latest.current.waiting.length === 0)
+        return;
+      window.clearTimeout(restTimer.current);
+      setResting(false);
+      latest.current = { ...EMPTY_QUEUE, nextId: latest.current.nextId };
+      setQueue(latest.current);
+    };
+    sessionEnds.add(end);
+    return () => {
+      sessionEnds.delete(end);
+    };
+  }, []);
 
   // Hover and focus, per reason; any one of them holds the timer.
   const [holds, setHolds] = useState<ReadonlySet<string>>(new Set());
@@ -188,7 +322,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     ms: NOTICE_MS,
   });
   useEffect(() => {
-    if (!current || current.notice.kind === "progress") return;
+    if (!current || !timesOut(current.notice)) return;
     if (left.current.entry !== current) {
       left.current = { entry: current, ms: NOTICE_MS };
     }
@@ -208,10 +342,18 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     [current, dismiss, hold],
   );
 
+  // Who draws: a store of its own, so it never changes a context value
+  // above the page (see NoticeHost). Before paint, as the shell's views.
+  const [host] = useState(createNoticeHost);
+  const active = queue.current !== null;
+  useLayoutEffect(() => host.setActive(active), [host, active]);
+
   return (
     <NotifyContext.Provider value={notify}>
       <NoticeViewContext.Provider value={view}>
-        {children}
+        <NoticeHostContext.Provider value={host}>
+          {children}
+        </NoticeHostContext.Provider>
       </NoticeViewContext.Provider>
     </NotifyContext.Provider>
   );

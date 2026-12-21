@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import {
   CHECK_INTERVAL_MS,
@@ -12,12 +12,26 @@ import {
   isKioskPath,
   isRealCommit,
 } from "@/lib/deploy-skew";
+import { deployNotices } from "@/lib/deploy-notices";
+import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useT } from "@/lib/i18n/client";
+import { confirmLeave } from "@/lib/leave-check";
+import type { Notice } from "@/lib/notify/notice-queue";
+import { useNotify, type NoticeHandle } from "@/lib/notify/notify-provider";
 
 // Inlined at build time: the commit this bundle was built from.
 const BUNDLE_COMMIT = process.env.NEXT_PUBLIC_GIT_SHA ?? "";
 
-type Notice = null | "reloading" | "on-navigation";
+/**
+ * "Reload now" of the waiting notice: unsaved work is asked about first
+ * (the leave guard's question, lib/leave-check), and the page reloads
+ * only on "Leave" (or when nothing is unsaved). False on "Stay".
+ */
+export async function reloadNow(): Promise<boolean> {
+  if (!(await confirmLeave())) return false;
+  window.location.reload();
+  return true;
+}
 
 function sessionStore(): Storage | null {
   try {
@@ -62,13 +76,50 @@ function isEditable(element: Element | null): boolean {
   return element instanceof HTMLElement && element.isContentEditable;
 }
 
+export type DeployNoticeState = "reloading" | "waiting";
+
+/**
+ * Says the deployment's state as one notice (lib/deploy-notices): a new
+ * state takes the place of the one said before (which may have been
+ * dismissed already, so it is not updated in place). Running an action
+ * closes its notice, so after "Stay" at "Reload now" the waiting notice
+ * comes back: the new version is still waiting. `current` gives the
+ * translator and notify of the moment. The watcher and the gallery's
+ * /gallery/outside-shell share it.
+ */
+export function sayDeployNotice(
+  current: () => {
+    t: WebTranslator<"shell">;
+    notify: (notice: Notice) => NoticeHandle;
+  },
+): (state: DeployNoticeState) => void {
+  let shown: NoticeHandle | null = null;
+  const say = (state: DeployNoticeState) => {
+    const { t, notify } = current();
+    const notice = deployNotices(t, () => {
+      void reloadNow().then((reloaded) => {
+        if (!reloaded) say("waiting");
+      });
+    })[state];
+    shown?.dismiss();
+    shown = notify(notice);
+  };
+  return say;
+}
+
 /**
  * Reloads the page once when a new deployment has replaced its build (#200);
- * lib/deploy-skew has the rules. Mounted once in the root layout.
+ * lib/deploy-skew has the rules. Mounted once in the root layout; it draws
+ * nothing and says its two states as notices (lib/deploy-notices): in the
+ * shell's views inside the shell, in OutsideShellNotices everywhere else.
+ * On a kiosk it reloads without a word.
  */
-export function DeployWatcher() {
-  const t = useT("deployNotice");
-  const [notice, setNotice] = useState<Notice>(null);
+export function DeployWatcher(): null {
+  const t = useT("shell");
+  const notify = useNotify();
+  // The latest of both, for the effect that runs once.
+  const say = useRef({ t, notify });
+  say.current = { t, notify };
 
   useEffect(() => {
     if (!isRealCommit(BUNDLE_COMMIT)) {
@@ -90,6 +141,12 @@ export function DeployWatcher() {
 
     let reloadTimer: ReturnType<typeof setTimeout> | undefined;
     let navigationArmed = false;
+
+    // Never on a kiosk: nobody reads it there.
+    const sayState = sayDeployNotice(() => say.current);
+    const show = (state: DeployNoticeState) => {
+      if (!isKioskPath(window.location.pathname)) sayState(state);
+    };
 
     // The next same-origin link becomes a full page load (onto the new
     // build); so does history navigation.
@@ -119,7 +176,7 @@ export function DeployWatcher() {
     const onPopState = () => window.location.reload();
 
     const deferToNavigation = () => {
-      setNotice("on-navigation");
+      show("waiting");
       if (navigationArmed) {
         return;
       }
@@ -137,7 +194,11 @@ export function DeployWatcher() {
       isEditing,
       reload: () => window.location.reload(),
       reloadWithNotice: () => {
-        setNotice("reloading");
+        if (isKioskPath(window.location.pathname)) {
+          window.location.reload();
+          return;
+        }
+        show("reloading");
         reloadTimer = setTimeout(() => {
           // Someone started typing during the notice: wait for them.
           if (isEditing()) {
@@ -201,12 +262,5 @@ export function DeployWatcher() {
     };
   }, []);
 
-  if (!notice) {
-    return null;
-  }
-  return (
-    <div className="deploy-notice" role="status" aria-live="polite">
-      {notice === "reloading" ? t("reloading") : t("onNavigation")}
-    </div>
-  );
+  return null;
 }

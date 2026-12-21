@@ -1,11 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { hydrated } from "../support/hydrated.ts";
+
 import {
   seedAdminWorkspace,
   seedTag,
   type AdminSeedOptions,
   type AdminWorkspace,
 } from "./admin-seed.ts";
+import { checkAdminPage } from "./admin-page.ts";
+import { forEachPageVariant, useSize } from "./variants.ts";
 
 /**
  * The Admin area's pages, the entry pages and the pages outside the shell
@@ -155,4 +159,39 @@ test("the seed runs again on a database that holds its addresses", async ({
   expect(secondRead).toEqual(firstRead);
   const me = await read<{ user: { email: string } }>(page, "/v1/me");
   expect(me.user.email).toBe(first.addresses.owner);
+});
+
+/*
+ * Task 9: the deployment notice outside the shell. The watcher never says
+ * it in a build without a real commit (every build the baselines come
+ * from), so the waiting notice is shown on /gallery/outside-shell, a bare
+ * page under the root provider. No seed and no account: the gallery takes
+ * its theme and language from the query. The bar is the layer: the
+ * viewport is snapped with it, and axe checks the bar (the bare page has
+ * no content element).
+ */
+test.describe("deploy-notice", () => {
+  forEachPageVariant((v) => {
+    test(`deploy-notice ${v.id}`, async ({ page }) => {
+      await useSize(page, v);
+      await page.goto(
+        `/gallery/outside-shell?theme=${v.theme}&locale=${v.locale}`,
+      );
+      await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
+      const waiting = page.getByTestId("deploy-notice-waiting");
+      await hydrated(waiting);
+      await waiting.click();
+      const bar = page.getByTestId("bottom-notice");
+      await expect(bar.getByTestId("notice")).toHaveAttribute(
+        "data-state",
+        "notice",
+      );
+      // The pointer rests on the button, not on the bar.
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "deploy-notice", v, {
+        layer: bar,
+        target: bar,
+      });
+    });
+  });
 });

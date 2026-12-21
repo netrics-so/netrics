@@ -3,11 +3,14 @@ import { cookies, headers } from "next/headers";
 import type { ReactNode } from "react";
 
 import { DeployWatcher } from "@/components/deploy-watcher";
+import { OutsideShellNotices } from "@/components/shell/outside-shell-notices";
+import { SessionNotices } from "@/components/shell/session-notices";
 import { fontVariables } from "@/fonts/fonts";
 import { forcedTheme } from "@/lib/gallery-request";
 import { WEB_CATALOGS } from "@/lib/i18n/catalogs";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getLocale, getT } from "@/lib/i18n/server";
+import { NotifyProvider } from "@/lib/notify/notify-provider";
 import { parseTheme, THEME_COOKIE } from "@/lib/preferences";
 import { RequestTimeProvider } from "@/lib/request-time";
 
@@ -44,8 +47,15 @@ export default async function RootLayout({
       <body>
         <I18nProvider locale={locale} messages={WEB_CATALOGS[locale]}>
           <RequestTimeProvider now={now}>
-            {children}
-            <DeployWatcher />
+            {/* The one notice provider: every route can say a result. It
+                draws nothing; the shell's views or OutsideShellNotices do
+                (lib/notify/notify-provider). */}
+            <NotifyProvider>
+              {children}
+              <SessionNotices />
+              <OutsideShellNotices />
+              <DeployWatcher />
+            </NotifyProvider>
           </RequestTimeProvider>
         </I18nProvider>
       </body>

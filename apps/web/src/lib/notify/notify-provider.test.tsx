@@ -1,14 +1,23 @@
 // @vitest-environment jsdom
-import { act, useEffect } from "react";
+import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  ANNOUNCE_AFTER_MS,
+  OutsideShellNotices,
+} from "@/components/shell/outside-shell-notices";
+import { WEB_CATALOGS } from "@/lib/i18n/catalogs";
+import { I18nProvider } from "@/lib/i18n/client";
+
 import { NOTICE_MS, type Notice } from "./notice-queue";
 import {
+  endNoticeSession,
   NotifyProvider,
   RESUME_MS,
   useNoticeView,
   useNotify,
+  useShellNotices,
   type NoticeHandle,
   type NoticeView,
 } from "./notify-provider";
@@ -27,9 +36,10 @@ function Probe() {
 }
 
 let root: Root | null = null;
+let container: HTMLElement;
 
 async function mount(ui = <Probe />) {
-  const container = document.createElement("div");
+  container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
   await act(async () => root!.render(ui));
@@ -216,5 +226,169 @@ describe("NotifyProvider", () => {
       handle.dismiss();
     }).not.toThrow();
     expect(view.current).toBeNull();
+  });
+
+  it("does not time out a sticky notice", async () => {
+    await mount(
+      <NotifyProvider>
+        <Probe />
+      </NotifyProvider>,
+    );
+    let handle!: NoticeHandle;
+    await act(async () => {
+      handle = notify({ kind: "info", title: "Ready", sticky: true });
+    });
+    await advance(NOTICE_MS * 10);
+    expect(shown()).toBe("Ready");
+    await act(async () => handle.update(success("Done")));
+    await advance(NOTICE_MS);
+    expect(shown()).toBeNull();
+  });
+});
+
+describe("who draws: the shell or OutsideShellNotices", () => {
+  /** A stand-in for the shell: it says it is mounted and draws the notice. */
+  function Shell() {
+    useShellNotices();
+    const { current } = useNoticeView();
+    return <p data-testid="shell-view">{current?.notice.title}</p>;
+  }
+
+  let setShell: (on: boolean) => void = () => {};
+  function App({ shell }: { shell: boolean }) {
+    const [on, set] = useState(shell);
+    setShell = set;
+    return (
+      <I18nProvider locale="en" messages={WEB_CATALOGS.en}>
+        <NotifyProvider>
+          {on ? <Shell /> : null}
+          <Probe />
+          <OutsideShellNotices />
+        </NotifyProvider>
+      </I18nProvider>
+    );
+  }
+
+  const bar = () =>
+    container.querySelector<HTMLElement>('[data-testid="bottom-notice"]');
+  const shellView = () =>
+    container.querySelector<HTMLElement>('[data-testid="shell-view"]');
+
+  it("a notice pushed outside a shell is shown by OutsideShellNotices", async () => {
+    await mount(<App shell={false} />);
+    expect(bar()).toBeNull();
+    await act(async () => void notify(success("Saved")));
+    expect(bar()?.textContent).toContain("Saved");
+    expect(
+      bar()
+        ?.querySelector('[data-testid="notice"]')
+        ?.getAttribute("data-state"),
+    ).toBe("notice");
+    // Gone with the notice: nothing is left behind.
+    await advance(NOTICE_MS);
+    expect(bar()).toBeNull();
+  });
+
+  it("with a shell mounted OutsideShellNotices renders nothing and the shell's views show it", async () => {
+    await mount(<App shell />);
+    await act(async () => void notify(success("Saved")));
+    expect(shellView()?.textContent).toBe("Saved");
+    expect(bar()).toBeNull();
+    expect(
+      container.querySelector('[data-testid="notice-announcer-polite"]'),
+    ).toBeNull();
+  });
+
+  it("unmounting the shell hands over", async () => {
+    await mount(<App shell />);
+    await act(async () => {
+      notify({ kind: "info", title: "Ready", sticky: true });
+    });
+    expect(bar()).toBeNull();
+    await act(async () => setShell(false));
+    expect(shellView()).toBeNull();
+    expect(bar()?.textContent).toContain("Ready");
+    // And back: the shell takes it again.
+    await act(async () => setShell(true));
+    expect(shellView()?.textContent).toBe("Ready");
+    expect(bar()).toBeNull();
+  });
+
+  const polite = () =>
+    container.querySelector('[data-testid="notice-announcer-polite"]')
+      ?.textContent ?? null;
+  const assertive = () =>
+    container.querySelector('[data-testid="notice-announcer-assertive"]')
+      ?.textContent ?? null;
+  const barTitle = () =>
+    bar()
+      ?.querySelector('[data-testid="notice"]')
+      ?.getAttribute("data-state") === "notice"
+      ? (bar()?.querySelector('[data-testid="notice-title"]')?.textContent ??
+        null)
+      : null;
+
+  it("a success and an error pushed behind a sticky notice are both seen and announced, and the sticky notice returns", async () => {
+    await mount(<App shell={false} />);
+    await act(async () => {
+      notify({ kind: "info", title: "Ready", sticky: true });
+    });
+    await advance(ANNOUNCE_AFTER_MS);
+    expect(barTitle()).toBe("Ready");
+    expect(polite()).toBe("Ready");
+
+    await act(async () => {
+      notify(success("Saved"));
+      notify({ kind: "error", title: "Couldn't save" });
+    });
+    // At once, after the pill's rest: not after the sticky notice.
+    await advance(400);
+    expect(barTitle()).toBe("Saved");
+    expect(polite()).toBe("Saved");
+    await advance(NOTICE_MS + 400);
+    expect(barTitle()).toBe("Couldn't save");
+    expect(assertive()).toBe("Couldn't save");
+    await advance(NOTICE_MS + 400);
+    // Back, and still sticky.
+    expect(barTitle()).toBe("Ready");
+    expect(polite()).toBe("Ready");
+    await advance(NOTICE_MS * 5);
+    expect(barTitle()).toBe("Ready");
+  });
+
+  it("after the session ends no notice of it is shown or announced, and its late updates show nothing", async () => {
+    await mount(<App shell />);
+    let syncing!: NoticeHandle;
+    const before = notify;
+    await act(async () => {
+      syncing = notify({ kind: "progress", title: "Syncing Marketing" });
+      notify(success("Saved Revenue"));
+    });
+    expect(shellView()?.textContent).toBe("Syncing Marketing");
+
+    // Signed out: the shell goes, the session's notices with it.
+    await act(async () => {
+      endNoticeSession();
+      setShell(false);
+    });
+    await advance(ANNOUNCE_AFTER_MS);
+    expect(view.current).toBeNull();
+    expect(bar()).toBeNull();
+    expect(container.textContent).not.toContain("Marketing");
+
+    // The request settles later: its handle and its notify say nothing.
+    await act(async () => {
+      syncing.update(success("Synced Marketing"));
+      before(success("Saved again")).update(success("x"));
+    });
+    await advance(ANNOUNCE_AFTER_MS + 400);
+    expect(view.current).toBeNull();
+    expect(bar()).toBeNull();
+
+    // A notice of the signed-out page shows as usual.
+    await act(async () => void notify(success("Link sent")));
+    await advance(ANNOUNCE_AFTER_MS);
+    expect(barTitle()).toBe("Link sent");
+    expect(polite()).toBe("Link sent");
   });
 });

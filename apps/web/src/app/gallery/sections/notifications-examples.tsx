@@ -18,17 +18,19 @@ import type { Command } from "@/lib/commands/registry";
 import { useT } from "@/lib/i18n/client";
 import { confirmLeave } from "@/lib/leave-check";
 import {
-  NotifyProvider,
   useNotify,
+  useShellNotices,
   type NoticeHandle,
 } from "@/lib/notify/notify-provider";
 
 import { GalleryRow } from "../section";
 
 /*
- * The notifications of the shell on the gallery (which has no shell): its
- * own NotifyProvider and palette state, the search pill in a strip like
- * the top bar's centre, and buttons that notify the way pages will. "Sync
+ * The notifications of the shell on the gallery (which has no shell): the
+ * shell's views over the root layout's provider (useShellNotices, as the
+ * shell does, so OutsideShellNotices draws nothing while this section is
+ * mounted), its own palette state, the search pill in a strip like the
+ * top bar's centre, and buttons that notify the way pages will. "Sync
  * all" shows progress and finishes by itself after SYNC_MS, longer than a
  * notice shows, as a request that outlives its page would; "Update the
  * last one" updates the latest notice through its handle, whether it
@@ -43,15 +45,14 @@ import { GalleryRow } from "../section";
 const SYNC_MS = 8000;
 
 export function NotificationsExamples() {
+  useShellNotices();
   return (
-    <NotifyProvider>
-      <PaletteProvider>
-        <Examples />
-        <BottomNotice />
-        <NoticeAnnouncer />
-        <GalleryPalette />
-      </PaletteProvider>
-    </NotifyProvider>
+    <PaletteProvider>
+      <Examples />
+      <BottomNotice />
+      <NoticeAnnouncer />
+      <GalleryPalette />
+    </PaletteProvider>
   );
 }
 

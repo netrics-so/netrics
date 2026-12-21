@@ -810,6 +810,19 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       notes:
         "Diesen Bereich scrollen: Sobald der Titel unter seinem oberen Rand verschwunden ist, heftet sich dort eine kompakte Leiste mit Titel und Hauptaktion an. Das Fenster selbst scrollt nicht.",
     },
+    outsideShell: {
+      metaTitle: "Hinweise außerhalb der Shell",
+      strip: "Hinweise außerhalb der Shell",
+      back: "Komponentengalerie",
+      title: "Eine Seite ohne Shell",
+      intro:
+        "Einstiegs- und Website-Seiten haben keine Suchleiste, daher erscheinen ihre Hinweise in der Leiste unten, bei jeder Breite. Die Schaltflächen zeigen die beiden Hinweise einer neuen Version von netrics.",
+      notes: "Notizen",
+      notesDescription:
+        "Tippe hier etwas und drücke dann „Jetzt neu laden“: Ungespeicherte Arbeit wird erst abgefragt.",
+      reloading: "Hinweis „Wird neu geladen“ zeigen",
+      waiting: "Hinweis „Wartet“ zeigen",
+    },
     look: {
       label: "Aussehen",
       typeface: "Schrift",

@@ -16,7 +16,7 @@ import {
 } from "@/lib/app-nav";
 import { CommandRegistryProvider } from "@/lib/commands/registry";
 import { useT } from "@/lib/i18n/client";
-import { NotifyProvider } from "@/lib/notify/notify-provider";
+import { useShellNotices } from "@/lib/notify/notify-provider";
 import type { MenuPreference } from "@/lib/preferences";
 
 import { AccountMenu } from "./account-menu";
@@ -85,11 +85,14 @@ function focusContent(element: HTMLElement | null) {
  * (one per placement: the rail and the phone drawer each have their own,
  * sharing the shell's one project switch with the palette).
  *
- * The shell holds the notifications (useNotify, lib/notify), the command
- * palette and its registry for everything inside it: notices show in the
- * search pill, below 900 px in the bar at the bottom, and are read out by
- * one announcer; pages add palette commands with useRegisterCommands.
- * Without the shell (variant "none") both do nothing.
+ * The shell draws the notifications (useNotify, lib/notify; the provider
+ * is the root layout's) and holds the command palette and its registry
+ * for everything inside it: notices show in the search pill, below 900 px
+ * in the bar at the bottom, and are read out by one announcer
+ * (useShellNotices: OutsideShellNotices draws nothing meanwhile); pages
+ * add palette commands with useRegisterCommands. Without the shell
+ * (variant "none") the palette does nothing and OutsideShellNotices
+ * draws the notices.
  */
 export function AppShell({
   workspaceId,
@@ -152,104 +155,116 @@ export function AppShell({
   );
 
   return (
-    <NotifyProvider>
-      <CommandRegistryProvider>
-        <PaletteProvider>
-          <div
-            data-testid="shell"
-            data-menu={minimized ? "minimized" : "full"}
+    <CommandRegistryProvider>
+      <PaletteProvider>
+        <div
+          data-testid="shell"
+          data-menu={minimized ? "minimized" : "full"}
+          className={cn(
+            "grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-background font-sans text-sm text-ink antialiased",
+            // The menu's width, read by the top bar's first column, the body's
+            // first column and the edge toggle, which all move together.
+            minimized ? "[--menu-width:68px]" : "[--menu-width:232px]",
+          )}
+        >
+          {/* The first tab stop: past the top bar and the menu to the
+                page, shown only while it has the keyboard focus. */}
+          <a
+            href="#main"
+            data-testid="skip-link"
+            onClick={(event) => {
+              event.preventDefault();
+              focusContent(content.current);
+            }}
             className={cn(
-              "grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-background font-sans text-sm text-ink antialiased",
-              // The menu's width, read by the top bar's first column, the body's
-              // first column and the edge toggle, which all move together.
-              minimized ? "[--menu-width:68px]" : "[--menu-width:232px]",
+              "fixed top-2 left-2 z-(--z-layer) -translate-y-16 rounded-full bg-ink px-4 py-2.5 font-medium text-on-ink no-underline opacity-0",
+              "outline-none focus-visible:translate-y-0 focus-visible:opacity-100 focus-visible:focus-ring",
             )}
           >
-            {/* The first tab stop: past the top bar and the menu to the
-                page, shown only while it has the keyboard focus. */}
-            <a
-              href="#main"
-              data-testid="skip-link"
-              onClick={(event) => {
-                event.preventDefault();
-                focusContent(content.current);
-              }}
+            {t("skipToContent")}
+          </a>
+          <TopBar
+            minimized={minimized}
+            onToggleMenu={variant === "full" ? toggle : undefined}
+            menuId={MENU_ID}
+            menuButton={
+              <MobileDrawer label={menuLabel} pathname={pathname}>
+                {(close) => menu("drawer", close)}
+              </MobileDrawer>
+            }
+            areaSwitcher={<AreaSwitcher areas={areas} active={area.key} />}
+            searchSlot={<SearchPill />}
+            bellSlot={<Bell failing={failing} workspaceId={workspaceId} />}
+            accountSlot={
+              <AccountMenu userName={userName} language={language} />
+            }
+          />
+          <div
+            className={cn(
+              "relative grid min-h-0 grid-cols-[var(--menu-width)_minmax(0,1fr)]",
+              "transition-[grid-template-columns] duration-slow ease-standard",
+              "max-phone:grid-cols-[minmax(0,1fr)]",
+            )}
+          >
+            <aside
+              id={MENU_ID}
+              className="flex min-h-0 min-w-0 flex-col overflow-hidden px-3 pt-2 pb-4 max-phone:hidden"
+            >
+              {menu("rail")}
+            </aside>
+            <main
+              ref={content}
+              id="main"
+              data-testid="content"
               className={cn(
-                "fixed top-2 left-2 z-(--z-layer) -translate-y-16 rounded-full bg-ink px-4 py-2.5 font-medium text-on-ink no-underline opacity-0",
-                "outline-none focus-visible:translate-y-0 focus-visible:opacity-100 focus-visible:focus-ring",
+                "min-w-0 overflow-auto overscroll-contain rounded-tl-frame bg-surface outline-none max-phone:rounded-t-frame",
+                // The page padding and the pinned bar's room (Page); none
+                // in the Studio, which fills the container.
+                variant === "full" && PAGE_SCROLL_CONTAINER,
               )}
             >
-              {t("skipToContent")}
-            </a>
-            <TopBar
-              minimized={minimized}
-              onToggleMenu={variant === "full" ? toggle : undefined}
-              menuId={MENU_ID}
-              menuButton={
-                <MobileDrawer label={menuLabel} pathname={pathname}>
-                  {(close) => menu("drawer", close)}
-                </MobileDrawer>
-              }
-              areaSwitcher={<AreaSwitcher areas={areas} active={area.key} />}
-              searchSlot={<SearchPill />}
-              bellSlot={<Bell failing={failing} workspaceId={workspaceId} />}
-              accountSlot={
-                <AccountMenu userName={userName} language={language} />
-              }
-            />
-            <div
-              className={cn(
-                "relative grid min-h-0 grid-cols-[var(--menu-width)_minmax(0,1fr)]",
-                "transition-[grid-template-columns] duration-slow ease-standard",
-                "max-phone:grid-cols-[minmax(0,1fr)]",
-              )}
-            >
-              <aside
-                id={MENU_ID}
-                className="flex min-h-0 min-w-0 flex-col overflow-hidden px-3 pt-2 pb-4 max-phone:hidden"
-              >
-                {menu("rail")}
-              </aside>
-              <main
-                ref={content}
-                id="main"
-                data-testid="content"
-                className={cn(
-                  "min-w-0 overflow-auto overscroll-contain rounded-tl-frame bg-surface outline-none max-phone:rounded-t-frame",
-                  // The page padding and the pinned bar's room (Page); none
-                  // in the Studio, which fills the container.
-                  variant === "full" && PAGE_SCROLL_CONTAINER,
-                )}
-              >
-                {children}
-              </main>
-              {variant === "full" ? (
-                <MenuEdgeToggle
-                  minimized={minimized}
-                  onToggle={toggle}
-                  controls={MENU_ID}
-                />
-              ) : null}
-            </div>
-            <BottomNotice />
-            <NoticeAnnouncer />
-            <ShellPalette
-              key={workspaceId}
-              workspaceId={workspaceId}
-              workspaces={workspaces}
-              projects={projects}
-              activeProjectId={activeProjectId}
-              projectSwitch={projectSwitch}
-              language={language}
-              permissions={permissions}
-              menu={
-                variant === "full" ? (minimized ? "minimized" : "full") : null
-              }
-              toggleMenu={toggle}
-            />
+              {children}
+            </main>
+            {variant === "full" ? (
+              <MenuEdgeToggle
+                minimized={minimized}
+                onToggle={toggle}
+                controls={MENU_ID}
+              />
+            ) : null}
           </div>
-        </PaletteProvider>
-      </CommandRegistryProvider>
-    </NotifyProvider>
+          <ShellNoticeViews />
+          <ShellPalette
+            key={workspaceId}
+            workspaceId={workspaceId}
+            workspaces={workspaces}
+            projects={projects}
+            activeProjectId={activeProjectId}
+            projectSwitch={projectSwitch}
+            language={language}
+            permissions={permissions}
+            menu={
+              variant === "full" ? (minimized ? "minimized" : "full") : null
+            }
+            toggleMenu={toggle}
+          />
+        </div>
+      </PaletteProvider>
+    </CommandRegistryProvider>
+  );
+}
+
+/**
+ * The shell's notice views: the bottom bar below 900 px and the announcer
+ * (the search pill is in the top bar). Mounted with the shell, they say
+ * so (useShellNotices), and OutsideShellNotices draws nothing meanwhile.
+ */
+function ShellNoticeViews() {
+  useShellNotices();
+  return (
+    <>
+      <BottomNotice />
+      <NoticeAnnouncer />
+    </>
   );
 }

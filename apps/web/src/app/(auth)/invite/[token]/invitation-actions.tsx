@@ -7,6 +7,7 @@ import { acceptInvitation, apiErrorMessage } from "@/lib/api";
 import { signOut, signUp } from "@/lib/auth";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { endNoticeSession } from "@/lib/notify/notify-provider";
 
 // Must match INVITATION_TOKEN_HEADER in apps/server/src/auth/index.ts.
 const INVITATION_TOKEN_HEADER = "x-netrics-invitation-token";
@@ -59,6 +60,7 @@ export function InvitationActions({
           onClick={() =>
             run(async () => {
               await signOut();
+              endNoticeSession();
               router.refresh();
             })
           }

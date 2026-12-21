@@ -258,8 +258,4 @@ export const settingsEn = {
   appMeta: {
     description: "netrics — metrics on every screen",
   },
-  deployNotice: {
-    reloading: "netrics was updated — reloading…",
-    onNavigation: "netrics was updated — the page reloads when you move on.",
-  },
 } as const;
