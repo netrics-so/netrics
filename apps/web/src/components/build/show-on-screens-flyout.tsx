@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { DEVICE_REVOKED, type Device } from "@netrics/contracts";
 
-import { useConfirmation } from "@/components/confirm-dialog";
+import { useFormFlyout } from "@/components/form-flyout";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import {
   ApiError,
@@ -233,7 +233,6 @@ function ShowOnScreensPanel({
   const common = useT("common");
   const locale = useLocale();
   const notify = useNotify();
-  const confirm = useConfirmation();
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [touched, setTouched] = useState<Touched>(new Map());
   const [saving, setSaving] = useState(false);
@@ -242,10 +241,7 @@ function ShowOnScreensPanel({
   const [revoked, setRevoked] = useState<readonly string[]>([]);
   /** Each read of the screens; a newer one makes an older answer stale. */
   const [attempt, setAttempt] = useState(0);
-  /** Saved: close once the clean state has rendered. */
-  const [closeWhenClean, setCloseWhenClean] = useState(false);
   const busy = useRef(false);
-  const asking = useRef(false);
 
   // Each opening, and another dashboard opened in place, starts from the
   // screens as they are now.
@@ -258,7 +254,6 @@ function ShowOnScreensPanel({
       setTouched(new Map());
       setFailure(null);
       setRevoked([]);
-      setCloseWhenClean(false);
       setAttempt((n) => n + 1);
     }
   }
@@ -306,31 +301,13 @@ function ShowOnScreensPanel({
     failure.repeated &&
     failure.outstanding === keyOf(changes);
 
-  // After a whole save the guard has seen the flyout clean, so closing
-  // goes back without a question (GuardedFlyout's guard runs first). Not
-  // once it is closed already (Leave at Back while the save ran): a second
-  // close would step back once more.
-  useEffect(() => {
-    if (!closeWhenClean || dirty) return;
-    setCloseWhenClean(false);
-    if (open) onOpenChange(false);
-  }, [closeWhenClean, dirty, open, onOpenChange]);
-
-  async function askToDiscard() {
-    if (asking.current || busy.current) return;
-    asking.current = true;
-    const discard = await confirm.ask({
-      title: t("discardTitle"),
-      text: t("discardText"),
-      confirm: t("discard"),
-      cancel: t("keepEditing"),
-      destructive: true,
-    });
-    asking.current = false;
-    if (discard) onOpenChange(false);
-  }
-  const requestClose = () =>
-    saving ? undefined : dirty ? void askToDiscard() : onOpenChange(false);
+  const flyout = useFormFlyout({
+    open,
+    dirty,
+    busy: saving,
+    onClose: () => onOpenChange(false),
+    discard: { title: t("discardTitle"), text: t("discardText") },
+  });
 
   async function save() {
     if (busy.current || load.status !== "ready" || changes.length === 0 || held)
@@ -428,7 +405,8 @@ function ShowOnScreensPanel({
       });
       onSaved();
       // A screen revoked meanwhile is said in the flyout, which stays.
-      if (gone.length === 0) setCloseWhenClean(true);
+      // A whole save: closes once clean (components/form-flyout).
+      if (gone.length === 0) flyout.closeWhenClean();
       busy.current = false;
       setSaving(false);
       return;
@@ -532,12 +510,7 @@ function ShowOnScreensPanel({
   return (
     <>
       <GuardedFlyout
-        open={open}
-        // Closed this way only when nothing is unsaved, or after Leave at
-        // browser Back (GuardedFlyout): no second question.
-        onOpenChange={(next) =>
-          next || saving ? undefined : onOpenChange(false)
-        }
+        {...flyout.flyoutProps}
         title={t("title")}
         description={t("description", { name: dashboard.name })}
         icon={<Icon name="screen" size={18} />}
@@ -546,8 +519,6 @@ function ShowOnScreensPanel({
         // is no field to start in: it opens on itself, a screen reader
         // reads the title and which dashboard, and Tab goes on from there.
         initialFocus="popup"
-        dirty={dirty}
-        onDiscardRequest={() => void askToDiscard()}
         footer={
           load.status === "gone" ? (
             <Button variant="secondary" onClick={() => onOpenChange(false)}>
@@ -558,7 +529,7 @@ function ShowOnScreensPanel({
               <Button
                 variant="secondary"
                 disabled={saving}
-                onClick={requestClose}
+                onClick={flyout.requestClose}
               >
                 {common("cancel")}
               </Button>
@@ -708,7 +679,7 @@ function ShowOnScreensPanel({
           </FieldGroup>
         )}
       </GuardedFlyout>
-      {confirm.dialog}
+      {flyout.dialog}
     </>
   );
 }

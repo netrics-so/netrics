@@ -13,11 +13,15 @@ import { Skeleton } from "@netrics/ui/components/skeleton";
 import { Spinner } from "@netrics/ui/components/spinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, type FormEvent } from "react";
 
 import { SCREEN_FORMATS } from "@netrics/domain";
 
-import { useConfirmation } from "@/components/confirm-dialog";
+import {
+  FormFailure,
+  useFormFlyout,
+  useOpenings,
+} from "@/components/form-flyout";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { formatRatio } from "@/components/studio-editor/format-attention";
 import { workspacePath } from "@/lib/app-nav";
@@ -59,31 +63,19 @@ export type CreateDashboardFlyoutProps = {
 
 export function CreateDashboardFlyout(props: CreateDashboardFlyoutProps) {
   const open = props.choice !== null;
-  // Each opening is a new form: the flyout stays mounted while closed so
-  // it can slide out, and starts over when it opens again.
-  // How many times it opened (1 when the page loads with it open).
-  const [opening, setOpening] = useState(open ? 1 : 0);
-  const [initial, setInitial] = useState<NewDashboardChoice>(
-    props.choice ?? "blank",
-  );
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setOpening((n) => n + 1);
-      setInitial(props.choice!);
-    }
-  }
-  // Nothing before the first opening: the form reads its templates when
-  // it mounts, which a page that never opens it does not need (nor may
-  // a viewer).
-  if (!open && opening === 0) return null;
+  // Each opening is a new form (components/form-flyout), starting with
+  // its opening choice (the hook reads it once, when it mounts). Nothing
+  // before the first opening: the form reads its templates when it
+  // mounts, which a page that never opens it does not need (nor may a
+  // viewer).
+  const opening = useOpenings(open);
+  if (opening === 0) return null;
   return (
     <CreateDashboardPanel
       key={opening}
       {...props}
       open={open}
-      initial={initial}
+      initial={props.choice ?? "blank"}
     />
   );
 }
@@ -104,11 +96,15 @@ function CreateDashboardPanel({
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
-  const confirm = useConfirmation();
   const formId = `${useId()}new-dashboard`;
   const create = useCreateDashboard({ workspaceId, projectId, initial });
-  const asking = useRef(false);
-  const banner = useRef<HTMLDivElement>(null);
+  const flyout = useFormFlyout({
+    open,
+    dirty: create.dirty,
+    busy: create.submitting,
+    onClose: () => onOpenChange(false),
+    discard: { title: t("discardTitle"), text: t("discardText") },
+  });
   const nameField = useRef<HTMLInputElement>(null);
   const { choice, templates } = create;
   // Made, and the way to it released (the navigation gave up, or the
@@ -121,33 +117,11 @@ function CreateDashboardPanel({
     if (made) madeBanner.current?.focus();
   }, [made]);
 
-  // A failure takes the focus where it is told.
-  useEffect(() => {
-    if (create.error) banner.current?.focus();
-  }, [create.error]);
+  // A name error takes the focus at the name (a failure no field owns
+  // takes it at the top: FormFailure).
   useEffect(() => {
     if (create.nameError) nameField.current?.focus();
   }, [create.nameError]);
-
-  async function askToDiscard() {
-    if (asking.current || create.submitting) return;
-    asking.current = true;
-    const discard = await confirm.ask({
-      title: t("discardTitle"),
-      text: t("discardText"),
-      confirm: t("discard"),
-      cancel: t("keepEditing"),
-      destructive: true,
-    });
-    asking.current = false;
-    if (discard) onOpenChange(false);
-  }
-  const requestClose = () =>
-    create.submitting
-      ? undefined
-      : create.dirty
-        ? void askToDiscard()
-        : onOpenChange(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -206,20 +180,13 @@ function CreateDashboardPanel({
   return (
     <>
       <GuardedFlyout
-        open={open}
-        // Closed this way only when nothing is unsaved, or after Leave at
-        // browser Back (GuardedFlyout): no second question.
-        onOpenChange={(next) =>
-          next || create.submitting ? undefined : onOpenChange(false)
-        }
+        {...flyout.flyoutProps}
         title={page("newDashboard")}
         {...(projectName !== null
           ? { description: t("inProject", { project: projectName }) }
           : {})}
         icon={<Icon name="dashboard" size={18} />}
         closeLabel={common("close")}
-        dirty={create.dirty}
-        onDiscardRequest={() => void askToDiscard()}
         data-testid="create-dashboard-flyout"
         footer={
           made ? (
@@ -238,7 +205,7 @@ function CreateDashboardPanel({
               <Button
                 variant="secondary"
                 disabled={create.submitting}
-                onClick={requestClose}
+                onClick={flyout.requestClose}
               >
                 {common("cancel")}
               </Button>
@@ -275,18 +242,9 @@ function CreateDashboardPanel({
             onSubmit={(event) => void submit(event)}
             noValidate
           >
-            {create.error ? (
-              <Banner
-                ref={banner}
-                tone="error"
-                role="alert"
-                tabIndex={-1}
-                title={t("failed")}
-                className="outline-none focus-visible:focus-ring"
-              >
-                {create.error}
-              </Banner>
-            ) : null}
+            <FormFailure title={create.error ? t("failed") : null}>
+              {create.error}
+            </FormFailure>
 
             <Field
               label={t("name")}
@@ -471,7 +429,7 @@ function CreateDashboardPanel({
           </form>
         )}
       </GuardedFlyout>
-      {confirm.dialog}
+      {flyout.dialog}
     </>
   );
 }

@@ -6,6 +6,7 @@ import type { Goal, WorkspaceMetric } from "@netrics/contracts";
 
 import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { commonEn } from "@/messages/common/en";
 import { typeInto } from "@/test/interact";
 import { goalsEn } from "@/messages/goals/en";
 
@@ -101,7 +102,7 @@ async function open(target: Goal | "new", edit = true) {
       can={{ edit, remove: edit }}
       onOpenChange={() => {}}
       onSaved={() => {}}
-      onDelete={() => {}}
+      onDelete={async () => false}
     />,
   ));
 }
@@ -195,6 +196,51 @@ describe("GoalFlyout", () => {
     expect(buttons(t.delete)).toHaveLength(1);
   });
 
+  it("an unchanged goal: Save is disabled with the reason and sends nothing", async () => {
+    updateGoal.mockReset();
+    await open(goal);
+    const save = buttons(t.save)[0]!;
+    expect(
+      save.getAttribute("aria-disabled") ??
+        String((save as HTMLButtonElement).disabled),
+    ).toBe("true");
+    const reasons = (save.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    expect(reasons).toContain(commonEn.common.nothingToSave);
+    await act(async () =>
+      flyout().querySelector<HTMLFormElement>("form")!.requestSubmit(),
+    );
+    expect(updateGoal).not.toHaveBeenCalled();
+  });
+
+  it("a failed save is told at the top of the form and takes the focus", async () => {
+    updateGoal.mockReset();
+    updateGoal.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await open(goal);
+    const name = control(t.name) as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
+      setter.call(name, "Revenue DE 2");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      flyout().querySelector<HTMLFormElement>("form")!.requestSubmit();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const alert = flyout().querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert).not.toBeNull();
+    expect(document.activeElement).toBe(alert);
+    expect(alert.compareDocumentPosition(name)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(name.value).toBe("Revenue DE 2");
+  });
+
   it("a viewer's flyout has no Save and every field read-only", async () => {
     await open(goal, false);
     expect(buttons(t.save)).toHaveLength(0);
@@ -242,7 +288,7 @@ describe("GoalFlyout: a save conflict belongs to its draft (#1207)", () => {
             if (!next) setTarget(null);
           }}
           onSaved={() => setTarget(null)}
-          onDelete={() => {}}
+          onDelete={async () => false}
         />
       );
     }
@@ -258,7 +304,7 @@ describe("GoalFlyout: a save conflict belongs to its draft (#1207)", () => {
     await click(buttons("Cancel")[0]!);
     const discard = [
       ...document.querySelectorAll<HTMLElement>('[role="alertdialog"] button'),
-    ].find((button) => button.textContent === t.discard)!;
+    ].find((button) => button.textContent === commonEn.common.discard)!;
     await click(discard);
     expect(flyout()).toBeNull();
 

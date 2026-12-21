@@ -117,6 +117,8 @@ let show: (next: ScreenRow | null) => void = () => {};
 const changes: boolean[] = [];
 const revoked: string[] = [];
 const elsewhere: string[] = [];
+/** The page's Revoke: its question and request (screens-table's). */
+let revokeAnswer: () => Promise<boolean> = async () => true;
 function Page({
   initial,
   canManage,
@@ -140,7 +142,14 @@ function Page({
         changes.push(next);
         if (!next) setOpen(null);
       }}
-      onRevoked={(id) => revoked.push(id)}
+      onRevoke={async (screen, onSending) => {
+        const done = await revokeAnswer();
+        if (done) {
+          onSending();
+          revoked.push(screen.id);
+        }
+        return done;
+      }}
       onRevokedElsewhere={(id) => elsewhere.push(id)}
     />
   );
@@ -164,6 +173,7 @@ beforeEach(() => {
   changes.length = 0;
   revoked.length = 0;
   elsewhere.length = 0;
+  revokeAnswer = async () => true;
 });
 afterEach(async () => {
   await unmount?.();
@@ -362,11 +372,21 @@ describe("ScreenFlyout", () => {
     expect(changes).toEqual([false]);
   });
 
-  it("an unchanged form sends nothing and closes", async () => {
+  it("an unchanged form: Save is disabled with the reason, nothing is sent", async () => {
     await mount();
+    const save = button(flyout(), common.save)!;
+    expect(save.getAttribute("aria-disabled") ?? String(save.disabled)).toBe(
+      "true",
+    );
+    expect(describedBy(save)).toContain(common.nothingToSave);
     await submit();
     expect(updateDevice).not.toHaveBeenCalled();
-    expect(changes).toEqual([false]);
+    expect(changes).toEqual([]);
+    // A change undone is no change again.
+    await type(nameInput(), "Atrium");
+    expect(describedBy(button(flyout(), common.save)!)).not.toContain(
+      common.nothingToSave,
+    );
   });
 
   it("an empty name is said at the field and nothing is sent", async () => {
@@ -401,6 +421,11 @@ describe("ScreenFlyout", () => {
     await submit();
     const alert = flyout()!.querySelector('[role="alert"]')!;
     expect(alert.textContent).toContain(t.gone);
+    // At the top of the flyout's body, with the focus (FormFailure).
+    expect(document.activeElement).toBe(alert);
+    expect(alert.compareDocumentPosition(nameInput())).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(nameInput().value).toBe("Atrium");
     expect(changes).toEqual([]);
 
@@ -432,10 +457,12 @@ describe("ScreenFlyout", () => {
     expect(button(flyout(), t.revoke)).toBeUndefined();
     expect(changes).toEqual([]);
 
-    // The refreshed list: the row is revoked now; the alert stays.
+    // The refreshed list: the row is revoked now; the alert stays, in
+    // place of the revoked notice (one notice).
     await act(async () => show(row("revoked")));
     await settle();
-    expect(flyout()!.textContent).toContain("no longer shows data");
+    expect(flyout()!.textContent).not.toContain("no longer shows data");
+    expect(flyout()!.querySelectorAll('[data-slot="banner"]')).toHaveLength(1);
     expect(flyout()!.querySelector('[role="alert"]')!.textContent).toContain(
       t.revokedElsewhere,
     );
@@ -488,7 +515,7 @@ describe("ScreenFlyout", () => {
     await act(async () => button(flyout(), common.cancel)!.click());
     await settle();
     expect(question()).not.toBeNull();
-    await act(async () => button(question(), t.keepEditing)!.click());
+    await act(async () => button(question(), common.keepEditing)!.click());
     await settle();
     expect(nameInput().value).toBe("Atrium");
 
@@ -499,7 +526,7 @@ describe("ScreenFlyout", () => {
     });
     await settle();
     expect(question()).not.toBeNull();
-    await act(async () => button(question(), t.discard)!.click());
+    await act(async () => button(question(), common.discard)!.click());
     await settle();
     expect(changes).toEqual([false, false, false]);
   });
@@ -555,28 +582,14 @@ describe("ScreenFlyout", () => {
     );
   });
 
-  it("Revoke asks, sends once, tells the page and closes", async () => {
-    revokeDevice.mockResolvedValue({
-      device: { ...row().device, revokedAt: ago(0) },
-    });
+  it("Revoke is the page's (its question and request); revoked, the flyout closes clean", async () => {
     await mount();
+    await type(nameInput(), "Atrium");
     await act(async () => button(flyout(), t.revoke)!.click());
     await settle();
-    const ask = [
-      ...document.querySelectorAll<HTMLElement>('[data-slot="modal"]'),
-    ].find((modal) =>
-      modal.textContent?.includes(
-        screensEn.screens.revokeTitle.replace("{name}", "Lobby TV"),
-      ),
-    )!;
-    expect(ask.textContent).toContain(screensEn.screens.revokeText);
-    await act(async () =>
-      button(ask, screensEn.screens.revokeConfirm)!.click(),
-    );
-    await settle();
-    expect(revokeDevice).toHaveBeenCalledTimes(1);
-    expect(revokeDevice).toHaveBeenCalledWith("w1", "s1");
     expect(revoked).toEqual(["s1"]);
+    // The settings went with the screen: nothing is asked on the way out.
+    expect(question()).toBeNull();
     expect(changes).toEqual([false]);
   });
 
@@ -617,25 +630,12 @@ describe("ScreenFlyout", () => {
     expect(question()).toBeNull();
   });
 
-  it("a failed Revoke says why and keeps the flyout and its input", async () => {
-    revokeDevice.mockRejectedValue(new ApiError(500, "internal_error"));
+  it("a Revoke not done (cancelled, or failed: the page says why) keeps the flyout and its input", async () => {
+    revokeAnswer = async () => false;
     await mount();
     await type(nameInput(), "Atrium");
     await act(async () => button(flyout(), t.revoke)!.click());
     await settle();
-    const ask = [
-      ...document.querySelectorAll<HTMLElement>('[data-slot="modal"]'),
-    ].find((modal) =>
-      modal.textContent?.includes(screensEn.screens.revokeText),
-    )!;
-    await act(async () =>
-      button(ask, screensEn.screens.revokeConfirm)!.click(),
-    );
-    await settle(400);
-    expect(revokeDevice).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "error" }),
-    );
     expect(revoked).toEqual([]);
     expect(changes).toEqual([]);
     expect(nameInput().value).toBe("Atrium");

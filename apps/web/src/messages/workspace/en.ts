@@ -249,8 +249,6 @@ export const workspaceEn = {
         "{name} is paired. Choose what it shows in its settings.",
       discardTitle: "Discard this pairing?",
       discardText: "The code and what you chose are not kept.",
-      discard: "Discard",
-      keepEditing: "Keep pairing",
       approve: {
         pageTitle: "Pair a screen · netrics",
         title: "Pair a screen",

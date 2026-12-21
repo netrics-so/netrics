@@ -249,7 +249,7 @@ describe("PairFlyout", () => {
     expect(question()).not.toBeNull();
     await act(async () =>
       [...question()!.querySelectorAll("button")]
-        .find((b) => b.textContent?.trim() === t.keepEditing)!
+        .find((b) => b.textContent?.trim() === common.keepEditing)!
         .click(),
     );
     await settle(400);
@@ -261,7 +261,7 @@ describe("PairFlyout", () => {
     expect(question()).not.toBeNull();
     await act(async () =>
       [...question()!.querySelectorAll("button")]
-        .find((b) => b.textContent?.trim() === t.discard)!
+        .find((b) => b.textContent?.trim() === common.discard)!
         .click(),
     );
     await settle(400);

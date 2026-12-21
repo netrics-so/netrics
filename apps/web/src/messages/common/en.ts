@@ -10,6 +10,11 @@ export const commonEn = {
     leave: "Leave",
     stay: "Stay",
     leaveUnsaved: "You have unsaved changes. Leave and lose them?",
+    /** The answers of a form flyout's discard question. */
+    discard: "Discard",
+    keepEditing: "Keep editing",
+    /** Why Save is disabled on an edit form with nothing changed. */
+    nothingToSave: "No changes to save.",
     close: "Close",
     back: "Back",
     continue: "Continue",

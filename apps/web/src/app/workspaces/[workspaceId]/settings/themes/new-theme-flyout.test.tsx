@@ -138,13 +138,16 @@ describe("NewThemeFlyout", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("tells another failure as an error notice, keeps the input, and sends again", async () => {
+  it("tells another failure at the top of the form with the focus, keeps the input, and sends again", async () => {
     createTheme.mockRejectedValueOnce(new ApiError(500, "internal_error"));
     await type("Lobby night");
     await submit();
-    expect(notify).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "error" }),
-    );
+    // One place for a failed save in every flyout (FormFailure), not a
+    // notice that goes away.
+    expect(notify).not.toHaveBeenCalled();
+    const alert = flyout()!.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert).not.toBeNull();
+    expect(document.activeElement).toBe(alert);
     expect(nameInput().value).toBe("Lobby night");
     expect(flyout()).not.toBeNull();
 
@@ -188,7 +191,9 @@ describe("NewThemeFlyout", () => {
     expect(discardQuestion()).not.toBeNull();
     expect(changes).toEqual([false]);
     // Keep editing: the input stays.
-    await act(async () => button(discardQuestion()!, t.keepEditing).click());
+    await act(async () =>
+      button(discardQuestion()!, commonEn.common.keepEditing).click(),
+    );
     await settle();
     expect(nameInput().value).toBe("Half done");
 
@@ -200,7 +205,9 @@ describe("NewThemeFlyout", () => {
     await settle();
     expect(discardQuestion()).not.toBeNull();
     expect(changes).toEqual([false]);
-    await act(async () => button(discardQuestion()!, t.discard).click());
+    await act(async () =>
+      button(discardQuestion()!, commonEn.common.discard).click(),
+    );
     await settle();
     expect(changes).toEqual([false, false]);
   });

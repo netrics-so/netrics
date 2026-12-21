@@ -38,7 +38,6 @@ import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
 import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
-import { useUrlState } from "@/components/page/use-url-state";
 import type { StudioCurrency } from "@/components/studio-editor/widget-panel";
 import { apiErrorMessage, deleteGoal } from "@/lib/api";
 import {
@@ -425,7 +424,6 @@ export function GoalsList({
   const router = useRouter();
   const notify = useNotify();
   const confirm = useConfirmation();
-  const { shallow } = useUrlState();
   const canPick = goalMetrics(metrics).length > 0;
   const mayCreate = can.create && canPick;
 
@@ -440,8 +438,14 @@ export function GoalsList({
   const raw = useSearchParams().get("goal");
   const ids = useMemo(() => new Set(goals.map((goal) => goal.id)), [goals]);
   const createReason = can.createReason;
+  // Goals deleted here while their flyout closes: still valid in the URL
+  // until the flyout's own Back has taken the parameter away.
+  const deletedHere = useRef(new Set<string>());
   const flyout = useFlyoutParam("goal", {
-    valid: (value) => (value === "new" ? mayCreate : ids.has(value)),
+    valid: (value) =>
+      value === "new"
+        ? mayCreate
+        : ids.has(value) || deletedHere.current.has(value),
     invalidNotice:
       raw === "new" ? (createReason ?? t("goalGone")) : t("goalGone"),
   });
@@ -486,8 +490,13 @@ export function GoalsList({
   );
 
   const busy = useRef(false);
-  async function remove(goal: Goal) {
-    if (busy.current || !can.remove) return;
+  /**
+   * Delete, from a row's menu or the goal's flyout: asks, sends, says so
+   * and reads the list again; true when the goal was deleted. A flyout
+   * open on it closes itself once it is clean.
+   */
+  async function remove(goal: Goal): Promise<boolean> {
+    if (busy.current || !can.remove) return false;
     busy.current = true;
     try {
       const names = goal.dashboards.map((dashboard) => dashboard.name);
@@ -505,18 +514,20 @@ export function GoalsList({
         cancel: common("cancel"),
         destructive: true,
       });
-      if (!sure) return;
+      if (!sure) return false;
       await deleteGoal(workspaceId, goal.id);
       // Where the focus goes once the row is gone (I2): the next row, the
       // previous one, or New goal when none is left.
       moveFocusAfter(goal.id, neighbourOf(goal.id));
-      // Its flyout goes first, so the list read next never finds an id
-      // that is gone in the URL.
-      if (flyout.value === goal.id) shallow({ goal: null }, "replace");
+      // Its flyout closes itself (Back); until then the list read next
+      // must not take its id in the URL for one that is gone.
+      deletedHere.current.add(goal.id);
       notify({ kind: "success", title: t("deleted", { name: goal.name }) });
       router.refresh();
+      return true;
     } catch (cause) {
       notify({ kind: "error", title: apiErrorMessage(cause, locale) });
+      return false;
     } finally {
       busy.current = false;
     }
@@ -693,12 +704,10 @@ export function GoalsList({
               ? t("created", { name: goal.name })
               : t("saved", { name: goal.name }),
           });
-          // Clean already: the flyout's parameter goes in place (never a
-          // step back after a save), and the list is read again.
-          shallow({ goal: null }, "replace");
+          // The flyout closes itself once clean (Back, no entry left).
           router.refresh();
         }}
-        onDelete={(goal) => void remove(goal)}
+        onDelete={remove}
       />
       {confirm.dialog}
     </>

@@ -21,9 +21,14 @@ import { IconButton } from "@netrics/ui/components/icon-button";
 import { Input } from "@netrics/ui/components/input";
 import { Section } from "@netrics/ui/components/section";
 import { Select, type SelectOption } from "@netrics/ui/components/select";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
-import { useConfirmation } from "@/components/confirm-dialog";
+import {
+  FormFailure,
+  useFormFlyout,
+  useOpenings,
+  useUnchangedReason,
+} from "@/components/form-flyout";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import {
   useCurrencies,
@@ -69,8 +74,10 @@ const ALL_RESOURCES = "__all__";
  * goal, as URL state of the list (`?goal=new|<id>`, the table's
  * useFlyoutParam). It stays mounted while the page shows, so it can slide
  * in and out and its GuardedFlyout keeps the work it holds: each opening
- * starts a new draft (useGoalForm), the last goal stays in sight while
- * it closes.
+ * is a new form (components/form-flyout), the last goal stays in sight
+ * while it closes. A save, and a delete from its footer, close it once
+ * it is clean (Back, so no entry is left behind); Save on an unchanged
+ * goal is disabled with the reason; a failed save is told at the top.
  *
  * Fields in the spec's order: Name; the metric binding (Source, Metric,
  * the app or site where the metric has resources, Aggregation where it
@@ -80,17 +87,7 @@ const ALL_RESOURCES = "__all__";
  * its loading hooks, imported where they are. A role that may not edit
  * sees every field read-only and no Save.
  */
-export function GoalFlyout({
-  workspaceId,
-  goal,
-  metrics,
-  currency,
-  can,
-  removeReason,
-  onOpenChange,
-  onSaved,
-  onDelete,
-}: {
+type GoalFlyoutProps = {
   workspaceId: string;
   /** The goal shown; "new" for a new one; null while closed. */
   goal: Goal | "new" | null;
@@ -101,68 +98,96 @@ export function GoalFlyout({
   /** Why Delete is disabled, when it is (a role without dashboards:delete). */
   removeReason?: string | undefined;
   onOpenChange: (open: boolean) => void;
-  /** Saved: the page closes the flyout and reads the list again. */
+  /** Saved: the page says so and reads the list again; the flyout closes. */
   onSaved: (goal: Goal, created: boolean) => void;
-  onDelete: (goal: Goal) => void;
+  /** The page's Delete (its question and request): true once deleted. */
+  onDelete: (goal: Goal) => Promise<boolean>;
+};
+
+export function GoalFlyout(props: GoalFlyoutProps) {
+  const open = props.goal !== null;
+  // The last goal stays while it closes; each opening is a new form.
+  const [shown, setShown] = useState<Goal | "new">(props.goal ?? "new");
+  if (props.goal !== null && props.goal !== shown) setShown(props.goal);
+  const opening = useOpenings(open);
+  if (opening === 0) return null;
+  return (
+    <GoalPanel
+      key={opening}
+      {...props}
+      opening={opening}
+      open={open}
+      current={props.goal ?? shown}
+    />
+  );
+}
+
+function GoalPanel({
+  workspaceId,
+  metrics,
+  currency,
+  can,
+  removeReason,
+  onOpenChange,
+  onSaved,
+  onDelete,
+  opening,
+  open,
+  current,
+}: GoalFlyoutProps & {
+  opening: number;
+  open: boolean;
+  current: Goal | "new";
 }) {
   const t = useT("goals.flyout");
   const common = useT("common");
   const locale = useLocale();
-  const confirm = useConfirmation();
   const formId = `${useId()}goal`;
-  const open = goal !== null;
-
-  // Each opening is a new draft; the last goal stays while it closes.
-  const [session, setSession] = useState(0);
-  const [wasOpen, setWasOpen] = useState(open);
-  const [shown, setShown] = useState<Goal | "new">(goal ?? "new");
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setSession((count) => count + 1);
-  }
-  if (goal !== null && goal !== shown) setShown(goal);
-  const current = goal ?? shown;
   const existing = current === "new" ? null : current;
+  const [deleted, setDeleted] = useState(false);
 
   const form = useGoalForm({
     workspaceId,
     goal: existing,
     metrics,
-    session,
+    session: opening,
     // A save conflict's "Save mine anyway" saved: as after Save.
-    onSaved: (saved) => onSaved(saved, false),
+    onSaved: (saved) => {
+      onSaved(saved, false);
+      flyout.closeWhenClean();
+    },
     // The goal deleted meanwhile: the flyout's own Close (it asks about
     // the unsaved input).
-    leave: { label: common("close"), onLeave: () => requestClose() },
+    leave: { label: common("close"), onLeave: () => flyout.requestClose() },
   });
   const readOnly = !can.edit;
-  const dirty = !readOnly && form.dirty;
-  const asking = useRef(false);
-
-  async function askToDiscard() {
-    if (asking.current || form.saving) return;
-    asking.current = true;
-    const discard = await confirm.ask({
-      title: t("discardTitle"),
-      text: t("discardText"),
-      confirm: t("discard"),
-      cancel: t("keepEditing"),
-      destructive: true,
-    });
-    asking.current = false;
-    if (!discard) return;
+  const flyout = useFormFlyout({
+    open,
+    dirty: !readOnly && !deleted && form.dirty,
+    busy: form.saving,
+    onClose: () => onOpenChange(false),
+    discard: { title: t("discardTitle"), text: t("discardText") },
     // The draft is discarded: its save conflict's choice too (#1207).
-    form.conflict.dismiss();
-    onOpenChange(false);
-  }
-  const requestClose = () =>
-    form.saving ? undefined : dirty ? void askToDiscard() : onOpenChange(false);
+    onDiscard: () => form.conflict.dismiss(),
+  });
+  // Saving an unchanged goal does nothing: Save says so.
+  const unchanged = useUnchangedReason(existing === null || form.dirty);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (readOnly) return;
+    if (readOnly || unchanged !== null) return;
     const saved = await form.save();
-    if (saved) onSaved(saved, existing === null);
+    if (!saved) return;
+    onSaved(saved, existing === null);
+    flyout.closeWhenClean();
+  }
+
+  async function remove(goal: Goal) {
+    if (!(await onDelete(goal))) return;
+    // Gone: nothing is unsaved any more, and it closes.
+    form.conflict.dismiss();
+    setDeleted(true);
+    flyout.closeWhenClean();
   }
 
   const metric = form.binding ? findMetric(metrics, form.binding) : undefined;
@@ -178,18 +203,11 @@ export function GoalFlyout({
   return (
     <>
       <GuardedFlyout
-        open={open}
-        // Closed this way only when nothing is unsaved, or after Leave at
-        // browser Back (GuardedFlyout): no second question.
-        onOpenChange={(next) =>
-          next || form.saving ? undefined : onOpenChange(false)
-        }
+        {...flyout.flyoutProps}
         title={existing ? existing.name : t("newTitle")}
         {...(description ? { description } : {})}
         icon={<Icon name="goal" size={18} />}
         closeLabel={common("close")}
-        dirty={dirty}
-        onDiscardRequest={() => void askToDiscard()}
         data-testid="goal-flyout"
         footerStart={
           existing && can.edit ? (
@@ -200,7 +218,7 @@ export function GoalFlyout({
               {...(!can.remove && removeReason
                 ? { disabledReason: removeReason }
                 : {})}
-              onClick={() => onDelete(existing)}
+              onClick={() => void remove(existing)}
             >
               {t("delete")}
             </Button>
@@ -216,11 +234,17 @@ export function GoalFlyout({
               <Button
                 variant="secondary"
                 disabled={form.saving}
-                onClick={requestClose}
+                onClick={flyout.requestClose}
               >
                 {common("cancel")}
               </Button>
-              <Button type="submit" form={formId} loading={form.saving}>
+              <Button
+                type="submit"
+                form={formId}
+                loading={form.saving}
+                disabled={unchanged !== null}
+                {...(unchanged !== null ? { disabledReason: unchanged } : {})}
+              >
                 {existing ? t("save") : t("create")}
               </Button>
             </>
@@ -233,12 +257,9 @@ export function GoalFlyout({
           onSubmit={(event) => void submit(event)}
           noValidate
         >
+          <FormFailure title={form.error} />
           {form.conflict.banner}
-          {form.error ? (
-            <Banner tone="error" role="alert" title={form.error} />
-          ) : null}
           <GoalFields
-            key={`${session}|${existing?.id ?? "new"}`}
             workspaceId={workspaceId}
             form={form}
             metrics={metrics}
@@ -248,7 +269,7 @@ export function GoalFlyout({
           />
         </form>
       </GuardedFlyout>
-      {confirm.dialog}
+      {flyout.dialog}
     </>
   );
 }
@@ -267,7 +288,7 @@ function withoutDimension(
 
 type FilterRow = { dimension: string; value: string | null };
 
-/** The flyout's fields; keyed by the opening, so filter rows start anew. */
+/** The flyout's fields; each opening mounts them anew (filter rows too). */
 function GoalFields({
   workspaceId,
   form,

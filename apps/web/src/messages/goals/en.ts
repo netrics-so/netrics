@@ -160,8 +160,6 @@ export const goalsEn = {
       delete: "Delete goal",
       discardTitle: "Discard your changes?",
       discardText: "What you entered is lost.",
-      discard: "Discard",
-      keepEditing: "Keep editing",
     },
     form: {
       createTitle: "New goal",

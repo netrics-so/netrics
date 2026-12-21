@@ -1,12 +1,12 @@
 "use client";
 
-import { Banner } from "@netrics/ui/components/banner";
 import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { Select } from "@netrics/ui/components/select";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
+import { FormFailure } from "@/components/form-flyout";
 import { useT } from "@/lib/i18n/client";
 
 import type { Pairing } from "./use-pairing";
@@ -83,9 +83,9 @@ export function PairingForm({
 
   // A Pair screen that came back with a problem at a field (or was
   // refused before a request): the focus goes there, the Code first. Any
-  // other failure: back where it was when the form was sent (the fields
-  // are disabled meanwhile, which drops it). Not when the lookup finds a
-  // wrong code while the person types.
+  // other failure is told at the top of the form, which takes the focus
+  // (FormFailure). Not when the lookup finds a wrong code while the
+  // person types.
   const showId = `${useId()}show`;
   const [attempt, setAttempt] = useState(0);
   const focusPending = useRef<Element | null | false>(false);
@@ -103,17 +103,7 @@ export function PairingForm({
         if (active === null || active === document.body || active === had)
           document.getElementById(showId)?.focus();
       }, 0);
-    else if (error && had instanceof HTMLElement && had.isConnected)
-      had.focus();
-  }, [
-    attempt,
-    submitting,
-    codeError,
-    nameError,
-    dashboardError,
-    error,
-    showId,
-  ]);
+  }, [attempt, submitting, codeError, nameError, dashboardError, showId]);
 
   // A code that came with the link (nobody typed it) and that the lookup
   // rejects: the Code field takes the focus, while nothing else has it.
@@ -139,6 +129,7 @@ export function PairingForm({
       onSubmit={submit}
       noValidate
     >
+      <FormFailure title={error} attempt={attempt} />
       <Field label={t("code")} {...(codeError ? { error: codeError } : {})}>
         <Input
           ref={codeInput}
@@ -204,7 +195,6 @@ export function PairingForm({
           onChange={(event) => pairing.setName(event.target.value)}
         />
       </Field>
-      {error ? <Banner tone="error" role="alert" title={error} /> : null}
       {/* Always in sight above the button: where the screen goes, and
           the one check against a screen someone else holds up. */}
       <div className="flex min-w-0 flex-col gap-1 text-[13px] leading-5 break-words text-ink-muted">

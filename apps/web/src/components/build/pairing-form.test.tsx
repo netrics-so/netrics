@@ -185,7 +185,7 @@ describe("PairingForm", () => {
     expect(document.activeElement).toBe(code);
   });
 
-  it("after a dashboard or another failure the focus is back where it was (M4)", async () => {
+  it("after a dashboard failure the focus is on Show; another failure is told at the top and takes the focus", async () => {
     const t = workspaceEn.devices.pairing;
     ({ unmount } = await mountI18n(<Form initialCode="ACDE-FGHJ" />));
     await settle();
@@ -206,7 +206,14 @@ describe("PairingForm", () => {
       document.querySelector<HTMLFormElement>("form")!.requestSubmit(),
     );
     await settle();
-    expect(document.activeElement).toBe(name);
+    // One place for a failure no field owns: the alert at the top of the
+    // form (components/form-flyout, FormFailure), with the focus on it.
+    const alert = document.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert.textContent).toContain("Failed to fetch");
+    expect(document.activeElement).toBe(alert);
+    expect(alert.compareDocumentPosition(field(t.code)!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("a wrong code after Pair screen is the Code field's error, with the focus on it", async () => {

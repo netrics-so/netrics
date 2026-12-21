@@ -666,7 +666,7 @@ describe("ScreensTable", () => {
       );
     expect(question()).toBeDefined();
     await act(async () =>
-      buttonNamed(question()!, t.flyout.keepEditing)!.click(),
+      buttonNamed(question()!, commonEn.common.keepEditing)!.click(),
     );
     await settle();
     expect(flyout()).not.toBeNull();
@@ -675,7 +675,9 @@ describe("ScreensTable", () => {
 
     await act(async () => cancel().click());
     await settle();
-    await act(async () => buttonNamed(question()!, t.flyout.discard)!.click());
+    await act(async () =>
+      buttonNamed(question()!, commonEn.common.discard)!.click(),
+    );
     await settle();
     expect(window.location.search).toBe("");
   });

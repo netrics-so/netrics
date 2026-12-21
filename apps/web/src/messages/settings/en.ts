@@ -154,8 +154,6 @@ export const settingsEn = {
       create: "Create theme",
       discardTitle: "Discard the new theme?",
       discardText: "What you entered is lost.",
-      discard: "Discard",
-      keepEditing: "Keep editing",
     },
     editor: {
       name: "Theme name",

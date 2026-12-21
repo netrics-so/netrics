@@ -162,8 +162,6 @@ export const goalsDe: Catalog<typeof goalsEn> = {
       delete: "Ziel löschen",
       discardTitle: "Deine Änderungen verwerfen?",
       discardText: "Was du eingegeben hast, geht verloren.",
-      discard: "Verwerfen",
-      keepEditing: "Weiter bearbeiten",
     },
     form: {
       createTitle: "Neues Ziel",

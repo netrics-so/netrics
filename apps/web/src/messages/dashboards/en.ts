@@ -170,8 +170,6 @@ export const dashboardsEn = {
     unlinkConfirm: "Unlink",
     discardTitle: "Discard your changes?",
     discardText: "What you chose here is lost.",
-    discard: "Discard",
-    keepEditing: "Keep editing",
     flyout: {
       addTitle: "Add product",
       editTitle: "Change {name}",
@@ -422,8 +420,6 @@ export const dashboardsEn = {
     },
     discardTitle: "Discard your choice of screens?",
     discardText: "The screens keep showing what they show now.",
-    discard: "Discard",
-    keepEditing: "Keep choosing",
     notFound: "That dashboard doesn’t exist any more.",
     noAccess: "Only owners and admins choose which screens show a dashboard.",
   },
@@ -966,8 +962,6 @@ export const dashboardsEn = {
     failed: "The dashboard could not be created",
     discardTitle: "Discard this dashboard?",
     discardText: "What you entered is not saved.",
-    discard: "Discard",
-    keepEditing: "Keep editing",
   },
   /**
    * The App Portfolio install wizard (stage 3, plan Task 22): Sources,
