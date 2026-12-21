@@ -630,6 +630,39 @@ describe("POST /v1/email-confirmation", () => {
     }
   });
 
+  it("claims no account could have (control characters, wrong types, oversized) answer the one 400, reach no query and log nothing", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const marker = "hostile-claim-marker";
+    const payloads: Array<Record<string, unknown>> = [
+      { email: `nul\u0000${marker}@example.org`, userId: "u1" },
+      { email: "a@example.org", userId: `u\u0000${marker}` },
+      { email: `tab\t${marker}@example.org`, userId: "u1" },
+      { email: `del\u007f${marker}@example.org`, userId: "u1" },
+      { email: `${marker}-no-at-sign`, userId: "u1" },
+      { email: "a@example.org", userId: `${marker} with spaces` },
+      { email: `${"x".repeat(400)}${marker}@example.org`, userId: "u1" },
+      { email: "a@example.org", userId: `${"x".repeat(200)}${marker}` },
+      { email: ["a@example.org"], userId: "u1" },
+      { email: "a@example.org", userId: 7 },
+    ];
+    const at = logs.length;
+    for (const payload of payloads) {
+      const response = await confirm(mail, {
+        token: signedToken(
+          { ...payload, iat: now, exp: now + 3600 },
+          "another-secret-another-secret-another-secret",
+        ),
+      });
+      expect(response.statusCode, JSON.stringify(payload)).toBe(400);
+      expect(response.body).toBe('{"error":"confirmation_link_invalid"}');
+    }
+    const written = logs.slice(at);
+    for (const line of written) {
+      expect(line).not.toContain(marker);
+      expect(line).not.toContain('"level":50');
+    }
+  });
+
   it("a token for an address that changed since refuses (the account no longer has it)", async () => {
     await signUp(mail, "moved@example.org");
     const token = mailedToken(mail, "moved@example.org");
@@ -725,6 +758,27 @@ describe("accepting an invitation", () => {
     );
     expect(accepted.statusCode).toBe(200);
     expect(await isConfirmed(mail, "accept-me@example.org")).toBe(true);
+  });
+
+  it("an emailed invitation confirms only the address it was mailed to", async () => {
+    const owner = await ownerWorkspace(mail, "drift-owner@example.org");
+    const cookie = await signUp(mail, "drift@example.org");
+    const token = await inviteToken(mail, owner, "drift@example.org");
+    // The login record's address differs from the app's user row (the row
+    // the accept checks): the mailed link proves drift@, not the other.
+    await mail.admin`
+      update auth."user" set email = 'drift-login@example.org'
+      where email = 'drift@example.org'`;
+    const accepted = await call(
+      mail,
+      "POST",
+      `/v1/invitations/${token}/accept`,
+      {
+        cookie,
+      },
+    );
+    expect(accepted.statusCode).toBe(200);
+    expect(await isConfirmed(mail, "drift-login@example.org")).toBe(false);
   });
 
   it("a link-delivered one does not", async () => {

@@ -19,6 +19,19 @@ import {
 
 const TAG_SUFFIX = "_email_confirmation";
 
+function journalTags(): string[] {
+  const journal = JSON.parse(
+    readFileSync(path.join(migrationsFolder, "meta", "_journal.json"), "utf8"),
+  ) as { entries: Array<{ tag: string }> };
+  return journal.entries.map((entry) => entry.tag);
+}
+
+function migrationTag(): string {
+  const tag = journalTags().find((t) => t.endsWith(TAG_SUFFIX));
+  expect(tag).toBeDefined();
+  return tag!;
+}
+
 function lastBefore(): string {
   const journal = JSON.parse(
     readFileSync(path.join(migrationsFolder, "meta", "_journal.json"), "utf8"),
@@ -79,6 +92,24 @@ afterAll(async () => {
 vi.setConfig({ testTimeout: TEST_DATABASE_SETUP_TIMEOUT_MS });
 
 describe("migration 0113, address confirmation", () => {
+  it("requests every lock on users and auth.user under the 5 s lock_timeout", () => {
+    const file = readFileSync(
+      path.join(migrationsFolder, `${migrationTag()}.sql`),
+      "utf8",
+    );
+    const timeout = file.indexOf("SET LOCAL lock_timeout = '5s';");
+    const reset = file.indexOf("SET LOCAL lock_timeout TO DEFAULT;");
+    const locks = [
+      file.indexOf('REFERENCES "public"."users"'),
+      file.indexOf('UPDATE auth."user"'),
+    ];
+    expect(timeout).toBeGreaterThanOrEqual(0);
+    for (const lock of locks) {
+      expect(lock).toBeGreaterThan(timeout);
+      expect(lock).toBeLessThan(reset);
+    }
+  });
+
   it("every auth user is confirmed", async () => {
     const rows = await owner`
       select id, email_verified from auth."user" order by id`;
