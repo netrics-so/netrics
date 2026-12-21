@@ -120,6 +120,41 @@ describe("PasswordInput", () => {
     expect(toggle().getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("shown from outside the field, the focus moves into it, so leaving hides it again", async () => {
+    await mount(
+      <>
+        <input id="email" aria-label="Email" />
+        <PasswordInput
+          id="password"
+          aria-label="Password"
+          autoComplete="current-password"
+          revealLabel="Show password"
+          defaultValue={FAKE_PASSWORD}
+        />
+      </>,
+    );
+    const email = document.getElementById("email")!;
+    // A password manager filled the field; the focus is still in Email.
+    await focus(email);
+    await click(toggle());
+    expect(input().type).toBe("text");
+    expect(document.activeElement).toBe(input());
+    // The caret at the end.
+    expect(input().selectionStart).toBe(FAKE_PASSWORD.length);
+    expect(input().selectionEnd).toBe(FAKE_PASSWORD.length);
+    await focus(email);
+    expect(input().type).toBe("password");
+    // With the focus on nothing at all, the same.
+    await act(async () => (document.activeElement as HTMLElement).blur());
+    await click(toggle());
+    expect(document.activeElement).toBe(input());
+    // Hiding from inside leaves the focus where it is.
+    await focus(toggle());
+    await click(toggle());
+    expect(input().type).toBe("password");
+    expect(document.activeElement).toBe(toggle());
+  });
+
   it("submitting the surrounding form hides it again", async () => {
     const { container } = await mount(
       <form onSubmit={(event) => event.preventDefault()}>

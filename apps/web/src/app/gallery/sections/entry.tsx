@@ -1,8 +1,9 @@
+import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Logo } from "@netrics/ui/components/logo";
 import { PasswordInput } from "@netrics/ui/components/password-input";
+import { TextLink } from "@netrics/ui/components/text-link";
 
-import { ENTRY_LINK } from "@/components/entry/entry-block";
 import { getT } from "@/lib/i18n/server";
 
 import {
@@ -150,9 +151,9 @@ export async function EntrySection() {
                   label={t("password")}
                   actionsAfterControl
                   actions={
-                    <a href="#forgot" className={`${ENTRY_LINK} text-[13px]`}>
+                    <TextLink href="#forgot" size="small">
                       {t("forgot")}
-                    </a>
+                    </TextLink>
                   }
                 >
                   <PasswordInput
@@ -165,15 +166,44 @@ export async function EntrySection() {
           </EntryColumn>
         </div>
       </GalleryGroup>
+      <GalleryGroup label={t("parts")}>
+        <div className="grid min-w-0 gap-8 compact:grid-cols-2">
+          <EntryColumn>
+            <GalleryState caption={t("formButton")}>
+              <div className="flex w-full flex-col gap-3">
+                <Button type="button" size="form">
+                  {t("signIn")}
+                </Button>
+                <Button type="button" size="form" loading>
+                  {t("signingIn")}
+                </Button>
+              </div>
+            </GalleryState>
+          </EntryColumn>
+          <EntryColumn>
+            <GalleryState caption={t("links")}>
+              <p className="m-0 text-sm leading-5 text-ink-muted">
+                {t("noAccount")}{" "}
+                <TextLink href="#signup">{t("createOne")}</TextLink>
+              </p>
+            </GalleryState>
+            <GalleryState caption={t("smallLink")}>
+              <TextLink href="#status" size="small">
+                {t("status")}
+              </TextLink>
+            </GalleryState>
+          </EntryColumn>
+        </div>
+      </GalleryGroup>
       <GalleryGroup label={t("narrow")}>
         <EntryColumn narrow>
           <Field
             label={t("long")}
             actionsAfterControl
             actions={
-              <a href="#forgot" className={`${ENTRY_LINK} text-[13px]`}>
+              <TextLink href="#forgot" size="small">
                 {t("forgot")}
-              </a>
+              </TextLink>
             }
             description={t("atLeast")}
           >

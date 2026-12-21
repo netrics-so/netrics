@@ -20,6 +20,15 @@ export type LogoProps = {
   label?: string;
   /** board only: the last tile flips once when it mounts, as the brand's flip does (0.8 s, motion-safe only). */
   flip?: boolean;
+  /**
+   * clear-space (the default): the box is the copy with its clear space
+   * around it. tile: drawn the clear space's width towards the start, so
+   * the first tile's start edge is on the box's start edge and lines up
+   * with text beside or under it; the clear space then lies in the room
+   * before the box (a pane's padding), which the caller keeps free.
+   * Layout is unchanged: the box keeps its place and size.
+   */
+  align?: "clear-space" | "tile";
   /** The caller's width utility: the size, clear space included. */
   className?: string;
 } & NativeAttributes;
@@ -65,6 +74,16 @@ export function logoClearSpace(art: BrandArt): {
 }
 
 const percent = (value: number) => `${(value * 100).toFixed(4)}%`;
+
+/**
+ * The room before the first tile (clear space and the copy's own
+ * padding beside the tile), as a share of the box's width.
+ */
+export function tileShift(art: BrandArt): number {
+  const space = logoClearSpace(art);
+  const total = art.viewBox[2] + 2 * space.x;
+  return (space.x + (art.tile[0] - art.viewBox[0])) / total;
+}
 
 /**
  * The copy's width and margins as shares of the root's width (margins in
@@ -189,11 +208,15 @@ export function Logo({
   tone = "auto",
   label,
   flip = false,
+  align = "clear-space",
   className,
   ...native
 }: LogoProps) {
   const cuts =
     tone === "on-brand" ? [CUTS[variant].onBrand] : CUTS[variant].auto;
+  // The clear space before the first tile, as a share of the box's width
+  // (the same for every cut of a variant).
+  const shift = align === "tile" ? tileShift(BRAND_ART[cuts[0]!]) : undefined;
   const flips = flip && variant === "board";
   return (
     <span
@@ -204,8 +227,16 @@ export function Logo({
         ? { role: "img", "aria-label": label }
         : { "aria-hidden": true })}
       {...native}
+      data-align={align}
+      style={
+        shift
+          ? ({ "--logo-shift": percent(shift) } as CSSProperties)
+          : undefined
+      }
       className={cn(
         "inline-block shrink-0 align-middle leading-none",
+        shift &&
+          "[translate:calc(var(--logo-shift)*-1)_0] rtl:[translate:var(--logo-shift)_0]",
         className,
       )}
     >

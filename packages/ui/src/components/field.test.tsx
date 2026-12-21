@@ -295,6 +295,9 @@ describe("Field", () => {
     // row (the action at its end), the control spans the second.
     expect(field.className).toContain("grid");
     expect(field.className).toContain("grid-cols-[minmax(0,1fr)_auto]");
+    // A label that wraps keeps the action on its first line.
+    expect(field.className).toMatch(/\bitems-start\b/);
+    expect(field.className).not.toMatch(/\bitems-center\b/);
     const actions = field.querySelector<HTMLElement>(
       '[data-slot="field-actions"]',
     )!;

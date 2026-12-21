@@ -4,13 +4,9 @@ import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { PasswordInput } from "@netrics/ui/components/password-input";
-import { cn } from "@netrics/ui/lib/cn";
+import { TextLink } from "@netrics/ui/components/text-link";
 
-import {
-  ENTRY_LINK,
-  EntryBanner,
-  EntryBlock,
-} from "@/components/entry/entry-block";
+import { EntryBanner, EntryBlock } from "@/components/entry/entry-block";
 import { useEntryForm } from "@/components/entry/use-entry-form";
 import { useT } from "@/lib/i18n/client";
 
@@ -25,8 +21,6 @@ import { useT } from "@/lib/i18n/client";
 
 /** A request's wait, so the pending state shows. */
 const pretend = () => new Promise((resolve) => setTimeout(resolve, 300));
-
-const FIELD_LINK = cn(ENTRY_LINK, "text-[13px] leading-5");
 
 function ShortForm() {
   const t = useT("gallery.entryFrame");
@@ -54,9 +48,7 @@ function ShortForm() {
       links={
         <>
           {t("short.noAccount")}{" "}
-          <a href="#signup" className={ENTRY_LINK}>
-            {t("short.createOne")}
-          </a>
+          <TextLink href="#signup">{t("short.createOne")}</TextLink>
         </>
       }
     >
@@ -78,9 +70,9 @@ function ShortForm() {
           error={form.fieldError("password")}
           actionsAfterControl
           actions={
-            <a href="#forgot" className={FIELD_LINK}>
+            <TextLink href="#forgot" size="small">
               {t("short.forgot")}
-            </a>
+            </TextLink>
           }
         >
           <PasswordInput
@@ -92,8 +84,8 @@ function ShortForm() {
         </Field>
         <Button
           type="submit"
+          size="form"
           loading={form.pending}
-          className="mt-1 w-full"
           data-testid="entry-demo-submit"
         >
           {form.pending ? t("short.pending") : t("short.submit")}
@@ -129,9 +121,7 @@ function LongForm() {
       links={
         <>
           {t("long.haveAccount")}{" "}
-          <a href="#signin" className={ENTRY_LINK}>
-            {t("long.signIn")}
-          </a>
+          <TextLink href="#signin">{t("long.signIn")}</TextLink>
         </>
       }
     >
@@ -191,8 +181,8 @@ function LongForm() {
         </Field>
         <Button
           type="submit"
+          size="form"
           loading={form.pending}
-          className="mt-1 w-full"
           data-testid="entry-demo-submit"
         >
           {form.pending ? t("long.pending") : t("long.submit")}

@@ -12,10 +12,6 @@ import { Banner } from "@netrics/ui/components/banner";
  * server page and inside a client form alike.
  */
 
-/** A link in an entry page's quiet line, or a field's own link ("Forgot password?"). */
-export const ENTRY_LINK =
-  "rounded-small font-[560] text-ink underline underline-offset-2 outline-none focus-visible:focus-ring";
-
 export function EntryBlock({
   title,
   description,
@@ -31,7 +27,10 @@ export function EntryBlock({
   banner?: ReactNode;
   /** The form. */
   children: ReactNode;
-  /** One line of quiet links under the form ("No account yet? Create one"). */
+  /**
+   * One line of quiet links under the form ("No account yet? Create
+   * one"), each a `TextLink` (`@netrics/ui`).
+   */
   links?: ReactNode;
 }): ReactElement {
   return (

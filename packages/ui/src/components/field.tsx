@@ -189,11 +189,12 @@ export function Field({
         data-slot="field"
         data-invalid={invalid || undefined}
         data-disabled={disabled || undefined}
-        // Label and action share the first row, the control spans the
+        // Label and action share the first row, the action on the
+        // label's first line when the label wraps; the control spans the
         // second, the description and error lines follow (the empty
         // error line is out of the flow, as in the column below).
         className={cn(
-          "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5",
+          "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1.5",
           "*:data-[slot=field-description]:col-span-2 *:data-[slot=field-error]:col-span-2",
           className,
         )}
@@ -215,7 +216,7 @@ export function Field({
         </div>
         <div
           data-slot="field-actions"
-          className="col-start-2 row-start-1 flex min-w-0 items-center justify-end"
+          className="col-start-2 row-start-1 flex min-w-0 items-start justify-end"
         >
           {actions}
         </div>

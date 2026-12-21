@@ -819,7 +819,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       minimum: "Mindestgrößen",
       minimumSymbol: "Symbol, 28 px",
       minimumHorizontal: "Kombination, 110 px breit",
-      minimumBoard: "Name in Kacheln, 176 px breit (eine Kachel 28 px)",
+      minimumBoard:
+        "Name in Kacheln, 176 px breit: unsere Untergrenze, jede Kachel so groß wie das Minimum des Symbols, 28 px (BRAND.md nennt keins für die Kacheln)",
       flip: "Das Umklappen (einmal beim Laden; still bei reduzierter Bewegung)",
       passwords: "Passwortfeld",
       password: "Passwort",
@@ -835,6 +836,17 @@ export const galleryDe: Catalog<typeof galleryEn> = {
         "Mit dem eigenen Link des Felds, danach in der Tab-Reihenfolge",
       forgot: "Passwort vergessen?",
       narrow: "Bei 320 px",
+      parts: "Formular-Schaltfläche und Links",
+      formButton:
+        "Die Hauptschaltfläche des Formulars (Größe form): so breit wie das Formular, unter 720 px 48 px hoch",
+      signIn: "Anmelden",
+      signingIn: "Wird angemeldet…",
+      links: "Ein ruhiger Link in der Größe des Texts",
+      noAccount: "Noch kein Konto?",
+      createOne: "Konto erstellen",
+      smallLink:
+        "Ein kleiner Link (13 px), wie in einer Label-Zeile oder Fußzeile",
+      status: "Status",
       long: "Passwort für die Installation von netrics im Büro",
     },
     /** /gallery/entry-frame: the entry frame with the app's shell. */

@@ -39,6 +39,27 @@ describe("Button", () => {
     );
   });
 
+  it("size form: the form's width, 48 px below 720 px and 40 px from it", () => {
+    const html = render(
+      <Button type="submit" size="form">
+        Sign in
+      </Button>,
+    );
+    expect(html).toContain('data-size="form"');
+    const list = html.match(/^<button[^>]* class="([^"]*)"/)![1]!.split(" ");
+    expect(list).toContain("w-full");
+    expect(list).toContain("h-10");
+    expect(list).toContain("max-phone:h-12");
+    // The other sizes keep their height and do not stretch.
+    for (const size of ["default", "small"] as const) {
+      const other = render(<Button size={size}>x</Button>)
+        .match(/^<button[^>]* class="([^"]*)"/)![1]!
+        .split(" ");
+      expect(other).not.toContain("w-full");
+      expect(other).not.toContain("max-phone:h-12");
+    }
+  });
+
   it("a small Button outside Actions has the phone min-height", () => {
     const classes = (html: string) =>
       html.match(/^<button[^>]* class="([^"]*)"/)![1]!.split(" ");

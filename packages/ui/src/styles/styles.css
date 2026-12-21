@@ -145,6 +145,19 @@
 }
 
 /*
+ * The quiet inline link (TextLink, and the links inside a Disclosure):
+ * ink, underlined, a little heavier than the text around it, the focus
+ * ring on keyboard focus. One rule, so the links of every place read the
+ * same. Its size is the text's around it; TextLink's small size is 13 px.
+ */
+@utility text-link {
+  @apply rounded-small font-[560] text-ink underline underline-offset-2 outline-none;
+  &:focus-visible {
+    @apply focus-ring;
+  }
+}
+
+/*
  * Form controls (Input, Textarea, the Select trigger) draw their border as
  * an inset box shadow, so focus and error can thicken it without moving
  * the text. `focus-visible:field-focus`: the border in the accent with a

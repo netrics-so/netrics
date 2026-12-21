@@ -801,7 +801,8 @@ export const galleryEn = {
       minimum: "Minimum sizes",
       minimumSymbol: "Symbol, 28 px",
       minimumHorizontal: "Lockup, 110 px wide",
-      minimumBoard: "Name in tiles, 176 px wide (a 28 px tile)",
+      minimumBoard:
+        "Name in tiles, 176 px wide: our floor, each tile at the symbol's 28 px minimum (BRAND.md sets none for the board)",
       flip: "The flip (once on load; still under reduced motion)",
       passwords: "Password field",
       password: "Password",
@@ -816,6 +817,16 @@ export const galleryEn = {
       withAction: "With the field's own link, after it in the tab order",
       forgot: "Forgot password?",
       narrow: "At 320 px",
+      parts: "Form button and links",
+      formButton:
+        "The form's primary button (size form): the form's width, 48 px below 720 px",
+      signIn: "Sign in",
+      signingIn: "Signing in…",
+      links: "A quiet link in the text's size",
+      noAccount: "No account yet?",
+      createOne: "Create one",
+      smallLink: "A small link (13 px), as in a label row or a footer",
+      status: "Status",
       long: "Password for the installation of netrics in the office",
     },
     /** /gallery/entry-frame: the entry frame with the app's shell. */

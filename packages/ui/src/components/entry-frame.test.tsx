@@ -139,7 +139,17 @@ describe("EntryFrame", () => {
     expect(logo).toContain("phone:h-16");
     expect(logo).toContain("narrow:min-h-[22dvh]");
     expect(logo).toContain("narrow:pt-10");
+    // Logo, block and footer share the block's column.
+    for (const part of ["entry-frame-logo", "entry-frame-footer"]) {
+      const classes = slot(part)!.className;
+      expect(classes, part).toContain("phone:max-w-[26rem]");
+      expect(classes, part).toContain("phone:mx-auto");
+      expect(classes, part).toContain("narrow:w-[24rem]");
+    }
     const main = slot("entry-frame-form")!.className;
+    // A hairline against the graphite pane in the dark theme only.
+    expect(main).toContain("narrow:dark:border-e");
+    expect(main).toContain("narrow:dark:border-line");
     expect(main).toContain("narrow:px-12");
     expect(main).toContain("px-4");
     expect(main).toMatch(/scroll-p[tby]-/);

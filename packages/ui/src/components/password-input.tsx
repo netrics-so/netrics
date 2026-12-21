@@ -1,17 +1,11 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type FocusEvent,
-} from "react";
+import { useLayoutEffect, useRef, useState, type FocusEvent } from "react";
 
 import { cn } from "#lib/cn";
 
-import { IconButton } from "./icon-button";
 import { Input, type InputProps } from "./input";
+import { RevealToggle, useFormEvents, useOwnRef } from "./reveal-toggle";
 
 export type PasswordInputProps = Omit<InputProps, "type" | "autoComplete"> & {
   /**
@@ -38,11 +32,15 @@ export type PasswordInputProps = Omit<InputProps, "type" | "autoComplete"> & {
  *
  * - The toggle is an IconButton inside the field's end, after the input in
  *   the tab order, `type="button"` (it never submits), named by
- *   `revealLabel`, its state `aria-pressed`. A pointer press on it keeps
- *   the focus in the input (no blur, so the caret stays where it was).
- * - Shown, the input is `type="text"`; it is a password field again as
- *   soon as the focus leaves the field (input and toggle) and when its
- *   form is submitted or reset, so the browser sees a password field at
+ *   `revealLabel`, its state `aria-pressed`. A pointer press on it does
+ *   not move the focus out of the input (the caret stays where it was).
+ * - Shown, the input is `type="text"`, and the focus is always in the
+ *   field: a press of the toggle while the focus is elsewhere (the field
+ *   filled by a password manager, the focus still in the email field)
+ *   moves it into the input, caret at the end. So the text is shown only
+ *   while the field has the focus: it is a password field again as soon
+ *   as the focus leaves the field (input and toggle), and when its form
+ *   is submitted or reset, so the browser sees a password field at
  *   submission and a shown password is never left on the screen.
  * - Spelling, autocorrection and capitalisation stay off in both states:
  *   a shown password is never sent to a spelling service.
@@ -59,26 +57,27 @@ export function PasswordInput({
   ...props
 }: PasswordInputProps) {
   const [shown, setShown] = useState(false);
-  const element = useRef<HTMLInputElement | null>(null);
-  const setRef = useCallback(
-    (node: HTMLInputElement | null) => {
-      element.current = node;
-      if (typeof ref === "function") ref(node);
-      else if (ref) ref.current = node;
-    },
-    [ref],
-  );
-  useEffect(() => {
-    const form = element.current?.form;
-    if (!form) return;
-    const hide = () => setShown(false);
-    form.addEventListener("submit", hide);
-    form.addEventListener("reset", hide);
-    return () => {
-      form.removeEventListener("submit", hide);
-      form.removeEventListener("reset", hide);
-    };
-  }, []);
+  const [element, setRef] = useOwnRef<HTMLInputElement>(ref);
+  const field = useRef<HTMLDivElement | null>(null);
+  useFormEvents(element, ["submit", "reset"], () => setShown(false));
+  // Shown by a press while the focus was outside the field: the focus
+  // goes into the input once it is a text field, the caret at the end.
+  const focusInput = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusInput.current) return;
+    focusInput.current = false;
+    const input = element.current;
+    if (!input) return;
+    input.focus();
+    const end = input.value.length;
+    input.setSelectionRange(end, end);
+  }, [shown, element]);
+  const toggle = () => {
+    const inside =
+      field.current?.contains(document.activeElement ?? null) ?? false;
+    if (!shown && !inside) focusInput.current = true;
+    setShown((current) => !current);
+  };
   // The focus left the field (not to its own toggle): hidden again.
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
     const next = event.relatedTarget;
@@ -87,6 +86,7 @@ export function PasswordInput({
   };
   return (
     <div
+      ref={field}
       data-slot="password-input"
       className="relative min-w-0"
       onBlur={onBlur}
@@ -101,21 +101,16 @@ export function PasswordInput({
         spellCheck={false}
         className={cn("pe-12 max-phone:pe-13", className)}
       />
-      <span
-        data-slot="password-reveal"
+      <RevealToggle
+        slot="password-reveal"
+        label={revealLabel}
+        shown={shown}
+        controls={props.id}
+        disabled={props.disabled}
+        keepFocus
+        onToggle={toggle}
         className="absolute inset-y-0 end-0.5 flex items-center max-phone:end-0"
-      >
-        <IconButton
-          variant="ghost"
-          icon={shown ? "hide" : "show"}
-          label={revealLabel}
-          aria-pressed={shown}
-          aria-controls={props.id}
-          disabled={props.disabled}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => setShown((current) => !current)}
-        />
-      </span>
+      />
     </div>
   );
 }

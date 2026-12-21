@@ -163,7 +163,7 @@ fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
 | A shape, width over height                                | `aspectRatio`                                                                                           | `number`                                                                                                                                                                                                                                                                                                                                         | SlideThumbnail, RatioGlyph (or `scroll` for the scroll view, which has no ratio)                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | A form of the same control                                | `variant`                                                                                               | a union of names                                                                                                                                                                                                                                                                                                                                 | Button, Input (`default`, `code`: a code to copy from a screen)                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | A meaning by colour, never alone                          | `tone`                                                                                                  | a union of names                                                                                                                                                                                                                                                                                                                                 | Card, Modal, DropdownMenuItem, a page action (`default`, `danger`), StatTile, ProgressBar (`default`, `ok`, told by a tick too)                                                                                                                                                                                                                                                                                                                                                                       |
-| A smaller look for a dense place                          | `size`                                                                                                  | a union of names                                                                                                                                                                                                                                                                                                                                 | Button, Avatar, Icon, SlideThumbnail, ProgressBar (`default` or `small`)                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| A smaller look for a dense place                          | `size`                                                                                                  | a union of names                                                                                                                                                                                                                                                                                                                                 | Button, Avatar, Icon, SlideThumbnail, ProgressBar (`default` or `small`; Button also `form`, a one-form page's primary button: the form's width, 48 px below 720 px)                                                                                                                                                                                                                                                                                                                                  |
 | A value the form cannot be sent without                   | `required`                                                                                              | `boolean`: native validation and `aria-required`                                                                                                                                                                                                                                                                                                 | Input, Textarea (and SecretInput, SecretTextarea), Select, Combobox (a form that checks itself sets `noValidate` and says what is missing through `error`)                                                                                                                                                                                                                                                                                                                                            |
 | Open or closed                                            | `open` + `onOpenChange`, or `defaultOpen`                                                               | `boolean`, never both                                                                                                                                                                                                                                                                                                                            | Modal, Flyout, Drawer (controlled only: the caller renders the button), Tooltip (`open` optional), Disclosure (either)                                                                                                                                                                                                                                                                                                                                                                                |
 | Where the focus goes as a layer opens                     | `initialFocus`                                                                                          | `"field"` (default: the first control of the body) or `"popup"` (the popup itself)                                                                                                                                                                                                                                                               | Flyout                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -239,6 +239,10 @@ lands; the halves are the copy's tile clipped at its split line),
 aspect ratio and the brand's clear space (a quarter of the tile's
 height) around the copy, so the width includes it. The minimum sizes
 are the caller's to keep: the lockup 110 px wide, the symbol 28 px.
+`align="tile"` draws the logo shifted towards the start by the room
+before its first tile, so the tile's edge lines up with text beside or
+under it (the entry frame's column); the clear space then lies in the
+room before the box, which the caller keeps free.
 
 The copies are never edited, redrawn or recoloured here. To update one:
 copy the file again from netrics-so/brand, write its checksum and the
@@ -340,7 +344,7 @@ container and how baselines are made.
   at first and leaves it to the user; `open` with `onOpenChange` is
   controlled, as on the layers: the summary (and the browser's find in
   page) asks `onOpenChange` and the caller decides, so a page that sends
-  the user back to the setup steps sets `open`. Lists and links inside are styled for it. Its chevron follows its
+  the user back to the setup steps sets `open`. Lists and links inside are styled for it (links as `TextLink`, the `text-link` rule). Its chevron follows its
   own open state only (a named group), also inside another Disclosure.
 - `SegmentedControl` is named by its visible `label`; `labelHidden`
   keeps that name but hides the label, for a toggle on one row with the
@@ -455,11 +459,14 @@ container and how baselines are made.
   (`current-password`, `new-password` or `off`). A toggle at the
   field's end, after the input in the tab order and `type="button"`,
   shows the text: `revealLabel` names it ("Show password") in both
-  states, `aria-pressed` says which, and a pointer press on it keeps
-  the focus in the input. The text is hidden again as soon as the
+  states, `aria-pressed` says which. Shown, the focus is always in the
+  field: a pointer press keeps it in the input, and a press while the
+  focus is elsewhere (a password manager filled the field) moves it into
+  the input, caret at the end. The text is hidden again as soon as the
   focus leaves the field (input and toggle) and when its form is
-  submitted or reset, so the browser sees a password field when it is
-  sent. Spelling, autocorrection and capitalisation are off in both
+  submitted or reset, so a shown password is never left on the screen
+  and the browser sees a password field when it is sent. It shares its
+  toggle with `SecretInput` (`reveal-toggle.tsx`, internal). Spelling, autocorrection and capitalisation are off in both
   states (a shown password never goes to a spelling service), and the
   value is never copied into another attribute. A new password is typed
   once, with "At least 8 characters." as its Field's description.
@@ -468,7 +475,17 @@ container and how baselines are made.
   order: a link that belongs to the field ("Forgot password?" beside
   "Password") and must not be the stop between one field and the next.
   The field becomes a grid (label and action in the first row, the
+  action on the label's first line when a long label wraps, the
   control across the second, the description and error under it).
+- `TextLink` is the quiet inline link: ink, underlined, a little
+  heavier than the text, the focus ring on keyboard focus (the
+  `text-link` rule in `styles.css`; a `Disclosure`'s links have the same
+  look). `size` `default` takes the text's size around it ("No account
+  yet? Create one"); `small` is 13 px on a 20 px line, for a Field's
+  label row ("Forgot password?") and a footer. `asChild` gives the look
+  to a next/link `Link`. Pages pass it no colour or type classes.
+- `Button size="form"` is a one-form page's primary button (the entry
+  pages): the form's whole width, 40 px from 720 px and 48 px below it.
 - `Heading` names a form or a wizard step under the page's title
   (`level` 2, the default) or a part of it (`level` 3); `tabIndex={-1}`
   makes it the focus target a wizard moves to on a step change, without
@@ -852,7 +869,11 @@ them in the patterns below; the next stages reuse them as they are.
   sentence, at most one `Banner` above the fields for what belongs to
   no field, the fields, one primary button of the form's width, and
   one line of quiet links; the block starts at a fixed 22 % of the
-  window's height, so the title stays put when an error appears. A
+  window's height, so the title stays put when an error appears; the
+  logo (`align="tile"`), the block and the footer share the block's
+  column, so their edges line up at every width; in the dark theme a
+  hairline in the line token marks the edge between the panes. The
+  primary button is `Button size="form"`, the links `TextLink`. A
   finished state (a link was sent, a password was set) replaces the
   form as a `PageState` at heading level 1, with the way on as its
   action. An entry page shows no menu and no workspace data. The frame

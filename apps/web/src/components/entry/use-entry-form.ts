@@ -10,6 +10,8 @@ import {
   type RefObject,
 } from "react";
 
+import { useT } from "@/lib/i18n/client";
+
 /*
  * The behaviour every entry form shares (spec "The entry frame",
  * "Behaviour shared by every entry form"): sign in, create account, first
@@ -27,6 +29,11 @@ import {
  *   above the fields (`role="alert"`, `tabIndex={-1}`, `ref={bannerRef}`),
  *   which takes the focus; the field named by `clearOnFormError` (the
  *   password) is emptied, the others keep what was typed.
+ * - A `submit` that throws (a bug, an answer nobody expected) ends the
+ *   same way as a failure that belongs to no field: the Banner with the
+ *   general "Something went wrong. Try again." (authErrors.generic) takes
+ *   the focus and `clearOnFormError` is emptied. Nothing of the error
+ *   reaches the page or a log: it may hold what was typed.
  * - The form's values are read once, into the FormData handed to
  *   `submit`, and kept nowhere else: never in localStorage,
  *   sessionStorage, the URL or a log.
@@ -44,8 +51,8 @@ export type EntryFormOptions<F extends string> = {
    * Sends the form. Resolves with a failure to show, or null when it
    * worked and `submit` has navigated (the form stays pending until the
    * page is gone). Expected failures (a refused password, the network)
-   * are returned, not thrown; a throw ends the pending state and is
-   * passed on.
+   * are returned with their own message, not thrown; a throw shows the
+   * general failure (see above).
    */
   submit: (data: FormData) => Promise<EntryFailure<F> | null>;
   /** Emptied after a failure that belongs to no field (the password). */
@@ -76,6 +83,7 @@ export function useEntryForm<F extends string>({
   submit,
   clearOnFormError,
 }: EntryFormOptions<F>): EntryForm<F> {
+  const general = useT("authErrors")("generic");
   const [pending, setPending] = useState(false);
   const [shown, setShown] = useState<Failure<F> | null>(null);
   // A ref as well as the state: two submits in one frame see the first.
@@ -108,10 +116,9 @@ export function useEntryForm<F extends string>({
       let failure: EntryFailure<F> | null;
       try {
         failure = await submit(data);
-      } catch (error) {
-        running.current = false;
-        setPending(false);
-        throw error;
+      } catch {
+        // Deliberately not shown or logged: the error may hold a value.
+        failure = { message: general };
       }
       if (!failure) return; // It worked; the page moves on.
       if (failure.field === undefined && clearOnFormError) {
@@ -122,7 +129,7 @@ export function useEntryForm<F extends string>({
       setPending(false);
       setShown((last) => ({ failure, seq: (last?.seq ?? 0) + 1 }));
     },
-    [submit, clearOnFormError],
+    [submit, clearOnFormError, general],
   );
 
   const failure = shown?.failure;

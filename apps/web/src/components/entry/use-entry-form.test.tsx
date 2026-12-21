@@ -3,6 +3,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { WEB_CATALOGS } from "@/lib/i18n/catalogs";
+import { I18nProvider } from "@/lib/i18n/client";
+
 import { EntryBanner } from "./entry-block";
 import { useEntryForm, type EntryFailure } from "./use-entry-form";
 
@@ -65,7 +68,13 @@ async function render(
   submit: (data: FormData) => Promise<EntryFailure<Fields> | null>,
 ) {
   root = createRoot(container);
-  await act(async () => root!.render(<SignIn submit={submit} />));
+  await act(async () =>
+    root!.render(
+      <I18nProvider locale="en" messages={WEB_CATALOGS.en}>
+        <SignIn submit={submit} />
+      </I18nProvider>,
+    ),
+  );
 }
 
 const field = (name: string) =>
@@ -153,6 +162,33 @@ describe("useEntryForm", () => {
     await send();
     await send();
     expect(submit).toHaveBeenCalledTimes(2);
+  });
+
+  it("a submit that throws shows the general failure in the Banner and says nothing of the error", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      await render(async () => {
+        throw new Error(`boom ${PASSWORD}`);
+      });
+      await send();
+      const banner = container.querySelector<HTMLElement>(
+        '[data-testid="entry-banner"]',
+      )!;
+      expect(banner.textContent).toContain("Something went wrong. Try again.");
+      expect(banner.textContent).not.toContain("boom");
+      expect(document.activeElement).toBe(banner);
+      expect(field("password").value).toBe("");
+      expect(field("email").value).toBe(EMAIL);
+      expect(form().getAttribute("aria-busy")).toBe("false");
+      expect(container.textContent).not.toContain(PASSWORD);
+      expect(error).not.toHaveBeenCalled();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
   });
 
   it("nothing is written to either storage", async () => {

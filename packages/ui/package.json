@@ -27,6 +27,7 @@
     "./components/*.test": null,
     "./components/field-message": null,
     "./components/input-code": null,
+    "./components/reveal-toggle": null,
     "./components/*": {
       "types": [
         "./src/components/*.tsx",

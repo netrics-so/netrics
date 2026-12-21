@@ -61,7 +61,13 @@ function label(children: ReactNode) {
 }
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-export type ButtonSize = "default" | "small";
+/**
+ * default: 40 px. small: 32 px, for a dense place. form: a one-form
+ * page's primary button (the entry pages): the form's whole width, 40 px
+ * from 720 px and 48 px below it, a thumb's target under the fields'
+ * 44 px.
+ */
+export type ButtonSize = "default" | "small" | "form";
 
 /*
  * Pills (spec "Visual language"): 40 px high, 32 px small; below 720 px
@@ -100,6 +106,7 @@ const PHONE: Record<PhoneTarget, string> = {
 const SIZES: Record<ButtonSize, string> = {
   default: "h-10 px-4 text-sm",
   small: "h-8 px-3 text-[13px]",
+  form: "h-10 w-full px-4 text-sm max-phone:h-12",
 };
 
 export type ButtonProps = ComponentProps<"button"> & {
