@@ -9,10 +9,9 @@ import {
   listDevices,
   listStoreTemplateInstalls,
 } from "@/lib/api";
-import { dashboardsHref } from "@/lib/build-links";
+import { dashboardsHref, installedAppPortfolioHref } from "@/lib/build-links";
 import { getT } from "@/lib/i18n/server";
 import { requireMembership } from "@/lib/membership";
-import { storeScopePath } from "@/lib/store-updates";
 
 import { StoreUpdateReview } from "./store-update-review";
 
@@ -68,7 +67,9 @@ export default async function StoreUpdatePage({
       canPublish={can(role, "data:publish")}
       // The roles the dashboard page shows the link to (checked above).
       changeAppsHref={
-        install.error === null ? storeScopePath(workspaceId, requestId) : null
+        install.error === null
+          ? installedAppPortfolioHref(workspaceId, requestId)
+          : null
       }
     />
   );

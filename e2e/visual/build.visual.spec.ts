@@ -16,6 +16,7 @@ import { clientRendered } from "../support/client-rendered.ts";
 import { hydrated } from "../support/hydrated.ts";
 import { fill } from "../support/labels.ts";
 import { ORIGIN } from "../support/origin.ts";
+import { installedAppPortfolioHref } from "../../apps/web/src/lib/build-links.ts";
 import { PRESS_SETTLE_MS } from "../../apps/web/src/lib/press-gate.ts";
 import { ownerUrl } from "../support/owner-db.ts";
 import { startWorkspace } from "../support/session.ts";
@@ -1875,6 +1876,46 @@ test.describe("developer-wizard", () => {
       await expect(dashboard).toBeVisible({ timeout: 90_000 });
       await hydrated(dashboard);
       await checkBuildPage(page, "developer-wizard-done", v);
+    });
+  });
+});
+
+// An installed App Portfolio (Task 24): its Apps tab (the sources, one
+// more ticked, Review changes ready) and its Identity tab (the products'
+// icon, paid or free and website, a suggested website under a row), on
+// the "stores" install with its apps (installApps). Pickers closed.
+test.describe("installed-app-portfolio", () => {
+  const p = dashboardsEn.installedPortfolio;
+  const installedPath = (tab: "apps" | "identity") => (s: BuildWorkspace) =>
+    installedAppPortfolioHref(s.workspaceId, s.installs.stores!, tab);
+  const seed = { installs: ["stores"], installApps: true } as const;
+
+  forEachPageVariant((v) => {
+    test(`install-apps ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(page, context, v, installedPath("apps"), seed);
+      const second = page.getByRole("checkbox", { name: /^Second Play/ });
+      await hydrated(second);
+      await second.check();
+      await expect(
+        page.getByRole("button", { name: p.apps.review }),
+      ).toBeEnabled();
+      await checkBuildPage(page, "install-apps", v, { unpinned: true });
+    });
+  });
+
+  forEachPageVariant((v) => {
+    test(`install-identity ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(page, context, v, installedPath("identity"), seed);
+      const table = page.getByRole("table", { name: p.identity.table });
+      await expect(table.getByRole("row")).toHaveCount(6);
+      await expect(table.locator("img")).toHaveCount(1);
+      await expect(
+        table
+          .locator("img")
+          .evaluate((img) => (img as HTMLImageElement).complete),
+      ).resolves.toBe(true);
+      await hydrated(page.getByRole("button", { name: p.identity.save }));
+      await checkBuildPage(page, "install-identity", v, { unpinned: true });
     });
   });
 });

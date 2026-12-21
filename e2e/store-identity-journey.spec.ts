@@ -1,16 +1,24 @@
 import { createHash } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
-import type { Locale } from "./support/labels.ts";
+import {
+  installedAppPortfolioHref,
+  templatesHref,
+} from "../apps/web/src/lib/build-links.ts";
+import { hydrated } from "./support/hydrated.ts";
+import { fill, type Locale } from "./support/labels.ts";
+import { choose } from "./support/select.ts";
 import { startWorkspace } from "./support/session.ts";
 import { installWithConnections, ownerUrl } from "./support/store-template.ts";
 
 const catalog = (locale: Locale) =>
   (locale === "de" ? dashboardsDe : dashboardsEn) as typeof dashboardsEn;
+const commonText = (locale: Locale) =>
+  (locale === "de" ? commonDe : commonEn).common as typeof commonEn.common;
 
 // A 1×1 PNG, stored as the App Store app's icon.
 const PNG = Buffer.from(
@@ -18,18 +26,75 @@ const PNG = Buffer.from(
   "base64",
 );
 
+type Products = {
+  products: {
+    productId: string;
+    pricing: string;
+    paid: boolean;
+    website: { projectId: string; name: string } | null;
+  }[];
+};
+async function productsOf(page: Page, workspaceId: string, requestId: string) {
+  const response = await page.request.get(
+    `/v1/workspaces/${workspaceId}/dashboard-templates/stores/installs/${requestId}/products`,
+  );
+  expect(response.status()).toBe(200);
+  return ((await response.json()) as Products).products;
+}
+
+/** The App Store app "Focus" of the install's Apple source. */
+async function seedFocus(workspaceId: string, appleId: string) {
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    await sql`insert into connection_resources
+        (connection_id, workspace_id, resource_id, name, kind)
+      values (${appleId}, ${workspaceId}, '1001', 'Focus', 'app')`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/** The installed page's tabs and the controls the journeys use. */
+function installedPage(page: Page, locale: Locale) {
+  const { installedPortfolio: p, storeTemplate: s } = catalog(locale);
+  const tabs = page.getByRole("navigation", { name: p.tabsLabel });
+  const table = page.getByRole("table", { name: p.identity.table });
+  return {
+    p,
+    s,
+    tab: (name: keyof typeof p.tabs) =>
+      tabs.getByRole("link", { name: p.tabs[name], exact: true }),
+    table,
+    pricing: (app: string) =>
+      page.getByRole("combobox", {
+        name: fill(p.identity.pricingOf, { name: app }),
+      }),
+    website: (app: string) =>
+      page.getByRole("combobox", {
+        name: fill(p.identity.websiteOf, { name: app }),
+      }),
+    row: (app: string) =>
+      table.getByRole("row").filter({
+        has: page.getByRole("cell").getByText(app, { exact: true }),
+      }),
+    box: (source: string) =>
+      page.getByRole("checkbox", { name: new RegExp(`^${source}`) }),
+  };
+}
+
 /**
- * App identity of a template dashboard (#708), in English and German: on
- * the screen that changes its apps, each app shows its stored App Store
- * icon and starts at automatic paid or free (free: no proceeds yet) without
- * a website. The customer sets one app to paid and links the other to a
- * Vercel Web Analytics project; both are saved without a review.
+ * App identity of a template dashboard (#708), in English and German, on
+ * the Identity tab of the installed page: each app shows its stored App
+ * Store icon and starts at automatic paid or free (free: no proceeds yet)
+ * without a website. The customer sets one app to paid and links the
+ * other to a Vercel Web Analytics project; both are saved without a
+ * review.
  */
 test("a customer sets an app to paid and links a website", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { storeTemplate: s } = catalog(locale);
+  const $ = installedPage(page, locale);
 
   const { workspaceId } = await startWorkspace(page, locale);
   const { requestId, connections } = await installWithConnections(
@@ -62,38 +127,32 @@ test("a customer sets an app to paid and links a website", async ({
   }
 
   await page.goto(
-    `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`,
+    installedAppPortfolioHref(workspaceId, requestId, "identity"),
   );
-  await expect(page.getByRole("heading", { name: s.identity })).toBeVisible();
-  const focus = page.locator(`[data-product="${connections.apple}:1001"]`);
-  const timer = page.locator(`[data-product="${connections.play}:com.timer"]`);
-  await expect(focus.locator("img")).toHaveAttribute("src", /\/images\//);
+  await expect($.tab("identity")).toHaveAttribute("aria-current", "page");
+  await expect($.table).toBeVisible();
+  await expect($.row("Focus").locator("img")).toHaveAttribute(
+    "src",
+    /\/images\//,
+  );
   // No icon stored for the Play app: it offers to get one.
-  await expect(timer.getByRole("button", { name: s.useIcon })).toBeVisible();
-  const pricing = focus.getByLabel(s.pricing);
-  await expect(pricing).toHaveValue("auto");
-  await expect(pricing.locator("option:checked")).toHaveText(s.pricingAutoFree);
+  await expect(
+    $.row("Timer").getByRole("button", { name: $.s.useIcon }),
+  ).toBeVisible();
+  await expect($.pricing("Focus")).toHaveText($.s.pricingAutoFree);
 
-  const save = page.getByRole("button", { name: s.identitySave });
+  const save = page.getByRole("button", { name: $.p.identity.save });
   await expect(save).toBeDisabled();
-  await pricing.selectOption("paid");
-  await timer.getByLabel(s.website).selectOption({ label: "timer.example" });
+  await hydrated($.pricing("Focus"));
+  await choose($.pricing("Focus"), $.s.pricingPaid);
+  await choose($.website("Timer"), "timer.example", "Websites");
   await save.click();
-  await expect(page.getByText(s.identitySaved)).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: $.p.identity.saved }),
+  ).toBeVisible();
   await expect(save).toBeDisabled();
 
-  const response = await page.request.get(
-    `/v1/workspaces/${workspaceId}/dashboard-templates/stores/installs/${requestId}/products`,
-  );
-  expect(response.status()).toBe(200);
-  const { products } = (await response.json()) as {
-    products: {
-      productId: string;
-      pricing: string;
-      paid: boolean;
-      website: { projectId: string; name: string } | null;
-    }[];
-  };
+  const products = await productsOf(page, workspaceId, requestId);
   const of = (id: string) => products.find((p) => p.productId === id)!;
   expect(of(`${connections.apple}:1001`)).toMatchObject({
     pricing: "paid",
@@ -108,151 +167,154 @@ test("a customer sets an app to paid and links a website", async ({
 
   // After a reload the saved choices are what the screen shows.
   await page.reload();
-  await expect(focus.getByLabel(s.pricing)).toHaveValue("paid");
-  await expect(
-    timer.getByLabel(s.website).locator("option:checked"),
-  ).toHaveText("timer.example");
+  await expect($.pricing("Focus")).toHaveText($.s.pricingPaid);
+  await expect($.website("Timer")).toHaveText("timer.example");
 });
 
 /**
- * Unsaved app identity changes are not lost when the scope change applies
- * and moves on to the update page: an in-page confirmation saves them (or
- * discards them) first.
+ * Each tab holds its own draft (Review Focus 1): unsaved identity choices,
+ * then the Apps tab, asks first. Stay keeps the choices on the Identity
+ * tab; Leave drops them and shows Apps, nothing saved.
  */
-test("applying a scope change saves unsaved app identity first", async ({
+test("unsaved identity choices, then the Apps tab: the leave question; Stay keeps the choices; Leave drops them and shows Apps", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { storeTemplate: s, storeUpdate: u } = catalog(locale);
+  const $ = installedPage(page, locale);
+  const common = commonText(locale);
+  const native: string[] = [];
+  page.on("dialog", (dialog) => {
+    native.push(dialog.type());
+    void dialog.dismiss();
+  });
 
   const { workspaceId } = await startWorkspace(page, locale);
   const { requestId, connections } = await installWithConnections(
     page,
     workspaceId,
   );
-  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
-  try {
-    await sql`insert into connection_resources
-        (connection_id, workspace_id, resource_id, name, kind)
-      values (${connections.apple}, ${workspaceId}, '1001', 'Focus', 'app')`;
-  } finally {
-    await sql.end({ timeout: 5 });
-  }
+  await seedFocus(workspaceId, connections.apple);
+  const identity = installedAppPortfolioHref(
+    workspaceId,
+    requestId,
+    "identity",
+  );
+  await page.goto(identity);
+  await hydrated($.pricing("Focus"));
+  await choose($.pricing("Focus"), $.s.pricingFree);
+
+  const question = page.getByRole("alertdialog", { name: $.p.unsaved });
+  await hydrated($.tab("apps"));
+  await $.tab("apps").click();
+  await expect(question).toHaveCount(1);
+  const stay = question.getByRole("button", { name: common.stay, exact: true });
+  await expect(stay).toBeFocused();
+  await stay.click();
+  await expect(question).toHaveCount(0);
+  await expect(page).toHaveURL(identity);
+  await expect($.pricing("Focus")).toHaveText($.s.pricingFree);
+
+  await $.tab("apps").click();
+  await expect(question).toHaveCount(1);
+  await question
+    .getByRole("button", { name: common.leave, exact: true })
+    .click();
+  await expect(page).toHaveURL(
+    installedAppPortfolioHref(workspaceId, requestId),
+  );
+  await expect($.tab("apps")).toHaveAttribute("aria-current", "page");
+  await expect($.box("Second Play")).toBeVisible();
+  // Nothing was saved, and back on Identity the choice is gone.
+  const products = await productsOf(page, workspaceId, requestId);
+  expect(
+    products.find((p) => p.productId === `${connections.apple}:1001`),
+  ).toMatchObject({ pricing: "auto" });
+  await $.tab("identity").click();
+  await expect(page).toHaveURL(identity);
+  await expect($.pricing("Focus")).toHaveText($.s.pricingAutoFree);
+  expect(native).toEqual([]);
+});
+
+/**
+ * The tabs save on their own: identity saved on its tab stays when the
+ * apps change afterwards on the Apps tab (no question on the way: the
+ * Identity tab was clean), through to the update page.
+ */
+test("a saved identity survives a scope change made afterwards on the Apps tab", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const $ = installedPage(page, locale);
+  const { storeUpdate: u } = catalog(locale);
+
+  const { workspaceId } = await startWorkspace(page, locale);
+  const { requestId, connections } = await installWithConnections(
+    page,
+    workspaceId,
+  );
+  await seedFocus(workspaceId, connections.apple);
 
   await page.goto(
-    `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`,
+    installedAppPortfolioHref(workspaceId, requestId, "identity"),
   );
-  const focus = page.locator(`[data-product="${connections.apple}:1001"]`);
-  await focus.getByLabel(s.pricing).selectOption("free");
-  // Not saved; the scope change is reviewed and applied.
-  await page.getByRole("checkbox", { name: /Second Play/ }).check();
-  await page.getByRole("button", { name: s.reviewChanges }).click();
-  await page.getByRole("button", { name: u.apply }).click();
-
-  // The page stays and asks, in the page itself.
-  const ask = page.getByRole("alertdialog", { name: s.identityPending });
-  await expect(ask).toBeVisible();
-  await expect(page).toHaveURL(/\?install=/);
-  // Saving is held: the whole save-and-apply is one pending operation, so
-  // nothing can cancel it halfway (it would navigate anyway).
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(/\/installs\/[^/]+\/products$/, async (route) => {
-    if (route.request().method() !== "PUT") return route.continue();
-    await held;
-    await route.continue();
-  });
-  await ask.getByRole("button", { name: s.identitySaveAndApply }).click();
-  for (const name of [
-    s.identitySaveAndApply,
-    s.identityDiscardAndApply,
-    s.identityKeepEditing,
-  ])
-    await expect(ask.getByRole("button", { name })).toBeDisabled();
-  // The review's own apply button is busy too (it shows progress).
+  await hydrated($.pricing("Focus"));
+  await choose($.pricing("Focus"), $.s.pricingFree);
+  await page.getByRole("button", { name: $.p.identity.save }).click();
   await expect(
-    page.getByRole("button", { name: u.apply, disabled: false }),
-  ).toHaveCount(0);
-  release();
+    page.getByRole("status").filter({ hasText: $.p.identity.saved }),
+  ).toBeVisible();
 
+  await $.tab("apps").click();
+  await expect(page).toHaveURL(
+    installedAppPortfolioHref(workspaceId, requestId),
+  );
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await hydrated($.box("Second Play"));
+  await $.box("Second Play").check();
+  await page.getByRole("button", { name: $.p.apps.review }).click();
+  await expect(
+    page.getByRole("heading", { name: $.p.apps.reviewTitle }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: u.apply }).click();
   await expect(page).toHaveURL(
     `/workspaces/${workspaceId}/dashboards/stores/updates/${requestId}`,
   );
-  const response = await page.request.get(
-    `/v1/workspaces/${workspaceId}/dashboard-templates/stores/installs/${requestId}/products`,
-  );
-  expect(response.status()).toBe(200);
-  const { products } = (await response.json()) as {
-    products: { productId: string; pricing: string }[];
-  };
+  const products = await productsOf(page, workspaceId, requestId);
   expect(
     products.find((p) => p.productId === `${connections.apple}:1001`),
   ).toMatchObject({ pricing: "free" });
 });
 
-/**
- * While the scope change is applied (and the page moves on), app identity
- * cannot be edited: such an edit would be lost with the navigation.
- */
-test("app identity is locked while a scope change applies", async ({
-  page,
-}, testInfo) => {
+/** A tab typed by hand that names none shows Apps (Review Focus 4). */
+test("?tab=nope shows Apps", async ({ page }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { storeTemplate: s, storeUpdate: u } = catalog(locale);
-
+  const $ = installedPage(page, locale);
   const { workspaceId } = await startWorkspace(page, locale);
-  const { requestId, connections } = await installWithConnections(
-    page,
-    workspaceId,
-  );
-  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
-  try {
-    await sql`insert into connection_resources
-        (connection_id, workspace_id, resource_id, name, kind)
-      values (${connections.apple}, ${workspaceId}, '1001', 'Focus', 'app')`;
-  } finally {
-    await sql.end({ timeout: 5 });
-  }
+  const { requestId } = await installWithConnections(page, workspaceId);
 
   await page.goto(
-    `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`,
+    `${installedAppPortfolioHref(workspaceId, requestId)}&tab=nope`,
   );
-  const pricing = page
-    .locator(`[data-product="${connections.apple}:1001"]`)
-    .getByLabel(s.pricing);
-  await expect(pricing).toBeEnabled();
-  await page.getByRole("checkbox", { name: /Second Play/ }).check();
-  await page.getByRole("button", { name: s.reviewChanges }).click();
-
-  // Hold the scope change until the lock is checked.
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(/\/installs\/[^/]+\/scope$/, async (route) => {
-    if (route.request().method() !== "PUT") return route.continue();
-    await held;
-    await route.continue();
-  });
-  await page.getByRole("button", { name: u.apply }).click();
-  await expect(pricing).toBeDisabled();
+  await expect($.tab("apps")).toHaveAttribute("aria-current", "page");
+  await expect($.tab("identity")).not.toHaveAttribute("aria-current", "page");
+  await expect($.box("Apple team")).toBeChecked();
+  await expect($.box("Second Play")).not.toBeChecked();
   await expect(
-    page.getByRole("button", { name: s.identitySave }),
-  ).toBeDisabled();
-  release();
-  await expect(page).toHaveURL(
-    `/workspaces/${workspaceId}/dashboards/stores/updates/${requestId}`,
-  );
+    page.getByRole("heading", { level: 1, name: "App portfolio" }),
+  ).toBeVisible();
 });
 
 /**
  * When app identity cannot be read (more website projects than the
- * workspace's row limit), the page still changes the apps; the identity
- * section explains the limit in place.
+ * workspace's row limit), the Identity tab says so under the tabs, at
+ * heading level 2; the Apps tab still changes the apps.
  */
-test("the apps can still be changed when app identity is over the row limit", async ({
+test("Identity failing to load shows its error under the tabs and Apps still saves", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { storeTemplate: s } = catalog(locale);
+  const $ = installedPage(page, locale);
+  const { storeUpdate: u } = catalog(locale);
 
   const { workspaceId } = await startWorkspace(page, locale);
   const { requestId } = await installWithConnections(page, workspaceId);
@@ -274,70 +336,70 @@ test("the apps can still be changed when app identity is over the row limit", as
   }
 
   await page.goto(
-    `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`,
+    installedAppPortfolioHref(workspaceId, requestId, "identity"),
   );
-  await expect(page.getByRole("heading", { name: s.identity })).toBeVisible();
   await expect(
-    page.getByRole("alert").filter({ hasText: s.identityTooLarge }),
+    page.getByRole("heading", { level: 2, name: $.p.loadFailed.identity }),
   ).toBeVisible();
-  // The scope editor is there and works.
-  await page.getByRole("checkbox", { name: /Second Play/ }).check();
-  await page.getByRole("button", { name: s.reviewChanges }).click();
+  await expect(page.getByText($.p.tooLarge)).toBeVisible();
+  await expect($.table).toHaveCount(0);
+  // The tabs stay, and the Apps tab works.
+  await hydrated($.tab("apps"));
+  await $.tab("apps").click();
+  await hydrated($.box("Second Play"));
+  await $.box("Second Play").check();
+  await page.getByRole("button", { name: $.p.apps.review }).click();
   await expect(
-    page.getByRole("heading", { name: s.editReviewTitle }),
+    page.getByRole("heading", { name: $.p.apps.reviewTitle }),
   ).toBeVisible();
+  await page.getByRole("button", { name: u.apply }).click();
+  await expect(page).toHaveURL(
+    `/workspaces/${workspaceId}/dashboards/stores/updates/${requestId}`,
+  );
 });
 
 /**
- * The scope form and the app identity share one leave guard (#723):
- * leaving by a link in the app asks once, however many of them have unsaved
- * changes, and not at all without any.
+ * Each tab's form has its own leave guard (#723): leaving by a link in the
+ * app asks once while the tab shown has unsaved changes, in the app's own
+ * dialog (#798), and not at all without any.
  */
-test("leaving with unsaved scope and identity asks once", async ({
+test("leaving a tab with unsaved changes asks once", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { storeTemplate: s } = catalog(locale);
+  const $ = installedPage(page, locale);
+  const common = commonText(locale);
 
   const { workspaceId } = await startWorkspace(page, locale);
   const { requestId, connections } = await installWithConnections(
     page,
     workspaceId,
   );
-  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
-  try {
-    await sql`insert into connection_resources
-        (connection_id, workspace_id, resource_id, name, kind)
-      values (${connections.apple}, ${workspaceId}, '1001', 'Focus', 'app')`;
-  } finally {
-    await sql.end({ timeout: 5 });
-  }
+  await seedFocus(workspaceId, connections.apple);
 
-  // The guard asks in the app's own dialog, as on every editor page, and
-  // never with the browser's (#798).
-  const common = (locale === "de" ? commonDe : commonEn)
-    .common as typeof commonEn.common;
   const native: string[] = [];
   page.on("dialog", (dialog) => {
     native.push(dialog.type());
     void dialog.dismiss();
   });
   // A destructive question: an alert dialog (the Modal of @netrics/ui).
-  const question = page.getByRole("alertdialog", { name: s.unsaved });
-  const leave = async (change: { scope: boolean; identity: boolean }) => {
+  const question = page.getByRole("alertdialog", { name: $.p.unsaved });
+  const leave = async (tab: "apps" | "identity" | null) => {
     await page.goto(
-      `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`,
+      installedAppPortfolioHref(workspaceId, requestId, tab ?? "apps"),
     );
-    const pricing = page
-      .locator(`[data-product="${connections.apple}:1001"]`)
-      .getByLabel(s.pricing);
-    await expect(pricing).toBeEnabled();
-    if (change.identity) await pricing.selectOption("free");
-    if (change.scope)
-      await page.getByRole("checkbox", { name: /Second Play/ }).check();
-    const link = page.getByRole("link", { name: s.editMappingLink });
+    if (tab === "identity") {
+      await hydrated($.pricing("Focus"));
+      await choose($.pricing("Focus"), $.s.pricingFree);
+    } else {
+      await hydrated($.box("Second Play"));
+      if (tab === "apps") await $.box("Second Play").check();
+    }
+    const link = page
+      .getByRole("navigation", { name: $.p.breadcrumbLabel })
+      .getByRole("link", { name: $.p.templates, exact: true });
     await link.click();
-    if (change.scope || change.identity) {
+    if (tab) {
       // One question, on Stay: staying keeps the page and its changes.
       await expect(question).toHaveCount(1);
       const stay = question.getByRole("button", {
@@ -355,13 +417,12 @@ test("leaving with unsaved scope and identity asks once", async ({
         .click();
     }
     // Without changes nothing asks: the link leaves at once.
-    await expect(page).toHaveURL(`/workspaces/${workspaceId}/data`);
+    await expect(page).toHaveURL(templatesHref(workspaceId));
     await expect(question).toHaveCount(0);
   };
 
-  await leave({ scope: false, identity: false });
-  await leave({ scope: false, identity: true });
-  await leave({ scope: true, identity: false });
-  await leave({ scope: true, identity: true });
+  await leave(null);
+  await leave("identity");
+  await leave("apps");
   expect(native).toEqual([]);
 });

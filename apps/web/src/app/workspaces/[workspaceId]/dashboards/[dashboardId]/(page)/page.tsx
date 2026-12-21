@@ -16,14 +16,10 @@ import {
   listTemplateInstalls,
   listWorkspaceMetrics,
 } from "@/lib/api";
-import { dashboardsHref } from "@/lib/build-links";
+import { dashboardsHref, installedAppPortfolioHref } from "@/lib/build-links";
 import { getT } from "@/lib/i18n/server";
 import { requireRouteAccess } from "@/lib/route-access";
-import {
-  installUpdatePath,
-  storeScopePath,
-  studioUpdateNote,
-} from "@/lib/store-updates";
+import { installUpdatePath, studioUpdateNote } from "@/lib/store-updates";
 import { resolveDashboardTheme } from "@/lib/studio-theme";
 import { referencedImageIds } from "@/lib/studio-widgets";
 
@@ -160,7 +156,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         }}
         changeAppsHref={
           scopeInstall
-            ? storeScopePath(workspaceId, scopeInstall.requestId)
+            ? installedAppPortfolioHref(workspaceId, scopeInstall.requestId)
             : null
         }
       />

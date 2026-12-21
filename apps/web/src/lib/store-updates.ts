@@ -45,10 +45,6 @@ export const scopeNeedsUpdateFirst = (
   install: Pick<StoreInstall, "updateAvailable" | "newerVersion" | "error">,
 ) => install.updateAvailable && install.newerVersion && install.error === null;
 
-/** Where an install's connections and app scope are changed. */
-export const storeScopePath = (workspaceId: string, requestId: string) =>
-  `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`;
-
 /** The install a dashboard belongs to while it has an update to offer. */
 export function installWithUpdate(
   installs: readonly StoreInstall[],

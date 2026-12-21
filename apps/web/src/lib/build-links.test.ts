@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { tabFromParam } from "@/components/page/tab-param";
+
 import {
   addSourceHref,
   appPortfolioHref,
@@ -9,6 +11,7 @@ import {
   developerPortfolioHref,
   developerProductsHref,
   goalHref,
+  installedAppPortfolioHref,
   newDashboardHref,
   onScreensHref,
   pairHref,
@@ -18,6 +21,8 @@ import {
   teamHref,
   templatesHref,
   themeHref,
+  DEFAULT_INSTALL_TAB,
+  INSTALL_TABS,
 } from "./build-links";
 
 const W = "/workspaces/w1";
@@ -111,6 +116,32 @@ describe("build-links", () => {
     expect(developerProductsHref("w1", "r1")).toBe(
       `${W}/dashboards/developer/products/r1`,
     );
+  });
+
+  it("installedAppPortfolioHref: an installed App Portfolio on a tab, Apps without one", () => {
+    expect(installedAppPortfolioHref("w1", "r1")).toBe(
+      `${W}/dashboards/stores?install=r1`,
+    );
+    expect(installedAppPortfolioHref("w1", "r1", "apps")).toBe(
+      `${W}/dashboards/stores?install=r1`,
+    );
+    expect(installedAppPortfolioHref("w1", "r1", "products")).toBe(
+      `${W}/dashboards/stores?install=r1&tab=products`,
+    );
+    expect(installedAppPortfolioHref("w1", "r 1", "identity")).toBe(
+      `${W}/dashboards/stores?install=r+1&tab=identity`,
+    );
+  });
+
+  it("an installed App Portfolio's tab: a missing, repeated or unknown one is Apps (Review Focus 4)", () => {
+    const tab = (value: string | string[] | undefined) =>
+      tabFromParam(value, INSTALL_TABS, DEFAULT_INSTALL_TAB);
+    expect(tab("nope")).toBe("apps");
+    expect(tab(undefined)).toBe("apps");
+    expect(tab(["products", "identity"])).toBe("apps");
+    expect(tab("")).toBe("apps");
+    expect(tab("products")).toBe("products");
+    expect(tab("identity")).toBe("identity");
   });
 
   it("encodes what it is given", () => {

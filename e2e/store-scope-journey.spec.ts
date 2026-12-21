@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { hydrated } from "./support/hydrated.ts";
-import { fill, type Locale } from "./support/labels.ts";
+import type { Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
   installWithConnections,
@@ -24,7 +24,7 @@ test("a customer adds and removes a store connection of a template dashboard", a
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const {
-    storeTemplate: s,
+    installedPortfolio: p,
     storeUpdate: u,
     dashboardsPage: list,
   } = catalog(locale);
@@ -44,7 +44,8 @@ test("a customer adds and removes a store connection of a template dashboard", a
     return (await response.json()) as { connections: string[] };
   };
 
-  // 1. The dashboard's header menu links to changing its apps.
+  // 1. The dashboard's header menu links to changing its apps: the
+  // installed App Portfolio's page, on its Apps tab.
   await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
   const more = page
     .getByTestId("content")
@@ -57,9 +58,12 @@ test("a customer adds and removes a store connection of a template dashboard", a
   await expect(page).toHaveURL(
     `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`,
   );
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 1, name: fill(s.editTitle, { name }) }),
-  ).toBeVisible();
+    page
+      .getByRole("navigation", { name: p.tabsLabel })
+      .getByRole("link", { name: p.tabs.apps }),
+  ).toHaveAttribute("aria-current", "page");
 
   // 2. Its connections are chosen; one is added, one removed.
   const box = (connection: string) =>
@@ -73,13 +77,14 @@ test("a customer adds and removes a store connection of a template dashboard", a
       name: catalog(locale).storeInstall.products.add,
     }),
   ).toHaveCount(0);
+  await hydrated(box("Second Play"));
   await box("Second Play").check();
   await box("Play account").uncheck();
-  await page.getByRole("button", { name: s.reviewChanges }).click();
+  await page.getByRole("button", { name: p.apps.review }).click();
 
   // 3. The plan: only the removed connection's preparations ask.
   await expect(
-    page.getByRole("heading", { name: s.editReviewTitle }),
+    page.getByRole("heading", { name: p.apps.reviewTitle }),
   ).toBeVisible();
   await expect(page.getByText(u.why.scopeRemoval).first()).toBeVisible();
   await expect(page.getByText(u.why.both)).toHaveCount(0);
