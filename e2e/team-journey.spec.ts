@@ -12,16 +12,25 @@ import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { ownerUrl } from "./support/owner-db.ts";
 import { gotoReady } from "./support/ready.ts";
-import { inviteMember, teamText } from "./support/team.ts";
+import {
+  inviteMember,
+  removeMember,
+  teamActions,
+  teamText,
+} from "./support/team.ts";
 import { becomeRole } from "./support/viewer.ts";
 
-// The Team page (stage 4 of milestone 18, spec "Testing", "Team"). Today's
-// page cannot do what these cases ask (a question before a role change,
-// leaving, the member and invite flyouts as URL state), so each is written
-// now as `test.fixme` with the task that turns it on in its title (Tasks
-// 20 and 21); Task 24 fails on any left. The words the rebuilt page says
-// come from the spec's "Team" section until the task names their catalog
-// keys (SPEC below); each task replaces them with its catalog.
+// The Team page (stage 4 of milestone 18, spec "Testing", "Team"). Two
+// cases run on today's page through the helpers of e2e/support/team.ts
+// (removing a member, which asks first; what a viewer is offered), so
+// Tasks 20 and 21 rebuild the page with them running and change only the
+// helpers. The rest ask for what today's page cannot do (a question before
+// a role change or a revoke, leaving, the member and invite flyouts as URL
+// state), so each is written now as `test.fixme` with the task that turns
+// it on in its title (Tasks 20 and 21); Task 24 fails on any left. The
+// words the rebuilt page says come from the spec's "Team" section until
+// the task names their catalog keys (SPEC below); each task replaces them
+// with its catalog.
 
 const common = (locale: Locale) =>
   (locale === "de" ? commonDe : commonEn).common;
@@ -69,11 +78,15 @@ async function team(page: Page, locale: Locale) {
     editor: { id: "", name: "Dana Müller" },
     viewer: { id: "", name: "Lee Wagner" },
   };
+  const emails: Record<"editor" | "viewer", string> = {
+    editor: newAccount(locale).email,
+    viewer: newAccount(locale).email,
+  };
   try {
     for (const role of ["editor", "viewer"] as const) {
       const [user] = await sql<{ id: string }[]>`
         insert into users (email, display_name)
-        values (${newAccount(locale).email}, ${people[role].name})
+        values (${emails[role]}, ${people[role].name})
         returning id`;
       await sql`
         insert into memberships (workspace_id, user_id, role)
@@ -84,7 +97,7 @@ async function team(page: Page, locale: Locale) {
     await sql.end({ timeout: 5 });
   }
   await signInThroughPage(page, locale, account);
-  return { account, workspaceId: workspaceId!, people };
+  return { account, workspaceId: workspaceId!, people, emails };
 }
 
 /** The roles each member holds, read through the API. */
@@ -214,19 +227,27 @@ test.fixme("(Task 20) an editor leaves and lands on /", async ({
   );
 });
 
-test.fixme("(Task 20) remove a member", async ({ page }, testInfo) => {
+test("remove a member", async ({ page }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const words = SPEC[locale];
-  const { workspaceId, people } = await team(page, locale);
-  await gotoReady(page, `/workspaces/${workspaceId}/team`);
-  const menu = await rowMenu(page, locale, people.viewer.name);
-  await menu.getByRole("menuitem", { name: /Remove/ }).click();
-  const question = page.getByRole("alertdialog", {
-    name: words.remove(people.viewer.name, WORKSPACE),
+  const { workspaceId, people, emails } = await team(page, locale);
+  const removed = await removeMember(page, locale, {
+    workspaceId,
+    name: people.viewer.name,
+    email: emails.viewer,
   });
-  await question.getByRole("button", { name: words.removeButton }).click();
-  await expect(page.getByText(people.viewer.name)).toHaveCount(0);
+  // The page asks first, naming the member; nothing is sent before the
+  // answer, and Cancel keeps them.
+  expect(removed.question).toContain(people.viewer.name);
+  expect(removed.sentBeforeAnswer).toBe(0);
+  expect(removed.keptOnCancel).toBe(true);
+  // Gone afterwards: from the page and from the workspace.
+  await expect(page.getByText(emails.viewer)).toHaveCount(0);
   expect(await roles(page, workspaceId)).not.toHaveProperty(people.viewer.id);
+  // The others stay.
+  expect(await roles(page, workspaceId)).toHaveProperty(
+    people.editor.id,
+    "editor",
+  );
 });
 
 test.fixme("(Task 21) revoke an invitation", async ({ page }, testInfo) => {
@@ -263,25 +284,24 @@ test.fixme("(Task 21) revoke an invitation", async ({ page }, testInfo) => {
   await expect(page.getByText(invitee)).toHaveCount(0);
 });
 
-test.fixme("(Task 20) a viewer sees no actions", async ({ page }, testInfo) => {
+test("a viewer sees no actions", async ({ page }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const words = SPEC[locale];
-  const account = newAccount(locale);
-  const { workspaceId } = await createAccount(page, locale, account, {
-    workspace: WORKSPACE,
+  const { account, workspaceId } = await team(page, locale);
+  // As the owner the page offers actions (so the empty list below means
+  // something).
+  const asOwner = await teamActions(page, locale, {
+    workspaceId,
+    ownName: account.name,
   });
-  await signInThroughPage(page, locale, account);
-  await becomeRole(workspaceId!, "viewer");
-  await gotoReady(page, `/workspaces/${workspaceId}/team`);
-  // "Invite member" is there, disabled with its reason; no row offers
-  // more than the own row's "Leave workspace".
-  await expect(
-    page.getByRole("button", { name: words.inviteMember }),
-  ).toBeDisabled();
-  await expect(
-    page.getByRole("button", { name: /^Actions for (?!Entry)/ }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("radio")).toHaveCount(0);
+  expect(asOwner.invite).toBe(true);
+  expect(asOwner.memberActions.length).toBeGreaterThan(0);
+
+  await becomeRole(workspaceId, "viewer");
+  const asViewer = await teamActions(page, locale, {
+    workspaceId,
+    ownName: account.name,
+  });
+  expect(asViewer).toEqual({ invite: false, memberActions: [] });
 });
 
 test.fixme("(Task 20) ?member= on reload and Back with unsaved input", async ({
