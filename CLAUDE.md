@@ -51,7 +51,9 @@ are not touched. Lint holds all of `apps/web/src` to the tokens except
 the folders listed in `LEGACY_WEB` (pages not rebuilt yet; each stage
 removes its own) and `DASHBOARD_SURFACES_WEB` (`eslint.config.mjs`).
 Every dirty editor registers a leave guard (`lib/leave-guard.ts`); a
-flyout does it through `GuardedFlyout`.
+flyout does it through `GuardedFlyout`, and a form in a flyout takes its
+lifecycle from `components/form-flyout.tsx` (a new form per opening, the
+discard question, close after save, a failed save at the top).
 
 ### Visual checks
 
