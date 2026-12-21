@@ -7,6 +7,8 @@ import { cn } from "@netrics/ui/lib/cn";
 
 import { useT } from "@/lib/i18n/client";
 
+import { ShellBar } from "./shell-frame";
+
 /*
  * The logo's sizes (BRAND.md in netrics-so/brand): the tile 28 px high,
  * as the placeholder mark was, so the lockup is 112 px wide (the brand's
@@ -63,13 +65,7 @@ export function TopBar({
       <Logo variant="horizontal" label={label} className={LOCKUP} />
     );
   return (
-    <header
-      className={cn(
-        "grid grid-cols-[var(--menu-width)_auto_minmax(0,1fr)_auto] items-center pt-4 pr-5 pb-3",
-        "transition-[grid-template-columns] duration-slow ease-standard",
-        "max-phone:grid-cols-[auto_minmax(0,1fr)_auto] max-phone:gap-y-2.5 max-phone:p-3",
-      )}
-    >
+    <ShellBar>
       <div className="flex min-w-0 items-center gap-2 overflow-hidden pl-5 max-phone:overflow-visible max-phone:pl-0">
         {menuButton}
         {onToggleMenu ? (
@@ -113,6 +109,6 @@ export function TopBar({
         {bellSlot}
         {accountSlot}
       </div>
-    </header>
+    </ShellBar>
   );
 }

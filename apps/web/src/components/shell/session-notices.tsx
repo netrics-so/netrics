@@ -51,3 +51,18 @@ export function SessionNotices(): null {
   }, [pathname]);
   return null;
 }
+
+/**
+ * A signed-out visitor on a site page (the site frame without a person,
+ * on the public status page): a notice of a session that ended without
+ * passing a signed-out entry page (it expired, and the next page was
+ * opened from the app) is not shown to them. Rendered by SiteFrame for a
+ * visitor only, so a signed-in person's notices stay across the site
+ * pages; draws nothing.
+ */
+export function SignedOutVisit(): null {
+  useLayoutEffect(() => {
+    endNoticeSession();
+  }, []);
+  return null;
+}

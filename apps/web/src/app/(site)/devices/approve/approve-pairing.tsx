@@ -190,30 +190,35 @@ function ApproveForm({
   }
 
   return (
-    <Card
-      footer={
-        <Button type="submit" form={formId} loading={pairing.submitting}>
-          {t("pair")}
-        </Button>
-      }
-    >
-      <PairingForm
-        id={formId}
-        pairing={pairing}
-        dashboards={workspace.dashboards}
-        workspaces={workspaces}
-        workspaceId={workspace.id}
-        workspaceName={workspace.name}
-        onWorkspaceChange={(id) => {
-          onWorkspaceChange(id);
-          // Another workspace's dashboards: its first one.
-          const next = workspaces.find((candidate) => candidate.id === id);
-          pairing.setDashboardId(next?.dashboards[0]?.id ?? null);
-        }}
-        autoFocusCode={focusCode}
-        onSubmit={() => void submit()}
-      />
-      {leaveDialog}
-    </Card>
+    // The 720 px column of the form (spec "The pairing landing page"),
+    // under the page's header.
+    <div className="min-w-0">
+      <Card
+        className="max-w-180"
+        footer={
+          <Button type="submit" form={formId} loading={pairing.submitting}>
+            {t("pair")}
+          </Button>
+        }
+      >
+        <PairingForm
+          id={formId}
+          pairing={pairing}
+          dashboards={workspace.dashboards}
+          workspaces={workspaces}
+          workspaceId={workspace.id}
+          workspaceName={workspace.name}
+          onWorkspaceChange={(id) => {
+            onWorkspaceChange(id);
+            // Another workspace's dashboards: its first one.
+            const next = workspaces.find((candidate) => candidate.id === id);
+            pairing.setDashboardId(next?.dashboards[0]?.id ?? null);
+          }}
+          autoFocusCode={focusCode}
+          onSubmit={() => void submit()}
+        />
+        {leaveDialog}
+      </Card>
+    </div>
   );
 }

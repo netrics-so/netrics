@@ -81,6 +81,11 @@ const removed = [
   "freshness-list",
   "freshness-overdue",
   "toggle",
+  // The slim top bar of the pages outside a workspace, replaced by the
+  // site frame (stage 4, Task 10).
+  "nav",
+  "nav-brand",
+  "nav-links",
 ];
 
 // Read by the dashboard surfaces, the Studio and the stage 4 pages.

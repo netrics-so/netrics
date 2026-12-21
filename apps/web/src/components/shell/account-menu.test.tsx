@@ -97,6 +97,35 @@ describe("AccountMenu", () => {
     ]);
   });
 
+  it("puts the site frame's Back to the app first, for phones only", async () => {
+    ({ unmount } = await mountI18n(
+      <AccountMenu
+        userName="Ada Lovelace"
+        language={null}
+        back={{ href: "/", label: "Back to the app" }}
+      />,
+    ));
+    await act(async () =>
+      document
+        .querySelector<HTMLElement>('[data-testid="account-menu"]')!
+        .click(),
+    );
+    await settle();
+    const links = Array.from(
+      document.querySelectorAll<HTMLAnchorElement>(
+        '[data-testid="account-menu-popover"] a',
+      ),
+    );
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Back to the app",
+      "Account settings",
+      "Status page",
+    ]);
+    expect(links[0]!.getAttribute("href")).toBe("/");
+    // From 720 px on the bar has the button: the item is hidden there.
+    expect(links[0]!.className.split(" ")).toContain("phone:hidden");
+  });
+
   it("marks the stored language and saves a new one", async () => {
     await open("de");
     expect(radio("Deutsch").getAttribute("aria-checked")).toBe("true");

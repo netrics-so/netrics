@@ -104,6 +104,42 @@ const describedBy = (element: Element) =>
     .join(" ");
 
 describe("PairingForm", () => {
+  it('"No code yet?" is closed at first, opens, and names the host\'s /kiosk address', async () => {
+    for (const [locale, catalog] of [
+      ["en", workspaceEn],
+      ["de", workspaceDe],
+    ] as const) {
+      const t = catalog.devices.pairing;
+      ({ unmount } = await mountI18n(<Form />, locale));
+      await settle();
+      const details = document.querySelector("details")!;
+      const summary = details.querySelector("summary")!;
+      expect(summary.textContent).toBe(t.noCode);
+      expect(details.open).toBe(false);
+      // Under the Code field, before Show.
+      const code = field(t.code)!;
+      const show = field(t.show)!;
+      expect(
+        code.compareDocumentPosition(details) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        details.compareDocumentPosition(show) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      await act(async () => summary.click());
+      expect(details.open).toBe(true);
+      const host = window.location.host;
+      expect(host).not.toBe("");
+      expect(details.textContent).toContain(`${host}/kiosk`);
+      expect(details.textContent).toContain(
+        t.noCodeText.replace("{host}", host),
+      );
+      await unmount!();
+      unmount = null;
+    }
+  });
+
   it("has Code, Show and Name by their labels, in both languages; no Workspace with one workspace", async () => {
     for (const [locale, catalog] of [
       ["en", workspaceEn],

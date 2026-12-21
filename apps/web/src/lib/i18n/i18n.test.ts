@@ -50,8 +50,8 @@ describe("web catalogs", () => {
   });
 
   it("translates by namespace in both languages", () => {
-    expect(webTranslator("en", "nav")("signIn")).toBe("Sign in");
-    expect(webTranslator("de", "nav")("signIn")).toBe("Anmelden");
+    expect(webTranslator("en", "site")("signIn")).toBe("Sign in");
+    expect(webTranslator("de", "site")("signIn")).toBe("Anmelden");
     expect(
       webTranslator("de", "account.language")("automatic", {
         language: "Deutsch",

@@ -30,6 +30,7 @@ import { MobileDrawer } from "./mobile-drawer";
 import { NoticeAnnouncer } from "./notice-parts";
 import { PaletteProvider } from "./palette";
 import { SearchPill } from "./search-pill";
+import { ShellContent } from "./shell-frame";
 import { SideNav, type MenuPlacement } from "./side-nav";
 import { TopBar } from "./top-bar";
 import { useContentScroll } from "./use-content-scroll";
@@ -212,19 +213,14 @@ export function AppShell({
             >
               {menu("rail")}
             </aside>
-            <main
+            <ShellContent
               ref={content}
-              id="main"
-              data-testid="content"
-              className={cn(
-                "min-w-0 overflow-auto overscroll-contain rounded-tl-frame bg-surface outline-none max-phone:rounded-t-frame",
-                // The page padding and the pinned bar's room (Page); none
-                // in the Studio, which fills the container.
-                variant === "full" && PAGE_SCROLL_CONTAINER,
-              )}
+              // The page padding and the pinned bar's room (Page); none
+              // in the Studio, which fills the container.
+              className={variant === "full" && PAGE_SCROLL_CONTAINER}
             >
               {children}
-            </main>
+            </ShellContent>
             {variant === "full" ? (
               <MenuEdgeToggle
                 minimized={minimized}

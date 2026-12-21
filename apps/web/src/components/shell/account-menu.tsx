@@ -24,7 +24,8 @@ import { ThemeSetting } from "./theme-setting";
 
 /*
  * The account menu behind the avatar at the right of the top bar (spec
- * "Top bar"): who is signed in, the account settings and the status page,
+ * "Top bar"): who is signed in, the account settings and the status page
+ * (in the site frame, on phones, "Back to the app" before them),
  * the theme and the language, and signing out. A popover rather than a
  * role="menu": the two settings are radio groups, which a menu may not
  * hold. Its links and sign out are rows reached with Tab and the arrow
@@ -35,9 +36,14 @@ export interface AccountMenuProps {
   userName: string;
   /** The user's stored language; null is Auto. */
   language: Locale | null;
+  /**
+   * The first item, below 720 px only: the site frame's "Back to the
+   * app", whose button the bar has no room for on phones.
+   */
+  back?: { href: string; label: string };
 }
 
-export function AccountMenu({ userName, language }: AccountMenuProps) {
+export function AccountMenu({ userName, language, back }: AccountMenuProps) {
   const t = useT("shell.account");
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
@@ -72,6 +78,16 @@ export function AccountMenu({ userName, language }: AccountMenuProps) {
         </div>
         <PopoverSeparator />
         <PopoverGroup>
+          {back ? (
+            <PopoverItem
+              icon="chevron-left"
+              render={<Link href={back.href} />}
+              onClick={close}
+              className="phone:hidden"
+            >
+              {back.label}
+            </PopoverItem>
+          ) : null}
           <PopoverItem
             icon="account"
             render={<Link href="/settings/account" />}

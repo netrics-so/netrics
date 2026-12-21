@@ -786,6 +786,23 @@ them in the patterns below; the next stages reuse them as they are.
   search; the toolbar's count says what the search leaves ("1 of 4").
   Loading is the grid's `loading`; empty and filtered-empty are an
   `EmptyState` in the grid's place.
+- **Site frame.** A page outside a workspace that a signed-in person
+  opens from the app (account, status, the pairing page `/devices/approve`;
+  `app/(site)`) is framed by the app's `SiteFrame`
+  (`web/components/site/site-frame.tsx`), never by a layout of its own:
+  the shell's top bar without area switcher and search (the `Logo` as a
+  link to `/`, a ghost `Button` "Back to the app", the shell's
+  `AccountMenu`, or a secondary `Button` "Sign in" for a visitor) and the
+  shell's content container with both top corners rounded; the bar's
+  frame and the container are the shell's own (`ShellBar`,
+  `ShellContent`, `web/components/shell/shell-frame.tsx`). Below 720 px
+  the bar is the logo and the avatar, and "Back to the app" is the
+  account menu's first item. Inside it a normal `Page`; a form's `Card`
+  sits in a 720 px column. Results are said by the notice bar at the
+  bottom (`OutsideShellNotices`) at every width, since there is no
+  search pill. The frame asks for the person only and shows no
+  workspace data. A dashboard surface is never in it: the kiosk lives in
+  `app/(screen)`, whose layout renders its children only.
 - **Flyout as URL state.** A flyout that creates or edits a named thing
   from a list is opened by a query parameter of the list page
   (`?goal=new`, `?goal=<id>`, `?screen=`, `?pair=1`, `?onscreens=`,

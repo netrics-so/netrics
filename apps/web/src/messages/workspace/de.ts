@@ -258,6 +258,9 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "{name} ist gekoppelt. Wähl in seinen Einstellungen aus, was er zeigt.",
       discardTitle: "Kopplung verwerfen?",
       discardText: "Der Code und deine Auswahl werden nicht behalten.",
+      noCode: "Noch kein Code?",
+      noCodeText:
+        "Öffne auf dem TV die netrics-App (Apple TV) oder einen Browser unter {host}/kiosk. Der Bildschirm zeigt einen Kopplungscode.",
       approve: {
         pageTitle: "Bildschirm koppeln · netrics",
         title: "Bildschirm koppeln",
@@ -1217,5 +1220,9 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
           "Die Datei AuthKey_<Key ID>.p8 des Customer-Support-Schlüssels. Apple lässt sie dich nur einmal herunterladen.",
       },
     },
+  },
+  site: {
+    backToApp: "Zurück zur App",
+    signIn: "Anmelden",
   },
 };

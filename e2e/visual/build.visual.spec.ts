@@ -565,11 +565,14 @@ test.describe("update-review", () => {
 // rate limit:
 // - "pair-flyout": Screens with the pairing flyout open as a link opens
 //   it (`?pair=1&dashboard=<Lobby>&code=`): the code grouped as the TV
-//   shows it, Show on Lobby, the Name suggested by the code's platform
+//   shows it and "No code yet?" closed under it, Show on Lobby, the Name
+//   suggested by the code's platform
 //   ("Browser"), the workspace that gets the screen and the caution to
 //   pair only a screen in sight, Cancel and Pair screen.
-// - "approve": /devices/approve?code= (a TV's QR code) in the slim
-//   layout: the header, the same form in a Card with the workspace and
+// - "approve": /devices/approve?code= (a TV's QR code) in the site
+//   frame (its content container is snapped, as a shell page's is; the
+//   frame's bar is the shell's): the header, the same form (with "No
+//   code yet?" closed) in a Card in a 720 px column, with the workspace and
 //   the caution above Pair screen in its footer; one workspace, so no
 //   Workspace select.
 // - "approve-done": that page after Pair screen: the success page state
@@ -657,9 +660,7 @@ test.describe("approve", () => {
     (v) => {
       test(`approve ${v.id}`, async ({ page, context }) => {
         await openApprove(page, context, v);
-        await checkBuildPage(page, "approve", v, {
-          target: page.locator("main"),
-        });
+        await checkBuildPage(page, "approve", v);
       });
 
       test(`approve-done ${v.id}`, async ({ page, context }) => {
@@ -672,9 +673,7 @@ test.describe("approve", () => {
         });
         await expect(open).toBeFocused();
         await expect(page).not.toHaveURL(/code=/);
-        await checkBuildPage(page, "approve-done", v, {
-          target: page.locator("main"),
-        });
+        await checkBuildPage(page, "approve-done", v);
       });
     },
   );

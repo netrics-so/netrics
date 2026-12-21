@@ -42,11 +42,6 @@ export const commonEn = {
       viewer: "viewer",
     },
   },
-  nav: {
-    status: "Status",
-    signIn: "Sign in",
-    account: "Account",
-  },
   errors: {
     generic: "Something went wrong. Try again.",
   },
