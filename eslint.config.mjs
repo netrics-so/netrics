@@ -340,8 +340,8 @@ const noNavigatorClipboard = {
  * with it empty. Never add a folder to it for new code.
  */
 export const LEGACY_WEB = [
-  "apps/web/src/app/(auth)/**",
-  "apps/web/src/app/(onboarding)/**",
+  "apps/web/src/app/(auth)/**", // stage 4
+  "apps/web/src/app/(onboarding)/**", // stage 4
   // The pages outside the workspace, file by file: the kiosk, the
   // account settings and the status page go with stage 4 (the pairing
   // page was rebuilt in stage 3).
@@ -354,25 +354,18 @@ export const LEGACY_WEB = [
     "status/page.tsx", // stage 4
     "status/rendered-at.tsx", // stage 4
   ].map((path) => `apps/web/src/app/(site)/${path}`),
-  "apps/web/src/app/oauth/**",
+  "apps/web/src/app/oauth/**", // stage 4
   // The legacy parts of a workspace, so that its layout, its Overview and
   // every new folder under it are covered. A glob reads `[workspaceId]` as
   // a character class unless the brackets are escaped.
   ...[
-    // The Build area (stage 3), file by file, so that a new file in its
-    // folders is linted from its first line; each task removes the files
-    // it replaces. The Studio's page stays for stage 5, TV mode is a
-    // dashboard surface (it moves to DASHBOARD_SURFACES_WEB in stage 3).
-    // TV mode's and the Studio's own boundaries, as at the base (the page
-    // has its own in (page)/): they go when tv/ and studio/ get theirs.
-    "dashboards/\\[dashboardId\\]/error.tsx", // stage 3
-    "dashboards/\\[dashboardId\\]/loading.tsx", // stage 3
-    "dashboards/\\[dashboardId\\]/metric-tile.tsx", // stage 3
-    "dashboards/\\[dashboardId\\]/slide-viewer.tsx", // stage 3
+    // The Build area was rebuilt in stage 3. What is left: the Studio's
+    // page (stage 5), and TV mode's and the Studio's own boundaries (the
+    // dashboard page has its own in (page)/), which go when tv/ and
+    // studio/ get theirs. TV mode's files pass the token rules as they are.
+    "dashboards/\\[dashboardId\\]/error.tsx", // with tv/ and studio/
+    "dashboards/\\[dashboardId\\]/loading.tsx", // with tv/ and studio/
     "dashboards/\\[dashboardId\\]/studio/page.tsx", // stage 5
-    "dashboards/\\[dashboardId\\]/tv/page.tsx", // stage 3
-    "dashboards/\\[dashboardId\\]/tv/tv-dashboard.tsx", // stage 3
-    "dashboards/\\[dashboardId\\]/use-server-refresh.ts", // stage 3
     // The workspace's settings (stage 4).
     "settings/delete-workspace.tsx", // stage 4
     "settings/display-currency-form.tsx", // stage 4
@@ -382,8 +375,8 @@ export const LEGACY_WEB = [
     "settings/rename-workspace-form.tsx", // stage 4
     "settings/screen-language-form.tsx", // stage 4
     "settings/time-zone-form.tsx", // stage 4
-    "team/**",
-    "create-project-form.tsx",
+    "team/**", // stage 4
+    "create-project-form.tsx", // stage 4
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
   // The Data area's editors are rebuilt (stage 2). Still legacy, file by
   // file, for their callers outside it (Finding 8 of the stage 2 plan):
@@ -401,13 +394,12 @@ export const LEGACY_WEB = [
   // The goal form the Studio's gauge picker opens (stage 5); the Goals
   // page gets its own flyout.
   "apps/web/src/components/goals/goal-form.tsx", // stage 5
-  "apps/web/src/components/onboarding/**",
+  "apps/web/src/components/onboarding/**", // stage 4
   // The Studio's measure fields' connector icon (stage 5).
-  "apps/web/src/components/sources/connector-icon.tsx",
-  "apps/web/src/components/confirm-dialog.tsx",
-  "apps/web/src/components/deploy-watcher.tsx",
-  "apps/web/src/components/nav.tsx",
-  "apps/web/src/components/project-select.tsx",
+  "apps/web/src/components/sources/connector-icon.tsx", // stage 5
+  "apps/web/src/components/deploy-watcher.tsx", // stage 4
+  "apps/web/src/components/nav.tsx", // stage 4
+  "apps/web/src/components/project-select.tsx", // stage 5
 ];
 
 /**

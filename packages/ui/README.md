@@ -728,9 +728,12 @@ list, detail, wizard and editor page is built from: `DataTable`,
 `Pagination` and `Toolbar`; `Card`, `CardLink`, `CardOptionGroup`,
 `KeyValueList` and `CodeBlock`; `Stepper` and `WizardFrame`;
 `SplitPane`; `PageState`; `EditableGrid`; `IssueList`; filter
-`StatTile`s and `LinkTabs`. Each is described in its section below. The
-Data area's pages use them in five patterns; the next stages reuse them
-as they are.
+`StatTile`s and `LinkTabs`. Stage 3 (the Build area) added
+`CardGrid`, `MediaCard`, `SlideThumbnail`, `ProgressBar`, `ColorField`,
+`RatioGlyph`, `SecretInput` and `SecretTextarea`, and a Combobox that
+searches elsewhere (`search`, `more`, `loadError`, `createOption`). Each
+is described in its section below. The Data and Build areas' pages use
+them in the patterns below; the next stages reuse them as they are.
 
 - **List page.** `<Page width="full">` with a `PageHeader` (title,
   one-line description, primary action), an optional `StatTileGroup`
@@ -743,6 +746,31 @@ as they are.
   functions (cell renderers, sort values), which cannot cross the
   server boundary, so the page passes serialisable rows and catalog
   text (`sources-table.tsx` beside `sources/page.tsx`).
+- **Card grid page.** The list page with a grid of cards in place of
+  the table, for things recognised by a picture (dashboards, themes,
+  templates): `<Page width="full">`, `PageHeader`, optional filter
+  tiles, a `Toolbar` (search, a "Sort by" `Select`, the count), then a
+  `CardGrid` of `MediaCard`s (or `CardLink`s). Search, sort and filter
+  are written in place (`useUrlState().shallow`, replacing), since the
+  list is whole on the client. A card's title is its one link,
+  stretched over the card; actions live only in the card's menu, a
+  separate tab stop, as in a table row. The columns come from
+  `minColumnWidth` alone, never from a breakpoint or a count of the
+  page's own. The filter tiles count the whole list, whatever the
+  search; the toolbar's count says what the search leaves ("1 of 4").
+  Loading is the grid's `loading`; empty and filtered-empty are an
+  `EmptyState` in the grid's place.
+- **Flyout as URL state.** A flyout that creates or edits a named thing
+  from a list is opened by a query parameter of the list page
+  (`?goal=new`, `?goal=<id>`, `?screen=`, `?pair=1`, `?onscreens=`,
+  `?new=`, `?product=`) through the app's `useFlyoutParam`, written
+  without a navigation, so it can be linked, survives a reload, and
+  closes with Back. Closing goes back when the flyout was opened in this
+  visit, and writes the parameter away in place when it was opened by a
+  direct load. An id that no longer exists shows the list with an error
+  notice and drops the parameter; a value the reader may not use opens
+  nothing. Every such flyout is a `GuardedFlyout` with `dirty` and its
+  form keyed by the parameter, so Back from unsaved work asks first.
 - **Detail page with link tabs.** `PageHeader` (back link, icon, name,
   StatusChip, primary action, overflow menu), at most one `Banner` for
   a problem with its fix, then `LinkTabs`: each tab is a URL

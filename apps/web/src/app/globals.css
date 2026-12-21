@@ -228,53 +228,10 @@ form.inline {
   display: none;
 }
 
-.setup-guide {
-  margin-bottom: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--raised);
-  font-size: var(--size-13);
-}
-
-.setup-guide summary {
-  cursor: pointer;
-}
-
-.setup-guide ol {
-  margin: 8px 0 0;
-  padding-left: 20px;
-}
-
-.setup-guide li + li {
-  margin-top: 4px;
-}
-
-.setup-guide p {
-  margin: 8px 0 0;
-}
-
-.setup-guide a {
-  white-space: nowrap;
-}
-
 .field .field-error {
   margin: 0;
   font-size: var(--size-12);
   color: var(--danger);
-}
-
-textarea.key-paste {
-  font-family: var(--font-mono);
-  font-size: var(--size-12);
-  resize: vertical;
-}
-
-.key-file-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 
 .visually-hidden {
@@ -284,37 +241,6 @@ textarea.key-paste {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.field label.file-button {
-  display: inline-block;
-  font-size: var(--size-15);
-  font-weight: 600;
-  color: var(--text);
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  padding: 8px 14px;
-  cursor: pointer;
-}
-
-.field label.file-button:hover {
-  background: var(--raised);
-}
-
-.field input:focus-visible + label.file-button {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.field label.file-button.disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.key-file-loaded {
-  font-size: var(--size-13);
-  color: var(--accent-text);
 }
 
 button.link-button {
@@ -339,9 +265,8 @@ button.link-button:hover:not(:disabled) {
   margin-top: 6px;
 }
 
-/* Boolean settings: a 30 × 18 pill. Opt in with .toggle; the Studio's
-   inspector and slide settings use it for their switches. */
-input[type="checkbox"].toggle,
+/* Boolean settings: a 30 × 18 pill, for the Studio's inspector and slide
+   settings. */
 .studio-inspector label.check > input[type="checkbox"],
 .rail-slide label.check > input[type="checkbox"] {
   -webkit-appearance: none;
@@ -359,7 +284,6 @@ input[type="checkbox"].toggle,
   transition: background-color 150ms;
 }
 
-input[type="checkbox"].toggle::before,
 .studio-inspector label.check > input[type="checkbox"]::before,
 .rail-slide label.check > input[type="checkbox"]::before {
   content: "";
@@ -374,13 +298,11 @@ input[type="checkbox"].toggle::before,
   transition: transform 150ms;
 }
 
-input[type="checkbox"].toggle:checked,
 .studio-inspector label.check > input[type="checkbox"]:checked,
 .rail-slide label.check > input[type="checkbox"]:checked {
   background: var(--accent);
 }
 
-input[type="checkbox"].toggle:checked::before,
 .studio-inspector label.check > input[type="checkbox"]:checked::before,
 .rail-slide label.check > input[type="checkbox"]:checked::before {
   transform: translateX(12px);
@@ -395,20 +317,17 @@ input[type="checkbox"].toggle:checked::before,
   border-left: 2px solid var(--border);
 }
 
-input[type="checkbox"].toggle:focus,
 .studio-inspector label.check > input[type="checkbox"]:focus,
 .rail-slide label.check > input[type="checkbox"]:focus {
   box-shadow: none;
 }
 
-input[type="checkbox"].toggle:focus-visible,
 .studio-inspector label.check > input[type="checkbox"]:focus-visible,
 .rail-slide label.check > input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-input[type="checkbox"].toggle:disabled,
 .studio-inspector label.check > input[type="checkbox"]:disabled,
 .rail-slide label.check > input[type="checkbox"]:disabled {
   opacity: 0.5;
@@ -416,8 +335,6 @@ input[type="checkbox"].toggle:disabled,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  input[type="checkbox"].toggle,
-  input[type="checkbox"].toggle::before,
   .studio-inspector label.check > input[type="checkbox"],
   .studio-inspector label.check > input[type="checkbox"]::before,
   .rail-slide label.check > input[type="checkbox"],
@@ -499,30 +416,6 @@ button.danger:hover:not(:disabled) {
   padding: 2px 10px;
 }
 
-.workspace-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.workspace-list li {
-  padding: 6px 0;
-}
-
-.workspace-list a {
-  text-decoration: none;
-  color: var(--text);
-  font-weight: 600;
-}
-
-.workspace-list a:hover {
-  color: var(--accent-text);
-}
-
-.workspace-list .current {
-  color: var(--muted);
-}
-
 .meta {
   margin-top: 16px;
   color: var(--muted);
@@ -550,45 +443,8 @@ button.danger:hover:not(:disabled) {
   vertical-align: top;
 }
 
-.table td.nowrap {
-  white-space: nowrap;
-}
-
 .table tr:last-child td {
   border-bottom: none;
-}
-
-/* Status pills: the dot carries the state, the text stays readable. */
-.health-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--size-12);
-  font-weight: 600;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  padding: 2px 10px;
-  background: var(--surface);
-  color: var(--text-2);
-}
-
-.health-badge.ok {
-  border-color: color-mix(in srgb, var(--success) 35%, var(--surface));
-  background: color-mix(in srgb, var(--success) 8%, var(--surface));
-}
-
-/* The provider's request limit holds (#781): syncing waits, nothing broke. */
-.health-badge.rate_limited {
-  border-color: color-mix(in srgb, var(--warning) 35%, var(--surface));
-  background: color-mix(in srgb, var(--warning) 8%, var(--surface));
-}
-
-.health-badge.auth_failed,
-.health-badge.needs_reauthorization,
-.health-badge.outage {
-  color: var(--danger);
-  border-color: var(--danger-border);
-  background: var(--danger-wash);
 }
 
 .actions {
@@ -607,7 +463,8 @@ button.danger:hover:not(:disabled) {
 
 /* ─── Dashboards (#50) ───────────────────────────────────────────────── */
 
-/* TV mode's and the Studio's loading.tsx ([dashboardId]/loading.tsx). */
+/* .tile-grid and .tile-skeleton: TV mode's and the Studio's loading.tsx
+   ([dashboardId]/loading.tsx); they go when tv/ and studio/ get their own. */
 .tile-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -628,15 +485,6 @@ button.danger:hover:not(:disabled) {
 .tile-skeleton {
   background: var(--raised);
   border-color: var(--border);
-}
-
-.tile-placeholder {
-  color: #5c6470;
-}
-
-.tile-unconverted {
-  display: block;
-  color: #d4a72c;
 }
 
 .sparkline {
@@ -664,152 +512,9 @@ button.danger:hover:not(:disabled) {
   margin-top: 3px;
 }
 
-/* ─── TVs on the workspace page (#56) ────────────────────────────────── */
-
-.device-list li {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.device-list li:last-child {
-  border-bottom: none;
-}
-
-/* A device-reported error: one line, cut with an ellipsis if it still
-   overflows (the text is shortened before rendering). */
-.device-list .device-error {
-  margin: 4px 0 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.device-list form.inline {
-  margin-top: 8px;
-}
-
-/* The screen a device reported and its orientation (#276). */
-.device-list .device-screen {
-  margin: 4px 0 0;
-}
-
-/* Apple TV: the mode is fixed, shown where the mode menu would be. */
-.device-list .device-mode-fixed {
-  display: block;
-  padding: 8px 0;
-}
-
-.device-list .actions {
-  align-items: center;
-  margin: 8px 0 0;
-}
-
-/* ─── OAuth connections: connect, finish setup, disconnect (#136) ──────── */
-
-a.health-badge {
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-a.health-badge:hover {
-  border-color: var(--accent);
-}
-
-.choice-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: none;
-  min-width: 0;
-}
-
-.choice-group legend {
-  margin-bottom: 4px;
-  padding: 0;
-  font-size: 13px;
-  color: var(--text-2);
-  font-weight: 600;
-}
-
-.choice-group .help {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.choice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: var(--radius-control);
-  font-size: 14px;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
-.choice:has(input:checked) {
-  border-color: var(--accent);
-  box-shadow: var(--selection-ring);
-  background: var(--accent-wash);
-}
-
-.choice input {
-  margin-top: 3px;
-}
-
-.choice-title {
-  font-weight: 600;
-}
-
-.choice-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-}
-
-.confirm-panel {
-  margin: 4px 0 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--danger-border);
-  background: var(--danger-wash);
-  border-radius: var(--radius-control);
-  font-size: 14px;
-}
-
-.confirm-panel h3 {
-  margin: 0 0 6px;
-  font-size: 15px;
-}
-
-.confirm-panel p {
-  margin: 0 0 6px;
-}
-
-.confirm-panel .actions {
-  margin-bottom: 0;
-}
-
-.disconnect-result p {
-  margin: 0;
-}
-
-.disconnect-result p + p {
-  margin-top: 6px;
-}
-
 .notice a {
   color: inherit;
   text-decoration: underline;
-}
-
-/* Long unbroken words (environment variable names) wrap at phone width. */
-.break-anywhere {
-  overflow-wrap: anywhere;
 }
 
 /* The replace-key form inside the key card (ADR 0014). */
@@ -1052,19 +757,6 @@ a.health-badge:hover {
 }
 
 /* ─── Studio slides (ADR 0015, #220) ─────────────────────────────────── */
-
-/* A connection's freshness streams (ADR 0025): one line per stream. */
-.freshness-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 6px;
-}
-
-.freshness-overdue {
-  color: var(--warning-text);
-}
 
 /* Slides fade in over 400 ms; with reduced motion they just switch. */
 .studio-slide-enter {
@@ -1632,12 +1324,6 @@ a.health-badge:hover {
   gap: 8px;
 }
 
-.workspace-list a.studio-link {
-  color: var(--accent-text);
-  font-size: 13px;
-  font-weight: normal;
-}
-
 /* ─── Studio inspector (#225) ────────────────────────────────────────── */
 
 .label-preview strong {
@@ -1759,11 +1445,6 @@ a.health-badge:hover {
   color: var(--muted);
 }
 
-.project-save-status {
-  margin: 4px 0 0;
-  font-size: var(--size-12);
-}
-
 /* Area pages: title, one-line meta, actions on the right. */
 .page-header {
   display: flex;
@@ -1781,12 +1462,6 @@ a.health-badge:hover {
   margin: 3px 0 0;
   color: var(--muted);
   font-size: var(--size-13);
-}
-
-.page-actions {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
 }
 
 /* Links that look like buttons (page actions, quick actions). */
@@ -1820,11 +1495,7 @@ a.button.primary:hover {
   border-color: color-mix(in srgb, var(--accent-fill) 88%, black);
 }
 
-/* Wide tables scroll inside their card on narrow screens. */
-.table-scroll {
-  overflow-x: auto;
-  max-width: 100%;
-}
+/* The Studio's measure fields and their group-by choice. */
 .measure-fields fieldset {
   margin-block: 12px;
 }
@@ -1842,62 +1513,6 @@ a.button.primary:hover {
 .group-by-choice select {
   width: auto;
   min-width: 0;
-}
-
-.store-template-form {
-  max-width: 70rem;
-}
-.store-template-form > .card {
-  margin-bottom: 1rem;
-}
-.store-template-connections {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 0.75rem;
-}
-.store-template-connection {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1rem;
-  min-width: 0;
-}
-.store-template-form .checkbox-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
-  cursor: pointer;
-}
-.store-template-form .checkbox-row input {
-  width: auto;
-  flex: 0 0 auto;
-  margin-top: 0.25rem;
-}
-.store-template-form .checkbox-row span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.store-template-form .checkbox-row small {
-  display: block;
-}
-/* Dataset retention per connection (#492): one bordered choice per dataset. */
-.retention-dataset {
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-4, 1rem);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-.retention-dataset legend {
-  padding: 0 0.4rem;
-  overflow-wrap: anywhere;
-}
-.retention-dataset-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.75rem;
-}
-.retention-dataset .page-meta {
-  margin: 0;
 }
 
 /* A store-template update concerning this dashboard (11E): Studio
