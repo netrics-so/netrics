@@ -153,9 +153,6 @@ buttons on the sources catalogue). That is expected until their stage.
 Every deferred item from the stage 1 reviews, one line each, with the
 stage that owns it. "Studio" is the separate Studio editor project.
 
-- Stage 3: the gallery's laptop and wide baselines are not identical (161
-  of 276 pairs differ, checked at the final review), so both stay; decide
-  per section which size adds nothing before the matrix grows.
 - Every stage: visual budget. Stage 1 ends with 1,830 baselines (gallery
   1,200, shell 624, TV safety 6); the single CI job took 24 of its 30
   minutes, so CI now runs one job per engine, WebKit (the slowest) in
@@ -179,11 +176,9 @@ stage that owns it. "Studio" is the separate Studio editor project.
   400 new baselines; a page adds the reduced set (English, both themes,
   Chromium and WebKit). Past that, shard within an engine (`--shard`) or
   drop a size.
-- Stage 3: on iOS the on-screen keyboard does not shrink `dvh`, so a
-  bottom sheet with a focused field may sit under it; not checked on a
-  real iPhone in stage 2.
-- Stage 3: page header `actions` accept any node, but only `PageAction` elements become items of the phone overflow menu.
-- Stage 3: the Overview is only wrapped in the page frame; its quick actions use the old CSS and are unreadable in dark.
+- #1273 (before the merge): on iOS the on-screen keyboard does not
+  shrink `dvh`, so a bottom sheet with a focused field may sit under it;
+  not checked on a real iPhone in stages 2 and 3.
 - Stage 4: tokens apply only under `<html data-theme>`, so pages outside the root layout (the global error page) get none.
 - Stage 4: the account page's sign-out error is tested through its hook only, not rendered.
 - Studio: the Studio page keeps the old tokens through `tv.css`; its stage padding is 14 px, so the canvas is 12 px narrower between 900 and 1279 px.
@@ -417,15 +412,6 @@ Open issues of the stage, with the stage that owns each:
 - #1181 (before the merge to main): the reference editor's number
   reading can outlive its evidence, and a single value ignores a
   standing answer.
-- #1185 (stage 3): IconButton and a lone Button are under 44 px on
-  phones.
-- #1180 (stage 3, before more tables inside cards): on phones, decide
-  per table whether the chip goes below the name; the "renders 500 rows"
-  unit test sits near its 1 s limit.
-- #1152 (stage 3, before the Build pages use `useUrlState`): a shallow
-  URL write may drop a Back guard's mark.
-- #1124 (stage 3): the remaining secret fields (the signed key's private
-  key) and the secret field as a package variant.
 - #1161 (stage 5): one endpoint for a custom API's connections with
   their state.
 - #1170 (stage 5): manual tables accept empty keys and name no value for
@@ -440,8 +426,8 @@ Open issues of the stage, with the stage that owns each:
   1020 px; the issue is still open because `Closes` does not close on
   the integration branch).
 
-Filed from the spec walk: #1187 (stage 3, before more list pages): filter
-tiles fill the first screen on phones.
+Filed from the spec walk: #1187 (filter tiles fill the first screen on
+phones), done in stage 3.
 
 ### Open for the owner
 
@@ -528,7 +514,7 @@ Visible choices made by the tasks, each listed in full in its PR body
   dimensions as tables with flyouts; the reference table's fields table
   and editable rows grid, Save asking nothing (as before).
 
-## Stage 3
+## Issues, stage 3
 
 The Build area (Overview, Dashboards, Templates, Goals, Themes, Screens
 and their flows). Design:
@@ -536,9 +522,306 @@ and their flows). Design:
 Plan:
 [Build area](../superpowers/plans/2026-12-13-web-ui-build-area.md), 29
 tasks on the integration branch `redesign/web-ui`, one issue and one PR
-each. Its first tasks own the issues carried over from stage 2: #1152,
-#1185, #1187, #1192, #1180 and #1124. The stage adds at most 400
-baselines.
+each. Its first tasks closed the issues carried over from stage 2:
+#1152, #1185, #1187, #1192, #1180 and #1124.
+
+| Task | Issue | Issue title                                                                                      | PR    |
+| ---- | ----- | ------------------------------------------------------------------------------------------------ | ----- |
+| 1    | #1201 | Safety net: shared page helpers, visual harness, lint list                                       | #1204 |
+| 2    | #1152 | Shallow URL writes keep the Back guard; `useFlyoutParam`                                         | #1216 |
+| 3    | #1185 | 44 px on phones by default; `PageHeader` actions typed                                           | #1224 |
+| 4    | #1187 | Filter tiles on phones, pressed state (#1192), chip under the name (#1180)                       | #1231 |
+| 5    | #1222 | SlideThumbnail, MediaCard, CardGrid                                                              | #1223 |
+| 6    | #1229 | ProgressBar, ColorField, RatioGlyph, the pairing code input, checkbox rows                       | #1230 |
+| 7    | #1124 | The secret field in the package                                                                  | #1242 |
+| 8    | #1225 | Combobox with a caller's search and "more"; useFilterValues                                      | #1226 |
+| 9    | #1233 | Publish impact on Modal for Build; StoreUpdateSummary and the OAuth outcome banner on components | #1235 |
+| 10   | #1258 | Screens list, and the shared screen pieces                                                       | #1259 |
+| 11   | #1265 | Screen flyout: health, settings, scope, revoke                                                   | #1266 |
+| 12   | #1275 | Pair a screen: flyout, /devices/approve, entry points, one pairing helper                        | #1276 |
+| 13   | #1264 | Dashboards list                                                                                  | #1270 |
+| 14   | #1294 | Create dashboard flyout                                                                          | #1295 |
+| 15   | #1289 | Show on screens flyout                                                                           | #1291 |
+| 16   | #1298 | Dashboard page: chrome, states, heading level                                                    | #1299 |
+| 17   | #1300 | Overview                                                                                         | #1305 |
+| 18   | #1255 | Goals                                                                                            | #1257 |
+| 19   | #1251 | Themes list and the "New theme" flyout                                                           | #1252 |
+| 20   | #1284 | Theme editor                                                                                     | #1286 |
+| 21   | #1301 | Templates index, the new route and the menu                                                      | #1304 |
+| 22   | #1309 | App Portfolio install wizard                                                                     | #1310 |
+| 23   | #1311 | Developer Portfolio install wizard                                                               | #1314 |
+| 24   | #1318 | Installed App Portfolio: tabs Apps, Products, Identity                                           | #1319 |
+| 25   | #1320 | Developer Portfolio products: table, flyouts, one publish Modal                                  | #1321 |
+| 26   | #1247 | Template update: split, no behaviour change                                                      | #1249 |
+| 27   | #1277 | Template update: frame, Stepper, Review step                                                     | #1278 |
+| 28   | #1285 | Template update: Publish, Copy, Compare, Switch screens                                          | #1287 |
+| 29   | #1325 | Cleanup and stage close-out                                                                      | #1326 |
+
+Fixes during the stage, outside the task list: the stage 2 review's
+follow-ups (#1208 in #1209, #1211 in #1215, #1217 in #1219, #1218 in
+#1221, #1206 and #1213 in #1214, #1181 in #1203, #1197 in #1205); a
+caller's element read in development (#1227 in #1228); paging replaces
+the history entry (#1239 in #1243); an untouched new item is not unsaved
+(#1240 in #1244); save conflicts keep the draft (#1207 in #1308); a
+revoked screen takes no changes (#1271 in #1296); focus after a delete
+(#1274 in #1280; #1267 in #1268); journeys that waited too little
+(#1236 in #1237, #1250 in #1261, #1279, #1290 and #1283 in #1297, #1316
+in #1317); CI: e2e shards per language (#1246 in #1262), the
+development-mode journeys (#1241 in #1245, #1269), the docker legs
+(#1292 in #1293); the plan's hand-over after the split (#1253 in #1254).
+
+## Stage 3 close-out
+
+Stage 3 ends with the Build area rebuilt on `@netrics/ui`: the Overview,
+Dashboards and the dashboard page, Create dashboard, Show on screens,
+Templates (the new index, the two install wizards, the installed App
+Portfolio, the Developer Portfolio's products, the template update),
+Goals, Themes and the theme editor, Screens, the screen flyout and
+pairing (also `/devices/approve`). `dashboards.css`, `goals.css` and
+`screens.css` are deleted. `globals.css` keeps only what the dashboard
+surfaces, the Studio and stage 4 read (`globals-css.test.ts` pins both
+lists): `.tile-grid` and `.tile-skeleton` stay for TV mode's and the
+Studio's own `[dashboardId]/loading.tsx` and go when `tv/` and `studio/`
+get their own boundaries. `LEGACY_WEB` holds no Build file but the
+Studio's page (stage 5) and those two boundary files; TV mode's files pass
+the token rules as they are, so they are listed nowhere. What else stays
+in it is labelled with its stage (stage 4: sign-in, onboarding, OAuth,
+team, settings, the kiosk and the pages outside the workspace; stage 5:
+the Studio's expression builder, format editor, connector icon, goal
+form, project select and the confirmation dialog).
+
+The close-out ran every check on the branch: unit tests (12,527 passed, 6 skipped), the
+format, lint and type checks, the web build check, the OpenAPI check (no
+change: the stage changed no contract), every journey in English and
+German (1,101 passed, 7 skipped), and the visual checks: the Build and pages suites in
+Chromium, WebKit and Firefox and the gallery in Chromium locally
+(build 275 passed, pages 334, gallery 41); CI ran every suite in every engine (the gallery in WebKit and Firefox only there).
+
+**Expected failures:** none. No journey is marked `test.fixme`; the
+skipped journeys are language-specific on purpose (a German check in the
+English project and the reverse, and the live screen journey, which pairs
+once per run).
+
+### Baselines and engine time
+
+Stage 3 added 388 baselines (2,880 now, 2,492 at its start), within its
+cap of 400:
+
+- gallery: 112 (the media cards section 36, progress 36, colour field
+  36, the searched Combobox 4);
+- the Build pages: 272 (`build.visual.spec`);
+- the Data area: 4 (`data.visual.spec`, the save conflict);
+- TV safety: none; its nine baselines are byte-identical to the stage's
+  start.
+
+Engine time on CI (the last task's run, #1321, three workers per job),
+with the new `build` suite in its own job per engine: Chromium gallery
+8.6 and 8.2 minutes, build 6.8, pages 8.3; Firefox gallery 7.5 and 7.6,
+build 3.2, pages 10.1; WebKit gallery 7.2, 7.7, 7.2 and 7.7, build 4.3,
+pages 10.6. Every job is under the 20-minute budget. Locally (four
+workers, one run per suite): build 8.8 minutes and pages 23.9 in all
+three engines, the gallery 8.7 in Chromium.
+
+### Spec walk
+
+The stage 3 spec walked page by page in Chromium against the visual
+seed's workspace (three dashboards and a long-named fourth, five
+screens with one scoped and one revoked, four goals, a theme, four
+template installs with an update and an archived original): Overview,
+Dashboards (with the Archived tile), New dashboard, Show on screens
+(from the list and the dashboard page), the dashboard page, Templates,
+both install wizards, the installed App Portfolio's three tabs, the
+Developer Portfolio's products, the template update, Goals with a new
+and an amount goal, Themes, New theme, the theme editor, Screens, a
+scoped screen's flyout, Pair a screen and `/devices/approve`; the
+Studio's "Show on screens" dialog and the theme previews once. Light
+and dark, English and German, at 320, 375, 768, 1280 and 1920 px (500
+screenshots), with a horizontal-overflow check at every one of them,
+and the keyboard once per page. The Studio's goal dialog was not
+opened in this walk.
+
+| Spec section                                                                                  | State                                                                                                           | Issue        |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------ |
+| Page patterns: card grid page, flyout as URL state, filter tiles and the search               | Met; the tiles count the whole list, the toolbar's count the search's result                                    | –            |
+| Overview: project scope, link cards, Screens before Recently changed, Get started, one notice | Met                                                                                                             | –            |
+| Dashboards: cards, tiles, search, sort, card menu, columns by one minimum width               | Met; two columns on a tablet, four at 1280 px, six at 1920 px                                                   | –            |
+| Create dashboard: Name first, then what to start from, formats, templates                     | Met                                                                                                             | –            |
+| Dashboard page: header, chip, Show on screens, TV mode, scroll view below                     | Met                                                                                                             | #1302, #1303 |
+| Show on screens: rows with status and what a tick replaces, one Save                          | Met; the Studio's dialog keeps its look                                                                         | –            |
+| Templates: index, badges, one update Banner, Installed table                                  | Met                                                                                                             | #1307        |
+| Install wizards, installed App Portfolio, Developer products, template update                 | Met                                                                                                             | #1306, #1322 |
+| Goals: tiles, table with progress, flyout                                                     | Met                                                                                                             | –            |
+| Themes: list, Customize, New theme, editor with Edit and Preview                              | Met                                                                                                             | #1256        |
+| Screens: tiles, table, flyout with health, settings and scope; pairing flyout and page        | Met; the pairing form names the workspace and warns                                                             | #1273        |
+| No horizontal scrolling at 320 px                                                             | Met on every walked page, both themes and languages                                                             | –            |
+| Keyboard only                                                                                 | Met: header, tiles, toolbar, then each card's or row's link and its menu; a flyout keeps Tab inside             | –            |
+| Phones: filter tiles compact, two per row                                                     | Two per row at 375 px; one per row where the group is narrower than 340 px (320 px), so no label is cut (#1231) | Owner        |
+| Empty slides on thumbnails                                                                    | Drawn as a dark block; the seed's dashboards have empty first slides                                            | #1220        |
+| TV, kiosk and Studio canvas baselines unchanged                                               | Met: the nine baselines byte-identical                                                                          | –            |
+
+No new deviation was found; the small items the walk met are already on
+#1220.
+
+### Tile figures and the search
+
+The Build area's filter tiles count the whole list, whatever the search
+(spec, "Filter tiles and the search"); the Data area's Connected page
+counts its tiles under the search (`sourceCounts(rows, search)`). Not
+reconciled: either way is one argument in one place (`sources-table.tsx`
+or the Build pages' count functions), but it changes the figures a person
+sees and their tests. Open for the owner below.
+
+### Known gaps
+
+Open issues of the stage, one line each:
+
+- #1220 (package, stage 5 at the latest): small items from the reviews
+  of stages 2 and 3 (prop contracts, gallery examples, unit tests the
+  reviews asked for); the stage's close-out findings are added there.
+- #1232 (stage 5): the leave guard does not ask before a jump through the
+  browser's history list.
+- #1256 (Studio): a theme preview's High contrast label is clipped at
+  card size; a bright frame around dark previews in dark mode.
+- #1260 (CI): the development-mode journeys' step becomes blocking after
+  a clean trial.
+- #1263 (CI): build once and share it across the e2e shards and visual
+  legs.
+- #1273 (before the merge): the flyout sheet with the on-screen keyboard
+  on a real iPhone.
+- #1302 (Studio): the shared filter bar's contrast in dark themes, its
+  wrapping on phones and its inset.
+- #1303 (package): a full-width SegmentedControl for phones.
+- #1306 (server): one unreadable template update row fails the whole
+  installs list.
+- #1307 (package): a visible row-action column for DataTable.
+- #1312 (shell): a strip inside the phone's search button is drawn again
+  after a drawer or popover closes.
+- #1322 (server): a template update's apply sometimes answers 409
+  `version_conflict`; the products page retries once until it is fixed.
+- Flaky tests, each with its issue: #1282 (developer products journey),
+  #1290 (data workspace journey), #1313 (shell popover snapshots),
+  #1315 (`tv-safety` states waiting for widget content), #1323 (show on
+  screens journey), #1324 (auto-preview journey), #880
+  (`workspace-delete-fence`).
+
+Stage 1's and 2's stage 3 lines are done and removed above: the gallery's
+wide size (new sections skip it), page header actions (#1224), the
+Overview's quick actions (#1305), #1152, #1185, #1180, #1124 and #1187.
+The iOS keyboard under a bottom sheet is #1273.
+
+### Open for the owner
+
+Decided in the owner's name by the spec (its section "Decided in the owner's
+name" has the reason and the cost of each); each is built and can be
+changed:
+
+- Objects first: lists of dashboards, templates, goals, themes and screens,
+  each thing edited in its own flyout or page, not a dashboard hub with tabs.
+- The Overview shows the active project, like every other Build and Data
+  page; workspace-wide health stays in the shell's badge and bell.
+- A Templates index at the new URL `…/templates`; the templates row left
+  the Dashboards page.
+- Dashboards, themes and templates are cards; Screens and Goals are
+  tables; no view switch.
+- A card grid's columns follow one rule (as many as fit at a minimum
+  width); on a tablet the grids show two columns (decided 2026-12-20:
+  recorded, not open).
+- New dashboard asks for the name first, then what to start from.
+- Create dashboard, a screen's details and settings, pairing, Show on
+  screens, a goal, a new theme and a product are flyouts, not pages.
+- Pairing inside the workspace as a flyout; `/devices/approve` stays for
+  the QR code.
+- The pairing form always names the target workspace and warns: "Only
+  pair a screen you can see showing this code." (both sentences' wording
+  is the owner's to choose).
+- One Save for a screen's settings and its scope; changing a screen's
+  dashboard clears its fixed scope in the same save.
+- Moving a scoped screen with "Show on screens" removes its limit, and the
+  row says so first; the Studio's old dialog does the same until stage 5.
+- Revoked screens only under their filter tile.
+- "Show on screens" on the Dashboards list and the dashboard page, not
+  only in the Studio; Duplicate and Delete in a dashboard card's menu.
+- Dashboards sorted by last changed; the accent dot on cards is gone, the
+  thumbnail carries the accent.
+- Overview: three link cards, Screens and Recently changed, "Get started";
+  the role as text. As built, "Screens" comes before "Recently changed"; a
+  project with nothing yet shows "Get started" alone; one notice for the
+  parts that could not be read, and at most one notice (Banner) per page
+  in the whole area (decided 2026-12-20: recorded, not open).
+- Themes keep their URL under `settings/` but present as a Build page;
+  "Copy" of a built-in is "Customize"; "New theme" chooses the base.
+- The theme editor asks before leaving and offers Reload on a conflict;
+  deleting a theme in use informs (a Modal naming the dashboards, one
+  button) and does not ask.
+- An installed App Portfolio is one page with three tabs, each saved on
+  its own; the Developer Portfolio's installed list moved to the
+  Templates index.
+- A template update's step is not in the URL.
+- The products page asks once before publishing, for all installs
+  together.
+- Pages a role may not open say so (`no-access`); the viewer hint became
+  the reason on the disabled action.
+- Project management is stage 4.
+- On phones a group of filter tiles is compact, two per row; a pressed
+  tile is inverted (ink fill); the status chip goes below the name per
+  table.
+- A private key is masked where the browser can mask a text area.
+- German says "du".
+- At most 400 new baselines (new gallery sections without the wide size,
+  empty states without page baselines).
+- The dashboard page keeps the scroll view's own header under the page
+  header; the Add source connector grid keeps its own layout.
+
+The stage's open follow-up issues: #1220 (small items from the reviews),
+#1232, #1256, #1260, #1263, #1273, #1282, #1290, #1302, #1303, #1306,
+#1307, #1312, #1313, #1315, #1322, #1323, #1324 and #880, each with one
+line under "Known gaps" above.
+
+Choices made during the stage, each to keep or change:
+
+- "Review update" on a dashboard card is an item of the card's menu,
+  beside its "Update available" chip; a "Review update" button in the
+  card's footer is the alternative.
+- Back from the Studio reopens an empty "New dashboard" flyout (a save
+  never steps back; each opening is a new form).
+- Device-first format labels in New dashboard (TV, Portrait, Ultra-wide,
+  Classic, Tablet portrait) with the ratio under each; the Studio's
+  device preview names 3:4 differently (#1220).
+- The pairing page names the workspace and shows the warning above.
+- A wizard's finished install is remembered for the browser session, and
+  one Back from Done leaves the wizard.
+- Templates index (#1304): the card badges "Needs a source", "Setup
+  unfinished" and "N installed", with the card's line naming what it
+  reads or what to add, in place of a "what it needs" chip that was cut
+  at 14 rem; one update Banner above the Installed table (the package's
+  DataTable has no visible row action yet, #1307).
+- The Dashboards empty state on a phone stacks "New dashboard" and
+  "Browse templates" at different widths (`EmptyState`'s layout of two
+  actions).
+- Installed App Portfolio (#1319): one Save per tab, so unlinking a
+  product waits for "Save links", and removes the product's pricing and
+  website (its apps go back to their own); Identity has no conflict
+  detection, the last save per app wins (the endpoint keeps no version);
+  the long automatic pricing label ("Automatic (now free: no proceeds in
+  the last 90 days)") is cut on narrow controls (a shorter wording is the
+  alternative); the page's one Banner slot and its order.
+- Developer products (#1321): rows open Change; the "Last change" section
+  is session memory only (gone on reload or with the next change); its
+  notices say what was saved, then how many updates need you or are ready
+  to publish, never "updated" before publishing; the browser retries an
+  update's apply once on `version_conflict` until #1322 is fixed.
+- Saves without conflict detection, listed on #1207 (screens, projects,
+  the workspace's name, connection settings, store template product
+  identity, moving data between projects): the last save wins and
+  nothing is said; a precondition needs a server change.
+- On phones a group of filter tiles is two per row, and one per row
+  where the group is narrower than 340 px (a 320 px phone), so no label
+  is cut (#1231).
+- Tile figures and the search: the Build pages count the whole list,
+  Connected (Data) counts under the search; one rule for both is open.
+- Demo data for the preview workspace: goals, screens, a theme, and apps
+  in the store sources, so the Build pages show more than empty states.
+- Branch protection on `main` before the redesign merges.
 
 ## Security invariants
 
