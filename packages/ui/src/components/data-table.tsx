@@ -164,8 +164,8 @@ export type DataTableColumn<Row> = {
  * (Revoke an invitation, Unarchive a project). At most one per table;
  * never sortable, never gives way. Its width is its widest button.
  * Below 720 px the button keeps its size and gets a 44 px tap area
- * (phoneTarget "area"); in a stacked row it is the end of the second
- * line.
+ * (phoneTarget "area"); in a stacked row it is a line of its own at
+ * the row's end, after the row's lines, taking no width from the name.
  */
 export type DataTableActionColumn<Row> = {
   kind: "action";
@@ -513,14 +513,9 @@ export function DataTable<Row>({
                     phoneDetail={overflow === "cut" ? phoneDetail : undefined}
                     rowDetail={rowDetail}
                     lineColumns={cut ? lineColumns : []}
-                    // A row action is on the second line when stacked:
-                    // the primary cell keeps the first to itself.
                     lines={
                       cut &&
-                      (!!phoneDetail ||
-                        lineColumns.length > 0 ||
-                        !!rowDetail ||
-                        !!actionColumn)
+                      (!!phoneDetail || lineColumns.length > 0 || !!rowDetail)
                     }
                     corner={index === ordered.length - 1 && !footer}
                     overflow={overflow}

@@ -975,10 +975,13 @@ PageActionProps | null }` (`DataTableActionColumn`; declare the
   `aria-labelledby`; an action's own `aria-label` or `aria-labelledby`
   wins. Disabled with a reason it stays a tab stop, described by the
   reason. On phones it keeps its 32 px and gets the 44 px tap area
-  (`phoneTarget="area"`); in a stacked row it is the end of the second
-  line, under the status and the menu (whose tap areas it never
-  overlaps), and that line of the primary cell (`phoneDetail`) stays
-  beside it. Its column is as wide as its widest button (estimated from
+  (`phoneTarget="area"`); in a stacked row it is a line of its own at
+  the row's end, after the row's lines (`phoneDetail`, the row's line,
+  `rowDetail`; the second line when there are none), 0.5 rem under the
+  line above, so its tap area never overlaps the menu's. It spans the
+  whole row there and takes no width from the name: the first line is
+  what it is without an action, however long the label.
+  Its column is as wide as its widest button (estimated from
   the rows' labels, like a status column's chips) and counts in the
   layout widths; it is never sortable and never gives way. At most one
   per table: a second throws in development. The Templates index may

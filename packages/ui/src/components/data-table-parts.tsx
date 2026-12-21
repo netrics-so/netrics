@@ -238,8 +238,7 @@ export function layoutWidths(
   // status column's least width, its minWidth) and the menu, per table,
   // so short chips ("Failed", "In use") stay beside the name on a phone
   // while long ones ("Anmeldung fehlgeschlagen") go below. A row action
-  // (on the second line, under the chip and the menu) widens them to
-  // its button where that is wider.
+  // is a line of its own there and takes no part.
   const primary = columns.find((column) => column.role === "primary");
   const status = columns.find((column) => column.role === "status");
   const narrow =
@@ -247,12 +246,10 @@ export function layoutWidths(
       ? narrowWidthStep(
           (columnWidth(primary) === "fill"
             ? STACKED_NAME_REM
-            : leastWidth(primary)) -
+            : leastWidth(primary)) +
+            leastWidth(status) -
             STACKED_SAVING_REM +
-            Math.max(
-              leastWidth(status) + (menu ? STACKED_MENU_REM : 0),
-              action,
-            ),
+            (menu ? STACKED_MENU_REM : 0),
         )
       : null;
   return {

@@ -828,6 +828,50 @@ test.describe("data table row action (#1307)", () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
+  test("at 320 px the action takes no width from the name: Spring campaign stays on one line, the action is under the row's lines", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const table = await openActions(page, locale);
+    const name = t.actionProjectNames.spring;
+    const link = table.getByRole("link", { name, exact: true });
+    await link.scrollIntoViewIfNeeded();
+    // The name's text on one line: every line box of its text at one top.
+    const lines = await link
+      .getByText(name, { exact: true })
+      .evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return new Set(
+          [...range.getClientRects()]
+            .filter((rect) => rect.width > 0)
+            .map((rect) => Math.round(rect.top)),
+        ).size;
+      });
+    expect(lines, `"${name}" on one line`).toBe(1);
+    // The action is under the row's lines (the phone detail), never
+    // beside or over them, at the row's end.
+    const row = bodyRows(table).filter({ hasText: name });
+    const detail = (await row
+      .getByText(t.actionContentsSpring, { exact: true })
+      // The phone detail, in the primary cell; the Contents column's own
+      // cell (visually hidden, 1 px) comes after it.
+      .first()
+      .boundingBox())!;
+    const action = (await unarchive(table, locale, "spring").boundingBox())!;
+    expect(action.y).toBeGreaterThanOrEqual(detail.y + detail.height - 0.5);
+    const frame = (await table.boundingBox())!;
+    expect(frame.x + frame.width - (action.x + action.width)).toBeLessThan(24);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
   test("Enter on the action runs it and not the row link", async ({
     page,
   }, testInfo) => {

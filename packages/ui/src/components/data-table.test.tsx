@@ -1559,30 +1559,49 @@ describe("DataTable row-action column (#1307)", () => {
     expect(follow).not.toHaveBeenCalled();
   });
 
-  it("a stacked row puts it at the second line's end", async () => {
-    await mount(<Table columns={[...COLUMNS, ACTION]} />);
-    // The box says the table has an action and a menu after it; the
-    // primary cell keeps its first line to itself (its own grid rows).
+  it("a stacked row puts it on a line of its own at the row's end, taking no width from the name", async () => {
+    // A long label (wider than the status and the menu together).
+    const wide: DataTableActionColumn<Source> = {
+      ...ACTION,
+      rowAction: () => ({ label: "Aus dem Archiv holen" }),
+    };
+    const columns = [COLUMNS[0]!, COLUMNS[1]!];
+    const layout = () => ({
+      narrow: /\bdt-n-\d+\b/.exec(frame().style.containerName)?.[0],
+      primary: [
+        ...bodyRows()[0]!.querySelector('[data-place="primary"]')!.attributes,
+      ]
+        .map((attribute) => `${attribute.name}=${attribute.value}`)
+        .sort(),
+    });
+    await mount(<Table columns={columns} />);
+    const without = layout();
+    await cleanup();
+    await mount(<Table columns={[...columns, wide]} />);
+    // The primary cell and the narrow width are those of the table
+    // without an action: the stacked row's first line is unchanged.
+    expect(layout()).toEqual(without);
     expect(box().dataset.action).toBe("menu");
-    const row = bodyRows()[0]!;
-    expect(
-      row.querySelector('[data-place="primary"]')!.hasAttribute("data-lines"),
-    ).toBe(true);
-    const cell = row.querySelector<HTMLElement>(
+    const cell = bodyRows()[0]!.querySelector<HTMLElement>(
       '[data-slot="data-table-action"]',
     )!;
     expect(cell.dataset.place).toBe("action");
-    // styles.css: stacked, the second grid row, from the status track
-    // to the end, at its end.
+    // styles.css: stacked, across the whole row (spanning the name's
+    // flexible track, so it sizes no track), after the row's lines
+    // (auto-placed: no row of its own), at its end; the stacked row's
+    // tracks are not changed for an action table.
     const styles = readFileSync(
       join(import.meta.dirname, "../styles/styles.css"),
       "utf8",
     );
     const rule =
       /\[data-dt\] \[data-place="action"\] \{([^}]*)\}/.exec(styles)?.[1] ?? "";
-    expect(rule).toContain("--dt-stack-column: var(--dt-stack) 3 / -1;");
-    expect(rule).toContain("--dt-stack-row: var(--dt-stack) 2;");
+    expect(rule).toContain("--dt-stack-column: var(--dt-stack) 1 / -1;");
     expect(rule).toContain("--dt-stack-justify: var(--dt-stack) end;");
+    expect(rule).not.toMatch(/grid-row/);
+    expect(styles).not.toMatch(
+      /\[data-action[^\]]*\][^{]*\{[^}]*--dt-stack-columns/,
+    );
     // Without a row menu the box says so: the action is the row's end.
     await cleanup();
     await mount(
