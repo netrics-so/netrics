@@ -5,12 +5,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Drawer } from "@netrics/ui/components/drawer";
 import { Icon } from "@netrics/ui/components/icon";
 import { IconButton } from "@netrics/ui/components/icon-button";
+import { Logo } from "@netrics/ui/components/logo";
 import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 import { cn } from "@netrics/ui/lib/cn";
 
 import { useT } from "@/lib/i18n/client";
 
-import { LogoMark, Wordmark } from "./logo";
 import { ROUND_BUTTON } from "./round-button";
 
 /*
@@ -73,8 +73,10 @@ export function MobileDrawer({
         returnFocusTo={menuButton}
       >
         <div className="flex shrink-0 items-center gap-2.5 pr-2 pb-2 pl-5">
-          <LogoMark />
-          <Wordmark className="flex-1">{t("brand")}</Wordmark>
+          {/* The top bar's lockup: tile 28 px, clear space included. */}
+          <span className="flex flex-1">
+            <Logo variant="horizontal" label={t("brand")} className="w-31.5" />
+          </span>
           <IconButton
             icon="close"
             label={t("closeMenu")}

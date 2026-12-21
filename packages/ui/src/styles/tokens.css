@@ -1,7 +1,8 @@
 /*
  * Design tokens of the admin interface (ADR 0033 section 5). The only file
- * with raw colour values: components use the semantic names, through the
- * Tailwind theme in styles.css (bg-surface, text-ink-muted, …).
+ * with raw colour values besides the brand's copies in src/brand/ (their
+ * own fills): components use the semantic names, through the Tailwind
+ * theme in styles.css (bg-surface, text-ink-muted, …).
  *
  * The theme comes from <html data-theme="system|light|dark">, set on the
  * server from the theme cookie. Light is the default; dark applies when
@@ -19,8 +20,12 @@
  * (tokens.test.ts): text at least 4.5:1 on the surfaces it sits on,
  * --ink-faint (decoration, never text a user must read) at least 3:1.
  *
- * Typeface and accent stay open until the logo exists: each is one line
- * here. --accent equals --ink for now.
+ * The brand (netrics-so/brand, BRAND.md) settled typeface and accent on
+ * 2026-12-21: Manrope, and no accent colour. --accent equals --ink and
+ * stays one token, so a later change is still one line. Signal orange
+ * lives in the logo only: the four --brand-* colours below are the
+ * brand's own values, read by Logo and EntryFrame's brand pane and by
+ * nothing else (brand.test.ts); they are not Tailwind colours.
  */
 
 :root[data-theme] {
@@ -88,6 +93,14 @@
   --dur-fast: 150ms;
   --dur-base: 250ms;
   --dur-slow: 400ms;
+  /* The brand's one movement, the flip of a tile (BRAND.md "Motion"). */
+  --dur-flip: 800ms;
+  /* The brand's colours (netrics-so/brand tokens/tokens.css), the same in
+     both themes: a brand surface is graphite whatever the theme. */
+  --brand-signal: #ff5a1f;
+  --brand-signal-deep: #c93d0a;
+  --brand-graphite: #161a21;
+  --brand-paper: #f4f2ee;
   /* The focus ring's width: outside a control (focus-ring), or inside a
      box that must not paint beyond itself (focus-ring-inset). */
   --focus-ring-width: 2px;
@@ -198,5 +211,6 @@
     --dur-fast: 0ms;
     --dur-base: 0ms;
     --dur-slow: 0ms;
+    --dur-flip: 0ms;
   }
 }

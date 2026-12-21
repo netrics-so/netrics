@@ -189,13 +189,11 @@ fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
 ## Tokens
 
 Defined in `src/styles/tokens.css` (light, dark, and the system setting),
-the only file with raw colour values. `src/styles/styles.css` turns them
+the only file with raw colour values besides the brand's copies in
+`src/brand/` (their own fills, outside lint's token rule by location;
+see "Logo"). `src/styles/styles.css` turns them
 into Tailwind names. The theme comes from `data-theme` on `<html>`; tokens
-apply only under it. Two more attributes on `<html>` belong to the
-contract: `data-accent-buttons` makes primary buttons use `--accent`
-instead of ink (the gallery's look switcher sets it; off until the
-accent is chosen), and the gallery's look switcher may set `--accent`,
-`--on-accent` and `--font-sans` inline to try a colour or typeface.
+apply only under it.
 
 | Kind        | Tokens (CSS variable → Tailwind name)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -203,12 +201,13 @@ accent is chosen), and the gallery's look switcher may set `--accent`,
 | Text        | `--ink`, `--ink-muted`, `--ink-faint` (decoration only: 3:1; placeholders use `--ink-muted`), `--on-ink`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Lines       | `--line`, `--line-soft`, `--line-strong`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Selected    | `--selected` (a pressed toggle's fill, inverted: the ink; 16:1 or more against a resting tile `--background`, the hover `--subtle` and `--surface`), `--on-selected` (its text, 4.5:1 or more), `--on-selected-muted` (its muted line, 4.5:1 or more) (`bg-selected`, `text-on-selected`, `text-on-selected-muted`); in forced colours `--system-selected` (`Highlight`), `--system-on-selected` (`HighlightText`) and `--system-outline` (`CanvasText`, a pressed tile's focus ring) (`forced-colors:bg-system-selected`, `forced-colors:text-system-on-selected`, `forced-colors:outline-system-outline`) |
-| Accent      | `--accent`, `--on-accent` (the accent equals ink until it is chosen)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Accent      | `--accent`, `--on-accent` (equal to ink: the brand has no accent colour, decided on 2026-12-21; signal orange is in the logo only)                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Status      | `--ok`, `--ok-tint`, `--warn`, `--warn-tint`, `--warn-ink`, `--bad`, `--bad-tint`, `--ok-on-ink`, `--warn-on-ink`, `--bad-on-ink` (status marks on ink: the notification pill, a pressed tile's dot)                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Layers      | `--scrim` (`bg-scrim`), `--shadow-layer`, `--shadow-menu`, `--shadow-pill`, `--shadow-raised` (`shadow-layer`, `shadow-menu`, `shadow-pill`, `shadow-raised`), `--z-layer` (`z-(--z-layer)`: every layer and popup, the later-opened above), `--z-notice` (the phone's notice bar, under them)                                                                                                                                                                                                                                                                                                              |
-| Type        | `--font-sans` (`font-sans`; Manrope for now)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Type        | `--font-sans` (`font-sans`; Manrope, the brand's typeface)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Radius      | `--radius-small` 8 px, `--radius-control` 12 px, `--radius-card` 16 px, `--radius-layer` 22 px, `--radius-frame` 24 px (`rounded-small` … `rounded-frame`; pills are `rounded-full`)                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`; `animate-shimmer` only with `motion-safe:`                                                                                                                                                                                                                                                                                                                                                                                              |
+| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`; `animate-shimmer` only with `motion-safe:`; `--dur-flip` 800 ms and `animate-flip-fall`, `animate-flip-land`, the brand's flip (Logo only, `motion-safe:`)                                                                                                                                                                                                                                                                              |
+| Brand       | `--brand-signal`, `--brand-signal-deep`, `--brand-graphite`, `--brand-paper` (netrics-so/brand's colours, the same in both themes; no Tailwind names: only `Logo` and `EntryFrame`'s brand pane read them, `brand.test.ts`)                                                                                                                                                                                                                                                                                                                                                                                 |
 | Breakpoints | `phone` 720 px, `compact` 900 px, `narrow` 1020 px, `wide` 1280 px (`phone:` from 720 px up, `max-phone:` below; `src/lib/breakpoints.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 Every colour token is a Tailwind colour: `bg-surface`, `text-ink-muted`,
@@ -224,6 +223,32 @@ compact StatTileGroup, below 720 px).
 Text contrast is at least 4.5:1 in both themes; `tokens.test.ts` checks
 the pairs. A token change is a change to every screen: run the visual
 checks.
+
+## Logo
+
+`Logo` draws the netrics logo from copies of netrics-so/brand's files
+(`src/brand/*.svg`; `BRAND.md` there is the rule): `variant` `symbol`,
+`horizontal` (the lockup) or `board` (the name in tiles); `tone` `auto`
+(the brand's colours on a light surface, the lockup's on-dark cut under
+the dark theme) or `on-brand` (paper on the brand's graphite); `label`
+makes it an image with that name, without one it is decorative; `flip`
+(board only) flips the last tile once when it mounts as the brand's
+motion file does (the top half falls to the split line, the bottom half
+lands; the halves are the copy's tile clipped at its split line),
+`motion-safe:` only, the still tile under reduced motion. The caller's width utility sets the size; the component keeps the
+aspect ratio and the brand's clear space (a quarter of the tile's
+height) around the copy, so the width includes it. The minimum sizes
+are the caller's to keep: the lockup 110 px wide, the symbol 28 px.
+
+The copies are never edited, redrawn or recoloured here. To update one:
+copy the file again from netrics-so/brand, write its checksum and the
+brand repository's commit into `src/brand/manifest.json`, run
+`pnpm --filter @netrics/ui brand:generate` (it rewrites
+`src/brand/generated.ts`, the paths as data), and update the table
+"Where the brand is used" in `BRAND.md` there. `brand.test.ts` fails when
+a copy differs from the manifest or `generated.ts` from the copies. The
+web app's icons (`apps/web/src/app/icon.svg`, `favicon.ico`,
+`apple-icon.png`) are in the same manifest.
 
 ## Adding a component
 

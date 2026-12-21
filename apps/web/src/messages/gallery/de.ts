@@ -852,19 +852,6 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       reloading: "Hinweis „Wird neu geladen“ zeigen",
       waiting: "Hinweis „Wartet“ zeigen",
     },
-    look: {
-      label: "Aussehen",
-      typeface: "Schrift",
-      accent: "Akzent",
-      accents: {
-        none: "Keiner",
-        blue: "Blau",
-        teal: "Petrol",
-        violet: "Violett",
-        orange: "Orange",
-      },
-      accentOnButtons: "Akzent auf Hauptschaltflächen",
-    },
     formSteps: {
       heading: "Teile eines Formularschritts",
       headings: "Überschriften: ein Schritt und ein Teil davon",

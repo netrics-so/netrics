@@ -1,7 +1,6 @@
 /**
  * The component gallery (/gallery, ADR 0033): an internal page that shows
- * every component of @netrics/ui in the current language and theme, and
- * the look switcher that previews typeface and accent candidates. Token
+ * every component of @netrics/ui in the current language and theme. Token
  * and component names are code, not text: they are not in the catalog.
  */
 export const galleryEn = {
@@ -835,19 +834,6 @@ export const galleryEn = {
         "Type here, then press Reload now: unsaved work is asked about first.",
       reloading: "Show the reloading notice",
       waiting: "Show the waiting notice",
-    },
-    look: {
-      label: "Look",
-      typeface: "Typeface",
-      accent: "Accent",
-      accents: {
-        none: "None",
-        blue: "Blue",
-        teal: "Teal",
-        violet: "Violet",
-        orange: "Orange",
-      },
-      accentOnButtons: "Accent on primary buttons",
     },
     formSteps: {
       heading: "Form step parts",

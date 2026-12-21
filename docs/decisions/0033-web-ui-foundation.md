@@ -144,6 +144,12 @@ activity feed, a separate project, exists.
 components use only those. Typeface and accent colour are single tokens and
 stay open until the logo exists.
 
+_Note, 2026-12-21:_ the logo exists (netrics-so/brand) and settles both:
+the typeface is Manrope and there is no accent colour (`--accent` equals
+ink; signal orange appears in the logo only). Both stay single tokens.
+The brand's four colours are `--brand-*` tokens that only the logo and
+the entry frame's brand pane read.
+
 **[call]** The theme follows the system by default and can be set to light,
 dark or system in the account menu, remembered per browser and applied
 before first paint. The defaults are Manrope and no accent. This replaces

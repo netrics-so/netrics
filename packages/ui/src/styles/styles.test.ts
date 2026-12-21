@@ -36,7 +36,7 @@ describe("styles.css", () => {
   it("maps every colour token to a colour utility", () => {
     const colors = themedTokens.filter(
       (token) =>
-        !/^--(font-|radius-|dur-|ease$|shadow-|z-|focus-ring-|field-ring-)/.test(
+        !/^--(font-|radius-|dur-|ease$|shadow-|z-|focus-ring-|field-ring-|brand-)/.test(
           token,
         ),
     );

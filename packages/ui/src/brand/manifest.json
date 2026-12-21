@@ -1,0 +1,61 @@
+{
+  "repository": "netrics-so/brand",
+  "commit": "002eb7bebc62115da35fa33eb5c32faad46d785b",
+  "files": [
+    {
+      "file": "netrics-horizontal.svg",
+      "source": "assets/svg/netrics-horizontal.svg",
+      "sha256": "dea1aa3ba1e61eb4bd9cec549910e145ca2840309100d5515e15a6fccee81079"
+    },
+    {
+      "file": "netrics-horizontal-on-dark.svg",
+      "source": "assets/svg/netrics-horizontal-on-dark.svg",
+      "sha256": "f07d3dcd01d3a3d3d4f935851a9ef0762b36dae43e9a7a9288fa47f824544497"
+    },
+    {
+      "file": "netrics-symbol.svg",
+      "source": "assets/svg/netrics-symbol.svg",
+      "sha256": "0e24ade879826c8440eddc80aca335d0bebd09342e43dc363c26a72cbc2caa08"
+    },
+    {
+      "file": "netrics-symbol-paper.svg",
+      "source": "assets/svg/netrics-symbol-paper.svg",
+      "sha256": "fa93c008c0003302b6e23015f9a934771b4cc03950547b8acaed8342979a2200"
+    },
+    {
+      "file": "netrics-symbol-small.svg",
+      "source": "assets/svg/netrics-symbol-small.svg",
+      "sha256": "839b7d63b30ca242af4751789dca0b6376dad0b4937841b6279aec5cc3d7571c"
+    },
+    {
+      "file": "netrics-board.svg",
+      "source": "assets/svg/netrics-board.svg",
+      "sha256": "497e353e2722535fb03bb63f37d85888acfd9db9266cbd89f4ce5b9a36abf771"
+    },
+    {
+      "file": "netrics-board-paper.svg",
+      "source": "assets/svg/netrics-board-paper.svg",
+      "sha256": "2d9baea3336c3ff5496df2d712d77f56fc601436db97b0abb2ce8ac52fc41384"
+    },
+    {
+      "file": "motion/netrics-flip.svg",
+      "source": "assets/motion/netrics-flip.svg",
+      "sha256": "42ef03949b0836b4988f0c1a4b538896c1e13bc6b7a3fdbc870923ddebade7f1"
+    },
+    {
+      "file": "../../../../apps/web/src/app/icon.svg",
+      "source": "assets/web/favicon.svg",
+      "sha256": "dee698ae9fc6b44e8617cc5a8b604bfc12e5a210547bb34fd43a8c3f78f718e8"
+    },
+    {
+      "file": "../../../../apps/web/src/app/favicon.ico",
+      "source": "assets/web/favicon.ico",
+      "sha256": "969b64ca8a050c8be04afe7a494eb2d9e4835f50d61f7e356dedc1b7ffb5a32f"
+    },
+    {
+      "file": "../../../../apps/web/src/app/apple-icon.png",
+      "source": "assets/web/apple-touch-icon.png",
+      "sha256": "7ceb9390ab8415e234e344aebfb6dc1c0e5bdf1d631cc37dc6674799358788c6"
+    }
+  ]
+}

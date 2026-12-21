@@ -2,11 +2,19 @@
 
 import type { ReactNode } from "react";
 
+import { Logo } from "@netrics/ui/components/logo";
 import { cn } from "@netrics/ui/lib/cn";
 
 import { useT } from "@/lib/i18n/client";
 
-import { LogoMark, Wordmark } from "./logo";
+/*
+ * The logo's sizes (BRAND.md in netrics-so/brand): the tile 28 px high,
+ * as the placeholder mark was, so the lockup is 112 px wide (the brand's
+ * minimum is 110) and the symbol at its minimum of 28; the widths below
+ * hold the brand's clear space as well (Logo).
+ */
+const LOCKUP = "w-31.5";
+const SYMBOL = "w-9.5";
 
 /*
  * The top bar (spec "Top bar"), a grid over the whole width: the logo in a
@@ -47,19 +55,13 @@ export function TopBar({
   accountSlot,
 }: TopBarProps) {
   const t = useT("shell");
-  const mark = (
-    <>
-      <LogoMark />
-      <Wordmark
-        className={cn(
-          "transition-opacity duration-fast ease-standard max-phone:hidden",
-          minimized && "opacity-0",
-        )}
-      >
-        {t("brand")}
-      </Wordmark>
-    </>
-  );
+  // The lockup beside the full menu, the symbol beside the minimized one.
+  const mark = (label?: string) =>
+    minimized ? (
+      <Logo variant="symbol" label={label} className={SYMBOL} />
+    ) : (
+      <Logo variant="horizontal" label={label} className={LOCKUP} />
+    );
   return (
     <header
       className={cn(
@@ -81,19 +83,24 @@ export function TopBar({
             aria-expanded={!minimized}
             aria-controls={menuId}
             onClick={onToggleMenu}
-            className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-control outline-none focus-visible:focus-ring max-phone:hidden"
+            className="flex min-w-0 cursor-pointer items-center rounded-control outline-none focus-visible:focus-ring max-phone:hidden"
           >
-            {mark}
+            {mark()}
           </button>
         ) : null}
-        {/* On phones, and while the menu is forced: the mark alone. */}
+        {/* On phones the symbol; while the menu is forced, the logo alone. */}
         <span
           className={cn(
-            "flex min-w-0 items-center gap-2.5",
+            "flex min-w-0 items-center",
             onToggleMenu && "phone:hidden",
           )}
         >
-          {mark}
+          <Logo
+            variant="symbol"
+            label={t("brand")}
+            className={cn(SYMBOL, "phone:hidden")}
+          />
+          <span className="flex max-phone:hidden">{mark(t("brand"))}</span>
         </span>
       </div>
       <div className="min-w-0 max-phone:col-span-full max-phone:row-start-2">

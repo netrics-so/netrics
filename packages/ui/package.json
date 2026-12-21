@@ -44,7 +44,8 @@
     }
   },
   "scripts": {
-    "build": "tsc -b"
+    "build": "tsc -b",
+    "brand:generate": "node scripts/generate-brand.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
