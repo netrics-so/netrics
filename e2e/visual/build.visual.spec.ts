@@ -18,6 +18,7 @@ import { fill } from "../support/labels.ts";
 import { ORIGIN } from "../support/origin.ts";
 import { installedAppPortfolioHref } from "../../apps/web/src/lib/build-links.ts";
 import { PRESS_SETTLE_MS } from "../../apps/web/src/lib/press-gate.ts";
+import { seedFailingSource } from "../support/failing-source.ts";
 import { ownerUrl } from "../support/owner-db.ts";
 import { startWorkspace } from "../support/session.ts";
 import { finishUpdate } from "../support/store-template.ts";
@@ -1394,26 +1395,8 @@ test.describe("save-conflict-goal", () => {
 //   Get started alone, Add a source the next step).
 test.describe("overview", () => {
   /** A source of the project whose sign-in failed (needs attention). */
-  async function failingSource(seed: BuildWorkspace) {
-    const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
-    try {
-      const [row] = await sql<{ id: string }[]>`
-        insert into connections
-          (workspace_id, project_id, connector_id, name, setup_pending,
-           config, credentials_encrypted)
-        values (${seed.workspaceId}, ${seed.projectId}, 'railway',
-          'Railway apps', false, ${sql.json({})},
-          ${Buffer.from("not-a-real-envelope")})
-        returning id`;
-      await sql`
-        insert into connection_state
-          (connection_id, workspace_id, next_due_at, auth_state)
-        values (${row!.id}, ${seed.workspaceId},
-          now() + interval '10 years', 'auth_failed')`;
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
-  }
+  const failingSource = (seed: BuildWorkspace) =>
+    seedFailingSource(seed.workspaceId, seed.projectId);
 
   /** The seed's offline TV and iPad seen a minute before the clock. */
   async function everyScreenOnline(seed: BuildWorkspace) {

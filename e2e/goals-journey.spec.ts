@@ -648,7 +648,9 @@ test("the Studio's gauge picker still opens the old goal form, styled", async ({
   const dialog = page.getByRole("dialog", { name: t.studio.newGoalTitle });
   await expect(dialog).toBeVisible();
   const form = dialog.locator("form");
-  // goals.css "The form", now in studio.css.
+  // goals.css "The form", now in studio.css. Pins CSS on purpose: it guards
+  // that move in stage 3 and goes with this form in stage 5 (the Studio's
+  // rebuild), not before.
   await expect(form).toHaveCSS("display", "flex");
   await expect(form).toHaveCSS("gap", "14px");
   await expect(form.locator("fieldset").first()).toHaveCSS(

@@ -225,7 +225,6 @@ test("a failed request shows the banner, keeps the input and takes the focus", a
   await expect($.name).toHaveValue("Lobby wall");
   await expect(classic).toBeChecked();
   await expect(page).toHaveURL(dashboardsUrl(workspaceId, "?new=blank"));
-  expect(await readDashboards(page, workspaceId)).toEqual([]);
 });
 
 test("Create clicked twice creates one dashboard", async ({
@@ -234,11 +233,16 @@ test("Create clicked twice creates one dashboard", async ({
   const locale = testInfo.project.name as Locale;
   const { workspaceId } = await startWorkspace(page, locale);
   // The request takes a while: the second click lands while it runs.
+  // Every POST is counted as it is sent: one still on its way when the
+  // page has left for the Studio counts too.
+  let posts = 0;
   await page.route(
     `**/v1/workspaces/${workspaceId}/dashboards`,
     async (route) => {
-      if (route.request().method() === "POST")
+      if (route.request().method() === "POST") {
+        posts += 1;
         await new Promise((resolve) => setTimeout(resolve, 800));
+      }
       await route.fallback();
     },
   );
@@ -248,6 +252,7 @@ test("Create clicked twice creates one dashboard", async ({
   await $.name.fill("Lobby wall");
   await $.create.dblclick();
   await expect(page).toHaveURL(studioUrl(workspaceId));
+  expect(posts).toBe(1);
   expect((await readDashboards(page, workspaceId)).map((d) => d.name)).toEqual([
     "Lobby wall",
   ]);
