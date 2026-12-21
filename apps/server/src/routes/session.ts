@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   bootstrapRequestSchema,
   bootstrapResponseSchema,
+  changeEmailRequestSchema,
   confirmEmailRequestSchema,
   confirmEmailResponseSchema,
   errorResponseSchema,
@@ -12,17 +13,29 @@ import {
 import {
   BOOTSTRAP_CONFLICT_SQLSTATE,
   bootstrapWorkspace,
+  changeUnconfirmedEmail,
   findUserById,
   hasSqlstate,
   listMembershipsForUser,
+  rethrowWorkspaceGone,
   setUserLocale,
+  takeEmailSend,
   type Database,
   type DomainUser,
 } from "@netrics/database";
 import { isLocale } from "@netrics/domain";
 
+import {
+  EMAIL_CHANGE_LIMIT,
+  EMAIL_SEND_LIMIT,
+  EMAIL_SENDS_KEPT_MS,
+} from "../auth/email-budget.js";
+import {
+  EmailDeliveryError,
+  readNewEmail,
+} from "../auth/email-confirmation.js";
 import type { AuthService, SessionIdentity } from "../auth/index.js";
-import { parseBody } from "./access.js";
+import { parseBody, sendError } from "./access.js";
 import { routeSchema } from "./openapi.js";
 
 declare module "fastify" {
@@ -103,6 +116,55 @@ function invalidLink(reply: FastifyReply) {
 export const EMAIL_NOT_CONFIRMED_DESCRIPTION =
   "Forbidden: email_not_confirmed (the installation sends mail and the " +
   "account's address is not confirmed yet)";
+
+/** One budget for mails to an unproven address (auth/email-budget.ts). */
+function takeSend(
+  deps: SessionRouteDeps,
+  request: FastifyRequest,
+  kind: "send" | "change",
+) {
+  return takeEmailSend(deps.db, {
+    userId: request.sessionIdentity!.domainUserId,
+    kind,
+    // Resolved from the socket, trusted proxy hops or the frontend's
+    // forwarded address behind a valid proxy secret; never a header the
+    // client controls (client-address.ts).
+    clientAddress: request.clientIp,
+    now: new Date(),
+    sendLimit: EMAIL_SEND_LIMIT,
+    changeLimit: EMAIL_CHANGE_LIMIT,
+    keepMs: EMAIL_SENDS_KEPT_MS,
+  });
+}
+
+/**
+ * Mails the session's own address a confirmation link. False after it
+ * answered 502 `email_delivery_failed` (the mailer threw); other errors
+ * reach the app's handler.
+ */
+async function sendConfirmationOr502(
+  authService: AuthService,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<"sent" | "already_confirmed" | "signed_out" | null> {
+  try {
+    return await authService.sendConfirmation(request.headers);
+  } catch (error) {
+    rethrowWorkspaceGone(error);
+    if (!(error instanceof EmailDeliveryError)) {
+      throw error;
+    }
+    void sendError(reply, 502, "email_delivery_failed");
+    return null;
+  }
+}
+
+const EMAIL_UNUSABLE = "email_unusable";
+
+/** The one 400 of PATCH /v1/me/email: no address, or one that is taken. */
+function emailUnusable(reply: FastifyReply) {
+  return sendError(reply, 400, EMAIL_UNUSABLE);
+}
 
 async function meResponse(
   db: Database,
@@ -228,6 +290,150 @@ export function registerSessionRoutes(
             }
             throw error;
           }
+        },
+      );
+
+      // Resend: the link goes to the session's own address, never one the
+      // caller names (a body is ignored). A confirmed account and an
+      // installation without mail get the same 204, and nothing is sent or
+      // counted.
+      scope.post(
+        "/me/email-confirmation",
+        {
+          schema: routeSchema({
+            summary: "Send the address confirmation link again",
+            tags: ["session"],
+            errors: [429, 502],
+            errorDescriptions: {
+              429:
+                "Too many requests: email_send_limit (5 confirmation mails " +
+                "in 15 minutes per account and per client address)",
+              502:
+                "Upstream failure: email_delivery_failed (the mail was not " +
+                "delivered; the send still counts)",
+            },
+          }),
+        },
+        async (request, reply) => {
+          const identity = request.sessionIdentity!;
+          if (
+            deps.authService.emailConfirmation !== "required" ||
+            identity.emailConfirmed
+          ) {
+            return reply.code(204).send();
+          }
+          const refusal = await takeSend(deps, request, "send");
+          if (refusal) {
+            return sendError(reply, 429, refusal);
+          }
+          const sent = await sendConfirmationOr502(
+            deps.authService,
+            request,
+            reply,
+          );
+          if (sent === null) {
+            return reply;
+          }
+          if (sent === "signed_out") {
+            return unauthorized(reply);
+          }
+          return reply.code(204).send();
+        },
+      );
+
+      // Change a mistyped address of an unconfirmed account, then mail the
+      // new one a link. The order is fixed, because it is what makes the
+      // limits hold: session; gate; confirmed (both in onRequest, before
+      // the body is read); the address; the budget, which every attempt
+      // that reaches it counts, also one then refused as taken (so an
+      // account learns whether an address has an account at most 3 times
+      // in 24 hours); the change; the mail.
+      scope.patch(
+        "/me/email",
+        {
+          schema: routeSchema({
+            summary: "Change the address of an unconfirmed account",
+            tags: ["session"],
+            body: changeEmailRequestSchema,
+            response: meResponseSchema,
+            errors: [403, 429, 502],
+            errorDescriptions: {
+              400:
+                `Invalid request: ${EMAIL_UNUSABLE} (not an address, the ` +
+                "account's own address, or one that has an account; one " +
+                "answer for all)",
+              403:
+                "Forbidden: email_confirmation_off (the installation sends " +
+                "no mail) or email_already_confirmed",
+              429:
+                "Too many requests: email_change_limit (3 changes in 24 " +
+                "hours per account) or email_send_limit",
+              502:
+                "Upstream failure: email_delivery_failed (the address is " +
+                "changed; the mail to it was not delivered)",
+            },
+          }),
+          onRequest: async (request, reply) => {
+            if (deps.authService.emailConfirmation !== "required") {
+              return sendError(reply, 403, "email_confirmation_off");
+            }
+            if (request.sessionIdentity?.emailConfirmed !== false) {
+              return sendError(reply, 403, "email_already_confirmed");
+            }
+          },
+          // Every body that is not an address gets the one answer, a body
+          // that is no JSON included (its parser error, which may quote
+          // the body, is not logged). Other errors take the app's handler.
+          attachValidation: true,
+          errorHandler: (error, request, reply) => {
+            if (error.statusCode === 400) {
+              return emailUnusable(reply);
+            }
+            return app.errorHandler(error, request, reply);
+          },
+        },
+        async (request, reply) => {
+          const identity = request.sessionIdentity!;
+          const parsed = request.validationError
+            ? null
+            : changeEmailRequestSchema.safeParse(request.body);
+          const email = parsed?.success
+            ? readNewEmail(parsed.data.email)
+            : null;
+          if (email === null || email === identity.email) {
+            return emailUnusable(reply);
+          }
+          const refusal = await takeSend(deps, request, "change");
+          if (refusal) {
+            return sendError(reply, 429, refusal);
+          }
+          const outcome = await changeUnconfirmedEmail(deps.db, {
+            userId: identity.domainUserId,
+            authUserId: identity.authUserId,
+            email,
+          });
+          if (outcome === "unusable") {
+            return emailUnusable(reply);
+          }
+          if (outcome === "confirmed") {
+            return sendError(reply, 403, "email_already_confirmed");
+          }
+          const sent = await sendConfirmationOr502(
+            deps.authService,
+            request,
+            reply,
+          );
+          if (sent === null) {
+            return reply;
+          }
+          if (sent === "signed_out") {
+            return unauthorized(reply);
+          }
+          const user = await findUserById(deps.db, identity.domainUserId);
+          if (!user) {
+            return unauthorized(reply);
+          }
+          return meResponse(deps.db, user, identity);
         },
       );
 

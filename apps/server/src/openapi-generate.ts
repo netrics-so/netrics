@@ -22,6 +22,7 @@ const noAuth: AuthService = {
   getSessionIdentity: async () => null,
   emailConfirmation: "off",
   confirmEmail: async () => null,
+  sendConfirmation: async () => "signed_out",
 };
 
 // Fixed version so the document only changes when the API does.

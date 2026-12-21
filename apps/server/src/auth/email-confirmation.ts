@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * Address confirmation (milestone 18): the link mailed to a new account and
  * the untrusted first read of its token. The token is better-auth's signed,
@@ -74,4 +76,38 @@ export function readConfirmationClaims(
     return null;
   }
   return { email, userId };
+}
+
+/**
+ * A delivery failure of the confirmation mail, told apart from every other
+ * error of the library call that sends it (POST /v1/me/email-confirmation
+ * and PATCH /v1/me/email answer 502 `email_delivery_failed` for it only).
+ * The mailer has logged the failure without the mail's body.
+ */
+export class EmailDeliveryError extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super("confirmation mail not delivered", options);
+    this.name = "EmailDeliveryError";
+  }
+}
+
+/**
+ * The address a caller asks to move an unconfirmed account to (PATCH
+ * /v1/me/email), trimmed and lower-cased, or null when it is no address.
+ * It must pass what the confirm route later accepts from a token (the
+ * shape above, at most 254 characters) and what the library's own
+ * validation accepts (zod's email), so the link mailed to it can confirm
+ * it; and nothing that could make the database refuse the value (a NUL)
+ * reaches a query.
+ */
+export function readNewEmail(value: string): string | null {
+  const email = value.trim().toLowerCase();
+  if (
+    email.length > MAX_EMAIL_LENGTH ||
+    !EMAIL_SHAPE.test(email) ||
+    !z.email().safeParse(email).success
+  ) {
+    return null;
+  }
+  return email;
 }

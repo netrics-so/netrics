@@ -13,6 +13,7 @@ import {
   previewInvitation,
   insertInstallationAuditEvent,
   provisionDomainUser,
+  recordEmailSend,
   recordSetupOwner,
   type Database,
 } from "@netrics/database";
@@ -26,7 +27,9 @@ import type { Config } from "../env.js";
 import { SETUP_TOKEN_HEADER, hashSetupToken } from "../setup.js";
 import { hashToken } from "../tokens.js";
 import { CLOSED_AUTH_PATHS, isClosedAuthPath } from "./closed-paths.js";
+import { EMAIL_SENDS_KEPT_MS } from "./email-budget.js";
 import {
+  EmailDeliveryError,
   confirmEmailUrl,
   readConfirmationClaims,
 } from "./email-confirmation.js";
@@ -99,6 +102,16 @@ export interface AuthService {
     token: string,
     headers: FastifyRequest["headers"],
   ): Promise<ConfirmEmailResult | null>;
+  /**
+   * Mails a confirmation link to the session's own address (never one a
+   * caller names), through the library's send with the session's headers;
+   * the mail hook builds the link. "already_confirmed": nothing is sent.
+   * "signed_out": the session ended meanwhile; nothing is sent. A delivery
+   * failure throws EmailDeliveryError. The budget is the caller's.
+   */
+  sendConfirmation(
+    headers: FastifyRequest["headers"],
+  ): Promise<"sent" | "already_confirmed" | "signed_out">;
 }
 
 export interface AuthServiceDeps {
@@ -190,11 +203,17 @@ export function createAuthService(
         if (user.emailVerified === true) {
           return;
         }
-        await mailer.sendVerificationEmail({
-          to: user.email,
-          url: confirmEmailUrl(config.webOrigin, token),
-          locale: await emailLocaleFor(user.id),
-        });
+        const locale = await emailLocaleFor(user.id);
+        try {
+          await mailer.sendVerificationEmail({
+            to: user.email,
+            url: confirmEmailUrl(config.webOrigin, token),
+            locale,
+          });
+        } catch (error) {
+          // The mailer logged it without the mail's body (the link).
+          throw new EmailDeliveryError({ cause: error });
+        }
       },
     },
     databaseHooks: {
@@ -263,6 +282,19 @@ export function createAuthService(
             });
             if (config.signup === "closed") {
               await recordSetupOwner(db, domainUser.id);
+            }
+            // Sign-up's own confirmation mail is the first send of the
+            // budget (auth/email-budget.ts), from the client address the
+            // bridge resolved (the header is the bridge's, never the
+            // client's).
+            if (mailer.delivers && user.emailVerified !== true) {
+              await recordEmailSend(db, {
+                userId: domainUser.id,
+                clientAddress:
+                  context?.headers?.get(CLIENT_IP_HEADER) ?? "unknown",
+                now: new Date(),
+                keepMs: EMAIL_SENDS_KEPT_MS,
+              });
             }
           },
         },
@@ -359,6 +391,16 @@ export function createAuthService(
           name: session.user.name,
         });
       }
+      // A second line, not the mechanism (the address change writes both
+      // rows in one transaction): a login record and a domain user that
+      // disagree on the address are logged, by id only, and the domain
+      // user's address is the one answered.
+      if (domainUser.email !== session.user.email.toLowerCase()) {
+        logger.warn(
+          { authUserId: session.user.id, domainUserId: domainUser.id },
+          "login record and domain user hold different addresses",
+        );
+      }
       const acceptLanguage = headers["accept-language"];
       return {
         authUserId: session.user.id,
@@ -416,6 +458,35 @@ export function createAuthService(
             ? "same"
             : "other",
       };
+    },
+
+    async sendConfirmation(nodeHeaders) {
+      const headers = fromNodeHeaders(nodeHeaders);
+      const session = await auth.api.getSession({ headers });
+      if (!session) {
+        return "signed_out";
+      }
+      if (session.user.emailVerified === true) {
+        return "already_confirmed";
+      }
+      // The session's own address: the library compares it with the
+      // session's again and mails through the hook above.
+      try {
+        await auth.api.sendVerificationEmail({
+          body: { email: session.user.email },
+          headers,
+        });
+      } catch (error) {
+        // Confirmed between the read above and the library's own.
+        if (
+          error instanceof APIError &&
+          error.body?.code === "EMAIL_ALREADY_VERIFIED"
+        ) {
+          return "already_confirmed";
+        }
+        throw error;
+      }
+      return "sent";
     },
   };
 }

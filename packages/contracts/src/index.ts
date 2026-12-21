@@ -202,6 +202,16 @@ export const confirmEmailResponseSchema = z.object({
 });
 export type ConfirmEmailResponse = z.infer<typeof confirmEmailResponseSchema>;
 
+/**
+ * The new address of an unconfirmed account (PATCH /v1/me/email). Shape
+ * only: whether it is an address is the route's to decide, so every bad
+ * one gets the same answer (400 `email_unusable`).
+ */
+export const changeEmailRequestSchema = z.object({
+  email: z.string().max(320),
+});
+export type ChangeEmailRequest = z.infer<typeof changeEmailRequestSchema>;
+
 export const updateMeRequestSchema = z.object({
   /** Null goes back to the instance default and the browser. */
   locale: localeSchema.nullable(),
