@@ -33,6 +33,8 @@ import {
   type Source,
 } from "@/lib/developer-products";
 import { useLocale, useT } from "@/lib/i18n/client";
+import type { WebTranslator } from "@/lib/i18n/catalogs";
+import type { Notice } from "@/lib/notify/notice-queue";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { installUpdatePath } from "@/lib/store-updates";
 import {
@@ -109,7 +111,7 @@ export interface ProductChange {
   };
   /** The App Portfolio's side, or null for none. */
   store: StoreFollow | null;
-  /** The notice once everything ran. */
+  /** The notice's title once everything ran: what was saved. */
   done: string;
 }
 
@@ -198,6 +200,63 @@ export function outcomeOf(
       // what reads them.
       changedWidgetIds: [],
     })),
+  };
+}
+
+const needsYou = (row: StatusRow) =>
+  row.store?.kind === "failed" ||
+  (typeof row.update === "object" &&
+    row.update !== null &&
+    row.update.kind === "review");
+
+/**
+ * The notice once a change ran: what was saved (`title`), and only what is
+ * true of the dashboards then: how many updates need the person (the
+ * Banner's), how many are ready to publish (the question's), or that all
+ * were up to date. Never "updated" before anything is published.
+ */
+export function changeNotice(
+  rows: readonly StatusRow[],
+  title: string,
+  t: WebTranslator<"developerProducts">,
+): Notice {
+  const waiting = rows.filter(needsYou).length;
+  const ready = rows.filter(isReady).length;
+  const detail = [
+    waiting ? t("notice.needYou", { count: waiting }) : null,
+    ready ? t("notice.ready", { count: ready }) : null,
+  ].filter((part): part is string => part !== null);
+  return {
+    kind: "success",
+    title,
+    detail: detail.length ? detail.join(" ") : t("notice.upToDate"),
+  };
+}
+
+/** The notice once publishing ran over `rows` (the ones it published). */
+export function publishNotice(
+  rows: readonly StatusRow[],
+  t: WebTranslator<"developerProducts">,
+): Notice {
+  const finished = rows.map((row) => row.finish);
+  const stopped = finished.filter(
+    (finish) => typeof finish === "object" && finish?.kind === "review",
+  ).length;
+  if (stopped)
+    return {
+      kind: "error",
+      title: t("notice.publishStopped", { count: stopped }),
+    };
+  const notSwitched = finished.filter(
+    (finish) =>
+      typeof finish === "object" && finish?.kind === "done" && !finish.swapped,
+  ).length;
+  return {
+    kind: "success",
+    title: t("notice.published"),
+    ...(notSwitched
+      ? { detail: t("notice.notSwitched", { count: notSwitched }) }
+      : {}),
   };
 }
 
@@ -435,9 +494,11 @@ export function useProducts(input: {
           removeSlides: new Set(target.slides),
         }).catch(reviewOf);
       let run = await prepare();
-      // The apply met a record saved in between (409 version_conflict;
-      // seen about once in 50 journeys right after the products' write):
-      // nothing was applied, so it plans and applies once more.
+      // A bounded workaround for #1322: the server sometimes answers the
+      // apply 409 version_conflict with no concurrent change. The apply is
+      // one transaction, so nothing was applied: plan and apply once more,
+      // exactly once. Not for store_update_stale (another person's change
+      // moved the update): that stays the update page's. Goes with #1322.
       if (run.kind === "review" && run.reason === "version_conflict")
         run = await prepare();
       patchRow(target.key, { update: run });
@@ -476,7 +537,12 @@ export function useProducts(input: {
         }),
       );
     } catch (cause) {
-      notice.dismiss();
+      notice.update({
+        kind: "error",
+        title: isStale(cause)
+          ? t("notice.stale")
+          : t("notice.failed", { message: apiErrorMessage(cause, locale) }),
+      });
       busy.current = false;
       setRunning(false);
       throw cause;
@@ -484,7 +550,7 @@ export function useProducts(input: {
     void (async () => {
       try {
         await follow(change, base, removed);
-        notice.update({ kind: "success", title: change.done });
+        notice.update(changeNotice(rowsRef.current, change.done, t));
       } catch (cause) {
         notice.update({ kind: "error", title: apiErrorMessage(cause, locale) });
       } finally {
@@ -521,16 +587,8 @@ export function useProducts(input: {
       });
       return true;
     } catch (cause) {
-      if (isStale(cause)) {
-        notify({ kind: "error", title: t("stale") });
-        await reload().catch(() => undefined);
-      } else
-        notify({
-          kind: "error",
-          title: t("notice.failed", {
-            message: apiErrorMessage(cause, locale),
-          }),
-        });
+      // The notice told it; a stale answer shows the products as they are.
+      if (isStale(cause)) await reload().catch(() => undefined);
       return false;
     }
   }
@@ -575,7 +633,6 @@ export function useProducts(input: {
     setRunning(true);
     setAsking(false);
     const notice = notify({ kind: "progress", title: t("notice.publishing") });
-    let done = true;
     try {
       for (const row of ready) {
         patchRow(row.key, { finish: "publishing" });
@@ -584,13 +641,16 @@ export function useProducts(input: {
           row.update,
           { canSwap },
         ).catch(reviewOf);
-        if (finish.kind !== "done") done = false;
         patchRow(row.key, { finish });
       }
     } finally {
-      if (done)
-        notice.update({ kind: "success", title: t("notice.published") });
-      else notice.dismiss();
+      const keys = new Set(ready.map((row) => row.key));
+      notice.update(
+        publishNotice(
+          rowsRef.current.filter((row) => keys.has(row.key)),
+          t,
+        ),
+      );
       busy.current = false;
       setRunning(false);
       router.refresh();

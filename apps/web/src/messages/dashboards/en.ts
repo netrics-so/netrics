@@ -148,7 +148,7 @@ export const dashboardsEn = {
     product: "Product",
     sourceColumn: "{connector} · {source}",
     noResource: "None",
-    archived: "Archived",
+    archived: "Archived: its slide stays until you unlink it",
     archivedReason:
       "This project is archived: restore it in the workspace settings to change or rename it. Unlinking still works.",
     cannotRename: "Your role can’t rename projects.",
@@ -165,15 +165,16 @@ export const dashboardsEn = {
     unlinkTitle: "Unlink {name}?",
     unlinkText:
       "Its slide leaves the dashboards when they are updated, and its resources are free to link again. The project itself stays.",
+    unlinkStores:
+      "In the App Portfolio, the product that joins its apps is dissolved too: each app is its own product again.",
     unlinkConfirm: "Unlink",
-    stale:
-      "The products changed meanwhile (another tab, or the links table under Data). They are shown as they are now: try again.",
     discardTitle: "Discard your changes?",
     discardText: "What you chose here is lost.",
     discard: "Discard",
     keepEditing: "Keep editing",
     flyout: {
       addTitle: "Add product",
+      editTitle: "Change {name}",
       addDescription: "A project and what belongs to it in each source.",
       editDescription: "What belongs to it in each source.",
       project: "Project",
@@ -186,6 +187,8 @@ export const dashboardsEn = {
       projectTaken:
         "A project of that name exists: choose it under “A project of this workspace”.",
       nameMissing: "Name the product first.",
+      cannotCreate:
+        "Your role can’t create projects: choose a project of this workspace.",
       resources: "What belongs to it",
       resourcesHelp:
         "Pick one per source, or none. Suggestions come first from a matching website domain, then from a matching name; check each one.",
@@ -214,11 +217,22 @@ export const dashboardsEn = {
     },
     notice: {
       working: "Saving and updating the dashboards…",
-      saved: "Saved. The dashboards are updated.",
-      unlinked: "{name} is unlinked. The dashboards are updated.",
+      saved: "Saved.",
+      unlinked: "{name} is unlinked.",
+      needYou:
+        "{count, plural, one {One dashboard update needs you.} other {# dashboard updates need you.}}",
+      ready:
+        "{count, plural, one {One updated dashboard is ready to publish.} other {# updated dashboards are ready to publish.}}",
+      upToDate: "The dashboards were already up to date.",
       publishing: "Publishing the updated dashboards…",
       published: "The updated dashboards are published.",
+      notSwitched:
+        "{count, plural, one {Put it on your screens from its update.} other {Put them on your screens from their updates.}}",
+      publishStopped:
+        "{count, plural, one {One dashboard update stopped before the end.} other {# dashboard updates stopped before the end.}}",
       failed: "Not saved: {message}",
+      stale:
+        "Not saved: the products changed meanwhile (another tab, or the links table under Data).",
     },
     lastChange: {
       title: "Last change",
@@ -247,6 +261,8 @@ export const dashboardsEn = {
         "The update touches a draft of yours that is not published; review it there.",
       decisions: "The update needs a decision from you.",
       stopped: "The update stopped before the end.",
+      conflict:
+        "The update could not be applied twice in a row; open it to try again.",
     },
     decision: {
       one: "{install}: the dashboard update needs you",

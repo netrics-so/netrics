@@ -1926,11 +1926,16 @@ test.describe("installed-app-portfolio", () => {
 // PostHog project) and "Blog" (a service and a site; no check, no
 // analytics: "None"). `developer-products`: the table, the third and
 // fourth source columns giving way first on narrow screens, laptop in all
-// three engines, both themes at laptop and phone, tablet and wide light
-// (8). `product-flyout`: Change Focus (`?product=<id>`), each source's
-// picker closed on what it has, laptop in all three engines and dark,
-// tablet dark, phone light (6). The empty list has no baseline (the
-// journey and the gallery cover it). 14 baselines.
+// three engines, both themes at laptop and phone, tablet light (7).
+// `product-flyout`: Change Focus (`?product=<id>`), each source's picker
+// closed on what it has, laptop in all three engines and dark, tablet
+// dark, phone light (6). `developer-products-decision`: in German, after
+// Unlink Blog when the update's apply is refused twice (409
+// version_conflict, given here by the route, #1322): the one Banner with
+// its "Open the update" and Last change with the stopped update and its
+// way forward; laptop light, Chromium (1, in place of the wide image).
+// The empty list has no baseline (the journey and the gallery cover it).
+// 14 baselines.
 test.describe("developer-products", () => {
   async function open(
     page: Page,
@@ -1949,7 +1954,7 @@ test.describe("developer-products", () => {
     try {
       for (const [connector, name, resources] of [
         ["railway", "Railway team", ["focus-api", "blog-api"]],
-        ["vercel", "Vercel", ["focus-web", "blog-web"]],
+        ["vercel", "Vercel team", ["focus-web", "blog-web"]],
         ["http-check", "Uptime checks", ["Focus status"]],
         ["posthog", "PostHog EU", ["Focus app"]],
       ] as const) {
@@ -2024,13 +2029,17 @@ test.describe("developer-products", () => {
     );
     // With a flyout open the table is behind it, out of the roles' reach.
     if (query(ids)) return;
-    const table = page.getByRole("table", {
-      name: dashboardsEn.developerProducts.tableLabel,
-    });
+    const p = (
+      v.locale === "de"
+        ? (await import("../../apps/web/src/messages/dashboards/de.ts"))
+            .dashboardsDe
+        : dashboardsEn
+    ).developerProducts;
+    const table = page.getByRole("table", { name: p.tableLabel });
     await expect(table.getByRole("row")).toHaveCount(3);
     await hydrated(
       table.getByRole("button", {
-        name: fill(dashboardsEn.developerProducts.menuLabel, { name: "Blog" }),
+        name: fill(p.menuLabel, { name: "Blog" }),
       }),
     );
   }
@@ -2040,8 +2049,7 @@ test.describe("developer-products", () => {
     if (
       !(size === "laptop") &&
       !(size === "phone") &&
-      !(size === "tablet" && v.theme === "light") &&
-      !(size === "wide" && v.theme === "light")
+      !(size === "tablet" && v.theme === "light")
     )
       return;
     test(`developer-products ${v.id}`, async ({ page, context }) => {
@@ -2065,6 +2073,54 @@ test.describe("developer-products", () => {
       await expect(layer).not.toHaveAttribute("data-starting-style");
       await hydrated(layer.getByRole("combobox").first());
       await checkBuildPage(page, "product-flyout", v, { layer });
+    });
+  });
+
+  test.describe("decision", () => {
+    const v = variant(
+      SIZES.find((size) => size.name === "laptop")!,
+      "de",
+      "light",
+    );
+    test.skip(
+      ({ browserName }) => browserName !== "chromium",
+      "the decision Banner is checked in Chromium only",
+    );
+    test(`developer-products-decision ${v.id}`, async ({ page, context }) => {
+      const { dashboardsDe } =
+        await import("../../apps/web/src/messages/dashboards/de.ts");
+      const d = dashboardsDe.developerProducts;
+      // The update's apply refused twice: the row stops (#1322's 409).
+      await page.route(
+        /\/dashboard-templates\/developer\/installs\/[^/]+\/update$/,
+        (route) =>
+          route.request().method() === "POST"
+            ? route.fulfill({
+                status: 409,
+                contentType: "application/json",
+                body: JSON.stringify({ error: "version_conflict" }),
+              })
+            : route.fallback(),
+      );
+      await open(page, context, v);
+      const menu = page.getByRole("button", {
+        name: fill(d.menuLabel, { name: "Blog" }),
+      });
+      await menu.click();
+      await page.getByRole("menuitem", { name: d.unlink, exact: true }).click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: d.unlinkConfirm, exact: true })
+        .click();
+      const last = page.getByRole("region", { name: d.lastChange.title });
+      await expect(last).toContainText(d.lastChange.conflict, {
+        timeout: MINUTE,
+      });
+      await expect(page.getByTestId("products-decision")).toBeVisible();
+      await expect(
+        page.getByRole("table", { name: d.tableLabel }).getByRole("row"),
+      ).toHaveCount(2);
+      await checkBuildPage(page, "developer-products-decision", v);
     });
   });
 });

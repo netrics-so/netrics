@@ -8,7 +8,12 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { dashboardsDe } from "@/messages/dashboards/de";
 import { dashboardsEn } from "@/messages/dashboards/en";
 
-import { ProductsList, type ProductsPermissions } from "./products-table";
+import {
+  ProductsList,
+  rowWords,
+  type ProductsPermissions,
+} from "./products-table";
+import { webTranslator } from "@/lib/i18n/catalogs";
 
 const changeDeveloperProducts = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
@@ -99,7 +104,11 @@ afterEach(async () => {
 async function mount(
   products: DeveloperProducts = read,
   can: ProductsPermissions = OWNER,
-  options: { query?: string; locale?: "en" | "de" } = {},
+  options: {
+    query?: string;
+    locale?: "en" | "de";
+    storeInstalls?: { requestId: string; name: string }[];
+  } = {},
 ) {
   window.history.replaceState(
     null,
@@ -111,7 +120,7 @@ async function mount(
       workspaceId={W}
       install={{ requestId: REQUEST, name: "Developer portfolio" }}
       initial={products}
-      storeInstalls={[]}
+      storeInstalls={options.storeInstalls ?? []}
       can={can}
     />,
     options.locale ?? "en",
@@ -166,8 +175,14 @@ describe("ProductsList", () => {
     expect(rows()[0]!.textContent).toContain("Shop");
     expect(rows()[0]!.textContent).toContain("shop-api");
     expect(rows()[0]!.textContent).toContain("shop-web");
-    // A product has no page of its own: the row is no link.
-    expect(rows()[0]!.querySelector("a")).toBeNull();
+    // The row opens its Change flyout, as Goals and Screens rows do.
+    expect(
+      rows()[0]!
+        .querySelector(`a[data-product-id="${SHOP}"]:not([aria-hidden="true"])`)
+        ?.getAttribute("href"),
+    ).toBe(
+      `/workspaces/${W}/dashboards/developer/products/${REQUEST}?product=${SHOP}`,
+    );
     const items = await openMenu("Actions for Shop");
     expect(items.map((item) => item.textContent)).toEqual([
       p.change,
@@ -245,11 +260,8 @@ describe("ProductsList", () => {
       rename: false,
       renameReason: p.cannotRename,
     });
-    const add = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[data-slot="page-header"] button',
-      ),
-    ].find((candidate) => candidate.textContent?.includes(p.add))!;
+    // The header's Add product (the first of its copies).
+    const add = button(p.add)!;
     expect(add.getAttribute("aria-disabled")).toBe("true");
     expect(document.body.textContent).toContain(reason);
     const items = await openMenu("Actions for Shop");
@@ -319,5 +331,83 @@ describe("ProductsList", () => {
     const flyout = document.querySelector('[data-testid="rename-flyout"]')!;
     expect(flyout.textContent).toContain("Rename Shop");
     expect(flyout.querySelector("input")?.value).toBe("Shop");
+  });
+
+  it("an archived product's row opens its flyout read-only, with Close only", async () => {
+    await mount(
+      { ...read, projects: [{ id: SHOP, name: "Shop", archived: true }] },
+      OWNER,
+      { query: `?product=${SHOP}` },
+    );
+    const flyout = document.querySelector('[data-testid="product-flyout"]')!;
+    expect(flyout.textContent).toContain(
+      p.flyout.editTitle.replace("{name}", "Shop"),
+    );
+    expect(flyout.textContent).toContain(p.archivedReason);
+    const labels = [...flyout.querySelectorAll("button")].map(
+      (candidate) => candidate.textContent,
+    );
+    expect(labels).toContain("Close");
+    expect(labels).not.toContain(p.flyout.saveChanges);
+  });
+
+  it("the Unlink question names the App Portfolio product it dissolves, when it does", async () => {
+    const apple = "00000000-0000-4000-8000-0000000000a9";
+    await mount(
+      {
+        ...read,
+        sources: [
+          ...read.sources,
+          {
+            connectionId: apple,
+            name: "Apple team",
+            connectorId: "app-store-connect",
+            resources: [
+              {
+                id: "1001",
+                name: "Shop",
+                domains: [],
+                projectId: SHOP,
+                via: "link",
+              },
+            ],
+          },
+        ],
+      },
+      OWNER,
+      { storeInstalls: [{ requestId: "r2", name: "App portfolio" }] },
+    );
+    const items = await openMenu("Actions for Shop");
+    await act(async () => {
+      items[2]!.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(document.body.textContent).toContain(p.unlinkStores);
+    await act(async () => {
+      button("Cancel")!.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(changeDeveloperProducts).not.toHaveBeenCalled();
+  });
+});
+
+describe("rowWords", () => {
+  const t = webTranslator("en", "developerProducts.lastChange");
+  it("an update that met version_conflict twice says so, with its way forward", () => {
+    expect(
+      rowWords(
+        {
+          key: "k",
+          install: "Developer portfolio",
+          template: "developer",
+          requestId: REQUEST,
+          store: null,
+          update: { kind: "review", reason: "version_conflict" },
+          finish: null,
+        },
+        false,
+        t,
+      ),
+    ).toEqual({ state: "needsYou", lines: [p.lastChange.conflict] });
   });
 });

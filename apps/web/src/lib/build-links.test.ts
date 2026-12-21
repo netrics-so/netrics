@@ -24,6 +24,10 @@ import {
   DEFAULT_INSTALL_TAB,
   INSTALL_TABS,
 } from "./build-links";
+import {
+  developerProductHref,
+  developerProductRenameHref,
+} from "./build-links";
 
 const W = "/workspaces/w1";
 
@@ -147,6 +151,21 @@ describe("build-links", () => {
   it("encodes what it is given", () => {
     expect(pairHref("w 1", { code: "a&b" })).toBe(
       "/workspaces/w%201/screens?pair=1&code=a%26b",
+    );
+  });
+});
+
+describe("a Developer Portfolio product's flyouts", () => {
+  const products = "/workspaces/w1/dashboards/developer/products/r1";
+  it("opens the product flyout (new or a project) and the rename flyout", () => {
+    expect(developerProductHref("w1", "r1", "new")).toBe(
+      `${products}?product=new`,
+    );
+    expect(developerProductHref("w1", "r1", "p 1")).toBe(
+      `${products}?product=p+1`,
+    );
+    expect(developerProductRenameHref("w1", "r1", "p1")).toBe(
+      `${products}?rename=p1`,
     );
   });
 });

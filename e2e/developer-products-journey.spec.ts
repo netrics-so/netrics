@@ -193,6 +193,9 @@ function productsPage(page: Page, locale: Locale) {
     // The header's Add product (an empty list shows one more below).
     add: page.getByRole("button", { name: p.add, exact: true }).first(),
     row: (name: string) => table.getByRole("row").filter({ hasText: name }),
+    /** The row's link: its Change flyout. */
+    rowLink: (name: string) =>
+      table.getByRole("link", { name: new RegExp(`^${name}`) }),
     menu: (name: string) =>
       table.getByRole("button", {
         name: fill(p.menuLabel, { name }),
@@ -303,10 +306,24 @@ test("Add product opens the flyout at ?product=new; saving links the resources a
   await expect($.row("Focus")).toContainText("Status page");
   await expect($.row("Focus")).toContainText(p.noResource);
 
+  // The row opens its Change flyout (URL state), and Cancel closes it.
+  await hydrated($.rowLink("Focus"));
+  await $.rowLink("Focus").click();
+  await expect(page).toHaveURL(/[?&]product=[0-9a-f-]{36}/);
   await expect(
-    $.decision.getByRole("link", {
-      name: fill(p.decision.openOf, { install: "Developer portfolio" }),
+    page.getByRole("dialog", {
+      name: fill(p.flyout.editTitle, { name: "Focus" }),
     }),
+  ).toBeVisible();
+  await expect($.source("vercel", "Vercel team")).toContainText("focus-web");
+  await $.flyout
+    .getByRole("button", { name: $.common.cancel, exact: true })
+    .click();
+  await expect($.flyout).toHaveCount(0);
+  await expect(page).not.toHaveURL(/product=/);
+
+  await expect(
+    $.decision.getByRole("link", { name: p.decision.open, exact: true }),
   ).toHaveAttribute(
     "href",
     `/workspaces/${workspaceId}/dashboards/developer/updates/${developer.requestId}`,

@@ -18,15 +18,23 @@ import {
   type StatusTone,
 } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
-import { useMemo, useRef, type ReactNode, type RefObject } from "react";
+import {
+  useMemo,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
 import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useUrlState } from "@/components/page/use-url-state";
-import { templatesHref } from "@/lib/build-links";
+import { ShallowLink } from "@/components/page/shallow-link";
+import { developerProductHref, templatesHref } from "@/lib/build-links";
 import {
   activeForm,
+  storeApps,
   type Product,
   type Source,
 } from "@/lib/developer-products";
@@ -55,7 +63,8 @@ import {
  * - The table: Product (primary; an archived project says so), then one
  *   column per source with the resource linked to it ("None" where
  *   nothing is), the third source on giving way first on narrow screens.
- *   A product has no page of its own, so a row is no link; its menu has
+ *   A row is the link to its Change flyout, as Goals and Screens open
+ *   theirs (an archived product's flyout is read-only); its menu has
  *   Change, Rename and Unlink (danger, asked first).
  * - "Last change": every install the last change touched, each row
  *   saying where its own step is the moment it finishes (#1282).
@@ -132,12 +141,15 @@ export function ProductsTable({
   products,
   sources,
   empty,
+  rowLink,
   rowMenu,
   rowMenuLabel,
 }: {
   products: readonly Product[];
   sources: readonly Source[];
   empty: ReactNode;
+  /** The row's link: its Change flyout (URL state, build-links). */
+  rowLink: (product: Product, content: ReactNode) => ReactElement;
   rowMenu: (product: Product) => ReactNode;
   rowMenuLabel: (product: Product) => string;
 }) {
@@ -152,6 +164,7 @@ export function ProductsTable({
       rows={[...products]}
       rowKey={(product) => product.projectId}
       locale={locale}
+      rowLink={rowLink}
       rowMenu={rowMenu}
       rowMenuLabel={rowMenuLabel}
       empty={empty}
@@ -159,12 +172,15 @@ export function ProductsTable({
   );
 }
 
-/** The menu buttons of the table's rows, in the order shown. */
-function menuButtons(): HTMLElement[] {
-  const table = document.querySelector(`[data-testid="${TABLE}"]`);
-  return [
-    ...(table?.querySelectorAll<HTMLElement>("tbody button[aria-label]") ?? []),
-  ];
+/** The row link of the product `projectId` (its own data attribute). */
+function rowLinkOf(projectId: string): HTMLElement | null {
+  return (
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        `[data-product-id="${CSS.escape(projectId)}"]`,
+      ),
+    ].find((link) => link.getAttribute("aria-hidden") !== "true") ?? null
+  );
 }
 
 const STATE_TONES = {
@@ -211,7 +227,10 @@ export function rowWords(
       ? t("decisions")
       : code === "drafts"
         ? t("drafts")
-        : t("stopped");
+        : // Twice in a row (#1322): the update page tries again.
+          code === "version_conflict"
+          ? t("conflict")
+          : t("stopped");
   if (update.kind === "review")
     return { state: "needsYou", lines: [...lines, reason(update.reason)] };
   if (finish === "publishing")
@@ -323,8 +342,13 @@ export function ProductsList({
   const { outcome } = products;
   const statusList = useRef<HTMLUListElement>(null);
 
-  // Only a product that is not archived opens: an archived one can only
-  // be unlinked.
+  // Every product's row opens its flyout (an archived one read-only: it
+  // can only be unlinked); only one that is not archived is renamed.
+  const known = useMemo(
+    () =>
+      new Map(products.products.map((product) => [product.projectId, product])),
+    [products.products],
+  );
   const editable = useMemo(
     () =>
       new Map(
@@ -335,7 +359,7 @@ export function ProductsList({
     [products.products],
   );
   const flyout = useFlyoutParam("product", {
-    valid: (value) => (value === "new" ? can.change : editable.has(value)),
+    valid: (value) => (value === "new" ? can.change : known.has(value)),
     invalidNotice: t("productGone"),
   });
   const renaming = useFlyoutParam("rename", {
@@ -349,36 +373,25 @@ export function ProductsList({
       : flyout.value === "new"
         ? { kind: "add" as const }
         : { kind: "edit" as const, projectId: flyout.value },
-    [...editable.values()],
+    products.products,
   );
   const target =
     form === null
       ? null
       : form.kind === "add"
         ? ("new" as const)
-        : (editable.get(form.projectId) ?? null);
+        : (known.get(form.projectId) ?? null);
   const renamed =
     renaming.value === null ? null : (editable.get(renaming.value) ?? null);
 
-  // After an unlink: the next row's menu, the one before, or Add product.
+  // After an unlink: the next row's link, the one before, or Add product.
   const moveFocusAfter = useFocusAfterRemoval(
     products.products,
     (product) => product.projectId,
     (next) => {
-      const label = next
-        ? t("menuLabel", {
-            name:
-              products.products.find((product) => product.projectId === next)
-                ?.name ?? "",
-          })
-        : null;
-      const menu = label
-        ? menuButtons().find(
-            (button) => button.getAttribute("aria-label") === label,
-          )
-        : undefined;
+      const link = next ? rowLinkOf(next) : null;
       return (
-        menu ??
+        link ??
         [...document.querySelectorAll<HTMLElement>("[data-products-add]")].find(
           (button) => !button.closest("[inert]"),
         ) ??
@@ -394,7 +407,11 @@ export function ProductsList({
     try {
       const sure = await confirm.ask({
         title: t("unlinkTitle", { name: product.name }),
-        text: t("unlinkText"),
+        // What it removes in the App Portfolio too, when it does.
+        text:
+          storeInstalls.length && storeApps(product.resources).length
+            ? `${t("unlinkText")} ${t("unlinkStores")}`
+            : t("unlinkText"),
         confirm: t("unlinkConfirm"),
         cancel: common("cancel"),
         destructive: true,
@@ -501,12 +518,9 @@ export function ProductsList({
           data-testid="products-decision"
           action={
             <Button variant="secondary" size="small" asChild>
-              <Link
-                href={waiting[0]!.href}
-                aria-label={decision("openOf", { install: waiting[0]!.name })}
-              >
-                {decision("open")}
-              </Link>
+              {/* Named by its own words (the title names the install):
+                  a visible label must be part of the name (axe). */}
+              <Link href={waiting[0]!.href}>{decision("open")}</Link>
             </Button>
           }
         />
@@ -533,6 +547,18 @@ export function ProductsList({
       <ProductsTable
         products={products.products}
         sources={products.sources}
+        rowLink={(product, content) => (
+          <ShallowLink
+            href={developerProductHref(
+              workspaceId,
+              install.requestId,
+              product.projectId,
+            )}
+            data-product-id={product.projectId}
+          >
+            {content}
+          </ShallowLink>
+        )}
         rowMenu={rowMenu}
         rowMenuLabel={(product) => t("menuLabel", { name: product.name })}
         empty={

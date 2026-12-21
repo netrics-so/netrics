@@ -13,9 +13,14 @@ import type { UpdateFinish, UpdateRun } from "@/lib/template-update-run";
 import { dashboardsEn } from "@/messages/dashboards/en";
 
 import { PublishModal } from "./publish-modal";
+import { webTranslator } from "@/lib/i18n/catalogs";
+import { dashboardsDe } from "@/messages/dashboards/de";
+
 import {
+  changeNotice,
   needsDecision,
   outcomeOf,
+  publishNotice,
   useProducts,
   type Products,
   type StatusRow,
@@ -348,6 +353,19 @@ describe("useProducts", () => {
     ]);
   });
 
+  it("another person's change (store_update_stale) is not tried again", async () => {
+    runs.prepare
+      .mockResolvedValueOnce({ kind: "review", reason: "store_update_stale" })
+      .mockResolvedValueOnce({ kind: "upToDate" });
+    await mount();
+    await renameShop();
+    expect(runs.prepare).toHaveBeenCalledTimes(2);
+    expect(hook.rows[0]!.update).toEqual({
+      kind: "review",
+      reason: "store_update_stale",
+    });
+  });
+
   it("Not now leaves the ready updates for a decision, each with its link", async () => {
     runs.prepare
       .mockResolvedValueOnce(ready("Developer portfolio", "Office TV"))
@@ -460,5 +478,99 @@ describe("needsDecision and outcomeOf", () => {
       outcomeOf(W, rows, { asking: false, running: false })?.needsDecision,
     ).toHaveLength(1);
     expect(outcomeOf(W, [], { asking: false, running: false })).toBeNull();
+  });
+});
+
+describe("the notices say only what is true (I1, M10)", () => {
+  const en = webTranslator("en", "developerProducts");
+  const de = webTranslator("de", "developerProducts");
+  const row = (patch: Partial<StatusRow>): StatusRow => ({
+    key: patch.install ?? "k",
+    install: "Developer portfolio",
+    template: "developer",
+    requestId: REQUEST,
+    store: null,
+    update: { kind: "upToDate" },
+    finish: null,
+    ...patch,
+  });
+  const review = { kind: "review", reason: "drafts" } as const;
+
+  it("all up to date: saved, and the dashboards were already up to date", () => {
+    expect(changeNotice([row({})], p.notice.saved, en)).toEqual({
+      kind: "success",
+      title: "Saved.",
+      detail: p.notice.upToDate,
+    });
+  });
+
+  it("an update that needs you: saved, and how many need you; never “updated”", () => {
+    const notice = changeNotice(
+      [
+        row({ update: review }),
+        row({
+          install: "App portfolio",
+          store: { kind: "failed", message: "x" },
+          update: null,
+        }),
+      ],
+      p.notice.saved,
+      en,
+    );
+    expect(notice.detail).toBe("2 dashboard updates need you.");
+    expect(`${notice.title} ${notice.detail}`).not.toMatch(/updated\./);
+    expect(
+      changeNotice(
+        [row({ update: review })],
+        dashboardsDe.developerProducts.notice.saved,
+        de,
+      ).detail,
+    ).toBe("Ein Update eines Dashboards braucht dich.");
+  });
+
+  it("drafted until published: saved, and how many are ready to publish", () => {
+    expect(
+      changeNotice(
+        [row({ update: ready("Developer portfolio", "TV") })],
+        p.notice.unlinked.replace("{name}", "Shop"),
+        en,
+      ),
+    ).toEqual({
+      kind: "success",
+      title: "Shop is unlinked.",
+      detail: "One updated dashboard is ready to publish.",
+    });
+  });
+
+  it("publishing: all on screens, not switched, or stopped (an error, never silent)", () => {
+    const done = (swapped: boolean) =>
+      row({
+        update: ready("Developer portfolio", "TV"),
+        finish: { kind: "done", swapped },
+      });
+    expect(publishNotice([done(true)], en)).toEqual({
+      kind: "success",
+      title: p.notice.published,
+    });
+    expect(publishNotice([done(false)], en)).toEqual({
+      kind: "success",
+      title: p.notice.published,
+      detail: "Put it on your screens from its update.",
+    });
+    expect(
+      publishNotice(
+        [
+          done(true),
+          row({
+            update: ready("App portfolio", "TV"),
+            finish: { kind: "review", reason: "x" },
+          }),
+        ],
+        de,
+      ),
+    ).toEqual({
+      kind: "error",
+      title: "Ein Update eines Dashboards hat vor dem Ende angehalten.",
+    });
   });
 });

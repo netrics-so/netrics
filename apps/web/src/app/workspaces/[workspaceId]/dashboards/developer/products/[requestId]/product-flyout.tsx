@@ -216,26 +216,33 @@ export function ProductFlyout({
         project.name.trim().toLocaleLowerCase(locale) ===
         projectName.toLocaleLowerCase(locale),
     );
-  const dirty = editing
-    ? value.picks.size > 0
-    : value.name.trim() !== "" ||
-      value.picks.size > 0 ||
-      value.mode !== fresh().mode ||
-      !value.alsoStores;
+  // An archived project's product is shown, not changed: it can only be
+  // unlinked (its row menu).
+  const readOnly = editing?.archived === true;
+  const dirty = readOnly
+    ? false
+    : editing
+      ? value.picks.size > 0
+      : value.name.trim() !== "" ||
+        value.picks.size > 0 ||
+        value.mode !== fresh().mode ||
+        !value.alsoStores;
 
   const reason = busy
     ? t("busyReason")
-    : projectName === ""
-      ? f("nameMissing")
-      : nameTaken
-        ? f("projectTaken")
-        : editing
-          ? value.picks.size === 0
-            ? f("nothingChanged")
-            : null
-          : selection.resources.length === 0
-            ? f("nothingChosen")
-            : null;
+    : !editing && value.mode === "new" && !canCreateProject
+      ? f("cannotCreate")
+      : projectName === ""
+        ? f("nameMissing")
+        : nameTaken
+          ? f("projectTaken")
+          : editing
+            ? value.picks.size === 0
+              ? f("nothingChanged")
+              : null
+            : selection.resources.length === 0
+              ? f("nothingChosen")
+              : null;
 
   /** The change this draft makes, on the products as read then. */
   function changeOf(): ProductChange {
@@ -344,7 +351,7 @@ export function ProductFlyout({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (reason !== null || sending) return;
+    if (readOnly || reason !== null || sending) return;
     setSending(true);
     setError(null);
     try {
@@ -383,32 +390,44 @@ export function ProductFlyout({
         onOpenChange={(next) =>
           next || sending ? undefined : onOpenChange(false)
         }
-        title={editing ? editing.name : f("addTitle")}
-        description={editing ? f("editDescription") : f("addDescription")}
-        icon={<Icon name="table" size={18} />}
+        title={editing ? f("editTitle", { name: editing.name }) : f("addTitle")}
+        description={
+          readOnly
+            ? t("archivedReason")
+            : editing
+              ? f("editDescription")
+              : f("addDescription")
+        }
+        icon={<Icon name="folder" size={18} />}
         closeLabel={common("close")}
         dirty={dirty}
         onDiscardRequest={() => void askToDiscard()}
         data-testid="product-flyout"
         footer={
-          <>
-            <Button
-              variant="secondary"
-              disabled={sending}
-              onClick={requestClose}
-            >
-              {common("cancel")}
+          readOnly ? (
+            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+              {common("close")}
             </Button>
-            <Button
-              type="submit"
-              form={formId}
-              loading={sending}
-              disabled={reason !== null}
-              {...(reason !== null ? { disabledReason: reason } : {})}
-            >
-              {editing ? f("saveChanges") : f("save")}
-            </Button>
-          </>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                disabled={sending}
+                onClick={requestClose}
+              >
+                {common("cancel")}
+              </Button>
+              <Button
+                type="submit"
+                form={formId}
+                loading={sending}
+                disabled={reason !== null}
+                {...(reason !== null ? { disabledReason: reason } : {})}
+              >
+                {editing ? f("saveChanges") : f("save")}
+              </Button>
+            </>
+          )
         }
       >
         <form
@@ -530,12 +549,14 @@ export function ProductFlyout({
                     searchLabel={f("resourceSearch")}
                     emptyLabel={f("resourceNone")}
                     disabled={sending}
+                    readOnly={readOnly}
                   />
                 </Field>
               );
             })}
           </div>
-          {hasStoreInstalls &&
+          {!readOnly &&
+          hasStoreInstalls &&
           (storeApps(selection.resources).length ||
             (editing && storeApps(editing.resources).length)) ? (
             <Checkbox
@@ -545,7 +566,9 @@ export function ProductFlyout({
               onCheckedChange={(alsoStores) => change({ alsoStores })}
             />
           ) : null}
-          <p className="m-0 text-ink-muted">{f("saveHelp")}</p>
+          {readOnly ? null : (
+            <p className="m-0 text-ink-muted">{f("saveHelp")}</p>
+          )}
         </form>
       </GuardedFlyout>
       {confirm.dialog}

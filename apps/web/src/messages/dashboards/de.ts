@@ -152,7 +152,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     product: "Produkt",
     sourceColumn: "{connector} · {source}",
     noResource: "Keines",
-    archived: "Archiviert",
+    archived: "Archiviert: Seine Folie bleibt, bis du die Verknüpfung aufhebst",
     archivedReason:
       "Dieses Projekt ist archiviert: Stelle es in den Workspace-Einstellungen wieder her, um es zu ändern oder umzubenennen. Die Verknüpfung aufheben geht trotzdem.",
     cannotRename: "Deine Rolle kann Projekte nicht umbenennen.",
@@ -169,15 +169,16 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     unlinkTitle: "Verknüpfung von {name} aufheben?",
     unlinkText:
       "Seine Folie verschwindet aus den Dashboards, wenn sie aktualisiert werden, und seine Ressourcen lassen sich wieder verknüpfen. Das Projekt selbst bleibt.",
+    unlinkStores:
+      "Im App-Portfolio wird das Produkt, das seine Apps verbindet, ebenfalls aufgelöst: Jede App ist wieder ein eigenes Produkt.",
     unlinkConfirm: "Verknüpfung aufheben",
-    stale:
-      "Die Produkte haben sich inzwischen geändert (in einem anderen Tab oder in der Verknüpfungstabelle unter Daten). Sie werden so gezeigt, wie sie jetzt sind: Versuch es noch einmal.",
     discardTitle: "Änderungen verwerfen?",
     discardText: "Was du hier gewählt hast, geht verloren.",
     discard: "Verwerfen",
     keepEditing: "Weiter bearbeiten",
     flyout: {
       addTitle: "Produkt hinzufügen",
+      editTitle: "{name} ändern",
       addDescription: "Ein Projekt und was in jeder Quelle dazugehört.",
       editDescription: "Was in jeder Quelle dazugehört.",
       project: "Projekt",
@@ -190,6 +191,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       projectTaken:
         "Ein Projekt mit diesem Namen gibt es schon: Wähle es unter „Ein Projekt dieses Workspace“.",
       nameMissing: "Gib dem Produkt zuerst einen Namen.",
+      cannotCreate:
+        "Deine Rolle kann keine Projekte anlegen: Wähle ein Projekt dieses Workspace.",
       resources: "Was dazugehört",
       resourcesHelp:
         "Wähle je Quelle eines oder keines. Vorschläge kommen zuerst von einer passenden Website-Domain, dann von einem passenden Namen; prüfe jeden.",
@@ -218,12 +221,22 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     },
     notice: {
       working: "Speichere und aktualisiere die Dashboards …",
-      saved: "Gespeichert. Die Dashboards sind aktualisiert.",
-      unlinked:
-        "Die Verknüpfung von {name} ist aufgehoben. Die Dashboards sind aktualisiert.",
+      saved: "Gespeichert.",
+      unlinked: "Die Verknüpfung von {name} ist aufgehoben.",
+      needYou:
+        "{count, plural, one {Ein Update eines Dashboards braucht dich.} other {# Updates von Dashboards brauchen dich.}}",
+      ready:
+        "{count, plural, one {Ein aktualisiertes Dashboard ist bereit zum Veröffentlichen.} other {# aktualisierte Dashboards sind bereit zum Veröffentlichen.}}",
+      upToDate: "Die Dashboards waren schon aktuell.",
       publishing: "Veröffentliche die aktualisierten Dashboards …",
       published: "Die aktualisierten Dashboards sind veröffentlicht.",
+      notSwitched:
+        "{count, plural, one {Bring es über sein Update auf deine Bildschirme.} other {Bring sie über ihre Updates auf deine Bildschirme.}}",
+      publishStopped:
+        "{count, plural, one {Ein Update eines Dashboards hat vor dem Ende angehalten.} other {# Updates von Dashboards haben vor dem Ende angehalten.}}",
       failed: "Nicht gespeichert: {message}",
+      stale:
+        "Nicht gespeichert: Die Produkte haben sich inzwischen geändert (in einem anderen Tab oder in der Verknüpfungstabelle unter Daten).",
     },
     lastChange: {
       title: "Letzte Änderung",
@@ -253,6 +266,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "Das Update betrifft einen unveröffentlichten Entwurf von dir; prüfe es dort.",
       decisions: "Das Update braucht eine Entscheidung von dir.",
       stopped: "Das Update hat vor dem Ende angehalten.",
+      conflict:
+        "Das Update ließ sich zweimal hintereinander nicht anwenden; öffne es, um es noch einmal zu versuchen.",
     },
     decision: {
       one: "{install}: Das Update des Dashboards braucht dich",

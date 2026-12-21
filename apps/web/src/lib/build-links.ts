@@ -207,3 +207,27 @@ export function connectionHref(
     `connections/${encodeURIComponent(connectionId)}`,
   );
 }
+
+/**
+ * A Developer Portfolio product's flyout on its install's products page:
+ * `new` to add one, else the project's id (Change; read-only when it is
+ * archived).
+ */
+export function developerProductHref(
+  workspaceId: string,
+  requestId: string,
+  product: string,
+): string {
+  return withQuery(developerProductsHref(workspaceId, requestId), { product });
+}
+
+/** A Developer Portfolio product's rename flyout. */
+export function developerProductRenameHref(
+  workspaceId: string,
+  requestId: string,
+  projectId: string,
+): string {
+  return withQuery(developerProductsHref(workspaceId, requestId), {
+    rename: projectId,
+  });
+}
