@@ -75,7 +75,6 @@ const removed = [
   "confirm-panel",
   "disconnect-result",
   "break-anywhere",
-  "contrast-fail",
   "project-save-status",
   "retention-dataset",
   "retention-dataset-fields",
@@ -99,37 +98,84 @@ const kept = [
   "role-badge",
   "section-label",
   "page-header",
+  // Built from a template in a className, not written whole: the Studio
+  // inspector's accent hint is `help contrast-${level}` (pass, warn, fail).
+  "contrast-warn",
+  "contrast-fail",
 ];
 
-/** The words of the code that renders: apps/web and @netrics/ui, CSS aside. */
-function sourceWords(): Set<string> {
-  const words = new Set<string>();
+/**
+ * How the code that renders (apps/web and @netrics/ui, tests and CSS aside)
+ * names classes: every word it contains, and the prefixes and suffixes
+ * that a className builds at run time, such as `contrast-` in
+ * `className={`help contrast-${level}`}` or `--x` in `${base}--x`.
+ */
+type ClassNames = {
+  words: Set<string>;
+  prefixes: string[];
+  suffixes: string[];
+};
+
+/** The prefixes and suffixes one class-building template literal yields. */
+function templateParts(template: string) {
+  return {
+    prefixes: [...template.matchAll(/([\w-]+-)\$\{/g)].map((m) => m[1]!),
+    suffixes: [...template.matchAll(/\}(-[\w-]+)/g)].map((m) => m[1]!),
+  };
+}
+
+function classNames(): ClassNames {
+  const names: ClassNames = { words: new Set(), prefixes: [], suffixes: [] };
   for (const root of ["apps/web/src", "packages/ui/src"])
-    for (const file of readdirSync(root, { recursive: true }) as string[])
-      if (/\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file))
-        for (const word of readFileSync(`${root}/${file}`, "utf8").match(
-          /[\w-]+/g,
-        ) ?? [])
-          words.add(word);
-  return words;
+    for (const file of readdirSync(root, { recursive: true }) as string[]) {
+      if (!/\.(ts|tsx)$/.test(file) || /\.test\.tsx?$/.test(file)) continue;
+      const text = readFileSync(`${root}/${file}`, "utf8");
+      for (const word of text.match(/[\w-]+/g) ?? []) names.words.add(word);
+      // A template literal that is a className's value or a cn or clsx
+      // argument (an id or key template beside it names no class).
+      for (const match of text.matchAll(
+        /(?:className=\{|className:\s*|cn\(\s*|clsx\(\s*)(`[^`]*`)/g,
+      )) {
+        const parts = templateParts(match[1]!);
+        names.prefixes.push(...parts.prefixes);
+        names.suffixes.push(...parts.suffixes);
+      }
+    }
+  return names;
+}
+
+/** True when the code names `name` whole or builds it from a template. */
+function named(names: ClassNames, name: string): boolean {
+  return (
+    names.words.has(name) ||
+    names.prefixes.some((prefix) => name.startsWith(prefix)) ||
+    names.suffixes.some((suffix) => name.endsWith(suffix))
+  );
 }
 
 describe("globals.css after the Build area", () => {
   it("defines no class that no code names", () => {
-    const words = sourceWords();
+    const names = classNames();
     const classes = new Set(
       selectors.flatMap((selector) =>
         [...selector.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]!),
       ),
     );
-    // A modifier built at run time (`device-frame--${kind}`) is read
-    // through its base and the template.
-    const unread = [...classes].filter((name) => {
-      if (words.has(name)) return false;
-      const base = name.split("--")[0]!;
-      return !(name.includes("--") && words.has(`${base}--`));
-    });
-    expect(unread).toEqual([]);
+    expect([...classes].filter((name) => !named(names, name))).toEqual([]);
+  });
+
+  it("counts a class a className template builds as named", () => {
+    const names = classNames();
+    // inspector.tsx: `help contrast-${hint.level}`; format-preview.tsx:
+    // `device-frame device-frame--${device.kind}`.
+    for (const name of ["contrast-fail", "contrast-warn", "device-frame--tv"])
+      expect(named(names, name)).toBe(true);
+    expect(templateParts("`help contrast-${level}`").prefixes).toEqual([
+      "contrast-",
+    ]);
+    expect(templateParts("`${base}--wide x`").suffixes).toEqual(["--wide"]);
+    // A removed class is not named by accident.
+    expect(named(names, "break-anywhere")).toBe(false);
   });
 
   it.each(removed)("defines no .%s any more", (name) => {

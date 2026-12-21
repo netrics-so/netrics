@@ -581,7 +581,9 @@ area's and the old settings' leftovers, such as the old key file field,
 the OAuth choice rows and the retention fields); what it keeps is read
 by the dashboard surfaces, the Studio or the pages of stage 4.
 `globals-css.test.ts` pins the removed and the kept classes and fails on
-a class that no code in `apps/web` or `@netrics/ui` names. `.tile-grid`
+a class that no code in `apps/web` or `@netrics/ui` names, whole or
+through a className template (`help contrast-${level}` names every
+`contrast-*` class). `.tile-grid`
 and `.tile-skeleton` stay for TV mode's and the Studio's own
 `[dashboardId]/loading.tsx` and go when `tv/` and `studio/` get their own
 boundaries. `LEGACY_WEB` holds no Build file but the
@@ -646,27 +648,33 @@ on a goal widget) was opened once per language, light and dark, at 1280
 and 375 px: complete and usable, and pixel-identical with the base's
 CSS put back (every rule this stage removed from `globals.css`;
 `goals.css` had no importer). In dark it stays light, as before: the
-Studio keeps its old tokens (stage 1's known gap).
+Studio keeps its old tokens (stage 1's known gap). The Studio's "Show on
+screens" dialog was checked the same way in English, light and dark, at
+1280 and 375 px: pixel-identical with the base's CSS. The inspector's
+accent hint for a failing accent (#111111, 1.02:1) says so in words and
+as an alert, but in the muted colour of any help line: `.studio .help`
+in `studio.css` outweighs `.studio .contrast-fail` and `-warn` in
+`globals.css`, as it has since October (#1327).
 
-| Spec section                                                                                  | State                                                                                                           | Issue        |
-| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------ |
-| Page patterns: card grid page, flyout as URL state, filter tiles and the search               | Met; the tiles count the whole list, the toolbar's count the search's result                                    | –            |
-| Overview: project scope, link cards, Screens before Recently changed, Get started, one notice | Met                                                                                                             | –            |
-| Dashboards: cards, tiles, search, sort, card menu, columns by one minimum width               | Met; two columns on a tablet, four at 1280 px, six at 1920 px                                                   | –            |
-| Create dashboard: Name first, then what to start from, formats, templates                     | Met                                                                                                             | –            |
-| Dashboard page: header, chip, Show on screens, TV mode, scroll view below                     | Met                                                                                                             | #1302, #1303 |
-| Show on screens: rows with status and what a tick replaces, one Save                          | Met; the Studio's dialog keeps its look                                                                         | –            |
-| Templates: index, badges, one update Banner, Installed table                                  | Met                                                                                                             | #1307        |
-| Install wizards, installed App Portfolio, Developer products, template update                 | Met                                                                                                             | #1306, #1322 |
-| Goals: tiles, table with progress, flyout                                                     | Met                                                                                                             | –            |
-| Themes: list, Customize, New theme, editor with Edit and Preview                              | Met                                                                                                             | #1256        |
-| Screens: tiles, table, flyout with health, settings and scope; pairing flyout and page        | Met; the pairing form names the workspace and warns                                                             | #1273        |
-| No horizontal scrolling at 320 px                                                             | Met on every walked page, both themes and languages                                                             | –            |
-| Keyboard only                                                                                 | Met: header, tiles, toolbar, then each card's or row's link and its menu; a flyout keeps Tab inside             | –            |
-| Phones: filter tiles compact, two per row                                                     | Two per row at 375 px; one per row where the group is narrower than 340 px (320 px), so no label is cut (#1231) | Owner        |
-| Empty slides on thumbnails                                                                    | Drawn as a dark block; the seed's dashboards have empty first slides                                            | #1220        |
-| The Studio's goal dialog and "Show on screens" dialog, the theme previews                     | Met; both dialogs look as at the stage's start                                                                  | –            |
-| TV, kiosk and Studio canvas baselines unchanged                                               | Met: the nine baselines byte-identical                                                                          | –            |
+| Spec section                                                                                  | State                                                                                                             | Issue        |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------ |
+| Page patterns: card grid page, flyout as URL state, filter tiles and the search               | Met; the tiles count the whole list, the toolbar's count the search's result                                      | –            |
+| Overview: project scope, link cards, Screens before Recently changed, Get started, one notice | Met                                                                                                               | –            |
+| Dashboards: cards, tiles, search, sort, card menu, columns by one minimum width               | Met; two columns on a tablet, four at 1280 px, six at 1920 px                                                     | –            |
+| Create dashboard: Name first, then what to start from, formats, templates                     | Met                                                                                                               | –            |
+| Dashboard page: header, chip, Show on screens, TV mode, scroll view below                     | Met                                                                                                               | #1302, #1303 |
+| Show on screens: rows with status and what a tick replaces, one Save                          | Met; the Studio's dialog keeps its look                                                                           | –            |
+| Templates: index, badges, one update Banner, Installed table                                  | Met                                                                                                               | #1307        |
+| Install wizards, installed App Portfolio, Developer products, template update                 | Met                                                                                                               | #1306, #1322 |
+| Goals: tiles, table with progress, flyout                                                     | Met                                                                                                               | –            |
+| Themes: list, Customize, New theme, editor with Edit and Preview                              | Met                                                                                                               | #1256        |
+| Screens: tiles, table, flyout with health, settings and scope; pairing flyout and page        | Met; the pairing form names the workspace and warns                                                               | #1273        |
+| No horizontal scrolling at 320 px                                                             | Met on every walked page, both themes and languages                                                               | –            |
+| Keyboard only                                                                                 | Met: header, tiles, toolbar, then each card's or row's link and its menu; a flyout keeps Tab inside               | –            |
+| Phones: filter tiles compact, two per row                                                     | Two per row at 375 px; one per row where the group is narrower than 340 px (320 px), so no label is cut (#1231)   | Owner        |
+| Empty slides on thumbnails                                                                    | Drawn as a dark block; the seed's dashboards have empty first slides                                              | #1220        |
+| The Studio's goal dialog and "Show on screens" dialog, the theme previews                     | Met; both dialogs look as at the stage's start; the inspector's accent hint is never red or amber (since October) | #1327        |
+| TV, kiosk and Studio canvas baselines unchanged                                               | Met: the nine baselines byte-identical                                                                            | –            |
 
 No new deviation was found; the small items the walk met are already on
 #1220.
@@ -703,6 +711,8 @@ Open issues of the stage, one line each:
 - #1306 (server): one unreadable template update row fails the whole
   installs list.
 - #1307 (package): a visible row-action column for DataTable.
+- #1327 (Studio): the inspector's accent contrast hint never shows its
+  warning or danger colour (a cascade order since #326).
 - #1312 (shell): a strip inside the phone's search button is drawn again
   after a drawer or popover closes.
 - #1322 (server): a template update's apply sometimes answers 409
@@ -783,7 +793,7 @@ changed:
 
 The stage's open follow-up issues: #1220 (small items from the reviews),
 #1232, #1256, #1260, #1263, #1273, #1282, #1290, #1302, #1303, #1306,
-#1307, #1312, #1313, #1315, #1322, #1323, #1324 and #880, each with one
+#1307, #1312, #1313, #1315, #1322, #1323, #1324, #1327 and #880, each with one
 line under "Known gaps" above.
 
 Choices made during the stage, each to keep or change:

@@ -1241,6 +1241,10 @@ button.danger:hover:not(:disabled) {
   font-family: var(--font-mono);
 }
 
+.studio .contrast-fail {
+  color: var(--danger);
+}
+
 .studio .contrast-warn {
   color: var(--warning-text);
 }
