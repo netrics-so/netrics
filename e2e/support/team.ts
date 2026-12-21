@@ -107,7 +107,12 @@ export async function removeMember(
   await hydrated(control);
   await control.click();
   const question = page.getByRole("alertdialog");
-  if (!(await question.isVisible({ timeout: 5_000 }).catch(() => false))) {
+  // Waits for the question (isVisible would check once, at once).
+  const asked = await question
+    .waitFor({ state: "visible", timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!asked) {
     // Not asked: whatever the click did is the answer.
     return { question: null, sentBeforeAnswer: removes, keptOnCancel: false };
   }
