@@ -5,6 +5,7 @@ import { LinkTab, LinkTabs } from "@netrics/ui/components/tabs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type MouseEvent } from "react";
+import { isPlainClick } from "@/lib/plain-click";
 
 /*
  * A detail page's tabs (spec "Detail page"; the connection page and a
@@ -40,14 +41,7 @@ export function RouteTabs<Tab extends string>({
               prefetch={false}
               scroll={false}
               onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                if (
-                  event.button !== 0 ||
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey
-                )
-                  return;
+                if (!isPlainClick(event)) return;
                 event.preventDefault();
                 if (entry.tab === current && !pending) return;
                 setTarget(entry.tab);
