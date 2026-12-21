@@ -111,7 +111,7 @@ export function Disclosure({
         data-slot="disclosure-content"
         className={cn(
           "flex min-w-0 flex-col gap-2 px-3.5 pb-3.5 ps-10 text-[13px] leading-5 break-words hyphens-auto text-ink-muted",
-          "[&_a]:rounded-small [&_a]:font-[560] [&_a]:text-ink [&_a]:underline [&_a]:underline-offset-2 [&_a]:outline-none [&_a:focus-visible]:focus-ring",
+          "[&_a]:text-link",
           "[&_ol]:m-0 [&_ol]:flex [&_ol]:list-decimal [&_ol]:flex-col [&_ol]:gap-1.5 [&_ol]:ps-4 [&_p]:m-0",
         )}
       >

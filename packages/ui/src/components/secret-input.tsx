@@ -1,9 +1,7 @@
 "use client";
 
 import {
-  useCallback,
   useEffect,
-  useRef,
   useState,
   type ClipboardEvent,
   type InputEvent,
@@ -12,8 +10,8 @@ import {
 
 import { cn } from "#lib/cn";
 
-import { IconButton } from "./icon-button";
 import { Input, type InputProps } from "./input";
+import { RevealToggle, useFormEvents, useOwnRef } from "./reveal-toggle";
 import { Textarea, type TextareaProps } from "./textarea";
 
 /*
@@ -118,22 +116,8 @@ function useSecret<E extends SecretElement>(
   // A controlled field emptied by its owner (a save, a switch) hides again.
   if (shown && value === "") setShown(false);
 
-  const element = useRef<E | null>(null);
-  const setRef = useCallback(
-    (node: E | null) => {
-      element.current = node;
-      if (typeof ref === "function") ref(node);
-      else if (ref) ref.current = node;
-    },
-    [ref],
-  );
-  useEffect(() => {
-    const form = element.current?.form;
-    if (!form) return;
-    const hide = () => setShown(false);
-    form.addEventListener("reset", hide);
-    return () => form.removeEventListener("reset", hide);
-  }, []);
+  const [element, setRef] = useOwnRef<E>(ref);
+  useFormEvents(element, ["reset"], () => setShown(false));
 
   const masked = !shown;
   const hidden = masked && (maskable || !clearWithoutMask);
@@ -160,36 +144,6 @@ function useSecret<E extends SecretElement>(
       },
     },
   };
-}
-
-function RevealToggle({
-  label,
-  shown,
-  controls,
-  disabled,
-  onToggle,
-  className,
-}: {
-  label: string;
-  shown: boolean;
-  controls: string | undefined;
-  disabled: boolean | undefined;
-  onToggle: () => void;
-  className: string;
-}) {
-  return (
-    <span data-slot="secret-reveal" className={className}>
-      <IconButton
-        variant="ghost"
-        icon={shown ? "hide" : "show"}
-        label={label}
-        aria-pressed={shown}
-        aria-controls={controls}
-        disabled={disabled}
-        onClick={onToggle}
-      />
-    </span>
-  );
 }
 
 /**
@@ -226,6 +180,7 @@ export function SecretInput({
         className={cn("pe-12 max-phone:pe-13", masking && MASK, className)}
       />
       <RevealToggle
+        slot="secret-reveal"
         label={revealLabel}
         shown={secret.shown}
         controls={props.id}
@@ -268,6 +223,7 @@ export function SecretTextarea({
       />
       {secret.maskable ? (
         <RevealToggle
+          slot="secret-reveal"
           label={revealLabel}
           shown={secret.shown}
           controls={props.id}

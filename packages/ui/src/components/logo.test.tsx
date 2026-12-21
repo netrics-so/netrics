@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { BRAND_ART } from "../brand/generated";
 
-import { Logo, logoClearSpace, type LogoVariant } from "./logo";
+import { Logo, logoClearSpace, tileShift, type LogoVariant } from "./logo";
 
 function logo(ui: ReactElement) {
   const doc = new DOMParser().parseFromString(
@@ -184,5 +184,30 @@ describe("Logo", () => {
     expect(root.getAttribute("aria-describedby")).toBe("x");
     expect(root.id).toBe("logo");
     expect(root.getAttribute("class")).toContain("w-33");
+  });
+
+  it("align tile: shifted by the room before the first tile, so the tile meets the start edge", () => {
+    const plain = logo(<Logo variant="horizontal" />).root;
+    expect(plain.getAttribute("data-align")).toBe("clear-space");
+    expect(plain.getAttribute("style")).toBeNull();
+    const { root } = logo(<Logo variant="horizontal" align="tile" />);
+    expect(root.getAttribute("data-align")).toBe("tile");
+    const art = BRAND_ART["netrics-horizontal"];
+    const space = logoClearSpace(art);
+    const share = space.x / (art.viewBox[2] + 2 * space.x);
+    expect(tileShift(art)).toBeCloseTo(share, 10);
+    expect(root.style.getPropertyValue("--logo-shift")).toBe(
+      `${(share * 100).toFixed(4)}%`,
+    );
+    expect(root.getAttribute("class")).toContain(
+      "[translate:calc(var(--logo-shift)*-1)_0]",
+    );
+    // The symbol's copy has padding of its own beside the tile.
+    const symbol = BRAND_ART["netrics-symbol"];
+    const symbolSpace = logoClearSpace(symbol);
+    expect(tileShift(symbol)).toBeCloseTo(
+      (symbolSpace.x + 36) / (symbol.viewBox[2] + 2 * symbolSpace.x),
+      10,
+    );
   });
 });

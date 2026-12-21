@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { galleryDe } from "../../apps/web/src/messages/gallery/de.ts";
 import { galleryEn } from "../../apps/web/src/messages/gallery/en.ts";
+import { hydrated } from "../support/hydrated.ts";
 import {
   expectLayerOpen,
   expectNoA11yViolations,
@@ -52,6 +53,7 @@ const SECTIONS = [
   "media-cards",
   "progress",
   "color-field",
+  "entry",
 ] as const;
 
 /**
@@ -63,6 +65,7 @@ const WITHOUT_WIDE: ReadonlySet<(typeof SECTIONS)[number]> = new Set([
   "media-cards",
   "progress",
   "color-field",
+  "entry",
 ]);
 const SECTION_VARIANTS = (() => {
   const ids = new Set<string>();
@@ -100,7 +103,7 @@ const LAYERS = [
  * checks only these sections and layers (ids as in SECTIONS and LAYERS),
  * with the final axe run on those sections only, and the page frame only
  * when "page-frame" is listed; the 320 px overflow check still covers the
- * whole page. An unknown id fails the run. Unset: everything. global-setup.ts refuses
+ * whole page; "entry-frame" picks the entry frame's page. An unknown id fails the run. Unset: everything. global-setup.ts refuses
  * it in CI, so CI never skips a section.
  */
 const ONLY = (() => {
@@ -115,6 +118,7 @@ const ONLY = (() => {
     ...LAYERS,
     "page-frame",
     "editor-frame",
+    "entry-frame",
   ]);
   const unknown = names.filter((name) => !known.has(name));
   if (names.length === 0 || unknown.length > 0)
@@ -229,6 +233,20 @@ function galleryTest(v: Variant): void {
         ),
       )
       .toBe(true);
+
+    // The entry section's "shown" password field, pressed: a click
+    // event alone, so no pointer hovers it and opens its tooltip.
+    if (wanted("entry")) {
+      const shown = page
+        .getByTestId("gallery-password-shown")
+        .locator('[data-slot="password-reveal"] button');
+      await hydrated(shown);
+      await shown.dispatchEvent("click");
+      await expect(shown).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        page.getByTestId("gallery-password-shown").locator("input"),
+      ).toHaveAttribute("type", "text");
+    }
 
     for (const section of SECTIONS.filter(
       (name) => wanted(name) && snappedIn(name, v),
@@ -634,6 +652,86 @@ function editorFrameTest(v: Variant): void {
 }
 
 /**
+ * The entry frame (/gallery/entry-frame): the app's EntryShell around
+ * the short form (a sign-in) and the long German form (a Banner and two
+ * field errors), filling the window. Its own reduced set, 12 images: in
+ * Chromium every size and theme in English (the short form), and the
+ * long form in German at laptop size in both themes; in WebKit and
+ * Firefox the laptop, light, English. The brand pane's last tile flips
+ * once on load: every animation has finished before the picture (and
+ * snap() stops any that would not), so the picture is the flip's end
+ * state. Each test runs axe and the 320 px check on its state, and the
+ * Chromium tests at laptop and phone size on the other states too (the
+ * finished state, and the other form), so every state is checked in
+ * both languages.
+ */
+function entryFrameTest(v: Variant): void {
+  test(`entry frame ${v.id}`, async ({ page }, testInfo) => {
+    test.skip(!wanted("entry-frame"), "not in NETRICS_VISUAL_SECTIONS");
+    const chromium = testInfo.project.name === "chromium";
+    const long = chromium && v.size.name === "laptop" && v.locale === "de";
+    const taken =
+      (chromium && v.locale === "en") ||
+      long ||
+      (!chromium && v.id === "laptop-en-light");
+    test.skip(!taken, "not in the entry frame's reduced set");
+    const open = async (state: "short" | "long" | "done") => {
+      await useSize(page, v);
+      const response = await page.goto(
+        `/gallery/entry-frame?theme=${v.theme}&locale=${v.locale}&state=${state}`,
+      );
+      expect(response?.status()).toBe(200);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
+      await expect(page.locator("html")).toHaveAttribute("lang", v.locale);
+      await expect(page.locator("main")).toHaveCount(1);
+      await expect(page.locator("main h1")).toHaveCount(1);
+      // The flip has ended (0.8 s, once): the picture is its end state.
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              document
+                .getAnimations()
+                .filter((animation) => animation.playState === "running")
+                .length,
+          ),
+        )
+        .toBe(0);
+    };
+    const check = async () => {
+      await expectNoA11yViolations(page);
+      await expectNoHorizontalOverflow(page);
+      await page.setViewportSize({ width: 320, height: v.size.height });
+      await expectNoHorizontalOverflow(page);
+    };
+
+    const state = long ? "long" : "short";
+    await open(state);
+    // The brand pane from narrow up only (a style check, not a
+    // visibility query: see the Firefox note above).
+    expect(
+      await page
+        .locator('[data-slot="entry-frame-brand"]')
+        .evaluate((pane) => getComputedStyle(pane).display),
+    ).toBe(
+      v.size.name === "phone" || v.size.name === "tablet" ? "none" : "flex",
+    );
+    // The pointer off anything with a hover look.
+    await page.mouse.move(2, 2);
+    await snap(page, long ? "entry-frame-long" : "entry-frame", v);
+    await check();
+
+    // The other states, checked only (no picture).
+    if (chromium && (v.size.name === "laptop" || v.id === "phone-en-light"))
+      for (const other of ["short", "long", "done"] as const) {
+        if (other === state) continue;
+        await open(other);
+        await check();
+      }
+  });
+}
+
+/**
  * One gallery, page frame and editor frame test per variant, registered in
  * this order: Playwright's `--shard` cuts the list of tests into
  * consecutive pieces of equal count, so the order decides what a shard
@@ -646,4 +744,5 @@ for (const v of interleavedVariants()) {
   galleryTest(v);
   pageFrameTest(v);
   editorFrameTest(v);
+  entryFrameTest(v);
 }

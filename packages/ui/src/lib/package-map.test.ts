@@ -24,6 +24,7 @@ describe("@netrics/ui package map", () => {
       "./components/*.test",
       "./components/field-message",
       "./components/input-code",
+      "./components/reveal-toggle",
       "./components/*",
       "./lib/*.test",
       "./lib/*",
@@ -38,6 +39,10 @@ describe("@netrics/ui package map", () => {
 
   it("keeps Input's client part internal (pages use Input variant=code)", () => {
     expect(manifest.exports["./components/input-code"]).toBeNull();
+  });
+
+  it("keeps the show/hide fields' shared toggle internal (pages use the fields)", () => {
+    expect(manifest.exports["./components/reveal-toggle"]).toBeNull();
   });
 
   it.each(["components", "lib"])(

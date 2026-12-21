@@ -10,6 +10,7 @@ import { ColorFieldSection } from "./sections/color-field";
 import { CommandSection } from "./sections/command";
 import { DrawerSection } from "./sections/drawer";
 import { EmptyStateSection } from "./sections/empty-state";
+import { EntrySection } from "./sections/entry";
 import {
   ComboboxAsyncOpenSection,
   ComboboxOpenSection,
@@ -152,6 +153,9 @@ export default async function GalleryPage({
         </div>
         <ProgressSection />
         <ColorFieldSection />
+        <div className="narrow:col-span-2">
+          <EntrySection />
+        </div>
       </div>
     </main>
   );
