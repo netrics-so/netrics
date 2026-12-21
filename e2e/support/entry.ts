@@ -1,0 +1,166 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, type Page } from "@playwright/test";
+
+import { authDe } from "../../apps/web/src/messages/auth/de.ts";
+import { authEn } from "../../apps/web/src/messages/auth/en.ts";
+import { shellDe } from "../../apps/web/src/messages/shell/de.ts";
+import { shellEn } from "../../apps/web/src/messages/shell/en.ts";
+import { hydrated } from "./hydrated.ts";
+import type { Locale } from "./labels.ts";
+import { ORIGIN } from "./origin.ts";
+
+/**
+ * The entry pages' own forms, filled by their labels (stage 4 of
+ * milestone 18): sign up, sign in, sign out and name a workspace as a
+ * person does, so the journeys that use them hold through the pages'
+ * rebuild. The labels come from the `auth` catalog. Each helper waits
+ * for the form's submit button to be hydrated before it types.
+ */
+
+/** The `auth` catalog in `locale`. */
+export function authText(locale: Locale) {
+  return locale === "de" ? authDe : authEn;
+}
+
+export type Account = { name: string; email: string; password: string };
+
+/**
+ * A new account's details: a random address under example.com. For
+ * journeys only, never for a visual seed (whose addresses must be the
+ * same in every run: e2e/visual/admin-seed.ts).
+ */
+export function newAccount(locale: Locale): Account {
+  const id = randomUUID();
+  return {
+    name: `Entry ${locale}`,
+    email: `e2e-entry-${id}@example.com`,
+    password: `e2e-password-${id}`,
+  };
+}
+
+const acceptLanguage = (locale: Locale) =>
+  locale === "de" ? "de-DE,de;q=0.9" : "en-US,en;q=0.9";
+
+/**
+ * `account` created through the API (with a workspace when asked), and
+ * nobody signed in afterwards: the browser's cookies are cleared. For a
+ * journey whose subject is not the sign-up itself.
+ */
+export async function createAccount(
+  page: Page,
+  locale: Locale,
+  account: Account,
+  options: { workspace?: string } = {},
+): Promise<{ workspaceId: string | null }> {
+  const headers = { origin: ORIGIN, "accept-language": acceptLanguage(locale) };
+  const signUp = await page.request.post("/api/auth/sign-up/email", {
+    headers,
+    data: account,
+  });
+  expect(signUp.status(), await signUp.text()).toBe(200);
+  let workspaceId: string | null = null;
+  if (options.workspace) {
+    const created = await page.request.post("/v1/workspaces", {
+      headers,
+      data: { name: options.workspace },
+    });
+    expect(created.status(), await created.text()).toBe(200);
+    workspaceId = ((await created.json()) as { workspace: { id: string } })
+      .workspace.id;
+  }
+  await page.context().clearCookies();
+  return { workspaceId };
+}
+
+/** Creates `account` on `/signup` and waits for `/`, signed in. */
+export async function signUpThroughPage(
+  page: Page,
+  locale: Locale,
+  account: Account,
+): Promise<void> {
+  const t = authText(locale);
+  await page.goto("/signup");
+  const submit = page.getByRole("button", { name: t.signup.submit });
+  await hydrated(submit);
+  await page.getByLabel(t.authFields.name, { exact: true }).fill(account.name);
+  await page
+    .getByLabel(t.authFields.email, { exact: true })
+    .fill(account.email);
+  await page
+    .getByLabel(t.authFields.password, { exact: true })
+    .fill(account.password);
+  await submit.click();
+  await expect(page).toHaveURL(`${ORIGIN}/`);
+}
+
+/**
+ * Signs `account` in on `/login` (with `?next=` when given, as it is: a
+ * journey may hand it a value the page must refuse) and waits until the
+ * page has moved on from `/login`.
+ */
+export async function signInThroughPage(
+  page: Page,
+  locale: Locale,
+  account: Pick<Account, "email" | "password">,
+  next?: string,
+): Promise<void> {
+  const t = authText(locale);
+  await page.goto(
+    next === undefined ? "/login" : `/login?next=${encodeURIComponent(next)}`,
+  );
+  const submit = page.getByRole("button", { name: t.login.submit });
+  await hydrated(submit);
+  await page
+    .getByLabel(t.authFields.email, { exact: true })
+    .fill(account.email);
+  await page
+    .getByLabel(t.authFields.password, { exact: true })
+    .fill(account.password);
+  await submit.click();
+  await expect(page).not.toHaveURL(/\/login(\?|$)/);
+}
+
+/**
+ * Signs out through the account menu of the page shown (the shell's top
+ * bar) and waits for `/login`.
+ */
+export async function signOutThroughMenu(
+  page: Page,
+  locale: Locale,
+): Promise<void> {
+  const t = (locale === "de" ? shellDe : shellEn).shell;
+  const trigger = page.getByTestId("account-menu");
+  await hydrated(trigger);
+  await trigger.click();
+  await page
+    .getByTestId("account-menu-popover")
+    .getByRole("button", { name: t.account.signOut })
+    .click();
+  await expect(page).toHaveURL(/\/login$/);
+}
+
+/**
+ * Names the first (or a new) workspace on `/` (opened when the page is
+ * elsewhere), with the demo data only when asked, and waits until the
+ * browser is in it.
+ */
+export async function nameWorkspace(
+  page: Page,
+  locale: Locale,
+  name: string,
+  options: { demo?: boolean } = {},
+): Promise<{ workspaceId: string }> {
+  const t = authText(locale);
+  if (new URL(page.url()).pathname !== "/") await page.goto("/");
+  const submit = page.getByRole("button", { name: t.home.create });
+  await hydrated(submit);
+  await page.getByLabel(t.home.workspaceName, { exact: true }).fill(name);
+  await page
+    .getByRole("checkbox", { name: t.home.withDemo })
+    .setChecked(options.demo ?? false);
+  await submit.click();
+  await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}(\/|\?|$)/);
+  const workspaceId = /\/workspaces\/([0-9a-f-]{36})/.exec(page.url())![1]!;
+  return { workspaceId };
+}

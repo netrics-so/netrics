@@ -1,0 +1,158 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  seedAdminWorkspace,
+  seedTag,
+  type AdminSeedOptions,
+  type AdminWorkspace,
+} from "./admin-seed.ts";
+
+/**
+ * The Admin area's pages, the entry pages and the pages outside the shell
+ * (stage 4 of milestone 18), each state on its own seed (admin-seed.ts),
+ * opened and snapped through admin-page.ts. Each task of the stage adds
+ * its states as its own top-level `test.describe` at the end of this
+ * file. Entry states are declared with entryVariants and snapped as the
+ * window shows them; every other state with forEachPageVariant or
+ * pageVariants.
+ */
+
+async function read<T>(page: Page, path: string): Promise<T> {
+  const response = await page.request.get(path);
+  expect(response.status(), `${path}: ${await response.text()}`).toBe(200);
+  return (await response.json()) as T;
+}
+
+/**
+ * What a seed left, read back through the API as the signed-in account
+ * sees it: ids, tokens and times left out, and the seed's tag in the
+ * addresses replaced, so two seeds compare equal.
+ */
+async function readBack(page: Page, seed: AdminWorkspace, tag: string) {
+  const address = (email: string) => email.replace(tag, "<tag>");
+  const ws = `/v1/workspaces/${seed.workspaceId}`;
+  type Me = {
+    user: { email: string; displayName: string; locale: string | null };
+    memberships: { workspaceName: string; role: string }[];
+  };
+  const me = await read<Me>(page, "/v1/me");
+  const { members } = await read<{
+    members: { email: string; displayName: string; role: string }[];
+  }>(page, `${ws}/members`);
+  const { invitations } = await read<{
+    invitations: {
+      email: string;
+      role: string;
+      delivery: string;
+      invitedByName: string | null;
+    }[];
+  }>(page, `${ws}/invitations`);
+  const { projects } = await read<{
+    projects: { name: string; archivedAt: string | null }[];
+  }>(page, `${ws}/projects`);
+  const byEmail = <T extends { email: string }>(items: T[]) =>
+    [...items].sort((a, b) => a.email.localeCompare(b.email));
+  return {
+    me: {
+      email: address(me.user.email),
+      displayName: me.user.displayName,
+      locale: me.user.locale,
+      memberships: me.memberships.map((m) => ({
+        workspace: m.workspaceName,
+        role: m.role,
+      })),
+    },
+    members: byEmail(members).map((m) => ({
+      email: address(m.email),
+      name: m.displayName,
+      role: m.role,
+    })),
+    invitations: byEmail(invitations).map((i) => ({
+      email: address(i.email),
+      role: i.role,
+      delivery: i.delivery,
+      invitedBy: i.invitedByName,
+    })),
+    projects: projects
+      .map((p) => ({ name: p.name, archived: p.archivedAt !== null }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+const FULL: AdminSeedOptions = {
+  members: true,
+  invitations: true,
+  projects: true,
+};
+
+test("the admin seed is the same twice", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  // Each read straight after its seed: the second seed signs another
+  // account in on the page.
+  const first = await seedAdminWorkspace(page, testInfo, {
+    ...FULL,
+    salt: "a",
+  });
+  const firstRead = await readBack(page, first, seedTag(testInfo, "a"));
+  const second = await seedAdminWorkspace(page, testInfo, {
+    ...FULL,
+    salt: "b",
+  });
+  const secondRead = await readBack(page, second, seedTag(testInfo, "b"));
+
+  expect(second.workspaceId).not.toBe(first.workspaceId);
+  expect(second.email).not.toBe(first.email);
+  expect(secondRead).toEqual(firstRead);
+  // What the states count on, read back, not taken from the seed's ids.
+  expect(firstRead.me.email).toBe("robin.<tag>@example.org");
+  expect(firstRead.me.memberships).toEqual([
+    { workspace: first.names.workspace, role: "owner" },
+  ]);
+  expect(firstRead.members.map((m) => [m.name, m.role])).toEqual(
+    expect.arrayContaining([
+      [first.names.owner, "owner"],
+      [first.names.admin, "admin"],
+      [first.names.editor, "editor"],
+      [first.names.viewer, "viewer"],
+    ]),
+  );
+  expect(firstRead.members).toHaveLength(4);
+  expect(firstRead.invitations).toEqual([
+    {
+      email: "jo.<tag>@example.org",
+      role: "editor",
+      delivery: expect.any(String),
+      invitedBy: first.names.owner,
+    },
+  ]);
+  expect(
+    firstRead.projects.filter((p) => !p.archived).map((p) => p.name),
+  ).toEqual(
+    expect.arrayContaining([first.names.projectApps, first.names.projectWeb]),
+  );
+  expect(firstRead.projects.filter((p) => p.archived)).toEqual([
+    { name: first.names.projectArchived, archived: true },
+  ]);
+  expect(first.members).not.toBeNull();
+  expect(first.invitations).not.toBeNull();
+  expect(first.projects).not.toBeNull();
+});
+
+test("the seed runs again on a database that holds its addresses", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const first = await seedAdminWorkspace(page, testInfo, FULL);
+  const firstRead = await readBack(page, first, seedTag(testInfo));
+  // The same addresses again: the first seed's accounts are retired, and
+  // the second signs up under them.
+  const second = await seedAdminWorkspace(page, testInfo, FULL);
+  const secondRead = await readBack(page, second, seedTag(testInfo));
+
+  expect(second.addresses).toEqual(first.addresses);
+  expect(second.workspaceId).not.toBe(first.workspaceId);
+  expect(second.members).not.toEqual(first.members);
+  expect(secondRead).toEqual(firstRead);
+  const me = await read<{ user: { email: string } }>(page, "/v1/me");
+  expect(me.user.email).toBe(first.addresses.owner);
+});

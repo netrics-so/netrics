@@ -184,6 +184,72 @@ export function pageVariants(
   }
 }
 
+/** Set while an entry state's test runs (entryVariants): its checks' language. */
+let entryCheckLocale: Locale | undefined;
+/** The language an entry state's checks run in, while one runs (entryVariants). */
+export function entryCheckLocaleNow(): Locale | undefined {
+  return entryCheckLocale;
+}
+
+/** The German variants an entry state's checks run in (entryVariants). */
+export const ENTRY_CHECK_VARIANTS = [
+  "phone-de-light",
+  "laptop-de-light",
+  "laptop-de-dark",
+] as const;
+
+/**
+ * The variants of an entry page's state (sign in, create account, …,
+ * stage 4): forEachPageVariant's reduced English set for the pictures,
+ * plus three Chromium tests that only check (no picture), phone-de-light,
+ * laptop-de-light and laptop-de-dark, because the entry pages' longest
+ * strings are German: axe and the 320 px check of an entry state run in
+ * German only (checkAreaPage's `checkLocale`, set here for every test
+ * this declares). `body` declares the test per variant, as for
+ * forEachPageVariant; the page's language is the variant's.
+ */
+export function entryVariants(body: (v: Variant) => void): void {
+  const inEntryState = () => {
+    test.beforeEach(() => {
+      entryCheckLocale = "de";
+    });
+    test.afterEach(() => {
+      entryCheckLocale = undefined;
+    });
+  };
+  for (const size of SIZES) {
+    for (const theme of THEMES) {
+      const v = variant(size, "en", theme);
+      test.describe(v.id, () => {
+        test.skip(
+          ({ browserName }) =>
+            browserName !== "chromium" && v.id !== PAGE_VARIANT_OTHER_ENGINES,
+          `pages are checked in ${PAGE_VARIANT_OTHER_ENGINES} only outside Chromium`,
+        );
+        inEntryState();
+        body(v);
+      });
+    }
+  }
+  for (const id of ENTRY_CHECK_VARIANTS) {
+    const v = variantById(id);
+    test.describe(`${v.id} checks`, () => {
+      test.skip(
+        ({ browserName }) => browserName !== "chromium",
+        "a state's checks run once, in Chromium",
+      );
+      inEntryState();
+      test.beforeEach(() => {
+        checksOnly = true;
+      });
+      test.afterEach(() => {
+        checksOnly = false;
+      });
+      body(v);
+    });
+  }
+}
+
 /** Hides what must never be in a snapshot (see snap.css). */
 const SNAP_STYLE = new URL("./snap.css", import.meta.url).pathname;
 

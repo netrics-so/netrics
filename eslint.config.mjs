@@ -340,8 +340,29 @@ const noNavigatorClipboard = {
  * with it empty. Never add a folder to it for new code.
  */
 export const LEGACY_WEB = [
-  "apps/web/src/app/(auth)/**", // stage 4
-  "apps/web/src/app/(onboarding)/**", // stage 4
+  // The sign-in pages, file by file (stage 4). A glob reads `[token]` as
+  // a character class unless the brackets are escaped.
+  ...[
+    "forgot-password/forgot-password-form.tsx", // stage 4
+    "forgot-password/page.tsx", // stage 4
+    "invite/\\[token\\]/invitation-actions.tsx", // stage 4
+    "invite/\\[token\\]/page.tsx", // stage 4
+    "layout.tsx", // stage 4
+    "login/login-form.tsx", // stage 4
+    "login/page.tsx", // stage 4
+    "reset-password/page.tsx", // stage 4
+    "reset-password/reset-password-form.tsx", // stage 4
+    "setup/page.tsx", // stage 4
+    "setup/setup-form.tsx", // stage 4
+    "signup/page.tsx", // stage 4
+    "signup/signup-form.tsx", // stage 4
+  ].map((path) => `apps/web/src/app/(auth)/${path}`),
+  // The first run's pages, file by file (stage 4).
+  ...[
+    "create-workspace-form.tsx", // stage 4
+    "page.tsx", // stage 4
+    "workspaces/\\[workspaceId\\]/welcome/page.tsx", // stage 4
+  ].map((path) => `apps/web/src/app/(onboarding)/${path}`),
   // The pages outside the workspace, file by file: the kiosk, the
   // account settings and the status page go with stage 4 (the pairing
   // page was rebuilt in stage 3).
@@ -354,7 +375,6 @@ export const LEGACY_WEB = [
     "status/page.tsx", // stage 4
     "status/rendered-at.tsx", // stage 4
   ].map((path) => `apps/web/src/app/(site)/${path}`),
-  "apps/web/src/app/oauth/**", // stage 4
   // The legacy parts of a workspace, so that its layout, its Overview and
   // every new folder under it are covered. A glob reads `[workspaceId]` as
   // a character class unless the brackets are escaped.
@@ -375,7 +395,8 @@ export const LEGACY_WEB = [
     "settings/rename-workspace-form.tsx", // stage 4
     "settings/screen-language-form.tsx", // stage 4
     "settings/time-zone-form.tsx", // stage 4
-    "team/**", // stage 4
+    "team/members-manager.tsx", // stage 4
+    "team/page.tsx", // stage 4
     "create-project-form.tsx", // stage 4
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
   // The Data area's editors are rebuilt (stage 2). Still legacy, file by
@@ -394,7 +415,11 @@ export const LEGACY_WEB = [
   // The goal form the Studio's gauge picker opens (stage 5); the Goals
   // page gets its own flyout.
   "apps/web/src/components/goals/goal-form.tsx", // stage 5
-  "apps/web/src/components/onboarding/**", // stage 4
+  ...[
+    "onboarding-frame.tsx", // stage 4
+    "screen-step.tsx", // stage 4
+    "source-step.tsx", // stage 4
+  ].map((file) => `apps/web/src/components/onboarding/${file}`),
   // The Studio's measure fields' connector icon (stage 5).
   "apps/web/src/components/sources/connector-icon.tsx", // stage 5
   "apps/web/src/components/deploy-watcher.tsx", // stage 4

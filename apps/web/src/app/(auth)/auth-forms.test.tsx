@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Locale } from "@netrics/domain";
 
-import { CreateWorkspaceForm } from "../(onboarding)/create-workspace-form";
 import { ForgotPasswordForm } from "./forgot-password/forgot-password-form";
 import { InvitationActions } from "./invite/[token]/invitation-actions";
 import { LoginForm } from "./login/login-form";
@@ -18,7 +17,6 @@ vi.mock("next/navigation", () => ({
 function forms(locale: Locale) {
   return renderI18n(
     <>
-      <CreateWorkspaceForm />
       <LoginForm next="/" />
       <SignupForm />
       <SetupForm initialToken="" />
@@ -40,13 +38,10 @@ function invitation(locale: Locale, signedInEmail: string | null) {
   );
 }
 
-describe("auth and onboarding forms", () => {
+describe("auth forms", () => {
   it("render in English", () => {
     const html = forms("en");
     for (const text of [
-      "Workspace name",
-      "Add demo data and a sample dashboard",
-      "Create workspace",
       "Sign in",
       "Create account",
       "Setup token",
@@ -63,9 +58,6 @@ describe("auth and onboarding forms", () => {
   it("render in German", () => {
     const html = forms("de");
     for (const text of [
-      "Name des Workspaces",
-      "Demodaten und ein Beispiel-Dashboard hinzufügen",
-      "Workspace erstellen",
       "Anmelden",
       "Konto erstellen",
       "Einrichtungs-Token",

@@ -33,6 +33,7 @@ describe("suiteSpecs", () => {
   it("knows the specs it splits", () => {
     expect(SPECS).toEqual(
       expect.arrayContaining([
+        "admin.visual.spec.ts",
         "build.visual.spec.ts",
         "data.visual.spec.ts",
         "gallery.visual.spec.ts",
@@ -45,11 +46,19 @@ describe("suiteSpecs", () => {
     expect(run("build")).toEqual(["build.visual.spec.ts"]);
   });
 
-  it('"pages" ignores gallery and build', () => {
+  it('"admin" matches only admin.visual.spec.ts', () => {
+    expect(run("admin")).toEqual(["admin.visual.spec.ts"]);
+  });
+
+  it('"pages" ignores gallery, build and admin', () => {
     expect(run("pages")).toEqual(
       SPECS.filter(
         (file) =>
-          file !== "gallery.visual.spec.ts" && file !== "build.visual.spec.ts",
+          ![
+            "gallery.visual.spec.ts",
+            "build.visual.spec.ts",
+            "admin.visual.spec.ts",
+          ].includes(file),
       ),
     );
     expect(run("pages")).toContain("tv-safety.visual.spec.ts");

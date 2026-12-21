@@ -28,7 +28,8 @@ if (!wsEndpoint) {
 
 /**
  * CI splits the checks in suites that each get their own shards
- * (NETRICS_VISUAL_SUITE: `gallery`, `build` or `pages`; e2e/visual/suite.ts).
+ * (NETRICS_VISUAL_SUITE: `gallery`, `build`, `admin` or `pages`;
+ * e2e/visual/suite.ts).
  * Unset (a local run) is everything.
  */
 const suite = suiteSpecs(process.env.NETRICS_VISUAL_SUITE);
