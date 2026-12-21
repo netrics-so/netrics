@@ -499,30 +499,6 @@ button.danger:hover:not(:disabled) {
   padding: 2px 10px;
 }
 
-.workspace-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.workspace-list li {
-  padding: 6px 0;
-}
-
-.workspace-list a {
-  text-decoration: none;
-  color: var(--text);
-  font-weight: 600;
-}
-
-.workspace-list a:hover {
-  color: var(--accent-text);
-}
-
-.workspace-list .current {
-  color: var(--muted);
-}
-
 .meta {
   margin-top: 16px;
   color: var(--muted);
@@ -550,45 +526,8 @@ button.danger:hover:not(:disabled) {
   vertical-align: top;
 }
 
-.table td.nowrap {
-  white-space: nowrap;
-}
-
 .table tr:last-child td {
   border-bottom: none;
-}
-
-/* Status pills: the dot carries the state, the text stays readable. */
-.health-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--size-12);
-  font-weight: 600;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  padding: 2px 10px;
-  background: var(--surface);
-  color: var(--text-2);
-}
-
-.health-badge.ok {
-  border-color: color-mix(in srgb, var(--success) 35%, var(--surface));
-  background: color-mix(in srgb, var(--success) 8%, var(--surface));
-}
-
-/* The provider's request limit holds (#781): syncing waits, nothing broke. */
-.health-badge.rate_limited {
-  border-color: color-mix(in srgb, var(--warning) 35%, var(--surface));
-  background: color-mix(in srgb, var(--warning) 8%, var(--surface));
-}
-
-.health-badge.auth_failed,
-.health-badge.needs_reauthorization,
-.health-badge.outage {
-  color: var(--danger);
-  border-color: var(--danger-border);
-  background: var(--danger-wash);
 }
 
 .actions {
@@ -607,7 +546,8 @@ button.danger:hover:not(:disabled) {
 
 /* ─── Dashboards (#50) ───────────────────────────────────────────────── */
 
-/* TV mode's and the Studio's loading.tsx ([dashboardId]/loading.tsx). */
+/* .tile-grid and .tile-skeleton: TV mode's and the Studio's loading.tsx
+   ([dashboardId]/loading.tsx); they go when tv/ and studio/ get their own. */
 .tile-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -628,15 +568,6 @@ button.danger:hover:not(:disabled) {
 .tile-skeleton {
   background: var(--raised);
   border-color: var(--border);
-}
-
-.tile-placeholder {
-  color: #5c6470;
-}
-
-.tile-unconverted {
-  display: block;
-  color: #d4a72c;
 }
 
 .sparkline {
@@ -664,56 +595,7 @@ button.danger:hover:not(:disabled) {
   margin-top: 3px;
 }
 
-/* ─── TVs on the workspace page (#56) ────────────────────────────────── */
-
-.device-list li {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.device-list li:last-child {
-  border-bottom: none;
-}
-
-/* A device-reported error: one line, cut with an ellipsis if it still
-   overflows (the text is shortened before rendering). */
-.device-list .device-error {
-  margin: 4px 0 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.device-list form.inline {
-  margin-top: 8px;
-}
-
-/* The screen a device reported and its orientation (#276). */
-.device-list .device-screen {
-  margin: 4px 0 0;
-}
-
-/* Apple TV: the mode is fixed, shown where the mode menu would be. */
-.device-list .device-mode-fixed {
-  display: block;
-  padding: 8px 0;
-}
-
-.device-list .actions {
-  align-items: center;
-  margin: 8px 0 0;
-}
-
 /* ─── OAuth connections: connect, finish setup, disconnect (#136) ──────── */
-
-a.health-badge {
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-a.health-badge:hover {
-  border-color: var(--accent);
-}
 
 .choice-group {
   display: flex;
@@ -1632,12 +1514,6 @@ a.health-badge:hover {
   gap: 8px;
 }
 
-.workspace-list a.studio-link {
-  color: var(--accent-text);
-  font-size: 13px;
-  font-weight: normal;
-}
-
 /* ─── Studio inspector (#225) ────────────────────────────────────────── */
 
 .label-preview strong {
@@ -1783,12 +1659,6 @@ a.health-badge:hover {
   font-size: var(--size-13);
 }
 
-.page-actions {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
-}
-
 /* Links that look like buttons (page actions, quick actions). */
 a.button {
   display: inline-flex;
@@ -1820,11 +1690,7 @@ a.button.primary:hover {
   border-color: color-mix(in srgb, var(--accent-fill) 88%, black);
 }
 
-/* Wide tables scroll inside their card on narrow screens. */
-.table-scroll {
-  overflow-x: auto;
-  max-width: 100%;
-}
+/* The Studio's measure fields and their group-by choice. */
 .measure-fields fieldset {
   margin-block: 12px;
 }
@@ -1844,41 +1710,6 @@ a.button.primary:hover {
   min-width: 0;
 }
 
-.store-template-form {
-  max-width: 70rem;
-}
-.store-template-form > .card {
-  margin-bottom: 1rem;
-}
-.store-template-connections {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 0.75rem;
-}
-.store-template-connection {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1rem;
-  min-width: 0;
-}
-.store-template-form .checkbox-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
-  cursor: pointer;
-}
-.store-template-form .checkbox-row input {
-  width: auto;
-  flex: 0 0 auto;
-  margin-top: 0.25rem;
-}
-.store-template-form .checkbox-row span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.store-template-form .checkbox-row small {
-  display: block;
-}
 /* Dataset retention per connection (#492): one bordered choice per dataset. */
 .retention-dataset {
   min-width: 0;
