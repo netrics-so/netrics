@@ -175,7 +175,11 @@ export function CardExamples() {
   const t = useT("gallery.mediaCards");
   const menuLabel = (name: string) => t("menuLabel", { name });
   return (
-    <CardGrid label={t("cardsLabel")} data-testid="gallery-media-cards-grid">
+    <CardGrid
+      label={t("cardsLabel")}
+      minColumnWidth="medium"
+      data-testid="gallery-media-cards-grid"
+    >
       <MediaCard
         media={
           <SlideThumbnail

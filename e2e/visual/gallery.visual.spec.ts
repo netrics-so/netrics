@@ -248,7 +248,7 @@ function galleryTest(v: Variant): void {
     // rem of the bar's width and under it below (a phone's narrow cell).
     if (wanted("progress"))
       for (const [group, size, place] of [
-        ["gallery-progress-values", "medium", false],
+        ["gallery-progress-values", "default", false],
         ["gallery-progress-table", "small", true],
         ["gallery-progress-data-table", "small", true],
       ] as const) {
