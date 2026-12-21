@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
-import { act, useEffect } from "react";
+import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { OutsideShellNotices } from "@/components/shell/outside-shell-notices";
+import { WEB_CATALOGS } from "@/lib/i18n/catalogs";
+import { I18nProvider } from "@/lib/i18n/client";
 
 import { NOTICE_MS, type Notice } from "./notice-queue";
 import {
@@ -9,6 +13,7 @@ import {
   RESUME_MS,
   useNoticeView,
   useNotify,
+  useShellNotices,
   type NoticeHandle,
   type NoticeView,
 } from "./notify-provider";
@@ -27,9 +32,10 @@ function Probe() {
 }
 
 let root: Root | null = null;
+let container: HTMLElement;
 
 async function mount(ui = <Probe />) {
-  const container = document.createElement("div");
+  container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
   await act(async () => root!.render(ui));
@@ -216,5 +222,91 @@ describe("NotifyProvider", () => {
       handle.dismiss();
     }).not.toThrow();
     expect(view.current).toBeNull();
+  });
+
+  it("does not time out a sticky notice", async () => {
+    await mount(
+      <NotifyProvider>
+        <Probe />
+      </NotifyProvider>,
+    );
+    let handle!: NoticeHandle;
+    await act(async () => {
+      handle = notify({ kind: "info", title: "Ready", sticky: true });
+    });
+    await advance(NOTICE_MS * 10);
+    expect(shown()).toBe("Ready");
+    await act(async () => handle.update(success("Done")));
+    await advance(NOTICE_MS);
+    expect(shown()).toBeNull();
+  });
+});
+
+describe("who draws: the shell or OutsideShellNotices", () => {
+  /** A stand-in for the shell: it says it is mounted and draws the notice. */
+  function Shell() {
+    useShellNotices();
+    const { current } = useNoticeView();
+    return <p data-testid="shell-view">{current?.notice.title}</p>;
+  }
+
+  let setShell: (on: boolean) => void = () => {};
+  function App({ shell }: { shell: boolean }) {
+    const [on, set] = useState(shell);
+    setShell = set;
+    return (
+      <I18nProvider locale="en" messages={WEB_CATALOGS.en}>
+        <NotifyProvider>
+          {on ? <Shell /> : null}
+          <Probe />
+          <OutsideShellNotices />
+        </NotifyProvider>
+      </I18nProvider>
+    );
+  }
+
+  const bar = () =>
+    container.querySelector<HTMLElement>('[data-testid="bottom-notice"]');
+  const shellView = () =>
+    container.querySelector<HTMLElement>('[data-testid="shell-view"]');
+
+  it("a notice pushed outside a shell is shown by OutsideShellNotices", async () => {
+    await mount(<App shell={false} />);
+    expect(bar()).toBeNull();
+    await act(async () => void notify(success("Saved")));
+    expect(bar()?.textContent).toContain("Saved");
+    expect(
+      bar()
+        ?.querySelector('[data-testid="notice"]')
+        ?.getAttribute("data-state"),
+    ).toBe("notice");
+    // Gone with the notice: nothing is left behind.
+    await advance(NOTICE_MS);
+    expect(bar()).toBeNull();
+  });
+
+  it("with a shell mounted OutsideShellNotices renders nothing and the shell's views show it", async () => {
+    await mount(<App shell />);
+    await act(async () => void notify(success("Saved")));
+    expect(shellView()?.textContent).toBe("Saved");
+    expect(bar()).toBeNull();
+    expect(
+      container.querySelector('[data-testid="notice-announcer-polite"]'),
+    ).toBeNull();
+  });
+
+  it("unmounting the shell hands over", async () => {
+    await mount(<App shell />);
+    await act(async () => {
+      notify({ kind: "info", title: "Ready", sticky: true });
+    });
+    expect(bar()).toBeNull();
+    await act(async () => setShell(false));
+    expect(shellView()).toBeNull();
+    expect(bar()?.textContent).toContain("Ready");
+    // And back: the shell takes it again.
+    await act(async () => setShell(true));
+    expect(shellView()?.textContent).toBe("Ready");
+    expect(bar()).toBeNull();
   });
 });

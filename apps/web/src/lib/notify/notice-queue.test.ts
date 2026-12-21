@@ -5,6 +5,7 @@ import {
   EMPTY_QUEUE,
   NOTICE_MS,
   push,
+  timesOut,
   update,
   type Notice,
   type QueueState,
@@ -108,5 +109,25 @@ describe("notice queue", () => {
     }
     expect(shown).toEqual(names);
     expect(state.waiting).toEqual([]);
+  });
+
+  it("a sticky notice is not timed out and gives way when update replaces it", () => {
+    const sticky: Notice = { kind: "info", title: "ready", sticky: true };
+    expect(timesOut(sticky)).toBe(false);
+    const pushed = push(EMPTY_QUEUE, sticky);
+    const replaced = update(pushed.state, pushed.id, notice("done"));
+    expect(replaced.current).toEqual({ id: pushed.id, notice: notice("done") });
+    expect(timesOut(replaced.current!.notice)).toBe(true);
+    // And it leaves when dismissed, as any other.
+    expect(dismiss(pushed.state, pushed.id).current).toBeNull();
+  });
+
+  it("info is a kind", () => {
+    const info = notice("A new version", "info");
+    expect(info.kind).toBe("info");
+    expect(timesOut(info)).toBe(true);
+    expect(timesOut(notice("busy", "progress"))).toBe(false);
+    expect(timesOut(notice("saved"))).toBe(true);
+    expect(timesOut(notice("failed", "error"))).toBe(true);
   });
 });

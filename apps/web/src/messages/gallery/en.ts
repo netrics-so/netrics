@@ -795,6 +795,20 @@ export const galleryEn = {
       notes:
         "Scroll this container: once the title has gone under its top, a compact bar with the title and the primary action pins there. The window itself does not scroll.",
     },
+    /** /gallery/outside-shell: the notices of a page without the shell. */
+    outsideShell: {
+      metaTitle: "Notices outside the shell",
+      strip: "Notices outside the shell",
+      back: "Component gallery",
+      title: "A page without the shell",
+      intro:
+        "Entry and site pages have no search pill: their notices show in the bar at the bottom, at every width. The buttons show the two notices of a new version of netrics.",
+      notes: "Notes",
+      notesDescription:
+        "Type here, then press Reload now: unsaved work is asked about first.",
+      reloading: "Show the reloading notice",
+      waiting: "Show the waiting notice",
+    },
     look: {
       label: "Look",
       typeface: "Typeface",

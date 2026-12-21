@@ -29,19 +29,29 @@ import {
  *
  * A press outside the action dismisses it; hover and focus on its
  * controls hold the time, as on the pill.
+ *
+ * Outside the shell (OutsideShellNotices: no search pill) it is the
+ * notice at every width (`everyWidth`), as wide as on a tablet from the
+ * compact breakpoint up and centred there.
  */
 
 const isNarrow = () =>
   !window.matchMedia(`(min-width: ${BREAKPOINTS.compact}px)`).matches;
+const always = () => true;
 
-export function BottomNotice() {
+export function BottomNotice({
+  everyWidth = false,
+}: {
+  /** Shown at every width (outside the shell), not only below 900 px. */
+  everyWidth?: boolean;
+} = {}) {
   const t = useT("shell.notice");
   const { dismiss } = useNoticeView();
   const { opener } = usePalette();
   const { entry, showing, swapped } = useNoticeDisplay();
   const holds = useNoticeHolds(
     "bar",
-    isNarrow,
+    everyWidth ? always : isNarrow,
     showing && entry ? entry.id : null,
   );
   const notice = entry?.notice;
@@ -69,7 +79,10 @@ export function BottomNotice() {
     <div
       ref={root}
       data-testid="bottom-notice"
-      className="pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-(--z-notice) font-sans text-sm compact:hidden"
+      className={cn(
+        "pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-(--z-notice) font-sans text-sm",
+        everyWidth ? "compact:mx-auto compact:max-w-[560px]" : "compact:hidden",
+      )}
     >
       <div
         data-testid="notice"

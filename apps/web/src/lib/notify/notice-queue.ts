@@ -6,7 +6,11 @@
  * the provider's and the shell's business, not the queue's.
  */
 
-export type NoticeKind = "success" | "error" | "progress";
+/**
+ * success, error and progress say a result or work under way; info says
+ * a fact that is no one's result (a new version of netrics is ready).
+ */
+export type NoticeKind = "success" | "error" | "progress" | "info";
 
 export interface Notice {
   kind: NoticeKind;
@@ -16,6 +20,12 @@ export interface Notice {
   detail?: string;
   /** One action (Undo, Retry, Open); running it dismisses the notice. */
   action?: { label: string; onAction: () => void };
+  /**
+   * No timeout: it stays until update() replaces it or the person
+   * dismisses it (the waiting deployment notice). Progress is never
+   * timed out either, sticky or not.
+   */
+  sticky?: boolean;
 }
 
 export interface QueueEntry {
@@ -38,8 +48,13 @@ export const EMPTY_QUEUE: QueueState = {
   nextId: 1,
 };
 
-/** How long a success or error notice shows; progress notices do not time out. */
+/** How long a notice shows; progress and sticky notices do not time out. */
 export const NOTICE_MS = 5000;
+
+/** Whether a notice goes by itself after NOTICE_MS. */
+export function timesOut(notice: Notice): boolean {
+  return notice.kind !== "progress" && notice.sticky !== true;
+}
 
 /** Adds a notice: it shows at once when nothing does, else it waits its turn. */
 export function push(

@@ -265,9 +265,4 @@ export const settingsDe: Catalog<typeof settingsEn> = {
   appMeta: {
     description: "netrics – Kennzahlen auf jedem Bildschirm",
   },
-  deployNotice: {
-    reloading: "netrics wurde aktualisiert – wird neu geladen…",
-    onNavigation:
-      "netrics wurde aktualisiert – die Seite lädt neu, sobald du weiternavigierst.",
-  },
 };

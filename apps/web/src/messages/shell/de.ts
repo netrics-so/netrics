@@ -37,6 +37,11 @@ export const shellDe: Catalog<typeof shellEn> = {
       dismiss: "Schließen: {title}",
       progress: "Läuft",
     },
+    deployNotice: {
+      reloading: "Eine neue Version von netrics ist da. Wird neu geladen …",
+      waiting: "Eine neue Version ist da. Sie lädt mit deiner nächsten Seite.",
+      reloadNow: "Jetzt neu laden",
+    },
     palette: {
       title: "Suche",
       label: "Suchen oder springen zu",

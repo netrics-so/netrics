@@ -52,6 +52,18 @@ export const shellEn = {
       /** The spinner of a notification in progress, for screen readers. */
       progress: "In progress",
     },
+    /**
+     * A new version of netrics was deployed (components/deploy-watcher):
+     * said as a notice, in the shell and outside it.
+     */
+    deployNotice: {
+      /** Progress, for the 2.5 s before the page reloads by itself. */
+      reloading: "A new version of netrics is ready. Reloading …",
+      /** Info, until replaced or dismissed: someone is typing, so no reload yet. */
+      waiting: "A new version is ready. It loads with your next page.",
+      /** The waiting notice's action; asks first when work is unsaved. */
+      reloadNow: "Reload now",
+    },
     /** The command palette (Cmd/Ctrl+K, the search pill). */
     palette: {
       /** The dialog's name, for screen readers. */

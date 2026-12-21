@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +17,7 @@ import {
   EMPTY_QUEUE,
   NOTICE_MS,
   push,
+  timesOut,
   update as updateEntry,
   type Notice,
   type QueueEntry,
@@ -29,8 +31,17 @@ import {
  * timing; the views (the search pill, the bottom bar, the announcer in
  * components/shell) read `useNoticeView()`.
  *
- * Timing: a success or error shows for NOTICE_MS, a progress notice until
- * it is updated or dismissed; an update restarts the time. While the
+ * It is mounted once, in the root layout, so every route can say a result
+ * (spec "Notices outside the shell"), and it draws nothing itself. Who
+ * draws: inside the workspace shell the shell's views (it calls
+ * `useShellNotices()` while mounted); everywhere else (the entry and site
+ * pages, TV mode opened in a browser) `OutsideShellNotices`
+ * (components/shell), the shell's bottom bar at every width, only while a
+ * notice exists. The two never both draw.
+ *
+ * Timing: a success, error or info notice shows for NOTICE_MS; a progress
+ * or sticky notice until it is updated or dismissed (`timesOut`); an
+ * update restarts the time. While the
  * pointer is on the notice or the focus is in it, the time stands still;
  * once both left it, at least RESUME_MS remain. Between two queued
  * notices the pill rests (shows search) for --dur-slow, the time its
@@ -73,9 +84,9 @@ export const RESUME_MS = 2000;
 const NOOP_HANDLE: NoticeHandle = { update() {}, dismiss() {} };
 
 /**
- * Outside a provider (auth pages, kiosk, TV mode: no shell, nowhere to
- * show it) notify does nothing and its handle does nothing: a shared
- * component may notify without knowing where it is rendered.
+ * Outside a provider (a component test without one) notify does nothing
+ * and its handle does nothing: a shared component may notify without
+ * knowing where it is rendered.
  */
 const noopNotify = (): NoticeHandle => NOOP_HANDLE;
 
@@ -87,6 +98,22 @@ const NoticeViewContext = createContext<NoticeView>({
   hold() {},
 });
 
+/** Who draws the notices: see useShellNotices and OutsideShellNotices. */
+interface NoticeHost {
+  /** A shell is mounted: its views draw the notices. */
+  shell: boolean;
+  /** The queue holds a notice (showing, or about to after a rest). */
+  active: boolean;
+  /** Says a shell is mounted; returns its removal. */
+  registerShell(): () => void;
+}
+
+const NoticeHostContext = createContext<NoticeHost>({
+  shell: false,
+  active: false,
+  registerShell: () => () => {},
+});
+
 /** Shows a notice in the search pill; see NotifyProvider. */
 export function useNotify(): (notice: Notice) => NoticeHandle {
   return useContext(NotifyContext);
@@ -95,6 +122,23 @@ export function useNotify(): (notice: Notice) => NoticeHandle {
 /** For the notification views of the shell only. */
 export function useNoticeView(): NoticeView {
   return useContext(NoticeViewContext);
+}
+
+/**
+ * The shell says it is mounted, so its views (the search pill, the bottom
+ * bar below 900 px, the announcer) draw the notices and
+ * OutsideShellNotices draws nothing. Before the browser paints, so the
+ * two never draw in the same frame; unmounting the shell hands the
+ * notices back.
+ */
+export function useShellNotices(): void {
+  const { registerShell } = useContext(NoticeHostContext);
+  useLayoutEffect(() => registerShell(), [registerShell]);
+}
+
+/** For OutsideShellNotices only. */
+export function useNoticeHost(): Pick<NoticeHost, "shell" | "active"> {
+  return useContext(NoticeHostContext);
 }
 
 /** --dur-slow in ms as the page has it now (0 with reduced motion). */
@@ -188,7 +232,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     ms: NOTICE_MS,
   });
   useEffect(() => {
-    if (!current || current.notice.kind === "progress") return;
+    if (!current || !timesOut(current.notice)) return;
     if (left.current.entry !== current) {
       left.current = { entry: current, ms: NOTICE_MS };
     }
@@ -208,10 +252,25 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     [current, dismiss, hold],
   );
 
+  // The shells mounted (one at a time in the app; a count, so a shell
+  // that mounts before the last one's cleanup ran is still counted).
+  const [shells, setShells] = useState(0);
+  const registerShell = useCallback(() => {
+    setShells((count) => count + 1);
+    return () => setShells((count) => count - 1);
+  }, []);
+  const active = queue.current !== null;
+  const host = useMemo<NoticeHost>(
+    () => ({ shell: shells > 0, active, registerShell }),
+    [shells, active, registerShell],
+  );
+
   return (
     <NotifyContext.Provider value={notify}>
       <NoticeViewContext.Provider value={view}>
-        {children}
+        <NoticeHostContext.Provider value={host}>
+          {children}
+        </NoticeHostContext.Provider>
       </NoticeViewContext.Provider>
     </NotifyContext.Provider>
   );

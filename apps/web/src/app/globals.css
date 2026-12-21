@@ -527,24 +527,6 @@ button.danger:hover:not(:disabled) {
   margin: 0;
 }
 
-/* ─── New deployment notice (#200) ─────────────────────────────────── */
-
-.deploy-notice {
-  position: fixed;
-  left: 50%;
-  bottom: 16px;
-  z-index: 100;
-  transform: translateX(-50%);
-  max-width: calc(100% - 32px);
-  padding: 10px 16px;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--surface));
-  border-radius: var(--radius-control);
-  background: var(--accent-wash);
-  color: var(--accent-text);
-  font-size: 13px;
-  box-shadow: 0 4px 16px rgb(28 27 25 / 12%);
-}
-
 /* ─── Themes (#216) ─────────────────────────────────────────────────── */
 
 /* A sample slide drawn with a theme's tokens (CSS variables from

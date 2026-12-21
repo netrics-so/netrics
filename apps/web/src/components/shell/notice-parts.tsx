@@ -23,7 +23,10 @@ import { useNoticeView } from "@/lib/notify/notify-provider";
  * that reads notices out (one, whichever view shows them).
  */
 
-/** The status at the start of a notice: a spinner, or a disc with a glyph. */
+/**
+ * The status at the start of a notice: a spinner, a disc with a glyph
+ * (success, error), or the info glyph (info).
+ */
 export function NoticeMark({ kind }: { kind: NoticeKind }) {
   const t = useT("shell.notice");
   if (kind === "progress") {
@@ -31,6 +34,18 @@ export function NoticeMark({ kind }: { kind: NoticeKind }) {
       <span className="grid size-5.5 shrink-0 place-items-center">
         <SpinnerMark className="size-4.5" />
         <span className="sr-only">{t("progress")}</span>
+      </span>
+    );
+  }
+  if (kind === "info") {
+    // A fact, not a result: the info glyph on the ink, no coloured disc.
+    return (
+      <span
+        aria-hidden="true"
+        data-testid="notice-mark-info"
+        className="grid size-5.5 shrink-0 place-items-center text-on-ink motion-safe:animate-pop-in"
+      >
+        <Icon name="info" size={20} strokeWidth={2.2} />
       </span>
     );
   }

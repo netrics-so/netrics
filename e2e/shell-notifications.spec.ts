@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { galleryDe } from "../apps/web/src/messages/gallery/de.ts";
 import { galleryEn } from "../apps/web/src/messages/gallery/en.ts";
 import { shellDe } from "../apps/web/src/messages/shell/de.ts";
@@ -251,7 +253,7 @@ test("ten rapid triggers appear one at a time, in order", async ({
   await expectRest(pill);
 });
 
-test("a handle used after its notice timed out, or after its page is gone, does nothing", async ({
+test("a handle used after its notice timed out does nothing; after its page is gone it is said outside the shell", async ({
   page,
 }, testInfo) => {
   const { t, pill, trigger } = await openGallery(
@@ -269,7 +271,8 @@ test("a handle used after its notice timed out, or after its page is gone, does 
   await expect(page.getByText(t.updatedTitle)).toHaveCount(0);
 
   // A sync started, then the page left (client-side navigation, so the
-  // script keeps running): its update arrives after the provider is gone.
+  // script keeps running): its views are gone, the root layout's provider
+  // is not, and the update arrives in the bar outside the shell.
   await trigger("sync").click();
   await expectShowing(pill, t.syncingTitle, "progress");
   // A marker that only survives a client-side navigation.
@@ -286,6 +289,9 @@ test("a handle used after its notice timed out, or after its page is gone, does 
   ).toBe(true);
   await page.clock.fastForward(10_000);
   await expect(page).toHaveURL(/\/gallery\/page-frame/);
+  await expect(
+    page.getByTestId("bottom-notice").getByTestId("notice-title"),
+  ).toHaveText(t.syncedTitle);
   // afterEach: no page errors.
 });
 
@@ -656,3 +662,112 @@ async function changedPixels(
     await blank.close();
   }
 }
+
+test.describe("outside the shell", () => {
+  const deployText = (locale: Locale) => shellText(locale).deployNotice;
+  const commonText = (locale: Locale) =>
+    (locale === "de" ? commonDe : commonEn).common as typeof commonEn.common;
+
+  /** /gallery/outside-shell in the test's language, on Playwright's clock. */
+  async function openOutsideShell(page: Page, locale: Locale) {
+    await page.clock.install();
+    const waiting = page.getByTestId("deploy-notice-waiting");
+    await gotoReady(page, `/gallery/outside-shell?locale=${locale}`, waiting);
+    return { waiting, bar: page.getByTestId("bottom-notice") };
+  }
+
+  test('on /gallery/outside-shell the waiting notice stays past NOTICE_MS and "Reload now" asks while a field is dirty', async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = deployText(locale);
+    const c = commonText(locale);
+    const { waiting, bar } = await openOutsideShell(page, locale);
+    // No notice, no element: the page has no bar at all.
+    await expect(bar).toHaveCount(0);
+
+    await waiting.click();
+    await expect(bar).toBeVisible();
+    const notice = bar.getByTestId("notice");
+    await expect(notice).toHaveAttribute("data-state", "notice");
+    await expect(notice).toHaveAttribute("data-kind", "info");
+    await expect(bar.getByTestId("notice-title")).toHaveText(t.waiting);
+    await expect(bar.getByTestId("notice-action")).toHaveText(t.reloadNow);
+    // Read out politely, as in the shell.
+    await expect(page.getByTestId("notice-announcer-polite")).toHaveText(
+      t.waiting,
+    );
+
+    // Sticky: it outlasts a notice's time by far.
+    await page.clock.fastForward(NOTICE_MS * 3);
+    await expect(bar.getByTestId("notice-title")).toHaveText(t.waiting);
+
+    // Unsaved work: "Reload now" asks; "Stay" keeps the page and the
+    // notice comes back.
+    const notes = page.getByTestId("outside-shell-notes");
+    await notes.fill("half a thought");
+    await bar.getByTestId("notice-action").click();
+    const question = page.getByRole("alertdialog");
+    await expect(question).toBeVisible();
+    await question.getByRole("button", { name: c.stay }).click();
+    await expect(question).toHaveCount(0);
+    await expect(notes).toHaveValue("half a thought");
+    await page.clock.fastForward(REST_MS);
+    await expect(bar.getByTestId("notice-title")).toHaveText(t.waiting);
+
+    // "Leave": the page reloads, without the browser's own question.
+    await page.evaluate(() => {
+      (window as unknown as { stayed?: boolean }).stayed = true;
+    });
+    await bar.getByTestId("notice-action").click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: c.leave })
+      .click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed),
+      )
+      .toBeUndefined();
+    await expect(page.getByTestId("outside-shell-notes")).toHaveValue("");
+    await expect(page.getByTestId("bottom-notice")).toHaveCount(0);
+  });
+
+  test.describe("at 1,280 px", () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+
+    test("inside the shell at 1,280 px the same notice is in the search pill and no bottom bar exists", async ({
+      page,
+    }, testInfo) => {
+      const locale = testInfo.project.name as Locale;
+      const t = deployText(locale);
+      const { workspaceId } = await startWorkspace(page, locale);
+      const { waiting, bar } = await openOutsideShell(page, locale);
+      await waiting.click();
+      await expect(bar).toBeVisible();
+      // At this width too, outside the shell: the bar at the bottom.
+      await expect(bar.getByTestId("notice-title")).toHaveText(t.waiting);
+
+      // Into the shell without a page load (the notice lives in the root
+      // layout's provider, which a client-side navigation keeps).
+      await page.evaluate((path) => {
+        (
+          window as unknown as { next: { router: { push(p: string): void } } }
+        ).next.router.push(path);
+      }, `/workspaces/${workspaceId}`);
+      await expect(page.getByTestId("shell")).toBeVisible();
+      const pill = page.getByTestId("search-pill");
+      await expect(pill).toHaveAttribute("data-state", "notice");
+      await expect(pill).toHaveAttribute("data-kind", "info");
+      await expect(pill.getByTestId("notice-title")).toHaveText(t.waiting);
+      await expect(pill.getByTestId("notice-action")).toHaveText(t.reloadNow);
+      // Only the shell's own bar is in the page, hidden at this width:
+      // OutsideShellNotices draws nothing while the shell is mounted.
+      await expect(page.getByTestId("bottom-notice")).toHaveCount(1);
+      await expect(page.getByTestId("bottom-notice")).toBeHidden();
+      await expect(page.getByTestId("notice-announcer-polite")).toHaveCount(1);
+      await page.clock.fastForward(NOTICE_MS * 3);
+      await expect(pill).toHaveAttribute("data-state", "notice");
+    });
+  });
+});
