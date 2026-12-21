@@ -122,6 +122,18 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
    images and deploys the hosted service; confirm the new commit on
    `/health/live`.
 
+## Brand
+
+Logo, colours, typeface and usage rules come from the public repository
+`netrics-so/brand` (`BRAND.md`), the single source of truth for the brand.
+
+- Before touching a logo, icon, favicon, brand colour or the typeface, read
+  `BRAND.md` there and follow it.
+- Copy files from that repository; never redraw, recolour or hand-edit them
+  here. Use its colour tokens instead of new hex values.
+- When you add, move or update a copy here, update the table "Where the
+  brand is used" in `BRAND.md` in the same change.
+
 ## Invariants that must hold
 
 - Tenant isolation is enforced twice: RLS under the unprivileged
