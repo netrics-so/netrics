@@ -17,6 +17,7 @@ import {
   createTestDatabase,
   TEST_DATABASE_SETUP_TIMEOUT_MS,
 } from "../test-db.js";
+import { confirmTestUser } from "../test-helpers.js";
 import type { InvitationEmail, LinkEmail, Mailer } from "./mailer.js";
 
 // #255 (ADR 0016 sections 3 and 5): the server picks each email's language
@@ -87,10 +88,15 @@ afterAll(async () => {
   }
 });
 
-async function signUp(world: World, email: string): Promise<string> {
+async function signUp(
+  world: World,
+  email: string,
+  acceptLanguage?: string,
+): Promise<string> {
   const response = await world.app.inject({
     method: "POST",
     url: "/api/auth/sign-up/email",
+    headers: acceptLanguage ? { "accept-language": acceptLanguage } : {},
     payload: { name: email.split("@")[0], email, password: "password-12345" },
   });
   expect(response.statusCode).toBe(200);
@@ -123,13 +129,12 @@ async function requestReset(world: World, email: string) {
   return lastSent(world, "password-reset", email);
 }
 
-async function requestVerification(world: World, email: string) {
-  const response = await world.app.inject({
-    method: "POST",
-    url: "/api/auth/send-verification-email",
-    payload: { email },
-  });
-  expect(response.statusCode).toBe(200);
+/**
+ * The confirmation mail sent on sign-up (the mailer delivers, so the gate
+ * applies). The library's resend route is closed (milestone 18); the
+ * account's language then is the one sign-up stored, from the browser.
+ */
+function signUpVerification(world: World, email: string) {
   return lastSent(world, "verification", email);
 }
 
@@ -138,7 +143,7 @@ describe("verification and password reset emails", () => {
 
   beforeAll(async () => {
     world = await createWorld();
-    await signUp(world, "de-user@example.com");
+    await signUp(world, "de-user@example.com", "de");
     await signUp(world, "en-user@example.com");
     await signUp(world, "unset-user@example.com");
     await setLocale(world, "de-user@example.com", "de");
@@ -150,9 +155,7 @@ describe("verification and password reset emails", () => {
     expect((await requestReset(world, "de-user@example.com")).locale).toBe(
       "de",
     );
-    expect(
-      (await requestVerification(world, "de-user@example.com")).locale,
-    ).toBe("de");
+    expect(signUpVerification(world, "de-user@example.com").locale).toBe("de");
     expect((await requestReset(world, "en-user@example.com")).locale).toBe(
       "en",
     );
@@ -162,9 +165,9 @@ describe("verification and password reset emails", () => {
     expect((await requestReset(world, "unset-user@example.com")).locale).toBe(
       "en",
     );
-    expect(
-      (await requestVerification(world, "unset-user@example.com")).locale,
-    ).toBe("en");
+    expect(signUpVerification(world, "unset-user@example.com").locale).toBe(
+      "en",
+    );
   });
 });
 
@@ -212,6 +215,7 @@ describe("invitation emails", () => {
   beforeAll(async () => {
     world = await createWorld();
     owner = await signUp(world, "owner@example.com");
+    await confirmTestUser(world.db, "owner@example.com");
     await world.app.inject({
       method: "POST",
       url: "/v1/bootstrap",

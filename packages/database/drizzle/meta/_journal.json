@@ -792,6 +792,13 @@
       "when": 1797202354206,
       "tag": "0112_failed_syncs",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1797868741235,
+      "tag": "0113_email_confirmation",
+      "breakpoints": true
     }
   ]
 }

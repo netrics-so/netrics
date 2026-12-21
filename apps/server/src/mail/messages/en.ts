@@ -13,7 +13,8 @@ export const en = {
   verification: {
     subject: "Verify your email address",
     intro: "Confirm your email address for netrics:",
-    action: "Verify email address",
+    action: "Confirm address",
+    expiry: "The link works for {hours, plural, one {# hour} other {# hours}}.",
     ignore: "If you did not create an account, you can ignore this email.",
   },
   passwordReset: {

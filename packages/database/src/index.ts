@@ -104,6 +104,7 @@ export type {
 export {
   AcceptInvitationFailure,
   acceptInvitation,
+  acceptInvitationConfirming,
   createInvitation,
   listOpenInvitations,
   previewInvitation,
@@ -444,6 +445,7 @@ export {
   findUserByAuthUserId,
   findUserByEmail,
   findUserById,
+  isAuthUserUnconfirmed,
   listMembershipsForUser,
   provisionDomainUser,
   setUserLocale,

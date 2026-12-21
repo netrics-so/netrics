@@ -609,6 +609,19 @@ one more (#1205) the API's behaviour:
 - **OpenAPI** (`packages/contracts/openapi.json`): `failedSyncs` in the
   connection views and the device update's 409 schema; the tvOS client is
   generated from it.
+- **Address confirmation, the server** (#1337, Task 4 in #1338): migration
+  `0113_email_confirmation.sql` (the table `email_confirmation_sends`,
+  installation-level and without `UPDATE` for the app role, and every
+  existing account marked confirmed, under a 5 s `lock_timeout`); the
+  route `POST /v1/email-confirmation`; 403 `email_not_confirmed` on
+  `POST /v1/workspaces` and `POST /v1/bootstrap` when the installation
+  sends mail; `emailConfirmation` in the setup status (default `"off"`)
+  and `user.emailConfirmed` in `/v1/me` (default `true`); the library's
+  `/api/auth/send-verification-email`, `/verify-email` and
+  `/change-email` answer 404. The migration runs with the API's release;
+  with the contract's defaults neither order of the two deploys opens
+  anything. An installation whose `SMTP_URL` is set but wrong gates new
+  accounts that can get no mail; the operator fixes or unsets `SMTP_URL`.
 
 ## Stage 3 close-out
 

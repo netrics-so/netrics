@@ -147,6 +147,12 @@ export type BootstrapResponse = z.infer<typeof bootstrapResponseSchema>;
 export const setupStatusResponseSchema = z.object({
   setupRequired: z.boolean(),
   signup: z.enum(["open", "closed"]),
+  /**
+   * "required" when the installation can send mail: a new account confirms
+   * its address before it creates a workspace. Defaults to "off" so a web
+   * app deployed before its API still parses the answer.
+   */
+  emailConfirmation: z.enum(["required", "off"]).default("off"),
 });
 export type SetupStatusResponse = z.infer<typeof setupStatusResponseSchema>;
 
@@ -164,6 +170,11 @@ export const meResponseSchema = z.object({
      * null so a web app deployed before its API still parses the answer.
      */
     locale: localeSchema.nullable().default(null),
+    /**
+     * Whether the account's address is confirmed. Defaults to true so a
+     * web app deployed before its API never shows the confirm step.
+     */
+    emailConfirmed: z.boolean().default(true),
   }),
   memberships: z.array(
     z.object({
@@ -174,6 +185,22 @@ export const meResponseSchema = z.object({
   ),
 });
 export type MeResponse = z.infer<typeof meResponseSchema>;
+
+/** The token of a confirmation link (POST /v1/email-confirmation). */
+export const confirmEmailRequestSchema = z.object({
+  token: z.string().min(1).max(4096),
+});
+export type ConfirmEmailRequest = z.infer<typeof confirmEmailRequestSchema>;
+
+/**
+ * The address the token proved, and whether the caller's session is that
+ * account ("same"), another one ("other") or none ("none").
+ */
+export const confirmEmailResponseSchema = z.object({
+  confirmedEmail: z.string().min(1),
+  session: z.enum(["same", "other", "none"]),
+});
+export type ConfirmEmailResponse = z.infer<typeof confirmEmailResponseSchema>;
 
 export const updateMeRequestSchema = z.object({
   /** Null goes back to the instance default and the browser. */

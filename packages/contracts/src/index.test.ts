@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   bootstrapRequestSchema,
+  confirmEmailRequestSchema,
+  confirmEmailResponseSchema,
   connectionHealthSchema,
   connectionStateViewSchema,
   dashboardTileInputSchema,
@@ -11,6 +13,7 @@ import {
   healthLiveResponseSchema,
   healthReadyResponseSchema,
   meResponseSchema,
+  setupStatusResponseSchema,
   workspaceRoleSchema,
 } from "./index.js";
 
@@ -223,5 +226,59 @@ describe("a connection's state view (#1193, ADR 0013)", () => {
     expect(() =>
       connectionStateViewSchema.parse({ ...view, failedSyncs: -1 }),
     ).toThrow();
+  });
+});
+
+// Address confirmation (milestone 18): a web app of either release parses
+// the answers of an API of either release.
+describe("address confirmation contracts", () => {
+  it('a setup status without emailConfirmation parses as "off"', () => {
+    expect(
+      setupStatusResponseSchema.parse({ setupRequired: false, signup: "open" }),
+    ).toEqual({
+      setupRequired: false,
+      signup: "open",
+      emailConfirmation: "off",
+    });
+  });
+
+  it("a me answer without emailConfirmed parses as true", () => {
+    const parsed = meResponseSchema.parse({
+      user: {
+        id: "3f6b0746-3d1c-4f6b-9f6d-2f1c0a2b1e02",
+        email: "owner@example.com",
+        displayName: "Owner",
+      },
+      memberships: [],
+    });
+    expect(parsed.user.emailConfirmed).toBe(true);
+  });
+
+  it("a confirm request needs a token of at most 4096 characters", () => {
+    expect(confirmEmailRequestSchema.safeParse({}).success).toBe(false);
+    expect(confirmEmailRequestSchema.safeParse({ token: "" }).success).toBe(
+      false,
+    );
+    expect(
+      confirmEmailRequestSchema.safeParse({ token: "x".repeat(4097) }).success,
+    ).toBe(false);
+    expect(confirmEmailRequestSchema.parse({ token: "a.b.c" }).token).toBe(
+      "a.b.c",
+    );
+  });
+
+  it("a confirm answer names the address and one of three sessions", () => {
+    expect(
+      confirmEmailResponseSchema.safeParse({
+        confirmedEmail: "a@example.org",
+        session: "same",
+      }).success,
+    ).toBe(true);
+    expect(
+      confirmEmailResponseSchema.safeParse({
+        confirmedEmail: "a@example.org",
+        session: "mine",
+      }).success,
+    ).toBe(false);
   });
 });

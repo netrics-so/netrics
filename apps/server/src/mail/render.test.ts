@@ -28,10 +28,11 @@ describe("verification email", () => {
     expect(email.text).toBe(
       "Confirm your email address for netrics:\n\n" +
         `${URL_}\n\n` +
+        "The link works for 24 hours.\n\n" +
         "If you did not create an account, you can ignore this email.\n",
     );
     expect(email.html).toContain('<html lang="en">');
-    expect(email.html).toContain(">Verify email address</a>");
+    expect(email.html).toContain(">Confirm address</a>");
   });
 
   it("renders in German", () => {
@@ -40,10 +41,11 @@ describe("verification email", () => {
     expect(email.text).toBe(
       "Bestätige deine E-Mail-Adresse für netrics:\n\n" +
         `${URL_}\n\n` +
+        "Der Link gilt 24 Stunden.\n\n" +
         "Wenn du kein Konto erstellt hast, kannst du diese E-Mail ignorieren.\n",
     );
     expect(email.html).toContain('<html lang="de">');
-    expect(email.html).toContain(">E-Mail-Adresse bestätigen</a>");
+    expect(email.html).toContain(">Adresse bestätigen</a>");
   });
 });
 

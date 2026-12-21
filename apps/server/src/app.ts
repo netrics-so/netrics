@@ -200,6 +200,7 @@ export async function buildApp(
         setupRequired:
           config.signup === "closed" && (await countUsers(db)) === 0,
         signup: config.signup,
+        emailConfirmation: authService.emailConfirmation,
       }),
   );
 

@@ -1,5 +1,6 @@
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 
+import * as authSchema from "./auth-schema.js";
 import type { Db, Transaction } from "./context.js";
 import { invitations, users } from "./schema.js";
 
@@ -184,6 +185,41 @@ export async function acceptInvitation(
     }
     throw error;
   }
+}
+
+/**
+ * Accepts like acceptInvitation, and for an emailed invitation also
+ * confirms the account's address (holding the mailed link proves the
+ * mailbox), all in one transaction: previewInvitation, acceptInvitation,
+ * then the login record's flag, only while its address is the
+ * invitation's. Throws AcceptInvitationFailure as
+ * acceptInvitation does; nothing is written then. An invitation delivered
+ * as a link proves nothing and confirms nothing.
+ */
+export async function acceptInvitationConfirming(
+  db: Db,
+  tokenHash: string,
+  user: { userId: string; authUserId: string },
+): Promise<string> {
+  return db.transaction(async (tx) => {
+    const preview = await previewInvitation(tx, tokenHash);
+    const workspaceId = await acceptInvitation(tx, tokenHash, user.userId);
+    if (preview?.delivery === "email") {
+      // Only the address the mailed link proved: a login record whose
+      // address is another one stays unconfirmed.
+      await tx
+        .update(authSchema.user)
+        .set({ emailVerified: true })
+        .where(
+          and(
+            eq(authSchema.user.id, user.authUserId),
+            eq(authSchema.user.email, preview.email),
+            eq(authSchema.user.emailVerified, false),
+          ),
+        );
+    }
+    return workspaceId;
+  });
 }
 
 function acceptFailureReason(error: unknown): AcceptInvitationError | null {
