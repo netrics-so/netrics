@@ -206,7 +206,8 @@ export const ENTRY_CHECK_VARIANTS = [
  * strings are German: axe and the 320 px check of an entry state run in
  * German only (checkAreaPage's `checkLocale`, set here for every test
  * this declares). `body` declares the test per variant, as for
- * forEachPageVariant; the page's language is the variant's.
+ * forEachPageVariant; the page's language is the variant's (the check
+ * tests' browser asks for German, so a signed-out page is German too).
  */
 export function entryVariants(body: (v: Variant) => void): void {
   const inEntryState = () => {
@@ -239,6 +240,9 @@ export function entryVariants(body: (v: Variant) => void): void {
         "a state's checks run once, in Chromium",
       );
       inEntryState();
+      // The browser asks for German: a signed-out entry page is in the
+      // browser's language (an account's page in the account's).
+      test.use({ locale: "de-DE" });
       test.beforeEach(() => {
         checksOnly = true;
       });

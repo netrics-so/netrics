@@ -91,11 +91,13 @@ test.fixme("(Task 17) sign up, name the workspace, and finish the three steps of
     await pending.release();
   }
 
-  // All three done.
+  // All three done. Task 17 settles whether the card then shows its three
+  // "Done" steps or is gone (it shows "while one of its three steps is
+  // open"), and asserts that one.
   await gotoReady(page, `/workspaces/${workspaceId}`);
-  const steps = card(page, locale);
-  if (await steps.isVisible())
-    await expect(steps.getByText(t.done, { exact: true })).toHaveCount(3);
+  await expect(
+    card(page, locale).getByText(t.done, { exact: true }),
+  ).toHaveCount(3);
 });
 
 test.fixme("(Task 17) …/welcome redirects", async ({ page }, testInfo) => {

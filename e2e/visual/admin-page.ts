@@ -6,7 +6,7 @@ import {
   type AdminSeedOptions,
   type AdminWorkspace,
 } from "./admin-seed.ts";
-import type { Locale, Variant } from "./variants.ts";
+import type { Variant } from "./variants.ts";
 
 /**
  * How admin.visual.spec.ts opens a page of the Admin area, an entry page
@@ -17,15 +17,13 @@ import type { Locale, Variant } from "./variants.ts";
 /** What an entry page's state checks (axe, 320 px): its one `main`. */
 export const ENTRY_TARGET = "main";
 
-const acceptLanguage = (locale: Locale) =>
-  locale === "de" ? "de-DE,de;q=0.9" : "en-US,en;q=0.9";
-
 /**
  * A seeded workspace (`seed`: what the state needs), opened at `path` in
  * the variant's size, theme and language, with the page's clock at the
  * seed's. The seed's addresses come from the running test (test.info()).
- * The browser asks for the variant's language, so a signed-out page
- * (`account: "none"`) is in it too.
+ * A signed-in page is in the account's language (the seed signs up in
+ * the variant's); a signed-out one (`account: "none"`) in the browser's,
+ * which entryVariants sets to German for its German check tests.
  *
  * An entry page is snapped as the window shows it (its brand pane lies
  * outside `main`) and declared with entryVariants:
@@ -40,9 +38,6 @@ export async function openAdminPage(
   seed: Omit<AdminSeedOptions, "locale"> = {},
 ): Promise<AdminWorkspace> {
   const testInfo = test.info();
-  await page.setExtraHTTPHeaders({
-    "accept-language": acceptLanguage(v.locale),
-  });
   return openAreaPage(
     page,
     context,
