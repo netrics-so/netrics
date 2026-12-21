@@ -656,25 +656,25 @@ as an alert, but in the muted colour of any help line: `.studio .help`
 in `studio.css` outweighs `.studio .contrast-fail` and `-warn` in
 `globals.css`, as it has since October (#1327).
 
-| Spec section                                                                                  | State                                                                                                             | Issue        |
-| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------ |
-| Page patterns: card grid page, flyout as URL state, filter tiles and the search               | Met; the tiles count the whole list, the toolbar's count the search's result                                      | –            |
-| Overview: project scope, link cards, Screens before Recently changed, Get started, one notice | Met                                                                                                               | –            |
-| Dashboards: cards, tiles, search, sort, card menu, columns by one minimum width               | Met; two columns on a tablet, four at 1280 px, six at 1920 px                                                     | –            |
-| Create dashboard: Name first, then what to start from, formats, templates                     | Met                                                                                                               | –            |
-| Dashboard page: header, chip, Show on screens, TV mode, scroll view below                     | Met                                                                                                               | #1302, #1303 |
-| Show on screens: rows with status and what a tick replaces, one Save                          | Met; the Studio's dialog keeps its look                                                                           | –            |
-| Templates: index, badges, one update Banner, Installed table                                  | Met                                                                                                               | #1307        |
-| Install wizards, installed App Portfolio, Developer products, template update                 | Met                                                                                                               | #1306, #1322 |
-| Goals: tiles, table with progress, flyout                                                     | Met                                                                                                               | –            |
-| Themes: list, Customize, New theme, editor with Edit and Preview                              | Met                                                                                                               | #1256        |
-| Screens: tiles, table, flyout with health, settings and scope; pairing flyout and page        | Met; the pairing form names the workspace and warns                                                               | #1273        |
-| No horizontal scrolling at 320 px                                                             | Met on every walked page, both themes and languages                                                               | –            |
-| Keyboard only                                                                                 | Met: header, tiles, toolbar, then each card's or row's link and its menu; a flyout keeps Tab inside               | –            |
-| Phones: filter tiles compact, two per row                                                     | Two per row at 375 px; one per row where the group is narrower than 340 px (320 px), so no label is cut (#1231)   | Owner        |
-| Empty slides on thumbnails                                                                    | Drawn as a dark block; the seed's dashboards have empty first slides                                              | #1220        |
-| The Studio's goal dialog and "Show on screens" dialog, the theme previews                     | Met; both dialogs look as at the stage's start; the inspector's accent hint is never red or amber (since October) | #1327        |
-| TV, kiosk and Studio canvas baselines unchanged                                               | Met: the nine baselines byte-identical                                                                            | –            |
+| Spec section                                                                                  | State                                                                                                                                   | Issue        |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Page patterns: card grid page, flyout as URL state, filter tiles and the search               | Met after the final review: Goals counted its tiles under the search until its fix wave; now all three Build lists count the whole list | –            |
+| Overview: project scope, link cards, Screens before Recently changed, Get started, one notice | Met                                                                                                                                     | –            |
+| Dashboards: cards, tiles, search, sort, card menu, columns by one minimum width               | Met; two columns on a tablet, four at 1280 px, six at 1920 px                                                                           | –            |
+| Create dashboard: Name first, then what to start from, formats, templates                     | Met                                                                                                                                     | –            |
+| Dashboard page: header, chip, Show on screens, TV mode, scroll view below                     | Met                                                                                                                                     | #1302, #1303 |
+| Show on screens: rows with status and what a tick replaces, one Save                          | Met; the Studio's dialog keeps its look                                                                                                 | –            |
+| Templates: index, badges, one update Banner, Installed table                                  | Met                                                                                                                                     | #1307        |
+| Install wizards, installed App Portfolio, Developer products, template update                 | Met                                                                                                                                     | #1306, #1322 |
+| Goals: tiles, table with progress, flyout                                                     | Met                                                                                                                                     | –            |
+| Themes: list, Customize, New theme, editor with Edit and Preview                              | Met                                                                                                                                     | #1256        |
+| Screens: tiles, table, flyout with health, settings and scope; pairing flyout and page        | Met; the pairing form names the workspace and warns                                                                                     | #1273        |
+| No horizontal scrolling at 320 px                                                             | Met on every walked page, both themes and languages                                                                                     | –            |
+| Keyboard only                                                                                 | Met: header, tiles, toolbar, then each card's or row's link and its menu; a flyout keeps Tab inside                                     | –            |
+| Phones: filter tiles compact, two per row                                                     | Two per row at 375 px; one per row where the group is narrower than 340 px (320 px), so no label is cut (#1231)                         | Owner        |
+| Empty slides on thumbnails                                                                    | Drawn as a dark block; the seed's dashboards have empty first slides                                                                    | #1220        |
+| The Studio's goal dialog and "Show on screens" dialog, the theme previews                     | Met; both dialogs look as at the stage's start; the inspector's accent hint is never red or amber (since October)                       | #1327        |
+| TV, kiosk and Studio canvas baselines unchanged                                               | Met: the nine baselines byte-identical                                                                                                  | –            |
 
 No new deviation was found; the small items the walk met are already on
 #1220.
@@ -682,11 +682,16 @@ No new deviation was found; the small items the walk met are already on
 ### Tile figures and the search
 
 The Build area's filter tiles count the whole list, whatever the search
-(spec, "Filter tiles and the search"); the Data area's Connected page
-counts its tiles under the search (`sourceCounts(rows, search)`). Not
-reconciled: either way is one argument in one place (`sources-table.tsx`
-or the Build pages' count functions), but it changes the figures a person
-sees and their tests. Open for the owner below.
+(spec, "Filter tiles and the search"): Dashboards and Screens did from
+the start; Goals counted under the search until the stage's final review
+found it (pages I2) and its fix wave changed it, so at the close of the
+stage all three Build lists count the whole list. The Data area's
+Connected page counts its tiles under the search
+(`sourceCounts(rows, search)`), the one page that does. Not reconciled:
+either way is one argument in one place (`sources-table.tsx` or the
+Build pages' count functions), but it changes the figures a person sees
+and their tests. Open for the owner below: three Build lists one way,
+one Data page the other.
 
 ### Known gaps
 
@@ -836,8 +841,9 @@ Choices made during the stage, each to keep or change:
 - On phones a group of filter tiles is two per row, and one per row
   where the group is narrower than 340 px (a 320 px phone), so no label
   is cut (#1231).
-- Tile figures and the search: the Build pages count the whole list,
-  Connected (Data) counts under the search; one rule for both is open.
+- Tile figures and the search: the three Build lists (Dashboards,
+  Screens, Goals) count the whole list, Connected (Data) counts under the
+  search; one rule for both is open.
 - Demo data for the preview workspace: goals, screens, a theme, and apps
   in the store sources, so the Build pages show more than empty states.
 - Branch protection on `main` before the redesign merges.

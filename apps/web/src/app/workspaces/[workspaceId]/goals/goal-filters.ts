@@ -6,9 +6,9 @@ import { searchKey } from "@/components/page/search-key";
 /*
  * The Goals list's filters (spec "Goals"): one filter tile at a time (All,
  * Reached, In progress, No data) and a search by name, both in the URL
- * (`?show=&q=`, defaults left out). The list is whole on the client, so
- * the tiles and the table count the same goals with these functions: a
- * pressed tile's figure is the table's total.
+ * (`?show=&q=`, defaults left out). The list is whole on the client; the
+ * tiles count the whole list whatever the search, and a pressed tile's
+ * figure is the table's total while nothing is searched.
  */
 
 /** A filter tile. */
@@ -82,19 +82,19 @@ export function filterGoals<T extends Goal>(
   );
 }
 
-/** Each tile's figure under the search: what the table shows with it pressed. */
-export function goalCounts(
-  goals: readonly Goal[],
-  q: string,
-): Record<GoalShow, number> {
-  const found = filterGoals(goals, "all", q);
+/**
+ * Each tile's figure: the whole list, whatever the search (the Build
+ * area's rule, as Dashboards and Screens); the toolbar's count says what
+ * the search leaves.
+ */
+export function goalCounts(goals: readonly Goal[]): Record<GoalShow, number> {
   const counts: Record<GoalShow, number> = {
-    all: found.length,
+    all: goals.length,
     reached: 0,
     running: 0,
     nodata: 0,
   };
-  for (const goal of found)
+  for (const goal of goals)
     for (const show of GOAL_SHOWS) if (shows(goal, show)) counts[show] += 1;
   return counts;
 }

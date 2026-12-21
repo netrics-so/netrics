@@ -464,7 +464,7 @@ export function GoalsList({
     [goals, metrics, timeZone, locale, t],
   );
   const search = useDeferredValue(query.q);
-  const counts = useMemo(() => goalCounts(goals, search), [goals, search]);
+  const counts = useMemo(() => goalCounts(goals), [goals]);
   const shown = useMemo(() => {
     const visible = new Set(
       filterGoals(goals, query.show, search).map((goal) => goal.id),

@@ -178,6 +178,23 @@ describe("GoalsList", () => {
     ]);
   });
 
+  it("the tiles count the whole list whatever the search; the toolbar says what it leaves", async () => {
+    await mount(GOALS, OWNER, "?q=stretch");
+    expect(names()).toEqual(["Visitor stretch"]);
+    const tiles = [
+      ...document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"),
+    ].map((tile) => tile.textContent);
+    expect(tiles).toEqual([
+      `All3${t.tileDescriptions.all}`,
+      `Reached1${t.tileDescriptions.reached}`,
+      `In progress1${t.tileDescriptions.running}`,
+      `No data1${t.tileDescriptions.nodata}`,
+    ]);
+    expect(
+      document.querySelector('[role="search"]')?.parentElement?.textContent,
+    ).toContain("1 of 3");
+  });
+
   it("a progress of 1.4 renders a full bar and “140%”", async () => {
     await mount([over]);
     const bar = rows()[0]!.querySelector('[role="progressbar"]')!;
