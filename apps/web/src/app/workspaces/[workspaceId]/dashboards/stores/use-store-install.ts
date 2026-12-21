@@ -7,13 +7,17 @@ import type { StoreTemplateOptions } from "@netrics/contracts";
 import {
   ApiError,
   apiErrorMessage,
-  dashboardExists,
   installStoreTemplate,
   listConnectionResources,
   listStoreTemplateOptions,
-  readStoreTemplateInstalls,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import {
+  restoreKeptInstall,
+  templateInstallKey,
+  writeKeptInstall,
+  type MadeInstall,
+} from "@/lib/template-install-session";
 import { randomUuid } from "@/lib/uuid";
 
 import {
@@ -107,68 +111,14 @@ function initialSelection(
 }
 
 /** The install this browser session made, as Done shows it. */
-export type StoreInstallResult = {
-  requestId: string;
-  dashboardId: string;
-  /** The dashboard's name, as it was sent. */
-  name: string;
-  /** The apps on the overview only (past the dashboard's limits). */
-  omitted: string[];
-};
+export type StoreInstallResult = MadeInstall;
 
 /**
- * Where the session keeps the install it just made, per workspace: ids
- * and names only. So a reload on Done, a link to any step, or Back from
- * the new dashboard shows Done for it instead of a fresh wizard that
- * would install a second portfolio; "Install another" clears it.
+ * Where the session keeps the install it just made, per workspace
+ * (lib/template-install-session): ids and names only.
  */
 export function storeInstallKey(workspaceId: string): string {
-  return `netrics.templateInstall.stores.${workspaceId}`;
-}
-
-/**
- * What the session keeps: the install made (a result), or one sent and
- * not answered yet (`dashboardId` missing: the page was left while it
- * was on its way, or its answer was lost).
- */
-type Kept = Omit<StoreInstallResult, "dashboardId" | "omitted"> &
-  Partial<Pick<StoreInstallResult, "dashboardId" | "omitted">>;
-
-function readInstalled(workspaceId: string): Kept | null {
-  try {
-    const raw = window.sessionStorage.getItem(storeInstallKey(workspaceId));
-    if (!raw) return null;
-    const value = JSON.parse(raw) as Partial<StoreInstallResult>;
-    if (typeof value.requestId !== "string" || typeof value.name !== "string")
-      return null;
-    return {
-      requestId: value.requestId,
-      name: value.name,
-      ...(typeof value.dashboardId === "string"
-        ? { dashboardId: value.dashboardId }
-        : {}),
-      ...(Array.isArray(value.omitted)
-        ? {
-            omitted: value.omitted.filter(
-              (app): app is string => typeof app === "string",
-            ),
-          }
-        : {}),
-    };
-  } catch {
-    // No storage (private mode, blocked): Done lasts for this page only.
-    return null;
-  }
-}
-
-function writeInstalled(workspaceId: string, value: Kept | null): void {
-  try {
-    const key = storeInstallKey(workspaceId);
-    if (value) window.sessionStorage.setItem(key, JSON.stringify(value));
-    else window.sessionStorage.removeItem(key);
-  } catch {
-    // As above.
-  }
+  return templateInstallKey("stores", workspaceId);
 }
 
 export function useStoreInstall(input: StoreInstallInput) {
@@ -477,6 +427,7 @@ export function useStoreInstall(input: StoreInstallInput) {
     );
     return pending.length
       ? t("errors.sourceUnusable", {
+          count: pending.length,
           names: new Intl.ListFormat(locale, { type: "conjunction" }).format(
             pending.map((connection) => connection.name),
           ),
@@ -496,7 +447,7 @@ export function useStoreInstall(input: StoreInstallInput) {
         // Kept before it is sent: leaving while it is on its way, and
         // coming back, never installs a second one (the same request id
         // answers the same install, or is refused for other choices).
-        writeInstalled(workspaceId, {
+        writeKeptInstall("stores", workspaceId, {
           requestId: sent.requestId,
           name: sent.name,
         });
@@ -508,7 +459,7 @@ export function useStoreInstall(input: StoreInstallInput) {
           name: sent.name,
           omitted: answer.omittedApps ?? [],
         };
-        writeInstalled(workspaceId, made);
+        writeKeptInstall("stores", workspaceId, made);
         setResult(made);
         return true;
       } catch (cause) {
@@ -542,51 +493,14 @@ export function useStoreInstall(input: StoreInstallInput) {
   // request id. Until then the wizard shows no step (`checked`).
   const [checked, setChecked] = useState(false);
   useEffect(() => {
-    const kept = readInstalled(workspaceId);
-    if (!kept) {
-      setChecked(true);
-      return;
-    }
     let alive = true;
-    readStoreTemplateInstalls(workspaceId)
-      .then(
-        ({ installs }) =>
-          installs.find((entry) => entry.requestId === kept.requestId) ?? null,
-        () => undefined,
-      )
-      .then(async (listed) => {
+    void restoreKeptInstall("stores", workspaceId)
+      .then((kept) => {
         if (!alive || installed.current) return;
-        const dashboardId =
-          listed === undefined
-            ? kept.dashboardId
-            : listed?.dashboardIds.find(
-                (id) => !kept.dashboardId || id === kept.dashboardId,
-              );
-        // The install's list keeps a deleted dashboard's id: Done links to
-        // one that still exists only (a failed read counts as there).
-        const there = dashboardId
-          ? await dashboardExists(workspaceId, dashboardId).catch(() => true)
-          : false;
-        if (!alive || installed.current) return;
-        if (dashboardId && there) {
-          // Made (and still there, or the list could not be read).
-          const made: StoreInstallResult = {
-            requestId: kept.requestId,
-            dashboardId,
-            name: kept.name,
-            omitted: kept.omitted ?? [],
-          };
+        if (kept.kind === "made") {
           installed.current = true;
-          writeInstalled(workspaceId, made);
-          setResult(made);
-        } else if (kept.dashboardId || dashboardId) {
-          // Made, and gone since (the install, or its dashboard): a
-          // fresh wizard.
-          writeInstalled(workspaceId, null);
-        } else {
-          // Sent, not answered, not listed (yet): its request id again.
-          setRequestId(kept.requestId);
-        }
+          setResult(kept.install);
+        } else if (kept.kind === "pending") setRequestId(kept.requestId);
       })
       .finally(() => {
         if (alive) setChecked(true);
@@ -601,7 +515,7 @@ export function useStoreInstall(input: StoreInstallInput) {
    * a new wizard with its own request id.
    */
   function startOver() {
-    writeInstalled(workspaceId, null);
+    writeKeptInstall("stores", workspaceId, null);
     installed.current = false;
     inFlight.current = null;
     setResult(null);

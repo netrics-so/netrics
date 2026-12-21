@@ -2218,6 +2218,16 @@ export function readDeveloperTemplateOptions(
     storesPath(workspaceId, "developer"),
   );
 }
+/** The same in the browser, when the page could not read it (Try again). */
+export function getDeveloperTemplateOptions(
+  workspaceId: string,
+): Promise<DeveloperTemplateOptions> {
+  return browserSend(
+    developerTemplateOptionsSchema,
+    "GET",
+    storesPath(workspaceId, "developer"),
+  );
+}
 /** Installs the Developer Portfolio (#876). */
 export function installDeveloperTemplate(
   workspaceId: string,

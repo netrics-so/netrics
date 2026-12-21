@@ -373,8 +373,6 @@ export const LEGACY_WEB = [
     "dashboards/\\[dashboardId\\]/tv/page.tsx", // stage 3
     "dashboards/\\[dashboardId\\]/tv/tv-dashboard.tsx", // stage 3
     "dashboards/\\[dashboardId\\]/use-server-refresh.ts", // stage 3
-    "dashboards/developer/developer-template-form.tsx", // stage 3
-    "dashboards/developer/page.tsx", // stage 3
     "dashboards/developer/products/\\[requestId\\]/developer-products.tsx", // stage 3
     "dashboards/developer/products/\\[requestId\\]/page.tsx", // stage 3
     "dashboards/stores/page.tsx", // stage 3

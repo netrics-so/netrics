@@ -2,13 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-} from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 
 import type { StoreTemplateOptions } from "@netrics/contracts";
@@ -20,7 +14,7 @@ import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 import { ShallowLink } from "@/components/page/shallow-link";
 import { appPortfolioHref, templatesHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
-import { usePressGate } from "@/lib/press-gate";
+import { deliberate, noRepeat, usePressGate } from "@/lib/press-gate";
 import {
   pushPageState,
   replacePageState,
@@ -61,21 +55,6 @@ const FIELD_IDS = {
   scope: APP_FIELD,
   products: PRODUCTS_FIELD,
 } as const;
-
-/**
- * A footer press that is the person's own decision on this step: not the
- * second click of a double click (`detail` > 1), which the browser hit-
- * tests anew after the step changed, so it lands on the next step's
- * button.
- */
-function deliberate(event: MouseEvent<HTMLButtonElement>): boolean {
-  return event.detail <= 1;
-}
-/** A held Enter repeats: only its first press acts. */
-function noRepeat(event: KeyboardEvent<HTMLButtonElement>): void {
-  if (event.repeat && (event.key === "Enter" || event.key === " "))
-    event.preventDefault();
-}
 
 /** A step's control to focus once that step shows. */
 type PendingFocus = { step: StoreInstallStep; id: string };
@@ -340,8 +319,7 @@ export function InstallWizard({
         <Button
           key="continue"
           icon="chevron-right"
-          onPointerDown={gate.onPointerDown}
-          onKeyDown={gate.onKeyDown}
+          {...gate.buttonProps}
           onClick={(event) => {
             if (gate.accept(event)) go("review");
           }}
@@ -364,8 +342,7 @@ export function InstallWizard({
                 }),
               }
             : {})}
-          onPointerDown={gate.onPointerDown}
-          onKeyDown={gate.onKeyDown}
+          {...gate.buttonProps}
           onClick={(event) => void create(event)}
         >
           {busy ? t("footer.creating") : t("footer.create")}

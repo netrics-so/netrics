@@ -128,28 +128,7 @@ export const dashboardsEn = {
   /** The Developer Portfolio template (#876). */
   developerTemplate: {
     title: "Developer portfolio",
-    subtitle:
-      "What is down, what shipped today, this month's spend and active users, with one slide per project. Numbers stay editable measures.",
-    back: "Back to dashboards",
-    roleCannot:
-      "A workspace editor, admin or owner can install these templates.",
     defaultName: "Developer portfolio",
-    empty:
-      "Connect Railway, Vercel, Hetzner Cloud, HTTP checks, PostHog, Search Console, App Store Connect or Google Play to start.",
-    connect: "Connect sources",
-    name: "Dashboard name",
-    connections: "1. Choose sources",
-    connectionsHelp:
-      "Any mix works: a source you leave out just leaves its numbers out.",
-    projectsTitle: "2. Projects",
-    projectsHelp:
-      "Each project gets a slide. A source's resources belong to the project the connection is in; you can relink them later in the links table under Data.",
-    noProjects:
-      "This workspace has no projects yet: the dashboard starts with the overview only.",
-    inProject: "Project: {name}",
-    noProject: "No project",
-    resources: "{count, plural, one {# resource} other {# resources}}",
-    setupPending: "Finish setup",
     connectors: {
       railway: "Railway",
       vercel: "Vercel",
@@ -160,18 +139,98 @@ export const dashboardsEn = {
       "app-store-connect": "App Store Connect",
       "google-play": "Google Play",
     },
-    install: "Create dashboard",
-    chosen:
-      "{count, plural, one {# source} other {# sources}} chosen, at most {max}.",
-    tooMany: "Choose at most {max} sources: one dashboard reads up to {max}.",
-    installing: "Creating…",
-    omitted: "The dashboard is full: {names} show in the overview only.",
-    open: "Open the dashboard",
-    installed: "Your developer portfolios",
-    installedHelp:
-      "Add a product to one of them: its app, website, services and checks get a slide.",
-    productsLink: "Products",
-    productsLinkNamed: "Products of {name}",
+  },
+  developerInstall: {
+    title: "Install Developer portfolio",
+    description:
+      "What is down, what shipped today, this month's spend and active users, with one slide per project. Numbers stay editable measures.",
+    back: "Back to Templates",
+    stepper: {
+      label: "Install steps",
+      compact: "Step {current} of {total}",
+      completed: "completed",
+      upcoming: "not started",
+      steps: {
+        sources: "Sources",
+        review: "Review",
+        done: "Done",
+      },
+    },
+    footer: {
+      back: "Back",
+      continue: "Continue",
+      create: "Create dashboard",
+      creating: "Creating dashboard…",
+    },
+    sources: {
+      title: "Name it and choose its sources",
+      name: "Dashboard name",
+      nameHelp: "Shown on the dashboard and on every screen that shows it.",
+      nameMissing: "Enter a name for the dashboard.",
+      label: "Sources",
+      help: "Any mix works: a source you leave out just leaves its numbers out. {count, plural, =0 {None chosen} one {# chosen} other {# chosen}}, at most {max}.",
+      tooMany: "Choose at most {max} sources: one dashboard reads up to {max}.",
+      none: "Choose at least one source.",
+      noneReady: "Finish setting up a source first.",
+      row: "{connector} · {count, plural, one {# resource} other {# resources}} · {project}",
+      inProject: "Project: {name}",
+      noProject: "No project",
+      pending: "Setup unfinished",
+      pendingReason: "Finish its setup before you can choose it.",
+      finishSetup: "Finish setting up {name}",
+      loading: "Loading your sources…",
+      loadFailed: "Your sources could not be loaded.",
+      retry: "Try again",
+      emptyTitle: "Connect a source first",
+      emptyText:
+        "The Developer portfolio reads Railway, Vercel, Hetzner Cloud, HTTP checks, PostHog, Search Console, App Store Connect or Google Play. Add one as a source, then come back here through Templates and Developer portfolio.",
+      emptyNoRole:
+        "The Developer portfolio reads Railway, Vercel, Hetzner Cloud, HTTP checks, PostHog, Search Console, App Store Connect or Google Play. A workspace editor, admin or owner can add one as a source.",
+      addSource: "Add source",
+    },
+    review: {
+      title: "Check and create",
+      facts: {
+        name: "Dashboard",
+        sources: "Sources",
+        slides: "Slides",
+      },
+      source: "{name} ({connector})",
+      slidesProjects: "An overview, then one slide per project: {projects}",
+      slidesOverview:
+        "The overview only: none of the chosen sources is in a project.",
+      slidesNoProject: "Sources without a project count in the overview only.",
+      creates: "What creating it does",
+      createsDashboard:
+        "Creates the dashboard “{name}” and, in Data & measures, its preparations and measures, published so the numbers show at once.",
+      createsReads:
+        "Reads what the chosen sources already collect; nothing changes in the sources themselves.",
+      createsScreens:
+        "Changes no screen: the dashboard shows on a screen only once you show it there.",
+      createsUndo:
+        "They are yours to change: the products and their slides from Templates, a resource's project in the links table under Data, the slides and widgets in the Studio. Deleting the dashboard from its page keeps the data.",
+      issues: "Before you create it",
+      issueName: "Enter a name for the dashboard.",
+      blocked:
+        "{count, plural, one {Fill in # item first.} other {Fill in # items first.}}",
+      failed: "The dashboard could not be created",
+      failedText: "Your choices are kept. {reason}",
+    },
+    done: {
+      title: "{name} is ready",
+      text: "The dashboard has its overview and slides. Add a product to give its app, website, services and checks a slide of their own. No screen shows it yet: show it on one whenever you like.",
+      omitted:
+        "A dashboard shows at most 12 slides and 48 data widgets, so these projects appear on the overview only: {projects}.",
+      open: "Open dashboard",
+      products: "Add products",
+      another: "Install another Developer portfolio",
+    },
+    errors: {
+      sourceUnusable:
+        "{count, plural, one {{names} can no longer be used. Finish its setup, or install from the other sources.} other {{names} can no longer be used. Finish their setup, or install from the other sources.}}",
+      sourceGone:
+        "A source you chose was deleted meanwhile. Check the sources and continue.",
+    },
   },
   developerProducts: {
     title: "Products",
@@ -1110,7 +1169,7 @@ export const dashboardsEn = {
     },
     errors: {
       sourceUnusable:
-        "{names} can no longer be used. Finish its setup, or install from the other sources.",
+        "{count, plural, one {{names} can no longer be used. Finish its setup, or install from the other sources.} other {{names} can no longer be used. Finish their setup, or install from the other sources.}}",
       sourceGone:
         "A source you chose was deleted meanwhile. Check the sources and continue.",
       scopeInvalid:
