@@ -381,6 +381,83 @@ describe("useStoreInstall: the install request", () => {
     expect(hook.state.selected).toEqual([APPLE]);
   });
 
+  it("a refused source takes the wizard back to Sources and drops a link it leaves without apps", async () => {
+    installStoreTemplate.mockRejectedValue(
+      new ApiError(409, "connection_setup_pending"),
+    );
+    listStoreTemplateOptions.mockResolvedValue({
+      connections: options.connections.map((connection) =>
+        connection.id === PLAY
+          ? { ...connection, setupPending: true }
+          : connection,
+      ),
+    });
+    await mount();
+    await run(() => {
+      hook.confirmSources();
+    });
+    await run(() =>
+      hook.addGroup(hook.apps.filter((app) => app.connectionId === PLAY)),
+    );
+    expect(hook.sources).toBe(2);
+    expect(hook.state.groups).toHaveLength(1);
+    await run(() => hook.install());
+    // Sources to confirm again (as the Developer Portfolio's), and the
+    // link whose apps all went, as unticking the source by hand drops it.
+    expect(hook.sources).toBe(0);
+    expect(hook.state.groups).toEqual([]);
+  });
+
+  it("a request id answered for other choices (409 reused) shows Done for that install", async () => {
+    installStoreTemplate.mockRejectedValueOnce(
+      new ApiError(409, "store_template_request_reused"),
+    );
+    await mount();
+    await run(() => hook.setName("Second try"));
+    const requestId = () =>
+      (installStoreTemplate.mock.calls[0]![1] as { requestId: string })
+        .requestId;
+    readStoreTemplateInstalls.mockImplementation(async () => ({
+      installs: [
+        {
+          requestId: requestId(),
+          name: "First try",
+          dashboardIds: [DASHBOARD],
+        },
+      ],
+    }));
+    let ok = false;
+    await run(async () => {
+      ok = await hook.install();
+    });
+    expect(ok).toBe(true);
+    expect(hook.error).toBeNull();
+    // The install that exists, with its own name, not the later attempt's.
+    expect(hook.result).toEqual({
+      requestId: requestId(),
+      dashboardId: DASHBOARD,
+      name: "First try",
+      omitted: [],
+    });
+  });
+
+  it("a request id whose install was removed (409) gets a new one: Create makes a new install", async () => {
+    installStoreTemplate.mockRejectedValueOnce(
+      new ApiError(409, "store_template_removed"),
+    );
+    installStoreTemplate.mockResolvedValueOnce(answered);
+    await mount();
+    await run(() => hook.install());
+    expect(hook.error).toBeTruthy();
+    await run(() => hook.install());
+    const ids = installStoreTemplate.mock.calls.map(
+      (call) => (call[1] as { requestId: string }).requestId,
+    );
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).not.toBe(ids[0]);
+    expect(hook.result?.dashboardId).toBe(DASHBOARD);
+  });
+
   it("an app outside the chosen sources is an error at Scope", async () => {
     installStoreTemplate.mockRejectedValue(
       new ApiError(400, "store_scope_invalid"),

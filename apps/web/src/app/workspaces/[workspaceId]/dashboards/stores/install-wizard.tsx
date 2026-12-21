@@ -1,26 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 
 import type { StoreTemplateOptions } from "@netrics/contracts";
 import { Button } from "@netrics/ui/components/button";
-import { Skeleton } from "@netrics/ui/components/skeleton";
-import { Stepper, type StepperStep } from "@netrics/ui/components/stepper";
 import { WizardFrame } from "@netrics/ui/components/wizard-frame";
 
-import { ShallowLink } from "@/components/page/shallow-link";
+import { useInstallWizard } from "@/components/build/use-install-wizard";
 import { appPortfolioHref, templatesHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
-import { deliberate, noRepeat, usePressGate } from "@/lib/press-gate";
-import {
-  pushPageState,
-  replacePageState,
-  useFinishedPageStates,
-  useLeaveGuard,
-} from "@/lib/leave-guard";
+import { deliberate, noRepeat } from "@/lib/press-gate";
 
 import {
   STORE_INSTALL_STEPS,
@@ -56,22 +48,6 @@ const FIELD_IDS = {
   products: PRODUCTS_FIELD,
 } as const;
 
-/** A step's control to focus once that step shows. */
-type PendingFocus = { step: StoreInstallStep; id: string };
-
-/** Focuses `id`, or the first control inside it (a group of boxes). */
-function focusControl(id: string) {
-  const element = document.getElementById(id);
-  if (!element) return;
-  const control = element.matches("input, button, a[href], [tabindex]")
-    ? element
-    : (element.querySelector<HTMLElement>(
-        'input:not([type="hidden"]), button, a[href], [tabindex="0"]',
-      ) ?? element);
-  control.focus({ preventScroll: true });
-  control.scrollIntoView?.({ block: "center" });
-}
-
 /*
  * Install the App Portfolio (stage 3, plan Task 22; spec "Templates"): a
  * WizardFrame with a Stepper and `?step=` (Sources, Scope, Products,
@@ -83,7 +59,9 @@ function focusControl(id: string) {
  * choice and never asks, and Back or a link out of the wizard asks while
  * anything was changed. The step shown is resolved from the URL and what
  * is filled in (resolveStoreStep): never ahead of it, and Done once the
- * dashboard exists, so the install is never offered twice.
+ * dashboard exists, so the install is never offered twice. The shell
+ * (URL, guard, finished flow, gate, focus, Stepper) is the one both
+ * template wizards share: components/build/use-install-wizard.
  *
  * Errors: Continue on Scope without an app says so at the app picker; an
  * error the server ties to a choice opens its step and focuses its
@@ -99,8 +77,6 @@ export function InstallWizard({
   canFixSources,
 }: InstallWizardProps) {
   const t = useT("storeInstall");
-  const common = useT("common");
-  const router = useRouter();
   const params = useSearchParams();
   const install = useStoreInstall({
     workspaceId,
@@ -111,77 +87,53 @@ export function InstallWizard({
   const base = appPortfolioHref(workspaceId);
   const connection = params.get("connection");
   const requested = params.get("step") ?? undefined;
+  const installed = install.result !== null;
   const step = resolveStoreStep(requested, {
     sources: install.sources,
     scopeChosen: install.scopeChosen,
-    installed: install.result !== null,
+    installed,
   });
   const index = STORE_INSTALL_STEPS.indexOf(step);
   const href = (target: StoreInstallStep) =>
     storeStepHref(base, target, connection);
-  /** To a step: one history entry, none for the step already shown. */
-  const go = (target: StoreInstallStep) => {
-    const next = href(target);
-    if (next !== window.location.pathname + window.location.search)
-      pushPageState(next);
-  };
-
-  // Changed and not installed: leaving asks, browser Back included.
-  const leaveDialog = useLeaveGuard(install.dirty, common("leaveUnsaved"), {
-    history: true,
-    // Leave at a Back with nothing of the app below (a new tab): to
-    // Templates, not nowhere.
-    onLeaveInPlace: () => router.push(templatesHref(workspaceId)),
-  });
-
-  // A `?step=` the choices do not reach (a reload, a link typed by hand,
-  // Back or Forward to a step the choices no longer reach) is written as
-  // the step shown, whenever the URL changes to one, once the sources are
-  // known. Not once installed: every step shows Done then.
-  // Not before the session's install was looked for: a reload on Done
-  // or Back from its dashboard must not be written as another step.
-  const known = install.optionsState === "ready" && install.checked;
-  const installed = install.result !== null;
-  useEffect(() => {
-    if (!known || installed) return;
-    if (requested !== undefined && requested !== step)
-      replacePageState(href(step));
-    // href follows base and connection, which the URL holds.
-  }, [known, installed, requested, step]);
-
-  // Installed: Done for what it made on every step, and one Back from it
-  // leaves the wizard, past its steps (lib/leave-guard).
-  useFinishedPageStates(step === "done" && installed);
-
-  // The action of a step that just appeared ("Create dashboard", and the
-  // Continue that leads to Review) takes a pointer press only once the
-  // step has been on screen for a moment (usePressGate): a double click,
-  // a slow second click or a double tap that began on the step before
-  // never installs. Keyboard presses count at once.
-  const gate = usePressGate(step);
-
-  // The focus after a step change goes to the title (WizardFrame), unless
-  // a field is waiting for it: this effect runs after the frame's.
-  const [pendingFocus, setPendingFocus] = useState<PendingFocus | null>(null);
-  useEffect(() => {
-    if (!pendingFocus || pendingFocus.step !== step) return;
-    focusControl(pendingFocus.id);
-    setPendingFocus(null);
-  }, [pendingFocus, step]);
-  const focusOn = (target: StoreInstallStep, id: string) => {
-    setPendingFocus({ step: target, id });
-    if (target !== step) go(target);
-  };
-
-  // An error the server tied to a choice: to its step, at its field.
   const fieldError = install.fieldError;
-  const shownError = useRef(fieldError);
-  useEffect(() => {
-    if (!fieldError || shownError.current === fieldError) return;
-    shownError.current = fieldError;
-    focusOn(fieldError.step, FIELD_IDS[fieldError.field]);
-    // focusOn reads the step of this render.
-  }, [fieldError]);
+  const wizard = useInstallWizard({
+    steps: STORE_INSTALL_STEPS,
+    step,
+    requested,
+    href,
+    checked: install.checked,
+    known: installed || install.optionsState === "ready",
+    installed,
+    dirty: install.dirty,
+    focusTarget: fieldError
+      ? {
+          step: fieldError.step,
+          id: FIELD_IDS[fieldError.field],
+          error: fieldError,
+        }
+      : null,
+    install: install.install,
+    startOver: () => {
+      install.startOver();
+      setReviewSeen(false);
+    },
+    leaveTo: templatesHref(workspaceId),
+    labels: {
+      steps: {
+        sources: t("stepper.steps.sources"),
+        scope: t("stepper.steps.scope"),
+        products: t("stepper.steps.products"),
+        review: t("stepper.steps.review"),
+        done: t("stepper.steps.done"),
+      },
+      label: t("stepper.label"),
+      compact: (current, total) => t("stepper.compact", { current, total }),
+      completed: t("stepper.completed"),
+      upcoming: t("stepper.upcoming"),
+    },
+  });
+  const { go, focusOn, gate } = wizard;
 
   // Once the review named what is missing, Products says it at each field.
   const [reviewSeen, setReviewSeen] = useState(false);
@@ -194,57 +146,6 @@ export function InstallWizard({
   useEffect(() => {
     if (install.scopeComplete) setAppMissing(false);
   }, [install.scopeComplete]);
-
-  const stepLabels = {
-    sources: t("stepper.steps.sources"),
-    scope: t("stepper.steps.scope"),
-    products: t("stepper.steps.products"),
-    review: t("stepper.steps.review"),
-    done: t("stepper.steps.done"),
-  };
-  const steps: StepperStep[] = STORE_INSTALL_STEPS.map((id, at) => {
-    const state = at < index ? "done" : at === index ? "current" : "upcoming";
-    // A done step is a link back while the choices can change.
-    const link = state === "done" && install.result === null;
-    return {
-      id,
-      label: stepLabels[id],
-      state,
-      ...(link ? { render: <ShallowLink href={href(id)} /> } : {}),
-    };
-  });
-  const stepper = (
-    <Stepper
-      label={t("stepper.label")}
-      compactText={t("stepper.compact", {
-        current: index + 1,
-        total: STORE_INSTALL_STEPS.length,
-      })}
-      stateLabels={{
-        done: t("stepper.completed"),
-        upcoming: t("stepper.upcoming"),
-      }}
-      steps={steps}
-    />
-  );
-
-  // One install at a time (the hook sends once; a second press waits for
-  // the same answer), and one move to Done for it.
-  const toDone = useRef(false);
-  const create = async (event: MouseEvent<HTMLButtonElement>) => {
-    if (!gate.accept(event) || install.missing.length) return;
-    if ((await install.install()) && !toDone.current) {
-      toDone.current = true;
-      go("done");
-    }
-  };
-  /** "Install another": forget the made one, a new wizard from Sources. */
-  const startOver = () => {
-    install.startOver();
-    toDone.current = false;
-    setReviewSeen(false);
-    go("sources");
-  };
 
   const busy = install.submitting;
   // Keyed footer buttons keep each its own node (React unwraps the
@@ -343,7 +244,7 @@ export function InstallWizard({
               }
             : {})}
           {...gate.buttonProps}
-          onClick={(event) => void create(event)}
+          onClick={(event) => wizard.create(event, install.missing.length > 0)}
         >
           {busy ? t("footer.creating") : t("footer.create")}
         </Button>
@@ -362,19 +263,15 @@ export function InstallWizard({
       // Until the session's install was looked for (a moment after
       // hydration): the frame without a step, so neither the screen nor
       // the URL shows a step that is not the one to show.
-      stepper={install.checked ? stepper : null}
+      stepper={wizard.stepper}
       step={step}
       footer={install.checked ? footer : null}
       data-testid="store-install"
       {...(install.checked ? { "data-step": step } : {})}
     >
-      {leaveDialog}
+      {wizard.leaveDialog}
       {!install.checked ? (
-        <div className="flex min-w-0 flex-col gap-4" aria-busy="true">
-          <Skeleton className="h-5 w-1/2" />
-          <Skeleton className="h-11 w-full" />
-          <Skeleton className="h-11 w-full" />
-        </div>
+        wizard.pending
       ) : step === "sources" ? (
         <SourcesStep
           install={install}
@@ -417,7 +314,7 @@ export function InstallWizard({
         <DoneStep
           workspaceId={workspaceId}
           result={install.result}
-          onInstallAnother={startOver}
+          onInstallAnother={wizard.installAnother}
         />
       ) : null}
     </WizardFrame>

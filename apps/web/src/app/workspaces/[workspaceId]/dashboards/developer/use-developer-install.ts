@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import {
   DEVELOPER_TEMPLATE_CONNECTIONS_MAX,
@@ -8,19 +8,15 @@ import {
 } from "@netrics/contracts";
 
 import {
-  ApiError,
-  apiErrorMessage,
   getDeveloperTemplateOptions,
   installDeveloperTemplate,
 } from "@/lib/api";
-import { useLocale, useT } from "@/lib/i18n/client";
+import { useT } from "@/lib/i18n/client";
+import { readyIds, useTemplateInstall } from "@/lib/template-install";
 import {
-  restoreKeptInstall,
   templateInstallKey,
-  writeKeptInstall,
   type MadeInstall,
 } from "@/lib/template-install-session";
-import { randomUuid } from "@/lib/uuid";
 
 /*
  * The Developer Portfolio install wizard's steps, state and request
@@ -32,15 +28,13 @@ import { randomUuid } from "@/lib/uuid";
  * live in memory, so a reload steps back to Sources (the leave guard asks
  * first while anything was changed).
  *
- * An install is sent once: a second call while the first is on its way
- * gets the same answer, and once it succeeded nothing is sent again. The
- * install is kept for the browser session before it is sent and once it
- * is made (lib/template-install-session, ids and names only), so a
- * reload, a link to an earlier step, Back from the new dashboard or a
- * Leave while it was on its way shows Done for it (while the server still
- * lists it and its dashboard exists), never a fresh wizard that would
- * make a second portfolio; "Install another" on Done forgets it on
- * purpose.
+ * What both template wizards share (the sources' read, the session's
+ * install, sending once, a refused source, the request id, Install
+ * another) is lib/template-install's useTemplateInstall: a reload, a link
+ * to an earlier step, Back from the new dashboard or a Leave while it was
+ * on its way shows Done for the install (while the server still lists it
+ * and its dashboard exists), never a fresh wizard that would make a
+ * second portfolio; "Install another" on Done forgets it on purpose.
  */
 
 export const DEVELOPER_INSTALL_STEPS = ["sources", "review", "done"] as const;
@@ -90,11 +84,7 @@ export function installErrorField(code: string): "sources" | null {
 }
 
 /** What Done shows: the finished install. */
-export type DeveloperInstallResult = {
-  requestId: string;
-  dashboardId: string;
-  omittedProjects: string[];
-};
+export type DeveloperInstallResult = MadeInstall;
 
 /**
  * The session storage key of a workspace's Developer Portfolio install
@@ -103,12 +93,6 @@ export type DeveloperInstallResult = {
 export function storedInstallKey(workspaceId: string): string {
   return templateInstallKey("developer", workspaceId);
 }
-
-const asResult = (made: MadeInstall): DeveloperInstallResult => ({
-  requestId: made.requestId,
-  dashboardId: made.dashboardId,
-  omittedProjects: made.omitted,
-});
 
 export type DeveloperConnection =
   DeveloperTemplateOptions["connections"][number];
@@ -124,85 +108,39 @@ export type DeveloperInstallInput = {
   projectId: string | null;
 };
 
-/** The ready sources a new wizard starts with: all of them. */
-const readyIds = (options: DeveloperTemplateOptions | null): string[] =>
-  (options?.connections ?? [])
-    .filter((connection) => !connection.setupPending)
-    .map((connection) => connection.id);
-
 export function useDeveloperInstall(input: DeveloperInstallInput) {
   const { workspaceId, projectId } = input;
-  const locale = useLocale();
   const t = useT("developerInstall");
   const defaultName = useT("developerTemplate")("defaultName");
 
-  const [options, setOptions] = useState<DeveloperTemplateOptions | null>(
-    input.options,
-  );
-  const [optionsState, setOptionsState] = useState<
-    "ready" | "loading" | "failed"
-  >(input.options ? "ready" : "loading");
   const [name, setNameState] = useState(defaultName);
   const [selected, setSelected] = useState<string[]>(() =>
     readyIds(input.options),
   );
   const [confirmed, setConfirmed] = useState(false);
-  const [touched, setTouched] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldError, setFieldError] = useState<string | null>(null);
-  const [result, setResult] = useState<DeveloperInstallResult | null>(null);
-  const [requestId, setRequestId] = useState(randomUuid);
-  // The install this session made already: Done for it, never a fresh
-  // wizard. Read after hydration (the server has no session storage) and
-  // checked against the installs the server lists and their dashboard
-  // (lib/template-install-session): one that is gone is forgotten; one
-  // sent and not answered keeps its request id. Until then the wizard
-  // shows no step and does not correct its URL (`checked`).
-  const [checked, setChecked] = useState(false);
-  const installed = useRef(false);
-  useEffect(() => {
-    let alive = true;
-    void restoreKeptInstall("developer", workspaceId)
-      .then((kept) => {
-        if (!alive || installed.current) return;
-        if (kept.kind === "made") {
-          installed.current = true;
-          setNameState(kept.install.name);
-          setRequestId(kept.install.requestId);
-          setResult(asResult(kept.install));
-        } else if (kept.kind === "pending") setRequestId(kept.requestId);
-      })
-      .finally(() => {
-        if (alive) setChecked(true);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [workspaceId]);
 
-  // The sources, read here when the page could not (and on "Try again").
-  const initialized = useRef(input.options !== null);
-  const reloadOptions = useCallback(async () => {
-    setOptionsState("loading");
-    try {
-      const value = await getDeveloperTemplateOptions(workspaceId);
-      setOptions(value);
-      if (!initialized.current) {
-        initialized.current = true;
-        setSelected(readyIds(value));
-      }
-      setOptionsState("ready");
-    } catch {
-      setOptionsState("failed");
-    }
-  }, [workspaceId]);
-  const loadedOnce = useRef(false);
-  useEffect(() => {
-    if (input.options || loadedOnce.current) return;
-    loadedOnce.current = true;
-    void reloadOptions();
-  }, [input.options, reloadOptions]);
+  const core = useTemplateInstall<DeveloperTemplateOptions, "sources">({
+    template: "developer",
+    workspaceId,
+    options: input.options,
+    readOptions: () => getDeveloperTemplateOptions(workspaceId),
+    onFirstOptions: (value) => setSelected(readyIds(value)),
+    errorField: installErrorField,
+    sourcesField: "sources",
+    fieldMessage: () => t("errors.sourceGone"),
+    // Back to Sources: the choice there has to change first.
+    dropUnusable: (usable) => {
+      setConfirmed(false);
+      setSelected((current) => current.filter((id) => usable.has(id)));
+    },
+    chosen: (): readonly DeveloperConnection[] => chosenConnections,
+    messages: {
+      sourceGone: t("errors.sourceGone"),
+      sourceUnusable: (count, names) =>
+        t("errors.sourceUnusable", { count, names }),
+    },
+  });
+  const { options } = core;
 
   const connections = options?.connections ?? [];
   /** The chosen sources that are ready (what the install sends), in order. */
@@ -220,20 +158,15 @@ export function useDeveloperInstall(input: DeveloperInstallInput) {
   /** What Create cannot be sent without (Review's "Before you create it"). */
   const missing: "name"[] = name.trim() ? [] : ["name"];
 
-  function change() {
-    setTouched(true);
-    setError(null);
-    setFieldError(null);
-  }
   function setName(value: string) {
-    change();
+    core.changed();
     setNameState(value);
   }
   /** Ticks or unticks a ready source; a source being set up stays out. */
   function toggle(id: string) {
     const connection = connections.find((entry) => entry.id === id);
     if (!connection || connection.setupPending) return;
-    change();
+    core.changed();
     setSelected((current) =>
       current.includes(id)
         ? current.filter((entry) => entry !== id)
@@ -247,106 +180,37 @@ export function useDeveloperInstall(input: DeveloperInstallInput) {
     return true;
   }
 
-  /** A source the server refused: read the sources again, untick it. */
-  async function sourceRefused(): Promise<string> {
-    let fresh: DeveloperTemplateOptions | null = null;
-    try {
-      fresh = await getDeveloperTemplateOptions(workspaceId);
-    } catch {
-      // The message below still says what to do.
-    }
-    if (!fresh) return t("errors.sourceGone");
-    const usable = new Set(readyIds(fresh));
-    const lost = chosenConnections.filter(
-      (connection) => !usable.has(connection.id),
-    );
-    setOptions(fresh);
-    setSelected((current) => current.filter((id) => usable.has(id)));
-    const pending = lost.filter((connection) =>
-      fresh.connections.some((entry) => entry.id === connection.id),
-    );
-    return pending.length
-      ? t("errors.sourceUnusable", {
-          count: pending.length,
-          names: new Intl.ListFormat(locale, { type: "conjunction" }).format(
-            pending.map((connection) => connection.name),
-          ),
-        })
-      : t("errors.sourceGone");
-  }
-
-  const inFlight = useRef<Promise<boolean> | null>(null);
-  function install(): Promise<boolean> {
-    if (installed.current) return Promise.resolve(true);
-    if (inFlight.current) return inFlight.current;
-    const run = (async () => {
-      setSubmitting(true);
-      setError(null);
-      setFieldError(null);
-      try {
-        const trimmed = name.trim();
-        // Kept before it is sent: leaving while it is on its way, and
-        // coming back, never installs a second one (the same request id
-        // answers the same install, or is refused for other choices).
-        writeKeptInstall("developer", workspaceId, {
-          requestId,
-          name: trimmed,
-        });
+  /** Sends the install once (useTemplateInstall); true once it is made. */
+  const install = () =>
+    core.install({
+      name: name.trim(),
+      send: async (requestId) => {
         const answer = await installDeveloperTemplate(workspaceId, {
           ...(projectId ? { projectId } : {}),
           requestId,
-          name: trimmed,
+          name: name.trim(),
           connections: chosenConnections.map((connection) => connection.id),
           links: [],
         });
-        installed.current = true;
-        const made: MadeInstall = {
-          requestId,
+        return {
           dashboardId: answer.dashboardId,
-          name: trimmed,
           omitted: answer.omittedProjects ?? [],
         };
-        writeKeptInstall("developer", workspaceId, made);
-        setResult(asResult(made));
-        return true;
-      } catch (cause) {
-        if (
-          cause instanceof ApiError &&
-          installErrorField(cause.code) === "sources"
-        ) {
-          // Back to Sources: the choice there has to change first.
-          setConfirmed(false);
-          setFieldError(await sourceRefused());
-        } else setError(apiErrorMessage(cause, locale));
-        return false;
-      } finally {
-        setSubmitting(false);
-        inFlight.current = null;
-      }
-    })();
-    inFlight.current = run;
-    return run;
-  }
+      },
+    });
 
   /** "Install another": forgets the finished install, starts anew. */
-  function startOver() {
-    writeKeptInstall("developer", workspaceId, null);
-    installed.current = false;
-    inFlight.current = null;
-    setResult(null);
-    setRequestId(randomUuid());
-    setNameState(defaultName);
-    setSelected(readyIds(options));
-    setConfirmed(false);
-    setTouched(false);
-    setError(null);
-    setFieldError(null);
-  }
+  const startOver = () =>
+    core.startOver(() => {
+      setNameState(defaultName);
+      setSelected(readyIds(options));
+      setConfirmed(false);
+    });
 
   return {
     options,
-    optionsState,
-    reloadOptions,
+    optionsState: core.optionsState,
+    reloadOptions: core.reloadOptions,
     name,
     setName,
     chosen,
@@ -359,14 +223,14 @@ export function useDeveloperInstall(input: DeveloperInstallInput) {
     sources: confirmed && !limitError ? chosen.size : 0,
     missing,
     /** Changed and not installed: leaving asks. */
-    dirty: touched && result === null,
-    submitting,
-    error,
+    dirty: core.dirty,
+    submitting: core.submitting,
+    error: core.error,
     /** A refused source, said at the sources. */
-    fieldError,
-    result,
+    fieldError: core.fieldError?.message ?? null,
+    result: core.result,
     /** The session's install was looked for: the step can be shown. */
-    checked,
+    checked: core.checked,
     install,
     startOver,
   };
