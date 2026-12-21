@@ -20,6 +20,8 @@ const target = path.join(
 const noAuth: AuthService = {
   handle: async () => {},
   getSessionIdentity: async () => null,
+  emailConfirmation: "off",
+  confirmEmail: async () => null,
 };
 
 // Fixed version so the document only changes when the API does.

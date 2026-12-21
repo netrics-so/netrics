@@ -200,18 +200,25 @@ describe("session revocation", () => {
 });
 
 describe("auth emails (dev mailer)", () => {
-  it("logs the verification URL via the injected mailer", async () => {
+  it("mails the confirmation link on sign-up, which confirms through the API's route", async () => {
     await signUp("erin@example.com", "password-12345", "Erin");
-    const response = await app.inject({
-      method: "POST",
-      url: "/api/auth/send-verification-email",
-      payload: { email: "erin@example.com" },
-    });
-    expect(response.statusCode).toBe(200);
     const mail = sentEmails.find(
       (m) => m.kind === "verification" && m.to === "erin@example.com",
     );
-    expect(mail?.url).toContain("http://localhost:3001");
+    // The web app's confirm page, never the library's verify route.
+    const link = new URL(mail!.url);
+    expect(link.origin).toBe("http://localhost:3000");
+    expect(link.pathname).toBe("/confirm-email");
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/email-confirmation",
+      payload: { token: link.searchParams.get("token") },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      confirmedEmail: "erin@example.com",
+      session: "none",
+    });
   });
 
   it("logs the password-reset URL via the injected mailer", async () => {

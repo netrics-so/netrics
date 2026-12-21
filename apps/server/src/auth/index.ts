@@ -9,6 +9,7 @@ import {
   consumeSetupToken,
   countUsers,
   findUserByAuthUserId,
+  isAuthUserUnconfirmed,
   previewInvitation,
   insertInstallationAuditEvent,
   provisionDomainUser,
@@ -24,6 +25,11 @@ import {
 import type { Config } from "../env.js";
 import { SETUP_TOKEN_HEADER, hashSetupToken } from "../setup.js";
 import { hashToken } from "../tokens.js";
+import { CLOSED_AUTH_PATHS, isClosedAuthPath } from "./closed-paths.js";
+import {
+  confirmEmailUrl,
+  readConfirmationClaims,
+} from "./email-confirmation.js";
 import {
   AUTH_RATE_LIMIT_RULES,
   CLIENT_IP_HEADER,
@@ -32,7 +38,10 @@ import {
 
 /** Header carrying an invitation token on sign-up (see routes/invitations.ts). */
 export const INVITATION_TOKEN_HEADER = "x-netrics-invitation-token";
-import { PASSWORD_RESET_TTL_SECONDS } from "../link-lifetimes.js";
+import {
+  PASSWORD_RESET_TTL_SECONDS,
+  VERIFICATION_TTL_SECONDS,
+} from "../link-lifetimes.js";
 import { recipientEmailLocale } from "../mail/locale.js";
 import { createMailer, type Mailer } from "../mail/mailer.js";
 
@@ -46,7 +55,22 @@ export interface SessionIdentity {
    * Accept-Language, else English.
    */
   locale: Locale;
+  /**
+   * The login record's address is confirmed (`emailVerified`), read from
+   * the session the library loads. Gates creating a workspace while
+   * `emailConfirmation` is "required".
+   */
+  emailConfirmed: boolean;
 }
+
+/**
+ * A confirmation link pressed: the address it proved, and whether the
+ * caller's session is that account ("same"), another one ("other") or none.
+ */
+export type ConfirmEmailResult = {
+  confirmedEmail: string;
+  session: "same" | "other" | "none";
+};
 
 /**
  * The isolation boundary for the auth subsystem: everything better-auth is
@@ -54,10 +78,27 @@ export interface SessionIdentity {
  * surface (mounting /api/auth/* and resolving a session identity).
  */
 export interface AuthService {
+  /** The /api/auth/* bridge; the closed paths answer like an unknown route. */
   handle(request: FastifyRequest, reply: FastifyReply): Promise<void>;
   getSessionIdentity(
     headers: FastifyRequest["headers"],
   ): Promise<SessionIdentity | null>;
+  /**
+   * "required" exactly when the installation delivers mail: a new account
+   * then confirms its address before it creates a workspace. Without mail
+   * nobody could get the link, so the gate is off.
+   */
+  readonly emailConfirmation: "required" | "off";
+  /**
+   * Confirms the account a confirmation token names. Signs nobody in and
+   * touches no session. Null is the one failure: a forged, truncated,
+   * expired or unknown token, one whose account or address no longer
+   * matches, and an address confirmed already.
+   */
+  confirmEmail(
+    token: string,
+    headers: FastifyRequest["headers"],
+  ): Promise<ConfirmEmailResult | null>;
 }
 
 export interface AuthServiceDeps {
@@ -106,10 +147,18 @@ export function createAuthService(
       schemaName: "auth",
       schema: authSchema,
     }),
+    // The library's resend, verify and change-of-address routes. The bridge
+    // below refuses them from outside in every spelling; this is a second
+    // lock behind it. It is applied in the library's router only, so the
+    // server's own calls (auth.api.verifyEmail in confirmEmail) still work.
+    disabledPaths: [...CLOSED_AUTH_PATHS],
     emailAndPassword: {
       enabled: true,
-      // Verification cannot gate sign-in until invitations require verified
-      // addresses (#27); verification emails are still sent when SMTP exists.
+      // The session is not refused for an unconfirmed address: the gate is
+      // on creating a workspace (routes/session.ts requireConfirmedEmail,
+      // milestone 18), so an unconfirmed account can still sign in, fix a
+      // mistyped address and ask for a new link. This replaces the old note
+      // on #27 (invitations now confirm the address they were mailed to).
       requireEmailVerification: false,
       // Stated as "1 hour" in the reset email and on the web pages, and the
       // same minimum the web forms enforce; keep them in step.
@@ -124,11 +173,26 @@ export function createAuthService(
         });
       },
     },
+    // user.changeEmail stays unset: the library's change of address (and
+    // its own flow for confirmed accounts) is closed. autoSignInAfter-
+    // Verification stays unset: confirming signs nobody in.
     emailVerification: {
-      sendVerificationEmail: async ({ user, url }) => {
+      // The confirmation mail on sign-up, only when it can be delivered
+      // (the gate applies exactly then).
+      sendOnSignUp: mailer.delivers,
+      expiresIn: VERIFICATION_TTL_SECONDS,
+      // The library calls this as ({ user, url, token }, request). `url` is
+      // its own verify route on the API: never mailed, never logged.
+      sendVerificationEmail: async ({ user, token }) => {
+        // The library mails on sign-up without reading the new account's
+        // flag: an account confirmed at creation (an emailed invitation,
+        // first setup) must get no confirmation mail.
+        if (user.emailVerified === true) {
+          return;
+        }
         await mailer.sendVerificationEmail({
           to: user.email,
-          url,
+          url: confirmEmailUrl(config.webOrigin, token),
           locale: await emailLocaleFor(user.id),
         });
       },
@@ -244,10 +308,20 @@ export function createAuthService(
   });
 
   return {
+    emailConfirmation: mailer.delivers ? "required" : "off",
+
     // Fetch-style bridge between Fastify and the better-auth handler.
     async handle(request, reply) {
       // Never derive the URL from the client-controlled Host header.
       const url = new URL(request.url, config.betterAuthUrl);
+      // The library's resend, verify and change-of-address routes are the
+      // server's to call, never a caller's: one answer, that of an unknown
+      // route, whatever the method, session or body, before the library
+      // sees the request. Both the path as sent and as the library would
+      // read it are checked.
+      if (isClosedAuthPath(request.url) || isClosedAuthPath(url.pathname)) {
+        return reply.callNotFound();
+      }
       const headers = fromNodeHeaders(request.headers);
       // request.clientIp honours only trusted proxy hops and, with a valid
       // proxy secret, the frontend's forwarded address (client-address.ts);
@@ -288,6 +362,7 @@ export function createAuthService(
       const acceptLanguage = headers["accept-language"];
       return {
         authUserId: session.user.id,
+        emailConfirmed: session.user.emailVerified === true,
         email: domainUser.email,
         domainUserId: domainUser.id,
         locale: resolveLocale([
@@ -299,6 +374,47 @@ export function createAuthService(
               : acceptLanguage,
           ),
         ]),
+      };
+    },
+
+    async confirmEmail(token, headers) {
+      // (1) The token's claims, not trusted yet.
+      const claims = readConfirmationClaims(token);
+      if (!claims) {
+        return null;
+      }
+      // (2) The library answers a used link like a fresh one (its token is
+      // stateless): an address confirmed already, or an account that no
+      // longer has this address, gets the one failure. Nothing answered
+      // depends on this read unless (3) succeeds, so a forged token learns
+      // nothing from it.
+      if (!(await isAuthUserUnconfirmed(db, claims.userId, claims.email))) {
+        return null;
+      }
+      // (3) The library checks signature, expiry and account and sets the
+      // flag. It gets no cookie, so it can touch no session.
+      try {
+        await auth.api.verifyEmail({
+          query: { token },
+          headers: new Headers(),
+        });
+      } catch (error) {
+        if (error instanceof APIError) {
+          return null;
+        }
+        throw error;
+      }
+      // (4) Whose browser pressed the button.
+      const session = await auth.api.getSession({
+        headers: fromNodeHeaders(headers),
+      });
+      return {
+        confirmedEmail: claims.email,
+        session: !session
+          ? "none"
+          : session.user.id === claims.userId
+            ? "same"
+            : "other",
       };
     },
   };

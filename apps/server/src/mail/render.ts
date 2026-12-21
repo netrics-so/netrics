@@ -8,6 +8,7 @@ import {
 import {
   INVITATION_TTL_MS,
   PASSWORD_RESET_TTL_SECONDS,
+  VERIFICATION_TTL_SECONDS,
 } from "../link-lifetimes.js";
 import { de } from "./messages/de.js";
 import { en, type MailMessages } from "./messages/en.js";
@@ -140,12 +141,13 @@ export function renderVerificationEmail({
   locale,
 }: VerificationEmailContent): RenderedEmail {
   const t = translator(locale, "verification");
+  const hours = Math.round(VERIFICATION_TTL_SECONDS / 3600);
   return layout(t("subject"), {
     locale,
     before: [paragraph(t, "intro")],
     action: t("action"),
     url,
-    after: [paragraph(t, "ignore")],
+    after: [paragraph(t, "expiry", { hours }), paragraph(t, "ignore")],
   });
 }
 

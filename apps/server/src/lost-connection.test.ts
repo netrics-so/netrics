@@ -26,6 +26,8 @@ const noSession: AuthService = {
     await reply.code(404).send();
   },
   getSessionIdentity: async () => null,
+  emailConfirmation: "off",
+  confirmEmail: async () => null,
 };
 
 let testDb: TestDatabase;

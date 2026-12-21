@@ -6185,13 +6185,102 @@
                         "open",
                         "closed"
                       ]
+                    },
+                    "emailConfirmation": {
+                      "default": "off",
+                      "type": "string",
+                      "enum": [
+                        "required",
+                        "off"
+                      ]
                     }
                   },
                   "required": [
                     "setupRequired",
-                    "signup"
+                    "signup",
+                    "emailConfirmation"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/email-confirmation": {
+      "post": {
+        "summary": "Confirm an account's address with the mailed link's token",
+        "tags": [
+          "session"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "confirmedEmail": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "session": {
+                      "type": "string",
+                      "enum": [
+                        "same",
+                        "other",
+                        "none"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "confirmedEmail",
+                    "session"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request: confirmation_link_invalid (a wrong, expired or used link, or an address confirmed already; one answer for all)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Invalid request: confirmation_link_invalid (a wrong, expired or used link, or an address confirmed already; one answer for all)"
                 }
               }
             }
@@ -8483,13 +8572,18 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "emailConfirmed": {
+                          "default": true,
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "id",
                         "email",
                         "displayName",
-                        "locale"
+                        "locale",
+                        "emailConfirmed"
                       ],
                       "additionalProperties": false
                     },
@@ -8635,13 +8729,18 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "emailConfirmed": {
+                          "default": true,
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "id",
                         "email",
                         "displayName",
-                        "locale"
+                        "locale",
+                        "emailConfirmed"
                       ],
                       "additionalProperties": false
                     },
@@ -8841,6 +8940,27 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden: email_not_confirmed (the installation sends mail and the account's address is not confirmed yet)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Forbidden: email_not_confirmed (the installation sends mail and the account's address is not confirmed yet)"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -9030,6 +9150,27 @@
                   ],
                   "additionalProperties": false,
                   "description": "No valid session or token"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: email_not_confirmed (the installation sends mail and the account's address is not confirmed yet)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Forbidden: email_not_confirmed (the installation sends mail and the account's address is not confirmed yet)"
                 }
               }
             }

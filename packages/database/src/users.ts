@@ -6,6 +6,7 @@ import {
   withUserContext,
   withWorkspace,
 } from "./context.js";
+import * as authSchema from "./auth-schema.js";
 import * as schema from "./schema.js";
 
 export type DomainUser = typeof schema.users.$inferSelect;
@@ -21,6 +22,27 @@ export async function findUserByAuthUserId(
     .where(eq(schema.users.authUserId, authUserId))
     .limit(1);
   return rows[0] ?? null;
+}
+
+/**
+ * True when the login record `authUserId` exists, has exactly `email` and
+ * is not confirmed yet (address confirmation, milestone 18). Read before a
+ * confirmation link is handed to the library, which answers a second press
+ * of the same link like a first.
+ */
+export async function isAuthUserUnconfirmed(
+  db: Db,
+  authUserId: string,
+  email: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ emailVerified: authSchema.user.emailVerified })
+    .from(authSchema.user)
+    .where(
+      and(eq(authSchema.user.id, authUserId), eq(authSchema.user.email, email)),
+    )
+    .limit(1);
+  return rows[0]?.emailVerified === false;
 }
 
 export async function findUserById(

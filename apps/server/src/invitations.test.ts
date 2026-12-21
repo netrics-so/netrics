@@ -24,6 +24,7 @@ import { loadConfig } from "./env.js";
 import type { InvitationEmail, Mailer } from "./mail/mailer.js";
 import { SETUP_TOKEN_HEADER, hashSetupToken } from "./setup.js";
 import { createTestDatabase } from "./test-db.js";
+import { confirmTestUser } from "./test-helpers.js";
 
 type InjectResponse = Awaited<ReturnType<FastifyInstance["inject"]>>;
 
@@ -402,6 +403,8 @@ describe("email delivery", () => {
   it("emails the link and never returns it to the admin", async () => {
     const inst = await createInstance({ signup: "open", delivers: true });
     const owner = (await signUp(inst.app, "owner@example.com")).cookie!;
+    // The mailer delivers, so the gate applies: confirm the owner first.
+    await confirmTestUser(inst.db, "owner@example.com");
     await call(inst.app, "POST", "/v1/bootstrap", owner, {
       workspaceName: "Mailed",
     });

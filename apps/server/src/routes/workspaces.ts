@@ -68,7 +68,11 @@ import {
 } from "../workspaces/deletion-gate.js";
 import { parseBody, resolveAccess, sendError } from "./access.js";
 import { routeSchema } from "./openapi.js";
-import { createRequireSession } from "./session.js";
+import {
+  confirmedEmailHook,
+  createRequireSession,
+  EMAIL_NOT_CONFIRMED_DESCRIPTION,
+} from "./session.js";
 
 export interface WorkspaceRouteDeps {
   authService: AuthService;
@@ -252,7 +256,11 @@ export function registerWorkspaceRoutes(
             tags: ["workspaces"],
             body: createWorkspaceRequestSchema,
             response: createWorkspaceResponseSchema,
+            errors: [403],
+            errorDescriptions: { 403: EMAIL_NOT_CONFIRMED_DESCRIPTION },
           }),
+          // Before the body is parsed: the refusal does not depend on it.
+          onRequest: confirmedEmailHook(deps.authService),
         },
         async (request, reply) => {
           const body = parseBody(createWorkspaceRequestSchema, request, reply);

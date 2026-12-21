@@ -77,6 +77,14 @@ SMTP_URL=smtps://user:password@smtp.example.com:465
 MAIL_FROM=netrics <no-reply@netrics.example.com>
 ```
 
+With `SMTP_URL` set, a new account confirms its address before it can
+create a workspace: sign-up mails a link that works for 24 hours.
+Accounts that existed before the upgrade, the first-setup owner and
+people who accept an emailed invitation count as confirmed. Without
+`SMTP_URL` nobody is asked to confirm. If `SMTP_URL` is set but wrong, new
+accounts get no link and cannot create a workspace: fix `SMTP_URL`, or
+remove it, and run `docker compose up -d`.
+
 ### Google connectors
 
 Connectors that sign in with Google (Search Console) need a Google OAuth app

@@ -175,9 +175,17 @@ describe("GET /v1/setup-status", () => {
   it("reports pending setup until the first account exists", async () => {
     const instance = await createInstance({});
     const before = await instance.app.inject({ url: "/v1/setup-status" });
-    expect(before.json()).toEqual({ setupRequired: true, signup: "closed" });
+    expect(before.json()).toEqual({
+      setupRequired: true,
+      signup: "closed",
+      emailConfirmation: "off",
+    });
     await signUp(instance.app, "first@example.com", loggedToken(instance.logs));
     const after = await instance.app.inject({ url: "/v1/setup-status" });
-    expect(after.json()).toEqual({ setupRequired: false, signup: "closed" });
+    expect(after.json()).toEqual({
+      setupRequired: false,
+      signup: "closed",
+      emailConfirmation: "off",
+    });
   }, 60_000);
 });

@@ -15,7 +15,8 @@ export const de: Catalog<MailMessages> = {
   verification: {
     subject: "Bestätige deine E-Mail-Adresse",
     intro: "Bestätige deine E-Mail-Adresse für netrics:",
-    action: "E-Mail-Adresse bestätigen",
+    action: "Adresse bestätigen",
+    expiry: "Der Link gilt {hours, plural, one {# Stunde} other {# Stunden}}.",
     ignore:
       "Wenn du kein Konto erstellt hast, kannst du diese E-Mail ignorieren.",
   },

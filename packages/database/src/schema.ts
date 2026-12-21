@@ -134,6 +134,40 @@ export const installationSetup = pgTable(
   (table) => [check("installation_setup_singleton", sql`${table.id} = 1`)],
 );
 
+// Installation-level (no tenant RLS, no workspace_id): one row per
+// confirmation mail sent to an unproven address (`send`) and per address
+// change (`change`), counted per account and per client address to bound
+// the mails (milestone 18, address confirmation). Rows are inserted, read
+// and deleted, never updated (migration 0113 revokes UPDATE).
+export const emailConfirmationSends = pgTable(
+  "email_confirmation_sends",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    clientAddress: text("client_address").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      "email_confirmation_sends_kind",
+      sql`${table.kind} in ('send', 'change')`,
+    ),
+    index("email_confirmation_sends_user_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+    index("email_confirmation_sends_client_idx").on(
+      table.clientAddress,
+      table.createdAt,
+    ),
+  ],
+);
+
 export const workspaces = pgTable(
   "workspaces",
   {

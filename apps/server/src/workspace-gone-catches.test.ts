@@ -23,6 +23,8 @@ const EXEMPT: Record<string, string> = {
   "migrate.ts": "migrations, owner role",
   "reencrypt.ts": "operator command, owner role",
   "auth/index.ts": "sign-in, no workspace",
+  "auth/closed-paths.ts": "path decoding",
+  "auth/email-confirmation.ts": "token parsing",
   "oauth/client.ts": "provider HTTP calls",
   "exchange-rates/job.ts": "installation-level job",
   "signed-keys/keys.ts": "key parsing",

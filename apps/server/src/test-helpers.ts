@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 
 import type { WorkspaceRole } from "@netrics/contracts";
@@ -49,4 +50,19 @@ export async function addMemberViaInvitation(
   const token = new URL(inviteUrl).pathname.split("/").pop()!;
   await acceptInvitation(db, hashToken(token), user.id);
   return invited;
+}
+
+/**
+ * Test setup shortcut for "this account confirmed its address": suites
+ * whose mailer delivers (the confirmation gate applies) and that create a
+ * workspace mark the account confirmed first. The confirm route itself is
+ * covered in email-confirmation.test.ts.
+ */
+export async function confirmTestUser(
+  db: Database,
+  email: string,
+): Promise<void> {
+  await db.execute(
+    sql`update auth."user" set email_verified = true where email = ${email.toLowerCase()}`,
+  );
 }

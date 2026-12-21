@@ -11,7 +11,7 @@ import {
 } from "@netrics/contracts";
 import {
   AcceptInvitationFailure,
-  acceptInvitation,
+  acceptInvitationConfirming,
   createInvitation,
   findUserByEmail,
   findUserById,
@@ -329,10 +329,18 @@ export function registerInvitationRoutes(
             return sendError(reply, 404, "invitation_not_found");
           }
           try {
-            const workspaceId = await acceptInvitation(
+            // An emailed invitation also confirms the account's address in
+            // the same transaction: holding the mailed link proves the
+            // mailbox it was sent to, which the accept checks is the
+            // account's own.
+            const identity = request.sessionIdentity!;
+            const workspaceId = await acceptInvitationConfirming(
               deps.db,
               hashToken(params.data.token),
-              request.sessionIdentity!.domainUserId,
+              {
+                userId: identity.domainUserId,
+                authUserId: identity.authUserId,
+              },
             );
             return acceptInvitationResponseSchema.parse({ workspaceId });
           } catch (error) {
