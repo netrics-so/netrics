@@ -62,7 +62,8 @@ type MemberRow = { member: Member; name: string; role: WorkspaceRole };
 function useColumns(selfId: string): DataTableColumn<MemberRow>[] {
   const t = useT("workspace.team");
   const locale = useLocale();
-  // The longest role name on one line ("Bearbeiter", "Betrachter").
+  // The longest role name on one line ("Bearbeiter", "Betrachter"),
+  // estimated as for a chip.
   const roleWidth = useMemo(
     () =>
       chipLeastWidth(
@@ -89,11 +90,11 @@ function useColumns(selfId: string): DataTableColumn<MemberRow>[] {
             />
             <DataTableName
               title={member.displayName}
+              {...(member.userId === selfId
+                ? { badges: <StatusChip tone="neutral">{t("you")}</StatusChip> }
+                : {})}
               description={member.email}
             />
-            {member.userId === selfId ? (
-              <StatusChip tone="neutral">{t("you")}</StatusChip>
-            ) : null}
           </span>
         ),
         sortValue: (row) => row.name,
@@ -101,9 +102,9 @@ function useColumns(selfId: string): DataTableColumn<MemberRow>[] {
       {
         id: "role",
         label: t("columns.role"),
-        // Beside the name in a stacked row (spec "Phone": name, role and
-        // menu, then the email): the place a status takes. Plain text.
-        role: "status",
+        // A stacked row says it after the email, on the row's line
+        // ("Role: Editor"; spec "Phone": name and menu, then email and
+        // role).
         minWidth: roleWidth,
         cell: ({ role }) => t(`roleNames.${role}`),
       },

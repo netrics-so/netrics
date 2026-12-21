@@ -694,6 +694,12 @@ export type DataTableNameProps = NativeAttributes & {
   icon?: ReactNode;
   /** The row's name, its first line. */
   title: string;
+  /**
+   * StatusChips right after the name, on its line ("You" on one's own
+   * row): they keep their width, the name is cut (or wraps, stacked)
+   * before them. Not interactive: they sit inside the row link.
+   */
+  badges?: ReactNode;
   /** A muted second line (the kind of thing, where it lives). */
   description?: string;
   /**
@@ -721,6 +727,7 @@ export type DataTableNameProps = NativeAttributes & {
 export function DataTableName({
   icon,
   title,
+  badges,
   description,
   wrapDescription = false,
   ...native
@@ -739,7 +746,29 @@ export function DataTableName({
         </span>
       ) : null}
       <span className="flex min-w-0 flex-1 flex-col">
-        <Truncate className="leading-5 font-medium text-ink">{title}</Truncate>
+        {badges ? (
+          <span
+            data-slot="data-table-name-title"
+            className="flex min-w-0 items-center gap-2"
+          >
+            {/* Sized by its text, so the chips follow the name; it
+                takes no contained width (a stacked row's cut texts
+                otherwise do), and an unbroken name may still wrap. */}
+            <Truncate className="leading-5 font-medium text-ink [overflow-wrap:anywhere] [contain:none]">
+              {title}
+            </Truncate>
+            <span
+              data-slot="data-table-name-badges"
+              className="flex shrink-0 items-center gap-1"
+            >
+              {badges}
+            </span>
+          </span>
+        ) : (
+          <Truncate className="leading-5 font-medium text-ink">
+            {title}
+          </Truncate>
+        )}
         {/* The name's least width in a stacked row: its first line, at
             most --dt-name-cap. Generated text (not in the DOM twice);
             in columns as wide as the name, as before. */}

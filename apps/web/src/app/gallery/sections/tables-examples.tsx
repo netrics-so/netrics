@@ -81,6 +81,8 @@ type SampleSource = {
   /** Minutes since the last sync; null: never synced. */
   minutes: number | null;
   project: ProjectKey;
+  /** A neutral chip after the name (DataTableName `badges`). */
+  preview?: true;
 };
 
 /** Sample data, not text: 200 characters without a space. */
@@ -135,6 +137,7 @@ const SOURCES: SampleSource[] = [
     id: "revenue",
     name: "revenue",
     kind: "custom",
+    preview: true,
     icon: "api",
     status: "healthy",
     rows: 5310,
@@ -216,6 +219,13 @@ export function SourcesTable() {
           <DataTableName
             icon={<Icon name={source.icon} size={16} />}
             title={name(source)}
+            {...(source.preview
+              ? {
+                  badges: (
+                    <StatusChip tone="neutral">{t("previewBadge")}</StatusChip>
+                  ),
+                }
+              : {})}
             description={t(`kinds.${source.kind}`)}
           />
         ),

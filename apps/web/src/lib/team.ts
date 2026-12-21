@@ -165,11 +165,14 @@ export const ROLE_SENTENCE_CLAIMS: Record<
  * What a member's row menu offers `actor` for `target` (spec "Team"):
  * - Change role: where canManageMember allows it, never on the own row
  *   (the flyout is read-only there).
- * - Remove from workspace: where canManageMember allows it.
+ * - Remove from workspace: where canManageMember allows it, never on the
+ *   own row (there it is Leave: one item for the one action).
  * - Leave workspace: on the own row, for every role (the API lets any
  *   member leave).
- * The only owner's Remove and Leave are "only-owner": shown, disabled
- * with the reason (the server would answer 409 last_owner).
+ * The only owner's Leave is "only-owner": shown, disabled with the
+ * reason (the server would answer 409 last_owner). Remove keeps the
+ * "only-owner" value for a target who is the only owner; only an owner
+ * may remove an owner, so today that is never another member's row.
  */
 export function memberMenu(input: {
   actor: { userId: string; role: WorkspaceRole };
@@ -187,7 +190,13 @@ export function memberMenu(input: {
   return {
     changeRole:
       !self && canManageMember(actor.role, target.role, "change-role"),
-    remove: mayRemove ? (onlyOwner ? "only-owner" : true) : false,
+    remove: self
+      ? false
+      : mayRemove
+        ? onlyOwner
+          ? "only-owner"
+          : true
+        : false,
     leave: self ? (onlyOwner ? "only-owner" : true) : false,
   };
 }

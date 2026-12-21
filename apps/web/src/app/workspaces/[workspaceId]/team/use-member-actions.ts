@@ -236,8 +236,10 @@ export function useMemberActions({
   }
 
   /**
-   * Asks, then removes `member`; true once removed. Removing oneself is
-   * leaving (its question and the full load).
+   * Asks, then removes `member`. True when a flyout open on the member is
+   * done: removed, or found changed (403, 404: told by a notice, the list
+   * read again). Removing oneself is leaving (its question and the full
+   * load); the page offers Leave for that, never Remove.
    */
   async function remove(member: Member): Promise<boolean> {
     if (member.userId === selfId) return leave();
@@ -270,9 +272,13 @@ export function useMemberActions({
       return true;
     } catch (cause) {
       const outcome = refused(cause, member);
-      if (outcome.kind === "failed")
+      if (outcome.kind === "failed") {
         notify({ kind: "error", title: outcome.message });
-      return false;
+        return false;
+      }
+      // 403 or 404: told, the list read again; a flyout open on the
+      // member has nothing left to do.
+      return true;
     } finally {
       busy.current = false;
       setPending(null);

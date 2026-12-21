@@ -43,7 +43,10 @@ export type MemberFlyoutProps = {
     member: Member,
     role: WorkspaceRole,
   ) => Promise<RoleChangeOutcome>;
-  /** The page's Remove (its question and request): true once removed. */
+  /**
+   * The page's Remove (its question and request): true when the flyout is
+   * done (removed, or found changed by a 403 or 404).
+   */
   onRemove: (member: Member) => Promise<boolean>;
 };
 

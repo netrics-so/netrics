@@ -215,10 +215,19 @@ test.describe("team", () => {
   /**
    * The old invitations card (legacy CSS, below AA in the dark theme),
    * left out of axe until Task 21 rebuilds it.
+   * TASK 21 DELETES: this constant, both `axeExclude: [LEGACY_INVITATIONS]`
+   * below, and `data-testid="team-invitations-legacy"` in
+   * ws/team/members-manager.tsx.
    */
   const LEGACY_INVITATIONS = '[data-testid="team-invitations-legacy"]';
 
-  /** The old invitation row's line with its expiry date. */
+  /**
+   * The old invitation row's line with its expiry date.
+   * TASK 21 DELETES: this function, `mask: [expiry(page, v)]` in `team`
+   * and the `expiry(page, v).evaluate(…visibility = "hidden")` step in
+   * `member-flyout` (the new Invitations table's Expires is relative to
+   * the paused clock; mask it there only if it reads the real time).
+   */
   function expiry(page: Page, v: Variant) {
     const line = teamText(v.locale).invitedAsBy;
     const pattern = line

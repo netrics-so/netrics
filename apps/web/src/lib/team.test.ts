@@ -97,15 +97,15 @@ describe("team rules", () => {
         onlyOwner,
       });
 
-    it("the own row of every role: Leave, never Change role", () => {
+    it("the own row of every role: Leave only, never Change role or Remove", () => {
       expect(self("owner")).toEqual({
         changeRole: false,
-        remove: true,
+        remove: false,
         leave: true,
       });
       expect(self("admin")).toEqual({
         changeRole: false,
-        remove: true,
+        remove: false,
         leave: true,
       });
       expect(self("editor")).toEqual({
@@ -120,10 +120,10 @@ describe("team rules", () => {
       });
     });
 
-    it("the only owner's own row: Remove and Leave with the reason", () => {
+    it("the only owner's own row: Leave with the reason, no Remove", () => {
       expect(self("owner", true)).toEqual({
         changeRole: false,
-        remove: "only-owner",
+        remove: false,
         leave: "only-owner",
       });
     });

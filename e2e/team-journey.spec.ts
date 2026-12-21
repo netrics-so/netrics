@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
@@ -107,6 +107,14 @@ function countRoleChanges(page: Page, workspaceId: string) {
       sent.count += 1;
   });
   return sent;
+}
+
+/** Whether the text `email` in `row` is cut (wider than its box). */
+async function emailCut(row: Locator, email: string) {
+  return row
+    .getByText(email, { exact: true })
+    .first()
+    .evaluate((element) => element.scrollWidth > element.clientWidth + 1);
 }
 
 /** The member flyout of `name`. */
@@ -238,7 +246,7 @@ test("granting owner opens on Cancel and says only an owner can undo it", async 
     .toBe("owner");
 });
 
-test("the only owner cannot leave or be removed: both are disabled with the reason, and a forced PATCH that answers 409 shows the Banner", async ({
+test("the only owner cannot leave or be removed: Leave is disabled with the reason, there is no Remove on the own row, and a forced PATCH that answers 409 shows the Banner", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -246,11 +254,11 @@ test("the only owner cannot leave or be removed: both are disabled with the reas
   const { account, workspaceId, people } = await team(page, locale);
   await gotoReady(page, `/workspaces/${workspaceId}/team`);
   const menu = await openMemberMenu(page, locale, account.name);
-  for (const name of [words.leave, words.remove]) {
-    const item = menu.getByRole("menuitem", { name, exact: true });
-    await expect(item).toBeDisabled();
-    await expect(item).toHaveAccessibleDescription(words.onlyOwner);
-  }
+  // The own row's one item: Leave, disabled with the reason.
+  await expect(menu.getByRole("menuitem")).toHaveText([words.leave]);
+  const leave = menu.getByRole("menuitem", { name: words.leave, exact: true });
+  await expect(leave).toBeDisabled();
+  await expect(leave).toHaveAccessibleDescription(words.onlyOwner);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 
@@ -520,39 +528,62 @@ test("a double click on the question's button sends one request", async ({
   expect((await roles(page, workspaceId))[people.viewer.id]).toBe("editor");
 });
 
-test("at 375 px a row is two lines and the flyout a bottom sheet", async ({
+test("at 375 px a row reads name and menu, then email and role, and the flyout is a bottom sheet", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const words = teamWords(locale);
-  const { workspaceId, people, emails } = await team(page, locale);
+  const { account, workspaceId, people, emails } = await team(page, locale);
   await page.setViewportSize({ width: 375, height: 812 });
   await gotoReady(page, `/workspaces/${workspaceId}/team`);
+  const box = async (locator: Locator) => {
+    const found = await locator.boundingBox();
+    expect(found).not.toBeNull();
+    return found!;
+  };
   const row = memberRow(page, locale, people.editor.name);
-  // First line: the name, the role and the menu; second: the email.
-  const name = await row
-    .getByText(people.editor.name, { exact: true })
-    .first()
-    .boundingBox();
-  const email = await row
-    .getByText(emails.editor, { exact: true })
-    .first()
-    .boundingBox();
-  const role = await row
-    .getByText(words.roleNames.editor, { exact: true })
-    .first()
-    .boundingBox();
-  const menu = await memberMenuButton(
-    page,
-    locale,
-    people.editor.name,
-  ).boundingBox();
-  const box = await row.boundingBox();
-  expect(name && email && role && menu && box).toBeTruthy();
-  expect(email!.y).toBeGreaterThan(name!.y + name!.height / 2);
-  for (const first of [role!, menu!]) expect(first.y).toBeLessThan(email!.y);
-  // Two lines of text and the row's padding, nothing under them.
-  expect(box!.height).toBeLessThan(name!.height + email!.height + 40);
+  const name = await box(
+    row.getByText(people.editor.name, { exact: true }).first(),
+  );
+  const email = await box(
+    row.getByText(emails.editor, { exact: true }).first(),
+  );
+  // The row's line: "Role: Editor".
+  const role = await box(
+    row
+      .getByText(
+        new RegExp(`^${words.columns.role}:\\s*${words.roleNames.editor}$`),
+      )
+      .first(),
+  );
+  const menu = await box(memberMenuButton(page, locale, people.editor.name));
+  // First the name and the menu, side by side; then the email, then the role.
+  expect(menu.y).toBeLessThan(name.y + name.height);
+  expect(menu.y + menu.height).toBeGreaterThan(name.y);
+  expect(email.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
+  expect(role.y).toBeGreaterThanOrEqual(email.y + email.height - 1);
+  // The email whole: nothing cut (it may wrap at a hyphen or a dot, as
+  // these long journey addresses do; the seed's short ones keep a line).
+  await expect(row).toContainText(emails.editor);
+  expect(await emailCut(row, emails.editor)).toBe(false);
+
+  // The own row: "You" right after the name, the email still on one line.
+  const own = memberRow(page, locale, account.name);
+  const ownName = await box(
+    own.getByText(account.name, { exact: true }).first(),
+  );
+  const you = await box(own.getByText(words.you, { exact: true }).first());
+  const ownEmail = await box(
+    own.getByText(account.email, { exact: true }).first(),
+  );
+  expect(you.x).toBeGreaterThan(ownName.x + ownName.width - 1);
+  expect(you.x - (ownName.x + ownName.width)).toBeLessThan(40);
+  expect(
+    Math.abs(you.y + you.height / 2 - (ownName.y + ownName.height / 2)),
+  ).toBeLessThan(6);
+  expect(await emailCut(own, account.email)).toBe(false);
+  // The chip squeezes nothing: the email has the line's whole width.
+  expect(ownEmail.width).toBeGreaterThan(ownName.width);
 
   await memberLink(page, locale, people.editor.name).click();
   const flyout = memberFlyout(page, people.editor.name);

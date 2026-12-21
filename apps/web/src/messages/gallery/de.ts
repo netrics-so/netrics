@@ -694,6 +694,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
         uptime: "Server-Verfügbarkeit",
         reviews: "App-Bewertungen",
       },
+      /** A badge after a source's name (DataTableName `badges`). */
+      previewBadge: "Vorschau",
       kinds: {
         payments: "Zahlungs-API",
         analytics: "Produktanalyse",

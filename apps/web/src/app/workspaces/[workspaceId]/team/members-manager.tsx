@@ -195,6 +195,8 @@ export function MembersManager({
 }) {
   const t = useT("members");
   return (
+    // TASK 21 DELETES this test id with the card (and the visual states'
+    // axe exclusion of it, e2e/visual/admin.visual.spec.ts).
     <div className="card" data-testid="team-invitations-legacy">
       <h2>{t("pendingInvitations")}</h2>
       {invitations.map((invitation) => (

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Member, WorkspaceRole } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
+import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { settle } from "@/test/interact";
 import { workspaceDe } from "@/messages/workspace/de";
@@ -20,10 +21,16 @@ vi.mock("@/lib/api", async (original) => ({
     updateMemberRole(...args) as unknown,
   removeMember: (...args: unknown[]) => removeMember(...args) as unknown,
 }));
+const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
-  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
+  useRouter: () => ({ push: () => {}, replace: () => {}, refresh }),
+}));
+const notify = vi.fn();
+vi.mock("@/lib/notify/notify-provider", async (original) => ({
+  ...(await original<typeof import("@/lib/notify/notify-provider")>()),
+  useNotify: () => notify,
 }));
 
 const t = workspaceEn.workspace.team;
@@ -152,7 +159,7 @@ describe("members table", () => {
     expect(menuButton("Dana Müller", de)).not.toBeNull();
   });
 
-  it("the owner's menu on an editor: Change role and Remove; on the own row Remove and Leave", async () => {
+  it("the owner's menu on an editor: Change role and Remove; on the own row only Leave", async () => {
     await mount(robin, [...TEAM, member(5, "Sam Owner", "owner")]);
     let items = await openMenu("Dana Müller");
     expect(items.map((item) => item.textContent)).toEqual([
@@ -166,24 +173,20 @@ describe("members table", () => {
     });
     await settle();
     items = await openMenu("Robin Schmidt");
-    expect(items.map((item) => item.textContent)).toEqual([t.remove, t.leave]);
-    expect(
-      items.every((item) => item.getAttribute("aria-disabled") !== "true"),
-    ).toBe(true);
+    expect(items.map((item) => item.textContent)).toEqual([t.leave]);
+    expect(items[0]!.getAttribute("aria-disabled")).not.toBe("true");
   });
 
-  it("the only owner's Remove and Leave are disabled with the reason", async () => {
+  it("the only owner's own row: Leave only, disabled with the reason", async () => {
     await mount(robin);
     const items = await openMenu("Robin Schmidt");
-    expect(items.map((item) => item.textContent)).toEqual([t.remove, t.leave]);
-    for (const item of items) {
-      expect(item.getAttribute("aria-disabled")).toBe("true");
-      const reason = (item.getAttribute("aria-describedby") ?? "")
-        .split(" ")
-        .map((id) => document.getElementById(id)?.textContent ?? "")
-        .join(" ");
-      expect(reason).toContain(t.onlyOwner);
-    }
+    expect(items.map((item) => item.textContent)).toEqual([t.leave]);
+    expect(items[0]!.getAttribute("aria-disabled")).toBe("true");
+    const reason = (items[0]!.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    expect(reason).toContain(t.onlyOwner);
   });
 
   it("an admin has no menu on an owner's row", async () => {
@@ -246,6 +249,184 @@ describe("members table", () => {
     await act(async () => setMembers([lee, kim, robin]));
     await settle();
     expect(document.activeElement).toBe(linkOf(kim));
+  });
+
+  describe("the server says no (an ApiError as the API client throws it)", () => {
+    const flyout = () =>
+      document.querySelector<HTMLElement>('[data-testid="member-flyout"]');
+    const buttonIn = (scope: ParentNode, text: string) =>
+      [...scope.querySelectorAll<HTMLElement>("button")].find(
+        (button) => button.textContent === text,
+      );
+
+    /** Opens Dana's flyout by URL, picks Viewer and confirms the question. */
+    async function changeDanaToViewer() {
+      window.history.replaceState(
+        null,
+        "",
+        `/workspaces/${WORKSPACE}/team?member=${dana.userId}`,
+      );
+      ({ unmount } = await mountI18n(
+        <Harness
+          initial={TEAM}
+          actor={{ userId: robin.userId, role: robin.role }}
+        />,
+      ));
+      await settle();
+      const viewer = [
+        ...flyout()!.querySelectorAll<HTMLElement>('[role="radio"]'),
+      ].at(-1)!;
+      await act(async () => viewer.click());
+      await settle();
+      await act(async () =>
+        flyout()!.querySelector<HTMLFormElement>("form")!.requestSubmit(),
+      );
+      await settle();
+      const confirm = buttonIn(
+        [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')]
+          .filter((dialog) => dialog !== flyout())
+          .at(-1)!,
+        "Change to viewer",
+      )!;
+      await act(async () => confirm.click());
+      await settle();
+    }
+
+    /** Removes Dana from the flyout's footer and confirms the question. */
+    async function removeDanaFromFlyout() {
+      window.history.replaceState(
+        null,
+        "",
+        `/workspaces/${WORKSPACE}/team?member=${dana.userId}`,
+      );
+      ({ unmount } = await mountI18n(
+        <Harness
+          initial={TEAM}
+          actor={{ userId: robin.userId, role: robin.role }}
+        />,
+      ));
+      await settle();
+      await act(async () => buttonIn(flyout()!, t.remove)!.click());
+      await settle();
+      const confirm = buttonIn(
+        document.querySelector('[role="alertdialog"]')!,
+        t.questions.removeConfirm,
+      )!;
+      await act(async () => confirm.click());
+      await settle();
+    }
+
+    const reset = () => {
+      updateMemberRole.mockReset();
+      removeMember.mockReset();
+      notify.mockReset();
+      refresh.mockReset();
+    };
+    const memberParam = () =>
+      new URLSearchParams(window.location.search).get("member");
+
+    it("change role, 403: a notice that the permission changed, the list read again, the flyout closed", async () => {
+      reset();
+      updateMemberRole.mockRejectedValue(new ApiError(403, "forbidden"));
+      await changeDanaToViewer();
+      expect(updateMemberRole).toHaveBeenCalledWith(
+        WORKSPACE,
+        dana.userId,
+        "viewer",
+      );
+      expect(notify).toHaveBeenCalledWith({
+        kind: "error",
+        title: t.failed.forbidden,
+      });
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(memberParam()).toBeNull();
+      expect(flyout()?.querySelector('[role="alert"]') ?? null).toBeNull();
+    });
+
+    it("change role, 404: a notice that the member is gone, the list read again, the flyout closed", async () => {
+      reset();
+      updateMemberRole.mockRejectedValue(new ApiError(404, "member_not_found"));
+      await changeDanaToViewer();
+      expect(notify).toHaveBeenCalledWith({
+        kind: "error",
+        title: t.failed.gone.replace("{name}", "Dana Müller"),
+      });
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(memberParam()).toBeNull();
+    });
+
+    it("change role, 409 last_owner: the flyout's Banner, the choice kept, nothing read again", async () => {
+      reset();
+      updateMemberRole.mockRejectedValue(new ApiError(409, "last_owner"));
+      await changeDanaToViewer();
+      const alert = flyout()!.querySelector<HTMLElement>('[role="alert"]');
+      expect(alert?.textContent).toContain(t.failed.lastOwner);
+      expect(memberParam()).toBe(dana.userId);
+      expect(
+        [...flyout()!.querySelectorAll('[role="radio"]')]
+          .at(-1)!
+          .getAttribute("aria-checked"),
+      ).toBe("true");
+      expect(notify).not.toHaveBeenCalled();
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("change role, 500: the flyout's Banner, nothing read again", async () => {
+      reset();
+      updateMemberRole.mockRejectedValue(new ApiError(500, "internal"));
+      await changeDanaToViewer();
+      expect(flyout()!.querySelector('[role="alert"]')).not.toBeNull();
+      expect(memberParam()).toBe(dana.userId);
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("remove, 403: a notice that the permission changed, the list read again, the flyout closed", async () => {
+      reset();
+      removeMember.mockRejectedValue(new ApiError(403, "forbidden"));
+      await removeDanaFromFlyout();
+      expect(removeMember).toHaveBeenCalledWith(WORKSPACE, dana.userId);
+      expect(notify).toHaveBeenCalledWith({
+        kind: "error",
+        title: t.failed.forbidden,
+      });
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(memberParam()).toBeNull();
+    });
+
+    it("remove, 404: a notice that the member is gone, the list read again, the flyout closed", async () => {
+      reset();
+      removeMember.mockRejectedValue(new ApiError(404, "member_not_found"));
+      await removeDanaFromFlyout();
+      expect(notify).toHaveBeenCalledWith({
+        kind: "error",
+        title: t.failed.gone.replace("{name}", "Dana Müller"),
+      });
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(memberParam()).toBeNull();
+    });
+
+    it("remove from the row menu, 403: the notice and the list read again", async () => {
+      reset();
+      removeMember.mockRejectedValue(new ApiError(403, "forbidden"));
+      await mount(robin);
+      const items = await openMenu("Dana Müller");
+      await act(async () =>
+        items.find((item) => item.textContent === t.remove)!.click(),
+      );
+      await settle();
+      await act(async () =>
+        buttonIn(
+          document.querySelector('[role="alertdialog"]')!,
+          t.questions.removeConfirm,
+        )!.click(),
+      );
+      await settle();
+      expect(notify).toHaveBeenCalledWith({
+        kind: "error",
+        title: t.failed.forbidden,
+      });
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("the skeleton keeps the table's shape", async () => {

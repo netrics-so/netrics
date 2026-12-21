@@ -464,6 +464,57 @@ describe("DataTable", () => {
     ).toEqual(["Billing", "Core"]);
   });
 
+  it("DataTableName shows badges right after the name, on its line, before the second line", async () => {
+    await mount(
+      <Table
+        columns={[
+          {
+            ...COLUMNS[0]!,
+            cell: (row) => (
+              <DataTableName
+                title={row.name}
+                badges={
+                  row.name === "Billing" ? (
+                    <span data-testid="badge">You</span>
+                  ) : undefined
+                }
+                description={row.project}
+              />
+            ),
+          },
+        ]}
+      />,
+    );
+    const name = bodyRows()[0]!.querySelector('[data-slot="data-table-name"]')!;
+    const line = name.querySelector('[data-slot="data-table-name-title"]')!;
+    // The name, then its badges, together on the first line.
+    expect([...line.children].map((child) => child.textContent)).toEqual([
+      "Billing",
+      "You",
+    ]);
+    expect(line.querySelector('[data-testid="badge"]')).not.toBeNull();
+    // Inside the row link, ahead of the second line.
+    expect(line.closest("a")).not.toBeNull();
+    const description = [...name.querySelectorAll('[data-slot="truncate"]')].at(
+      -1,
+    )!;
+    expect(description.textContent).toBe("Core");
+    expect(line.compareDocumentPosition(description)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    // The badges keep their width: the name is the part that gives.
+    expect(
+      name.querySelector('[data-slot="data-table-name-badges"]')!.className,
+    ).toContain("shrink-0");
+    // A row without badges keeps the plain first line.
+    const other = bodyRows()[1]!.querySelector(
+      '[data-slot="data-table-name"]',
+    )!;
+    expect(
+      other.querySelector('[data-slot="data-table-name-title"]'),
+    ).toBeNull();
+  });
+
   it("mounts a row's menu on first use: focus on its button keeps the focus on the real one", async () => {
     await mount(<Table />);
     const button = () =>
