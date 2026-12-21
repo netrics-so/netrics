@@ -73,7 +73,10 @@ async function acceptMailedInvitation(
   const context = await newContext(browser, locale);
   const other = await context.newPage();
   await other.goto(mail.link);
-  const submit = other.getByRole("button", { name: t.invite.createAndJoin });
+  const submit = other.getByRole("button", {
+    name: t.invite.createAndJoin,
+    exact: true,
+  });
   await hydrated(submit);
   await expect(
     other.getByLabel(t.authFields.email, { exact: true }),
@@ -113,7 +116,14 @@ test("with mail the admin sees no link after inviting; the mailed link creates t
     await context.close();
   }
   await page.reload();
-  await expect(page.getByText(invitee.email)).toBeVisible();
+  // A member now: the role control named after the person, which an open
+  // invitation does not have.
+  await expect(
+    page.getByRole("combobox", {
+      name: teamText(locale).roleOf.replace("{name}", invitee.name),
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
 test("the invited account is confirmed: GET /v1/me says emailConfirmed true and no confirmation mail arrived", async ({
