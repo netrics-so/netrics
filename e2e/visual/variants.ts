@@ -109,6 +109,81 @@ export function forEachPageVariant(body: (v: Variant) => void): void {
   }
 }
 
+/**
+ * The variants a page state's checks need (spec "Visual checks"): axe at
+ * laptop size in both themes and on the light English phone, and the
+ * 320 px sideways-overflow check on that phone, once per state in
+ * Chromium (area-page.ts, checkAreaPage). A state snapped in German only
+ * is checked in German.
+ */
+export const CHECK_VARIANTS = [
+  "laptop-en-light",
+  "laptop-en-dark",
+  "phone-en-light",
+] as const;
+
+/** A variant by its id ("phone-de-light"). */
+export function variantById(id: string): Variant {
+  const [size, locale, theme] = id.split("-") as [string, Locale, Theme];
+  const found = SIZES.find((entry) => entry.name === size);
+  if (!found || !LOCALES.includes(locale) || !THEMES.includes(theme))
+    throw new Error(`no variant ${id}`);
+  return variant(found, locale, theme);
+}
+
+/** Set while a test runs only a state's checks, without its snapshot. */
+let checksOnly = false;
+/** Whether the running test checks only (no snapshot): see pageVariants. */
+export function checksOnlyNow(): boolean {
+  return checksOnly;
+}
+
+/**
+ * A page state snapped in some variants only (`ids`, the cap): `body`
+ * declares its test per variant, as for forEachPageVariant. A check
+ * variant (CHECK_VARIANTS) that is not among them gets a test of its own
+ * in Chromium that opens the state the same way and runs only the checks
+ * (snap() takes no picture there), so axe and the 320 px check never
+ * depend on which variants are snapped.
+ */
+export function pageVariants(
+  ids: readonly string[],
+  body: (v: Variant) => void,
+): void {
+  for (const id of ids) {
+    const v = variantById(id);
+    test.describe(v.id, () => {
+      test.skip(
+        ({ browserName }) =>
+          browserName !== "chromium" && v.id !== PAGE_VARIANT_OTHER_ENGINES,
+        `pages are checked in ${PAGE_VARIANT_OTHER_ENGINES} only outside Chromium`,
+      );
+      body(v);
+    });
+  }
+  // A state snapped in one other language only is checked in it.
+  const locales = new Set(ids.map((id) => variantById(id).locale));
+  const locale = locales.size === 1 ? [...locales][0]! : "en";
+  for (const check of CHECK_VARIANTS) {
+    const id = check.replace("-en-", `-${locale}-`);
+    if (ids.includes(id)) continue;
+    const v = variantById(id);
+    test.describe(`${v.id} checks`, () => {
+      test.skip(
+        ({ browserName }) => browserName !== "chromium",
+        "a state's checks run once, in Chromium",
+      );
+      test.beforeEach(() => {
+        checksOnly = true;
+      });
+      test.afterEach(() => {
+        checksOnly = false;
+      });
+      body(v);
+    });
+  }
+}
+
 /** Hides what must never be in a snapshot (see snap.css). */
 const SNAP_STYLE = new URL("./snap.css", import.meta.url).pathname;
 
@@ -129,6 +204,8 @@ export async function snap(
   target?: Locator,
   mask: Locator[] = [],
 ): Promise<void> {
+  // A test of a state's checks only (pageVariants): no picture.
+  if (checksOnly) return;
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const options = {
     animations: "disabled" as const,

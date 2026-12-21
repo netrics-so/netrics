@@ -104,8 +104,10 @@ export async function openAreaPage<S extends AreaSeed>(
 
 /**
  * Snaps a state as `name`, then, once per state in Chromium, axe (at
- * laptop size and on the light English phone) and the 320 px check (on
- * that phone).
+ * laptop size in both themes and on the light phone) and the 320 px
+ * check (on that phone). A state declared with pageVariants gets those
+ * variants as tests of their own when they are not snapped (checksOnlyNow:
+ * no picture there), so the checks never depend on the snapped variants.
  *
  * By default the shell's content is snapped at its whole height (nothing
  * in it reacts to the pointer meanwhile) and axe checks the content.
@@ -155,7 +157,10 @@ export async function checkAreaPage(
   }
 
   if (test.info().project.name !== "chromium") return;
-  if (v.size.name === "laptop" || v.id === "phone-en-light") {
+  // The light phone in the state's language (a German-only state's is
+  // phone-de-light): pageVariants gives every state these variants.
+  const lightPhone = v.size.name === "phone" && v.theme === "light";
+  if (v.size.name === "laptop" || lightPhone) {
     const parts = [target, ...(options.layer ? [options.layer] : [])];
     for (const part of parts)
       await part.evaluate((element, attribute) => {
@@ -169,7 +174,7 @@ export async function checkAreaPage(
         element.removeAttribute(attribute);
       }, AXE_PART);
   }
-  if (v.id === "phone-en-light") {
+  if (lightPhone) {
     await page.setViewportSize({ width: 320, height: v.size.height });
     await expectNoHorizontalOverflow(page);
   }

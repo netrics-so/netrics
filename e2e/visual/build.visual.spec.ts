@@ -32,14 +32,7 @@ import {
   type BuildSeedOptions,
   type BuildWorkspace,
 } from "./build-seed.ts";
-import {
-  forEachPageVariant,
-  PAGE_VARIANT_OTHER_ENGINES,
-  SIZES,
-  variant,
-  type Theme,
-  type Variant,
-} from "./variants.ts";
+import { forEachPageVariant, pageVariants, type Variant } from "./variants.ts";
 
 /**
  * The Build area's page states (spec "Testing", Visual): Overview,
@@ -368,37 +361,41 @@ const state = (name: string, seed: BuildWorkspace) =>
   name === seed.names.screenScoped ? "screen-flyout-scoped" : "screen-flyout";
 
 test.describe("screen-flyout", () => {
-  forEachPageVariant((v) => {
-    if (v.size.name !== "phone" && v.size.name !== "laptop") return;
-    test(`screen-flyout ${v.id}`, async ({ page, context }) => {
-      const seed = await openBuildPage(
-        page,
-        context,
-        v,
-        (s) =>
-          `/workspaces/${s.workspaceId}/screens?screen=${s.screens!.offline}`,
-        { screens: true },
-      );
-      await screenFlyoutState(page, v, seed.names.screenOffline!, seed);
-    });
-  });
+  pageVariants(
+    ["phone-en-light", "phone-en-dark", "laptop-en-light", "laptop-en-dark"],
+    (v) => {
+      test(`screen-flyout ${v.id}`, async ({ page, context }) => {
+        const seed = await openBuildPage(
+          page,
+          context,
+          v,
+          (s) =>
+            `/workspaces/${s.workspaceId}/screens?screen=${s.screens!.offline}`,
+          { screens: true },
+        );
+        await screenFlyoutState(page, v, seed.names.screenOffline!, seed);
+      });
+    },
+  );
 });
 
 test.describe("screen-flyout-scoped", () => {
-  forEachPageVariant((v) => {
-    if (v.size.name !== "tablet" && v.size.name !== "wide") return;
-    test(`screen-flyout-scoped ${v.id}`, async ({ page, context }) => {
-      const seed = await openBuildPage(
-        page,
-        context,
-        v,
-        (s) =>
-          `/workspaces/${s.workspaceId}/screens?screen=${s.screens!.scoped}`,
-        { screens: true },
-      );
-      await screenFlyoutState(page, v, seed.names.screenScoped!, seed);
-    });
-  });
+  pageVariants(
+    ["tablet-en-light", "tablet-en-dark", "wide-en-light", "wide-en-dark"],
+    (v) => {
+      test(`screen-flyout-scoped ${v.id}`, async ({ page, context }) => {
+        const seed = await openBuildPage(
+          page,
+          context,
+          v,
+          (s) =>
+            `/workspaces/${s.workspaceId}/screens?screen=${s.screens!.scoped}`,
+          { screens: true },
+        );
+        await screenFlyoutState(page, v, seed.names.screenScoped!, seed);
+      });
+    },
+  );
 });
 
 // Dashboards (Task 13): the project's dashboards as cards, last changed
@@ -434,7 +431,7 @@ test.describe("dashboards", () => {
     });
   });
 
-  dashboardsVariants(["laptop-en-light", "phone-en-dark"], (v) => {
+  pageVariants(["laptop-en-light", "phone-en-dark"], (v) => {
     test(`dashboards-menu ${v.id}`, async ({ page, context }) => {
       const seed = await openBuildPage(
         page,
@@ -488,77 +485,44 @@ test.describe("dashboards", () => {
     });
   });
 
-  dashboardsVariants(
-    ["laptop-en-dark", "tablet-en-light", "phone-en-light"],
-    (v) => {
-      test(`dashboards-archived ${v.id}`, async ({ page, context }) => {
-        await openBuildPage(
-          page,
-          context,
-          v,
-          (s) => `/workspaces/${s.workspaceId}/dashboards?show=archived`,
-          { installs: ["updated"] },
-        );
-        const cards = page.locator(`${CONTENT} [data-testid="dashboard-card"]`);
-        await expect(cards).toHaveCount(1);
-        await hydrated(cards.first().getByRole("button"));
-        await checkBuildPage(page, "dashboards-archived", v, {
-          mask: maskArchivedName(page),
-        });
-      });
-    },
-  );
-
-  dashboardsVariants(
-    ["laptop-en-dark", "tablet-en-light", "phone-en-light"],
-    (v) => {
-      test(`dashboards-empty ${v.id}`, async ({ page, context }) => {
-        await openBuildPage(
-          page,
-          context,
-          v,
-          (s) => `/workspaces/${s.workspaceId}/dashboards`,
-          { project: "empty" },
-        );
-        const content = page.locator(CONTENT);
-        // The header's New dashboard and the empty state's.
-        const creates = content.getByRole("link", {
-          name: dashboardsEn.dashboardsPage.newDashboard,
-        });
-        await expect(creates).toHaveCount(2);
-        await hydrated(creates.last());
-        await checkBuildPage(page, "dashboards-empty", v);
-      });
-    },
-  );
-});
-
-/**
- * A few of the reduced set's variants (forEachPageVariant's sizes and
- * themes in English; `laptop-en-light` also in WebKit and Firefox), for
- * the Dashboards states that need fewer than ten baselines.
- */
-function dashboardsVariants(
-  ids: readonly string[],
-  body: (v: Variant) => void,
-): void {
-  for (const id of ids) {
-    const [size, , theme] = id.split("-") as [string, string, string];
-    const v = variant(
-      SIZES.find((s) => s.name === size)!,
-      "en",
-      theme as Theme,
-    );
-    test.describe(v.id, () => {
-      test.skip(
-        ({ browserName }) =>
-          browserName !== "chromium" && v.id !== PAGE_VARIANT_OTHER_ENGINES,
-        `pages are checked in ${PAGE_VARIANT_OTHER_ENGINES} only outside Chromium`,
+  pageVariants(["laptop-en-dark", "tablet-en-light", "phone-en-light"], (v) => {
+    test(`dashboards-archived ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/dashboards?show=archived`,
+        { installs: ["updated"] },
       );
-      body(v);
+      const cards = page.locator(`${CONTENT} [data-testid="dashboard-card"]`);
+      await expect(cards).toHaveCount(1);
+      await hydrated(cards.first().getByRole("button"));
+      await checkBuildPage(page, "dashboards-archived", v, {
+        mask: maskArchivedName(page),
+      });
     });
-  }
-}
+  });
+
+  pageVariants(["laptop-en-dark", "tablet-en-light", "phone-en-light"], (v) => {
+    test(`dashboards-empty ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/dashboards`,
+        { project: "empty" },
+      );
+      const content = page.locator(CONTENT);
+      // The header's New dashboard and the empty state's.
+      const creates = content.getByRole("link", {
+        name: dashboardsEn.dashboardsPage.newDashboard,
+      });
+      await expect(creates).toHaveCount(2);
+      await hydrated(creates.last());
+      await checkBuildPage(page, "dashboards-empty", v);
+    });
+  });
+});
 
 // The template update's Review step (Task 27): the App portfolio with an
 // update (seed `installs: ["update"]`) at its update page, nothing decided
@@ -684,30 +648,35 @@ async function openApprove(
   await expect(page.getByLabel(pairing.name)).toHaveValue("Browser");
 }
 
+// Phone and laptop only: the page is a 720 px column, so tablet and wide
+// draw the same picture as laptop (byte-identical for approve-done).
 test.describe("approve", () => {
-  forEachPageVariant((v) => {
-    test(`approve ${v.id}`, async ({ page, context }) => {
-      await openApprove(page, context, v);
-      await checkBuildPage(page, "approve", v, {
-        target: page.locator("main"),
+  pageVariants(
+    ["phone-en-light", "phone-en-dark", "laptop-en-light", "laptop-en-dark"],
+    (v) => {
+      test(`approve ${v.id}`, async ({ page, context }) => {
+        await openApprove(page, context, v);
+        await checkBuildPage(page, "approve", v, {
+          target: page.locator("main"),
+        });
       });
-    });
 
-    test(`approve-done ${v.id}`, async ({ page, context }) => {
-      await openApprove(page, context, v);
-      const pairing = workspaceEn.devices.pairing;
-      await page.getByLabel(pairing.name).fill("Lobby left");
-      await page.getByRole("button", { name: pairing.pair }).click();
-      const open = page.getByRole("link", {
-        name: pairing.approve.openScreens,
+      test(`approve-done ${v.id}`, async ({ page, context }) => {
+        await openApprove(page, context, v);
+        const pairing = workspaceEn.devices.pairing;
+        await page.getByLabel(pairing.name).fill("Lobby left");
+        await page.getByRole("button", { name: pairing.pair }).click();
+        const open = page.getByRole("link", {
+          name: pairing.approve.openScreens,
+        });
+        await expect(open).toBeFocused();
+        await expect(page).not.toHaveURL(/code=/);
+        await checkBuildPage(page, "approve-done", v, {
+          target: page.locator("main"),
+        });
       });
-      await expect(open).toBeFocused();
-      await expect(page).not.toHaveURL(/code=/);
-      await checkBuildPage(page, "approve-done", v, {
-        target: page.locator("main"),
-      });
-    });
-  });
+    },
+  );
 });
 
 // The template update's Publish and Switch screens steps (Task 28), from
@@ -866,7 +835,7 @@ async function openThemeEditor(
 }
 
 test.describe("theme-editor", () => {
-  dashboardsVariants(
+  pageVariants(
     [
       "laptop-en-light",
       "laptop-en-dark",
@@ -883,7 +852,7 @@ test.describe("theme-editor", () => {
     },
   );
 
-  dashboardsVariants(["laptop-en-dark"], (v) => {
+  pageVariants(["laptop-en-dark"], (v) => {
     test(`theme-editor-warn ${v.id}`, async ({ page, context }) => {
       const colour = await openThemeEditor(page, context, v);
       await colour("muted").fill("#6b7280");
@@ -901,7 +870,7 @@ test.describe("theme-editor", () => {
     });
   });
 
-  dashboardsVariants(["wide-en-light"], (v) => {
+  pageVariants(["wide-en-light"], (v) => {
     test(`theme-editor-blocked ${v.id}`, async ({ page, context }) => {
       const colour = await openThemeEditor(page, context, v);
       await colour("text").fill("#11141a");
@@ -955,7 +924,7 @@ const screenBox = (flyout: Locator, name: string) =>
   flyout.locator("label").filter({ hasText: name }).getByRole("checkbox");
 
 test.describe("show-on-screens", () => {
-  dashboardsVariants(
+  pageVariants(
     ["phone-en-light", "tablet-en-light", "laptop-en-light", "wide-en-dark"],
     (v) => {
       test(`show-on-screens ${v.id}`, async ({ page, context }) => {
@@ -978,7 +947,7 @@ test.describe("show-on-screens", () => {
     },
   );
 
-  dashboardsVariants(["phone-en-dark", "laptop-en-dark"], (v) => {
+  pageVariants(["phone-en-dark", "laptop-en-dark"], (v) => {
     test(`show-on-screens-partial ${v.id}`, async ({ page, context }) => {
       let calls = 0;
       await page.route(/\/v1\/workspaces\/[^/]+\/devices\/[^/]+$/, (route) => {
@@ -1009,7 +978,7 @@ test.describe("show-on-screens", () => {
     });
   });
 
-  dashboardsVariants(["phone-en-dark", "laptop-en-dark"], (v) => {
+  pageVariants(["phone-en-dark", "laptop-en-dark"], (v) => {
     test(`show-on-screens-empty ${v.id}`, async ({ page, context }) => {
       const { flyout } = await openShowOnScreens(page, context, v, false);
       const pair = flyout.getByRole("link", {
@@ -1059,8 +1028,7 @@ async function openCreate(
 }
 
 test.describe("dashboards-create-brand", () => {
-  forEachPageVariant((v) => {
-    if (v.size.name !== "laptop") return;
+  pageVariants(["laptop-en-light", "laptop-en-dark"], (v) => {
     test(`dashboards-create-brand ${v.id}`, async ({ page, context }) => {
       const { flyout, seed } = await openCreate(page, context, v, "brand");
       const app = flyout.getByRole("combobox", {
@@ -1094,12 +1062,7 @@ test.describe("dashboards-create-brand", () => {
 });
 
 test.describe("dashboards-create-blank", () => {
-  forEachPageVariant((v) => {
-    if (
-      v.size.name !== "phone" &&
-      !(v.size.name === "tablet" && v.theme === "light")
-    )
-      return;
+  pageVariants(["phone-en-light", "phone-en-dark", "tablet-en-light"], (v) => {
     test(`dashboards-create-blank ${v.id}`, async ({ page, context }) => {
       const { flyout } = await openCreate(page, context, v, "blank");
       await expect(
@@ -1113,12 +1076,7 @@ test.describe("dashboards-create-blank", () => {
 });
 
 test.describe("dashboards-create-error", () => {
-  forEachPageVariant((v) => {
-    if (
-      v.size.name !== "wide" &&
-      !(v.size.name === "tablet" && v.theme === "dark")
-    )
-      return;
+  pageVariants(["tablet-en-dark", "wide-en-light", "wide-en-dark"], (v) => {
     test(`dashboards-create-error ${v.id}`, async ({ page, context }) => {
       const { flyout } = await openCreate(page, context, v, "blank");
       await flyout
@@ -1201,7 +1159,7 @@ const SURFACE = [
 ];
 
 test.describe("dashboard-page", () => {
-  dashboardsVariants(
+  pageVariants(
     ["laptop-en-light", "phone-en-light", "tablet-en-dark", "wide-en-dark"],
     (v) => {
       test(`dashboard-page ${v.id}`, async ({ page, context }) => {
@@ -1223,7 +1181,7 @@ test.describe("dashboard-page", () => {
     },
   );
 
-  dashboardsVariants(["laptop-en-dark", "phone-en-dark"], (v) => {
+  pageVariants(["laptop-en-dark", "phone-en-dark"], (v) => {
     test(`dashboard-archived ${v.id}`, async ({ page, context }) => {
       await openDashboardPage(page, context, v, (s) => s.dashboards.archived!, {
         installs: ["updated"],
@@ -1248,7 +1206,7 @@ test.describe("dashboard-page", () => {
     });
   });
 
-  dashboardsVariants(["tablet-en-light", "phone-en-dark"], (v) => {
+  pageVariants(["tablet-en-light", "phone-en-dark"], (v) => {
     test(`dashboard-viewer ${v.id}`, async ({ page, context }) => {
       const { surface } = await openDashboardPage(
         page,
@@ -1287,42 +1245,38 @@ test.describe("templates", () => {
       .getByRole("list", { name: templatesPage.start.label })
       .getByRole("link");
 
-  forEachPageVariant((v) => {
-    const size = v.size.name;
-    if (
-      !(size === "laptop" && v.theme === "light") &&
-      !(size === "tablet" && v.theme === "light") &&
-      !(size === "wide" && v.theme === "dark") &&
-      size !== "phone"
-    )
-      return;
-    test(`templates ${v.id}`, async ({ page, context }) => {
-      await openBuildPage(
-        page,
-        context,
-        v,
-        (s) => `/workspaces/${s.workspaceId}/templates`,
-        { installs: ["stores", "developer", "update", "updated"] },
-      );
-      await expect(cards(page)).toHaveCount(5);
-      const table = page.getByRole("table", {
-        name: templatesPage.table.label,
+  pageVariants(
+    [
+      "phone-en-light",
+      "phone-en-dark",
+      "tablet-en-light",
+      "laptop-en-light",
+      "wide-en-dark",
+    ],
+    (v) => {
+      test(`templates ${v.id}`, async ({ page, context }) => {
+        await openBuildPage(
+          page,
+          context,
+          v,
+          (s) => `/workspaces/${s.workspaceId}/templates`,
+          { installs: ["stores", "developer", "update", "updated"] },
+        );
+        await expect(cards(page)).toHaveCount(5);
+        const table = page.getByRole("table", {
+          name: templatesPage.table.label,
+        });
+        await expect(table.getByRole("row")).toHaveCount(5);
+        await hydrated(cards(page).first());
+        await checkBuildPage(page, "templates", v, {
+          unpinned: true,
+          mask: maskArchivedName(page),
+        });
       });
-      await expect(table.getByRole("row")).toHaveCount(5);
-      await hydrated(cards(page).first());
-      await checkBuildPage(page, "templates", v, {
-        unpinned: true,
-        mask: maskArchivedName(page),
-      });
-    });
-  });
+    },
+  );
 
-  forEachPageVariant((v) => {
-    if (
-      !(v.size.name === "laptop" && v.theme === "dark") &&
-      !(v.size.name === "phone" && v.theme === "light")
-    )
-      return;
+  pageVariants(["phone-en-light", "laptop-en-dark"], (v) => {
     test(`templates-needs-source ${v.id}`, async ({ page, context }) => {
       await openBuildPage(
         page,
@@ -1341,8 +1295,7 @@ test.describe("templates", () => {
     });
   });
 
-  forEachPageVariant((v) => {
-    if (!(v.size.name === "tablet" && v.theme === "dark")) return;
+  pageVariants(["tablet-en-dark"], (v) => {
     test(`templates-unread ${v.id}`, async ({ page, context }) => {
       const seed = await openBuildPage(
         page,
@@ -1383,47 +1336,42 @@ test.describe("templates", () => {
 // refusal is the server's answer to a stale version, given here by the
 // route (save-conflict-journey.spec.ts makes a real one).
 test.describe("save-conflict-goal", () => {
-  const v = variant(
-    SIZES.find((size) => size.name === "phone")!,
-    "de",
-    "light",
-  );
-  test.skip(
-    ({ browserName }) => browserName !== "chromium",
-    "the goal flyout's save conflict is checked in Chromium only",
-  );
-  test(`save-conflict-goal ${v.id}`, async ({ page, context }) => {
-    await openBuildPage(
-      page,
-      context,
-      v,
-      (s) => `/workspaces/${s.workspaceId}/goals?goal=${s.goals!.amount}`,
-      { goals: true },
-    );
-    const layer = page.locator('[data-slot="flyout"]');
-    await expect(layer).toBeVisible();
-    await expect(layer).not.toHaveAttribute("data-starting-style");
-    await hydrated(layer);
-    await expect(layer).toContainText("620");
-    await page.route("**/goals/*", (route) =>
-      route.request().method() === "PUT"
-        ? route.fulfill({
-            status: 409,
-            contentType: "application/json",
-            body: JSON.stringify({ error: "version_conflict" }),
-          })
-        : route.fallback(),
-    );
-    await layer
-      .getByRole("textbox", { name: "Name", exact: true })
-      .fill("Werbeausgaben DE");
-    await layer.getByRole("button", { name: "Ziel speichern" }).click();
-    const banner = layer
-      .getByRole("alert")
-      .filter({ hasText: "Jemand anders hat das inzwischen gespeichert" });
-    await expect(banner).toBeFocused();
-    await page.mouse.move(0, 0);
-    await checkBuildPage(page, "save-conflict-goal", v, { layer });
+  // Chromium only (pageVariants: a German variant is not checked
+  // elsewhere); its checks also at laptop size in German.
+  pageVariants(["phone-de-light"], (v) => {
+    test(`save-conflict-goal ${v.id}`, async ({ page, context }) => {
+      await openBuildPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/goals?goal=${s.goals!.amount}`,
+        { goals: true },
+      );
+      const layer = page.locator('[data-slot="flyout"]');
+      await expect(layer).toBeVisible();
+      await expect(layer).not.toHaveAttribute("data-starting-style");
+      await hydrated(layer);
+      await expect(layer).toContainText("620");
+      await page.route("**/goals/*", (route) =>
+        route.request().method() === "PUT"
+          ? route.fulfill({
+              status: 409,
+              contentType: "application/json",
+              body: JSON.stringify({ error: "version_conflict" }),
+            })
+          : route.fallback(),
+      );
+      await layer
+        .getByRole("textbox", { name: "Name", exact: true })
+        .fill("Werbeausgaben DE");
+      await layer.getByRole("button", { name: "Ziel speichern" }).click();
+      const banner = layer
+        .getByRole("alert")
+        .filter({ hasText: "Jemand anders hat das inzwischen gespeichert" });
+      await expect(banner).toBeFocused();
+      await page.mouse.move(0, 0);
+      await checkBuildPage(page, "save-conflict-goal", v, { layer });
+    });
   });
 });
 
@@ -1508,43 +1456,37 @@ test.describe("overview", () => {
     });
   });
 
-  dashboardsVariants(
-    ["laptop-en-dark", "tablet-en-light", "phone-en-dark"],
-    (v) => {
-      test(`overview-healthy ${v.id}`, async ({ page, context }) => {
-        const seed = await openBuildPage(page, context, v, overviewPath, {
-          screens: true,
-        });
-        await everyScreenOnline(seed);
-        await page.reload();
-        await expect(page.getByTestId("overview-screens")).toContainText(
-          "4 of 4 online",
-        );
-        await ready(page);
-        await checkBuildPage(page, "overview-healthy", v, { unpinned: true });
+  pageVariants(["laptop-en-dark", "tablet-en-light", "phone-en-dark"], (v) => {
+    test(`overview-healthy ${v.id}`, async ({ page, context }) => {
+      const seed = await openBuildPage(page, context, v, overviewPath, {
+        screens: true,
       });
-    },
-  );
+      await everyScreenOnline(seed);
+      await page.reload();
+      await expect(page.getByTestId("overview-screens")).toContainText(
+        "4 of 4 online",
+      );
+      await ready(page);
+      await checkBuildPage(page, "overview-healthy", v, { unpinned: true });
+    });
+  });
 
-  dashboardsVariants(
-    ["laptop-en-dark", "tablet-en-dark", "phone-en-light"],
-    (v) => {
-      test(`overview-get-started ${v.id}`, async ({ page, context }) => {
-        const seed = await openBuildPage(page, context, v, overviewPath, {
-          project: "empty",
-        });
-        // Its one source is added (and needs attention): step 1 is done.
-        await failingSource(seed);
-        await page.reload();
-        await expect(page.getByTestId("get-started")).toBeVisible();
-        await expect(page.getByTestId("overview-attention")).toBeVisible();
-        await ready(page);
-        await checkBuildPage(page, "overview-get-started", v);
+  pageVariants(["laptop-en-dark", "tablet-en-dark", "phone-en-light"], (v) => {
+    test(`overview-get-started ${v.id}`, async ({ page, context }) => {
+      const seed = await openBuildPage(page, context, v, overviewPath, {
+        project: "empty",
       });
-    },
-  );
+      // Its one source is added (and needs attention): step 1 is done.
+      await failingSource(seed);
+      await page.reload();
+      await expect(page.getByTestId("get-started")).toBeVisible();
+      await expect(page.getByTestId("overview-attention")).toBeVisible();
+      await ready(page);
+      await checkBuildPage(page, "overview-get-started", v);
+    });
+  });
 
-  dashboardsVariants(["laptop-en-dark", "phone-en-dark"], (v) => {
+  pageVariants(["laptop-en-dark", "phone-en-dark"], (v) => {
     test(`overview-new ${v.id}`, async ({ page, context }) => {
       await openAreaPage(
         page,
@@ -1588,7 +1530,6 @@ test.describe("overview", () => {
 //   overview only before the ways on, Install another (3).
 test.describe("stores-wizard", () => {
   const i = dashboardsEn.storeInstall;
-  const only = (v: Variant, ids: readonly string[]) => ids.includes(v.id);
   const wizardPath = (s: BuildWorkspace) =>
     `/workspaces/${s.workspaceId}/dashboards/stores`;
   const next = (page: Page) =>
@@ -1615,29 +1556,29 @@ test.describe("stores-wizard", () => {
       })
       .click();
 
-  forEachPageVariant((v) => {
-    if (
-      !only(v, [
-        "laptop-en-light",
-        "phone-en-light",
-        "phone-en-dark",
-        "tablet-en-dark",
-        "wide-en-light",
-      ])
-    )
-      return;
-    test(`stores-wizard-sources ${v.id}`, async ({ page, context }) => {
-      await openBuildPage(page, context, v, wizardPath, { storeApps: true });
-      await expect(
-        page.getByRole("checkbox", { name: /^Play studio/ }),
-      ).toBeDisabled();
-      await hydrated(next(page));
-      await checkBuildPage(page, "stores-wizard-sources", v, { wizard: true });
-    });
-  });
+  pageVariants(
+    [
+      "phone-en-light",
+      "phone-en-dark",
+      "tablet-en-dark",
+      "laptop-en-light",
+      "wide-en-light",
+    ],
+    (v) => {
+      test(`stores-wizard-sources ${v.id}`, async ({ page, context }) => {
+        await openBuildPage(page, context, v, wizardPath, { storeApps: true });
+        await expect(
+          page.getByRole("checkbox", { name: /^Play studio/ }),
+        ).toBeDisabled();
+        await hydrated(next(page));
+        await checkBuildPage(page, "stores-wizard-sources", v, {
+          wizard: true,
+        });
+      });
+    },
+  );
 
-  forEachPageVariant((v) => {
-    if (!only(v, ["laptop-en-dark", "phone-en-light"])) return;
+  pageVariants(["phone-en-light", "laptop-en-dark"], (v) => {
     test(`stores-wizard-scope ${v.id}`, async ({ page, context }) => {
       await openBuildPage(page, context, v, wizardPath, { storeApps: true });
       await hydrated(next(page));
@@ -1657,34 +1598,32 @@ test.describe("stores-wizard", () => {
     });
   });
 
-  forEachPageVariant((v) => {
-    if (
-      !only(v, [
-        "laptop-en-light",
-        "phone-en-light",
-        "phone-en-dark",
-        "tablet-en-light",
-        "wide-en-dark",
-      ])
-    )
-      return;
-    test(`stores-wizard-products ${v.id}`, async ({ page, context }) => {
-      await openBuildPage(page, context, v, wizardPath, { storeApps: true });
-      await hydrated(next(page));
-      await walk(page, ["scope", "products"]);
-      await linkFocus(page);
-      await page.getByRole("button", { name: i.products.add }).click();
-      await expect(
-        page.getByRole("combobox", { name: i.products.apps }),
-      ).toHaveCount(2);
-      await checkBuildPage(page, "stores-wizard-products", v, {
-        wizard: true,
+  pageVariants(
+    [
+      "phone-en-light",
+      "phone-en-dark",
+      "tablet-en-light",
+      "laptop-en-light",
+      "wide-en-dark",
+    ],
+    (v) => {
+      test(`stores-wizard-products ${v.id}`, async ({ page, context }) => {
+        await openBuildPage(page, context, v, wizardPath, { storeApps: true });
+        await hydrated(next(page));
+        await walk(page, ["scope", "products"]);
+        await linkFocus(page);
+        await page.getByRole("button", { name: i.products.add }).click();
+        await expect(
+          page.getByRole("combobox", { name: i.products.apps }),
+        ).toHaveCount(2);
+        await checkBuildPage(page, "stores-wizard-products", v, {
+          wizard: true,
+        });
       });
-    });
-  });
+    },
+  );
 
-  forEachPageVariant((v) => {
-    if (!only(v, ["laptop-en-dark"])) return;
+  pageVariants(["laptop-en-dark"], (v) => {
     test(`stores-wizard-products-picker ${v.id}`, async ({ page, context }) => {
       await openBuildPage(page, context, v, wizardPath, { storeApps: true });
       await hydrated(next(page));
@@ -1706,33 +1645,31 @@ test.describe("stores-wizard", () => {
     });
   });
 
-  forEachPageVariant((v) => {
-    if (
-      !only(v, [
-        "laptop-en-light",
-        "phone-en-light",
-        "phone-en-dark",
-        "tablet-en-dark",
-        "wide-en-dark",
-      ])
-    )
-      return;
-    test(`stores-wizard-review ${v.id}`, async ({ page, context }) => {
-      await openBuildPage(page, context, v, wizardPath, { storeApps: true });
-      await hydrated(next(page));
-      await walk(page, ["scope", "products"]);
-      await linkFocus(page);
-      await walk(page, ["review"]);
-      await page.getByText(i.review.definitions).click();
-      await expect(
-        page.getByText(fill(i.review.tooManyApps, { count: 12 })),
-      ).toBeVisible();
-      await checkBuildPage(page, "stores-wizard-review", v, { wizard: true });
-    });
-  });
+  pageVariants(
+    [
+      "phone-en-light",
+      "phone-en-dark",
+      "tablet-en-dark",
+      "laptop-en-light",
+      "wide-en-dark",
+    ],
+    (v) => {
+      test(`stores-wizard-review ${v.id}`, async ({ page, context }) => {
+        await openBuildPage(page, context, v, wizardPath, { storeApps: true });
+        await hydrated(next(page));
+        await walk(page, ["scope", "products"]);
+        await linkFocus(page);
+        await walk(page, ["review"]);
+        await page.getByText(i.review.definitions).click();
+        await expect(
+          page.getByText(fill(i.review.tooManyApps, { count: 12 })),
+        ).toBeVisible();
+        await checkBuildPage(page, "stores-wizard-review", v, { wizard: true });
+      });
+    },
+  );
 
-  forEachPageVariant((v) => {
-    if (!only(v, ["laptop-en-dark", "phone-en-light"])) return;
+  pageVariants(["phone-en-light", "laptop-en-dark"], (v) => {
     test(`stores-wizard-review-missing ${v.id}`, async ({ page, context }) => {
       await openBuildPage(page, context, v, wizardPath, { storeApps: true });
       await hydrated(next(page));
@@ -1748,9 +1685,7 @@ test.describe("stores-wizard", () => {
     });
   });
 
-  forEachPageVariant((v) => {
-    if (!only(v, ["laptop-en-dark", "phone-en-light", "tablet-en-light"]))
-      return;
+  pageVariants(["phone-en-light", "tablet-en-light", "laptop-en-dark"], (v) => {
     test(`stores-wizard-done ${v.id}`, async ({ page, context }) => {
       test.setTimeout(120_000);
       await openBuildPage(page, context, v, wizardPath, { storeApps: true });
@@ -1822,29 +1757,25 @@ test.describe("developer-wizard", () => {
     return { frame, next };
   }
 
-  forEachPageVariant((v) => {
-    const size = v.size.name;
-    if (
-      !(size === "laptop" && v.theme === "light") &&
-      !(size === "tablet" && v.theme === "dark") &&
-      !(size === "wide" && v.theme === "light") &&
-      size !== "phone"
-    )
-      return;
-    test(`developer-wizard-sources ${v.id}`, async ({ page, context }) => {
-      await open(page, context, v);
-      await checkBuildPage(page, "developer-wizard-sources", v, {
-        unpinned: true,
+  pageVariants(
+    [
+      "phone-en-light",
+      "phone-en-dark",
+      "tablet-en-dark",
+      "laptop-en-light",
+      "wide-en-light",
+    ],
+    (v) => {
+      test(`developer-wizard-sources ${v.id}`, async ({ page, context }) => {
+        await open(page, context, v);
+        await checkBuildPage(page, "developer-wizard-sources", v, {
+          unpinned: true,
+        });
       });
-    });
-  });
+    },
+  );
 
-  forEachPageVariant((v) => {
-    if (
-      !(v.size.name === "laptop" && v.theme === "dark") &&
-      !(v.size.name === "phone" && v.theme === "light")
-    )
-      return;
+  pageVariants(["phone-en-light", "laptop-en-dark"], (v) => {
     test(`developer-wizard-review ${v.id}`, async ({ page, context }) => {
       const { frame, next } = await open(page, context, v);
       await page.waitForTimeout(PRESS_SETTLE_MS);
@@ -1859,8 +1790,7 @@ test.describe("developer-wizard", () => {
     });
   });
 
-  forEachPageVariant((v) => {
-    if (!(v.size.name === "tablet" && v.theme === "light")) return;
+  pageVariants(["tablet-en-light"], (v) => {
     test(`developer-wizard-done ${v.id}`, async ({ page, context }) => {
       const { frame, next } = await open(page, context, v);
       await page.waitForTimeout(PRESS_SETTLE_MS);
@@ -2044,83 +1974,78 @@ test.describe("developer-products", () => {
     );
   }
 
-  forEachPageVariant((v) => {
-    const size = v.size.name;
-    if (
-      !(size === "laptop") &&
-      !(size === "phone") &&
-      !(size === "tablet" && v.theme === "light")
-    )
-      return;
-    test(`developer-products ${v.id}`, async ({ page, context }) => {
-      await open(page, context, v);
-      await checkBuildPage(page, "developer-products", v);
-    });
-  });
+  pageVariants(
+    [
+      "phone-en-light",
+      "phone-en-dark",
+      "tablet-en-light",
+      "laptop-en-light",
+      "laptop-en-dark",
+    ],
+    (v) => {
+      test(`developer-products ${v.id}`, async ({ page, context }) => {
+        await open(page, context, v);
+        await checkBuildPage(page, "developer-products", v);
+      });
+    },
+  );
 
-  forEachPageVariant((v) => {
-    const size = v.size.name;
-    if (
-      !(size === "laptop") &&
-      !(size === "tablet" && v.theme === "dark") &&
-      !(size === "phone" && v.theme === "light")
-    )
-      return;
-    test(`product-flyout ${v.id}`, async ({ page, context }) => {
-      await open(page, context, v, (ids) => `?product=${ids.Focus}`);
-      const layer = page.getByTestId("product-flyout");
-      await expect(layer).toBeVisible();
-      await expect(layer).not.toHaveAttribute("data-starting-style");
-      await hydrated(layer.getByRole("combobox").first());
-      await checkBuildPage(page, "product-flyout", v, { layer });
-    });
-  });
+  pageVariants(
+    ["phone-en-light", "tablet-en-dark", "laptop-en-light", "laptop-en-dark"],
+    (v) => {
+      test(`product-flyout ${v.id}`, async ({ page, context }) => {
+        await open(page, context, v, (ids) => `?product=${ids.Focus}`);
+        const layer = page.getByTestId("product-flyout");
+        await expect(layer).toBeVisible();
+        await expect(layer).not.toHaveAttribute("data-starting-style");
+        await hydrated(layer.getByRole("combobox").first());
+        await checkBuildPage(page, "product-flyout", v, { layer });
+      });
+    },
+  );
 
   test.describe("decision", () => {
-    const v = variant(
-      SIZES.find((size) => size.name === "laptop")!,
-      "de",
-      "light",
-    );
-    test.skip(
-      ({ browserName }) => browserName !== "chromium",
-      "the decision Banner is checked in Chromium only",
-    );
-    test(`developer-products-decision ${v.id}`, async ({ page, context }) => {
-      const { dashboardsDe } =
-        await import("../../apps/web/src/messages/dashboards/de.ts");
-      const d = dashboardsDe.developerProducts;
-      // The update's apply refused twice: the row stops (#1322's 409).
-      await page.route(
-        /\/dashboard-templates\/developer\/installs\/[^/]+\/update$/,
-        (route) =>
-          route.request().method() === "POST"
-            ? route.fulfill({
-                status: 409,
-                contentType: "application/json",
-                body: JSON.stringify({ error: "version_conflict" }),
-              })
-            : route.fallback(),
-      );
-      await open(page, context, v);
-      const menu = page.getByRole("button", {
-        name: fill(d.menuLabel, { name: "Blog" }),
+    // Chromium only (a German variant); its checks also in dark and on
+    // the light phone, in German.
+    pageVariants(["laptop-de-light"], (v) => {
+      test(`developer-products-decision ${v.id}`, async ({ page, context }) => {
+        const { dashboardsDe } =
+          await import("../../apps/web/src/messages/dashboards/de.ts");
+        const d = dashboardsDe.developerProducts;
+        // The update's apply refused twice: the row stops (#1322's 409).
+        await page.route(
+          /\/dashboard-templates\/developer\/installs\/[^/]+\/update$/,
+          (route) =>
+            route.request().method() === "POST"
+              ? route.fulfill({
+                  status: 409,
+                  contentType: "application/json",
+                  body: JSON.stringify({ error: "version_conflict" }),
+                })
+              : route.fallback(),
+        );
+        await open(page, context, v);
+        const menu = page.getByRole("button", {
+          name: fill(d.menuLabel, { name: "Blog" }),
+        });
+        await menu.click();
+        await page
+          .getByRole("menuitem", { name: d.unlink, exact: true })
+          .click();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: d.unlinkConfirm, exact: true })
+          .click();
+        const last = page.getByRole("region", { name: d.lastChange.title });
+        await expect(last).toContainText(d.lastChange.conflict, {
+          timeout: MINUTE,
+        });
+        await expect(page.getByTestId("products-decision")).toBeVisible();
+        await expect(
+          page.getByRole("table", { name: d.tableLabel }).getByRole("row"),
+        ).toHaveCount(2);
+        await checkBuildPage(page, "developer-products-decision", v);
       });
-      await menu.click();
-      await page.getByRole("menuitem", { name: d.unlink, exact: true }).click();
-      await page
-        .getByRole("alertdialog")
-        .getByRole("button", { name: d.unlinkConfirm, exact: true })
-        .click();
-      const last = page.getByRole("region", { name: d.lastChange.title });
-      await expect(last).toContainText(d.lastChange.conflict, {
-        timeout: MINUTE,
-      });
-      await expect(page.getByTestId("products-decision")).toBeVisible();
-      await expect(
-        page.getByRole("table", { name: d.tableLabel }).getByRole("row"),
-      ).toHaveCount(2);
-      await checkBuildPage(page, "developer-products-decision", v);
     });
   });
 });
