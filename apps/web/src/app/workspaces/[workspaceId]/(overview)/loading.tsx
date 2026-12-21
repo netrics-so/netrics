@@ -42,7 +42,7 @@ export default async function OverviewLoading() {
           </Card>
         ))}
       </div>
-      <CardGrid label={t("recent.title")} minColumnWidth="small" loading>
+      <CardGrid label={t("recent.title")} loading>
         {[]}
       </CardGrid>
     </Page>

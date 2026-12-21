@@ -3,6 +3,7 @@
 import { useId, type MouseEvent } from "react";
 
 import { cn } from "#lib/cn";
+import { FOCUSABLE, focusables } from "#lib/focusable";
 import type { NativeAttributes } from "#lib/native";
 
 import { Icon } from "./icon";
@@ -34,24 +35,20 @@ export type IssueListProps = {
   className?: string;
 } & NativeAttributes;
 
-/** What can take the focus by itself (a control, a link, a tab stop). */
-const FOCUSABLE =
-  'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]';
-
 /**
  * Where the focus goes for a target: the target, or, when it is a group
  * that cannot take the focus itself (a RadioGroup's radiogroup), its first
  * control in the tab order: the chosen radio, else the first one (the
- * group's roving tab stop).
+ * group's roving tab stop). What can take the focus is the package's one
+ * list (#lib/focusable).
  */
 function focusableIn(element: HTMLElement): HTMLElement {
-  if (element.matches(FOCUSABLE)) return element;
+  // A target made to take the focus (`tabIndex={-1}`, a section) or a
+  // disclosure's summary takes it itself.
+  if (element.matches(`${FOCUSABLE}, summary, [tabindex]`)) return element;
   return (
-    [...element.querySelectorAll<HTMLElement>(FOCUSABLE)].find(
-      (candidate) =>
-        candidate.tabIndex >= 0 &&
-        !candidate.closest('[aria-hidden="true"]') &&
-        !(candidate as HTMLButtonElement).disabled,
+    focusables(element).find(
+      (candidate) => !candidate.closest('[aria-hidden="true"]'),
     ) ?? element
   );
 }

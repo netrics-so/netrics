@@ -483,7 +483,7 @@ export function DashboardsGrid({
         </>
       ) : null}
       {/* Two columns on a tablet, as every card grid (owner, 2026-12-20). */}
-      <CardGrid label={t("list")} minColumnWidth="small" empty={empty}>
+      <CardGrid label={t("list")} empty={empty}>
         {shown.map((entry) => {
           const menu = menuOf(entry);
           return (
@@ -581,7 +581,7 @@ export function DashboardsGridSkeleton() {
         }}
         actions={<Spinner label={t("loading")} />}
       />
-      <CardGrid label={t("list")} minColumnWidth="small" loading>
+      <CardGrid label={t("list")} loading>
         {[]}
       </CardGrid>
     </>

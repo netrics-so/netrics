@@ -64,9 +64,6 @@ export type WizardFrameProps = WizardHeading & {
 /** The readable column: 720 px. */
 const COLUMN = "max-w-180";
 
-/** Buttons (and button-styled links) 44 px high for a finger on phones. */
-const TOUCH = "max-phone:[&_[data-slot=button]]:min-h-11";
-
 /*
  * A wizard's page (spec "Wizard"): back or cancel link, title, Stepper,
  * the step's content, and a footer with the step's actions pinned to the
@@ -146,7 +143,7 @@ export function WizardFrame({
             {back ? (
               <div
                 data-slot="wizard-back"
-                className={cn("flex max-w-full min-w-0", TOUCH)}
+                className={"flex max-w-full min-w-0"}
               >
                 {back}
               </div>
@@ -184,7 +181,6 @@ export function WizardFrame({
             "-mx-(--page-pad-x) -mb-(--page-pad-y) px-(--page-pad-x)",
             "border-t border-line-soft bg-surface",
             "py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
-            TOUCH,
           )}
         >
           <div

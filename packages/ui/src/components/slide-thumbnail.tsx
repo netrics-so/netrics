@@ -49,8 +49,8 @@ export type SlideThumbnailProps = {
   badge?: ReactNode;
   /** Over the whole slide, on a scrim: "Offline". */
   overlayLabel?: string;
-  /** "fill" (default): as wide as its container; "small": the 40 px icon slot of a Flyout. */
-  size?: "fill" | "small";
+  /** `default`: as wide as its container; `small`: the 40 px icon slot of a Flyout. */
+  size?: "default" | "small";
 } & NativeAttributes;
 
 /** The box every slide is drawn in: 16:9, whatever the slide's format. */
@@ -140,7 +140,7 @@ export function SlideThumbnail({
   stubs,
   badge,
   overlayLabel,
-  size = "fill",
+  size = "default",
   ...native
 }: SlideThumbnailProps) {
   const frame = frameOf(aspectRatio);

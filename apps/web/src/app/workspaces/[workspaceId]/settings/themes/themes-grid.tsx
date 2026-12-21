@@ -216,7 +216,7 @@ export function ThemesGrid({
       <Section title={list("custom")}>
         <CardGrid
           label={list("custom")}
-          minColumnWidth="small"
+
           empty={
             <EmptyState
               icon="palette"
@@ -271,7 +271,7 @@ export function ThemesGrid({
       </Section>
 
       <Section title={list("builtin")}>
-        <CardGrid label={list("builtin")} minColumnWidth="small">
+        <CardGrid label={list("builtin")}>
           {builtin.map((theme) => (
             <MediaCard
               key={theme.id}

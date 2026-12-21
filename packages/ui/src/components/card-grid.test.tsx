@@ -111,11 +111,12 @@ describe("CardGrid", () => {
         /(?:^|\s)(?:max-)?(?:phone|compact|narrow|wide|sm|md|lg|xl|min-\[[^\]]*\]|max-\[[^\]]*\]):/,
       );
     }
+    // The default is small: two columns on a tablet, the pages' rule.
     expect(
       rootClass(
         renderToStaticMarkup(<CardGrid label="D">{cards(1)}</CardGrid>),
       ),
-    ).toContain("minmax(min(18rem,100%),1fr)");
+    ).toContain("minmax(min(14rem,100%),1fr)");
   });
 
   it("passes native attributes to its list, or to the empty box", () => {

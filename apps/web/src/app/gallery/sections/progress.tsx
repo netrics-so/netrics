@@ -7,7 +7,7 @@ import { GoalsTable } from "./progress-examples";
 
 /**
  * ProgressBar as Goals uses it: 0, 37, 100 and 140 %, below 0 and
- * unknown (each with its value text), small beside medium, in a table
+ * unknown (each with its value text), small beside the default, in a table
  * cell (a column sized by its content), in a DataTable's default column
  * as Goals has it, and a long value text in a narrow box. Reached is `tone="ok"`.
  */

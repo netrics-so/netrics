@@ -130,8 +130,8 @@ export function SegmentedControl({
             title={option.label}
             data-slot="segment"
             className={cn(
-              // A finger's 44 px on phones (max-phone:min-h-11, as Actions and
-              // the menu rows); 34 px from the phone breakpoint up.
+              // A finger's 44 px on phones (as every Button and the menu
+              // rows); 34 px from the phone breakpoint up.
               "flex min-h-[34px] min-w-0 cursor-pointer items-center justify-center rounded-small px-2.5 py-1 text-sm leading-[18px] font-[540] whitespace-nowrap text-ink-muted select-none max-phone:min-h-11 phone:px-3.5",
               "transition-[background-color,color,box-shadow] duration-fast ease-standard hover:text-ink",
               "data-checked:bg-surface data-checked:text-ink data-checked:shadow-raised",

@@ -27,7 +27,7 @@ export default async function ThemesLoading() {
       <Section title={list("custom")}>
         <CardGrid
           label={list("custom")}
-          minColumnWidth="small"
+
           loading
           loadingCards={2}
         >
@@ -37,7 +37,7 @@ export default async function ThemesLoading() {
       <Section title={list("builtin")}>
         <CardGrid
           label={list("builtin")}
-          minColumnWidth="small"
+
           loading
           loadingCards={5}
         >

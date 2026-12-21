@@ -169,7 +169,7 @@ export function TemplateCards({
         </Banner>
       ) : null}
       {/* Two columns on a tablet, as every card grid (owner, 2026-12-20). */}
-      <CardGrid label={t("start.label")} minColumnWidth="small">
+      <CardGrid label={t("start.label")}>
         {cards.map(({ kind, title, href, allowed }) => {
           const state = sources === null ? null : sourceState(kind, sources);
           // The line under the title says what it reads; while no source
@@ -221,7 +221,7 @@ export function TemplateCardsSkeleton() {
     <Section title={t("start.title")}>
       <CardGrid
         label={t("start.label")}
-        minColumnWidth="small"
+
         loading
         loadingCards={5}
       >

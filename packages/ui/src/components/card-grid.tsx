@@ -13,9 +13,9 @@ export type CardGridProps = {
   /** The cards (MediaCard, CardLink): each is put in an `<li>`. */
   children: ReactNode;
   /**
-   * The least width of a column: small 14 rem, medium 18 rem (default),
-   * large 22 rem. As many equal columns as fit; one when even one does
-   * not.
+   * The least width of a column: small 14 rem (default: the Build
+   * area's rule, two columns on a tablet), medium 18 rem, large 22 rem.
+   * As many equal columns as fit; one when even one does not.
    */
   minColumnWidth?: CardGridColumnWidth;
   /** Skeleton cards in place of the children, the list marked busy. */
@@ -62,7 +62,7 @@ function SkeletonCard() {
 export function CardGrid({
   label,
   children,
-  minColumnWidth = "medium",
+  minColumnWidth = "small",
   loading = false,
   loadingCards = 6,
   empty,
