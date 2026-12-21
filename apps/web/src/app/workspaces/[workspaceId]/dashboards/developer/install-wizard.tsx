@@ -2,13 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-} from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 
 import {
@@ -43,11 +37,12 @@ import {
 } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
-  backPageState,
   pushPageState,
   replacePageState,
+  useFinishedPageStates,
   useLeaveGuard,
 } from "@/lib/leave-guard";
+import { deliberate, noRepeat, usePressGate } from "@/lib/press-gate";
 
 import {
   DEVELOPER_INSTALL_STEPS,
@@ -87,17 +82,6 @@ function focusControl(id: string) {
   control.scrollIntoView?.({ block: "center" });
 }
 
-/**
- * The second press of one gesture (a double click) is never taken for a
- * press of the step it led to, and a key held down does not repeat
- * through the steps.
- */
-const secondPress = (event: MouseEvent) => event.detail > 1;
-const heldKey = (event: KeyboardEvent) => {
-  if (event.repeat && (event.key === "Enter" || event.key === " "))
-    event.preventDefault();
-};
-
 /*
  * Install the Developer Portfolio (stage 3, plan Task 23; spec
  * "Templates"): a WizardFrame with a Stepper and `?step=` (Sources,
@@ -110,12 +94,15 @@ const heldKey = (event: KeyboardEvent) => {
  * anything was changed. The step shown is resolved from the URL and what
  * is filled in (resolveDeveloperStep): never ahead of it, and Done once
  * the dashboard exists. The URL is corrected to the step shown on arrival
- * and whenever it changes, never on other renders.
+ * and whenever it changes, never on other renders, and not before the
+ * session's install was looked for.
  *
- * After the install, one Back from Done leaves the wizard: each earlier
- * step's entry it meets is stepped past (backPageState) until the page
- * the person came from. A fresh mount (a reload, Back from the new
- * dashboard) finds the finished install in the session and shows Done.
+ * After the install, one Back from Done leaves the wizard past its steps
+ * (useFinishedPageStates). A fresh mount (a reload, Back from the new
+ * dashboard) finds the session's install, checked with the server, and
+ * shows Done. The action of a step that just appeared (Continue to
+ * Review, Create) takes a pointer press only once the step has been on
+ * screen a moment (usePressGate), as in the App Portfolio's wizard.
  */
 export function DeveloperInstallWizard({
   workspaceId,
@@ -140,19 +127,11 @@ export function DeveloperInstallWizard({
   const href = (target: DeveloperInstallStep) =>
     developerStepHref(base, target);
 
-  // A step change in flight: a second press waits for it to show (or
-  // for the URL to settle on another, a step the choices do not reach).
-  const moving = useRef<DeveloperInstallStep | null>(null);
-  useEffect(() => {
-    moving.current = null;
-  }, [step, params]);
   /** To a step: one history entry, none for the step already shown. */
   const go = (target: DeveloperInstallStep) => {
-    if (moving.current) return;
     const next = href(target);
-    if (next === window.location.pathname + window.location.search) return;
-    moving.current = target;
-    pushPageState(next);
+    if (next !== window.location.pathname + window.location.search)
+      pushPageState(next);
   };
 
   // Changed and not installed: leaving asks, browser Back included.
@@ -163,27 +142,36 @@ export function DeveloperInstallWizard({
     onLeaveInPlace: () => router.push(templatesHref(workspaceId)),
   });
 
-  // The URL, on arrival and whenever it changes (never on other renders):
-  // a `?step=` the choices do not reach is written as the step shown;
-  // once installed, an earlier step's entry reached by Back is stepped
-  // past, so one Back from Done leaves the wizard.
+  // The URL, on arrival and whenever it changes (never on other renders),
+  // once the session's install was looked for: a `?step=` the choices do
+  // not reach is written as the step shown. Once installed only on
+  // arrival (a reload or link to an earlier step is written as Done):
+  // Back from Done is the module's (useFinishedPageStates).
   const known =
-    install.restored && (installed || install.optionsState === "ready");
+    install.checked && (installed || install.optionsState === "ready");
   const url = params.toString();
   const handled = useRef<string | null>(null);
   useEffect(() => {
     if (!known || handled.current === url) return;
     const arrival = handled.current === null;
     handled.current = url;
-    if (!arrival && installed && requested !== "done") {
-      backPageState();
-      return;
-    }
+    if (installed && !arrival) return;
     // The bare URL (from Templates) is Sources and stays as it is.
     if (requested === undefined ? step !== "sources" : requested !== step)
       replacePageState(href(step));
     // href follows base, which the URL holds.
   }, [known, url, installed, requested, step]);
+
+  // Installed: Done for what it made on every step, and one Back from it
+  // leaves the wizard, past its steps (lib/leave-guard).
+  useFinishedPageStates(step === "done" && installed);
+
+  // The action of a step that just appeared (Continue to Review, Create)
+  // takes a pointer press only once the step has been on screen for a
+  // moment: a double click, a slow second click or a double tap that
+  // began on the step before never installs. Keyboard presses count at
+  // once. The step shows once the session's install was looked for.
+  const gate = usePressGate(install.checked ? step : null);
 
   // The focus after a step change goes to the title (WizardFrame), unless
   // a field is waiting for it: this effect runs after the frame's.
@@ -245,8 +233,9 @@ export function DeveloperInstallWizard({
   // One install (the hook sends once; a second call gets the same
   // answer), and one move to Done for it.
   const toDone = useRef(false);
-  const create = async () => {
-    if (install.missing.length || install.submitting) return;
+  const create = async (event: MouseEvent<HTMLButtonElement>) => {
+    if (!gate.accept(event) || install.missing.length || install.submitting)
+      return;
     if ((await install.install()) && !toDone.current) {
       toDone.current = true;
       go("done");
@@ -262,7 +251,8 @@ export function DeveloperInstallWizard({
         ? t("sources.none")
         : t("sources.noneReady")
       : install.limitError;
-  // Keyed: a step's Continue is never reused as the next step's Back.
+  // Keyed footer buttons keep each its own node; every press is checked
+  // (the gate, or deliberate and noRepeat for Back).
   const footer =
     step === "sources" ? (
       noSources || install.options === null ? null : (
@@ -271,9 +261,9 @@ export function DeveloperInstallWizard({
           icon="chevron-right"
           disabled={continueBlocked !== null}
           {...(continueBlocked ? { disabledReason: continueBlocked } : {})}
-          onKeyDown={heldKey}
+          {...gate.buttonProps}
           onClick={(event) => {
-            if (secondPress(event) || moving.current) return;
+            if (!gate.accept(event)) return;
             // Confirmed before the URL moves on, so Review never renders
             // on choices that do not reach it yet.
             if (flushSync(() => install.confirmSources())) go("review");
@@ -289,7 +279,10 @@ export function DeveloperInstallWizard({
           variant="secondary"
           icon="chevron-left"
           disabled={busy}
-          onClick={() => go("sources")}
+          onKeyDown={noRepeat}
+          onClick={(event) => {
+            if (deliberate(event)) go("sources");
+          }}
         >
           {t("footer.back")}
         </Button>
@@ -305,11 +298,8 @@ export function DeveloperInstallWizard({
                 }),
               }
             : {})}
-          onKeyDown={heldKey}
-          onClick={(event) => {
-            if (secondPress(event) || moving.current) return;
-            void create();
-          }}
+          {...gate.buttonProps}
+          onClick={(event) => void create(event)}
         >
           {busy ? t("footer.creating") : t("footer.create")}
         </Button>
@@ -325,14 +315,23 @@ export function DeveloperInstallWizard({
           <Link href={templatesHref(workspaceId)}>{t("back")}</Link>
         </Button>
       }
-      stepper={stepper}
+      // Until the session's install was looked for (a moment after
+      // hydration): the frame without a step, so neither the screen nor
+      // the URL shows a step that is not the one to show.
+      stepper={install.checked ? stepper : null}
       step={step}
-      footer={footer}
+      footer={install.checked ? footer : null}
       data-testid="developer-install"
-      data-step={step}
+      {...(install.checked ? { "data-step": step } : {})}
     >
       {leaveDialog}
-      {step === "sources" ? (
+      {!install.checked ? (
+        <div className="flex min-w-0 flex-col gap-4" aria-busy="true">
+          <Skeleton className="h-5 w-1/2" />
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-11 w-full" />
+        </div>
+      ) : step === "sources" ? (
         <SourcesStep
           install={install}
           workspaceId={workspaceId}
@@ -350,11 +349,10 @@ export function DeveloperInstallWizard({
           name={install.name.trim()}
           result={install.result}
           onInstallAnother={() => {
-            // Forgotten before the URL moves, so the next render is the
-            // fresh wizard on Sources, in place of Done's entry.
+            // A new wizard from Sources, as the App Portfolio's.
             flushSync(() => install.startOver());
             toDone.current = false;
-            replacePageState(href("sources"));
+            go("sources");
           }}
         />
       ) : null}

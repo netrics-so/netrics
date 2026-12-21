@@ -1291,7 +1291,7 @@ stays under 20 minutes. Each task has an allowance; the sum is 392.
   (filled, "Get started"); Dashboards (filled, the Archived tile, the
   create flyout open on Brand); Dashboard page (screen view chrome with the
   surface masked); Show on screens flyout; Templates index; App Portfolio
-  wizard (Sources, Products, Review); Developer Portfolio wizard (Sources);
+  wizard (Sources, Products, Review); Developer Portfolio wizard (Sources, Review, Done);
   installed App Portfolio (Apps, Identity); Products (list, flyout); Update
   (Review with decisions, Publish, Switch screens); Goals (filled, flyout);
   Themes (list, editor; stacked is the phone variant of the same state);

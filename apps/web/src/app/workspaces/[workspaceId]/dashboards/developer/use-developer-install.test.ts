@@ -17,8 +17,13 @@ import {
 
 const installDeveloperTemplate = vi.fn();
 const getDeveloperTemplateOptions = vi.fn();
+const readStoreTemplateInstalls = vi.fn();
+const dashboardExists = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
+  readStoreTemplateInstalls: (...args: unknown[]) =>
+    readStoreTemplateInstalls(...args) as unknown,
+  dashboardExists: (...args: unknown[]) => dashboardExists(...args) as unknown,
   installDeveloperTemplate: (...args: unknown[]) =>
     installDeveloperTemplate(...args) as unknown,
   getDeveloperTemplateOptions: (...args: unknown[]) =>
@@ -109,6 +114,12 @@ const run = (action: () => unknown) =>
 beforeEach(() => {
   installDeveloperTemplate.mockReset();
   getDeveloperTemplateOptions.mockReset();
+  // The server's list cannot be read unless a test says otherwise: a
+  // kept install then counts as still there.
+  readStoreTemplateInstalls.mockReset();
+  readStoreTemplateInstalls.mockRejectedValue(new ApiError(503, "x"));
+  dashboardExists.mockReset();
+  dashboardExists.mockResolvedValue(true);
   window.sessionStorage.clear();
 });
 afterEach(async () => {
@@ -295,7 +306,7 @@ describe("useDeveloperInstall: the install", () => {
     expect(hook.sources).toBe(2);
     await run(() => hook.install());
     expect(hook.fieldError).toBe(
-      d.errors.sourceUnusable.replace("{names}", "PostHog EU"),
+      "PostHog EU can no longer be used. Finish its setup, or install from the other sources.",
     );
     expect(hook.error).toBeNull();
     expect([...hook.chosen]).toEqual([RAILWAY]);
@@ -319,24 +330,38 @@ describe("useDeveloperInstall: the install", () => {
   });
 });
 
-describe("useDeveloperInstall: the finished install survives the mount", () => {
+/** The server's list of Developer Portfolio installs, as the hook reads it. */
+const listed = (requestId: string, dashboardIds: string[]) => ({
+  installs: [{ requestId, dashboardIds }],
+});
+const keep = (value: unknown) =>
+  window.sessionStorage.setItem(storedInstallKey(W), JSON.stringify(value));
+const kept = () =>
+  JSON.parse(
+    window.sessionStorage.getItem(storedInstallKey(W)) ?? "null",
+  ) as Record<string, unknown> | null;
+
+describe("useDeveloperInstall: the session's install, checked with the server", () => {
   it("a new mount in the same session shows the finished install, and Install another forgets it", async () => {
     installDeveloperTemplate.mockResolvedValueOnce(answered(["Blog"]));
     await mount();
+    expect(hook.checked).toBe(true);
     await run(() => hook.setName("Ops"));
     await run(() => hook.install());
-    const stored = window.sessionStorage.getItem(storedInstallKey(W));
-    expect(JSON.parse(stored!)).toEqual({
+    expect(kept()).toEqual({
       requestId: hook.result!.requestId,
       dashboardId: DASHBOARD,
-      omittedProjects: ["Blog"],
+      omitted: ["Blog"],
       name: "Ops",
     });
     const requestId = hook.result!.requestId;
     // A reload, or Back from the new dashboard: a fresh mount.
     while (mounted.length) await mounted.pop()!.unmount();
+    readStoreTemplateInstalls.mockResolvedValue(listed(requestId, [DASHBOARD]));
     await mount();
-    expect(hook.restored).toBe(true);
+    expect(hook.checked).toBe(true);
+    expect(readStoreTemplateInstalls).toHaveBeenCalledWith(W, "developer");
+    expect(dashboardExists).toHaveBeenCalledWith(W, DASHBOARD);
     expect(hook.result).toEqual({
       requestId,
       dashboardId: DASHBOARD,
@@ -350,7 +375,7 @@ describe("useDeveloperInstall: the finished install survives the mount", () => {
 
     await run(() => hook.startOver());
     expect(hook.result).toBeNull();
-    expect(window.sessionStorage.getItem(storedInstallKey(W))).toBeNull();
+    expect(kept()).toBeNull();
     expect(hook.name).toBe(dashboardsEn.developerTemplate.defaultName);
     expect(hook.dirty).toBe(false);
     installDeveloperTemplate.mockResolvedValueOnce(answered());
@@ -361,19 +386,92 @@ describe("useDeveloperInstall: the finished install survives the mount", () => {
     expect(second.requestId).not.toBe(requestId);
   });
 
+  it("an install the server no longer lists is forgotten: a fresh wizard", async () => {
+    keep({ requestId: DASHBOARD, dashboardId: DASHBOARD, name: "Ops" });
+    readStoreTemplateInstalls.mockResolvedValue({ installs: [] });
+    await mount();
+    expect(hook.checked).toBe(true);
+    expect(hook.result).toBeNull();
+    expect(kept()).toBeNull();
+    expect(hook.name).toBe(dashboardsEn.developerTemplate.defaultName);
+  });
+
+  it("an install whose dashboard was deleted is forgotten", async () => {
+    keep({ requestId: DASHBOARD, dashboardId: DASHBOARD, name: "Ops" });
+    readStoreTemplateInstalls.mockResolvedValue(listed(DASHBOARD, [DASHBOARD]));
+    dashboardExists.mockResolvedValue(false);
+    await mount();
+    expect(hook.result).toBeNull();
+    expect(kept()).toBeNull();
+  });
+
+  it("is kept before it is sent: a Leave while it is on its way sends the same request id again, never a second install", async () => {
+    installDeveloperTemplate.mockReturnValueOnce(new Promise(() => {}));
+    await mount();
+    await run(() => hook.setName("Ops"));
+    await run(() => {
+      void hook.install();
+    });
+    const first = installDeveloperTemplate.mock.calls[0]![1] as {
+      requestId: string;
+    };
+    expect(kept()).toEqual({ requestId: first.requestId, name: "Ops" });
+    // Left while it was on its way; the list cannot tell yet.
+    while (mounted.length) await mounted.pop()!.unmount();
+    await mount();
+    expect(hook.checked).toBe(true);
+    expect(hook.result).toBeNull();
+    installDeveloperTemplate.mockResolvedValueOnce(answered());
+    await run(() => hook.install());
+    const again = installDeveloperTemplate.mock.calls[1]![1] as {
+      requestId: string;
+    };
+    expect(again.requestId).toBe(first.requestId);
+  });
+
+  it("an answer the page never heard: the server lists it, so Done", async () => {
+    keep({ requestId: DASHBOARD, name: "Ops" });
+    readStoreTemplateInstalls.mockResolvedValue(listed(DASHBOARD, [DASHBOARD]));
+    await mount();
+    expect(hook.result?.dashboardId).toBe(DASHBOARD);
+  });
+
   it("another workspace's install is not this one's", async () => {
     window.sessionStorage.setItem(
       storedInstallKey("00000000-0000-4000-8000-000000000002"),
       JSON.stringify({
         requestId: DASHBOARD,
         dashboardId: DASHBOARD,
-        omittedProjects: [],
         name: "Ops",
       }),
     );
     await mount();
-    expect(hook.restored).toBe(true);
+    expect(hook.checked).toBe(true);
     expect(hook.result).toBeNull();
+  });
+
+  it("a malformed record is no install", async () => {
+    for (const raw of ["not json", "null", JSON.stringify({ requestId: 1 })]) {
+      window.sessionStorage.setItem(storedInstallKey(W), raw);
+      await mount();
+      expect(hook.checked).toBe(true);
+      expect(hook.result).toBeNull();
+      while (mounted.length) await mounted.pop()!.unmount();
+    }
+  });
+
+  it("storage refused (private mode): the wizard works, Done holds for the page", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    installDeveloperTemplate.mockResolvedValueOnce(answered());
+    await mount();
+    expect(hook.checked).toBe(true);
+    await run(() => hook.install());
+    expect(hook.result?.dashboardId).toBe(DASHBOARD);
   });
 });
 

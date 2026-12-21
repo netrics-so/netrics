@@ -65,7 +65,6 @@ const options: StoreTemplateOptions = {
     },
   ],
 };
-const s = dashboardsEn.storeInstall;
 
 let hook: StoreInstall;
 function Probe(props: Parameters<typeof useStoreInstall>[0]) {
@@ -375,7 +374,8 @@ describe("useStoreInstall: the install request", () => {
     expect(hook.fieldError).toEqual({
       step: "sources",
       field: "sources",
-      message: s.errors.sourceUnusable.replace("{names}", "Play account"),
+      message:
+        "Play account can no longer be used. Finish its setup, or install from the other sources.",
     });
     expect(hook.error).toBeNull();
     expect(hook.state.selected).toEqual([APPLE]);

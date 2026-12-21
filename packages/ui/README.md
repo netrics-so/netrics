@@ -833,6 +833,10 @@ sees:
 - Stay drops Forward entries above the guard's extra entry: after the
   router pushed a state above unsaved work, the reader came back and
   answered Stay, Forward goes nowhere. URL, place and work stay.
+- Back between a page's own states while dirty (a wizard's step back)
+  arms the guard again on the earlier state, and its extra entry drops
+  the Forward entries above: Forward goes nowhere. The work stays; the
+  step is reached again by its own button.
 - Back from a saved entry on a page without a mounted guard shows the
   same view once more: one Back press seems to do nothing.
 - A URL written in place while the editor is dirty (a filter): at

@@ -12,6 +12,7 @@ import {
 } from "../apps/web/src/lib/build-links.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
+import { PRESS_SETTLE_MS } from "../apps/web/src/lib/press-gate.ts";
 import { hydrated } from "./support/hydrated.ts";
 import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
@@ -174,6 +175,8 @@ test("the Developer portfolio installs with an overview and a slide per project"
   ).toBeVisible();
 
   await hydrated($.continue);
+  // A press counts once its step has been on screen a moment.
+  await page.waitForTimeout(PRESS_SETTLE_MS);
   await $.continue.click();
   await $.step("review");
   await expect(
@@ -185,6 +188,8 @@ test("the Developer portfolio installs with an overview and a slide per project"
     $.frame.getByText(fill($.d.review.slidesProjects, { projects: "Shop" })),
   ).toBeVisible();
   await expect($.frame.getByText($.d.review.createsScreens)).toBeVisible();
+  // A press counts once its step has been on screen a moment.
+  await page.waitForTimeout(PRESS_SETTLE_MS);
   await $.create.click();
   await $.step("done");
   await expect($.done).toBeVisible();
@@ -287,6 +292,7 @@ test("a double click on Continue advances one step and installs nothing; the ste
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2;
   await page.mouse.move(x, y);
+  await page.waitForTimeout(PRESS_SETTLE_MS);
   await page.mouse.down({ clickCount: 1 });
   await page.mouse.up({ clickCount: 1 });
   await $.step("review");
@@ -296,6 +302,10 @@ test("a double click on Continue advances one step and installs nothing; the ste
   expect(x).toBeLessThan(createBox.x + createBox.width);
   await page.mouse.down({ clickCount: 2 });
   await page.mouse.up({ clickCount: 2 });
+  // A slow second click (or a touch tap reporting detail 1) just after
+  // Review showed does not count either.
+  await page.mouse.down({ clickCount: 1 });
+  await page.mouse.up({ clickCount: 1 });
   await expect($.frame.getByText("Railway team (Railway)")).toBeVisible();
   await expect($.frame.getByText("PostHog EU (PostHog)")).toHaveCount(0);
   // Long enough for a second request to have left.
@@ -313,10 +323,15 @@ test("a double click on Continue advances one step and installs nothing; the ste
   );
   await expect(posthog).not.toBeChecked();
   await expect(question).toHaveCount(0);
+  // A press counts once its step has been on screen a moment.
+  await page.waitForTimeout(PRESS_SETTLE_MS);
   await $.continue.click();
   await $.step("review");
+  await expect($.create).toBeVisible();
   await expect($.frame.getByText("PostHog EU (PostHog)")).toHaveCount(0);
 
+  // A press counts once its step has been on screen a moment.
+  await page.waitForTimeout(PRESS_SETTLE_MS);
   await $.create.click();
   await expect($.done).toBeVisible();
   expect(sent()).toBe(1);
@@ -396,8 +411,14 @@ test("the Developer portfolio installs on a plain-HTTP origin", async ({
   ).toBe(true);
   await expect($.frame.getByRole("checkbox")).toHaveCount(2);
   await hydrated($.continue);
+  // A press counts once its step has been on screen a moment.
+  await page.waitForTimeout(PRESS_SETTLE_MS);
   await $.continue.click();
   await $.step("review");
+  // A press counts once its step has been on screen a moment (the URL
+  // moves before the step shows).
+  await expect($.create).toBeVisible();
+  await page.waitForTimeout(PRESS_SETTLE_MS);
   await $.create.click();
   await expect($.done).toBeVisible();
   await page.getByRole("link", { name: $.d.done.open }).click();

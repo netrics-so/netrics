@@ -14,6 +14,12 @@ import {
   installDeveloperTemplate,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import {
+  restoreKeptInstall,
+  templateInstallKey,
+  writeKeptInstall,
+  type MadeInstall,
+} from "@/lib/template-install-session";
 import { randomUuid } from "@/lib/uuid";
 
 /*
@@ -28,11 +34,13 @@ import { randomUuid } from "@/lib/uuid";
  *
  * An install is sent once: a second call while the first is on its way
  * gets the same answer, and once it succeeded nothing is sent again. The
- * finished install (its ids and names, nothing secret) is kept for the
- * browser session (sessionStorage), so a reload, a link to an earlier
- * step or Back from the new dashboard shows Done for it, not a fresh
- * wizard that would make a second portfolio; "Install another" on Done
- * forgets it on purpose.
+ * install is kept for the browser session before it is sent and once it
+ * is made (lib/template-install-session, ids and names only), so a
+ * reload, a link to an earlier step, Back from the new dashboard or a
+ * Leave while it was on its way shows Done for it (while the server still
+ * lists it and its dashboard exists), never a fresh wizard that would
+ * make a second portfolio; "Install another" on Done forgets it on
+ * purpose.
  */
 
 export const DEVELOPER_INSTALL_STEPS = ["sources", "review", "done"] as const;
@@ -88,49 +96,19 @@ export type DeveloperInstallResult = {
   omittedProjects: string[];
 };
 
-/** The finished install, kept for the browser session. */
-type Stored = DeveloperInstallResult & { name: string };
-
-/** sessionStorage key of a workspace's finished Developer Portfolio install. */
+/**
+ * The session storage key of a workspace's Developer Portfolio install
+ * (lib/template-install-session).
+ */
 export function storedInstallKey(workspaceId: string): string {
-  return `netrics.templateInstall.developer.${workspaceId}`;
+  return templateInstallKey("developer", workspaceId);
 }
 
-function readStored(workspaceId: string): Stored | null {
-  try {
-    const raw = window.sessionStorage.getItem(storedInstallKey(workspaceId));
-    if (!raw) return null;
-    const value = JSON.parse(raw) as Partial<Stored>;
-    return typeof value.requestId === "string" &&
-      typeof value.dashboardId === "string" &&
-      typeof value.name === "string" &&
-      Array.isArray(value.omittedProjects)
-      ? {
-          requestId: value.requestId,
-          dashboardId: value.dashboardId,
-          name: value.name,
-          omittedProjects: value.omittedProjects.filter(
-            (entry): entry is string => typeof entry === "string",
-          ),
-        }
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStored(workspaceId: string, value: Stored | null): void {
-  try {
-    if (value)
-      window.sessionStorage.setItem(
-        storedInstallKey(workspaceId),
-        JSON.stringify(value),
-      );
-    else window.sessionStorage.removeItem(storedInstallKey(workspaceId));
-  } catch {
-    // Storage refused (private mode, full): Done holds in this mount.
-  }
-}
+const asResult = (made: MadeInstall): DeveloperInstallResult => ({
+  requestId: made.requestId,
+  dashboardId: made.dashboardId,
+  omittedProjects: made.omitted,
+});
 
 export type DeveloperConnection =
   DeveloperTemplateOptions["connections"][number];
@@ -175,24 +153,32 @@ export function useDeveloperInstall(input: DeveloperInstallInput) {
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [result, setResult] = useState<DeveloperInstallResult | null>(null);
   const [requestId, setRequestId] = useState(randomUuid);
-  // The session's finished install is read after hydration (the server
-  // knows nothing of it); until then the wizard does not correct its URL.
-  const [restored, setRestored] = useState(false);
+  // The install this session made already: Done for it, never a fresh
+  // wizard. Read after hydration (the server has no session storage) and
+  // checked against the installs the server lists and their dashboard
+  // (lib/template-install-session): one that is gone is forgotten; one
+  // sent and not answered keeps its request id. Until then the wizard
+  // shows no step and does not correct its URL (`checked`).
+  const [checked, setChecked] = useState(false);
   const installed = useRef(false);
-
   useEffect(() => {
-    const stored = readStored(workspaceId);
-    if (stored) {
-      installed.current = true;
-      setNameState(stored.name);
-      setRequestId(stored.requestId);
-      setResult({
-        requestId: stored.requestId,
-        dashboardId: stored.dashboardId,
-        omittedProjects: stored.omittedProjects,
+    let alive = true;
+    void restoreKeptInstall("developer", workspaceId)
+      .then((kept) => {
+        if (!alive || installed.current) return;
+        if (kept.kind === "made") {
+          installed.current = true;
+          setNameState(kept.install.name);
+          setRequestId(kept.install.requestId);
+          setResult(asResult(kept.install));
+        } else if (kept.kind === "pending") setRequestId(kept.requestId);
+      })
+      .finally(() => {
+        if (alive) setChecked(true);
       });
-    }
-    setRestored(true);
+    return () => {
+      alive = false;
+    };
   }, [workspaceId]);
 
   // The sources, read here when the page could not (and on "Try again").
@@ -281,6 +267,7 @@ export function useDeveloperInstall(input: DeveloperInstallInput) {
     );
     return pending.length
       ? t("errors.sourceUnusable", {
+          count: pending.length,
           names: new Intl.ListFormat(locale, { type: "conjunction" }).format(
             pending.map((connection) => connection.name),
           ),
@@ -298,6 +285,13 @@ export function useDeveloperInstall(input: DeveloperInstallInput) {
       setFieldError(null);
       try {
         const trimmed = name.trim();
+        // Kept before it is sent: leaving while it is on its way, and
+        // coming back, never installs a second one (the same request id
+        // answers the same install, or is refused for other choices).
+        writeKeptInstall("developer", workspaceId, {
+          requestId,
+          name: trimmed,
+        });
         const answer = await installDeveloperTemplate(workspaceId, {
           ...(projectId ? { projectId } : {}),
           requestId,
@@ -306,13 +300,14 @@ export function useDeveloperInstall(input: DeveloperInstallInput) {
           links: [],
         });
         installed.current = true;
-        const done = {
+        const made: MadeInstall = {
           requestId,
           dashboardId: answer.dashboardId,
-          omittedProjects: answer.omittedProjects ?? [],
+          name: trimmed,
+          omitted: answer.omittedProjects ?? [],
         };
-        writeStored(workspaceId, { ...done, name: trimmed });
-        setResult(done);
+        writeKeptInstall("developer", workspaceId, made);
+        setResult(asResult(made));
         return true;
       } catch (cause) {
         if (
@@ -335,8 +330,9 @@ export function useDeveloperInstall(input: DeveloperInstallInput) {
 
   /** "Install another": forgets the finished install, starts anew. */
   function startOver() {
-    writeStored(workspaceId, null);
+    writeKeptInstall("developer", workspaceId, null);
     installed.current = false;
+    inFlight.current = null;
     setResult(null);
     setRequestId(randomUuid());
     setNameState(defaultName);
@@ -369,8 +365,8 @@ export function useDeveloperInstall(input: DeveloperInstallInput) {
     /** A refused source, said at the sources. */
     fieldError,
     result,
-    /** The session's finished install has been looked for. */
-    restored,
+    /** The session's install was looked for: the step can be shown. */
+    checked,
     install,
     startOver,
   };

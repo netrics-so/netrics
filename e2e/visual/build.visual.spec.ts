@@ -1846,6 +1846,7 @@ test.describe("developer-wizard", () => {
       return;
     test(`developer-wizard-review ${v.id}`, async ({ page, context }) => {
       const { frame, next } = await open(page, context, v);
+      await page.waitForTimeout(PRESS_SETTLE_MS);
       await next.click();
       await expect(
         page.getByRole("heading", { name: d.review.title }),
@@ -1861,12 +1862,14 @@ test.describe("developer-wizard", () => {
     if (!(v.size.name === "tablet" && v.theme === "light")) return;
     test(`developer-wizard-done ${v.id}`, async ({ page, context }) => {
       const { frame, next } = await open(page, context, v);
+      await page.waitForTimeout(PRESS_SETTLE_MS);
       await next.click();
       const create = frame.getByRole("button", {
         name: d.footer.create,
         exact: true,
       });
       await expect(create).toBeVisible();
+      await page.waitForTimeout(PRESS_SETTLE_MS);
       await create.click();
       const dashboard = page.getByRole("link", { name: d.done.open });
       await expect(dashboard).toBeVisible({ timeout: 90_000 });

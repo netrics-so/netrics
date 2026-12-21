@@ -1002,17 +1002,21 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
   ```ts
   export const DEVELOPER_INSTALL_STEPS = ["sources", "review", "done"] as const;
   export function resolveDeveloperStep(param: string | undefined, state: { sources: number; installed: boolean }): (typeof DEVELOPER_INSTALL_STEPS)[number];
-  export function useDeveloperInstall(input: { workspaceId: string; options: …; projectId: string | null }): {
+  export function useDeveloperInstall(input: { workspaceId: string; options: DeveloperTemplateOptions | null; projectId: string | null }): {
     name; setName; chosen: ReadonlySet<string>; toggle(id: string): void; limitError: string | null;
     dirty: boolean; submitting: boolean; error: string | null;
-    result: { requestId: string; dashboardId: string; omittedProjects: string[] } | null; install(): Promise<boolean> };
+    result: { requestId: string; dashboardId: string; omittedProjects: string[] } | null; install(): Promise<boolean>;
+    // as built, besides: options, optionsState, reloadOptions, chosenConnections, confirmSources, sources, missing,
+    // fieldError, checked, startOver
+  };
   ```
+- As built (Task 23): `options` is null when the page's read failed (read again in the browser, Try again). The session record and its check with the server are one module both wizards use, `W/lib/template-install-session.ts` (`readKeptInstall`, `writeKeptInstall`, `restoreKeptInstall`, `templateInstallKey`); the press gate's handlers are spread as `{...gate.buttonProps}`, and `deliberate`/`noRepeat` (Back) live beside it in `W/lib/press-gate.ts`.
 - As Task 22 built (its fix round 1), inherited here: `resolveDeveloperStep` returns `done` for any `?step=` once installed; the install's result (ids and names only) is kept for the browser session (`sessionStorage`, by workspace and template), so a reload on Done, a link to any step and Back from the new dashboard show Done, with "Install another" to start again; the footer's presses ignore a double click's second click (`event.detail > 1`) and a held Enter's repeats, and "Create dashboard" (and the Continue that leads to Review) goes through `usePressGate(step)` (`W/lib/press-gate.ts`: a pointer press counts only 500 ms after the step showed; keyboard at once); the result is kept before the request is sent, so leaving while Create is pending never installs twice; a kept install is restored only while the server lists it, and the step waits for that check (no wrong step in the URL); Done marks the flow finished with `useFinishedPageStates(done)` (`W/lib/leave-guard.ts`), so one Back from Done leaves the wizard.
 - Steps: Sources (name; the sources as checkbox rows with connector, resource count and project as `description`; the source limit as the group's `error`), Review, Done (omitted projects if any, "Open dashboard", "Add products" → the products page, `developerProductsHref(ws, requestId)`). The list of installs is gone from this page (it is the Templates index). No developer source: the Sources step is an `EmptyState` with "Add source" linking to `addSourceHref` (the Templates card leads here whatever the sources; today's page links to the Connected list); an unfinished source is listed with its "Finish setup" link. `back` is `templatesHref`.
 
 - [ ] **Step 1:** Failing unit tests: the moved cases; `one source more than the limit sets limitError and blocks Continue`; `resolveDeveloperStep` garbage and ahead-of-state cases (Review Focus 4); `omitted projects reach the done step`.
-- [ ] **Step 2:** `developer-portfolio-journey` rewritten on the steps; `Done links to the products page of the new install`; `the page no longer lists installs and the Templates index does` (reuse the `templates(page, locale)` helper of `templates-journey.spec.ts`).
-- [ ] **Step 3:** Implement. State `developer-wizard-sources`.
+- [ ] **Step 2:** `developer-portfolio-journey` rewritten on the steps; `Done links to the products page of the new install`; `the page no longer lists installs and the Templates index does` (the `templates(page, locale)` helper, moved to `e2e/support/templates-page.ts` with `templatesText`, so specs share it).
+- [ ] **Step 3:** Implement. States `developer-wizard-sources`, `developer-wizard-review`, `developer-wizard-done`.
 - [ ] **Step 4:** `pnpm test`, the journey plus `templates-journey developer-products-journey`, `pnpm visual:update build -g developer-wizard`, `pnpm visual build`. Commit, PR. Allowance: 10 baselines. (`templates-journey` exists only once Task 21 has landed: run it when it has, else name its absence in the report)
 
 ---
@@ -1054,7 +1058,7 @@ Lanes: before the pages, lane A does Tasks 1, 2, 9 (9 after lane B's Task 3) and
 
 **Interfaces:**
 
-- Consumes: Tasks 2 (`useFlyoutParam`), 9 (`ImpactList({ impact, changedWidgetIds: ReadonlySet<string> })` from `@/components/page/publish-impact`: pass `new Set(changedWidgetIds)`; copy in `data.impact`; the `PublishModal` passes `returnFocusTo` to its `Modal`), 23; `productsOf`, `productChange`, `productUnlink`, `formSelection`, `activeForm` (`W/lib/developer-products.ts`); `Modal`, `DataTable`, `Combobox`, `useConfirmation`, `useNotify`.
+- Consumes: Tasks 2 (`useFlyoutParam`), 9 (`ImpactList({ impact, changedWidgetIds: ReadonlySet<string> })` from `@/components/page/publish-impact`: pass `new Set(changedWidgetIds)`; copy in `data.impact`; the `PublishModal` passes `returnFocusTo` to its `Modal`), 23 (the products page is reached from the Templates index row and from the wizard's Done "Add products", both `developerProductsHref`, no longer from the developer page; `developer-products-journey` enters from the Templates row through `e2e/support/templates-page.ts`; the `developerTemplate` catalog object holds only `title`, `defaultName` and `connectors`, which the products page reads; the wizard's words are in `developerInstall`); `productsOf`, `productChange`, `productUnlink`, `formSelection`, `activeForm` (`W/lib/developer-products.ts`); `Modal`, `DataTable`, `Combobox`, `useConfirmation`, `useNotify`.
 - Produces:
   <!-- prettier-ignore -->
   ```ts

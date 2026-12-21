@@ -233,11 +233,11 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "Ein Dashboard zeigt höchstens 12 Folien und 48 Daten-Widgets, daher erscheinen diese Projekte nur in der Übersicht: {projects}.",
       open: "Dashboard öffnen",
       products: "Produkte hinzufügen",
-      another: "Weiteres installieren",
+      another: "Weiteres Developer-Portfolio installieren",
     },
     errors: {
       sourceUnusable:
-        "{names} lässt sich nicht mehr nutzen. Richte die Quelle fertig ein oder installiere mit den anderen Quellen.",
+        "{count, plural, one {{names} lässt sich nicht mehr nutzen. Richte die Quelle fertig ein oder installiere mit den anderen Quellen.} other {{names} lassen sich nicht mehr nutzen. Richte die Quellen fertig ein oder installiere mit den anderen Quellen.}}",
       sourceGone:
         "Eine gewählte Quelle wurde inzwischen gelöscht. Prüfe die Quellen und mach weiter.",
     },
@@ -1197,7 +1197,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     },
     errors: {
       sourceUnusable:
-        "{names} lässt sich nicht mehr nutzen. Richte die Quelle fertig ein oder installiere mit den anderen Quellen.",
+        "{count, plural, one {{names} lässt sich nicht mehr nutzen. Richte die Quelle fertig ein oder installiere mit den anderen Quellen.} other {{names} lassen sich nicht mehr nutzen. Richte die Quellen fertig ein oder installiere mit den anderen Quellen.}}",
       sourceGone:
         "Eine gewählte Quelle wurde inzwischen gelöscht. Prüfe die Quellen und mach weiter.",
       scopeInvalid:

@@ -223,11 +223,11 @@ export const dashboardsEn = {
         "A dashboard shows at most 12 slides and 48 data widgets, so these projects appear on the overview only: {projects}.",
       open: "Open dashboard",
       products: "Add products",
-      another: "Install another",
+      another: "Install another Developer portfolio",
     },
     errors: {
       sourceUnusable:
-        "{names} can no longer be used. Finish its setup, or install from the other sources.",
+        "{count, plural, one {{names} can no longer be used. Finish its setup, or install from the other sources.} other {{names} can no longer be used. Finish their setup, or install from the other sources.}}",
       sourceGone:
         "A source you chose was deleted meanwhile. Check the sources and continue.",
     },
@@ -1169,7 +1169,7 @@ export const dashboardsEn = {
     },
     errors: {
       sourceUnusable:
-        "{names} can no longer be used. Finish its setup, or install from the other sources.",
+        "{count, plural, one {{names} can no longer be used. Finish its setup, or install from the other sources.} other {{names} can no longer be used. Finish their setup, or install from the other sources.}}",
       sourceGone:
         "A source you chose was deleted meanwhile. Check the sources and continue.",
       scopeInvalid:

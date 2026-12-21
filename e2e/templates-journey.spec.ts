@@ -7,6 +7,7 @@ import {
   addSourceHref,
   appPortfolioHref,
   dashboardsHref,
+  developerPortfolioHref,
   developerProductsHref,
   newDashboardHref,
   templatesHref,
@@ -284,6 +285,15 @@ test("a viewer sees the install cards disabled with the reason", async ({
     page.getByRole("heading", { level: 1, name: states.noAccessTitle }),
   ).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(
+    page.getByTestId("content").getByRole("link", { name: states.back }),
+  ).toHaveAttribute("href", templatesHref(ws));
+  // The Developer Portfolio's wizard (plan Task 23) alike.
+  await gotoReady(page, developerPortfolioHref(ws));
+  await expect(
+    page.getByRole("heading", { level: 1, name: states.noAccessTitle }),
+  ).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(
     page.getByTestId("content").getByRole("link", { name: states.back }),
   ).toHaveAttribute("href", templatesHref(ws));

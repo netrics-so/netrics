@@ -251,6 +251,10 @@ export function leavesPage(
  * - Stay drops Forward entries above the guard's extra entry. After the
  *   router pushed a state above it while dirty and the reader came back
  *   and answered Stay, Forward goes nowhere. URL, place and work stay.
+ * - Back between a page's own states while dirty (a wizard's step back)
+ *   arms the guard again on the earlier state, and the extra entry it
+ *   pushes drops the Forward entries above: Forward goes nowhere. The
+ *   work stays; the step is reached again by its own button.
  * - Back from a saved entry on a page without a mounted guard shows the
  *   same view once more. The module listens only while a guard is
  *   mounted; so one Back press seems to do nothing. The same after a
