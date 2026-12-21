@@ -170,8 +170,6 @@ export const dashboardsEn = {
     unlinkConfirm: "Unlink",
     discardTitle: "Discard your changes?",
     discardText: "What you chose here is lost.",
-    discard: "Discard",
-    keepEditing: "Keep editing",
     flyout: {
       addTitle: "Add product",
       editTitle: "Change {name}",
@@ -328,6 +326,11 @@ export const dashboardsEn = {
       title: "Template updates could not be loaded",
       text: "Every dashboard is listed; which template has an update, and the way back for archived ones, show again once they load. Reload the page to try again.",
     },
+    /** The dashboard page of an archived dashboard, the installs unread. */
+    installsFailedArchived: {
+      title: "Template updates could not be loaded",
+      text: "This dashboard is archived; the way to its update shows again once they load. Reload the page to try again.",
+    },
     menuLabel: "Actions for {name}",
     menu: {
       open: "Open",
@@ -422,8 +425,6 @@ export const dashboardsEn = {
     },
     discardTitle: "Discard your choice of screens?",
     discardText: "The screens keep showing what they show now.",
-    discard: "Discard",
-    keepEditing: "Keep choosing",
     notFound: "That dashboard doesn’t exist any more.",
     noAccess: "Only owners and admins choose which screens show a dashboard.",
   },
@@ -966,8 +967,6 @@ export const dashboardsEn = {
     failed: "The dashboard could not be created",
     discardTitle: "Discard this dashboard?",
     discardText: "What you entered is not saved.",
-    discard: "Discard",
-    keepEditing: "Keep editing",
   },
   /**
    * The App Portfolio install wizard (stage 3, plan Task 22): Sources,

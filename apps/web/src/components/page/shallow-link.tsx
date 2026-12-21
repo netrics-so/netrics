@@ -3,6 +3,7 @@
 import type { ComponentProps, MouseEvent } from "react";
 
 import { LEAVE_GUARD_SELF, pushPageState } from "@/lib/leave-guard";
+import { isPlainClick } from "@/lib/plain-click";
 
 export type ShallowLinkProps = Omit<ComponentProps<"a">, "href"> & {
   /** Another URL of this same page (another `?step=`). */
@@ -38,15 +39,7 @@ export function ShallowLink({
       {...(guard === "self" ? { [LEAVE_GUARD_SELF]: "" } : {})}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(event);
-        if (
-          event.defaultPrevented ||
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return;
+        if (event.defaultPrevented || !isPlainClick(event)) return;
         event.preventDefault();
         if (
           href ===

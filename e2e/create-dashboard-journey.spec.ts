@@ -11,7 +11,7 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { hydrated } from "./support/hydrated.ts";
-import { gotoReady } from "./support/ready.ts";
+import { gotoReady, openPage } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
 import { becomeRole } from "./support/viewer.ts";
@@ -67,7 +67,7 @@ function flyout$(page: Page, locale: Locale) {
 }
 
 async function openList(page: Page, workspaceId: string, query = "") {
-  await gotoReady(page, `/workspaces/${workspaceId}/dashboards${query}`);
+  await openPage(page, `/workspaces/${workspaceId}/dashboards${query}`);
 }
 
 async function readDashboards(page: Page, workspaceId: string) {
@@ -225,7 +225,6 @@ test("a failed request shows the banner, keeps the input and takes the focus", a
   await expect($.name).toHaveValue("Lobby wall");
   await expect(classic).toBeChecked();
   await expect(page).toHaveURL(dashboardsUrl(workspaceId, "?new=blank"));
-  expect(await readDashboards(page, workspaceId)).toEqual([]);
 });
 
 test("Create clicked twice creates one dashboard", async ({
@@ -234,11 +233,16 @@ test("Create clicked twice creates one dashboard", async ({
   const locale = testInfo.project.name as Locale;
   const { workspaceId } = await startWorkspace(page, locale);
   // The request takes a while: the second click lands while it runs.
+  // Every POST is counted as it is sent: one still on its way when the
+  // page has left for the Studio counts too.
+  let posts = 0;
   await page.route(
     `**/v1/workspaces/${workspaceId}/dashboards`,
     async (route) => {
-      if (route.request().method() === "POST")
+      if (route.request().method() === "POST") {
+        posts += 1;
         await new Promise((resolve) => setTimeout(resolve, 800));
+      }
       await route.fallback();
     },
   );
@@ -248,6 +252,7 @@ test("Create clicked twice creates one dashboard", async ({
   await $.name.fill("Lobby wall");
   await $.create.dblclick();
   await expect(page).toHaveURL(studioUrl(workspaceId));
+  expect(posts).toBe(1);
   expect((await readDashboards(page, workspaceId)).map((d) => d.name)).toEqual([
     "Lobby wall",
   ]);

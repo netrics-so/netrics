@@ -1,13 +1,12 @@
 "use client";
 
-import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Icon } from "@netrics/ui/components/icon";
 import { Input } from "@netrics/ui/components/input";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
-import { useConfirmation } from "@/components/confirm-dialog";
+import { FormFailure, useFormFlyout } from "@/components/form-flyout";
 import {
   goneBy,
   kept,
@@ -56,7 +55,6 @@ export function RenameFlyout({
   const r = useT("developerProducts.renameFlyout");
   const common = useT("common");
   const locale = useLocale();
-  const confirm = useConfirmation();
   const formId = `${useId()}rename`;
   const open = product !== null;
 
@@ -110,24 +108,16 @@ export function RenameFlyout({
     leave: { label: common("close"), onLeave: () => requestClose() },
   });
 
-  const asking = useRef(false);
-  async function askToDiscard() {
-    if (asking.current || sending) return;
-    asking.current = true;
-    const discard = await confirm.ask({
-      title: t("discardTitle"),
-      text: t("discardText"),
-      confirm: t("discard"),
-      cancel: t("keepEditing"),
-      destructive: true,
-    });
-    asking.current = false;
-    if (!discard) return;
-    conflict.dismiss();
-    onOpenChange(false);
-  }
-  const requestClose = () =>
-    sending ? undefined : dirty ? void askToDiscard() : onOpenChange(false);
+  const flyout = useFormFlyout({
+    open,
+    dirty,
+    busy: sending,
+    onClose: () => onOpenChange(false),
+    discard: { title: t("discardTitle"), text: t("discardText") },
+    // The draft is discarded: its save conflict's choice too (#1207).
+    onDiscard: () => conflict.dismiss(),
+  });
+  const requestClose = flyout.requestClose;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -149,16 +139,11 @@ export function RenameFlyout({
   return (
     <>
       <GuardedFlyout
-        open={open}
-        onOpenChange={(value) =>
-          value || sending ? undefined : onOpenChange(false)
-        }
+        {...flyout.flyoutProps}
         title={r("title", { name: current?.name ?? "" })}
         description={r("description")}
         icon={<Icon name="pencil" size={18} />}
         closeLabel={common("close")}
-        dirty={dirty}
-        onDiscardRequest={() => void askToDiscard()}
         data-testid="rename-flyout"
         footer={
           <>
@@ -188,7 +173,7 @@ export function RenameFlyout({
           noValidate
         >
           {conflict.banner}
-          {error ? <Banner tone="error" role="alert" title={error} /> : null}
+          <FormFailure title={error} />
           <Field label={r("name")}>
             <Input
               value={name}
@@ -199,7 +184,7 @@ export function RenameFlyout({
           </Field>
         </form>
       </GuardedFlyout>
-      {confirm.dialog}
+      {flyout.dialog}
     </>
   );
 }

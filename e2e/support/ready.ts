@@ -20,3 +20,15 @@ export async function gotoReady(
   if (marker) await hydrated(marker);
   else await shortcutReady(page, "palette");
 }
+
+/**
+ * Loads a page of the shell and waits until it answers: the shell (the
+ * palette shortcut listens) and the page's own client part, which streams
+ * behind the page's loading boundary and hydrates after the shell (#1272):
+ * its heading is hydrated. A click before that reaches no listener, and
+ * Playwright does not retry it.
+ */
+export async function openPage(page: Page, url: string): Promise<void> {
+  await gotoReady(page, url);
+  await hydrated(page.getByTestId("content").locator("h1").first());
+}

@@ -172,8 +172,9 @@ stage that owns it. "Studio" is the separate Studio editor project.
   in every engine (the page frame and editor frame tests keep 120 s);
   all other specs run in one job per engine (11 jobs; expected 6 to 10
   minutes each, setup included).
-  Budget per stage: each engine's job under 20 minutes and at most about
-  400 new baselines; a page adds the reduced set (English, both themes,
+  Budget per stage: each visual job under about 15 of its 30 minutes
+  (the one number, kept in `.github/workflows/ci.yml` beside the
+  matrix) and at most about 400 new baselines; a page adds the reduced set (English, both themes,
   Chromium and WebKit). Past that, shard within an engine (`--shard`) or
   drop a size.
 - #1273 (before the merge): on iOS the on-screen keyboard does not
@@ -565,7 +566,47 @@ revoked screen takes no changes (#1271 in #1296); focus after a delete
 (#1236 in #1237, #1250 in #1261, #1279, #1290 and #1283 in #1297, #1316
 in #1317); CI: e2e shards per language (#1246 in #1262), the
 development-mode journeys (#1241 in #1245, #1269), the docker legs
-(#1292 in #1293); the plan's hand-over after the split (#1253 in #1254).
+(#1292 in #1293); the plan's hand-over after the split (#1253 in #1254);
+the outage from two failed syncs in a row (#1193 in #1196).
+
+### Contracts, schema and the merge to `main`
+
+> **For the merge of `redesign/web-ui` to `main`:** the stage carries a
+> database migration (`0112_failed_syncs.sql`) and API changes the web app
+> relies on. The migration runs with the API's release, and **the API
+> deploys before the web app** (ADR 0013): the web app reads the new
+> optional `failedSyncs` field and the `device_revoked` answer.
+
+The stage was planned without a contract change, but three of its fixes
+(#1196, #1209, #1296) changed the API, its contract and the schema, and
+one more (#1205) the API's behaviour:
+
+- **Migration `0112_failed_syncs.sql`** (#1193 in #1196): two columns on
+  `connection_state` (`failed_syncs`, `failed_sync_job_id`) and a backfill
+  `UPDATE` from `consecutive_failures`. Forward-only; it sets a 5 s
+  `lock_timeout`, so a busy table fails the migration (to be re-run)
+  instead of queueing every request behind it.
+- **`failedSyncs`** (#1193 in #1196, #1209): a new optional field of a
+  connection's state view, the failed syncs in a row (a sync with its
+  retries counts once). The API's `health` keeps its meaning; the admin
+  pages show an `outage` with fewer than two as "Sync failed"
+  (`displayHealth`). Optional on purpose: a web app of the previous
+  release parses the view strictly while the API deploys first.
+- **409 `device_revoked`** (#1271 in #1296): `PATCH …/devices/:id` refuses
+  a revoked device for every field, where it answered 404 or applied the
+  change. New in the contract: `DEVICE_REVOKED`, `UPDATE_DEVICE_CONFLICTS`
+  and `updateDeviceErrorResponseSchema`.
+- **The sync-run "failed" rule** (#1208 in #1209): a run stopped by the
+  provider's request limit no longer counts as failed in sync-run lists,
+  the Failed tile, the `result=failed` filter and the failing
+  connections.
+- **Custom API drafts** (#1197 in #1205): the draft check also refuses a
+  base URL with a login written without a scheme and login headers under
+  the login method's own headers; archive and restore change the row in
+  one guarded statement. No contract shape changed.
+- **OpenAPI** (`packages/contracts/openapi.json`): `failedSyncs` in the
+  connection views and the device update's 409 schema; the tvOS client is
+  generated from it.
 
 ## Stage 3 close-out
 
@@ -597,8 +638,9 @@ select). The confirmation dialog left the list: it is built from
 `@netrics/ui` only.
 
 The close-out ran every check on the branch: unit tests (12,527 passed, 6 skipped), the
-format, lint and type checks, the web build check, the OpenAPI check (no
-change: the stage changed no contract), every journey in English and
+format, lint and type checks, the web build check, the OpenAPI check (in step
+with the contract the stage changed: see "Contracts, schema and the merge
+to `main`" above), every journey in English and
 German (1,101 passed, 7 skipped), and the visual checks: the Build and pages suites in
 Chromium, WebKit and Firefox and the gallery in Chromium locally
 (build 275 passed, pages 334, gallery 41); CI on this close-out's PR (#1326) ran every suite in every engine; the gallery in WebKit and Firefox ran only there.
@@ -624,7 +666,8 @@ Engine time on CI (the last task's run, #1321, three workers per job),
 with the new `build` suite in its own job per engine: Chromium gallery
 8.6 and 8.2 minutes, build 6.8, pages 8.3; Firefox gallery 7.5 and 7.6,
 build 3.2, pages 10.1; WebKit gallery 7.2, 7.7, 7.2 and 7.7, build 4.3,
-pages 10.6. Every job is under the 20-minute budget. Locally (four
+pages 10.6. Every job is under the budget (about 15 of its 30 minutes,
+`ci.yml`). Locally (four
 workers, one run per suite): build 8.8 minutes and pages 23.9 in all
 three engines, the gallery 8.7 in Chromium.
 
@@ -656,25 +699,25 @@ as an alert, but in the muted colour of any help line: `.studio .help`
 in `studio.css` outweighs `.studio .contrast-fail` and `-warn` in
 `globals.css`, as it has since October (#1327).
 
-| Spec section                                                                                  | State                                                                                                             | Issue        |
-| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------ |
-| Page patterns: card grid page, flyout as URL state, filter tiles and the search               | Met; the tiles count the whole list, the toolbar's count the search's result                                      | –            |
-| Overview: project scope, link cards, Screens before Recently changed, Get started, one notice | Met                                                                                                               | –            |
-| Dashboards: cards, tiles, search, sort, card menu, columns by one minimum width               | Met; two columns on a tablet, four at 1280 px, six at 1920 px                                                     | –            |
-| Create dashboard: Name first, then what to start from, formats, templates                     | Met                                                                                                               | –            |
-| Dashboard page: header, chip, Show on screens, TV mode, scroll view below                     | Met                                                                                                               | #1302, #1303 |
-| Show on screens: rows with status and what a tick replaces, one Save                          | Met; the Studio's dialog keeps its look                                                                           | –            |
-| Templates: index, badges, one update Banner, Installed table                                  | Met                                                                                                               | #1307        |
-| Install wizards, installed App Portfolio, Developer products, template update                 | Met                                                                                                               | #1306, #1322 |
-| Goals: tiles, table with progress, flyout                                                     | Met                                                                                                               | –            |
-| Themes: list, Customize, New theme, editor with Edit and Preview                              | Met                                                                                                               | #1256        |
-| Screens: tiles, table, flyout with health, settings and scope; pairing flyout and page        | Met; the pairing form names the workspace and warns                                                               | #1273        |
-| No horizontal scrolling at 320 px                                                             | Met on every walked page, both themes and languages                                                               | –            |
-| Keyboard only                                                                                 | Met: header, tiles, toolbar, then each card's or row's link and its menu; a flyout keeps Tab inside               | –            |
-| Phones: filter tiles compact, two per row                                                     | Two per row at 375 px; one per row where the group is narrower than 340 px (320 px), so no label is cut (#1231)   | Owner        |
-| Empty slides on thumbnails                                                                    | Drawn as a dark block; the seed's dashboards have empty first slides                                              | #1220        |
-| The Studio's goal dialog and "Show on screens" dialog, the theme previews                     | Met; both dialogs look as at the stage's start; the inspector's accent hint is never red or amber (since October) | #1327        |
-| TV, kiosk and Studio canvas baselines unchanged                                               | Met: the nine baselines byte-identical                                                                            | –            |
+| Spec section                                                                                  | State                                                                                                                                   | Issue        |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Page patterns: card grid page, flyout as URL state, filter tiles and the search               | Met after the final review: Goals counted its tiles under the search until its fix wave; now all three Build lists count the whole list | –            |
+| Overview: project scope, link cards, Screens before Recently changed, Get started, one notice | Met                                                                                                                                     | –            |
+| Dashboards: cards, tiles, search, sort, card menu, columns by one minimum width               | Met; two columns on a tablet, four at 1280 px, six at 1920 px                                                                           | –            |
+| Create dashboard: Name first, then what to start from, formats, templates                     | Met                                                                                                                                     | –            |
+| Dashboard page: header, chip, Show on screens, TV mode, scroll view below                     | Met                                                                                                                                     | #1302, #1303 |
+| Show on screens: rows with status and what a tick replaces, one Save                          | Met; the Studio's dialog keeps its look                                                                                                 | –            |
+| Templates: index, badges, one update Banner, Installed table                                  | Met                                                                                                                                     | #1307        |
+| Install wizards, installed App Portfolio, Developer products, template update                 | Met                                                                                                                                     | #1306, #1322 |
+| Goals: tiles, table with progress, flyout                                                     | Met                                                                                                                                     | –            |
+| Themes: list, Customize, New theme, editor with Edit and Preview                              | Met                                                                                                                                     | #1256        |
+| Screens: tiles, table, flyout with health, settings and scope; pairing flyout and page        | Met; the pairing form names the workspace and warns                                                                                     | #1273        |
+| No horizontal scrolling at 320 px                                                             | Met on every walked page, both themes and languages                                                                                     | –            |
+| Keyboard only                                                                                 | Met: header, tiles, toolbar, then each card's or row's link and its menu; a flyout keeps Tab inside                                     | –            |
+| Phones: filter tiles compact, two per row                                                     | Two per row at 375 px; one per row where the group is narrower than 340 px (320 px), so no label is cut (#1231)                         | Owner        |
+| Empty slides on thumbnails                                                                    | Drawn as a dark block; the seed's dashboards have empty first slides                                                                    | #1220        |
+| The Studio's goal dialog and "Show on screens" dialog, the theme previews                     | Met; both dialogs look as at the stage's start; the inspector's accent hint is never red or amber (since October)                       | #1327        |
+| TV, kiosk and Studio canvas baselines unchanged                                               | Met: the nine baselines byte-identical                                                                                                  | –            |
 
 No new deviation was found; the small items the walk met are already on
 #1220.
@@ -682,11 +725,16 @@ No new deviation was found; the small items the walk met are already on
 ### Tile figures and the search
 
 The Build area's filter tiles count the whole list, whatever the search
-(spec, "Filter tiles and the search"); the Data area's Connected page
-counts its tiles under the search (`sourceCounts(rows, search)`). Not
-reconciled: either way is one argument in one place (`sources-table.tsx`
-or the Build pages' count functions), but it changes the figures a person
-sees and their tests. Open for the owner below.
+(spec, "Filter tiles and the search"): Dashboards and Screens did from
+the start; Goals counted under the search until the stage's final review
+found it (pages I2) and its fix wave changed it, so at the close of the
+stage all three Build lists count the whole list. The Data area's
+Connected page counts its tiles under the search
+(`sourceCounts(rows, search)`), the one page that does. Not reconciled:
+either way is one argument in one place (`sources-table.tsx` or the
+Build pages' count functions), but it changes the figures a person sees
+and their tests. Open for the owner below: three Build lists one way,
+one Data page the other.
 
 ### Known gaps
 
@@ -836,8 +884,9 @@ Choices made during the stage, each to keep or change:
 - On phones a group of filter tiles is two per row, and one per row
   where the group is narrower than 340 px (a 320 px phone), so no label
   is cut (#1231).
-- Tile figures and the search: the Build pages count the whole list,
-  Connected (Data) counts under the search; one rule for both is open.
+- Tile figures and the search: the three Build lists (Dashboards,
+  Screens, Goals) count the whole list, Connected (Data) counts under the
+  search; one rule for both is open.
 - Demo data for the preview workspace: goals, screens, a theme, and apps
   in the store sources, so the Build pages show more than empty states.
 - Branch protection on `main` before the redesign merges.

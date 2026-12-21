@@ -46,9 +46,6 @@ const LOOK: Record<PageStateKind, { icon: IconName; tile: string }> = {
   success: { icon: "check", tile: "bg-ok-tint text-ok" },
 };
 
-/** Buttons (and button-styled links) 44 px high for a finger on phones. */
-const TOUCH = "max-phone:[&_[data-slot=button]]:min-h-11";
-
 /*
  * A whole page that cannot show its content (spec "Whole-page states"):
  * an error (what failed, "Try again"), no access (who can grant it, a
@@ -124,7 +121,6 @@ export function PageState({
           data-slot="page-state-actions"
           className={cn(
             "mt-6 flex max-w-full min-w-0 flex-wrap items-center justify-center gap-2",
-            TOUCH,
           )}
         >
           {action}

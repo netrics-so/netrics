@@ -199,9 +199,15 @@ export function ColorField({
     if (hex !== value) emit(hex);
   }
 
-  function edit(next: string) {
+  function edit(next: string, inputType: string | undefined) {
     const hex = parseHex(next);
-    const fromPaste = pasted.current;
+    // The change says whether it was pasted; the paste event's mark only
+    // where the change does not say (a paste that changed nothing fires
+    // no change, so the mark alone would make the next keystroke one).
+    const fromPaste =
+      inputType === undefined
+        ? pasted.current
+        : inputType === "insertFromPaste";
     pasted.current = false;
     if (hex && fromPaste) take(hex);
     else {
@@ -276,7 +282,12 @@ export function ColorField({
           onPaste={() => {
             pasted.current = true;
           }}
-          onChange={(event) => edit(event.target.value)}
+          onChange={(event) =>
+            edit(
+              event.target.value,
+              (event.nativeEvent as Partial<InputEvent>).inputType,
+            )
+          }
           onBlur={() => {
             pasted.current = false;
             commit();

@@ -513,7 +513,15 @@ export function useProducts(input: {
    */
   async function run(
     change: ProductChange,
-    options: { reread?: boolean } = {},
+    options: {
+      reread?: boolean;
+      /**
+       * Who tells a failed write: the caller (a flyout's conflict choice
+       * or error Banner, the default) or this notice (Unlink, which has
+       * no flyout). Told once either way.
+       */
+      failure?: "caller" | "notice";
+    } = {},
   ): Promise<void> {
     if (busy.current) throw new Error(t("busyReason"));
     busy.current = true;
@@ -537,12 +545,14 @@ export function useProducts(input: {
         }),
       );
     } catch (cause) {
-      notice.update({
-        kind: "error",
-        title: isStale(cause)
-          ? t("notice.stale")
-          : t("notice.failed", { message: apiErrorMessage(cause, locale) }),
-      });
+      if (options.failure === "notice")
+        notice.update({
+          kind: "error",
+          title: isStale(cause)
+            ? t("notice.stale")
+            : t("notice.failed", { message: apiErrorMessage(cause, locale) }),
+        });
+      else notice.dismiss();
       busy.current = false;
       setRunning(false);
       throw cause;
@@ -577,14 +587,17 @@ export function useProducts(input: {
     if (!product) return false;
     const apps = storeApps(product.resources);
     try {
-      await run({
-        build: (from) => ({
-          request: productUnlink(productOf(projectId, from) ?? product, from),
-          removed: [projectId],
-        }),
-        store: { kind: "unlink", apps, name: product.name },
-        done: t("notice.unlinked", { name: product.name }),
-      });
+      await run(
+        {
+          build: (from) => ({
+            request: productUnlink(productOf(projectId, from) ?? product, from),
+            removed: [projectId],
+          }),
+          store: { kind: "unlink", apps, name: product.name },
+          done: t("notice.unlinked", { name: product.name }),
+        },
+        { failure: "notice" },
+      );
       return true;
     } catch (cause) {
       // The notice told it; a stale answer shows the products as they are.

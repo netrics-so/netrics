@@ -18,6 +18,18 @@ import { OPENED_HERE, type DataNav } from "./in-page-link";
  * where the focus goes once the list shows again.
  */
 
+/**
+ * The Data page's own marker on its page frame: the list's row links and
+ * tabs are looked up inside it (never by the package's internal
+ * attributes, never across the whole document).
+ */
+export const DATA_PAGE = "data-data-page";
+
+/** The Data page around `element`, else the document. */
+export function dataPageOf(element: Element | null): ParentNode {
+  return element?.closest(`[${DATA_PAGE}]`) ?? document;
+}
+
 /** The nearest ancestor that scrolls (the shell's <main>), or null. */
 function scrollContainer(element: Element | null): Element | null {
   for (let node = element?.parentElement; node; node = node.parentElement) {
@@ -120,7 +132,7 @@ export function useFocusReturn({
 
 /** The page's row links in order, without the hidden copies. */
 function rowLinks(anchor: Element | null): HTMLElement[] {
-  const page = anchor?.closest('[data-slot="page"]') ?? document;
+  const page = dataPageOf(anchor);
   return [
     ...page.querySelectorAll<HTMLElement>(
       'table a[data-row-id]:not([aria-hidden="true"])',
@@ -152,7 +164,7 @@ function focusRowOrNew(anchor: Element | null, ids: (string | null)[]) {
       return;
     }
   }
-  const page = anchor?.closest('[data-slot="page"]') ?? document;
+  const page = dataPageOf(anchor);
   const fallback = [
     ...page.querySelectorAll<HTMLElement>("[data-new-action]"),
   ].find((button) => !button.closest("[inert]"));

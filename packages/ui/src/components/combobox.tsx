@@ -535,12 +535,11 @@ export function Combobox(props: ComboboxProps) {
             </div>
             {multiple && shown.length > 0 ? (
               <div className="flex flex-wrap gap-1 border-b border-line-soft p-1">
-                {/* 44 px on touch layouts, as Actions' buttons. */}
+                {/* 44 px on touch layouts, as every Button. */}
                 <Button
                   type="button"
                   variant="ghost"
                   size="small"
-                  className="max-phone:h-11"
                   aria-disabled={searching || undefined}
                   onClick={() => {
                     if (!searching)
@@ -553,7 +552,6 @@ export function Combobox(props: ComboboxProps) {
                   type="button"
                   variant="ghost"
                   size="small"
-                  className="max-phone:h-11"
                   aria-disabled={searching || undefined}
                   onClick={() => {
                     if (searching) return;

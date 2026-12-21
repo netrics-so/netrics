@@ -1,4 +1,8 @@
-import { searchKey } from "@/components/page/search-key";
+import {
+  MAX_SEARCH,
+  searchKey,
+  singleParam,
+} from "@/components/page/search-key";
 
 import type { ScreenRow } from "./screen-rows";
 
@@ -20,22 +24,16 @@ export type ScreenShow = "all" | "online" | "offline" | "revoked";
 /** The tiles, in their order. */
 export const SCREEN_SHOWS = ["all", "online", "offline", "revoked"] as const;
 
-/** The longest search kept from the URL. */
-const MAX_SEARCH = 200;
-
-const single = (value: string | string[] | undefined) =>
-  typeof value === "string" ? value : undefined;
-
 /** The tile and the search of the page's query; anything else is All, no search. */
 export function parseScreenQuery(
   query: Record<string, string | string[] | undefined>,
 ): { show: ScreenShow; q: string } {
-  const show = single(query.show);
+  const show = singleParam(query.show);
   return {
     show: (SCREEN_SHOWS as readonly string[]).includes(show ?? "")
       ? (show as ScreenShow)
       : "all",
-    q: (single(query.q) ?? "").slice(0, MAX_SEARCH),
+    q: (singleParam(query.q) ?? "").slice(0, MAX_SEARCH),
   };
 }
 
@@ -102,24 +100,20 @@ function under(row: Pick<ScreenRow, "state">, show: ScreenShow): boolean {
   }
 }
 
-/** As the search compares text: searchKey, and accents folded ("Café" is "cafe"). */
-const folded = (text: string) =>
-  searchKey(text).normalize("NFD").replace(/\p{M}/gu, "");
-
 /** The rows under a tile whose name or dashboard holds the search. */
 export function filterScreens(
   rows: ScreenRow[],
   show: ScreenShow,
   q: string,
 ): ScreenRow[] {
-  const needle = folded(q);
+  const needle = searchKey(q);
   return rows.filter(
     (row) =>
       under(row, show) &&
       (needle === "" ||
-        folded(row.name).includes(needle) ||
+        searchKey(row.name).includes(needle) ||
         (row.dashboard !== null &&
-          folded(row.dashboard.name).includes(needle))),
+          searchKey(row.dashboard.name).includes(needle))),
   );
 }
 

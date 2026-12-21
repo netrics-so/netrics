@@ -9,6 +9,7 @@ import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { hydrated } from "./support/hydrated.ts";
+import { seedFailingSource } from "./support/failing-source.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { ownerUrl } from "./support/owner-db.ts";
@@ -290,6 +291,9 @@ test("?oauth=error shows the alert and the parameter is gone after it", async ({
   const locale = testInfo.project.name as Locale;
   const t = home(locale);
   const { workspaceId } = await startWorkspace(page, locale);
+  // A source that needs attention: its Banner would show, but the OAuth
+  // outcome comes first (one Banner per page).
+  await seedFailingSource(workspaceId, null);
   await gotoReady(page, `/workspaces/${workspaceId}?oauth=denied`);
   const alert = page.getByRole("alert").filter({ hasText: t.oauth.failed });
   await expect(alert).toBeVisible();
@@ -297,6 +301,9 @@ test("?oauth=error shows the alert and the parameter is gone after it", async ({
   await expect(page).toHaveURL(overviewUrl(workspaceId));
   // The one banner: no second one beside it.
   await expect(page.getByTestId("overview-attention")).toHaveCount(0);
+  // Without the outcome, the attention Banner is the one.
+  await page.reload();
+  await expect(page.getByTestId("overview-attention")).toBeVisible();
 });
 
 test("Pair a screen opens the Screens flyout", async ({ page }, testInfo) => {

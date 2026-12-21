@@ -14,7 +14,7 @@ import { Section } from "@netrics/ui/components/section";
 import { Select } from "@netrics/ui/components/select";
 import { SlideThumbnail } from "@netrics/ui/components/slide-thumbnail";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import {
   DEVICE_ROTATIONS,
@@ -25,11 +25,15 @@ import {
 import type { Locale } from "@netrics/domain";
 
 import { ScopeFields } from "@/components/build/scope-fields";
-import { useConfirmation } from "@/components/confirm-dialog";
+import {
+  FormFailure,
+  useFormFlyout,
+  useOpenings,
+  useUnchangedReason,
+} from "@/components/form-flyout";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { RelativeTime } from "@/components/page/relative-time";
 import { TextWithTime } from "@/components/page/text-with-time";
-import { apiErrorMessage, revokeDevice } from "@/lib/api";
 import { describeAppVersion, rotationKey } from "@/lib/device-heartbeat";
 import { hasRotationSetting, isHandheld } from "@/lib/device-platform";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -44,7 +48,6 @@ import {
   isAppleTvScreen,
   NO_DASHBOARD,
   screenDashboardOptions,
-  screenPatch,
   useScreenForm,
   type ScreenForm,
 } from "./use-screen-form";
@@ -73,19 +76,22 @@ import {
  * - "Limit what this screen shows": the fixed scope (ScopeFields), or one
  *   line while there is nothing to limit or the dashboard is about to
  *   change.
- * - Footer: Revoke screen at the start, Cancel and Save at the end. One
- *   Save sends one PATCH with only what changed (useScreenForm), then the
- *   flyout closes clean with a notice. A failure keeps the input and says
- *   where it belongs. A screen revoked elsewhere meanwhile (the server's
- *   409 device_revoked, #1271) takes no changes: the flyout says so,
- *   drops the settings (nothing is left unsaved) and the list is read
- *   again, so the screen shows as revoked.
+ * - Footer: Revoke screen at the start (the list's own Revoke: its
+ *   question, request and notice), Cancel and Save at the end. One Save
+ *   sends one PATCH with only what changed (useScreenForm), then the
+ *   flyout closes clean with a notice; with nothing changed Save is
+ *   disabled with the reason. A failure keeps the input and says where it
+ *   belongs (a field, else the top of the form). A screen revoked
+ *   elsewhere meanwhile (the server's 409 device_revoked, #1271) takes no
+ *   changes: the flyout says so in place of its state notice, drops the
+ *   settings (nothing is left unsaved) and the list is read again, so the
+ *   screen shows as revoked.
  *
  * The form's work is unsaved work: Cancel, Escape and the close button
  * ask before it is dropped, and Back, a link or the palette ask through
  * GuardedFlyout's guard. The flyout stays mounted while it slides out
  * (showing the last screen), and each opening starts from the screen as
- * saved.
+ * saved (components/form-flyout).
  */
 export function ScreenFlyout({
   workspaceId,
@@ -94,7 +100,7 @@ export function ScreenFlyout({
   scope,
   canManage,
   onOpenChange,
-  onRevoked,
+  onRevoke,
   onRevokedElsewhere,
 }: {
   workspaceId: string;
@@ -110,20 +116,26 @@ export function ScreenFlyout({
   /** The role may change screens (`devices:manage`). */
   canManage: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The screen was revoked here: the page shows it revoked at once. */
-  onRevoked: (id: string) => void;
+  /**
+   * The list's Revoke for this screen: asks, sends (`onSending` once it
+   * does), shows it revoked and says so; true when it was revoked.
+   */
+  onRevoke: (row: ScreenRow, onSending: () => void) => Promise<boolean>;
   /**
    * A save found the screen revoked elsewhere (#1271): the page moves the
    * focus on once the row has left and the flyout has closed.
    */
   onRevokedElsewhere: (id: string) => void;
 }) {
-  // The last screen shown, so the flyout can slide out with it.
+  // The last screen shown, so the flyout can slide out with it; a new
+  // form for each opening.
   const [shown, setShown] = useState(row);
   if (row !== null && row !== shown) setShown(row);
-  if (!shown) return null;
+  const opening = useOpenings(row !== null);
+  if (!shown || opening === 0) return null;
   return (
     <ScreenPanel
+      key={opening}
       workspaceId={workspaceId}
       row={shown}
       open={row !== null}
@@ -131,7 +143,7 @@ export function ScreenFlyout({
       scope={scope}
       canManage={canManage}
       onOpenChange={onOpenChange}
-      onRevoked={onRevoked}
+      onRevoke={onRevoke}
       onRevokedElsewhere={onRevokedElsewhere}
     />
   );
@@ -145,7 +157,7 @@ function ScreenPanel({
   scope,
   canManage,
   onOpenChange,
-  onRevoked,
+  onRevoke,
   onRevokedElsewhere,
 }: {
   workspaceId: string;
@@ -159,7 +171,7 @@ function ScreenPanel({
   scope: ProjectScope;
   canManage: boolean;
   onOpenChange: (open: boolean) => void;
-  onRevoked: (id: string) => void;
+  onRevoke: (row: ScreenRow, onSending: () => void) => Promise<boolean>;
   onRevokedElsewhere: (id: string) => void;
 }) {
   const t = useT("screens");
@@ -167,7 +179,6 @@ function ScreenPanel({
   const locale = useLocale() as Locale;
   const router = useRouter();
   const notify = useNotify();
-  const confirm = useConfirmation();
   const formId = `${useId()}screen`;
   const form = useScreenForm(workspaceId, row, {
     // Revoked elsewhere: the list reads the screens again, and the page
@@ -180,86 +191,42 @@ function ScreenPanel({
   const [revoking, setRevoking] = useState(false);
   /** Revoked here: nothing is unsaved any more, it is closing. */
   const [revoked, setRevoked] = useState(false);
-  /** Saved or revoked: close once the clean state has rendered. */
-  const [closeWhenClean, setCloseWhenClean] = useState(false);
-  const asking = useRef(false);
-
-  // Each opening starts from the screen as saved.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      form.reset();
-      setRevoked(false);
-      setCloseWhenClean(false);
-    }
-  }
 
   const managed =
     canManage && row.state !== "revoked" && !revoked && !form.revoked;
   const dirty = open && managed && form.dirty;
   const busy = form.saving || revoking;
-
-  // After a save (or a revoke) the guard has seen the flyout clean, so
-  // closing goes back without a question (GuardedFlyout's guard runs its
-  // effect first: it is a child).
-  useEffect(() => {
-    if (!closeWhenClean || dirty) return;
-    setCloseWhenClean(false);
-    onOpenChange(false);
-  }, [closeWhenClean, dirty, onOpenChange]);
-
-  async function askToDiscard() {
-    if (asking.current || busy) return;
-    asking.current = true;
-    const discard = await confirm.ask({
+  const flyout = useFormFlyout({
+    open,
+    dirty,
+    busy,
+    onClose: () => onOpenChange(false),
+    discard: {
       title: t("flyout.discardTitle"),
       text: t("flyout.discardText"),
-      confirm: t("flyout.discard"),
-      cancel: t("flyout.keepEditing"),
-      destructive: true,
-    });
-    asking.current = false;
-    if (discard) onOpenChange(false);
-  }
-  const requestClose = () =>
-    busy ? undefined : dirty ? void askToDiscard() : onOpenChange(false);
+    },
+  });
+  const unchanged = useUnchangedReason(form.dirty);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!managed) return;
-    const changed = screenPatch(form.saved, form.draft) !== null;
+    if (!managed || !form.dirty) return;
     if (!(await form.save())) return;
-    if (changed) {
-      notify({
-        kind: "success",
-        title: t("flyout.saved", { name: form.draft.name.trim() }),
-      });
-      router.refresh();
-    }
-    setCloseWhenClean(true);
+    notify({
+      kind: "success",
+      title: t("flyout.saved", { name: form.draft.name.trim() }),
+    });
+    router.refresh();
+    flyout.closeWhenClean();
   }
 
   async function revoke() {
-    if (busy || asking.current) return;
-    asking.current = true;
-    const sure = await confirm.ask({
-      title: t("revokeTitle", { name: row.name }),
-      text: t("revokeText"),
-      confirm: t("revokeConfirm"),
-      cancel: common("cancel"),
-      destructive: true,
-    });
-    asking.current = false;
-    if (!sure) return;
-    setRevoking(true);
+    if (busy) return;
     try {
-      await revokeDevice(workspaceId, row.id);
+      const done = await onRevoke(row, () => setRevoking(true));
+      if (!done) return;
       setRevoked(true);
-      onRevoked(row.id);
-      setCloseWhenClean(true);
-    } catch (cause) {
-      notify({ kind: "error", title: apiErrorMessage(cause, locale) });
+      flyout.closeWhenClean();
     } finally {
       setRevoking(false);
     }
@@ -277,12 +244,7 @@ function ScreenPanel({
   return (
     <>
       <GuardedFlyout
-        open={open}
-        // Closed this way only when nothing is unsaved, or after Leave at
-        // browser Back (GuardedFlyout): no second question.
-        onOpenChange={(next) =>
-          next || busy ? undefined : onOpenChange(false)
-        }
+        {...flyout.flyoutProps}
         title={row.name}
         description={
           row.platform
@@ -309,8 +271,6 @@ function ScreenPanel({
         // notice stays in sight, a screen reader reads the title and
         // "Offline · Apple TV" first, and a stray key edits nothing.
         initialFocus="popup"
-        dirty={dirty}
-        onDiscardRequest={() => void askToDiscard()}
         footerStart={
           managed ? (
             // Quiet, as the goal flyout's Delete: the question is the
@@ -332,7 +292,7 @@ function ScreenPanel({
               <Button
                 variant="secondary"
                 disabled={busy}
-                onClick={requestClose}
+                onClick={flyout.requestClose}
               >
                 {common("cancel")}
               </Button>
@@ -340,7 +300,10 @@ function ScreenPanel({
                 type="submit"
                 form={formId}
                 loading={form.saving}
-                disabled={revoking}
+                disabled={revoking || unchanged !== null}
+                {...(unchanged !== null && !revoking
+                  ? { disabledReason: unchanged }
+                  : {})}
               >
                 {common("save")}
               </Button>
@@ -352,14 +315,22 @@ function ScreenPanel({
           )
         }
       >
+        {/* A failed save no field owns: at the top, with the focus. */}
+        <FormFailure
+          title={
+            managed && form.error?.field === "form" ? form.error.message : null
+          }
+        />
+        {/* One notice: a revoked-elsewhere answer replaces the state's. */}
         {form.revoked ? (
           <Banner
             tone="error"
             role="alert"
             title={t("flyout.revokedElsewhere")}
           />
-        ) : null}
-        <StateNotice row={row} />
+        ) : (
+          <StateNotice row={row} />
+        )}
         <Section
           title={t("flyout.health")}
           // Who may change it, for a role that may not (not for a
@@ -379,13 +350,10 @@ function ScreenPanel({
           >
             <ScreenSettings form={form} dashboards={dashboards} scope={scope} />
             <ScreenScope workspaceId={workspaceId} row={row} form={form} />
-            {form.error?.field === "form" ? (
-              <Banner tone="error" role="alert" title={form.error.message} />
-            ) : null}
           </form>
         ) : null}
       </GuardedFlyout>
-      {confirm.dialog}
+      {flyout.dialog}
     </>
   );
 }

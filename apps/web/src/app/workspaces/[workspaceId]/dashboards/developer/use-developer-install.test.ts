@@ -254,7 +254,8 @@ describe("useDeveloperInstall: the install", () => {
     expect(hook.result).toEqual({
       requestId: (body as { requestId: string }).requestId,
       dashboardId: DASHBOARD,
-      omittedProjects: [],
+      name: "Ops",
+      omitted: [],
     });
     expect(hook.dirty).toBe(false);
     await run(async () => {
@@ -267,7 +268,7 @@ describe("useDeveloperInstall: the install", () => {
     installDeveloperTemplate.mockResolvedValueOnce(answered(["Shop", "Blog"]));
     await mount();
     await run(() => hook.install());
-    expect(hook.result?.omittedProjects).toEqual(["Shop", "Blog"]);
+    expect(hook.result?.omitted).toEqual(["Shop", "Blog"]);
   });
 
   it("keeps every choice and the request id after a failure", async () => {
@@ -365,9 +366,9 @@ describe("useDeveloperInstall: the session's install, checked with the server", 
     expect(hook.result).toEqual({
       requestId,
       dashboardId: DASHBOARD,
-      omittedProjects: ["Blog"],
+      name: "Ops",
+      omitted: ["Blog"],
     });
-    expect(hook.name).toBe("Ops");
     await run(async () => {
       expect(await hook.install()).toBe(true);
     });

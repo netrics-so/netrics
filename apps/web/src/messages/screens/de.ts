@@ -151,8 +151,6 @@ export const screensDe: Catalog<typeof screensEn> = {
         "Dieser Bildschirm wurde anderswo widerrufen. Deine Änderungen sind nicht gespeichert.",
       discardTitle: "Änderungen an diesem Bildschirm verwerfen?",
       discardText: "Was du geändert und nicht gespeichert hast, geht verloren.",
-      discard: "Verwerfen",
-      keepEditing: "Weiter bearbeiten",
     },
   },
 };

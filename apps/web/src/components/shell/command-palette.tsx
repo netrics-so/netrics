@@ -250,7 +250,7 @@ function useNavigate(): (href: string) => Promise<void> {
     if (samePage && url.hash) {
       if (here.hash === url.hash) {
         // Asked again: clear it first, or nothing would change.
-        // eslint-disable-next-line netrics/no-raw-history-write -- it writes history.state back whole, so the Back guard's marks stay; no task of stage 3 changes the shell
+        // eslint-disable-next-line netrics/no-raw-history-write -- it writes history.state back whole, so the Back guard's marks stay
         history.replaceState(history.state, "", url.pathname + url.search);
       }
       here.hash = url.hash;

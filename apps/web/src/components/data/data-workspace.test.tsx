@@ -10,6 +10,7 @@ import { dataEn } from "@/messages/data/en";
 import { byRole, queryByRole, allByRole, hasText } from "@/test/roles";
 
 import { DataWorkspace } from "./data-workspace";
+import { DATA_PAGE } from "./use-list-return";
 
 const getDataWorkspace = vi.hoisted(() =>
   vi.fn(async () => ({ sources: [], preparations: [], models: [] })),
@@ -166,6 +167,13 @@ describe("the URL's list and editor", () => {
     await mount("?section=preparations");
     expect(tab(/^Preparations/).getAttribute("aria-current")).toBe("page");
     expect(byRole("table", en.list.tabs.preparations)).toBeTruthy();
+    // The list and its tabs sit in the page's own marker (DATA_PAGE),
+    // where the way back looks for rows and tabs.
+    expect(
+      document
+        .querySelector(`[${DATA_PAGE}]`)
+        ?.querySelector("[data-data-tabs] a[aria-current='page']"),
+    ).toBeTruthy();
     await unmount!();
     await mount("?section=widgets");
     expect(tab(/^Tables/).getAttribute("aria-current")).toBe("page");

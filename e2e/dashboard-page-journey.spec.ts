@@ -13,6 +13,7 @@ import { ORIGIN } from "./support/origin.ts";
 import { SCREEN_NAMES, seedScreens } from "./support/screens.ts";
 import { startWorkspace } from "./support/session.ts";
 import { becomeViewer } from "./support/viewer.ts";
+import { openPage } from "./support/ready.ts";
 
 /**
  * The dashboard page (stage 3, plan Task 16; spec "Dashboard"): the
@@ -175,7 +176,7 @@ test("Delete asks, counts the screens that go dark and returns to Dashboards", a
   const { workspaceId } = await startWorkspace(page, locale);
   const { dashboardId } = await seedScreens(page, workspaceId);
   const list = `/workspaces/${workspaceId}/dashboards`;
-  await page.goto(list);
+  await openPage(page, list);
   await page
     .getByRole("list", { name: t.list })
     .getByRole("link", { name: "Lobby", exact: true })

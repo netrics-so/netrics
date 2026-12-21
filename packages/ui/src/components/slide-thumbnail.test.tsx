@@ -161,7 +161,9 @@ describe("SlideThumbnail", () => {
     const fill = renderToStaticMarkup(
       <SlideThumbnail aspectRatio={16 / 9} colors={DARK} stubs={[]} />,
     );
-    expect(fill).toMatch(/^<div[^>]*data-size="fill"[^>]*class="[^"]*w-full/);
+    expect(fill).toMatch(
+      /^<div[^>]*data-size="default"[^>]*class="[^"]*w-full/,
+    );
     const small = renderToStaticMarkup(
       <SlideThumbnail
         aspectRatio={16 / 9}

@@ -126,6 +126,29 @@ describe("ColorField", () => {
     expect(text().value).toBe("#ff0000");
   });
 
+  it("a paste that changed nothing does not make the next keystroke a paste", async () => {
+    const onChange = vi.fn();
+    await mount(<Controlled onChange={onChange} />);
+    await setValue(text(), "#f0");
+    // A paste that inserts nothing: the browser fires no input for it.
+    await act(async () => {
+      text().dispatchEvent(new Event("paste", { bubbles: true }));
+    });
+    // Then a typed 0: an input event that says it was typed.
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(text(), "#f00");
+      text().dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+      );
+    });
+    await settle();
+    expect(text().value).toBe("#f00");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("refuses an rgb() paste with the field's message and keeps the colour", async () => {
     const onChange = vi.fn();
     await mount(<Controlled onChange={onChange} />);

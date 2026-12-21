@@ -1,21 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { StoreTemplateOptions } from "@netrics/contracts";
 
 import {
-  ApiError,
-  apiErrorMessage,
   installStoreTemplate,
   listConnectionResources,
   listStoreTemplateOptions,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useTemplateInstall } from "@/lib/template-install";
 import {
-  restoreKeptInstall,
   templateInstallKey,
-  writeKeptInstall,
   type MadeInstall,
 } from "@/lib/template-install-session";
 import { randomUuid } from "@/lib/uuid";
@@ -37,10 +34,9 @@ import {
  * apps, and the one install request.
  *
  * Every choice stays in memory across the steps and through a failed
- * install. An install is sent once: a second call while the first is on
- * its way waits for the same answer, and after it succeeded Install sends
- * nothing again (the request id would be refused with other choices, and
- * the same choices would answer the same dashboard).
+ * install. What both template wizards share (the sources' read, the
+ * session's install, sending once, a refused source, the request id,
+ * Install another) is lib/template-install's useTemplateInstall.
  */
 
 export type StoreConnection = StoreTemplateOptions["connections"][number];
@@ -121,18 +117,35 @@ export function storeInstallKey(workspaceId: string): string {
   return templateInstallKey("stores", workspaceId);
 }
 
+/**
+ * The choices without these sources: their apps leave the scope and the
+ * links; a link left without apps goes with them, one that had none yet
+ * stays.
+ */
+function withoutSources(
+  current: StoreInstallState,
+  connectionIds: readonly string[],
+): StoreInstallState {
+  if (!connectionIds.length) return current;
+  const gone = (key: string) =>
+    connectionIds.some((id) => key.startsWith(id + ":"));
+  return {
+    ...current,
+    selected: current.selected.filter((id) => !connectionIds.includes(id)),
+    groups: current.groups.flatMap((group) => {
+      const keys = group.keys.filter((key) => !gone(key));
+      return keys.length || !group.keys.length ? [{ ...group, keys }] : [];
+    }),
+    scope: gone(current.scope) ? "" : current.scope,
+  };
+}
+
 export function useStoreInstall(input: StoreInstallInput) {
   const { workspaceId, preselectedConnectionId, projectId } = input;
   const locale = useLocale();
   const t = useT("storeInstall");
   const defaultName = useT("storeTemplate")("defaultName");
 
-  const [options, setOptions] = useState<StoreTemplateOptions | null>(
-    input.options,
-  );
-  const [optionsState, setOptionsState] = useState<
-    "ready" | "loading" | "failed"
-  >(input.options ? "ready" : "loading");
   const freshState = (
     from: StoreTemplateOptions | null,
   ): StoreInstallState => ({
@@ -147,41 +160,43 @@ export function useStoreInstall(input: StoreInstallInput) {
   const [state, setState] = useState<StoreInstallState>(() =>
     freshState(input.options),
   );
-  const [touched, setTouched] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldError, setFieldError] = useState<InstallFieldError | null>(null);
-  const [result, setResult] = useState<StoreInstallResult | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [refreshed, setRefreshed] = useState(false);
-  const [requestId, setRequestId] = useState(randomUuid);
 
-  // The sources, read here when the page could not (and on "Try again").
-  const initialized = useRef(input.options !== null);
-  const reloadOptions = useCallback(async () => {
-    setOptionsState("loading");
-    try {
-      const value = await listStoreTemplateOptions(workspaceId);
-      setOptions(value);
-      if (!initialized.current) {
-        initialized.current = true;
-        setState((current) => ({
-          ...current,
-          selected: initialSelection(value, preselectedConnectionId),
-        }));
-      }
-      setOptionsState("ready");
-    } catch {
-      setOptionsState("failed");
-    }
-  }, [workspaceId, preselectedConnectionId]);
-  const loadedOnce = useRef(false);
-  useEffect(() => {
-    if (input.options || loadedOnce.current) return;
-    loadedOnce.current = true;
-    void reloadOptions();
-  }, [input.options, reloadOptions]);
+  const core = useTemplateInstall<StoreTemplateOptions, InstallErrorField>({
+    template: "stores",
+    workspaceId,
+    options: input.options,
+    readOptions: () => listStoreTemplateOptions(workspaceId),
+    onFirstOptions: (value) =>
+      setState((current) => ({
+        ...current,
+        selected: initialSelection(value, preselectedConnectionId),
+      })),
+    errorField: (code) => installErrorPlace(code)?.field ?? null,
+    sourcesField: "sources",
+    fieldMessage: (field) =>
+      field === "scope"
+        ? t("errors.scopeInvalid")
+        : t("errors.mappingDuplicate"),
+    // Back to Sources: the choice there has to change first. What goes
+    // with an unticked source goes as when it is unticked by hand.
+    dropUnusable: (usable) =>
+      setState((current) =>
+        withoutSources(
+          { ...current, sourcesConfirmed: false, scopeConfirmed: false },
+          current.selected.filter((id) => !usable.has(id)),
+        ),
+      ),
+    chosen: (): readonly StoreConnection[] => chosen,
+    messages: {
+      sourceGone: t("errors.sourceGone"),
+      sourceUnusable: (count, names) =>
+        t("errors.sourceUnusable", { count, names }),
+    },
+  });
+  const { options, setOptions } = core;
 
   const connections = options?.connections ?? [];
   const chosen = connections.filter(
@@ -220,15 +235,12 @@ export function useStoreInstall(input: StoreInstallInput) {
 
   /** Every change: unsaved from here on; an earlier failure is history. */
   function change(update: (current: StoreInstallState) => StoreInstallState) {
-    setTouched(true);
-    setError(null);
-    setFieldError(null);
+    core.changed();
     setState(update);
   }
 
   const setName = (name: string) => change((current) => ({ ...current, name }));
   function toggleSource(connectionId: string, checked: boolean) {
-    const prefix = connectionId + ":";
     change((current) =>
       checked
         ? {
@@ -237,19 +249,7 @@ export function useStoreInstall(input: StoreInstallInput) {
               ? current.selected
               : [...current.selected, connectionId],
           }
-        : {
-            ...current,
-            selected: current.selected.filter((id) => id !== connectionId),
-            // A link this leaves without apps goes with them, as it always
-            // did; one that had none yet stays.
-            groups: current.groups.flatMap((group) => {
-              const keys = group.keys.filter((key) => !key.startsWith(prefix));
-              return keys.length || !group.keys.length
-                ? [{ ...group, keys }]
-                : [];
-            }),
-            scope: current.scope.startsWith(prefix) ? "" : current.scope,
-          },
+        : withoutSources(current, [connectionId]),
     );
   }
   const setMode = (mode: StoreInstallState["mode"]) =>
@@ -367,10 +367,7 @@ export function useStoreInstall(input: StoreInstallInput) {
     setRefreshing(false);
   }
 
-  // One install at a time, and none after it succeeded.
-  const inFlight = useRef<Promise<boolean> | null>(null);
-  const installed = useRef(false);
-  const body = () => ({
+  const body = (requestId: string) => ({
     ...(projectId ? { projectId } : {}),
     requestId,
     name: state.name.trim(),
@@ -393,147 +390,47 @@ export function useStoreInstall(input: StoreInstallInput) {
       : {}),
   });
 
-  /** A source the server refused: read the sources again, untick it. */
-  async function sourceRefused(): Promise<string> {
-    let fresh: StoreTemplateOptions | null = null;
-    try {
-      fresh = await listStoreTemplateOptions(workspaceId);
-    } catch {
-      // The message below still says what to do.
-    }
-    if (!fresh) return t("errors.sourceGone");
-    const usable = new Set(
-      fresh.connections
-        .filter((connection) => !connection.setupPending)
-        .map((connection) => connection.id),
-    );
-    const lost = chosen.filter((connection) => !usable.has(connection.id));
-    setOptions(fresh);
-    setState((current) => {
-      const keep = current.selected.filter((id) => usable.has(id));
-      const kept = (key: string) => keep.some((id) => key.startsWith(id + ":"));
-      return {
-        ...current,
-        selected: keep,
-        scope: kept(current.scope) ? current.scope : "",
-        groups: current.groups.map((group) => ({
-          ...group,
-          keys: group.keys.filter(kept),
-        })),
-      };
-    });
-    const pending = lost.filter((connection) =>
-      fresh.connections.some((entry) => entry.id === connection.id),
-    );
-    return pending.length
-      ? t("errors.sourceUnusable", {
-          count: pending.length,
-          names: new Intl.ListFormat(locale, { type: "conjunction" }).format(
-            pending.map((connection) => connection.name),
-          ),
-        })
-      : t("errors.sourceGone");
-  }
-
-  function install(): Promise<boolean> {
-    if (installed.current) return Promise.resolve(true);
-    if (inFlight.current) return inFlight.current;
-    const run = (async () => {
-      setSubmitting(true);
-      setError(null);
-      setFieldError(null);
-      try {
-        const sent = body();
-        // Kept before it is sent: leaving while it is on its way, and
-        // coming back, never installs a second one (the same request id
-        // answers the same install, or is refused for other choices).
-        writeKeptInstall("stores", workspaceId, {
-          requestId: sent.requestId,
-          name: sent.name,
-        });
-        const answer = await installStoreTemplate(workspaceId, sent);
-        installed.current = true;
-        const made: StoreInstallResult = {
-          requestId: sent.requestId,
+  /** Sends the install once (useTemplateInstall); true once it is made. */
+  const install = () =>
+    core.install({
+      name: state.name.trim(),
+      send: async (requestId) => {
+        const answer = await installStoreTemplate(workspaceId, body(requestId));
+        return {
           dashboardId: answer.dashboardId,
-          name: sent.name,
           omitted: answer.omittedApps ?? [],
         };
-        writeKeptInstall("stores", workspaceId, made);
-        setResult(made);
-        return true;
-      } catch (cause) {
-        const place =
-          cause instanceof ApiError ? installErrorPlace(cause.code) : null;
-        if (place?.field === "sources")
-          setFieldError({ ...place, message: await sourceRefused() });
-        else if (place)
-          setFieldError({
-            ...place,
-            message:
-              place.field === "scope"
-                ? t("errors.scopeInvalid")
-                : t("errors.mappingDuplicate"),
-          });
-        else setError(apiErrorMessage(cause, locale));
-        return false;
-      } finally {
-        setSubmitting(false);
-        inFlight.current = null;
-      }
-    })();
-    inFlight.current = run;
-    return run;
-  }
-
-  // The install this session made already: Done for it, never a fresh
-  // wizard. Read after hydration (the server has no session storage) and
-  // checked against the installs the server lists: one that is gone (its
-  // dashboard deleted) is forgotten; one sent and not answered keeps its
-  // request id. Until then the wizard shows no step (`checked`).
-  const [checked, setChecked] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    void restoreKeptInstall("stores", workspaceId)
-      .then((kept) => {
-        if (!alive || installed.current) return;
-        if (kept.kind === "made") {
-          installed.current = true;
-          setResult(kept.install);
-        } else if (kept.kind === "pending") setRequestId(kept.requestId);
-      })
-      .finally(() => {
-        if (alive) setChecked(true);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [workspaceId]);
+      },
+    });
 
   /**
    * "Install another": forgets the install this session made and starts
    * a new wizard with its own request id.
    */
-  function startOver() {
-    writeKeptInstall("stores", workspaceId, null);
-    installed.current = false;
-    inFlight.current = null;
-    setResult(null);
-    setRequestId(randomUuid());
-    setState(freshState(options));
-    setTouched(false);
-    setError(null);
-    setFieldError(null);
-  }
+  const startOver = () => core.startOver(() => setState(freshState(options)));
+
+  // The core's error at its step (the steps are named as the fields).
+  const coreFieldError = core.fieldError;
+  const fieldError = useMemo<InstallFieldError | null>(
+    () =>
+      coreFieldError
+        ? {
+            step: coreFieldError.field,
+            field: coreFieldError.field,
+            message: coreFieldError.message,
+          }
+        : null,
+    [coreFieldError],
+  );
 
   return {
     /** The session's install was looked for: the step can be shown. */
-    checked,
+    checked: core.checked,
     startOver,
     state,
     options,
-    optionsState,
-    reloadOptions,
+    optionsState: core.optionsState,
+    reloadOptions: core.reloadOptions,
     /** The chosen sources that are ready (what the install sends). */
     chosen,
     apps,
@@ -560,11 +457,11 @@ export function useStoreInstall(input: StoreInstallInput) {
     scopeComplete,
     missing,
     warning,
-    dirty: touched && result === null,
-    submitting,
-    error,
+    dirty: core.dirty,
+    submitting: core.submitting,
+    error: core.error,
     fieldError,
-    result,
+    result: core.result,
     refreshing,
     refreshFailed,
     refreshed,

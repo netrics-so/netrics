@@ -599,7 +599,7 @@ export default async function OverviewPage({
           >
             {items ? (
               // Two columns on a tablet, as every card grid (owner, 2026-12-20).
-              <CardGrid label={t("recent.title")} minColumnWidth="small">
+              <CardGrid label={t("recent.title")}>
                 {recent.map((item) => (
                   <DashboardCard
                     key={item.id}

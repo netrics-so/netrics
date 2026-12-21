@@ -139,7 +139,8 @@ test("the On screens tile, a search and a sort are in the URL and survive a relo
   await $.sort.click();
   await page.getByRole("option", { name: t.sort.name }).click();
   await expect(page).toHaveURL(dashboardsUrl(workspaceId, "?sort=name"));
-  expect(await $.names()).toEqual(["Lobby", LONG, "Sales board"]);
+  // Retried: the URL may be written a moment before the grid re-renders.
+  await expect.poll($.names).toEqual(["Lobby", LONG, "Sales board"]);
 
   await $.tile(t.tiles.notshown).click();
   await expect(page).toHaveURL(

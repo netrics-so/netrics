@@ -30,7 +30,8 @@ ensureCustomApiCertificate();
  */
 export default defineConfig({
   testDir: "e2e",
-  // vitest's include never matches e2e/, and these never run under vitest.
+  // Journeys are *.spec.ts; vitest runs only e2e/'s *.test.ts (the visual
+  // suites' and the database guard's unit tests), never these.
   testMatch: "**/*.spec.ts",
   // The visual checks have their own config and container
   // (playwright.visual.config.ts, `pnpm visual`); the development-mode

@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { MouseEvent } from "react";
 
 import { useUrlState } from "./use-url-state";
+import { isPlainClick } from "@/lib/plain-click";
 
 /**
  * A Pagination link (`link(page, props)`), the one every table uses: a
@@ -36,14 +37,7 @@ export function PageLink({
       scroll={false}
       {...props}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-        if (
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return;
+        if (!isPlainClick(event)) return;
         event.preventDefault();
         if (onFollow) onFollow();
         else

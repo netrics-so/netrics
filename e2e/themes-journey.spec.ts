@@ -11,7 +11,7 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { hydrated } from "./support/hydrated.ts";
-import { gotoReady } from "./support/ready.ts";
+import { gotoReady, openPage } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { seedBuildWorkspace } from "./visual/build-seed.ts";
@@ -63,7 +63,7 @@ function page$(page: Page, locale: Locale) {
 }
 
 async function openThemes(page: Page, workspaceId: string, query = "") {
-  await gotoReady(page, themesPath(workspaceId) + query);
+  await openPage(page, themesPath(workspaceId) + query);
 }
 
 async function readThemes(page: Page, workspaceId: string) {

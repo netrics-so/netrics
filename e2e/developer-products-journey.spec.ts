@@ -15,7 +15,7 @@ import { hydrated } from "./support/hydrated.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { pairScreen } from "./support/pairing.ts";
-import { gotoReady } from "./support/ready.ts";
+import { gotoReady, openPage } from "./support/ready.ts";
 import { choose } from "./support/select.ts";
 import { startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
@@ -167,7 +167,7 @@ async function storeProducts(
 
 /** The slide tabs of the live (not archived) dashboard named `name`. */
 async function slides(page: Page, workspaceId: string, name: string) {
-  await page.goto(`/workspaces/${workspaceId}/dashboards`);
+  await openPage(page, `/workspaces/${workspaceId}/dashboards`);
   await page
     .getByRole("list")
     .getByRole("link", { name, exact: true })
@@ -421,7 +421,7 @@ test("a change that needs publishing for two installs asks once, in one dialog t
   await expect(storeTabs.filter({ hasText: "Focus" })).toHaveCount(1);
 
   await test.step("Rename by the row menu", async () => {
-    await gotoReady(page, products);
+    await openPage(page, products);
     await rowAction($, page, "Focus", p.rename);
     await expect(page).toHaveURL(/[?&]rename=/);
     const name = $.renameFlyout.getByRole("textbox", {
@@ -457,7 +457,7 @@ test("a change that needs publishing for two installs asks once, in one dialog t
   const showing = await screen();
 
   await test.step("Unlink asks and removes the row", async () => {
-    await gotoReady(page, products);
+    await openPage(page, products);
     // Cancel sends nothing.
     await rowAction($, page, "Focus Pro", p.unlink);
     const question = page.getByRole("alertdialog");

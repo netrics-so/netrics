@@ -174,8 +174,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     unlinkConfirm: "Verknüpfung aufheben",
     discardTitle: "Änderungen verwerfen?",
     discardText: "Was du hier gewählt hast, geht verloren.",
-    discard: "Verwerfen",
-    keepEditing: "Weiter bearbeiten",
     flyout: {
       addTitle: "Produkt hinzufügen",
       editTitle: "{name} ändern",
@@ -336,6 +334,10 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       title: "Vorlagen-Updates konnten nicht geladen werden",
       text: "Alle Dashboards sind aufgeführt; welche Vorlage ein Update hat und der Weg zurück für archivierte erscheinen wieder, sobald sie laden. Lade die Seite neu, um es noch einmal zu versuchen.",
     },
+    installsFailedArchived: {
+      title: "Vorlagen-Updates konnten nicht geladen werden",
+      text: "Dieses Dashboard ist archiviert; der Weg zu seinem Update erscheint wieder, sobald sie laden. Lade die Seite neu, um es noch einmal zu versuchen.",
+    },
     menuLabel: "Aktionen für {name}",
     menu: {
       open: "Öffnen",
@@ -434,8 +436,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     },
     discardTitle: "Deine Auswahl der Bildschirme verwerfen?",
     discardText: "Die Bildschirme zeigen weiter, was sie jetzt zeigen.",
-    discard: "Verwerfen",
-    keepEditing: "Weiter auswählen",
     notFound: "Dieses Dashboard gibt es nicht mehr.",
     noAccess:
       "Nur Inhaber und Admins wählen, welche Bildschirme ein Dashboard zeigen.",
@@ -991,8 +991,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     failed: "Das Dashboard konnte nicht erstellt werden",
     discardTitle: "Dieses Dashboard verwerfen?",
     discardText: "Was du eingegeben hast, ist nicht gespeichert.",
-    discard: "Verwerfen",
-    keepEditing: "Weiter bearbeiten",
   },
   storeInstall: {
     title: "App-Portfolio installieren",

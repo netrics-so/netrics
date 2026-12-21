@@ -11,6 +11,9 @@ export const commonDe: Catalog<typeof commonEn> = {
     stay: "Bleiben",
     leaveUnsaved:
       "Es gibt ungespeicherte Änderungen. Verlassen und sie verwerfen?",
+    discard: "Verwerfen",
+    keepEditing: "Weiter bearbeiten",
+    nothingToSave: "Keine Änderungen zu speichern.",
     close: "Schließen",
     back: "Zurück",
     continue: "Weiter",

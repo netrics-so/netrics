@@ -421,7 +421,9 @@ describe("CreateDashboardFlyout", () => {
     await settle();
     expect(question()).not.toBeNull();
     expect(changes).toEqual([false]);
-    await act(async () => button(question()!, t.keepEditing).click());
+    await act(async () =>
+      button(question()!, commonEn.common.keepEditing).click(),
+    );
     await settle();
     expect(nameInput().value).toBe("Half done");
 
@@ -432,7 +434,7 @@ describe("CreateDashboardFlyout", () => {
     });
     await settle();
     expect(question()).not.toBeNull();
-    await act(async () => button(question()!, t.discard).click());
+    await act(async () => button(question()!, commonEn.common.discard).click());
     await settle();
     expect(changes).toEqual([false, false]);
   });

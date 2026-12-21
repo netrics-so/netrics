@@ -41,7 +41,7 @@ import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal"
 import { useListQuery } from "@/components/page/use-list-query";
 import { useUrlState } from "@/components/page/use-url-state";
 import { apiErrorMessage, revokeDevice } from "@/lib/api";
-import { dashboardHref, screenHref } from "@/lib/build-links";
+import { dashboardHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { pickableDashboards } from "@/lib/project-pickers";
@@ -412,8 +412,15 @@ export function ScreensTable({
     moveFocusAfter(id, next?.id ?? null);
   }
 
-  async function revoke(row: ScreenRow) {
-    if (busy.current || !canManage) return;
+  /**
+   * Revoke, from a row's menu or the screen's flyout: asks, sends
+   * (`onSending` once it does), then shows it revoked. True when it was.
+   */
+  async function revoke(
+    row: ScreenRow,
+    onSending?: () => void,
+  ): Promise<boolean> {
+    if (busy.current || !canManage) return false;
     busy.current = true;
     try {
       const sure = await confirm.ask({
@@ -423,11 +430,14 @@ export function ScreensTable({
         cancel: common("cancel"),
         destructive: true,
       });
-      if (!sure) return;
+      if (!sure) return false;
+      onSending?.();
       await revokeDevice(workspaceId, row.id);
       revoked(row);
+      return true;
     } catch (cause) {
       notify({ kind: "error", title: apiErrorMessage(cause, locale) });
+      return false;
     } finally {
       busy.current = false;
     }
@@ -540,10 +550,7 @@ export function ScreensTable({
           })
         }
         rowLink={(row, content) => (
-          <ShallowLink
-            href={screenHref(workspaceId, row.id)}
-            data-screen-id={row.id}
-          >
+          <ShallowLink href={flyout.href(row.id)} data-screen-id={row.id}>
             {content}
           </ShallowLink>
         )}
@@ -551,7 +558,7 @@ export function ScreensTable({
           <>
             <DropdownMenuItem
               icon="pencil"
-              render={<ShallowLink href={screenHref(workspaceId, row.id)} />}
+              render={<ShallowLink href={flyout.href(row.id)} />}
             >
               {canManage && row.state !== "revoked"
                 ? t("menu.edit")
@@ -605,10 +612,7 @@ export function ScreensTable({
         scope={scope}
         canManage={canManage}
         onOpenChange={(next) => (next ? undefined : flyout.close())}
-        onRevoked={(id) => {
-          const row = rows.find((candidate) => candidate.id === id);
-          if (row) revoked(row);
-        }}
+        onRevoke={revoke}
         onRevokedElsewhere={revokedElsewhere}
       />
       {canManage ? (

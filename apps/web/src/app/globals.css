@@ -1241,11 +1241,13 @@ button.danger:hover:not(:disabled) {
   font-family: var(--font-mono);
 }
 
-.studio .contrast-fail {
+/* The help line's own colour (`.studio .help` in studio.css, loaded after
+   this file) would win at equal weight: the hint names .help too (#1327). */
+.studio .help.contrast-fail {
   color: var(--danger);
 }
 
-.studio .contrast-warn {
+.studio .help.contrast-warn {
   color: var(--warning-text);
 }
 

@@ -13,7 +13,7 @@ import { hydrated } from "./support/hydrated.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { pairScreen } from "./support/pairing.ts";
-import { gotoReady } from "./support/ready.ts";
+import { gotoReady, openPage } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 import { PRESS_SETTLE_MS } from "../apps/web/src/lib/press-gate.ts";
@@ -79,7 +79,8 @@ test("links the same app across stores and updates the screens in a few clicks",
 
   // 1. The installed page's Products tab suggests Focus in both stores,
   // ticked: one Save.
-  await page.goto(
+  await openPage(
+    page,
     installedAppPortfolioHref(workspaceId, requestId, "products"),
   );
   const suggestion = page.getByRole("checkbox", {
@@ -163,7 +164,7 @@ test("links the same app across stores and updates the screens in a few clicks",
   expect(nameOf(copyId)).toBe("App portfolio");
   expect(nameOf(dashboardId)).toMatch(ARCHIVED("App portfolio"));
   // The new dashboard has one slide for Focus.
-  await page.goto(`/workspaces/${workspaceId}/dashboards/${copyId}`);
+  await openPage(page, `/workspaces/${workspaceId}/dashboards/${copyId}`);
   await expect(
     page.getByRole("tab", { name: "Focus", exact: true }),
   ).toHaveCount(1);
@@ -185,7 +186,8 @@ test("publishes every draft of an update in order in one step", async ({
   });
   const { workspaceId } = await startWorkspace(page, locale);
   const { requestId, modelId } = await installWithUpdate(page, workspaceId);
-  await page.goto(
+  await openPage(
+    page,
     `/workspaces/${workspaceId}/dashboards/stores/updates/${requestId}`,
   );
   // The review has loaded: the conflict waits for the choice.
@@ -270,7 +272,7 @@ test("publishes every draft of an update in order in one step", async ({
   );
 
   // The copy is named like the original; the grid says which is the copy.
-  await page.goto(`/workspaces/${workspaceId}/dashboards`);
+  await openPage(page, `/workspaces/${workspaceId}/dashboards`);
   const grid = page.getByRole("list", { name: dashboardsPage.list });
   await expect(grid.getByText("App portfolio", { exact: true })).toHaveCount(2);
   await expect(grid.getByText(u.copyChip, { exact: true })).toHaveCount(1);

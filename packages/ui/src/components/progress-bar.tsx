@@ -15,9 +15,10 @@ export type ProgressBarProps = {
   /** Its accessible name: what is measured ("Sales goal"). */
   label: string;
   /**
-   * `ok` once reached: the fill in --ok and a tick before the text. The
-   * caller sets it (Goals: the goal is reached); a value of 1 alone does
-   * not.
+   * `ok` once reached: the fill in --ok and a tick before the value text.
+   * The caller sets it (Goals: the goal is reached); a value of 1 alone
+   * does not. Give it a `valueText` too: the tick sits in the text, so
+   * without one the tone is told by the colour alone.
    */
   tone?: "default" | "ok";
   /**
@@ -27,8 +28,8 @@ export type ProgressBarProps = {
    * without a text. Without it a screen reader hears the percentage.
    */
   valueText?: string;
-  /** `small` in a table cell, `medium` (the default) on its own. */
-  size?: "small" | "medium";
+  /** `small` in a table cell; `default` on its own. */
+  size?: "default" | "small";
 } & NativeAttributes;
 
 /**
@@ -53,7 +54,8 @@ function percentOf(value: number): number {
  * a fill, and the value in words beside it. `role="progressbar"` from 0 to
  * 100 with `aria-valuenow` (whole percent, clamped) unless unknown, and
  * `aria-valuetext` from `valueText`. Reached (`tone="ok"`) is told by a
- * tick and the text too, not by the colour alone; unknown is a dashed
+ * tick and the text too, not by the colour alone (with a `valueText`,
+ * which holds the tick); unknown is a dashed
  * track without a fill, so it never reads as 0 %. The fill's width moves
  * on the motion tokens: with reduced motion it does not animate.
  *
@@ -78,7 +80,7 @@ export function ProgressBar({
   label,
   tone = "default",
   valueText,
-  size = "medium",
+  size = "default",
   ...native
 }: ProgressBarProps) {
   const unknown = value === null || Number.isNaN(value);

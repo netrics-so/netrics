@@ -2,11 +2,11 @@
 
 import { Button } from "@netrics/ui/components/button";
 import { Icon } from "@netrics/ui/components/icon";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import { PairingForm } from "@/components/build/pairing-form";
 import { usePairing } from "@/components/build/use-pairing";
-import { useConfirmation } from "@/components/confirm-dialog";
+import { useFormFlyout, useOpenings } from "@/components/form-flyout";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { initialPairingTarget } from "@/lib/device-platform";
 import { useT } from "@/lib/i18n/client";
@@ -26,7 +26,7 @@ import { useNotify } from "@/lib/notify/notify-provider";
  *   closes, and `onPaired` lets the page show the new row.
  * - Cancel, Escape and the close button ask before typed work is
  *   dropped; Back, a link or the palette ask through GuardedFlyout's
- *   guard. Each opening starts a new form.
+ *   guard. Each opening starts a new form (components/form-flyout).
  */
 export function PairFlyout({
   workspaceId,
@@ -49,12 +49,7 @@ export function PairFlyout({
   onPaired: (screen: { deviceId: string; name: string }) => void;
 }) {
   // A new form for each opening; the last one stays while it slides out.
-  const [opening, setOpening] = useState(open ? 1 : 0);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setOpening((count) => count + 1);
-  }
+  const opening = useOpenings(open);
   if (opening === 0) return null;
   return (
     <PairPanel
@@ -90,7 +85,6 @@ function PairPanel({
   const t = useT("devices.pairing");
   const common = useT("common");
   const notify = useNotify();
-  const confirm = useConfirmation();
   const formId = `${useId()}pair`;
   const [start] = useState(() => {
     const target = initialPairingTarget(
@@ -104,36 +98,14 @@ function PairPanel({
     ...(start.code ? { initialCode: start.code } : {}),
     initialDashboardId: start.dashboardId,
   });
-  const dirty = open && pairing.dirty;
   const busy = pairing.submitting;
-  /** Paired: close once the clean state has rendered. */
-  const [closeWhenClean, setCloseWhenClean] = useState(false);
-  const asking = useRef(false);
-
-  // After pairing the guard has seen the flyout clean, so closing goes
-  // back without a question (GuardedFlyout's guard runs its effect first:
-  // it is a child).
-  useEffect(() => {
-    if (!closeWhenClean || dirty) return;
-    setCloseWhenClean(false);
-    onOpenChange(false);
-  }, [closeWhenClean, dirty, onOpenChange]);
-
-  async function askToDiscard() {
-    if (asking.current || busy) return;
-    asking.current = true;
-    const discard = await confirm.ask({
-      title: t("discardTitle"),
-      text: t("discardText"),
-      confirm: t("discard"),
-      cancel: t("keepEditing"),
-      destructive: true,
-    });
-    asking.current = false;
-    if (discard) onOpenChange(false);
-  }
-  const requestClose = () =>
-    busy ? undefined : dirty ? void askToDiscard() : onOpenChange(false);
+  const flyout = useFormFlyout({
+    open,
+    dirty: open && pairing.dirty,
+    busy,
+    onClose: () => onOpenChange(false),
+    discard: { title: t("discardTitle"), text: t("discardText") },
+  });
 
   async function submit() {
     const paired = await pairing.submit();
@@ -148,27 +120,24 @@ function PairPanel({
         : t("pairedNoDashboard", { name: paired.name }),
     });
     onPaired(paired);
-    setCloseWhenClean(true);
+    flyout.closeWhenClean();
   }
 
   return (
     <>
       <GuardedFlyout
-        open={open}
-        // Closed this way only when nothing is unsaved, or after Leave at
-        // browser Back (GuardedFlyout): no second question.
-        onOpenChange={(next) =>
-          next || busy ? undefined : onOpenChange(false)
-        }
+        {...flyout.flyoutProps}
         title={t("flyoutTitle")}
         description={t("flyoutDescription")}
         icon={<Icon name="screen" size={18} />}
         closeLabel={common("close")}
-        dirty={dirty}
-        onDiscardRequest={() => void askToDiscard()}
         footer={
           <>
-            <Button variant="secondary" disabled={busy} onClick={requestClose}>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={flyout.requestClose}
+            >
               {common("cancel")}
             </Button>
             <Button type="submit" form={formId} loading={busy}>
@@ -186,7 +155,7 @@ function PairPanel({
           onSubmit={() => void submit()}
         />
       </GuardedFlyout>
-      {confirm.dialog}
+      {flyout.dialog}
     </>
   );
 }

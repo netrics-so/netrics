@@ -69,7 +69,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       team: "Team",
     },
     home: {
-      metaTitle: "Start · netrics",
+      metaTitle: "Übersicht · netrics",
       /** The loading state's heading, before the workspace's name is known. */
       title: "Übersicht",
       /** The header's line: the active project and the role, as text. */
@@ -258,8 +258,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "{name} ist gekoppelt. Wähl in seinen Einstellungen aus, was er zeigt.",
       discardTitle: "Kopplung verwerfen?",
       discardText: "Der Code und deine Auswahl werden nicht behalten.",
-      discard: "Verwerfen",
-      keepEditing: "Weiter koppeln",
       approve: {
         pageTitle: "Bildschirm koppeln · netrics",
         title: "Bildschirm koppeln",

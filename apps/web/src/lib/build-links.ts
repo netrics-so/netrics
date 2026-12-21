@@ -220,14 +220,3 @@ export function developerProductHref(
 ): string {
   return withQuery(developerProductsHref(workspaceId, requestId), { product });
 }
-
-/** A Developer Portfolio product's rename flyout. */
-export function developerProductRenameHref(
-  workspaceId: string,
-  requestId: string,
-  projectId: string,
-): string {
-  return withQuery(developerProductsHref(workspaceId, requestId), {
-    rename: projectId,
-  });
-}

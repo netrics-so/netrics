@@ -49,7 +49,8 @@ export type MediaCardProps = {
   /**
    * The card's heading; its link's name. Wraps to two lines at most,
    * hyphenated in the page's language; the rest is cut, kept whole in the
-   * link's name and shown as its title on hover and keyboard focus.
+   * link's name and shown as its title on hover (a native title does not
+   * show on keyboard focus).
    */
   title: string;
   /**

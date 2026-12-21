@@ -175,7 +175,11 @@ export function CardExamples() {
   const t = useT("gallery.mediaCards");
   const menuLabel = (name: string) => t("menuLabel", { name });
   return (
-    <CardGrid label={t("cardsLabel")} data-testid="gallery-media-cards-grid">
+    <CardGrid
+      label={t("cardsLabel")}
+      minColumnWidth="medium"
+      data-testid="gallery-media-cards-grid"
+    >
       <MediaCard
         media={
           <SlideThumbnail
@@ -301,7 +305,11 @@ export function GridExamples() {
   return (
     <>
       <GalleryGroup label={t("gridOne")}>
-        <CardGrid label={t("gridOne")} data-testid="gallery-card-grid-one">
+        <CardGrid
+          label={t("gridOne")}
+          minColumnWidth="medium"
+          data-testid="gallery-card-grid-one"
+        >
           {cards("one", 1).map(card)}
         </CardGrid>
       </GalleryGroup>
@@ -326,6 +334,7 @@ export function GridExamples() {
       <GalleryGroup label={t("loading")}>
         <CardGrid
           label={t("loadingLabel")}
+          minColumnWidth="medium"
           loading
           loadingCards={3}
           data-testid="gallery-card-grid-loading"
@@ -336,6 +345,7 @@ export function GridExamples() {
       <GalleryGroup label={t("empty")}>
         <CardGrid
           label={t("cardsLabel")}
+          minColumnWidth="medium"
           data-testid="gallery-card-grid-empty"
           empty={
             <EmptyState

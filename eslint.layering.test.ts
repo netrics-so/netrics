@@ -270,7 +270,7 @@ describe("tokens only, outside the legacy parts", () => {
       "apps/web/src/app/gallery/sections/x.tsx",
       // Rebuilt on @netrics/ui: the workspace layout and the Overview.
       "apps/web/src/app/workspaces/[workspaceId]/layout.tsx",
-      "apps/web/src/app/workspaces/[workspaceId]/page.tsx",
+      "apps/web/src/app/workspaces/[workspaceId]/(overview)/page.tsx",
       // Rebuilt in stage 2: the Connected list.
       "apps/web/src/app/workspaces/[workspaceId]/sources/page.tsx",
       // The connection page's frame and Overview.

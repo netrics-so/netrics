@@ -75,17 +75,11 @@ describe("goal states", () => {
       "Visitor stretch",
     ]);
     expect(names("reached", "stretch")).toEqual([]);
-    expect(goalCounts(ALL, "")).toEqual({
+    expect(goalCounts(ALL)).toEqual({
       all: 4,
       reached: 1,
       running: 1,
       nodata: 2,
-    });
-    expect(goalCounts(ALL, "visitor")).toEqual({
-      all: 2,
-      reached: 1,
-      running: 1,
-      nodata: 0,
     });
   });
 });

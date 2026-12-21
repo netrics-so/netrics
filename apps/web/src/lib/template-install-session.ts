@@ -140,7 +140,10 @@ export async function restoreKeptInstall(
     const install: MadeInstall = {
       requestId: kept.requestId,
       dashboardId,
-      name: kept.name,
+      // The install's own name, as the server lists it: the record is
+      // written again before every send, so it may hold a later attempt's
+      // name that the server refused for this request id.
+      name: listed?.name || kept.name,
       omitted: kept.omitted ?? [],
     };
     writeKeptInstall(template, workspaceId, install);

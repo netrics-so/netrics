@@ -10,6 +10,7 @@ import {
 
 import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { NAVIGATION_GIVE_UP_MS } from "@/lib/navigation-give-up";
 import { apiErrorsEn } from "@/messages/api-errors/en";
 import { commonEn } from "@/messages/common/en";
 import { settingsEn } from "@/messages/settings/en";
@@ -138,13 +139,16 @@ describe("NewThemeFlyout", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("tells another failure as an error notice, keeps the input, and sends again", async () => {
+  it("tells another failure at the top of the form with the focus, keeps the input, and sends again", async () => {
     createTheme.mockRejectedValueOnce(new ApiError(500, "internal_error"));
     await type("Lobby night");
     await submit();
-    expect(notify).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "error" }),
-    );
+    // One place for a failed save in every flyout (FormFailure), not a
+    // notice that goes away.
+    expect(notify).not.toHaveBeenCalled();
+    const alert = flyout()!.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert).not.toBeNull();
+    expect(document.activeElement).toBe(alert);
     expect(nameInput().value).toBe("Lobby night");
     expect(flyout()).not.toBeNull();
 
@@ -188,7 +192,9 @@ describe("NewThemeFlyout", () => {
     expect(discardQuestion()).not.toBeNull();
     expect(changes).toEqual([false]);
     // Keep editing: the input stays.
-    await act(async () => button(discardQuestion()!, t.keepEditing).click());
+    await act(async () =>
+      button(discardQuestion()!, commonEn.common.keepEditing).click(),
+    );
     await settle();
     expect(nameInput().value).toBe("Half done");
 
@@ -200,9 +206,36 @@ describe("NewThemeFlyout", () => {
     await settle();
     expect(discardQuestion()).not.toBeNull();
     expect(changes).toEqual([false]);
-    await act(async () => button(discardQuestion()!, t.discard).click());
+    await act(async () =>
+      button(discardQuestion()!, commonEn.common.discard).click(),
+    );
     await settle();
     expect(changes).toEqual([false, false]);
+  });
+
+  it("a navigation to the editor that never lands lets the flyout close again (given up)", async () => {
+    createTheme.mockResolvedValueOnce({ theme: { id: "t7" } });
+    await type("Lobby night");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => {
+        form().requestSubmit();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(push).toHaveBeenCalledWith("/workspaces/w1/settings/themes/t7");
+      // Still on its way: nothing closes it.
+      await act(async () => button(flyout()!, commonEn.common.cancel).click());
+      expect(changes).toEqual([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(NAVIGATION_GIVE_UP_MS);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    await act(async () => button(flyout()!, commonEn.common.cancel).click());
+    expect(changes).toEqual([false]);
+    // Made already: Create sends no second theme.
+    expect(createTheme).toHaveBeenCalledTimes(1);
   });
 
   it("starts empty when it opens again", async () => {

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { Button } from "./button";
 import { PageState, type PageStateKind } from "./page-state";
 
 const KINDS: PageStateKind[] = ["error", "no-access", "not-found", "success"];
@@ -196,12 +197,20 @@ describe("PageState", () => {
     expect(html).toMatch(/<svg[^>]*class="[^"]*\blucide-lock\b/);
   });
 
-  it("makes the actions 44 px high on phones", () => {
+  it("its actions are 44 px high on phones, as every Button is", () => {
     const html = renderToStaticMarkup(
-      <PageState kind="no-access" title="T" action={<a href="/">Back</a>} />,
+      <PageState
+        kind="no-access"
+        title="T"
+        action={
+          <Button asChild>
+            <a href="/">Back</a>
+          </Button>
+        }
+      />,
     );
     expect(html).toMatch(
-      /data-slot="page-state-actions"[^>]*class="[^"]*max-phone:\[&amp;_\[data-slot=button\]\]:min-h-11/,
+      /data-slot="page-state-actions"[^]*data-slot="button"[^>]*class="[^"]*max-phone:min-h-11/,
     );
   });
 

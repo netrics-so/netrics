@@ -157,8 +157,6 @@ export const settingsDe: Catalog<typeof settingsEn> = {
       create: "Design anlegen",
       discardTitle: "Neues Design verwerfen?",
       discardText: "Was du eingegeben hast, geht verloren.",
-      discard: "Verwerfen",
-      keepEditing: "Weiter bearbeiten",
     },
     editor: {
       name: "Name des Designs",

@@ -129,7 +129,7 @@ const LIST = [
 
 /**
  * A tab's label and accent underline, shared by both kinds: 38 px high,
- * 44 px on phones (a finger's target, as Actions and the menu rows), the
+ * 44 px on phones (a finger's target, as every Button and the menu rows), the
  * label centred in it.
  */
 const TAB = [

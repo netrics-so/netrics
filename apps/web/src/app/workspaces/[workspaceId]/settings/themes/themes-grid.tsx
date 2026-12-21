@@ -171,11 +171,13 @@ export function ThemesGrid({
         destructive: true,
       });
       if (!sure) return;
-      await deleteTheme(workspaceId, theme.id);
       // The focus was on the card's menu, which goes with the card: it
       // moves to the next card (or the one before), else to New theme.
+      // Picked from the cards as they are before the request, as the
+      // other lists do (a refresh meanwhile cannot move it).
       const at = custom.findIndex((card) => card.id === theme.id);
       const next = custom[at + 1] ?? custom[at - 1] ?? null;
+      await deleteTheme(workspaceId, theme.id);
       moveFocusAfter(theme.id, next?.id ?? null);
       notify({
         kind: "success",
@@ -214,7 +216,7 @@ export function ThemesGrid({
       <Section title={list("custom")}>
         <CardGrid
           label={list("custom")}
-          minColumnWidth="small"
+
           empty={
             <EmptyState
               icon="palette"
@@ -269,7 +271,7 @@ export function ThemesGrid({
       </Section>
 
       <Section title={list("builtin")}>
-        <CardGrid label={list("builtin")} minColumnWidth="small">
+        <CardGrid label={list("builtin")}>
           {builtin.map((theme) => (
             <MediaCard
               key={theme.id}

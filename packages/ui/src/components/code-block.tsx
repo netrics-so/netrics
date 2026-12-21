@@ -51,7 +51,7 @@ export type CodeBlockProps = {
  * instead, so the system's copy shortcut works, nothing claims a copy and
  * copyFailedLabel is announced. The button is described by the label, so
  * several Copy buttons on a page can be told apart. On phones the button
- * is a 44 px touch target (max-phone:min-h-11, as in Actions) in the head
+ * is a 44 px touch target (as every Button) in the head
  * row, never over the code; the label's padding grows with it so its
  * first line stays level with the button's text.
  */
@@ -121,7 +121,7 @@ export function CodeBlock({
           icon={copied ? "check" : "copy"}
           onClick={copy}
           aria-describedby={labelId}
-          className="shrink-0 max-phone:min-h-11"
+          className="shrink-0"
         >
           {copied ? copiedLabel : copyLabel}
         </Button>

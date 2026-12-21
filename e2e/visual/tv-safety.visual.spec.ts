@@ -55,8 +55,11 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-/** Moves a page's paused clock by `ms`, then waits for its answers. */
-type Tick = (ms: number) => Promise<void>;
+/**
+ * Moves a page's paused clock by `ms`, then waits for its answers (unless
+ * `quiet` is false: a small step while the page hydrates).
+ */
+type Tick = (ms: number, quiet?: boolean) => Promise<void>;
 
 /** How long the page must have no request open to count as settled. */
 const QUIET_MS = 500;
@@ -114,7 +117,7 @@ async function stopClock(page: Page): Promise<Tick> {
       .toBe(true);
   await page.clock.install({ time: CLOCK });
   await page.clock.pauseAt(new Date(CLOCK.getTime() + 1_000));
-  return async (ms) => {
+  return async (ms, waitQuiet = true) => {
     let stood = () => {};
     moving = new Promise<void>((resolve) => (stood = resolve));
     try {
@@ -123,28 +126,57 @@ async function stopClock(page: Page): Promise<Tick> {
       moving = null;
       stood();
     }
-    await quiet();
+    if (waitQuiet) await quiet();
   };
 }
+
+/** The longest the clock moves in small steps for the page to hydrate. */
+const HYDRATE_WITHIN_MS = 500;
+
+/**
+ * Whether React has hydrated `element` (attached its props); false while
+ * it is not there yet (the Studio draws its canvas only in the browser).
+ */
+const isHydrated = (element: Locator) =>
+  element.evaluateAll((nodes) =>
+    nodes.some((node) =>
+      Object.keys(node).some((key) => key.startsWith("__reactProps")),
+    ),
+  );
 
 /**
  * Lets a page opened on the paused clock load: one second of timers (the
  * tiles' first load runs after 100 ms) and its answers, then one and a
- * half seconds for what they schedule; the same steps in every run.
+ * half seconds for what they schedule; the same 2.5 s in every run.
+ *
+ * The first second starts with steps of 5 ms until `ready` (an element of
+ * the surface) is hydrated, polled in real time between the steps, and
+ * then runs what is left of it. Hydration needs the clock to move (it
+ * commits about 27 ms into the first second), and a single step taken
+ * before the page's scripts had set their timers ran past none of them on
+ * a slow runner: hydration then waited on a clock nobody moved, and the
+ * widgets stayed on "Loading…" (#1315).
  *
  * Why the last step ends mid-second: the refresh countdown in the header
  * of TV mode and the kiosk updates once a second, from when its interval
- * started. That start is not fixed: it is either the paused time or about
- * 27 ms into the first step (when the hydrated tree commits under the fake
- * clock; it varies from run to run and with CPU speed). A step of exactly
- * one second ended right on an update in the first case and just before
- * it in the second, so the countdown read "58 s" or "59 s": the CI failure
- * (75 pixels, the digit and the bar's end). Ending at 1.5 s puts the
+ * started. That start is not fixed: it is either the paused time or the
+ * moment the hydrated tree commits (a few tens of milliseconds in; it
+ * varies from run to run and with CPU speed). A step of exactly one
+ * second ended right on an update in the first case and just before it
+ * in the second, so the countdown read "58 s" or "59 s": the CI failure
+ * (75 pixels, the digit and the bar's end). Ending at 2.5 s puts the
  * snapshot half a second away from either update time, so both read
  * "58 s" with the same bar.
  */
-async function settle(tick: Tick, loaded: Locator[]) {
-  await tick(1_000);
+async function settle(tick: Tick, ready: Locator, loaded: Locator[]) {
+  let stepped = 0;
+  while (!(await isHydrated(ready))) {
+    if (stepped >= HYDRATE_WITHIN_MS)
+      throw new Error(`not hydrated within ${HYDRATE_WITHIN_MS} ms`);
+    await tick(5, false);
+    stepped += 5;
+  }
+  await tick(1_000 - stepped);
   for (const locator of loaded) await expect(locator).toBeVisible();
   await tick(1_500);
 }
@@ -242,7 +274,11 @@ for (const board of BOARDS) {
     await page.setViewportSize(board.screen ?? WALL);
     const tick = await stopClock(page);
     await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}/tv`);
-    await settle(tick, board.loaded(page, "screen"));
+    await settle(
+      tick,
+      page.locator(".slide-screen").first(),
+      board.loaded(page, "screen"),
+    );
     await snap(page, `tv-mode-${board.name}`, null, undefined, [
       page.getByRole("time"),
     ]);
@@ -259,7 +295,7 @@ for (const board of BOARDS) {
       name: studioEn.studio.canvas.label,
       exact: true,
     });
-    await settle(tick, [canvas, ...board.loaded(page, "studio")]);
+    await settle(tick, canvas, [canvas, ...board.loaded(page, "studio")]);
     // The clock is in the canvas below the overlay group, not inside it.
     await snap(page, `studio-canvas-${board.name}`, null, canvas, [
       page.getByRole("time"),
@@ -307,7 +343,8 @@ for (const board of BOARDS) {
       );
       const tick = await stopClock(kiosk);
       await kiosk.reload();
-      await settle(tick, board.loaded(kiosk, "screen"));
+      // The kiosk has no loading boundary: its view hydrates with the body.
+      await settle(tick, kiosk.locator("body"), board.loaded(kiosk, "screen"));
       // Live (#789): the API granted the wait.
       await expect(kiosk.getByText(screenEn.screen.player.live)).toBeVisible();
       await snap(kiosk, `kiosk-${board.name}`, null);

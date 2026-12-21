@@ -94,11 +94,11 @@ describe("ProgressBar", () => {
     expect(fill!.className).toContain("ease-standard");
   });
 
-  it("small is thinner than medium", () => {
+  it("small is thinner than the default", () => {
     const small = render(<ProgressBar value={0.5} label="Goal" size="small" />);
     const medium = render(<ProgressBar value={0.5} label="Goal" />);
     expect(small.root.getAttribute("data-size")).toBe("small");
-    expect(medium.root.getAttribute("data-size")).toBe("medium");
+    expect(medium.root.getAttribute("data-size")).toBe("default");
   });
 
   it("passes native attributes to its root", () => {

@@ -629,7 +629,7 @@ describe("ShowOnScreensFlyout", () => {
     await act(async () => button(flyout(), common.cancel)!.click());
     await settle();
     expect(question()).not.toBeNull();
-    await act(async () => button(question(), t.keepEditing)!.click());
+    await act(async () => button(question(), common.keepEditing)!.click());
     await settle();
     expect(ticked("Hall")).toBe(true);
 
@@ -640,7 +640,7 @@ describe("ShowOnScreensFlyout", () => {
     });
     await settle();
     expect(question()).not.toBeNull();
-    await act(async () => button(question(), t.discard)!.click());
+    await act(async () => button(question(), common.discard)!.click());
     await settle();
     expect(changes).toEqual([false, false]);
   });

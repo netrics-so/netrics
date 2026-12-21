@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, type RefObject } from "react";
 import type { DataSection } from "./editor-param";
+import { dataPageOf } from "./use-list-return";
 
 /** Whether the focus was last in the page's tabs (kept across a remount). */
 let focusOnTabs = false;
@@ -32,8 +33,8 @@ export function useTabFocus(
     // more after it settled.
     const follow = () => {
       const tabs = anchor.current
-        ?.closest('[data-slot="page"]')
-        ?.querySelector("[data-data-tabs]");
+        ? dataPageOf(anchor.current).querySelector("[data-data-tabs]")
+        : null;
       const active = document.activeElement;
       const lost = !active || active === document.body;
       if (!tabs || !focusOnTabs || !(lost || tabs.contains(active))) return;
