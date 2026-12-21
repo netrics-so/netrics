@@ -38,6 +38,11 @@
       "sha256": "2d9baea3336c3ff5496df2d712d77f56fc601436db97b0abb2ce8ac52fc41384"
     },
     {
+      "file": "motion/netrics-flip.svg",
+      "source": "assets/motion/netrics-flip.svg",
+      "sha256": "42ef03949b0836b4988f0c1a4b538896c1e13bc6b7a3fdbc870923ddebade7f1"
+    },
+    {
       "file": "../../../../apps/web/src/app/icon.svg",
       "source": "assets/web/favicon.svg",
       "sha256": "dee698ae9fc6b44e8617cc5a8b604bfc12e5a210547bb34fd43a8c3f78f718e8"

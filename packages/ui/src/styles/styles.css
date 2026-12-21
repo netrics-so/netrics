@@ -215,11 +215,15 @@
   --animate-bump: bump var(--dur-slow) var(--ease);
 
   /*
-   * The brand's flip (BRAND.md "Motion"): a tile's face falls, accelerating,
-   * and the next one lands, easing, in --dur-flip. Logo uses it once, on
-   * the last tile of the board, with motion-safe: only.
+   * The brand's flip (BRAND.md "Motion", assets/motion/netrics-flip.svg
+   * there): the top half falls to the split line, accelerating, then the
+   * bottom half lands, easing, each in half of --dur-flip, on the brand's
+   * curves (brand.test.ts compares them with the copy). Logo runs it once
+   * on the board's last tile, with motion-safe: only; the bottom flap
+   * rests folded (scale-y-0).
    */
-  --animate-flip: flip var(--dur-flip) both;
+  --animate-flip-fall: flip-fall var(--dur-flip) both;
+  --animate-flip-land: flip-land var(--dur-flip) both;
 
   @keyframes rise-in {
     from {
@@ -235,17 +239,25 @@
     }
   }
 
-  @keyframes flip {
+  @keyframes flip-fall {
     0% {
-      transform: scaleY(1);
+      scale: 1 1;
       animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
     }
+    50%,
+    100% {
+      scale: 1 0;
+    }
+  }
+
+  @keyframes flip-land {
+    0%,
     50% {
-      transform: scaleY(0);
+      scale: 1 0;
       animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1);
     }
     100% {
-      transform: scaleY(1);
+      scale: 1 1;
     }
   }
 

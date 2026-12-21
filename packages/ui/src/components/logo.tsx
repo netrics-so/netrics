@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 
 import { BRAND_ART, type BrandArtName } from "../brand/generated";
 import type { BrandArt } from "../brand/generate";
@@ -18,7 +18,7 @@ export type LogoProps = {
   tone?: "auto" | "on-brand";
   /** Names the logo (an img with this name); without it it is decorative (aria-hidden). */
   label?: string;
-  /** board only: the last tile flips once when it mounts (0.8 s, motion-safe only). */
+  /** board only: the last tile flips once when it mounts, as the brand's flip does (0.8 s, motion-safe only). */
   flip?: boolean;
   /** The caller's width utility: the size, clear space included. */
   className?: string;
@@ -80,6 +80,64 @@ function layout(art: BrandArt): CSSProperties {
   };
 }
 
+/**
+ * The brand's flip (BRAND.md "Motion", assets/motion/netrics-flip.svg
+ * there): over the still tile, a copy of its top half falls to the split
+ * line, then a copy of its bottom half lands from it, each half of
+ * --dur-flip on the brand's two curves. The halves are the copy's own
+ * tile path clipped above and below the split line the copy draws; no
+ * path is drawn here. At rest, and under reduced motion (the classes are
+ * motion-safe only), the top flap lies on the tile and the bottom flap is
+ * folded away: the still tile.
+ */
+function Flip({
+  art,
+  id,
+  draw,
+}: {
+  art: BrandArt;
+  id: string;
+  draw: (path: BrandArt["paths"][number], key: number) => ReactNode;
+}) {
+  const [, tileY, , tileHeight] = art.tile;
+  const [splitTop, splitBottom] = art.split!;
+  const above = (splitTop - tileY) / tileHeight;
+  const below = (splitBottom - tileY) / tileHeight;
+  // The hinge: the middle of the split line, in the tile's own box.
+  const origin: CSSProperties = {
+    transformOrigin: `50% ${percent((above + below) / 2)}`,
+  };
+  const tile = art.paths[art.lastTile]!;
+  return (
+    <>
+      <defs>
+        <clipPath id={`${id}-top`} clipPathUnits="objectBoundingBox">
+          <rect x="0" y="0" width="1" height={above} />
+        </clipPath>
+        <clipPath id={`${id}-bottom`} clipPathUnits="objectBoundingBox">
+          <rect x="0" y={below} width="1" height={1 - below} />
+        </clipPath>
+      </defs>
+      <g
+        data-slot="logo-flap"
+        data-flap="fall"
+        className="transform-fill motion-safe:animate-flip-fall"
+        style={origin}
+      >
+        <g clipPath={`url(#${id}-top)`}>{draw(tile, 0)}</g>
+      </g>
+      <g
+        data-slot="logo-flap"
+        data-flap="land"
+        className="scale-y-0 transform-fill motion-safe:animate-flip-land"
+        style={origin}
+      >
+        <g clipPath={`url(#${id}-bottom)`}>{draw(tile, 0)}</g>
+      </g>
+    </>
+  );
+}
+
 function Art({
   name,
   flip,
@@ -90,6 +148,8 @@ function Art({
   className?: string;
 }) {
   const art: BrandArt = BRAND_ART[name];
+  // Clip paths need ids unique on the page: one per drawn copy.
+  const id = `logo-${useId().replace(/[^\w-]/g, "")}`;
   const draw = (path: BrandArt["paths"][number], key: number) => (
     <path
       key={key}
@@ -109,18 +169,8 @@ function Art({
       className={cn("block h-auto", className)}
       style={layout(art)}
     >
-      {flip ? (
-        <>
-          {art.paths.slice(0, art.lastTile).map(draw)}
-          <g className="origin-center transform-fill motion-safe:animate-flip">
-            {art.paths
-              .slice(art.lastTile)
-              .map((path, i) => draw(path, art.lastTile + i))}
-          </g>
-        </>
-      ) : (
-        art.paths.map(draw)
-      )}
+      {art.paths.map(draw)}
+      {flip && art.split ? <Flip art={art} id={id} draw={draw} /> : null}
     </svg>
   );
 }

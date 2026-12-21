@@ -30,6 +30,13 @@ export interface BrandArt {
   tile: readonly [number, number, number, number];
   /** The index of the first path of the last tile (a tile's outline is an even-odd path; a board's split line follows it). */
   lastTile: number;
+  /**
+   * The last tile's split line, top and bottom (y), where the copy draws
+   * it as a path of its own after the tile (the board's tiles); null
+   * when the split is a gap inside the tile's outline. The flip turns
+   * the halves above and below it.
+   */
+  split: readonly [number, number] | null;
   paths: readonly BrandPath[];
 }
 
@@ -39,6 +46,8 @@ export interface BrandCopy {
   text: string;
 }
 
+const N = String.raw`-?\d*\.?\d+`;
+const RECTANGLE = new RegExp(`^M${N} ${N}H${N}V${N}H${N}Z$`);
 const ELEMENT = /<\/?([a-zA-Z][\w-]*)/g;
 const ATTRIBUTE = /([a-zA-Z][\w:-]*)="([^"]*)"/g;
 
@@ -138,10 +147,20 @@ export function readBrandSvg(text: string): BrandArt {
   });
   if (paths.length === 0) throw new Error("A brand copy without paths");
   const tiles = paths.flatMap((path, i) => (path.fillRule ? [i] : []));
+  const lastTile = tiles.at(-1) ?? 0;
+  // A split line is a plain rectangle drawn after the tile (the board);
+  // the lockup's wordmark, also after its tile, is not one.
+  const band = paths
+    .slice(lastTile + 1)
+    .find(
+      (path) => !path.fillRule && !path.transform && RECTANGLE.test(path.d),
+    );
+  const bandBox = band ? firstShapeBox(band.d) : null;
   return {
     viewBox: box as [number, number, number, number],
     tile: firstShapeBox(paths[0]!.d),
-    lastTile: tiles.at(-1) ?? 0,
+    lastTile,
+    split: bandBox ? [bandBox[1], bandBox[1] + bandBox[3]] : null,
     paths,
   };
 }

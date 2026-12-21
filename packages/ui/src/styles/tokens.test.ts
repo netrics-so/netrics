@@ -239,6 +239,11 @@ describe("tokens.css", () => {
 
   it("has the brand's flip as a motion token, gone under reduced motion", () => {
     expect(light.get("--dur-flip")).toBe("800ms");
+    const reduced = block(
+      "@media (prefers-reduced-motion: reduce)",
+      ":root[data-theme]",
+    );
+    expect(reduced.get("--dur-flip")).toBe("0ms");
   });
 
   it("no rule in tokens.css and no class in button.tsx reads data-accent-buttons", () => {

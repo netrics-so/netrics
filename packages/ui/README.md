@@ -189,7 +189,9 @@ fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
 ## Tokens
 
 Defined in `src/styles/tokens.css` (light, dark, and the system setting),
-the only file with raw colour values. `src/styles/styles.css` turns them
+the only file with raw colour values besides the brand's copies in
+`src/brand/` (their own fills, outside lint's token rule by location;
+see "Logo"). `src/styles/styles.css` turns them
 into Tailwind names. The theme comes from `data-theme` on `<html>`; tokens
 apply only under it.
 
@@ -204,7 +206,7 @@ apply only under it.
 | Layers      | `--scrim` (`bg-scrim`), `--shadow-layer`, `--shadow-menu`, `--shadow-pill`, `--shadow-raised` (`shadow-layer`, `shadow-menu`, `shadow-pill`, `shadow-raised`), `--z-layer` (`z-(--z-layer)`: every layer and popup, the later-opened above), `--z-notice` (the phone's notice bar, under them)                                                                                                                                                                                                                                                                                                              |
 | Type        | `--font-sans` (`font-sans`; Manrope, the brand's typeface)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Radius      | `--radius-small` 8 px, `--radius-control` 12 px, `--radius-card` 16 px, `--radius-layer` 22 px, `--radius-frame` 24 px (`rounded-small` … `rounded-frame`; pills are `rounded-full`)                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`; `animate-shimmer` only with `motion-safe:`; `--dur-flip` 800 ms and `animate-flip`, the brand's flip (Logo only, `motion-safe:`)                                                                                                                                                                                                                                                                                                        |
+| Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`; `animate-shimmer` only with `motion-safe:`; `--dur-flip` 800 ms and `animate-flip-fall`, `animate-flip-land`, the brand's flip (Logo only, `motion-safe:`)                                                                                                                                                                                                                                                                              |
 | Brand       | `--brand-signal`, `--brand-signal-deep`, `--brand-graphite`, `--brand-paper` (netrics-so/brand's colours, the same in both themes; no Tailwind names: only `Logo` and `EntryFrame`'s brand pane read them, `brand.test.ts`)                                                                                                                                                                                                                                                                                                                                                                                 |
 | Breakpoints | `phone` 720 px, `compact` 900 px, `narrow` 1020 px, `wide` 1280 px (`phone:` from 720 px up, `max-phone:` below; `src/lib/breakpoints.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
@@ -230,8 +232,10 @@ checks.
 (the brand's colours on a light surface, the lockup's on-dark cut under
 the dark theme) or `on-brand` (paper on the brand's graphite); `label`
 makes it an image with that name, without one it is decorative; `flip`
-(board only) flips the last tile once when it mounts, `motion-safe:`
-only. The caller's width utility sets the size; the component keeps the
+(board only) flips the last tile once when it mounts as the brand's
+motion file does (the top half falls to the split line, the bottom half
+lands; the halves are the copy's tile clipped at its split line),
+`motion-safe:` only, the still tile under reduced motion. The caller's width utility sets the size; the component keeps the
 aspect ratio and the brand's clear space (a quarter of the tile's
 height) around the copy, so the width includes it. The minimum sizes
 are the caller's to keep: the lockup 110 px wide, the symbol 28 px.

@@ -103,22 +103,64 @@ describe("Logo", () => {
   });
 
   it("flip sets the motion-safe class on the last tile only and nothing under reduced motion", () => {
-    const { arts } = logo(<Logo variant="board" flip />);
-    const animated = [...arts[0]!.querySelectorAll("[class*='animate']")];
-    expect(animated).toHaveLength(1);
-    const group = animated[0]!;
-    expect(group.tagName.toLowerCase()).toBe("g");
-    expect(group.getAttribute("class")!.split(" ")).toContain(
-      "motion-safe:animate-flip",
-    );
-    // Only motion-safe: under reduced motion no class animates anything.
-    expect(group.getAttribute("class")).not.toMatch(/(^|\s)animate-/);
-    // The last tile: its outline and its split line, the last paths.
     const art = BRAND_ART["netrics-board"];
-    expect(
-      [...group.querySelectorAll("path")].map((path) => path.getAttribute("d")),
-    ).toEqual(art.paths.slice(art.lastTile).map((path) => path.d));
-    expect(art.paths.length - art.lastTile).toBe(2);
+    const { arts } = logo(<Logo variant="board" flip />);
+    const svg = arts[0]!;
+    // The still board first: every path of the copy, unchanged.
+    const still = [...svg.children].filter((el) => el.tagName === "path");
+    expect(still.map((path) => path.getAttribute("d"))).toEqual(
+      art.paths.map((path) => path.d),
+    );
+    // Over it, the brand's two flaps: the last tile's path, clipped above
+    // and below the split line the copy draws (96 to 104 of 200).
+    const flaps = [...svg.querySelectorAll('[data-slot="logo-flap"]')];
+    expect(flaps.map((flap) => flap.getAttribute("data-flap"))).toEqual([
+      "fall",
+      "land",
+    ]);
+    for (const flap of flaps) {
+      expect(
+        [...flap.querySelectorAll("path")].map((p) => p.getAttribute("d")),
+      ).toEqual([art.paths[art.lastTile]!.d]);
+      expect(flap.getAttribute("style")).toContain(
+        "transform-origin:50% 50.0000%",
+      );
+    }
+    const clip = (flap: Element) =>
+      svg
+        .querySelector(
+          flap.querySelector("g")!.getAttribute("clip-path")!.slice(4, -1),
+        )!
+        .querySelector("rect")!;
+    expect(clip(flaps[0]!).getAttribute("height")).toBe("0.48");
+    expect(clip(flaps[1]!).getAttribute("y")).toBe("0.52");
+    // Only motion-safe animation classes, on the flaps only.
+    const animated = [...svg.querySelectorAll("[class*='animate']")];
+    expect(animated).toEqual(flaps);
+    expect(flaps[0]!.getAttribute("class")!.split(" ")).toContain(
+      "motion-safe:animate-flip-fall",
+    );
+    expect(flaps[1]!.getAttribute("class")!.split(" ")).toContain(
+      "motion-safe:animate-flip-land",
+    );
+    for (const flap of flaps)
+      expect(flap.getAttribute("class")).not.toMatch(/(^|\s)animate-/);
+    // At rest (reduced motion): the bottom flap is folded away, the top
+    // one lies on the tile: the still tile.
+    expect(flaps[1]!.getAttribute("class")!.split(" ")).toContain("scale-y-0");
+    expect(flaps[0]!.getAttribute("class")).not.toContain("scale-");
+    // Two boards on one page do not share clip ids.
+    const doc = new DOMParser().parseFromString(
+      renderToStaticMarkup(
+        <>
+          <Logo variant="board" flip />
+          <Logo variant="board" tone="on-brand" flip />
+        </>,
+      ),
+      "text/html",
+    );
+    const ids = [...doc.querySelectorAll("clipPath")].map((c) => c.id);
+    expect(new Set(ids).size).toBe(4);
     // Without flip, and on the other variants, nothing moves.
     expect(
       renderToStaticMarkup(<Logo variant="board" />).includes("animate"),
