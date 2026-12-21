@@ -95,6 +95,13 @@ Questions 6 (deleting a project) and 7 (an invitation link while mail
 works) were not put to the owner; both are decided in the owner's name
 with the option the design recommended ("Decided in the owner's name").
 
+Put to the owner after the builder check, on the same day:
+
+- **The design as a whole: "Approved, write the plan".**
+- **Sign-up and an address that has an account: "Keep the session".**
+  Sign-up still signs the person in, and its form keeps saying when an
+  address has an account (see "Protections" and "Server and API changes").
+
 For the merge (stage 5 inherits this): branch protection on `main` is
 wanted before the redesign merges; the builder prepares the rule, the
 owner confirms it in GitHub.
@@ -130,8 +137,8 @@ get a note that says what was decided and when.
 
 The web app has no favicon and no app icon today (no `app/icon.*`, no
 `public/`). The stage adds what `BRAND.md` lists for the web: the favicon
-(`assets/web/favicon.svg`, with the `.ico` for old browsers) and the
-apple-touch icon. No web manifest and no maskable icons: the admin is not
+(`assets/web/favicon.svg`, with `assets/web/favicon.ico` for old browsers) and the
+apple-touch icon (`assets/web/apple-touch-icon.png`). No web manifest and no maskable icons: the admin is not
 an installable app, and adding one is a product step nobody asked for.
 
 ## Goals
@@ -301,7 +308,7 @@ Recorded from the code so that no task trades one away. Each has a test in
   stays: sign-up says "An account with this email already exists". The
   hard gate does not close it, because sign-up still signs the person in
   (see "Server and API changes"); closing it means no session before
-  confirmation, which the owner did not ask for.
+  confirmation, which the owner declined ("Keep the session", 2026-12-21).
 - **Sessions.** The session is a first-party cookie set by the API through
   the same-origin `/api/auth/*` rewrite; no token is held by script. A
   signed-in person who opens `/login`, `/signup` or `/setup` is sent on.
@@ -682,7 +689,7 @@ Purpose: join a workspace with the invited address, and never with
 another.
 
 The server page reads the preview and the session, as today, and renders
-one of six blocks. Every block with a pending invitation opens the same
+one of five blocks. Every block with a pending invitation opens the same
 way: title "Join {workspace}" / "{workspace} beitreten", sentence "You
 were invited as {role} with {email}." (the role as plain text from
 `common.roles`, the address in the text, no chip), then one more line that
@@ -1159,6 +1166,10 @@ is a full navigation to the new workspace's Overview. It is not URL state
 (it belongs to no list); `/?new=1` stays as the page for direct links and
 for a person without JavaScript state to return to. Both use one form
 component and one hook, so the two cannot drift.
+An account that must confirm its address first and already has a workspace
+(mail was turned on later) is sent from the flyout to `/?new=1` with a
+full load when the server answers 403 `email_not_confirmed`: the confirm
+step is there, and a refresh inside the shell would show nothing.
 
 ### The site frame (`SiteFrame`, `app/(site)/layout.tsx`)
 
@@ -1217,7 +1228,7 @@ today); loading skeleton cards; error `PageState`.
 ### Status (`/status`)
 
 Purpose: is the service up, and which version runs. Public, with versions
-and commits for everyone, as today (owner decision 8).
+and commits for everyone, as today (owner decision 6).
 
 Layout: site frame, `Page` of default width.
 
@@ -1240,8 +1251,12 @@ Layout: site frame, `Page` of default width.
   "Back to the app" (`/`). One page for an unknown URL and for a workspace
   the person is not in, so the answer does not tell the two apart (as
   today's 404 does not). A visitor sees the same with "Sign in".
-- `app/error.tsx` (new): site frame, the shared `RouteError` with Next's
-  `retry`.
+- `app/(entry)/error.tsx` and `app/(site)/error.tsx` (new): the shared
+  `RouteError` with Next's `retry`, each inside its group's frame. There
+  is no root `app/error.tsx`: it would become the error boundary of the
+  kiosk (which has none) and of every workspace page without its own, and
+  would draw the site frame on a TV. What the two groups do not catch is
+  `global-error.tsx`'s.
 - `app/global-error.tsx` (new; the milestone's known gap: tokens apply
   only under `<html data-theme>`): it replaces the root layout, so it
   renders its own `<html lang data-theme="system">` with the admin
@@ -1272,6 +1287,11 @@ New:
   ready. It loads with your next page." (info, sticky, with the action
   "Reload now", which reloads through the leave guard's question). On a
   kiosk it still reloads without a word.
+  The two notices are built by a pure function (`deployNotices()` in
+  `web/lib/deploy-notices.ts`), so they can be shown without a deployment:
+  the watcher does nothing in a build without a real commit, which is
+  every build the baselines come from. A gallery page outside the shell
+  (`/gallery/outside-shell`) shows them, and that page is what is snapped.
 
 ### The pairing landing page (`/devices/approve`)
 
@@ -1409,7 +1429,9 @@ card.
   and 1,080 × 1,920. The one legacy class the kiosk names (`button
 primary`) is styled by `tv.css` already; the task confirms it with
   `globals.css`'s rule removed.
-- **TV mode.** `…/tv` is not opened by any task. The deployment notice
+- **TV mode.** `…/tv` is not opened by any task, but once by Task 19's
+  journey, as a non-member, to see that the not-found page answers there
+  too. The deployment notice
   over TV mode becomes the bottom bar; no `tv-safety` state shows a
   notice.
 - **The shell.** It gains the new-workspace flyout, one palette action,
@@ -1431,8 +1453,7 @@ primary`) is styled by `tv.css` already; the task confirms it with
   then holds `studio.css` only.
 - `globals.css`: a class goes with the task that rebuilds its last user;
   the cleanup removes what is left. The test the stage 3 close-out added
-  (the milestone calls it `globals-css.test.ts`; it was not found under
-  that name at a45ce248, so the first task locates it) pins both lists.
+  (`globals-css.test.ts`, at the repository root) pins both lists.
   - **Goes in this stage:** `.container`, `.subtitle`, `.nav`,
     `.nav-brand`, `.nav-links`, `.brand-dot`, `.copy-link`, the
     workspace-creation `.checkbox`, "New deployment notice", "Projects
@@ -1536,6 +1557,11 @@ telling that an address has an account.
   `user.changeEmail` stays disabled in the library's options as well, so
   its change-of-address flow for confirmed accounts is closed twice. The
   server calls the library only from inside (`auth.api.…`).
+  The three paths are also listed in the library's `disabledPaths`, a
+  second lock behind the bridge: that option is applied in the library's
+  router only, so the calls from inside still work. The bridge compares
+  the path after decoding it, lower-casing it and removing repeated and
+  trailing slashes, so no other spelling reaches the library.
 - **Resend: `POST /v1/me/email-confirmation`.** Session required; no
   body: the address is the session's, never one the caller names. It
   answers 204 whether the account is confirmed already or not (confirmed:
@@ -1555,6 +1581,12 @@ telling that an address has an account.
   `getSessionIdentity` (it provisions a missing domain user) stays as a
   second line and is extended to notice a differing address and log it;
   it is not the mechanism.
+  With the gate off the route answers 403 `email_confirmation_off` and
+  writes nothing: it exists for the confirm step only, and without mail
+  no link could prove the new address. Every attempt that reaches the
+  budget counts as a change, also one that is then refused as unusable:
+  otherwise the bound on learning whether an address has an account
+  (3 times in 24 hours) would not hold.
 - **Confirm: `POST /v1/email-confirmation`** with the token, public (the
   token is the credential), called by the landing page's button. It has
   the library check the token and set the flag, signs nobody in
@@ -1565,6 +1597,11 @@ telling that an address has an account.
   from it. A wrong, used or expired token, and one for an address that is
   confirmed already, get one answer (400 `confirmation_link_invalid`)
   that names nothing.
+  The library's token is a signed, stateless token: it is not used up,
+  and the library answers a second press like a first. So the route
+  reads the account's flag before it calls the library and gives an
+  address that is confirmed already the one error; the library still
+  checks signature, expiry and account, and gets no cookie.
 - **One budget for mails to an unproven address.** Resend and change do
   not use the library's per-path limits (change-email's general 5 a
   minute would let one unconfirmed account send about 7,200 mails a day
@@ -1577,6 +1614,9 @@ telling that an address has an account.
   proven. The counts live in a small table of our own (below); the
   client address is the one the auth bridge already resolves
   (`request.clientIp`), never a header the client controls.
+  Counting and writing happen in one transaction under an advisory lock
+  on the account, so two requests at the same instant cannot both take
+  the last send.
 - **What the gate refuses.** `POST /v1/workspaces` and `POST
 /v1/bootstrap` answer 403 `email_not_confirmed` for a session whose
   address is not confirmed while the gate applies. Nothing else: reading
@@ -1589,6 +1629,8 @@ telling that an address has an account.
   the two routes and by the sign-up hook, read for the budget, rows older
   than 24 hours deleted on write. No token is stored: it is the
   library's signed token.
+  The table is created by migration `0113` (Task 4); Task 5 owns every
+  read and write of it.
 - **Existing accounts.** Production data must survive, and nobody who has
   an account today asked to be stopped: every account that exists when
   the migration runs counts as confirmed. Migration `0113`: the new
@@ -1618,6 +1660,10 @@ email_verified = false`, forward-only, with the 5 s `lock_timeout` of
   `emailConfirmed` (boolean, default `true`); the setup status gains
   `emailConfirmation` (`"required"` or `"off"`, default `"off"`). The
   defaults are there so a web app of either release parses either API.
+  The required check `selfhost` and the server's tests compare the whole
+  setup status; Tasks 4 and 6 change that expected answer in the same PR
+  (`"emailConfirmation":"off"`, then `"terms":null`), and the comparison
+  stays whole.
 
 ### Terms acceptance (owner decision 3, "Checkbox that must be ticked")
 
@@ -1641,6 +1687,12 @@ email_verified = false`, forward-only, with the 5 s `lock_timeout` of
   refused. The invitation's sign-up passes the same hook and the same
   check. The first-setup path is exempt: the operator who holds the setup
   token is the one who publishes the terms.
+  The header's value is the terms address, one space, the privacy
+  address, in that order, compared exactly (no trimming, no other order,
+  no folding of case). The exemption is tied to the setup token having
+  been consumed for this account, never to the presence of the
+  setup-token header: such a header sent to an installation with open
+  sign-up exempts nothing.
 - **What is stored.** On the domain user (`users`), written when the
   account is provisioned: `terms_accepted_at` (time), `terms_url`,
   `privacy_url` (the two addresses as accepted). All three nullable and
@@ -1738,6 +1790,9 @@ Component tests that assert old markup are rewritten on roles and names
 with their page (the seven files under "Legacy CSS and lint entries").
 
 **Server** (`apps/server`, with the existing auth suites as the model).
+As in `auth.rate-limit.test.ts`, each case sends its requests from its own
+client address (`app.inject({ remoteAddress })`), so the per-address
+budget never makes one case depend on another; the budget has no switch.
 
 - The gate: an unconfirmed session is refused on both create routes with
   403 `email_not_confirmed` and allowed after confirming; with a mailer
@@ -1760,7 +1815,8 @@ with their page (the seven files under "Legacy CSS and lint entries").
 - The budget: the sixth send in 15 minutes is 429 for the account from a
   new client address and for the client address with a new account;
   sign-up's mail counts; the fourth change in 24 hours is 429; a change
-  draws on the send budget.
+  draws on the send budget; a change refused as unusable counts; of two
+  sends at the same instant with one left, one passes.
 - Change: allowed while unconfirmed; 403 once confirmed, before any
   write; both rows hold the new address afterwards and the audit event
   exists; a failure injected after the first write leaves both rows on
@@ -1777,7 +1833,9 @@ with their page (the seven files under "Legacy CSS and lint entries").
 - Terms: with both addresses set, sign-up without the header, with one
   address or with other addresses is refused and creates no user; with
   the right header the three columns are written; the invitation path is
-  checked the same way; setup is exempt; with no addresses nothing is
+  checked the same way; setup is exempt, and a setup-token header on an
+  installation with open sign-up exempts nothing; the two addresses
+  swapped are refused; with no addresses nothing is
   asked or stored; one address without the other fails the environment
   check.
 - Migration `0113` on data in the previous shape: every existing account
@@ -1823,11 +1881,20 @@ labels):
 e2e stack has no mail, so in it the gate is off, invitations are links and
 the hundred journeys that sign up through the API (`startWorkspace`) run
 as they do today. The gate, the emailed invitation and the reset link
-need a stack that delivers: a second, small project starts the API with
+need a stack that delivers: a second, small project, in a Playwright
+config of its own (`playwright.mail.config.ts`, `pnpm e2e:mail`: one
+config cannot start a different API per project), starts the API with
 `SMTP_URL` pointing at a mail sink the test setup runs on the loopback
 address (it keeps mails in memory and hands them to the tests; no mail
 leaves the machine), in one language, as one more CI job under the
-required check `e2e`.
+required check `e2e`, whose step tests that job's result too. Each test
+of this project is its own client address: the web server is started with
+`NETRICS_CLIENT_IP_HEADER=x-real-ip` and the API with
+`NETRICS_TRUSTED_PROXIES=loopback`, the product's own settings for a
+proxy in front, and the test's browser sends a fresh address in that
+header. So the budget for mails to unproven addresses runs as in
+production and no test shares or resets one; nothing in the server knows
+about tests.
 
 - `confirm-address-journey`: sign up (with the terms box when the project
   sets the two addresses); `/` shows the step and creating a workspace
@@ -1854,9 +1921,10 @@ required check `e2e`.
 - `password-reset-journey`'s second half: the mailed link sets a new
   password and the old session is signed out.
 
-The first task writes what exists today into this project too (the reset
-link, the emailed invitation), before anything is rebuilt; the gate's and
-the terms' journeys come with their server tasks.
+Task 7 writes what exists today into this project (the reset link, the
+emailed invitation), before anything is rebuilt. `confirm-address-journey`
+comes with Task 12 and `terms-journey` with Task 15, the tasks that build
+the pages they open; Tasks 4 to 6 prove the server in the server suite.
 
 Rewritten with their page: `projects-journey`,
 `workspace-delete-journey`. Kept green: `shell-menus`, `shell-palette`
@@ -1866,7 +1934,8 @@ Add source and pairing journeys the first run passes through, and the
 kiosk and TV journeys.
 
 Not covered by a journey, and why: `/setup` (the e2e stack runs with open
-sign-up; the page redirects away); 429 from the real limiter (a journey
+sign-up; the page redirects away; its page state is taken on the entry
+frame's gallery page, which renders the real setup form); 429 from the real limiter (a journey
 would have to exhaust it for its address; the server's
 `auth.rate-limit.test.ts` covers the limits, the page's wording is a unit
 test).
@@ -1892,16 +1961,34 @@ the budget in `ci.yml`. Each task has an allowance; the sum is 308.
   started with the mail sink and the two terms addresses set (invented
   ones under `example.org`); its seed confirms, straight in the database,
   the accounts whose states need a workspace.
+  An unset `NETRICS_VISUAL_SUITE` therefore no longer runs the admin
+  spec; `scripts/visual.sh` runs it on its own stack. The setup state is
+  taken on `/gallery/entry-frame` (the real form; `/setup` redirects away
+  on a stack with open sign-up).
+  The seed's addresses are derived from the test's own title
+  (`dana.<8 hex digits>@example.org`): unique per test and engine, so
+  parallel tests never meet, and the same in every run, so no address is
+  masked; an earlier run's accounts under them are renamed out of the way
+  first. Its members are rows written to the database, not invitations,
+  so the seed is the same with and without mail. Times the server stamps
+  (Joined, Created, Expires, "Checked at") are masked. Entry states are
+  snapped as the viewport shows them (both panes) and checked in German
+  by check-only variants.
   Site (3): account; status; not found. Admin (7): Team; member flyout;
   invite flyout; the link shown once; Projects; Settings; the delete
   question. First run and notices (3): the Overview with "Get started"
   above a sample dashboard; the new-workspace flyout; the deployment
   notice outside the shell.
+  "The link shown once" is taken with the one create request fulfilled
+  in the browser (the contract's answer with a fixed link under
+  `example.org`): this stack sends mail, and with mail the API returns no
+  link; `invitation-journey` proves the real answer on the default stack.
+  The deployment notice is taken on `/gallery/outside-shell`.
 - No page baseline for: closed sign-up, the invitation's other states,
   the read-only Settings, empty Team and Projects, the archive question,
   `global-error` (each asserted by a journey or a component test, and by
   axe).
-- Retaken, not new: `/devices/approve` (20, the new frame);
+- Retaken, not new: `/devices/approve` (12, the new frame);
   `shell-area-admin` (48); the Overview's states and the pair flyout
   (the disclosure); the tables section; and, with the real logo, every
   shell image (624) once. The logo task retakes them in one go and is
@@ -2033,32 +2120,32 @@ stack and the confirm pages (and grew tasks 2, 11 and 15); the builder
 check's rulings made the server's resend and change a task of its own
 (our own routes, one transaction, the shared budget).
 
-| #   | Task                                                                                                                                                                                                                                                                                                                                  | Depends on  | Lane |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---- |
-| 1   | Safety net: take `main`; narrow the `LEGACY_WEB` globs to files (and drop `app/oauth/**`); `admin-seed.ts`, `admin.visual.spec.ts` and the `admin` suite in CI; the new journeys of "Testing" against today's auth pages, before anything is rebuilt; run every journey that opens a stage 4 page as the baseline                     | –           | A    |
-| 2   | The brand: `Logo` in the package with the copies, tokens and manifest; the shell on it; favicon and apple-touch icon; the look switcher, candidate fonts and `data-accent-buttons` removed; notes in the spec, ADR 0033 and the README; `BRAND.md`'s table                                                                            | 1           | A    |
-| 3   | `EntryFrame`, `PasswordInput`, the field action; the `entry` gallery section and the frame's gallery page                                                                                                                                                                                                                             | 2           | A    |
-| 4   | Server: address confirmation, the gate (the library's three routes closed in the bridge; mail on sign-up with none for confirmed accounts; the link to the web app, 24 hours; `POST /v1/email-confirmation`; the gate on the two create routes; accept confirms; contract, OpenAPI; migration `0113`)                                 | 1           | B    |
-| 5   | Server: resend and change (`POST /v1/me/email-confirmation`, `PATCH /v1/me/email` in one transaction with the audit event, the shared budget and its table)                                                                                                                                                                           | 4           | B    |
-| 6   | Server: terms acceptance (the two values and their check, setup status, the create hook, the three columns, migration `0114`, self-hosting docs)                                                                                                                                                                                      | 5           | B    |
-| 7   | Journeys with mail: the sink, the `mail` project and its CI job; today's reset link and emailed invitation written into it                                                                                                                                                                                                            | 1           | B    |
-| 8   | #1307: `DataTable` row-action column                                                                                                                                                                                                                                                                                                  | 1           | B    |
-| 9   | Notices outside the shell: provider at the root, `OutsideShellNotices`, `info` and `sticky`; the deployment notice on them                                                                                                                                                                                                            | 1           | C    |
-| 10  | The kiosk to `app/(screen)`; `SiteFrame` in place of `(site)/layout.tsx` and `nav.tsx`; `/devices/approve` in it; the "No code yet?" disclosure                                                                                                                                                                                       | 2, 9        | C    |
-| 11  | Sign in and create account (closed sign-up, the terms box)                                                                                                                                                                                                                                                                            | 3, 6        | A    |
-| 12  | Confirm your address: the step on `/`, `/confirm-email`, resend, wrong address; its journeys                                                                                                                                                                                                                                          | 4, 5, 7, 11 | A    |
-| 13  | Forgot password and new password; the four routes' headers                                                                                                                                                                                                                                                                            | 3, 7        | A    |
-| 14  | First setup                                                                                                                                                                                                                                                                                                                           | 11          | A    |
-| 15  | Invitation (the terms box; no confirm step after an emailed link)                                                                                                                                                                                                                                                                     | 4, 6, 11    | A    |
-| 16  | Name your workspace (`/`, `/?new=1`, the gate's refusal) and the shell's new-workspace flyout                                                                                                                                                                                                                                         | 3, 4, 9     | C    |
-| 17  | The first run on the Overview: "Get started" rules, demo action, Hide; `…/welcome` redirect; Add source's hand-over and explainers; delete `components/onboarding/**`                                                                                                                                                                 | 16          | C    |
-| 18  | Account (with "Not confirmed")                                                                                                                                                                                                                                                                                                        | 4, 10       | C    |
-| 19  | Status; root not-found, error and global error                                                                                                                                                                                                                                                                                        | 10          | C    |
-| 20  | Team: members table, member flyout, change role, remove, leave                                                                                                                                                                                                                                                                        | 8           | B    |
-| 21  | Team: invitations table, invite flyout, shown once, revoke; palette and hash                                                                                                                                                                                                                                                          | 20          | B    |
-| 22  | Projects: table, tiles, flyout, archive                                                                                                                                                                                                                                                                                               | 8           | B    |
-| 23  | Settings: one form, read-only view, danger zone, anchors                                                                                                                                                                                                                                                                              | 16          | B    |
-| 24  | Cleanup and close-out: delete `auth.css` and the stage 4 parts of `globals.css`, `LEGACY_WEB`, README "Page patterns" (entry frame, site frame, settings page, a change of access asks, shown once), spec walk (also with mail, both languages), the milestone with its merge note, the branch protection rule prepared for the owner | all         | –    |
+| #   | Task                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Depends on         | Lane |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ---- |
+| 1   | Safety net: take `main`; narrow the `LEGACY_WEB` globs to files (and drop `app/oauth/**`); `admin-seed.ts`, `admin.visual.spec.ts` and the `admin` suite in CI; the new journeys of "Testing" against today's auth pages, before anything is rebuilt; run every journey that opens a stage 4 page as the baseline; the two links modules (`web/lib/entry-links.ts`, `web/lib/admin-links.ts`); three test files split so that no two lanes edit one (`auth-forms.test.tsx`, `settings-i18n.test.tsx`), and the one e2e helper that invites through the Team page | –                  | A    |
+| 2   | The brand: `Logo` in the package with the copies, tokens and manifest; the shell on it; favicon and apple-touch icon; the look switcher, candidate fonts and `data-accent-buttons` removed; notes in the spec, ADR 0033 and the README; `BRAND.md`'s table                                                                                                                                                                                                                                                                                                       | 1                  | A    |
+| 3   | `EntryFrame`, `PasswordInput`, the field action; the `entry` gallery section and the frame's gallery page; the app's entry shell on them (`EntryShell`, `EntryBlock`, `use-entry-form.ts`, the `(entry)` layout)                                                                                                                                                                                                                                                                                                                                                 | 2                  | A    |
+| 4   | Server: address confirmation, the gate (the library's three routes closed in the bridge; mail on sign-up with none for confirmed accounts; the link to the web app, 24 hours; `POST /v1/email-confirmation`; the gate on the two create routes; accept confirms; contract, OpenAPI; migration `0113`, which also creates the budget's table)                                                                                                                                                                                                                     | 1                  | B    |
+| 5   | Server: resend and change (`POST /v1/me/email-confirmation`, `PATCH /v1/me/email` in one transaction with the audit event, the shared budget, on the table of `0113`)                                                                                                                                                                                                                                                                                                                                                                                            | 4                  | B    |
+| 6   | Server: terms acceptance (the two values and their check, setup status, the create hook, the three columns, migration `0114`, self-hosting docs)                                                                                                                                                                                                                                                                                                                                                                                                                 | 5                  | B    |
+| 7   | Journeys with mail: the sink, the `mail` project and its CI job; today's reset link and emailed invitation written into it; the `admin` visual suite's own stack; a client address per test through the stack's own proxy settings                                                                                                                                                                                                                                                                                                                               | 1                  | B    |
+| 8   | #1307: `DataTable` row-action column                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | 1                  | B    |
+| 9   | Notices outside the shell: provider at the root, `OutsideShellNotices`, `info` and `sticky`; the deployment notice on them, built by a pure `deployNotices()` and shown on `/gallery/outside-shell`                                                                                                                                                                                                                                                                                                                                                              | 1                  | C    |
+| 10  | The kiosk to `app/(screen)`; `SiteFrame` in place of `(site)/layout.tsx` and `nav.tsx`; `/devices/approve` in it; the "No code yet?" disclosure; the shell's bar and content container shared with it (`shell-frame.tsx`)                                                                                                                                                                                                                                                                                                                                        | 2, 9               | C    |
+| 11  | Sign in and create account (closed sign-up, the terms box)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 3, 6, 7            | A    |
+| 12  | Confirm your address: the step on `/`, `/confirm-email`, resend, wrong address; its journeys                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 4, 5, 7, 9, 11, 16 | A    |
+| 13  | Forgot password and new password; the four routes' headers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 3, 7               | A    |
+| 14  | First setup; its page state on the entry frame's gallery page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | 11                 | A    |
+| 15  | Invitation (the terms box; no confirm step after an emailed link); `terms-journey`                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | 4, 6, 7, 11, 12    | A    |
+| 16  | Name your workspace (`/`, `/?new=1`, the gate's refusal) and the shell's new-workspace flyout                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | 3, 4, 9            | C    |
+| 17  | The first run on the Overview: "Get started" rules, demo action, Hide; `…/welcome` redirect; Add source's hand-over and explainers; delete `components/onboarding/**`                                                                                                                                                                                                                                                                                                                                                                                            | 10, 16             | C    |
+| 18  | Account (with "Not confirmed")                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | 4, 10              | C    |
+| 19  | Status; root not-found and global error; the error boundaries of the entry and site groups                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 10                 | C    |
+| 20  | Team: members table, member flyout, change role, remove, leave                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | 2, 8               | B    |
+| 21  | Team: invitations table, invite flyout, shown once, revoke; palette and hash                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 16, 20             | B    |
+| 22  | Projects: table, tiles, flyout, archive                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 2, 8               | B    |
+| 23  | Settings: one form, read-only view, danger zone, anchors                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | 2, 16              | B    |
+| 24  | Cleanup and close-out: delete `auth.css` and the stage 4 parts of `globals.css`, `LEGACY_WEB`, README "Page patterns" (entry frame, site frame, settings page, a change of access asks, shown once), spec walk (also with mail, both languages), the milestone with its merge note, the branch protection rule prepared for the owner                                                                                                                                                                                                                            | all                | –    |
 
 Three lanes run side by side after task 1:
 
@@ -2078,7 +2165,16 @@ and the setup status, so they follow each other on one lane; 11 and 15
 take the terms box from 6; 12, 16 and 18 read `emailConfirmed` from 4,
 and 12 needs 5's two routes; 10 and 17 both touch the pair flyout, 10
 first; 9 before 12, 16 and 18, which say their results as notices outside
-the shell. Task 24 closes all three.
+the shell. 11 takes the terms box's page states from the stack 7 gives
+the `admin` visual suite, and 15 rewrites a journey of 7's `mail`
+project; 12 adds its block to the page 16 moves into the entry group.
+The two links modules come with 1 and the app's entry shell with 3, so
+that no lane waits for another lane's page task to get them; each page
+task moves its own pages into the `(entry)` group. 20, 21, 22 and 23 wait
+for 2, because they snap the top bar and retake `shell-area-admin`, the
+images 2 retakes with the logo; 21 waits for 16 (both edit the palette's
+built-in commands); 15 waits for 12 (it edits the journey 12 creates).
+Task 24 closes all three.
 
 ## Decided in the owner's name
 
@@ -2116,7 +2212,9 @@ overruled.
   about half a task.
 - **"Forgot password?" stays beside the Password label and comes after
   the field in the tab order.** Overruled: a line under the button.
-- **Sign-up's "this address has an account" stays as it is.** Reason:
+- **Sign-up's "this address has an account" stays as it is** (confirmed
+  by the owner on 2026-12-21: "Keep the session"; recorded, not open).
+  Reason:
   the gate the owner chose is on workspaces, so sign-up still signs in
   and still has to say why it did not. Overruled toward silence: no
   session before confirmation (the library's `requireEmailVerification`),
@@ -2193,6 +2291,38 @@ overruled.
   service sets the terms addresses after the new web app is live. Cost
   if wrong: none to build; if an order is wanted after all, its
   mechanism belongs to the private release repository.
+- **Controller's call 6: the confirm route reads the account's flag
+  before it calls the library.** Reason: the library's token is not used
+  up and a second press answers like a first; the design promises one
+  error for a used link. Cost if wrong: one read less, and a used link
+  then says "Address confirmed" again, to whoever holds it.
+- **Controller's call 7: the library's three routes are closed twice, in
+  the bridge and in the library's `disabledPaths`.** Reason: a spelling
+  the bridge misses must not reach a route that mails strangers. Cost if
+  wrong: one option; none to a user.
+- **Controller's call 8: a change of address that is refused as unusable
+  still counts against the 3 changes in 24 hours.** Reason: the refusal
+  tells that an address has an account, and the design bounds that
+  knowledge. Cost if wrong: a person who mistypes into taken addresses
+  three times waits a day or signs up again; one condition.
+- **Controller's call 9: the budget is counted and written under an
+  advisory lock on the account.** Reason: two requests at once must not
+  both take the last send. Cost if wrong: none to a user; one statement.
+- **Controller's call 10: with the gate off, `PATCH /v1/me/email`
+  answers 403 `email_confirmation_off`.** Reason: without mail no link
+  can prove the new address, and no page offers the change there. Cost
+  if wrong: an account on an installation without mail that mistyped its
+  address signs up again; opening the route there is one condition and
+  an unproven address changed at will.
+- **Controller's call 11: the terms header holds the terms address, one
+  space, the privacy address, compared exactly.** Reason: the server
+  must refuse a page that showed other or older addresses; an address
+  holds no space. Cost if wrong: the format is one function shared by
+  the page and the server.
+- **Controller's call 12: first setup is exempt from the terms only when
+  the setup token was consumed for that account.** Reason: a header
+  anyone can send must not skip the check. Cost if wrong: none; the
+  other reading is a hole.
 - **Deleting a project is not in this stage** (question 6,
   not put to the owner). The API can (`projects:delete`); the app keeps
   offering archive only. Cost if wrong: one task later ("Delete project"
@@ -2325,3 +2455,61 @@ invented names, how the mail sink is built (as long as it listens on the
 loopback address only and adds no dependency younger than a few days),
 the split of `members-manager.tsx`. Each choice a user sees is listed in the task's PR
 body so the owner can review them on the running app.
+
+## Corrections made while planning (2026-12-21)
+
+The plan (`docs/superpowers/plans/2026-12-21-web-ui-admin-auth.md`) found
+places where this design could not be built as written. Each is changed
+above, where its statement lives; this list says what changed.
+
+- Error boundaries: `app/(entry)/error.tsx` and `app/(site)/error.tsx`
+  instead of a root `app/error.tsx`, which would have reached the kiosk.
+- "The link shown once" page state: taken with the create request
+  fulfilled in the browser, because the `admin` visual stack sends mail.
+- The deployment notices: built by a pure `deployNotices()` and snapped
+  on `/gallery/outside-shell`; the watcher is silent in a build without a
+  real commit.
+- `/setup`'s page state: taken on the entry frame's gallery page.
+- The mail journeys: a Playwright config and CI job of their own; the
+  admin visual spec on its own stack, no longer part of an unset suite.
+- The `email_confirmation_sends` table: created in migration `0113` by
+  Task 4, used by Task 5.
+- `globals-css.test.ts` exists at the repository root.
+- The brand's file names, checked against netrics-so/brand: the favicon
+  (`assets/web/favicon.svg`, `favicon.ico`), the apple-touch icon
+  (`assets/web/apple-touch-icon.png`) and the flip
+  (`assets/motion/netrics-flip.svg`) exist as `BRAND.md` names them; the
+  `.ico` and the apple-touch icon are now named by path.
+- Status: "owner decision 6", not 8.
+- "Order of building": Task 11 also waits for 7; Task 12 for 9 and 16;
+  Task 15 for 7; Task 17 for 10; the two links modules come with Task 1,
+  the app's entry shell with Task 3; `terms-journey` comes with Task 15
+  and `confirm-address-journey` with Task 12, not with the server tasks.
+- "Server and API changes" and "Decided in the owner's name" (controller's
+  calls 6 to 12): the confirm route reads the flag first; the closed
+  routes are also in `disabledPaths`; refused change attempts count; the
+  budget runs under an advisory lock; `PATCH /v1/me/email` answers 403
+  `email_confirmation_off` with the gate off; the terms header's format;
+  the setup exemption tied to the consumed token.
+- "Owner decisions, 2026-12-21": the approval ("Approved, write the
+  plan") and "Keep the session" for sign-up.
+
+### From the pre-flight scan of the plan against the code
+
+- "Order of building": Tasks 20, 21, 22 and 23 also wait for Task 2, Task
+  21 for Task 16, Task 15 for Task 12; Task 1 also splits two test files
+  and adds the e2e helper that invites through the Team page; Task 10
+  shares the shell's bar and content container.
+- The `selfhost` check and the tests that compare the whole setup status
+  change with Tasks 4 and 6.
+- The `admin` visual seed: addresses derived from the test's title, an
+  earlier run's accounts renamed first, members as database rows, stamped
+  times masked; entry states snapped as the viewport, checked in German.
+- The budget in tests: a client address per case in the server suite and
+  per test in the `mail` project, through the product's proxy settings;
+  no switch, no reset.
+- The required check `e2e` tests the mail job's result.
+- `/devices/approve` retakes 12 images, not 20.
+- The invitation page renders one of five blocks, not six.
+- TV mode: one journey of Task 19 opens a `…/tv` URL as a non-member.
+- The new-workspace flyout sends a gated account to `/?new=1`.
