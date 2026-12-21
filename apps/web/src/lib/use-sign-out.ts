@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { signOut } from "./auth";
 import { confirmLeave } from "./leave-check";
+import { endNoticeSession } from "./notify/notify-provider";
 
 /** How signing out ended: done, failed, or not done because the page asked and the user stayed. */
 export type SignOutOutcome = "signed-out" | "failed" | "stayed";
@@ -43,6 +44,9 @@ export function useSignOut(): SignOut {
         setFailed(true);
         return "failed";
       }
+      // The session's notices go with it: none of them is shown or read
+      // out on the signed-out page, and their late updates show nothing.
+      endNoticeSession();
       router.push("/login");
       router.refresh();
       return "signed-out";

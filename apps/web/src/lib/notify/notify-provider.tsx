@@ -160,6 +160,21 @@ function createNoticeHost(): NoticeHost {
 
 const NoticeHostContext = createContext<NoticeHost>(createNoticeHost());
 
+/** The mounted providers' "the session ended" listeners (endNoticeSession). */
+const sessionEnds = new Set<() => void>();
+
+/**
+ * The signed-in session ended (signing out, an expired session sent to
+ * sign in, signing out to switch account): every notice goes, showing or
+ * waiting, without being shown or read out again. Handles of those
+ * notices do nothing from now on (their ids are never reused), so a
+ * request that settles after sign-out shows nothing on the signed-out
+ * page. Notices pushed afterwards show as usual.
+ */
+export function endNoticeSession(): void {
+  for (const end of sessionEnds) end();
+}
+
 /** Shows a notice in the search pill; see NotifyProvider. */
 export function useNotify(): (notice: Notice) => NoticeHandle {
   return useContext(NotifyContext);
@@ -238,9 +253,16 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     setQueue(next);
   }, []);
 
+  // The session's generation: a notify kept from before endNoticeSession
+  // (a request of the signed-out session that settles later) does nothing.
+  const [generation, setGeneration] = useState(0);
+  const currentGeneration = useRef(generation);
+  currentGeneration.current = generation;
+
   const notify = useCallback(
     (notice: Notice): NoticeHandle => {
-      if (!mounted.current) return NOOP_HANDLE;
+      if (!mounted.current || currentGeneration.current !== generation)
+        return NOOP_HANDLE;
       const pushed = push(latest.current, notice);
       apply(pushed.state);
       const id = pushed.id;
@@ -249,13 +271,34 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
         dismiss: () => apply(dismissEntry(latest.current, id)),
       };
     },
-    [apply],
+    [apply, generation],
   );
 
   const dismiss = useCallback(
     (id: number) => apply(dismissEntry(latest.current, id)),
     [apply],
   );
+
+  // The session ended: an empty queue (ids go on, so no old handle can
+  // reach a new notice), and no rest before the next one.
+  useEffect(() => {
+    const end = () => {
+      // Callers kept from now on are a new generation's only once they
+      // render again; the old notify goes quiet at once.
+      currentGeneration.current += 1;
+      setGeneration(currentGeneration.current);
+      if (!latest.current.current && latest.current.waiting.length === 0)
+        return;
+      window.clearTimeout(restTimer.current);
+      setResting(false);
+      latest.current = { ...EMPTY_QUEUE, nextId: latest.current.nextId };
+      setQueue(latest.current);
+    };
+    sessionEnds.add(end);
+    return () => {
+      sessionEnds.delete(end);
+    };
+  }, []);
 
   // Hover and focus, per reason; any one of them holds the timer.
   const [holds, setHolds] = useState<ReadonlySet<string>>(new Set());

@@ -140,8 +140,18 @@ export function useNoticeDisplay(): {
  * different widths. Two regions that are always in the page, so the
  * screen reader hears each change.
  */
-export function NoticeAnnouncer() {
-  const { current } = useNoticeView();
+export function NoticeAnnouncer({
+  silent = false,
+}: {
+  /**
+   * The regions are in the page but say nothing yet: where they are
+   * inserted with the first notice (OutsideShellNotices), a region that
+   * arrives holding its text is not read out by many screen readers.
+   */
+  silent?: boolean;
+} = {}) {
+  const view = useNoticeView();
+  const current = silent ? null : view.current;
   const notice = current?.notice;
   const error = notice?.kind === "error";
   // Each notice is new content (keyed by its entry), so the same text

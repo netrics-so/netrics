@@ -3,12 +3,16 @@ import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OutsideShellNotices } from "@/components/shell/outside-shell-notices";
+import {
+  ANNOUNCE_AFTER_MS,
+  OutsideShellNotices,
+} from "@/components/shell/outside-shell-notices";
 import { WEB_CATALOGS } from "@/lib/i18n/catalogs";
 import { I18nProvider } from "@/lib/i18n/client";
 
 import { NOTICE_MS, type Notice } from "./notice-queue";
 import {
+  endNoticeSession,
   NotifyProvider,
   RESUME_MS,
   useNoticeView,
@@ -308,5 +312,83 @@ describe("who draws: the shell or OutsideShellNotices", () => {
     await act(async () => setShell(true));
     expect(shellView()?.textContent).toBe("Ready");
     expect(bar()).toBeNull();
+  });
+
+  const polite = () =>
+    container.querySelector('[data-testid="notice-announcer-polite"]')
+      ?.textContent ?? null;
+  const assertive = () =>
+    container.querySelector('[data-testid="notice-announcer-assertive"]')
+      ?.textContent ?? null;
+  const barTitle = () =>
+    bar()
+      ?.querySelector('[data-testid="notice"]')
+      ?.getAttribute("data-state") === "notice"
+      ? (bar()?.querySelector('[data-testid="notice-title"]')?.textContent ??
+        null)
+      : null;
+
+  it("a success and an error pushed behind a sticky notice are both seen and announced, and the sticky notice returns", async () => {
+    await mount(<App shell={false} />);
+    await act(async () => {
+      notify({ kind: "info", title: "Ready", sticky: true });
+    });
+    await advance(ANNOUNCE_AFTER_MS);
+    expect(barTitle()).toBe("Ready");
+    expect(polite()).toBe("Ready");
+
+    await act(async () => {
+      notify(success("Saved"));
+      notify({ kind: "error", title: "Couldn't save" });
+    });
+    // At once, after the pill's rest: not after the sticky notice.
+    await advance(400);
+    expect(barTitle()).toBe("Saved");
+    expect(polite()).toBe("Saved");
+    await advance(NOTICE_MS + 400);
+    expect(barTitle()).toBe("Couldn't save");
+    expect(assertive()).toBe("Couldn't save");
+    await advance(NOTICE_MS + 400);
+    // Back, and still sticky.
+    expect(barTitle()).toBe("Ready");
+    expect(polite()).toBe("Ready");
+    await advance(NOTICE_MS * 5);
+    expect(barTitle()).toBe("Ready");
+  });
+
+  it("after the session ends no notice of it is shown or announced, and its late updates show nothing", async () => {
+    await mount(<App shell />);
+    let syncing!: NoticeHandle;
+    const before = notify;
+    await act(async () => {
+      syncing = notify({ kind: "progress", title: "Syncing Marketing" });
+      notify(success("Saved Revenue"));
+    });
+    expect(shellView()?.textContent).toBe("Syncing Marketing");
+
+    // Signed out: the shell goes, the session's notices with it.
+    await act(async () => {
+      endNoticeSession();
+      setShell(false);
+    });
+    await advance(ANNOUNCE_AFTER_MS);
+    expect(view.current).toBeNull();
+    expect(bar()).toBeNull();
+    expect(container.textContent).not.toContain("Marketing");
+
+    // The request settles later: its handle and its notify say nothing.
+    await act(async () => {
+      syncing.update(success("Synced Marketing"));
+      before(success("Saved again")).update(success("x"));
+    });
+    await advance(ANNOUNCE_AFTER_MS + 400);
+    expect(view.current).toBeNull();
+    expect(bar()).toBeNull();
+
+    // A notice of the signed-out page shows as usual.
+    await act(async () => void notify(success("Link sent")));
+    await advance(ANNOUNCE_AFTER_MS);
+    expect(barTitle()).toBe("Link sent");
+    expect(polite()).toBe("Link sent");
   });
 });

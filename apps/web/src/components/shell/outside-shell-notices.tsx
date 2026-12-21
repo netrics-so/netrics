@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 
 import { useNoticeHost } from "@/lib/notify/notify-provider";
 
@@ -19,10 +19,27 @@ import { NoticeAnnouncer } from "./notice-parts";
 export function OutsideShellNotices(): ReactElement | null {
   const { shell, active } = useNoticeHost();
   if (shell || !active) return null;
+  return <Drawn />;
+}
+
+/**
+ * How long the live regions are in the page, empty, before they get the
+ * notice's text: a region inserted already holding its text is not read
+ * out by many screen readers (VoiceOver, NVDA in some browsers), and one
+ * inserted empty is heard once the accessibility tree has it.
+ */
+export const ANNOUNCE_AFTER_MS = 100;
+
+function Drawn() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), ANNOUNCE_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
     <>
       <BottomNotice everyWidth />
-      <NoticeAnnouncer />
+      <NoticeAnnouncer silent={!ready} />
     </>
   );
 }

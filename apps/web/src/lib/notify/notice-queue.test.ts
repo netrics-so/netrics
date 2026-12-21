@@ -130,4 +130,55 @@ describe("notice queue", () => {
     expect(timesOut(notice("saved"))).toBe(true);
     expect(timesOut(notice("failed", "error"))).toBe(true);
   });
+
+  it("a success and an error pushed behind a sticky notice show at once, and the sticky one returns", () => {
+    const sticky: Notice = { kind: "info", title: "ready", sticky: true };
+    const pushed = push(EMPTY_QUEUE, sticky);
+    let state = pushed.state;
+    const saved = push(state, notice("Saved"));
+    state = saved.state;
+    expect(titles(state)).toEqual({ current: "Saved", waiting: ["ready"] });
+    const failed = push(state, notice("Couldn't save", "error"));
+    state = failed.state;
+    // Non-sticky notices keep their order; the sticky one waits for both.
+    expect(titles(state)).toEqual({
+      current: "Saved",
+      waiting: ["ready", "Couldn't save"],
+    });
+    state = dismiss(state, saved.id);
+    expect(titles(state)).toEqual({
+      current: "Couldn't save",
+      waiting: ["ready"],
+    });
+    state = dismiss(state, failed.id);
+    expect(titles(state)).toEqual({ current: "ready", waiting: [] });
+    expect(state.current!.id).toBe(pushed.id);
+  });
+
+  it("a sticky notice behind progress shows once the progress and its result have gone", () => {
+    const busy = push(EMPTY_QUEUE, notice("Syncing", "progress"));
+    const sticky = push(busy.state, {
+      kind: "info",
+      title: "ready",
+      sticky: true,
+    });
+    let state = sticky.state;
+    expect(titles(state)).toEqual({ current: "Syncing", waiting: ["ready"] });
+    state = update(state, busy.id, notice("Synced"));
+    expect(titles(state)).toEqual({ current: "Synced", waiting: ["ready"] });
+    state = dismiss(state, busy.id);
+    expect(titles(state)).toEqual({ current: "ready", waiting: [] });
+  });
+
+  it("a notice updated to sticky gives way to the non-sticky ones waiting", () => {
+    const first = push(EMPTY_QUEUE, notice("a"));
+    const second = push(first.state, notice("b"));
+    const state = update(second.state, first.id, {
+      kind: "info",
+      title: "a, sticky",
+      sticky: true,
+    });
+    expect(titles(state)).toEqual({ current: "b", waiting: ["a, sticky"] });
+    expect(titles(dismiss(state, second.id)).current).toBe("a, sticky");
+  });
 });

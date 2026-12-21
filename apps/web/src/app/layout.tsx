@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { DeployWatcher } from "@/components/deploy-watcher";
 import { OutsideShellNotices } from "@/components/shell/outside-shell-notices";
+import { SessionNotices } from "@/components/shell/session-notices";
 import { fontVariables } from "@/fonts/fonts";
 import { forcedTheme } from "@/lib/gallery-request";
 import { WEB_CATALOGS } from "@/lib/i18n/catalogs";
@@ -51,6 +52,7 @@ export default async function RootLayout({
                 (lib/notify/notify-provider). */}
             <NotifyProvider>
               {children}
+              <SessionNotices />
               <OutsideShellNotices />
               <DeployWatcher />
             </NotifyProvider>

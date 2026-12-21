@@ -16,6 +16,10 @@ vi.mock("next/navigation", () => ({
 }));
 const signOut = vi.fn();
 vi.mock("./auth", () => ({ signOut: () => signOut() }));
+const endNoticeSession = vi.fn();
+vi.mock("./notify/notify-provider", () => ({
+  endNoticeSession: () => endNoticeSession(),
+}));
 
 let state: SignOut;
 function Probe() {
@@ -27,6 +31,7 @@ let root: ReturnType<typeof createRoot> | null = null;
 beforeEach(async () => {
   push.mockReset();
   signOut.mockReset();
+  endNoticeSession.mockReset();
   root = createRoot(document.createElement("div"));
   await act(async () => root!.render(<Probe />));
 });
@@ -40,6 +45,21 @@ describe("useSignOut", () => {
     await act(() => state.signOut());
     expect(push).toHaveBeenCalledWith("/login");
     expect(state.failed).toBe(false);
+  });
+
+  it("ends the session's notices before it goes to the sign-in page", async () => {
+    signOut.mockResolvedValue({ data: { success: true }, error: null });
+    const order: string[] = [];
+    endNoticeSession.mockImplementation(() => order.push("notices"));
+    push.mockImplementation(() => order.push("push"));
+    await act(() => state.signOut());
+    expect(order).toEqual(["notices", "push"]);
+  });
+
+  it("keeps the notices when signing out failed", async () => {
+    signOut.mockRejectedValue(new Error("offline"));
+    await act(() => state.signOut());
+    expect(endNoticeSession).not.toHaveBeenCalled();
   });
 
   it("is idle again and says it failed when the request throws", async () => {

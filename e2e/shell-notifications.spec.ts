@@ -501,6 +501,55 @@ test.describe("in the real top bar", () => {
     await expect(popover.getByRole("alert")).toHaveText(t.projectSwitchFailed);
   });
 
+  test("signing out takes the session's notices along: none on the sign-in page, not even a late one", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = shellText(locale);
+    const { workspaceId } = await startWorkspace(page, locale);
+    await createProject(page, workspaceId, "Marketing");
+    await gotoReady(page, `/workspaces/${workspaceId}`);
+    const pill = page.getByTestId("search-pill");
+    const popover = page.getByTestId("workspace-switcher-popover");
+    const refused = fill(t.projectNotSwitched, { project: "Marketing" });
+
+    // A notice showing at sign-out.
+    const first = await holdSwitch(page);
+    await page.getByTestId("workspace-switcher").click();
+    await popover.getByRole("button", { name: "Marketing" }).click();
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+    first();
+    await expect(pill.getByTestId("notice")).toHaveText(refused);
+
+    // And a request still under way, answered after sign-out.
+    const late = await holdSwitch(page);
+    await page.getByTestId("workspace-switcher").click();
+    await popover.getByRole("button", { name: "Marketing" }).click();
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+
+    await page.getByTestId("account-menu").click();
+    await page
+      .getByTestId("account-menu-popover")
+      .getByRole("button", { name: t.account.signOut })
+      .click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByTestId("bottom-notice")).toHaveCount(0);
+    const answered = page.waitForResponse("**/v1/workspaces/*/active-project");
+    late();
+    // The late answer arrives and is handled; it says nothing here.
+    await answered;
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    await expect(page.getByTestId("bottom-notice")).toHaveCount(0);
+    await expect(page.getByText("Marketing")).toHaveCount(0);
+  });
+
   test.describe("at 768 px with the full menu", () => {
     test.use({ viewport: { width: 768, height: 1024 } });
 
