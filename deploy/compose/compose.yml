@@ -64,6 +64,10 @@ services:
       NETRICS_SETUP_TOKEN: ${NETRICS_SETUP_TOKEN:-}
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      # Terms and privacy policy (README, "Terms and privacy policy"): both
+      # or neither; unset, sign-up shows no box.
+      NETRICS_TERMS_URL: ${NETRICS_TERMS_URL:-}
+      NETRICS_PRIVACY_URL: ${NETRICS_PRIVACY_URL:-}
       NETRICS_OAUTH_GOOGLE_CLIENT_ID: ${NETRICS_OAUTH_GOOGLE_CLIENT_ID:-}
       NETRICS_OAUTH_GOOGLE_CLIENT_SECRET: ${NETRICS_OAUTH_GOOGLE_CLIENT_SECRET:-}
       NETRICS_PROXY_SECRET: ${NETRICS_PROXY_SECRET:-}

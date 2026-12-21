@@ -240,12 +240,14 @@ describe("the setup status and the mail", () => {
       setupRequired: false,
       signup: "open",
       emailConfirmation: "required",
+      terms: null,
     });
     const without = await call(noMail, "GET", "/v1/setup-status");
     expect(without.json()).toEqual({
       setupRequired: false,
       signup: "open",
       emailConfirmation: "off",
+      terms: null,
     });
   });
 
@@ -312,6 +314,7 @@ describe("no mail for an account marked confirmed at creation", () => {
         setupRequired: false,
         signup: "closed",
         emailConfirmation: "required",
+        terms: null,
       });
     },
     TEST_DATABASE_SETUP_TIMEOUT_MS,

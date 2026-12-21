@@ -85,6 +85,27 @@ people who accept an emailed invitation count as confirmed. Without
 accounts get no link and cannot create a workspace: fix `SMTP_URL`, or
 remove it, and run `docker compose up -d`.
 
+### Terms and privacy policy
+
+By default sign-up asks nobody to accept terms. To have every new account
+accept yours, publish your terms and your privacy policy as web pages and
+add both addresses to `.env` (both or neither; https, no spaces), then run
+`docker compose up -d`:
+
+```sh
+NETRICS_TERMS_URL=https://example.com/legal/terms-2027-01
+NETRICS_PRIVACY_URL=https://example.com/legal/privacy-2027-01
+```
+
+Sign-up and invitation pages then show a box linking both, which must be
+ticked; the account records when it was accepted and the two addresses.
+The first-setup owner (the account made with the setup token) is not
+asked, and accounts that already exist are not asked either. Nobody is
+asked again when the addresses change, so publish a new text under a new
+address rather than changing the page in place: the stored addresses are
+what tells the versions apart. A sign-up page that was open while you
+changed the addresses is refused once and shows the new links.
+
 ### Google connectors
 
 Connectors that sign in with Google (Search Console) need a Google OAuth app

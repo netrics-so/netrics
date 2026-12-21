@@ -6193,12 +6193,39 @@
                         "required",
                         "off"
                       ]
+                    },
+                    "terms": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "termsUrl": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "privacyUrl": {
+                              "type": "string",
+                              "format": "uri"
+                            }
+                          },
+                          "required": [
+                            "termsUrl",
+                            "privacyUrl"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "setupRequired",
                     "signup",
-                    "emailConfirmation"
+                    "emailConfirmation",
+                    "terms"
                   ],
                   "additionalProperties": false
                 }

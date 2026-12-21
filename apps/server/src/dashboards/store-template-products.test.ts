@@ -144,11 +144,13 @@ beforeAll(async () => {
   const admin = createDatabase(test.adminUrl, { max: 1 });
   await syncCatalog(admin, registry);
   await admin.$client.end({ timeout: 5 });
-  const [user] = await db
-    .insert(schema.users)
-    .values({ email: "store-products@example.test", displayName: "Owner" })
-    .returning();
-  userId = user!.id;
+  // Raw SQL: this database stops at an older migration, and the current
+  // schema's insert names every column, later ones included (0114).
+  const [user] = await owner`
+    insert into users (email, display_name)
+    values ('store-products@example.test', 'Owner')
+    returning id`;
+  userId = user!.id as string;
   workspaceId = await createWorkspace(db, {
     name: "Stores",
     ownerUserId: userId,

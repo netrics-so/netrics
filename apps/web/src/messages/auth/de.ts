@@ -167,6 +167,8 @@ export const authDe: Catalog<typeof authEn> = {
     passwordTooLong: "Verwende höchstens {count} Zeichen.",
     signupDisabled:
       "Die Registrierung ist auf dieser Installation deaktiviert.",
+    termsNotAccepted:
+      "Die Bedingungen haben sich geändert, während diese Seite offen war. Lies sie noch einmal und setze den Haken.",
     emailNotVerified: "Bestätige zuerst deine E-Mail-Adresse.",
     sessionExpired: "Deine Sitzung ist abgelaufen – melde dich erneut an.",
     invalidToken: "Dieser Link ist ungültig oder abgelaufen.",

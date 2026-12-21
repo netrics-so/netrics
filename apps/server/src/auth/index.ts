@@ -16,12 +16,15 @@ import {
   recordEmailSend,
   recordSetupOwner,
   type Database,
+  type TermsAcceptance,
 } from "@netrics/database";
 import {
   localeFromAcceptLanguage,
   resolveLocale,
   type Locale,
 } from "@netrics/domain";
+
+import { TERMS_ACCEPTED_HEADER } from "@netrics/contracts";
 
 import type { Config } from "../env.js";
 import { SETUP_TOKEN_HEADER, hashSetupToken } from "../setup.js";
@@ -38,6 +41,10 @@ import {
   CLIENT_IP_HEADER,
   DEFAULT_AUTH_RATE_LIMIT,
 } from "./rate-limit.js";
+import { termsAccepted } from "./terms.js";
+
+/** The endpoint context the library hands to the user create hooks. */
+type HookContext = { headers?: Headers | null } | null | undefined;
 
 /** Header carrying an invitation token on sign-up (see routes/invitations.ts). */
 export const INVITATION_TOKEN_HEADER = "x-netrics-invitation-token";
@@ -134,6 +141,52 @@ export function createAuthService(
       recipientLocale: (await findUserByAuthUserId(db, authUserId))?.locale,
       defaultLocale: config.defaultLocale,
     });
+
+  // Terms acceptance (milestone 18). The create hooks below get the same
+  // endpoint context object in `before` and `after` (the library's
+  // createWithHooks reads it once and hands it to both), so the acceptance
+  // proven in `before` is handed to `after` through it. Only the branches
+  // that checked the header put an entry here: the first-setup account
+  // never has one, whatever headers it sent.
+  const termsAcceptances = new WeakMap<object, TermsAcceptance>();
+
+  /**
+   * With terms configured, the sign-up must carry `x-netrics-terms-accepted`
+   * equal to the configured addresses, else no account is created. The
+   * header is compared, never stored, logged or queried; what is stored is
+   * the configured addresses it was proven equal to, with the server's time.
+   */
+  const requireTermsAccepted = (context: HookContext) => {
+    const terms = config.terms;
+    if (!terms) {
+      return;
+    }
+    if (
+      !context ||
+      !termsAccepted(terms, context.headers?.get(TERMS_ACCEPTED_HEADER))
+    ) {
+      throw new APIError("BAD_REQUEST", {
+        message: "The terms were not accepted.",
+        code: "TERMS_NOT_ACCEPTED",
+      });
+    }
+    termsAcceptances.set(context, {
+      acceptedAt: new Date(),
+      termsUrl: terms.termsUrl,
+      privacyUrl: terms.privacyUrl,
+    });
+  };
+
+  const takeTermsAcceptance = (
+    context: HookContext,
+  ): TermsAcceptance | null => {
+    if (!context) {
+      return null;
+    }
+    const acceptance = termsAcceptances.get(context) ?? null;
+    termsAcceptances.delete(context);
+    return acceptance;
+  };
 
   const auth = betterAuth({
     baseURL: config.betterAuthUrl,
@@ -240,12 +293,14 @@ export function createAuthService(
                 invitation?.status === "pending" &&
                 invitation.email === user.email.toLowerCase()
               ) {
+                requireTermsAccepted(context);
                 return invitation.delivery === "email"
                   ? { data: { ...user, emailVerified: true } }
                   : undefined;
               }
             }
             if (config.signup === "open") {
+              requireTermsAccepted(context);
               return;
             }
             const token = context?.headers?.get(SETUP_TOKEN_HEADER);
@@ -261,7 +316,10 @@ export function createAuthService(
               });
             }
             // The operator who holds the setup token is trusted with the
-            // address they chose for the owner account.
+            // address they chose for the owner account, and is the one who
+            // publishes the terms: exempt from them, by this branch having
+            // consumed the token (never by the header's presence), and
+            // nothing is recorded.
             return { data: { ...user, emailVerified: true } };
           },
           // Mirror every auth user into the installation-level domain users
@@ -279,6 +337,7 @@ export function createAuthService(
                   context?.headers?.get("accept-language"),
                 ),
               ]),
+              terms: takeTermsAcceptance(context),
             });
             if (config.signup === "closed") {
               await recordSetupOwner(db, domainUser.id);

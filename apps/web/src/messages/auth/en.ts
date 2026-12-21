@@ -160,6 +160,8 @@ export const authEn = {
     passwordTooShort: "Use at least {count} characters.",
     passwordTooLong: "Use at most {count} characters.",
     signupDisabled: "Sign-up is disabled on this installation.",
+    termsNotAccepted:
+      "The terms changed while this page was open. Read them again and tick the box.",
     emailNotVerified: "Confirm your email address first.",
     sessionExpired: "Your session has expired — sign in again.",
     invalidToken: "This link is invalid or has expired.",
