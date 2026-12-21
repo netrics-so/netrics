@@ -16,6 +16,7 @@ import {
   PageHeader,
   type PageActions,
 } from "@netrics/ui/components/page-header";
+import { EmptyState } from "@netrics/ui/components/empty-state";
 import { PageState } from "@netrics/ui/components/page-state";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 
@@ -23,6 +24,7 @@ import { RouteTabs } from "@/components/page/route-tabs";
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import {
   INSTALL_TABS,
+  appPortfolioHref,
   installedAppPortfolioHref,
   templatesHref,
   type InstallTab,
@@ -33,12 +35,18 @@ import type { UpdateAction } from "@/lib/store-updates";
 import { TONES } from "../../../templates/installs-table";
 import type { InstallStatus } from "../../../templates/install-rows";
 import { AppsTab } from "./apps-tab";
-import { BannerSlot, type PageNote } from "./banner-slot";
+import { BannerSlot, PageNoteSlot, type PageNote } from "./banner-slot";
 import { IdentityTab } from "./identity-tab";
 import { locksApps, type InstallNote } from "./install-note";
 import { ProductsTab } from "./products-tab";
 
 export type { InstallTab } from "@/lib/build-links";
+
+/**
+ * Not read: the install cannot change at all (`unavailable`, no
+ * baseline), and the server refuses every tab's read and save for it.
+ */
+export type Held = { held: true };
 
 /** A read that failed, as the page passes it on (status and code only). */
 export type ReadFailure = { status: number; code: string };
@@ -52,7 +60,8 @@ export type InstallTabData =
       tab: "apps";
       read:
         | { scope: StoreTemplateScope; options: StoreTemplateOptions }
-        | { error: ReadFailure };
+        | { error: ReadFailure }
+        | Held;
     }
   | {
       tab: "products";
@@ -64,11 +73,12 @@ export type InstallTabData =
             /** Source names by id (empty when they could not be read). */
             accounts: Record<string, string>;
           }
-        | { error: ReadFailure };
+        | { error: ReadFailure }
+        | Held;
     }
   | {
       tab: "identity";
-      read: { products: StoreTemplateProducts } | { error: ReadFailure };
+      read: { products: StoreTemplateProducts } | { error: ReadFailure } | Held;
     };
 
 export type { InstallNote } from "./install-note";
@@ -150,7 +160,7 @@ export function InstalledPage({
       ]
     : [];
 
-  const pageNote: PageNote = note
+  const noteView: PageNote = note
     ? {
         tone:
           note === "unavailable"
@@ -161,36 +171,59 @@ export function InstalledPage({
         title: t(`banner.${note}`),
       }
     : null;
+  // Above the tabs: what concerns the whole page. The Apps tab's lock
+  // concerns that tab alone (banner-slot.tsx).
+  const appsOnly = locksApps(note) && note !== "unavailable";
+  const pageNote = appsOnly ? null : noteView;
+  const appsNote = appsOnly ? noteView : null;
 
-  const failed = (failure: ReadFailure) => (
-    <>
-      <BannerSlot note={pageNote} />
-      <PageState
-        kind="error"
-        headingLevel={2}
-        title={t(`loadFailed.${tab}`)}
-        description={
-          failure.code === "data_source_row_limit"
-            ? t("tooLarge")
-            : apiErrorMessage(
-                new ApiError(failure.status, failure.code),
-                locale,
-              )
-        }
-        action={
-          <Button
-            icon="refresh"
-            loading={retrying}
-            onClick={() => startRetry(() => router.refresh())}
-          >
-            {t("retry")}
-          </Button>
-        }
-      />
-    </>
+  // Held for a standing reason (no baseline): what holds it and the way
+  // on, never a Try again that cannot succeed.
+  const held = (
+    <EmptyState
+      icon="lock"
+      title={t(`held.${tab}`)}
+      description={t("held.description")}
+      action={
+        <Button variant="secondary" icon="plus" asChild>
+          <Link href={appPortfolioHref(workspaceId)}>{t("held.install")}</Link>
+        </Button>
+      }
+    />
   );
 
-  const locked = locksApps(note) && pageNote ? pageNote.title : null;
+  const failed = (failure: ReadFailure) =>
+    failure.code === "store_template_baseline_unavailable" ? (
+      held
+    ) : (
+      <>
+        {tab === "apps" ? <BannerSlot note={appsNote} /> : null}
+        <PageState
+          kind="error"
+          headingLevel={2}
+          title={t(`loadFailed.${tab}`)}
+          description={
+            failure.code === "data_source_row_limit"
+              ? t("tooLarge")
+              : apiErrorMessage(
+                  new ApiError(failure.status, failure.code),
+                  locale,
+                )
+          }
+          action={
+            <Button
+              icon="refresh"
+              loading={retrying}
+              onClick={() => startRetry(() => router.refresh())}
+            >
+              {t("retry")}
+            </Button>
+          }
+        />
+      </>
+    );
+
+  const locked = appsNote ? appsNote.title : null;
 
   return (
     <Page width="full">
@@ -215,53 +248,59 @@ export function InstalledPage({
         menuActions={menuActions}
         moreLabel={t("moreActions")}
       />
-      <RouteTabs
-        label={t("tabsLabel")}
-        current={tab}
-        tabs={INSTALL_TABS.map((each) => ({
-          tab: each,
-          label: t(`tabs.${each}`),
-          href: installedAppPortfolioHref(workspaceId, install.requestId, each),
-          loading: t("tabLoading", { tab: t(`tabs.${each}`) }),
-        }))}
-      />
-      {data.tab === "apps" ? (
-        "error" in data.read ? (
+      <PageNoteSlot note={pageNote}>
+        <RouteTabs
+          label={t("tabsLabel")}
+          current={tab}
+          tabs={INSTALL_TABS.map((each) => ({
+            tab: each,
+            label: t(`tabs.${each}`),
+            href: installedAppPortfolioHref(
+              workspaceId,
+              install.requestId,
+              each,
+            ),
+            loading: t("tabLoading", { tab: t(`tabs.${each}`) }),
+          }))}
+        />
+        {"held" in data.read ? (
+          held
+        ) : data.tab === "apps" ? (
+          "error" in data.read ? (
+            failed(data.read.error)
+          ) : (
+            <AppsTab
+              workspaceId={workspaceId}
+              requestId={install.requestId}
+              scope={data.read.scope}
+              options={data.read.options}
+              locked={locked}
+              note={appsNote}
+              canFixSources={canFixSources}
+            />
+          )
+        ) : data.tab === "products" ? (
+          "error" in data.read ? (
+            failed(data.read.error)
+          ) : (
+            <ProductsTab
+              workspaceId={workspaceId}
+              requestId={install.requestId}
+              products={data.read.products}
+              accounts={data.read.accounts}
+              fixedApp={data.read.fixedApp}
+            />
+          )
+        ) : "error" in data.read ? (
           failed(data.read.error)
         ) : (
-          <AppsTab
-            workspaceId={workspaceId}
-            requestId={install.requestId}
-            scope={data.read.scope}
-            options={data.read.options}
-            locked={locked}
-            note={pageNote}
-            canFixSources={canFixSources}
-          />
-        )
-      ) : data.tab === "products" ? (
-        "error" in data.read ? (
-          failed(data.read.error)
-        ) : (
-          <ProductsTab
+          <IdentityTab
             workspaceId={workspaceId}
             requestId={install.requestId}
             products={data.read.products}
-            accounts={data.read.accounts}
-            fixedApp={data.read.fixedApp}
-            note={pageNote}
           />
-        )
-      ) : "error" in data.read ? (
-        failed(data.read.error)
-      ) : (
-        <IdentityTab
-          workspaceId={workspaceId}
-          requestId={install.requestId}
-          products={data.read.products}
-          note={pageNote}
-        />
-      )}
+        )}
+      </PageNoteSlot>
     </Page>
   );
 }

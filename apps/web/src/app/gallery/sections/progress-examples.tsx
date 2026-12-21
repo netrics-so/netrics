@@ -55,6 +55,10 @@ export function GoalsTable() {
       {
         id: "progress",
         label: t("tableProgress"),
+        // Stays a column; where the rows stack, its label stands over the
+        // bar (phoneLabel) instead of a "Progress:" line.
+        priority: "always",
+        phoneLabel: true,
         cell: (goal) => (
           <ProgressBar
             value={goal.value}

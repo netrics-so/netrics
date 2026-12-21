@@ -1120,9 +1120,17 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       unpublished:
         "Das Update dieses Dashboards hat noch unveröffentlichte Entwürfe. Veröffentliche sie im Update oder schließe das Update, um sie als Entwürfe zu behalten, und ändere danach die Apps.",
       unavailable:
-        "Die Apps dieses Dashboards lassen sich hier nicht ändern. Es wurde eingerichtet, bevor Vorlagen Versionen hatten, und eine Store-Quelle, die es genutzt hat, wurde inzwischen gelöscht.",
+        "Dieses App-Portfolio lässt sich hier nicht ändern: Es wurde eingerichtet, bevor Vorlagen Versionen hatten, und eine Store-Quelle, die es genutzt hat, wurde inzwischen gelöscht. Sein Dashboard funktioniert weiter wie bisher.",
       appsFollow:
         "Die App-Folien übernehmen die hier gespeicherten Apps und Einstellungen, sobald du das Dashboard-Update anwendest.",
+    },
+    held: {
+      apps: "Seine Apps lassen sich nicht ändern",
+      products: "Seine Produkt-Verknüpfungen lassen sich nicht ändern",
+      identity: "Seine App-Identität lässt sich nicht ändern",
+      description:
+        "Um andere Apps zu zeigen, Produkte zu verknüpfen oder ihre Identität festzulegen, installiere über Vorlagen ein neues App-Portfolio.",
+      install: "App-Portfolio installieren",
     },
     loadFailed: {
       apps: "Die Quellen dieses App-Portfolios konnten nicht geladen werden.",

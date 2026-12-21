@@ -6,8 +6,10 @@ import { getT } from "@/lib/i18n/server";
 
 /**
  * The App Portfolio's pages while they arrive: its install wizard and an
- * installed App Portfolio (`?install=`) alike. A neutral frame (a header's
- * shape and a form column), so neither borrows the Dashboards list's
+ * installed App Portfolio (`?install=`) and an update
+ * (`updates/[requestId]`) alike. A neutral frame (a header's shape and a
+ * form column; no tabs or stepper, which only some of them have), so
+ * none borrows the Dashboards list's
  * skeleton. It sits beside `[dashboardId]`, not above it: TV mode and the
  * Studio keep their own boundaries. A tab change keeps the shown page
  * (RouteTabs' transition), so this shows on arrival only.
@@ -23,7 +25,6 @@ export default async function AppPortfolioLoading() {
           <Spinner label={t("loading")} />
         </div>
       </div>
-      <Skeleton className="h-9 w-full max-w-96" />
       <div className="flex max-w-180 min-w-0 flex-col gap-4">
         <Skeleton className="h-5 w-1/2" />
         <Skeleton className="h-11 w-full" />

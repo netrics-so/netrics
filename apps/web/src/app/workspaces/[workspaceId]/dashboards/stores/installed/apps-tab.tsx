@@ -67,7 +67,7 @@ export function AppsTab({
   options: StoreTemplateOptions;
   /** Why the apps cannot change now (the page's Banner); null: they can. */
   locked: string | null;
-  /** The page's note, for the page's one Banner (banner-slot.tsx). */
+  /** The Apps tab's own note (its lock), for its Banner slot. */
   note: PageNote;
   /** The role may finish a source's setup. */
   canFixSources: boolean;
@@ -173,8 +173,8 @@ export function AppsTab({
           </Button>
         </Actions>
         {form.reloaded ? (
+          // Read with the "reloaded" Banner, which is announced.
           <p
-            role="status"
             className="m-0 text-sm leading-5 text-ink"
             data-testid="scope-reloaded"
           >
@@ -261,13 +261,16 @@ export function AppsTab({
             </div>
           ))}
         </div>
-        {/* One line for the group: each source's page (its apps, sync
-            and settings) is a row of the Connected list. */}
-        <div className="flex">
-          <Button variant="ghost" size="small" asChild>
-            <Link href={sourcesHref(workspaceId)}>{t("apps.openSources")}</Link>
-          </Button>
-        </div>
+        {/* One line for the group, aligned with it: each source's page
+            (its apps, sync and settings) is a row of the Connected list. */}
+        <p className="m-0 text-sm leading-5">
+          <Link
+            href={sourcesHref(workspaceId)}
+            className="rounded-small font-medium text-ink underline underline-offset-2 outline-none focus-visible:focus-ring"
+          >
+            {t("apps.openSources")}
+          </Link>
+        </p>
       </FieldGroup>
       <div className="flex min-w-0 flex-col items-start gap-2">
         <Button

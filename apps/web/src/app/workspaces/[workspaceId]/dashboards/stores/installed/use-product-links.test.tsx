@@ -14,6 +14,7 @@ import {
   hasText,
 } from "@/test/roles";
 
+import { InstalledPage } from "./installed-page";
 import { ProductsTab } from "./products-tab";
 import {
   draftOnFresh,
@@ -130,7 +131,6 @@ async function mountTab(
         products,
         accounts,
         fixedApp: false,
-        note: null,
         ...props,
       }),
       locale,
@@ -388,7 +388,27 @@ describe("the Products tab", () => {
   });
 
   it("one Banner: a save conflict outranks the page's note, which stays as a line", async () => {
-    await mountTab({ note: { tone: "info", title: "The app slides follow." } });
+    mounted.push(
+      await mountI18n(
+        createElement(InstalledPage, {
+          workspaceId: W,
+          install: {
+            requestId: REQUEST,
+            name: "My apps",
+            status: "update",
+            updateAction: "review",
+            updateHref: "/update",
+            dashboardHref: null,
+          },
+          note: "appsFollow",
+          data: {
+            tab: "products",
+            read: { products, fixedApp: false, accounts },
+          },
+          canFixSources: true,
+        }),
+      ),
+    );
     expect(
       document.querySelectorAll('[data-testid="install-note"]'),
     ).toHaveLength(1);

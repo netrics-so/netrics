@@ -87,7 +87,11 @@ export default async function StoreTemplatesPage({
     // What holds the apps, as the server's rules do (installNote).
     const note = installNote(install);
     let data: InstallTabData;
-    if (tab === "apps") {
+    if (note === "unavailable")
+      // No baseline: the server refuses every tab's read and save for this
+      // install; the tab says so instead of reading.
+      data = { tab, read: { held: true } };
+    else if (tab === "apps") {
       const [scope, options] = await Promise.all([
         settled(readStoreTemplateScope(forwarded, workspaceId, installId)),
         settled(readStoreTemplateOptions(forwarded, workspaceId)),

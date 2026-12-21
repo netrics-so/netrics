@@ -1099,9 +1099,17 @@ export const dashboardsEn = {
       unpublished:
         "This dashboard’s update has drafts that are not published yet. Publish them in the update, or close the update to keep them as drafts, then change the apps.",
       unavailable:
-        "The apps of this dashboard can’t be changed here. It was set up before templates had versions, and a store source it used was deleted since.",
+        "This App portfolio can’t be changed here: it was set up before templates had versions, and a store source it used was deleted since. Its dashboard keeps working as it is.",
       appsFollow:
         "The app slides follow the apps and settings saved here once you apply the dashboard update.",
+    },
+    held: {
+      apps: "Its apps can’t be changed",
+      products: "Its product links can’t be changed",
+      identity: "Its app identity can’t be changed",
+      description:
+        "To show other apps, link products or set their identity, install a new App portfolio from Templates.",
+      install: "Install App portfolio",
     },
     loadFailed: {
       apps: "The sources of this App portfolio could not be loaded.",

@@ -1737,6 +1737,18 @@
     --dt-stack-column: var(--dt-stack) 1 / -1;
     grid-column: var(--dt-stack-column, auto);
   }
+  /* Its label over its value (phoneLabel), in a stacked row only, where
+     no header is shown; a step below the line above it. */
+  [data-dt] [data-slot="data-table-cell-label"] {
+    --dt-stack-label: var(--dt-stack) block;
+    display: var(--dt-stack-label, none);
+    padding-top: 0.5rem;
+    padding-bottom: 0.25rem;
+    font-size: 13px;
+    line-height: 1.25rem;
+    font-weight: 500;
+    color: var(--ink);
+  }
   /* A loading row's phone line. */
   [data-dt] [data-place="detail"] {
     grid-column: 1 / -1;

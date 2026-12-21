@@ -12,6 +12,7 @@ import {
   allByRole,
   byRole,
   hasText,
+  queryByRole,
 } from "@/test/roles";
 
 import { IdentityTab } from "./identity-tab";
@@ -140,7 +141,6 @@ async function mountTab(
         workspaceId: W,
         requestId: REQUEST,
         products: value,
-        note: null,
       }),
       locale,
     ),
@@ -447,27 +447,107 @@ describe("an installed App Portfolio's page", () => {
     expect(allByRole("combobox")).toEqual([]);
   });
 
-  it("says in its one Banner what holds the apps", async () => {
+  it("shows the Apps tab's lock on the Apps tab only", async () => {
+    const page = (data: Parameters<typeof InstalledPage>[0]["data"]) =>
+      createElement(InstalledPage, {
+        workspaceId: W,
+        install: { ...install, status: "progress", updateAction: "continue" },
+        note: "unpublished",
+        data,
+        canFixSources: true,
+      });
+    const lock =
+      "This dashboard’s update has drafts that are not published yet.";
+    mounted.push(
+      await mountI18n(page({ tab: "identity", read: { products } })),
+    );
+    expect(hasText(lock)).toBe(false);
+    expect(byRole("table", "App identity")).toBeTruthy();
+    expect(allByRole("link", "Continue update").length).toBeGreaterThan(0);
+    await mounted.pop()!.unmount();
+    mounted.push(
+      await mountI18n(
+        page({
+          tab: "apps",
+          read: {
+            scope: { requestId: REQUEST, connections: [APPLE], appScope: null },
+            options: {
+              connections: [
+                {
+                  id: APPLE,
+                  name: "Apple team",
+                  connectorId: "app-store-connect",
+                  setupPending: false,
+                  apps: [],
+                },
+              ],
+            },
+          },
+        }),
+      ),
+    );
+    expect(hasText(lock)).toBe(true);
+    expect(
+      document.querySelectorAll('[data-testid="install-note"]'),
+    ).toHaveLength(1);
+  });
+
+  it("an install that cannot change: the page's note above the tabs, each tab held with its way on, no Try again", async () => {
+    for (const tab of ["apps", "products", "identity"] as const) {
+      mounted.push(
+        await mountI18n(
+          createElement(InstalledPage, {
+            workspaceId: W,
+            install: {
+              ...install,
+              status: "problem",
+              updateAction: null,
+              updateHref: null,
+            },
+            note: "unavailable",
+            data: { tab, read: { held: true } } as Parameters<
+              typeof InstalledPage
+            >[0]["data"],
+            canFixSources: true,
+          }),
+        ),
+      );
+      const note = document.querySelector('[data-testid="install-note"]')!;
+      const tabs = byRole("navigation", "Parts of this App portfolio");
+      expect(
+        note.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(hasText("This App portfolio can’t be changed here")).toBe(true);
+      expect(queryByRole("button", "Try again")).toBeNull();
+      expect(byRole("link", "Install App portfolio").getAttribute("href")).toBe(
+        `/workspaces/${W}/dashboards/stores`,
+      );
+      await mounted.pop()!.unmount();
+    }
+  });
+
+  it("a read the server refuses for no baseline is held, not an error with a retry", async () => {
     mounted.push(
       await mountI18n(
         createElement(InstalledPage, {
           workspaceId: W,
-          install: { ...install, status: "progress", updateAction: "continue" },
-          note: "unpublished",
-          data: { tab: "identity", read: { products } },
+          install,
+          note: null,
+          data: {
+            tab: "products",
+            read: {
+              error: {
+                status: 409,
+                code: "store_template_baseline_unavailable",
+              },
+            },
+          },
           canFixSources: true,
         }),
       ),
     );
-    expect(
-      hasText("This dashboard’s update has drafts that are not published yet."),
-    ).toBe(true);
-    expect(allByRole("link", "Continue update").length).toBeGreaterThan(0);
-    expect(byRole("table", "App identity")).toBeTruthy();
-    // One Banner on the page.
-    expect(
-      document.querySelectorAll('[data-testid="install-note"]'),
-    ).toHaveLength(1);
+    expect(hasText("Its product links can’t be changed")).toBe(true);
+    expect(queryByRole("button", "Try again")).toBeNull();
   });
 
   it("puts each control's name over it where the rows stack, and a suggestion after the control it fills", async () => {

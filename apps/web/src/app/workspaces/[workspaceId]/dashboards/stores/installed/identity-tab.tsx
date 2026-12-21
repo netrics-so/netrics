@@ -24,7 +24,6 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 
-import { BannerSlot, type PageNote } from "./banner-slot";
 import { useProductIdentity } from "./use-product-identity";
 
 type Product = StoreTemplateProducts["products"][number];
@@ -46,13 +45,10 @@ export function IdentityTab({
   workspaceId,
   requestId,
   products,
-  note,
 }: {
   workspaceId: string;
   requestId: string;
   products: StoreTemplateProducts;
-  /** The page's note, for the page's one Banner (banner-slot.tsx). */
-  note: PageNote;
 }) {
   const t = useT("installedPortfolio");
   const s = useT("storeTemplate");
@@ -112,10 +108,12 @@ export function IdentityTab({
       id: "pricing",
       label: t("identity.pricing"),
       priority: "always",
+      // Its name over the control where the rows stack.
+      phoneLabel: true,
       width: "fill",
       minWidth: 14,
       cell: (product) => (
-        <Control label={t("identity.pricing")}>
+        <Control>
           <Select
             aria-label={t("identity.pricingOf", { name: product.name })}
             value={form.choiceOf(product).pricing}
@@ -143,12 +141,13 @@ export function IdentityTab({
       priority: "always",
       // Project names are the longer values: this column takes the spare
       // width too.
+      phoneLabel: true,
       width: "fill",
       minWidth: 14,
       cell: (product) => {
         const suggestion = form.suggestionFor(product);
         return data.websites.length || form.choiceOf(product).website ? (
-          <Control label={t("identity.website")}>
+          <Control>
             <WebsitePicker
               product={product}
               value={form.choiceOf(product).website}
@@ -225,7 +224,6 @@ export function IdentityTab({
   return (
     <div className="flex min-w-0 flex-col gap-6">
       {leaveDialog}
-      <BannerSlot note={note} />
       <p className="m-0 max-w-180 text-sm leading-5 text-ink-muted">
         {t("identity.description")}
       </p>
@@ -300,21 +298,8 @@ export function IdentityTab({
  * so a stacked row on a phone keeps the page's width and the choice is
  * cut instead, whole in the open list.
  */
-function Control({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="w-full min-w-0 contain-inline-size">
-      {/* The column's name over the control where the table stacks its
-          rows and shows no header (the table's own --dt-stack switch);
-          the control is named by its aria-label at every width. */}
-      <span
-        aria-hidden="true"
-        className="mb-1 text-[13px] leading-5 font-medium text-ink [--install-label:var(--dt-stack)_block] [display:var(--install-label,none)]"
-      >
-        {label}
-      </span>
-      {children}
-    </div>
-  );
+function Control({ children }: { children: ReactNode }) {
+  return <div className="w-full min-w-0 contain-inline-size">{children}</div>;
 }
 
 /** "No website" or one of the Vercel projects, searched. */

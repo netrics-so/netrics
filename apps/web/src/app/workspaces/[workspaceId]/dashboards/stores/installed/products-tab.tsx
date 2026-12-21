@@ -17,7 +17,7 @@ import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { storeUpdatePath } from "@/lib/store-updates";
 
-import { BannerSlot, type PageNote } from "./banner-slot";
+import { BannerSlot } from "./banner-slot";
 import { LINK_MAX, useProductLinks } from "./use-product-links";
 
 type App = StoreTemplateProducts["products"][number]["apps"][number];
@@ -42,7 +42,6 @@ export function ProductsTab({
   products,
   accounts,
   fixedApp,
-  note,
 }: {
   workspaceId: string;
   requestId: string;
@@ -51,8 +50,6 @@ export function ProductsTab({
   accounts: Readonly<Record<string, string>>;
   /** The dashboard shows one app: its filter names the product. */
   fixedApp: boolean;
-  /** The page's note, for the page's one Banner (banner-slot.tsx). */
-  note: PageNote;
 }) {
   const t = useT("installedPortfolio");
   const common = useT("storeTemplate");
@@ -110,7 +107,6 @@ export function ProductsTab({
   if (fixedApp)
     return (
       <div className="flex max-w-180 min-w-0 flex-col gap-4">
-        <BannerSlot note={note} />
         <Heading>{t("products.title")}</Heading>
         <p className="m-0 text-sm leading-5 text-ink-muted">
           {t("products.fixedApp")}
@@ -143,8 +139,8 @@ export function ProductsTab({
   return (
     <div className="flex max-w-180 min-w-0 flex-col gap-6">
       {leaveDialog}
-      {/* The page's one Banner: a save conflict outranks its note. */}
-      <BannerSlot note={note} urgent={form.conflict.banner} />
+      {/* The page's one Banner: a save conflict outranks the page's note. */}
+      <BannerSlot note={null} urgent={form.conflict.banner} />
       <div className="flex min-w-0 flex-col gap-2">
         <Heading>{t("products.title")}</Heading>
         <p className="m-0 text-sm leading-5 text-ink-muted">

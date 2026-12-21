@@ -140,6 +140,13 @@ export type DataTableColumn<Row> = {
    * shows its value another way there (its phoneDetail, the name's line).
    */
   omittable?: boolean;
+  /**
+   * With `priority: "always"`: in a stacked row, where no header is
+   * shown, the column's `label` stands over its value (a control's name
+   * over the control). Hidden from assistive technology: the value names
+   * itself (a control's own label) or is read with the column's header.
+   */
+  phoneLabel?: boolean;
 };
 
 /** A row menu needs its button's name: both or neither. */
@@ -749,6 +756,12 @@ function DataRow<Row>({
             {...cellLayout(column, overflow)}
             className={cellClasses(column, overflow)}
           >
+            {column.phoneLabel && column.priority === "always" && !scroll ? (
+              // Shown in a stacked row only (styles.css).
+              <span aria-hidden="true" data-slot="data-table-cell-label">
+                {column.label}
+              </span>
+            ) : null}
             {content}
           </td>
         );
