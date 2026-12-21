@@ -4,7 +4,7 @@ import { PageHeader } from "@netrics/ui/components/page-header";
 
 import { getT } from "@/lib/i18n/server";
 
-import { DashboardsGridSkeleton } from "./dashboards-grid";
+import { DashboardsGridSkeleton } from "../dashboards-grid";
 
 /**
  * The Dashboards list while it loads: its header with New dashboard in

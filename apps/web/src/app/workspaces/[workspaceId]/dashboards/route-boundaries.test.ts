@@ -5,13 +5,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /*
- * Which loading boundary each page under Dashboards arrives with. The
- * Dashboards list's `loading.tsx` draws the list (its header, New
- * dashboard, a grid of cards); only the list itself may use it. The
- * template pages (the two install wizards, an installed App Portfolio,
- * the products page and the updates) each have a neutral boundary of
- * their own, beside `[dashboardId]`, never at or above it (TV mode and
- * the Studio keep theirs).
+ * Which boundaries the pages under Dashboards arrive with. No `loading`,
+ * `error` or `not-found` file sits at or above `[dashboardId]`: TV mode
+ * and the Studio would show it while they load (a Dashboards list
+ * skeleton on a wall screen). The list's own are in its route group
+ * `(list)`; the template pages (the two install wizards, an installed App
+ * Portfolio, the products page and the updates) each have a neutral
+ * boundary of their own, beside `[dashboardId]`.
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -50,9 +50,25 @@ describe("the Dashboards area's loading boundaries", () => {
   it.each(templatePages.map((page) => [relative(HERE, page)]))(
     "%s does not arrive under the Dashboards list's skeleton",
     (page) => {
-      expect(nearestLoading(join(HERE, page))).not.toBe("loading.tsx");
+      const loading = nearestLoading(join(HERE, page));
+      expect(loading).not.toBeNull();
+      expect(loading).not.toContain("(list)");
     },
   );
+
+  it.each(["loading.tsx", "error.tsx", "not-found.tsx"])(
+    "has no %s at or above [dashboardId]",
+    (file) => {
+      expect(existsSync(join(HERE, file))).toBe(false);
+      expect(existsSync(join(HERE, "..", file))).toBe(false);
+    },
+  );
+
+  it("the list's own boundaries are in its route group", () => {
+    expect(existsSync(join(HERE, "(list)", "page.tsx"))).toBe(true);
+    expect(existsSync(join(HERE, "(list)", "loading.tsx"))).toBe(true);
+    expect(existsSync(join(HERE, "(list)", "error.tsx"))).toBe(true);
+  });
 
   it("puts no boundary file inside [dashboardId] but its own", () => {
     expect(existsSync(join(HERE, "[dashboardId]", "loading.tsx"))).toBe(true);

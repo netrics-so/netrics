@@ -13,8 +13,8 @@ import {
 } from "@/lib/project-scope";
 import { requireRouteAccess } from "@/lib/route-access";
 
-import { dashboardItems } from "./dashboard-filters";
-import { DashboardsGrid } from "./dashboards-grid";
+import { dashboardItems } from "../dashboard-filters";
+import { DashboardsGrid } from "../dashboards-grid";
 
 export const dynamic = "force-dynamic";
 
