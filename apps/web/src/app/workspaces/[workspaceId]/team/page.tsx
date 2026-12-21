@@ -2,74 +2,71 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Page } from "@netrics/ui/components/page";
+
+import { getMe, listInvitations, listMembers } from "@/lib/api";
+import { workspacePath } from "@/lib/app-nav";
+import { getT } from "@/lib/i18n/server";
+import { requireRouteAccess } from "@/lib/route-access";
 
 import { MembersManager } from "./members-manager";
-import { getMe, listInvitations, listMembers, listWorkspaces } from "@/lib/api";
-import { getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
+import { TeamMembers } from "./members-table";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getT("workspace.pages");
-  return { title: `${t("team")} · netrics` };
+  const t = await getT("workspace.team");
+  return { title: t("metaTitle") };
 }
 
 interface TeamPageProps {
   params: Promise<{ workspaceId: string }>;
 }
 
-/** Members, their roles and invitations (#302; was in settings). */
+/**
+ * The Team page (spec "Team", #302): who has access with which role, and
+ * the way to give, change and take it. Every member may open it
+ * (`members:view`); what each may do is the client's (TeamMembers, from
+ * lib/team), and the server decides again on every request. Until the
+ * invitations are rebuilt (Task 21) the invite form and the open
+ * invitations stay below the table (MembersManager).
+ */
 export default async function TeamPage({ params }: TeamPageProps) {
   const { workspaceId } = await params;
-  const { forwarded } = await requireSession();
-
-  const [{ workspaces }, me] = await Promise.all([
-    listWorkspaces(forwarded),
-    getMe(forwarded),
-  ]);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership || !me) {
-    notFound();
-  }
+  const access = await requireRouteAccess(
+    workspaceId,
+    "members:view",
+    workspacePath(workspaceId),
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded, membership } = access;
   const role = membership.role;
-  const canAddMembers = can(role, "members:add");
-  const [t, roles, settingsT] = await Promise.all([
-    getT("workspace"),
-    getT("common.roles"),
-    getT("workspaceSettings"),
-  ]);
-  const [{ members }, { invitations }] = await Promise.all([
+  const canAdd = can(role, "members:add");
+  const [me, { members }, { invitations }] = await Promise.all([
+    getMe(forwarded),
     listMembers(forwarded, workspaceId),
-    canAddMembers
+    canAdd
       ? listInvitations(forwarded, workspaceId)
       : Promise.resolve({ invitations: [] }),
   ]);
+  if (!me) notFound();
 
   return (
-    <div className="area-page team-page">
-      <header className="page-header">
-        <div>
-          <h1>{t("pages.team")}</h1>
-          <p className="page-meta">
-            {settingsT.rich("yourRole", {
-              role: (
-                <span key="role" className="role-badge">
-                  {roles(role)}
-                </span>
-              ),
-            })}
-          </p>
-        </div>
-      </header>
-      <MembersManager
+    <Page width="full">
+      <TeamMembers
         workspaceId={workspaceId}
+        workspaceName={membership.name}
         members={members}
-        actorRole={role}
-        currentUserId={me.user.id}
-        canAdd={canAddMembers}
-        invitations={invitations}
+        invitations={canAdd ? invitations.length : null}
+        actor={{ userId: me.user.id, role }}
       />
-    </div>
+      {canAdd ? (
+        <MembersManager
+          workspaceId={workspaceId}
+          actorRole={role}
+          invitations={invitations}
+        />
+      ) : null}
+    </Page>
   );
 }

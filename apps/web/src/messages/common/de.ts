@@ -39,6 +39,14 @@ export const commonDe: Catalog<typeof commonEn> = {
       editor: "Bearbeiter",
       viewer: "Betrachter",
     },
+    roleSentences: {
+      owner: "Alles, auch den Workspace löschen und andere Inhaber verwalten.",
+      admin:
+        "Alles außer den Workspace löschen: Mitglieder, Quellen, Bildschirme, Daten, Dashboards.",
+      editor:
+        "Baut Dashboards, verbindet Quellen, bearbeitet und veröffentlicht Daten. Sieht Bildschirme, ändert sie und das Team nicht.",
+      viewer: "Sieht Dashboards, Quellen und Daten. Ändert nichts.",
+    },
   },
   nav: {
     status: "Status",

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { Invitation, Member } from "@netrics/contracts";
+import type { Invitation } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
 import { MembersManager } from "./members-manager";
@@ -8,29 +8,11 @@ import { renderI18n } from "@/lib/i18n/test-render";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-
-const members: Member[] = [
-  {
-    id: ID(1),
-    userId: ID(11),
-    email: "ada@example.com",
-    displayName: "Ada",
-    role: "owner",
-    createdAt: "2026-10-01T00:00:00.000Z",
-  },
-  {
-    id: ID(2),
-    userId: ID(12),
-    email: "bob@example.com",
-    displayName: "Bob",
-    role: "viewer",
-    createdAt: "2026-10-01T00:00:00.000Z",
-  },
-];
 
 const invitations: Invitation[] = [
   {
@@ -49,10 +31,7 @@ function membersHtml(locale: Locale, viewerTimeZone = "UTC") {
   return renderI18n(
     <MembersManager
       workspaceId={ID(9)}
-      members={members}
       actorRole="owner"
-      currentUserId={ID(11)}
-      canAdd
       invitations={invitations}
     />,
     locale,
@@ -60,21 +39,16 @@ function membersHtml(locale: Locale, viewerTimeZone = "UTC") {
   );
 }
 
-describe("members manager", () => {
+describe("members manager (invitations, until Task 21)", () => {
   it("renders in English", () => {
     const html = membersHtml("en");
-    expect(html).toContain("Members");
-    expect(html).toContain("(you)");
     expect(html).toContain("Pending invitations");
     expect(html).toContain("invited as editor by Ada, expires Oct 8, 2026");
     expect(html).toContain("Invite by email");
-    expect(html).toContain('aria-label="Role of Bob"');
   });
 
   it("renders in German with German role names and dates", () => {
     const html = membersHtml("de");
-    expect(html).toContain("Mitglieder");
-    expect(html).toContain("(du)");
     expect(html).toContain("Offene Einladungen");
     expect(html).toContain(
       "von Ada eingeladen als Bearbeiter, läuft am 08.10.2026 ab",

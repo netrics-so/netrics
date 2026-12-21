@@ -66,7 +66,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     pages: {
       dashboards: "Dashboards",
       screens: "Bildschirme",
-      team: "Team",
     },
     home: {
       metaTitle: "Übersicht · netrics",
@@ -201,6 +200,95 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
     newProject: {
       label: "Neues Projekt",
       create: "Projekt erstellen",
+    },
+    /** The Team page (spec "Team"): members, their roles, leaving. */
+    team: {
+      title: "Team",
+      metaTitle: "Team · netrics",
+      description:
+        "{members, plural, one {# Mitglied} other {# Mitglieder}}, {invitations, plural, =0 {keine offene Einladung} one {# offene Einladung} other {# offene Einladungen}}. Deine Rolle: {role}.",
+      descriptionNoInvitations:
+        "{members, plural, one {# Mitglied} other {# Mitglieder}}. Deine Rolle: {role}.",
+      roleNames: {
+        owner: "Inhaber",
+        admin: "Admin",
+        editor: "Bearbeiter",
+        viewer: "Betrachter",
+      },
+      invite: "Mitglied einladen",
+      inviteReason: "Nur Inhaber und Admins laden Mitglieder ein.",
+      membersTitle: "Mitglieder",
+      tableLabel: "Mitglieder",
+      columns: { member: "Mitglied", role: "Rolle", joined: "Dabei seit" },
+      sortBy: {
+        label: "Sortieren nach",
+        ascending: "aufsteigend",
+        descending: "absteigend",
+      },
+      you: "Du",
+      toolbarLabel: "Mitglieder suchen",
+      searchLabel: "Nach Name oder E-Mail suchen",
+      searchPlaceholder: "Name oder E-Mail",
+      clearSearch: "Suche leeren",
+      count: "{count, plural, one {# Mitglied} other {# Mitglieder}}",
+      countOf: "{shown} von {total} Mitgliedern",
+      filteredTitle: "Kein Mitglied passt",
+      filteredDescription:
+        "Such nach einem anderen Namen oder einer anderen E-Mail.",
+      clearFilters: "Suche leeren",
+      loading: "Team wird geladen",
+      menuLabel: "Aktionen für {name}",
+      changeRole: "Rolle ändern",
+      remove: "Aus dem Workspace entfernen",
+      leave: "Workspace verlassen",
+      onlyOwner:
+        "Du bist der einzige Inhaber. Mach zuerst jemand anderen zum Inhaber.",
+      memberGone: "Diese Person ist kein Mitglied des Workspace mehr.",
+      flyout: {
+        roleLabel: "Rolle",
+        joined: "Dabei seit",
+        role: "Rolle",
+        readOnly: "Inhaber und Admins ändern Rollen.",
+        readOnlyOwner:
+          "Nur ein Inhaber ändert die Rolle eines anderen Inhabers.",
+        readOnlySelf: "Ein anderer Inhaber oder Admin ändert deine Rolle.",
+        save: "Rolle ändern",
+        discardTitle: "Rollenänderung verwerfen?",
+        discardText: "Das Mitglied behält seine Rolle.",
+      },
+      questions: {
+        raiseTitle:
+          "{name} {role, select, admin {zum Admin} other {zum Bearbeiter}} machen?",
+        raiseConfirm:
+          "{role, select, admin {Zum Admin machen} other {Zum Bearbeiter machen}}",
+        lowerTitle: "{name} auf {role} ändern?",
+        lowerConfirm: "Auf {role} ändern",
+        lowerLoses: "Was die Rolle nicht umfasst, geht sofort verloren.",
+        now: "Jetzt: {role}.",
+        ownerTitle: "{name} zum Inhaber machen?",
+        ownerUndo: "Nur ein Inhaber kann das rückgängig machen.",
+        ownerConfirm: "Zum Inhaber machen",
+        removeTitle: "{name} aus {workspace} entfernen?",
+        removeText:
+          "{email} verliert sofort den Zugriff. Was die Person gebaut hat, bleibt im Workspace.",
+        removeConfirm: "Mitglied entfernen",
+        leaveTitle: "{workspace} verlassen?",
+        leaveText:
+          "Du verlierst sofort den Zugriff. Ein Inhaber oder Admin muss dich erneut einladen.",
+        leaveConfirm: "Workspace verlassen",
+      },
+      done: {
+        roleChanged:
+          "{name} ist jetzt {role, select, owner {Inhaber} admin {Admin} editor {Bearbeiter} other {Betrachter}}.",
+        removed: "{name} entfernt.",
+      },
+      failed: {
+        lastOwner:
+          "Ein Workspace braucht einen Inhaber. Mach zuerst jemand anderen zum Inhaber.",
+        gone: "{name} ist kein Mitglied mehr. Die Liste ist wieder aktuell.",
+        forbidden:
+          "Deine Rolle hat sich inzwischen geändert und erlaubt das nicht mehr. Die Liste ist wieder aktuell.",
+      },
     },
   },
   devices: {

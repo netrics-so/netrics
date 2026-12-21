@@ -10,7 +10,7 @@ import { hydrated } from "../support/hydrated.ts";
 import type { Locale } from "../support/labels.ts";
 import { confirmInDatabase, mailCount, waitForMail } from "../support/mail.ts";
 import { ORIGIN } from "../support/origin.ts";
-import { inviteMember, teamText } from "../support/team.ts";
+import { inviteMember, memberLink, teamText } from "../support/team.ts";
 import { expect, localeOf, mailSubject, newContext, test } from "./fixtures.ts";
 
 // The emailed invitation (stage 4 of milestone 18, spec "Testing"):
@@ -116,14 +116,9 @@ test("with mail the admin sees no link after inviting; the mailed link creates t
     await context.close();
   }
   await page.reload();
-  // A member now: the role control named after the person, which an open
-  // invitation does not have.
-  await expect(
-    page.getByRole("combobox", {
-      name: teamText(locale).roleOf.replace("{name}", invitee.name),
-      exact: true,
-    }),
-  ).toBeVisible();
+  // A member now: a row of the members table, which an open invitation
+  // does not have.
+  await expect(memberLink(page, locale, invitee.name)).toBeVisible();
 });
 
 test("the invited account is confirmed: GET /v1/me says emailConfirmed true and no confirmation mail arrived", async ({
