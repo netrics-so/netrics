@@ -40,11 +40,6 @@ export const commonDe: Catalog<typeof commonEn> = {
       viewer: "Betrachter",
     },
   },
-  nav: {
-    status: "Status",
-    signIn: "Anmelden",
-    account: "Konto",
-  },
   errors: {
     generic: "Etwas ist schiefgelaufen. Versuch es noch einmal.",
   },

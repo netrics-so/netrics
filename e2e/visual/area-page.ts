@@ -35,7 +35,7 @@ export type AreaSeed = { workspaceId: string; clock: Date };
  * picture at the viewport.
  */
 const FULL_CONTENT = `
-  html, body, [data-testid="shell"] {
+  html, body, [data-testid="shell"], [data-testid="site-frame"] {
     height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
@@ -115,8 +115,8 @@ export async function openAreaPage<S extends AreaSeed>(
  * - `window`: a page that fills the height and scrolls in its own panes
  *   (an editor's frame) is snapped as the window shows it.
  * - `unpinned`, `wizard`: see UNPINNED and WIZARD.
- * - `target`: what is snapped and checked instead of the content, such as
- *   a page outside the workspace shell (`/devices/approve`).
+ * - `target`: what is snapped and checked instead of the content (the
+ *   content container of the shell or of the site frame).
  * - `layer`: a flyout or modal, drawn outside the content: the viewport is
  *   snapped with it open, as the window shows it, and axe checks it with
  *   the target.

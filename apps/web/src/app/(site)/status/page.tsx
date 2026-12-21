@@ -48,7 +48,9 @@ export default async function StatusPage() {
   const apiCommit = health.live ? health.live.commit : t("unknown");
 
   return (
-    <>
+    // The old 720 px column inside the site frame, until this page is
+    // rebuilt (stage 4).
+    <div className="max-w-180">
       <h1>{t("title")}</h1>
       <p className="subtitle">{t("subtitle")}</p>
 
@@ -107,6 +109,6 @@ export default async function StatusPage() {
       ) : null}
 
       <RenderedAt at={new Date().toISOString()} />
-    </>
+    </div>
   );
 }

@@ -1,17 +1,23 @@
 import type { ReactNode } from "react";
 
-import { Nav } from "@/components/nav";
+import { SiteFrame } from "@/components/site/site-frame";
+import { getCurrentSession } from "@/lib/current-user";
 
 /**
- * Pages outside a workspace (account, status, device approval, kiosk):
- * the slim top bar above one centred column. Workspace pages have the app
- * shell instead (workspaces/[workspaceId]/layout.tsx, ADR 0018 section 4).
+ * Pages outside a workspace (account, status, device approval): the site
+ * frame (spec "The site frame"), the shell's top bar without the menu and
+ * its content container. Workspace pages have the app shell instead
+ * (workspaces/[workspaceId]/layout.tsx); the kiosk is in app/(screen).
  */
-export default function SiteLayout({ children }: { children: ReactNode }) {
+export default async function SiteLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const session = await getCurrentSession();
   return (
-    <>
-      <Nav />
-      <main className="container">{children}</main>
-    </>
+    <SiteFrame me={session.me} signedOut={session.state === "signed-out"}>
+      {children}
+    </SiteFrame>
   );
 }

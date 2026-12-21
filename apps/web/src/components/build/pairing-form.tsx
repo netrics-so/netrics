@@ -1,10 +1,18 @@
 "use client";
 
 import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
+import { Disclosure } from "@netrics/ui/components/disclosure";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { Select } from "@netrics/ui/components/select";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 
 import { FormFailure } from "@/components/form-flyout";
 import { useT } from "@/lib/i18n/client";
@@ -13,7 +21,8 @@ import type { Pairing } from "./use-pairing";
 
 /*
  * The pairing form (spec "Pair a screen"), in the Screens flyout and on
- * /devices/approve: Code (the `code` Input, grouped as the TV shows it),
+ * /devices/approve: Code (the `code` Input, grouped as the TV shows it,
+ * with the closed "No code yet?" under it: where a screen shows one),
  * Workspace (only when the person can pair in more than one), Show (the
  * dashboard Combobox, "No dashboard" allowed) and Name (suggested by the
  * code's platform). The buttons are the caller's (a flyout's footer, a
@@ -41,6 +50,24 @@ export function pairingDashboardOptions(
     })),
     { value: NO_DASHBOARD, label: noDashboardLabel },
   ];
+}
+
+/** Nothing to subscribe to: the page's address does not change its host. */
+const noChanges = () => () => {};
+
+/**
+ * The host the browser shows for this app ("app.netrics.so",
+ * "localhost:3000"), where a browser on a TV opens /kiosk: the address
+ * the person is using, as the request's host was on the old welcome page.
+ * Empty during the server render and hydration; the "No code yet?" text
+ * is closed until then.
+ */
+function useAppHost(): string {
+  return useSyncExternalStore(
+    noChanges,
+    () => window.location.host,
+    () => "",
+  );
 }
 
 /** The format of a pairing code, as the TV shows it. */
@@ -80,6 +107,7 @@ export function PairingForm({
   const codeInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const { submitting, codeError, dashboardError, nameError, error } = pairing;
+  const host = useAppHost();
 
   // A Pair screen that came back with a problem at a field (or was
   // refused before a request): the focus goes there, the Code first. Any
@@ -146,6 +174,11 @@ export function PairingForm({
           }}
         />
       </Field>
+      {/* Where a screen shows its code (spec "The first run, as one
+          path"): the TV app, or a browser at this app's /kiosk. */}
+      <Disclosure label={t("noCode")}>
+        <p className="m-0">{t("noCodeText", { host })}</p>
+      </Disclosure>
       {workspaces && workspaces.length > 1 && onWorkspaceChange ? (
         <Field label={t("workspace")}>
           <Select

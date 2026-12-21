@@ -95,39 +95,6 @@
   margin: 0 0 24px;
 }
 
-.nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--border);
-  padding-top: 14px;
-  padding-bottom: 14px;
-  margin-bottom: 24px;
-}
-
-.nav-brand {
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--text);
-  text-decoration: none;
-}
-
-.nav-links {
-  display: flex;
-  gap: 16px;
-  font-size: var(--size-14);
-}
-
-.nav-links a {
-  color: var(--muted);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.nav-links a:hover {
-  color: var(--text);
-}
-
 .card {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
@@ -1378,8 +1345,7 @@ button.danger:hover:not(:disabled) {
   background: #0b0d10;
 }
 
-/* The brand dot of the slim top bar (components/nav.tsx) and the sign-in
-   and onboarding pages. */
+/* The brand dot of the sign-in and onboarding pages. */
 .brand-dot {
   flex: none;
   width: 10px;
@@ -1387,12 +1353,6 @@ button.danger:hover:not(:disabled) {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-.nav-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
 }
 
 /* Projects (#640): settings/projects and the save line under selects. */

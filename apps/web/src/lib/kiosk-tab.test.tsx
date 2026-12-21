@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DeviceCredentials } from "@netrics/contracts";
 
-import { OtherTabScreen } from "@/app/(site)/kiosk/kiosk-view";
+import { OtherTabScreen } from "@/app/(screen)/kiosk/kiosk-view";
 import { WEB_CATALOGS } from "@/lib/i18n/catalogs";
 import { I18nProvider } from "@/lib/i18n/client";
 

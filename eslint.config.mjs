@@ -363,13 +363,10 @@ export const LEGACY_WEB = [
     "page.tsx", // stage 4
     "workspaces/\\[workspaceId\\]/welcome/page.tsx", // stage 4
   ].map((path) => `apps/web/src/app/(onboarding)/${path}`),
-  // The pages outside the workspace, file by file: the kiosk, the
-  // account settings and the status page go with stage 4 (the pairing
-  // page was rebuilt in stage 3).
+  // The pages outside the workspace, file by file: the account settings
+  // and the status page go with stage 4 (the pairing page was rebuilt in
+  // stage 3; the site frame in stage 4's Task 10).
   ...[
-    "kiosk/kiosk-view.tsx", // stage 4
-    "kiosk/page.tsx", // stage 4
-    "layout.tsx", // stage 4
     "settings/account/account-forms.tsx", // stage 4
     "settings/account/page.tsx", // stage 4
     "status/page.tsx", // stage 4
@@ -422,7 +419,6 @@ export const LEGACY_WEB = [
   ].map((file) => `apps/web/src/components/onboarding/${file}`),
   // The Studio's measure fields' connector icon (stage 5).
   "apps/web/src/components/sources/connector-icon.tsx", // stage 5
-  "apps/web/src/components/nav.tsx", // stage 4
   "apps/web/src/components/project-select.tsx", // stage 5
 ];
 
@@ -440,6 +436,9 @@ export const DASHBOARD_SURFACES_WEB = [
   "apps/web/src/components/tile-view.tsx",
   "apps/web/src/components/tv-frame.tsx",
   "apps/web/src/components/qr-code.tsx",
+  // The browser kiosk (moved out of the site layout in stage 4).
+  "apps/web/src/app/(screen)/kiosk/kiosk-view.tsx",
+  "apps/web/src/app/(screen)/kiosk/page.tsx",
   "apps/web/src/lib/studio-theme.ts",
   // A logo's colour for the dashboard's slides, computed from its pixels.
   "apps/web/src/lib/dominant-color.ts",

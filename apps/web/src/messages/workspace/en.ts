@@ -249,6 +249,10 @@ export const workspaceEn = {
         "{name} is paired. Choose what it shows in its settings.",
       discardTitle: "Discard this pairing?",
       discardText: "The code and what you chose are not kept.",
+      /** Under the Code field: where a screen shows its code. */
+      noCode: "No code yet?",
+      noCodeText:
+        "On the TV, open the netrics app (Apple TV) or a browser at {host}/kiosk. The screen shows a pairing code.",
       approve: {
         pageTitle: "Pair a screen · netrics",
         title: "Pair a screen",
@@ -1178,5 +1182,10 @@ export const workspaceEn = {
           "The AuthKey_<Key ID>.p8 file of the Customer Support key. Apple lets you download it only once.",
       },
     },
+  },
+  /** The site frame (account, status, the pairing page; Task 10 of stage 4). */
+  site: {
+    backToApp: "Back to the app",
+    signIn: "Sign in",
   },
 } as const;
