@@ -52,6 +52,22 @@ vi.mock("next/navigation", () => ({
 }));
 
 const p = dashboardsEn.developerProducts;
+
+/** The notices the hook raised, with their updates and dismissal. */
+const notices: { updates: unknown[]; dismissed: boolean }[] = [];
+vi.mock("@/lib/notify/notify-provider", async (original) => ({
+  ...(await original<typeof import("@/lib/notify/notify-provider")>()),
+  useNotify: () => () => {
+    const notice = { updates: [] as unknown[], dismissed: false };
+    notices.push(notice);
+    return {
+      update: (next: unknown) => notice.updates.push(next),
+      dismiss: () => {
+        notice.dismissed = true;
+      },
+    };
+  },
+}));
 const W = "00000000-0000-4000-8000-000000000001";
 const REQUEST = "00000000-0000-4000-8000-000000000002";
 const STORES = "00000000-0000-4000-8000-000000000003";
@@ -197,6 +213,7 @@ const settle = () =>
   });
 
 beforeEach(() => {
+  notices.length = 0;
   api.changeDeveloperProducts.mockResolvedValue(read);
   api.getStoreTemplateProducts.mockResolvedValue(storeProducts);
   api.linkStoreTemplateProducts.mockResolvedValue(storeProducts);
@@ -406,6 +423,29 @@ describe("useProducts", () => {
     expect(runs.prepare).not.toHaveBeenCalled();
     expect(hook.saving).toBe(false);
     expect(hook.rows).toEqual([]);
+    // Told once, by the flyout (its conflict choice): the progress notice
+    // goes, no error notice says it again.
+    expect(notices.at(-1)?.dismissed).toBe(true);
+    expect(notices.flatMap((notice) => notice.updates)).toEqual([]);
+  });
+
+  it("a refused Unlink is told by the notice (it has no flyout)", async () => {
+    const { ApiError } = await import("@/lib/api");
+    api.changeDeveloperProducts.mockRejectedValueOnce(
+      new ApiError(409, "developer_links_stale", {}),
+    );
+    // The products read again after the stale answer.
+    api.getDeveloperProducts.mockResolvedValueOnce(read);
+    await mount();
+    let unlinked = true;
+    await act(async () => {
+      unlinked = await hook.unlink(SHOP);
+    });
+    expect(unlinked).toBe(false);
+    expect(notices.at(-1)?.updates).toContainEqual({
+      kind: "error",
+      title: p.notice.stale,
+    });
   });
 
   it("Save mine anyway builds the change on the products read again", async () => {
