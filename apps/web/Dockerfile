@@ -2,7 +2,7 @@
 
 # Base pinned by digest; bump deliberately (Renovate proposes updates).
 FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS base
-RUN npm install -g pnpm@10.34.5
+RUN npm install -g pnpm@12.29.0
 # Node's license for the runtime stage; see apps/server/Dockerfile.
 RUN mkdir -p /usr/local/share/licenses/node \
  && wget -qO /usr/local/share/licenses/node/LICENSE \
