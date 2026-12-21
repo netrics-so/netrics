@@ -49,6 +49,8 @@ type Seeded = {
   goals: { visitors: string; stretch: string; signups: string };
   names: { visitors: string; stretch: string; signups: string };
   lobbyId: string;
+  /** The Apple Ads source (ad spend in Germany, campaign c-1). */
+  ads: string;
 };
 
 async function send<T>(
@@ -82,6 +84,7 @@ async function seedGoals(page: Page, locale: Locale): Promise<Seeded> {
   };
   const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
   let demo: string;
+  let ads: string;
   try {
     const source = async (connector: string, name: string) => {
       const [row] = await sql<{ id: string }[]>`
@@ -98,7 +101,7 @@ async function seedGoals(page: Page, locale: Locale): Promise<Seeded> {
       return row!.id;
     };
     demo = await source("demo", "Demo sites");
-    const ads = await source("apple-ads", "Search ads");
+    ads = await source("apple-ads", "Search ads");
     const today = Math.floor(Date.now() / DAY) * DAY;
     for (let offset = 0; offset <= 3; offset += 1)
       await sql`
@@ -161,7 +164,7 @@ async function seedGoals(page: Page, locale: Locale): Promise<Seeded> {
       },
     )
   ).dashboard.id;
-  return { workspaceId, goals, names, lobbyId };
+  return { workspaceId, goals, names, lobbyId, ads };
 }
 
 const goalsPath = (workspaceId: string, query = "") =>
@@ -443,6 +446,156 @@ test("Delete names the dashboards whose gauges use it", async ({
   await expect(sheet).toHaveCount(0);
   await expect(bodyRows(table(page, locale))).toHaveCount(1);
   await expect(rowLink(page, locale, names.stretch)).toBeFocused();
+  // The flyout closed by Back (it was opened from the list, not edited):
+  // one Back more leaves Goals, no second list entry is left behind.
+  await expect(page).not.toHaveURL(/goal=/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/\/goals/);
+});
+
+type GoalRecord = {
+  id: string;
+  version: number;
+  target: number;
+  dimensions: Record<string, string>;
+};
+
+/** An amount goal with filters: ad spend for app-1 in EUR, in Germany. */
+async function adSpendGoal(page: Page, seeded: Seeded, name: string) {
+  return (
+    await send<{ goal: GoalRecord }>(
+      page,
+      "POST",
+      `/v1/workspaces/${seeded.workspaceId}/goals`,
+      {
+        name,
+        connectionId: seeded.ads,
+        metricKey: "apple_ads.spend",
+        aggregation: "sum",
+        period: "this_month",
+        dimensions: { resource: "app-1", currency: "EUR", country: "DE" },
+        target: 100_000,
+      },
+    )
+  ).goal;
+}
+
+/** Germany as the filter shows a country, in the language. */
+const germany = (locale: Locale) =>
+  new Intl.DisplayNames(locale, { type: "region" }).of("DE")!;
+
+async function readGoal(page: Page, workspaceId: string, id: string) {
+  const response = await page.request.get(
+    `/v1/workspaces/${workspaceId}/goals/${id}`,
+  );
+  expect(response.status()).toBe(200);
+  return ((await response.json()) as { goal: GoalRecord }).goal;
+}
+
+test("an edited goal is saved with its version and keeps its filters; the flyout closes by Back and leaves no entry", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const seeded = await seedGoals(page, locale);
+  const { workspaceId } = seeded;
+  const goal = await adSpendGoal(page, seeded, "Ad budget DE");
+  await openGoals(page, locale, goalsPath(workspaceId));
+  const before = page.url();
+  await rowLink(page, locale, "Ad budget DE").click();
+  const sheet = flyout(page);
+  await opened(sheet);
+  await expect(page).toHaveURL(new RegExp(`[?&]goal=${goal.id}`));
+  // Nothing changed yet: Save says so and sends nothing.
+  const save = sheet.getByRole("button", { name: t.flyout.save });
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await expect(save).toHaveAccessibleDescription(t.common.nothingToSave);
+  // Its filter shows (Country: Germany).
+  await expect(
+    sheet.getByRole("combobox", {
+      name: fill(t.flyout.filterValue, { number: 1 }),
+    }),
+  ).toContainText(germany(locale));
+
+  const target = sheet.getByRole("textbox", {
+    name: fill(t.flyout.targetIn, { unit: "EUR" }),
+  });
+  await expect(target).toHaveValue("1000");
+  await target.fill("2000");
+  const put = page.waitForRequest(
+    (request) =>
+      request.method() === "PUT" && request.url().endsWith(`/goals/${goal.id}`),
+  );
+  await save.click();
+  const body = (await put).postDataJSON() as GoalRecord;
+  expect(body.version).toBe(goal.version);
+  expect(body.target).toBe(200_000);
+  expect(body.dimensions).toEqual({
+    resource: "app-1",
+    currency: "EUR",
+    country: "DE",
+  });
+  await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(/goal=/);
+  const saved = await readGoal(page, workspaceId, goal.id);
+  expect(saved.version).toBe(goal.version + 1);
+  expect(saved.target).toBe(200_000);
+  expect(saved.dimensions).toEqual(body.dimensions);
+  const row = bodyRows(table(page, locale)).filter({
+    hasText: "Ad budget DE",
+  });
+  await expect(row).toContainText(
+    new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: "EUR",
+      minimumFractionDigits: 0,
+    }).format(2000),
+  );
+  // Closed by Back: the list's entry is the one before the flyout, and one
+  // Back more leaves Goals (no second list entry).
+  expect(page.url()).toBe(before);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/\/goals/);
+});
+
+test("Add filter on a goal: the new filter is saved and the ones not touched are kept", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const seeded = await seedGoals(page, locale);
+  const goal = await adSpendGoal(page, seeded, "Ad budget DE");
+  await openGoals(page, locale, goalsPath(seeded.workspaceId));
+  await rowLink(page, locale, "Ad budget DE").click();
+  const sheet = flyout(page);
+  await opened(sheet);
+  await sheet.getByRole("button", { name: t.flyout.addFilter }).click();
+  const value = sheet.getByRole("combobox", {
+    name: fill(t.flyout.filterValue, { number: 2 }),
+  });
+  await expect(value).toBeVisible();
+  // The campaign's one value in the data.
+  await chooseMatching(page, value, /^c-1$/);
+  await sheet.getByRole("button", { name: t.flyout.save }).click();
+  await expect(sheet).toHaveCount(0);
+  const saved = await readGoal(page, seeded.workspaceId, goal.id);
+  expect(saved.dimensions).toEqual({
+    resource: "app-1",
+    currency: "EUR",
+    country: "DE",
+    campaign: "c-1",
+  });
+  // Opened again: both filters.
+  await rowLink(page, locale, "Ad budget DE").click();
+  await opened(sheet);
+  const values = sheet.getByRole("combobox", {
+    name: new RegExp(
+      `^${fill(t.flyout.filterValue, { number: 0 }).replace("0", "\\d")}$`,
+    ),
+  });
+  await expect(values).toHaveCount(2);
+  await expect(values.filter({ hasText: germany(locale) })).toHaveCount(1);
+  await expect(values.filter({ hasText: "c-1" })).toHaveCount(1);
 });
 
 test("the Reached tile and a search are in the URL", async ({
