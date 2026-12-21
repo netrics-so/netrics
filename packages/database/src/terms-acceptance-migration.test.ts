@@ -12,9 +12,10 @@ import {
 } from "./test-db.js";
 
 // Terms acceptance (migration 0114) on data in the previous shape: the
-// accounts that exist keep their rows untouched and carry no acceptance
-// (three null columns, no backfill), and the app role can write the
-// columns of a new account. Found by its name, not its number.
+// accounts that exist keep their login records and domain users untouched
+// and carry no acceptance (three null columns on each, no backfill), and
+// the app role can write the columns of a new account. Found by its name,
+// not its number.
 
 const TAG_SUFFIX = "_terms_acceptance";
 
@@ -42,6 +43,7 @@ let testDb: TestDatabase;
 let owner: postgres.Sql;
 let app: postgres.Sql;
 let usersBefore: Array<Record<string, unknown>>;
+let authUsersBefore: Array<Record<string, unknown>>;
 
 beforeAll(async () => {
   testDb = await createTestDatabase({ upTo: lastBefore() });
@@ -56,6 +58,7 @@ beforeAll(async () => {
       values (${id}, ${`${id}@example.org`}, ${id}, 'de')`;
   }
   usersBefore = await owner`select * from users order by email`;
+  authUsersBefore = await owner`select * from auth."user" order by email`;
 
   await testDb.migrate();
   app = postgres(testDb.appUrl, { max: 1, onnotice: () => undefined });
@@ -70,7 +73,7 @@ afterAll(async () => {
 vi.setConfig({ testTimeout: TEST_DATABASE_SETUP_TIMEOUT_MS });
 
 describe("migration 0114, terms acceptance", () => {
-  it("sets the 5 s lock_timeout as its first statement and alters users only under it", () => {
+  it("sets the 5 s lock_timeout as its first statement and alters auth.user and users only under it", () => {
     const file = readFileSync(
       path.join(migrationsFolder, `${migrationTag()}.sql`),
       "utf8",
@@ -87,27 +90,31 @@ describe("migration 0114, terms acceptance", () => {
       .filter((statement) => statement.length > 0);
     expect(statements[0]).toBe("SET LOCAL lock_timeout = '5s';");
     expect(statements.at(-1)).toBe("SET LOCAL lock_timeout TO DEFAULT;");
-    for (const statement of statements.slice(1, -1)) {
-      expect(statement).toMatch(/^ALTER TABLE "users"/);
+    const altered = statements.slice(1, -1).map((statement) => {
       // Nullable columns without a default: no rewrite, no backfill.
       expect(statement).not.toMatch(/NOT NULL|DEFAULT|UPDATE/i);
-    }
-    expect(statements.length).toBeGreaterThan(2);
+      return /^ALTER TABLE ("auth"\."user"|"users")\s/.exec(statement)?.[1];
+    });
+    expect(altered).toEqual(['"auth"."user"', '"users"']);
   });
 
   it("existing users keep their rows and the three columns are null", async () => {
-    const rows = await owner`select * from users order by email`;
-    expect(rows).toHaveLength(usersBefore.length);
-    rows.forEach((row, index) => {
-      const {
-        terms_accepted_at: acceptedAt,
-        terms_url: termsUrl,
-        privacy_url: privacyUrl,
-        ...rest
-      } = row;
-      expect(rest).toEqual(usersBefore[index]);
-      expect([acceptedAt, termsUrl, privacyUrl]).toEqual([null, null, null]);
-    });
+    for (const [rows, before] of [
+      [await owner`select * from users order by email`, usersBefore],
+      [await owner`select * from auth."user" order by email`, authUsersBefore],
+    ] as const) {
+      expect(rows).toHaveLength(before.length);
+      rows.forEach((row, index) => {
+        const {
+          terms_accepted_at: acceptedAt,
+          terms_url: termsUrl,
+          privacy_url: privacyUrl,
+          ...rest
+        } = row;
+        expect(rest).toEqual(before[index]);
+        expect([acceptedAt, termsUrl, privacyUrl]).toEqual([null, null, null]);
+      });
+    }
   });
 
   it("the app role writes and reads the three columns", async () => {

@@ -55,7 +55,8 @@ export const users = pgTable(
       .defaultNow(),
     // Terms acceptance (milestone 18): when the account accepted the
     // installation's terms and privacy policy, and their two addresses as
-    // accepted. Null for accounts made before, by first setup, or on an
+    // accepted, copied from the login record (auth.user) when the row is
+    // provisioned. Null for accounts made before, by first setup, or on an
     // installation without terms. Not exposed by /v1/me.
     termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
     termsUrl: text("terms_url"),

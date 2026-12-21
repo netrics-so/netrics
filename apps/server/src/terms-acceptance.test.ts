@@ -218,6 +218,15 @@ async function termsEvents(inst: Instance, userId?: string) {
         where action = 'terms.accepted'`;
 }
 
+/** The three columns on the login record (auth.user). */
+async function loginTerms(inst: Instance, email: string) {
+  const [row] = await inst.admin`
+    select terms_accepted_at, terms_url, privacy_url
+    from auth."user" where email = ${email}`;
+  expect(row).toBeDefined();
+  return row!;
+}
+
 async function expectNoAcceptance(inst: Instance, email: string) {
   const row = await termsColumns(inst, email);
   expect([row.terms_accepted_at, row.terms_url, row.privacy_url]).toEqual([
@@ -225,6 +234,10 @@ async function expectNoAcceptance(inst: Instance, email: string) {
     null,
     null,
   ]);
+  const login = await loginTerms(inst, email);
+  expect([login.terms_accepted_at, login.terms_url, login.privacy_url]).toEqual(
+    [null, null, null],
+  );
   expect(await termsEvents(inst, row.id as string)).toHaveLength(0);
 }
 
@@ -239,6 +252,12 @@ async function expectAccepted(
   const at = row.terms_accepted_at as Date;
   expect(at.getTime()).toBeGreaterThanOrEqual(window.from.getTime() - 1000);
   expect(at.getTime()).toBeLessThanOrEqual(window.to.getTime() + 1000);
+  // The login record carries the same acceptance, written with it.
+  expect(await loginTerms(inst, email)).toEqual({
+    terms_accepted_at: at,
+    terms_url: TERMS_URL,
+    privacy_url: PRIVACY_URL,
+  });
   const events = await termsEvents(inst, row.id as string);
   expect(events).toHaveLength(1);
   expect(events[0]).toEqual({
@@ -466,6 +485,145 @@ describe("no addresses configured", () => {
       await expectNoAcceptance(plain, email);
     }
     expect(await termsEvents(plain)).toHaveLength(0);
+  });
+});
+
+describe("the acceptance is part of the account, not of its provisioning", () => {
+  it("provisioning fails once: the person signs in, and the record and the event arrive", async () => {
+    const email = "provision-fails@example.org";
+    // The domain user's insert fails once, as a database hiccup would after
+    // the login record was written.
+    await open.admin.unsafe(`
+      create function terms_test_fail_once() returns trigger
+      language plpgsql as $$
+      begin
+        raise exception 'provisioning fails once (test)';
+      end $$;
+      create trigger terms_test_fail_once before insert on users
+        for each row execute function terms_test_fail_once();`);
+    try {
+      const from = new Date();
+      const failed = await trySignUp(open, email, {
+        [TERMS_ACCEPTED_HEADER]: ACCEPTED,
+      });
+      expect(failed.statusCode).not.toBe(200);
+      expect(
+        await open.admin`select id from users where email = ${email}`,
+      ).toHaveLength(0);
+      // The login record exists, and it carries the acceptance.
+      const login = await loginTerms(open, email);
+      expect(login.terms_url).toBe(TERMS_URL);
+      expect(login.privacy_url).toBe(PRIVACY_URL);
+      expect(
+        (login.terms_accepted_at as Date).getTime(),
+      ).toBeGreaterThanOrEqual(from.getTime() - 1000);
+    } finally {
+      await open.admin.unsafe(`
+        drop trigger terms_test_fail_once on users;
+        drop function terms_test_fail_once();`);
+    }
+
+    const signedIn = await call(open, "POST", "/api/auth/sign-in/email", {
+      payload: { email, password: PASSWORD },
+    });
+    expect(signedIn.statusCode).toBe(200);
+    const cookie = sessionCookie(signedIn)!;
+    // The session's self-heal provisions the domain user and copies the
+    // acceptance, with its one event.
+    expect((await call(open, "GET", "/v1/me", { cookie })).statusCode).toBe(
+      200,
+    );
+    const row = await termsColumns(open, email);
+    const login = await loginTerms(open, email);
+    expect(row.terms_accepted_at).toEqual(login.terms_accepted_at);
+    expect(row.terms_url).toBe(TERMS_URL);
+    expect(row.privacy_url).toBe(PRIVACY_URL);
+    expect(await termsEvents(open, row.id as string)).toHaveLength(1);
+    // Exactly once: later lookups find the row and write nothing.
+    await call(open, "GET", "/v1/me", { cookie });
+    expect(await termsEvents(open, row.id as string)).toHaveLength(1);
+  });
+
+  it("a body-supplied value for the three fields is refused, and an empty one ignored", async () => {
+    const bodies = [
+      { termsUrl: TERMS_URL },
+      { privacyUrl: PRIVACY_URL },
+      { termsAcceptedAt: "2026-01-01T00:00:00Z" },
+    ];
+    for (const [index, extra] of bodies.entries()) {
+      // Without terms configured: nothing is asked, and a body cannot
+      // record an acceptance.
+      const plainEmail = `body-plain-${index}@example.org`;
+      const plainAnswer = await call(plain, "POST", "/api/auth/sign-up/email", {
+        payload: {
+          name: "Body",
+          email: plainEmail,
+          password: PASSWORD,
+          ...extra,
+        },
+      });
+      expect(plainAnswer.statusCode).toBe(400);
+      expect(plainAnswer.json()).toMatchObject({ code: "FIELD_NOT_ALLOWED" });
+      expect(
+        await plain.admin`select id from auth."user" where email = ${plainEmail}`,
+      ).toHaveLength(0);
+      // With terms and the right header: the body cannot replace what the
+      // server records.
+      const openEmail = `body-open-${index}@example.org`;
+      const openAnswer = await call(open, "POST", "/api/auth/sign-up/email", {
+        payload: {
+          name: "Body",
+          email: openEmail,
+          password: PASSWORD,
+          ...Object.fromEntries(
+            Object.keys(extra).map((key) => [key, "https://example.org/other"]),
+          ),
+        },
+        headers: { [TERMS_ACCEPTED_HEADER]: ACCEPTED },
+      });
+      expect(openAnswer.statusCode).toBe(400);
+      expect(
+        await open.admin`select id from auth."user" where email = ${openEmail}`,
+      ).toHaveLength(0);
+    }
+
+    // An empty value is not a value: the library leaves it out.
+    const empty = await call(plain, "POST", "/api/auth/sign-up/email", {
+      payload: {
+        name: "Empty",
+        email: "body-empty@example.org",
+        password: PASSWORD,
+        termsUrl: "",
+        privacyUrl: null,
+        termsAcceptedAt: null,
+      },
+    });
+    expect(empty.statusCode).toBe(200);
+    await expectNoAcceptance(plain, "body-empty@example.org");
+
+    // Nor can a signed-in account set them later.
+    const cookie = sessionCookie(empty)!;
+    const updated = await call(plain, "POST", "/api/auth/update-user", {
+      cookie,
+      // The library's origin check, as a browser on the web app sends it.
+      headers: { origin: "http://localhost:3000" },
+      payload: { termsUrl: TERMS_URL, termsAcceptedAt: "2026-01-01T00:00:00Z" },
+    });
+    expect(updated.statusCode).toBe(400);
+    expect(updated.json()).toMatchObject({ code: "FIELD_NOT_ALLOWED" });
+    await expectNoAcceptance(plain, "body-empty@example.org");
+  });
+
+  it("the library's session answer holds no terms field", async () => {
+    const cookie = await signUp(open, "session-answer@example.org", {
+      [TERMS_ACCEPTED_HEADER]: ACCEPTED,
+    });
+    const session = await call(open, "GET", "/api/auth/get-session", {
+      cookie,
+    });
+    expect(session.statusCode).toBe(200);
+    expect(session.body).toContain("session-answer@example.org");
+    expect(session.body).not.toMatch(/terms|privacy/i);
   });
 });
 

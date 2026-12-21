@@ -450,7 +450,7 @@ export {
   provisionDomainUser,
   setUserLocale,
 } from "./users.js";
-export type { DomainUser, MembershipInfo, TermsAcceptance } from "./users.js";
+export type { DomainUser, MembershipInfo } from "./users.js";
 export {
   addMembership,
   createProject,

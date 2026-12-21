@@ -71,22 +71,18 @@ export async function findUserByEmail(
   return rows[0] ?? null;
 }
 
-/** A recorded acceptance of the installation's terms (milestone 18). */
-export interface TermsAcceptance {
-  acceptedAt: Date;
-  termsUrl: string;
-  privacyUrl: string;
-}
-
 /**
  * Inserts the domain user mirroring a freshly created auth user
  * (installation-level table, no tenant context needed). Idempotent: a
  * conflict on auth_user_id or email simply falls through to the select.
  *
- * With `terms`, the row carries the acceptance and an installation audit
- * event `terms.accepted` (actor and target the user, the two addresses as
+ * The terms acceptance (milestone 18) is copied from the login record,
+ * where the server's sign-up check wrote it in the same insert that created
+ * the account; when it is there, an installation audit event
+ * `terms.accepted` (actor and target the user, the two addresses as
  * metadata) is written in the same transaction, only when this call
- * inserted the row: an existing row is never given an acceptance.
+ * inserted the row. Every path that provisions (the sign-up hook, the
+ * session's self-heal) therefore records it exactly once.
  */
 export async function provisionDomainUser(
   db: Db,
@@ -96,14 +92,28 @@ export async function provisionDomainUser(
     name?: string | null;
     /** The language the account was created in (ADR 0016). */
     locale?: string | null;
-    /** The acceptance the sign-up proved; null or absent: none. */
-    terms?: TermsAcceptance | null;
   },
 ): Promise<DomainUser> {
   const email = input.email.toLowerCase();
   const displayName = input.name?.trim() || email.split("@")[0] || email;
-  const terms = input.terms ?? null;
   await db.transaction(async (tx) => {
+    const [login] = await tx
+      .select({
+        termsAcceptedAt: authSchema.user.termsAcceptedAt,
+        termsUrl: authSchema.user.termsUrl,
+        privacyUrl: authSchema.user.privacyUrl,
+      })
+      .from(authSchema.user)
+      .where(eq(authSchema.user.id, input.authUserId))
+      .limit(1);
+    const terms =
+      login?.termsAcceptedAt && login.termsUrl && login.privacyUrl
+        ? {
+            acceptedAt: login.termsAcceptedAt,
+            termsUrl: login.termsUrl,
+            privacyUrl: login.privacyUrl,
+          }
+        : null;
     const inserted = await tx
       .insert(schema.users)
       .values({

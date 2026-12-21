@@ -649,11 +649,18 @@ privacyUrl }`, default `null`). With both set, every account creation
   `TERMS_NOT_ACCEPTED` and no account. The first-setup owner is exempt
   because the setup token was consumed for that account, never because a
   setup-token header was sent. Migration `0114_terms_acceptance.sql`:
-  three nullable columns on `users` (`terms_accepted_at`, `terms_url`,
-  `privacy_url`), no backfill, under a 5 s `lock_timeout`; the account
-  stores the configured addresses with the server's time, with the
-  installation audit event `terms.accepted`. `/v1/me` does not expose
-  them. The migration runs with the API's release.
+  three nullable columns (`terms_accepted_at`, `terms_url`,
+  `privacy_url`) on the login record `auth."user"` and on `users`, no
+  backfill, every lock under a 5 s `lock_timeout`. The configured
+  addresses and the server's time are written in the same insert that
+  creates the login record (the library's `additionalFields`, which
+  refuses them in a sign-up or update body and leaves them out of its
+  answers), and copied to `users`, with the installation audit event
+  `terms.accepted`, by whichever path provisions the domain user (the
+  sign-up hook, or the session's self-heal if that hook failed), exactly
+  once. Neither `/v1/me` nor the library's session answer exposes them;
+  no contract changed for this. The migration runs with the API's
+  release.
   **Deploy window:** both values are unset by default, and while they are
   unset the API asks for nothing, so the API can deploy before or after
   the web app. Once they are set, the API refuses every sign-up and

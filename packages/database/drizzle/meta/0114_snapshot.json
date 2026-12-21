@@ -1,5 +1,5 @@
 {
-  "id": "d0b1924d-934f-43b4-ac6a-3551f71b29d0",
+  "id": "d5a5bc51-6e75-452f-b99e-ca94dac0d0d5",
   "prevId": "b1dc423e-1cef-4a6f-a765-1f0c4faf1f63",
   "version": "7",
   "dialect": "postgresql",
@@ -9056,6 +9056,24 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "terms_accepted_at": {
+          "name": "terms_accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "terms_url": {
+          "name": "terms_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "privacy_url": {
+          "name": "privacy_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

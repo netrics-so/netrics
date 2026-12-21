@@ -16,7 +16,6 @@ import {
   recordEmailSend,
   recordSetupOwner,
   type Database,
-  type TermsAcceptance,
 } from "@netrics/database";
 import {
   localeFromAcceptLanguage,
@@ -142,50 +141,44 @@ export function createAuthService(
       defaultLocale: config.defaultLocale,
     });
 
-  // Terms acceptance (milestone 18). The create hooks below get the same
-  // endpoint context object in `before` and `after` (the library's
-  // createWithHooks reads it once and hands it to both), so the acceptance
-  // proven in `before` is handed to `after` through it. Only the branches
-  // that checked the header put an entry here: the first-setup account
-  // never has one, whatever headers it sent.
-  const termsAcceptances = new WeakMap<object, TermsAcceptance>();
+  // Terms acceptance (milestone 18). What the checked branches below put
+  // on the new login record, in the same insert that creates it: the
+  // configured addresses the header was proven equal to, and the server's
+  // time. Every other creation gets the three fields null, whatever its
+  // body said (the library refuses them in a body anyway: input: false).
+  const NO_TERMS = {
+    termsAcceptedAt: null,
+    termsUrl: null,
+    privacyUrl: null,
+  } as const;
 
   /**
    * With terms configured, the sign-up must carry `x-netrics-terms-accepted`
    * equal to the configured addresses, else no account is created. The
-   * header is compared, never stored, logged or queried; what is stored is
-   * the configured addresses it was proven equal to, with the server's time.
+   * header is compared, never stored, logged or queried.
    */
-  const requireTermsAccepted = (context: HookContext) => {
+  const acceptTerms = (
+    context: HookContext,
+  ): {
+    termsAcceptedAt: Date | null;
+    termsUrl: string | null;
+    privacyUrl: string | null;
+  } => {
     const terms = config.terms;
     if (!terms) {
-      return;
+      return NO_TERMS;
     }
-    if (
-      !context ||
-      !termsAccepted(terms, context.headers?.get(TERMS_ACCEPTED_HEADER))
-    ) {
+    if (!termsAccepted(terms, context?.headers?.get(TERMS_ACCEPTED_HEADER))) {
       throw new APIError("BAD_REQUEST", {
         message: "The terms were not accepted.",
         code: "TERMS_NOT_ACCEPTED",
       });
     }
-    termsAcceptances.set(context, {
-      acceptedAt: new Date(),
+    return {
+      termsAcceptedAt: new Date(),
       termsUrl: terms.termsUrl,
       privacyUrl: terms.privacyUrl,
-    });
-  };
-
-  const takeTermsAcceptance = (
-    context: HookContext,
-  ): TermsAcceptance | null => {
-    if (!context) {
-      return null;
-    }
-    const acceptance = termsAcceptances.get(context) ?? null;
-    termsAcceptances.delete(context);
-    return acceptance;
+    };
   };
 
   const auth = betterAuth({
@@ -237,6 +230,33 @@ export function createAuthService(
           url,
           locale: await emailLocaleFor(user.id),
         });
+      },
+    },
+    user: {
+      // Terms acceptance (milestone 18): written only by the create hook
+      // below, in the same insert as the login record. input: false makes
+      // the library refuse them in a sign-up or update-user body (400
+      // FIELD_NOT_ALLOWED for a value that is set); returned: false keeps
+      // them out of every answer of the library (session, sign-up).
+      additionalFields: {
+        termsAcceptedAt: {
+          type: "date",
+          required: false,
+          input: false,
+          returned: false,
+        },
+        termsUrl: {
+          type: "string",
+          required: false,
+          input: false,
+          returned: false,
+        },
+        privacyUrl: {
+          type: "string",
+          required: false,
+          input: false,
+          returned: false,
+        },
       },
     },
     // user.changeEmail stays unset: the library's change of address (and
@@ -293,15 +313,19 @@ export function createAuthService(
                 invitation?.status === "pending" &&
                 invitation.email === user.email.toLowerCase()
               ) {
-                requireTermsAccepted(context);
-                return invitation.delivery === "email"
-                  ? { data: { ...user, emailVerified: true } }
-                  : undefined;
+                return {
+                  data: {
+                    ...user,
+                    ...acceptTerms(context),
+                    ...(invitation.delivery === "email"
+                      ? { emailVerified: true }
+                      : {}),
+                  },
+                };
               }
             }
             if (config.signup === "open") {
-              requireTermsAccepted(context);
-              return;
+              return { data: { ...user, ...acceptTerms(context) } };
             }
             const token = context?.headers?.get(SETUP_TOKEN_HEADER);
             const allowed =
@@ -320,7 +344,7 @@ export function createAuthService(
             // publishes the terms: exempt from them, by this branch having
             // consumed the token (never by the header's presence), and
             // nothing is recorded.
-            return { data: { ...user, emailVerified: true } };
+            return { data: { ...user, ...NO_TERMS, emailVerified: true } };
           },
           // Mirror every auth user into the installation-level domain users
           // table (the row tenants reference via memberships).
@@ -337,7 +361,6 @@ export function createAuthService(
                   context?.headers?.get("accept-language"),
                 ),
               ]),
-              terms: takeTermsAcceptance(context),
             });
             if (config.signup === "closed") {
               await recordSetupOwner(db, domainUser.id);
