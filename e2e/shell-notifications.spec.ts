@@ -11,6 +11,7 @@ import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { gotoReady } from "./support/ready.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
@@ -769,15 +770,19 @@ test.describe("outside the shell", () => {
       (window as unknown as { stayed?: boolean }).stayed = true;
     });
     await bar.getByTestId("notice-action").click();
+    // The reload is a new document: wait for it to load before reading it.
+    const reloaded = page.waitForEvent("load");
     await page
       .getByRole("alertdialog")
       .getByRole("button", { name: c.leave })
       .click();
-    await expect
-      .poll(() =>
-        page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed),
-      )
-      .toBeUndefined();
+    await reloaded;
+    await hydrated(page.getByTestId("deploy-notice-waiting"));
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { stayed?: boolean }).stayed,
+      ),
+    ).toBeUndefined();
     await expect(page.getByTestId("outside-shell-notes")).toHaveValue("");
     await expect(page.getByTestId("bottom-notice")).toHaveCount(0);
   });
