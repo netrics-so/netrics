@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
@@ -61,6 +61,27 @@ const removed = [
   "workspace-list",
   "health-badge",
   "studio-link",
+  // Read by nothing since the Data area and the old settings were rebuilt
+  // (stage 3 close-out review).
+  "setup-guide",
+  "key-paste",
+  "key-file-row",
+  "file-button",
+  "key-file-loaded",
+  "choice",
+  "choice-group",
+  "choice-row",
+  "choice-title",
+  "confirm-panel",
+  "disconnect-result",
+  "break-anywhere",
+  "contrast-fail",
+  "project-save-status",
+  "retention-dataset",
+  "retention-dataset-fields",
+  "freshness-list",
+  "freshness-overdue",
+  "toggle",
 ];
 
 // Read by the dashboard surfaces, the Studio and the stage 4 pages.
@@ -80,7 +101,37 @@ const kept = [
   "page-header",
 ];
 
+/** The words of the code that renders: apps/web and @netrics/ui, CSS aside. */
+function sourceWords(): Set<string> {
+  const words = new Set<string>();
+  for (const root of ["apps/web/src", "packages/ui/src"])
+    for (const file of readdirSync(root, { recursive: true }) as string[])
+      if (/\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file))
+        for (const word of readFileSync(`${root}/${file}`, "utf8").match(
+          /[\w-]+/g,
+        ) ?? [])
+          words.add(word);
+  return words;
+}
+
 describe("globals.css after the Build area", () => {
+  it("defines no class that no code names", () => {
+    const words = sourceWords();
+    const classes = new Set(
+      selectors.flatMap((selector) =>
+        [...selector.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]!),
+      ),
+    );
+    // A modifier built at run time (`device-frame--${kind}`) is read
+    // through its base and the template.
+    const unread = [...classes].filter((name) => {
+      if (words.has(name)) return false;
+      const base = name.split("--")[0]!;
+      return !(name.includes("--") && words.has(`${base}--`));
+    });
+    expect(unread).toEqual([]);
+  });
+
   it.each(removed)("defines no .%s any more", (name) => {
     expect(defines(name)).toBe(false);
   });

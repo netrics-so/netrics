@@ -397,7 +397,6 @@ export const LEGACY_WEB = [
   "apps/web/src/components/onboarding/**", // stage 4
   // The Studio's measure fields' connector icon (stage 5).
   "apps/web/src/components/sources/connector-icon.tsx", // stage 5
-  "apps/web/src/components/confirm-dialog.tsx", // stage 5
   "apps/web/src/components/deploy-watcher.tsx", // stage 4
   "apps/web/src/components/nav.tsx", // stage 4
   "apps/web/src/components/project-select.tsx", // stage 5

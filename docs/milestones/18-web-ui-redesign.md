@@ -409,9 +409,8 @@ past the end, a result filter). Light and dark, English and German, at
 
 Open issues of the stage, with the stage that owns each:
 
-- #1181 (before the merge to main): the reference editor's number
-  reading can outlive its evidence, and a single value ignores a
-  standing answer.
+- #1181: the reference editor's number reading and a single value's
+  standing answer; fixed during stage 3 (#1203).
 - #1161 (stage 5): one endpoint for a custom API's connections with
   their state.
 - #1170 (stage 5): manual tables accept empty keys and name no value for
@@ -422,9 +421,7 @@ Open issues of the stage, with the stage that owns each:
 - #1087 and #1114 (stage 5): unit tests that fail under parallel load
   (`kiosk-client.test.ts`, `workspace-gone-routes.test.ts`) or depend on
   the wall clock (`time-grain-journey` near 08:00 UTC).
-- #1066 (closed by #1086 in substance: tables drop columns below
-  1020 px; the issue is still open because `Closes` does not close on
-  the integration branch).
+- #1066: closed (tables drop columns below 1020 px, #1086).
 
 Filed from the spec walk: #1187 (filter tiles fill the first screen on
 phones), done in stage 3.
@@ -578,24 +575,31 @@ Templates (the new index, the two install wizards, the installed App
 Portfolio, the Developer Portfolio's products, the template update),
 Goals, Themes and the theme editor, Screens, the screen flyout and
 pairing (also `/devices/approve`). `dashboards.css`, `goals.css` and
-`screens.css` are deleted. `globals.css` keeps only what the dashboard
-surfaces, the Studio and stage 4 read (`globals-css.test.ts` pins both
-lists): `.tile-grid` and `.tile-skeleton` stay for TV mode's and the
-Studio's own `[dashboardId]/loading.tsx` and go when `tv/` and `studio/`
-get their own boundaries. `LEGACY_WEB` holds no Build file but the
+`screens.css` are deleted. `globals.css` has no Build rule left, and no
+rule for a class that no code names (the close-out also removed the Data
+area's and the old settings' leftovers, such as the old key file field,
+the OAuth choice rows and the retention fields); what it keeps is read
+by the dashboard surfaces, the Studio or the pages of stage 4.
+`globals-css.test.ts` pins the removed and the kept classes and fails on
+a class that no code in `apps/web` or `@netrics/ui` names. `.tile-grid`
+and `.tile-skeleton` stay for TV mode's and the Studio's own
+`[dashboardId]/loading.tsx` and go when `tv/` and `studio/` get their own
+boundaries. `LEGACY_WEB` holds no Build file but the
 Studio's page (stage 5) and those two boundary files; TV mode's files pass
 the token rules as they are, so they are listed nowhere. What else stays
 in it is labelled with its stage (stage 4: sign-in, onboarding, OAuth,
-team, settings, the kiosk and the pages outside the workspace; stage 5:
-the Studio's expression builder, format editor, connector icon, goal
-form, project select and the confirmation dialog).
+team, settings, the kiosk and the pages outside the workspace, the old
+top navigation and the new deployment notice; stage 5: the Studio's
+expression builder, format editor, connector icon, goal form and project
+select). The confirmation dialog left the list: it is built from
+`@netrics/ui` only.
 
 The close-out ran every check on the branch: unit tests (12,527 passed, 6 skipped), the
 format, lint and type checks, the web build check, the OpenAPI check (no
 change: the stage changed no contract), every journey in English and
 German (1,101 passed, 7 skipped), and the visual checks: the Build and pages suites in
 Chromium, WebKit and Firefox and the gallery in Chromium locally
-(build 275 passed, pages 334, gallery 41); CI ran every suite in every engine (the gallery in WebKit and Firefox only there).
+(build 275 passed, pages 334, gallery 41); CI on this close-out's PR (#1326) ran every suite in every engine; the gallery in WebKit and Firefox ran only there.
 
 **Expected failures:** none. No journey is marked `test.fixme`; the
 skipped journeys are language-specific on purpose (a German check in the
@@ -637,8 +641,12 @@ scoped screen's flyout, Pair a screen and `/devices/approve`; the
 Studio's "Show on screens" dialog and the theme previews once. Light
 and dark, English and German, at 320, 375, 768, 1280 and 1920 px (500
 screenshots), with a horizontal-overflow check at every one of them,
-and the keyboard once per page. The Studio's goal dialog was not
-opened in this walk.
+and the keyboard once per page. The Studio's goal dialog ("New goal…"
+on a goal widget) was opened once per language, light and dark, at 1280
+and 375 px: complete and usable, and pixel-identical with the base's
+CSS put back (every rule this stage removed from `globals.css`;
+`goals.css` had no importer). In dark it stays light, as before: the
+Studio keeps its old tokens (stage 1's known gap).
 
 | Spec section                                                                                  | State                                                                                                           | Issue        |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------ |
@@ -657,6 +665,7 @@ opened in this walk.
 | Keyboard only                                                                                 | Met: header, tiles, toolbar, then each card's or row's link and its menu; a flyout keeps Tab inside             | –            |
 | Phones: filter tiles compact, two per row                                                     | Two per row at 375 px; one per row where the group is narrower than 340 px (320 px), so no label is cut (#1231) | Owner        |
 | Empty slides on thumbnails                                                                    | Drawn as a dark block; the seed's dashboards have empty first slides                                            | #1220        |
+| The Studio's goal dialog and "Show on screens" dialog, the theme previews                     | Met; both dialogs look as at the stage's start                                                                  | –            |
 | TV, kiosk and Studio canvas baselines unchanged                                               | Met: the nine baselines byte-identical                                                                          | –            |
 
 No new deviation was found; the small items the walk met are already on

@@ -228,53 +228,10 @@ form.inline {
   display: none;
 }
 
-.setup-guide {
-  margin-bottom: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--raised);
-  font-size: var(--size-13);
-}
-
-.setup-guide summary {
-  cursor: pointer;
-}
-
-.setup-guide ol {
-  margin: 8px 0 0;
-  padding-left: 20px;
-}
-
-.setup-guide li + li {
-  margin-top: 4px;
-}
-
-.setup-guide p {
-  margin: 8px 0 0;
-}
-
-.setup-guide a {
-  white-space: nowrap;
-}
-
 .field .field-error {
   margin: 0;
   font-size: var(--size-12);
   color: var(--danger);
-}
-
-textarea.key-paste {
-  font-family: var(--font-mono);
-  font-size: var(--size-12);
-  resize: vertical;
-}
-
-.key-file-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 
 .visually-hidden {
@@ -284,37 +241,6 @@ textarea.key-paste {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.field label.file-button {
-  display: inline-block;
-  font-size: var(--size-15);
-  font-weight: 600;
-  color: var(--text);
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  padding: 8px 14px;
-  cursor: pointer;
-}
-
-.field label.file-button:hover {
-  background: var(--raised);
-}
-
-.field input:focus-visible + label.file-button {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.field label.file-button.disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.key-file-loaded {
-  font-size: var(--size-13);
-  color: var(--accent-text);
 }
 
 button.link-button {
@@ -339,9 +265,8 @@ button.link-button:hover:not(:disabled) {
   margin-top: 6px;
 }
 
-/* Boolean settings: a 30 × 18 pill. Opt in with .toggle; the Studio's
-   inspector and slide settings use it for their switches. */
-input[type="checkbox"].toggle,
+/* Boolean settings: a 30 × 18 pill, for the Studio's inspector and slide
+   settings. */
 .studio-inspector label.check > input[type="checkbox"],
 .rail-slide label.check > input[type="checkbox"] {
   -webkit-appearance: none;
@@ -359,7 +284,6 @@ input[type="checkbox"].toggle,
   transition: background-color 150ms;
 }
 
-input[type="checkbox"].toggle::before,
 .studio-inspector label.check > input[type="checkbox"]::before,
 .rail-slide label.check > input[type="checkbox"]::before {
   content: "";
@@ -374,13 +298,11 @@ input[type="checkbox"].toggle::before,
   transition: transform 150ms;
 }
 
-input[type="checkbox"].toggle:checked,
 .studio-inspector label.check > input[type="checkbox"]:checked,
 .rail-slide label.check > input[type="checkbox"]:checked {
   background: var(--accent);
 }
 
-input[type="checkbox"].toggle:checked::before,
 .studio-inspector label.check > input[type="checkbox"]:checked::before,
 .rail-slide label.check > input[type="checkbox"]:checked::before {
   transform: translateX(12px);
@@ -395,20 +317,17 @@ input[type="checkbox"].toggle:checked::before,
   border-left: 2px solid var(--border);
 }
 
-input[type="checkbox"].toggle:focus,
 .studio-inspector label.check > input[type="checkbox"]:focus,
 .rail-slide label.check > input[type="checkbox"]:focus {
   box-shadow: none;
 }
 
-input[type="checkbox"].toggle:focus-visible,
 .studio-inspector label.check > input[type="checkbox"]:focus-visible,
 .rail-slide label.check > input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-input[type="checkbox"].toggle:disabled,
 .studio-inspector label.check > input[type="checkbox"]:disabled,
 .rail-slide label.check > input[type="checkbox"]:disabled {
   opacity: 0.5;
@@ -416,8 +335,6 @@ input[type="checkbox"].toggle:disabled,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  input[type="checkbox"].toggle,
-  input[type="checkbox"].toggle::before,
   .studio-inspector label.check > input[type="checkbox"],
   .studio-inspector label.check > input[type="checkbox"]::before,
   .rail-slide label.check > input[type="checkbox"],
@@ -595,103 +512,9 @@ button.danger:hover:not(:disabled) {
   margin-top: 3px;
 }
 
-/* ─── OAuth connections: connect, finish setup, disconnect (#136) ──────── */
-
-.choice-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: none;
-  min-width: 0;
-}
-
-.choice-group legend {
-  margin-bottom: 4px;
-  padding: 0;
-  font-size: 13px;
-  color: var(--text-2);
-  font-weight: 600;
-}
-
-.choice-group .help {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.choice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: var(--radius-control);
-  font-size: 14px;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
-.choice:has(input:checked) {
-  border-color: var(--accent);
-  box-shadow: var(--selection-ring);
-  background: var(--accent-wash);
-}
-
-.choice input {
-  margin-top: 3px;
-}
-
-.choice-title {
-  font-weight: 600;
-}
-
-.choice-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-}
-
-.confirm-panel {
-  margin: 4px 0 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--danger-border);
-  background: var(--danger-wash);
-  border-radius: var(--radius-control);
-  font-size: 14px;
-}
-
-.confirm-panel h3 {
-  margin: 0 0 6px;
-  font-size: 15px;
-}
-
-.confirm-panel p {
-  margin: 0 0 6px;
-}
-
-.confirm-panel .actions {
-  margin-bottom: 0;
-}
-
-.disconnect-result p {
-  margin: 0;
-}
-
-.disconnect-result p + p {
-  margin-top: 6px;
-}
-
 .notice a {
   color: inherit;
   text-decoration: underline;
-}
-
-/* Long unbroken words (environment variable names) wrap at phone width. */
-.break-anywhere {
-  overflow-wrap: anywhere;
 }
 
 /* The replace-key form inside the key card (ADR 0014). */
@@ -934,19 +757,6 @@ button.danger:hover:not(:disabled) {
 }
 
 /* ─── Studio slides (ADR 0015, #220) ─────────────────────────────────── */
-
-/* A connection's freshness streams (ADR 0025): one line per stream. */
-.freshness-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 6px;
-}
-
-.freshness-overdue {
-  color: var(--warning-text);
-}
 
 /* Slides fade in over 400 ms; with reduced motion they just switch. */
 .studio-slide-enter {
@@ -1431,10 +1241,6 @@ button.danger:hover:not(:disabled) {
   font-family: var(--font-mono);
 }
 
-.studio .contrast-fail {
-  color: var(--danger);
-}
-
 .studio .contrast-warn {
   color: var(--warning-text);
 }
@@ -1635,11 +1441,6 @@ button.danger:hover:not(:disabled) {
   color: var(--muted);
 }
 
-.project-save-status {
-  margin: 4px 0 0;
-  font-size: var(--size-12);
-}
-
 /* Area pages: title, one-line meta, actions on the right. */
 .page-header {
   display: flex;
@@ -1708,27 +1509,6 @@ a.button.primary:hover {
 .group-by-choice select {
   width: auto;
   min-width: 0;
-}
-
-/* Dataset retention per connection (#492): one bordered choice per dataset. */
-.retention-dataset {
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-4, 1rem);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-.retention-dataset legend {
-  padding: 0 0.4rem;
-  overflow-wrap: anywhere;
-}
-.retention-dataset-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.75rem;
-}
-.retention-dataset .page-meta {
-  margin: 0;
 }
 
 /* A store-template update concerning this dashboard (11E): Studio
