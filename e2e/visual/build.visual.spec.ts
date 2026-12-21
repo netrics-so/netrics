@@ -879,7 +879,12 @@ test.describe("theme-editor", () => {
       await colour("border").fill("#2a");
       await colour("border").press("Tab");
       await expect(colour("border")).toHaveAttribute("aria-invalid", "true");
-      await checkBuildPage(page, "theme-editor-blocked", v, { window: true });
+      // The sample slide shows the chosen text below AA on purpose (as in
+      // theme-editor-warn): its colours are the state; axe checks the rest.
+      await checkBuildPage(page, "theme-editor-blocked", v, {
+        window: true,
+        axeExclude: ['[data-testid="theme-preview"]'],
+      });
     });
   });
 });
