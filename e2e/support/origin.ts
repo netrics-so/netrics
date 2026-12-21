@@ -10,3 +10,13 @@ export const WEB_PORT = Number(process.env.NETRICS_E2E_WEB_PORT ?? 3000);
 export const API_PORT = Number(process.env.NETRICS_E2E_API_PORT ?? 3001);
 export const ORIGIN = `http://localhost:${WEB_PORT}`;
 export const API = `http://localhost:${API_PORT}`;
+
+/**
+ * The SMTP port of the mail sink (e2e/support/mail-sink.ts) that the
+ * `mail` journeys' stack and the `admin` visual suite's stack start
+ * (e2e/support/stack.ts): NETRICS_E2E_MAIL_PORT, default 3225. Its HTTP
+ * side takes any free port on 127.0.0.1 and says which on its first line;
+ * Playwright hands that port to the tests as NETRICS_MAIL_SINK_PORT
+ * (mailSinkServer in stack.ts), so a run needs only this one port fixed.
+ */
+export const MAIL_PORT = Number(process.env.NETRICS_E2E_MAIL_PORT ?? 3225);

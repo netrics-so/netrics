@@ -315,6 +315,42 @@ describe("password reset", () => {
     expect(again.json()).toMatchObject({ code: "INVALID_TOKEN" });
   });
 
+  it("after reset-password answers 200, another session's first getSession is null", async () => {
+    await signUp("judy@example.com", "old-password-1", "Judy");
+    const other = sessionCookie(
+      await signIn("judy@example.com", "old-password-1"),
+    );
+    expect(other).toBeTruthy();
+    const session = (cookie: string) =>
+      app.inject({
+        method: "GET",
+        url: "/api/auth/get-session",
+        headers: { cookie },
+      });
+    expect((await session(other!)).json()).not.toBeNull();
+
+    expect((await requestReset("judy@example.com")).statusCode).toBe(200);
+    const mail = sentEmails.findLast(
+      (m) => m.kind === "password-reset" && m.to === "judy@example.com",
+    );
+    const token = new URL(mail!.url).pathname.split("/").pop()!;
+    const reset = await resetPassword(token, "new-password-2");
+    expect(reset.statusCode).toBe(200);
+
+    // The very first look after the answer: no waiting, no retry. The
+    // library deletes the sessions before it writes the password and
+    // answers (e2e/mail/reset-link-journey.spec.ts relies on it).
+    const first = await session(other!);
+    expect(first.statusCode).toBe(200);
+    expect(first.json()).toBeNull();
+    const me = await app.inject({
+      method: "GET",
+      url: "/v1/me",
+      headers: { cookie: other! },
+    });
+    expect(me.statusCode).toBe(401);
+  });
+
   it("sends the invalid-token marker to the page for an unknown link", async () => {
     const callbackURL = encodeURIComponent(`${webOrigin}/reset-password`);
     const opened = await app.inject({

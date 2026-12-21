@@ -3,6 +3,13 @@
 # baselines. Extra arguments go to `playwright test` (for example a file
 # name filter or --project=webkit).
 #
+# The `admin` suite runs on a stack of its own (mail and terms,
+# playwright.visual.config.ts): a first filter argument `admin` (or one
+# starting with it, as `admin.visual`) runs it
+# (NETRICS_VISUAL_SUITE=admin). With NETRICS_VISUAL_SUITE unset and no
+# filter, the default stack's specs run, then the `admin` suite's, and the
+# run fails if either does. Another filter runs the default stack only.
+#
 # The browsers run in the official Playwright image of exactly the
 # installed Playwright version, pinned by digest, always as linux/amd64,
 # so a Mac and CI render the same pixels. The image runs the installed
@@ -79,4 +86,42 @@ if [[ -z "$ready" ]]; then
 fi
 
 export NETRICS_VISUAL_WS_ENDPOINT="ws://127.0.0.1:$port/"
-pnpm exec playwright test --config playwright.visual.config.ts "$@"
+
+# The first filter argument (not an option, nor an option's value).
+filter=""
+expects_value=""
+for argument in "$@"; do
+  if [[ -n "$expects_value" ]]; then
+    expects_value=""
+    continue
+  fi
+  case "$argument" in
+    -g | --grep | --grep-invert | --project | --shard | -j | --workers | \
+      --repeat-each | --retries | --timeout | --max-failures | --reporter | \
+      -c | --config | --output | --trace)
+      expects_value=1
+      ;;
+    -*) ;;
+    *)
+      filter="$argument"
+      break
+      ;;
+  esac
+done
+
+run() {
+  pnpm exec playwright test --config playwright.visual.config.ts "$@"
+}
+
+if [[ -n "${NETRICS_VISUAL_SUITE:-}" ]]; then
+  run "$@"
+elif [[ "$filter" == admin* ]]; then
+  NETRICS_VISUAL_SUITE=admin run "$@"
+elif [[ -n "$filter" ]]; then
+  run "$@"
+else
+  status=0
+  run "$@" || status=$?
+  NETRICS_VISUAL_SUITE=admin run "$@" || status=$?
+  exit "$status"
+fi

@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 import e2e from "./playwright.config.ts";
 import { ORIGIN } from "./e2e/support/origin.ts";
+import { MAIL_ENV, TERMS_ENV, mailSinkServer } from "./e2e/support/stack.ts";
 import { suiteSpecs } from "./e2e/visual/suite.ts";
 
 /**
@@ -30,9 +31,20 @@ if (!wsEndpoint) {
  * CI splits the checks in suites that each get their own shards
  * (NETRICS_VISUAL_SUITE: `gallery`, `build`, `admin` or `pages`;
  * e2e/visual/suite.ts).
- * Unset (a local run) is everything.
+ * Unset (a local run) is every suite of the default stack; scripts/visual.sh
+ * runs `admin` after it.
  */
 const suite = suiteSpecs(process.env.NETRICS_VISUAL_SUITE);
+/**
+ * The `admin` suite's own stack: the API sends mail to the sink
+ * (e2e/support/mail-sink.ts) and names invented terms (e2e/support/stack.ts),
+ * so the entry pages show what an installation with mail and terms shows
+ * and the address confirmation's gate is on (admin-seed.ts confirms the
+ * accounts whose states need a workspace). Nobody reads the mails. Every
+ * other suite keeps the default stack.
+ */
+const mailStack = process.env.NETRICS_VISUAL_SUITE === "admin";
+
 const ignored = (...specs: string[]) => [...suite.testIgnore, ...specs];
 
 const servers = [e2e.webServer ?? []].flat();
@@ -95,11 +107,18 @@ export default defineConfig({
     },
   ],
   // The API and the web app; not the custom API fixture, which no visual
-  // check reads.
-  webServer: servers
-    .filter((server) => !server.command.includes("custom-api-fixture"))
-    .map((server) => ({
-      ...server,
-      reuseExistingServer: false,
-    })),
+  // check reads. The `admin` suite adds the sink and the API's mail and
+  // terms settings.
+  webServer: [
+    ...(mailStack ? [mailSinkServer()] : []),
+    ...servers
+      .filter((server) => !server.command.includes("custom-api-fixture"))
+      .map((server) => ({
+        ...server,
+        reuseExistingServer: false,
+        ...(mailStack && server.command.includes("apps/server/dist")
+          ? { env: { ...server.env, ...MAIL_ENV, ...TERMS_ENV } }
+          : {}),
+      })),
+  ],
 });

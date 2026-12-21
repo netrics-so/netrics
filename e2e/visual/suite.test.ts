@@ -68,9 +68,12 @@ describe("suiteSpecs", () => {
     expect(run("gallery")).toEqual(["gallery.visual.spec.ts"]);
   });
 
-  it("unset matches every spec", () => {
-    expect(run(undefined)).toEqual(SPECS);
-    expect(run("")).toEqual(SPECS);
+  it("unset ignores admin.visual.spec.ts", () => {
+    const others = SPECS.filter((file) => file !== "admin.visual.spec.ts");
+    expect(run(undefined)).toEqual(others);
+    expect(run("")).toEqual(others);
+    expect(others).toContain("gallery.visual.spec.ts");
+    expect(others).toContain("tv-safety.visual.spec.ts");
   });
 
   it("an unknown suite throws", () => {

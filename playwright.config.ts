@@ -35,8 +35,10 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   // The visual checks have their own config and container
   // (playwright.visual.config.ts, `pnpm visual`); the development-mode
-  // journeys theirs (playwright.dev.config.ts, `pnpm web:dev-journeys`).
-  testIgnore: ["visual/**", "dev-mode/**"],
+  // journeys theirs (playwright.dev.config.ts, `pnpm web:dev-journeys`);
+  // the journeys with mail theirs (playwright.mail.config.ts,
+  // `pnpm e2e:mail`).
+  testIgnore: ["visual/**", "dev-mode/**", "mail/**"],
   // Journeys run in parallel, each in its own workspace. On a database this
   // small their serializable data transactions still conflict now and then
   // (shared index pages, sequential scans); the API retries those with

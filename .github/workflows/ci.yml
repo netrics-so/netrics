@@ -184,18 +184,81 @@ jobs:
             test-results/
           retention-days: 14
 
-  # The required check (CLAUDE.md, branch protection): every shard passed.
+  # The journeys with mail (`pnpm e2e:mail`, playwright.mail.config.ts):
+  # their own stack, whose API sends mail to the sink on the loopback
+  # address (e2e/support/mail-sink.ts), in one language. No secret: the
+  # sink keeps mails in memory and nothing leaves the runner. The config
+  # moves the servers to their own ports, so BETTER_AUTH_URL and
+  # WEB_ORIGIN are not set here.
+  e2e-mail:
+    name: e2e (mail)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: netrics
+          POSTGRES_PASSWORD: netrics
+          POSTGRES_DB: netrics
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U netrics -d netrics"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://netrics_app:netrics_app@localhost:5432/netrics
+      DATABASE_MIGRATION_URL: postgres://netrics:netrics@localhost:5432/netrics
+      DATABASE_SCHEDULER_URL: postgres://netrics_scheduler:netrics_scheduler@localhost:5432/netrics
+      BETTER_AUTH_SECRET: netrics-dev-only-insecure-secret-000000
+      NETRICS_EXCHANGE_RATES: "off"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm db:migrate
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e:mail
+      # A failing journey's trace and report hold the links mailed to its
+      # throwaway accounts on this runner's database, which is gone with
+      # the job; nothing else of the sink is kept.
+      - name: Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-mail
+          path: |
+            playwright-report/mail/
+            test-results/mail/
+          retention-days: 14
+
+  # The required check (CLAUDE.md, branch protection): every shard and
+  # the journeys with mail passed. Both results are tested: with
+  # `if: always()`, a job that is only listed in `needs` would leave this
+  # one green when it failed.
   e2e:
-    needs: e2e-shard
+    needs: [e2e-shard, e2e-mail]
     if: always()
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 5
     steps:
-      - name: Every shard passed
-        run: test "$RESULT" = success
+      - name: Every shard and the journeys with mail passed
+        run: test "$SHARDS" = success && test "$MAIL" = success
         env:
-          RESULT: ${{ needs.e2e-shard.result }}
+          SHARDS: ${{ needs.e2e-shard.result }}
+          MAIL: ${{ needs.e2e-mail.result }}
 
   # Visual checks (ADR 0033): screenshots of the component gallery and the
   # dashboard surfaces against the baselines in e2e/visual/__screenshots__,
