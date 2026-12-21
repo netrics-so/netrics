@@ -19,6 +19,7 @@ import { startWorkspace } from "./support/session.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
 import { bodyRows } from "./support/table.ts";
 import { becomeViewer } from "./support/viewer.ts";
+import { openPage } from "./support/ready.ts";
 
 /**
  * The Goals page (stage 3 of the web UI redesign, spec "Goals"): a list
@@ -185,11 +186,10 @@ async function chooseMatching(page: Page, control: Locator, name: RegExp) {
   await expect(popup).toHaveCount(0);
 }
 
-/** The goals page, loaded and hydrated (a tile answers). */
+/** The goals page, loaded and hydrated (the shell and the page). */
 async function openGoals(page: Page, locale: Locale, path: string) {
-  await page.goto(path);
+  await openPage(page, path);
   await expect(table(page, locale)).toBeVisible();
-  await expect(page.locator("html[data-palette-shortcut]")).toHaveCount(1);
 }
 
 test("New goal for a revenue metric needs a currency; with one it is created and its row shows the value of the target", async ({

@@ -5,7 +5,7 @@ import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { screensDe } from "../apps/web/src/messages/screens/de.ts";
 import { screensEn } from "../apps/web/src/messages/screens/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
-import { gotoReady } from "./support/ready.ts";
+import { openPage } from "./support/ready.ts";
 import { SCREEN_NAMES, seedScreens } from "./support/screens.ts";
 import { startWorkspace } from "./support/session.ts";
 
@@ -46,7 +46,7 @@ test("Revoke in the row menu asks in a dialog that names the screen; Cancel keep
   const { workspaceId } = await startWorkspace(page, locale);
   await seedScreens(page, workspaceId);
   const $ = list(page, locale);
-  await gotoReady(page, `/workspaces/${workspaceId}/screens`);
+  await openPage(page, `/workspaces/${workspaceId}/screens`);
   const description = (online: number, total: number) =>
     page.getByText(fill(t.description, { online, total }), { exact: true });
   await expect(description(1, 3)).toBeVisible();

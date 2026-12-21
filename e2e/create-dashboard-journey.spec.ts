@@ -11,7 +11,7 @@ import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { hydrated } from "./support/hydrated.ts";
-import { gotoReady } from "./support/ready.ts";
+import { gotoReady, openPage } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
 import { becomeRole } from "./support/viewer.ts";
@@ -67,7 +67,7 @@ function flyout$(page: Page, locale: Locale) {
 }
 
 async function openList(page: Page, workspaceId: string, query = "") {
-  await gotoReady(page, `/workspaces/${workspaceId}/dashboards${query}`);
+  await openPage(page, `/workspaces/${workspaceId}/dashboards${query}`);
 }
 
 async function readDashboards(page: Page, workspaceId: string) {
