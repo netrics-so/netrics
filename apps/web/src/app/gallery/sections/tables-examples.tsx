@@ -5,6 +5,7 @@ import {
   chipLeastWidth,
   DataTable,
   DataTableName,
+  type DataTableActionColumn,
   type DataTableColumn,
 } from "@netrics/ui/components/data-table";
 import {
@@ -825,6 +826,196 @@ export function ChipNames() {
       locale={locale}
       empty={null}
     />
+  );
+}
+
+type Invite = {
+  id: string;
+  email: string;
+  role: "owner" | "admin" | "editor";
+  days: number;
+};
+
+/** Sample addresses under example.org; the owner's may not be revoked. */
+const INVITES: Invite[] = [
+  { id: "ada", email: "ada@example.org", role: "editor", days: 6 },
+  { id: "grace", email: "grace@example.org", role: "admin", days: 2 },
+  { id: "linus", email: "linus@example.org", role: "owner", days: 5 },
+];
+
+/**
+ * A row action alone (#1307): Revoke on each open invitation, the
+ * owner's disabled with its reason; no row link, no menu. Revoke asks
+ * in a modal, as the Team page does.
+ */
+export function ActionInvites() {
+  const t = useT("gallery.tables");
+  const [revoking, setRevoking] = useState<Invite | null>(null);
+  const [shown, setShown] = useState<Invite | null>(null);
+  const columns: (DataTableColumn<Invite> | DataTableActionColumn<Invite>)[] = [
+    {
+      id: "email",
+      label: t("actionEmail"),
+      role: "primary",
+      cell: (invite) => <DataTableName title={invite.email} />,
+    },
+    {
+      id: "role",
+      label: t("actionRole"),
+      cell: (invite) => t(`actionRoles.${invite.role}`),
+    },
+    {
+      id: "expires",
+      label: t("actionExpires"),
+      priority: "low",
+      cell: (invite) => t("actionExpiresIn", { days: invite.days }),
+    },
+    {
+      kind: "action",
+      id: "revoke",
+      label: t("actionColumn"),
+      rowAction: (invite) => ({
+        label: t("actionRevoke"),
+        tone: "danger",
+        ...(invite.role === "owner"
+          ? { disabled: true, disabledReason: t("actionOwnerReason") }
+          : {
+              onClick: () => {
+                setShown(invite);
+                setRevoking(invite);
+              },
+            }),
+      }),
+    },
+  ];
+  return (
+    <>
+      <DataTable<Invite>
+        label={t("actionInvitesLabel")}
+        data-testid="gallery-table-action"
+        columns={columns}
+        rows={INVITES}
+        rowKey={(invite) => invite.id}
+        empty={null}
+      />
+      <Modal
+        open={revoking !== null}
+        onOpenChange={(open) => {
+          if (!open) setRevoking(null);
+        }}
+        tone="danger"
+        icon="trash"
+        title={t("actionRevokeTitle", { email: shown?.email ?? "" })}
+        description={t("actionRevokeDescription")}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setRevoking(null)}>
+              {t("cancel")}
+            </Button>
+            <Button variant="danger" onClick={() => setRevoking(null)}>
+              {t("actionRevoke")}
+            </Button>
+          </>
+        }
+      />
+    </>
+  );
+}
+
+type ArchivedProject = { id: "spring" | "legacy" };
+
+const ARCHIVED: ArchivedProject[] = [{ id: "spring" }, { id: "legacy" }];
+
+/**
+ * A row action beside the row menu, in a box of a phone's width
+ * (#1307): the rows stack at every size, Unarchive at the end of each
+ * row's second line, under the menu; the row is a link.
+ */
+export function ActionProjects() {
+  const t = useT("gallery.tables");
+  const [unarchiving, setUnarchiving] = useState<ArchivedProject | null>(null);
+  const [shown, setShown] = useState<ArchivedProject | null>(null);
+  const name = (project: ArchivedProject) =>
+    t(`actionProjectNames.${project.id}`);
+  const contents = (project: ArchivedProject) =>
+    project.id === "spring"
+      ? t("actionContentsSpring")
+      : t("actionContentsLegacy");
+  const columns: (
+    DataTableColumn<ArchivedProject> | DataTableActionColumn<ArchivedProject>
+  )[] = [
+    {
+      id: "name",
+      label: t("actionProject"),
+      role: "primary",
+      cell: (project) => (
+        <DataTableName
+          icon={<Icon name="folder" size={16} />}
+          title={name(project)}
+        />
+      ),
+    },
+    {
+      id: "contents",
+      label: t("actionContents"),
+      omittable: true,
+      cell: contents,
+    },
+    {
+      kind: "action",
+      id: "unarchive",
+      label: t("actionColumn"),
+      rowAction: (project) => ({
+        label: t("actionUnarchive"),
+        onClick: () => {
+          setShown(project);
+          setUnarchiving(project);
+        },
+      }),
+    },
+  ];
+  return (
+    <div className="max-w-96 min-w-0">
+      <DataTable<ArchivedProject>
+        label={t("actionProjectsLabel")}
+        data-testid="gallery-table-action-menu"
+        columns={columns}
+        rows={ARCHIVED}
+        rowKey={(project) => project.id}
+        rowLink={(project, content) => (
+          <Link
+            href={`/gallery/page-frame?project=${project.id}`}
+            prefetch={false}
+          >
+            {content}
+          </Link>
+        )}
+        rowMenuLabel={(project) => t("menuLabel", { name: name(project) })}
+        rowMenu={() => (
+          <DropdownMenuItem icon="pencil">{t("edit")}</DropdownMenuItem>
+        )}
+        phoneDetail={contents}
+        empty={null}
+      />
+      <Modal
+        open={unarchiving !== null}
+        onOpenChange={(open) => {
+          if (!open) setUnarchiving(null);
+        }}
+        title={t("actionUnarchiveTitle", { name: shown ? name(shown) : "" })}
+        description={t("actionUnarchiveDescription")}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setUnarchiving(null)}>
+              {t("cancel")}
+            </Button>
+            <Button onClick={() => setUnarchiving(null)}>
+              {t("actionUnarchive")}
+            </Button>
+          </>
+        }
+      />
+    </div>
   );
 }
 

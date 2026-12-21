@@ -1732,6 +1732,55 @@
   [data-dt] > table > thead > tr > [data-place="menu"] {
     padding: var(--dt-stack-zero, 0);
   }
+  /* The row action (#1307; data-action on the box, "menu" with a row
+     menu): the track before the menu's (after an empty one taking the
+     spare width, if the table has no fill column). Stacked, the end of
+     the row's second line, across the status and menu tracks, whose
+     ends are fixed then (so a wider button widens the status track, not
+     the menu's), 0.5 rem under the first line, so its tap area and the
+     menu's never overlap; that line of the primary cell stays in the
+     name's track beside it. */
+  [data-dt][data-action] > table > * > tr {
+    --dt-stack-columns: var(--dt-stack) minmax(min-content, 1fr) 0.75rem
+      minmax(auto, max-content) 0 0;
+  }
+  [data-dt][data-action="menu"] > table > * > tr {
+    --dt-stack-columns: var(--dt-stack) minmax(min-content, 1fr) 0.75rem
+      minmax(auto, max-content) 0.75rem 2.75rem;
+  }
+  [data-dt] [data-place="action"] {
+    --dt-stack-column: var(--dt-stack) 3 / -1;
+    grid-column: var(--dt-stack-column, -2 / -1);
+    --dt-stack-row: var(--dt-stack) 2;
+    grid-row-start: var(--dt-stack-row, auto);
+    --dt-stack-justify: var(--dt-stack) end;
+    justify-self: var(--dt-stack-justify, auto);
+  }
+  [data-dt][data-action="menu"] [data-place="action"] {
+    grid-column: var(--dt-stack-column, -3 / -2);
+  }
+  [data-dt] > table > * > tr > [data-place="action"] {
+    --dt-stack-pad: var(--dt-stack) 0.5rem 0 0;
+    padding: var(
+      --dt-force-padding,
+      var(--dt-stack-pad, 0.25rem 1.25rem 0.25rem 1rem)
+    );
+  }
+  [data-dt][data-action="menu"] > table > * > tr > [data-place="action"] {
+    padding: var(
+      --dt-force-padding,
+      var(--dt-stack-pad, 0.25rem 0 0.25rem 1rem)
+    );
+  }
+  [data-dt][data-action] [data-lines] > :nth-child(2) {
+    --dt-stack-margin: var(--dt-stack) 0;
+    --dt-narrow-margin: var(--dt-stack) var(--dt-narrow)
+      calc(100% - 100cqi + 2rem);
+    margin-inline-end: var(
+      --dt-narrow-margin,
+      var(--dt-stack-margin, calc(100% - 100cqi + 2.5rem))
+    );
+  }
   /* A column that never gives way: stacked, a line of its own. */
   [data-dt] [data-place="line"] {
     --dt-stack-column: var(--dt-stack) 1 / -1;

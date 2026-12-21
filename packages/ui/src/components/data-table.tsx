@@ -21,6 +21,8 @@ import type { NativeAttributes } from "#lib/native";
 import { sortRows, type SortDirection } from "#lib/sort-rows";
 
 import {
+  actionCellClasses,
+  actionLeastWidth,
   cellClasses,
   cellLayout,
   columnTemplates,
@@ -38,7 +40,9 @@ import {
   type ColumnWidth,
   type TableOverflow,
 } from "./data-table-parts";
+import { Button } from "./button";
 import { RowMenu } from "./data-table-menu";
+import type { PageActionProps } from "./page-header";
 import { Select } from "./select";
 import { Truncate } from "./truncate";
 
@@ -50,7 +54,9 @@ import { Truncate } from "./truncate";
  * - The whole row is the link: the primary cell's anchor (rowLink) draws
  *   a stretched ::after over its row, which also carries the focus ring,
  *   inset so the frame's rounded corners never clip it. The menu cell
- *   sits above it, a tab stop of its own; row actions live only there.
+ *   sits above it, a tab stop of its own. One action a row is for (Revoke,
+ *   Unarchive) may be a visible button instead, in a column of
+ *   `kind: "action"` (#1307): above the link too, before the menu.
  * - Layout by CSS alone (README "Column widths"): the frame is a
  *   container named after two widths worked out from the columns' least
  *   widths (layoutWidths). Narrower than all columns need, the low
@@ -88,7 +94,10 @@ export {
 } from "./data-table-parts";
 export type SortState = { columnId: string; direction: SortDirection };
 
+/** A column of values (every column but the row action). */
 export type DataTableColumn<Row> = {
+  /** The default: a column of values. */
+  kind?: "data";
   id: string;
   /** The column's name: its header, and the name of its cells. */
   label: string;
@@ -149,6 +158,31 @@ export type DataTableColumn<Row> = {
   phoneLabel?: boolean;
 };
 
+/**
+ * The row-action column (#1307): one visible small button per row, at
+ * the row's end before the menu, for the one action a row is for
+ * (Revoke an invitation, Unarchive a project). At most one per table;
+ * never sortable, never gives way. Its width is its widest button.
+ * Below 720 px the button keeps its size and gets a 44 px tap area
+ * (phoneTarget "area"); in a stacked row it is the end of the second
+ * line.
+ */
+export type DataTableActionColumn<Row> = {
+  kind: "action";
+  id: string;
+  /** The column's name: its header, visually hidden. */
+  label: string;
+  /**
+   * The row's action, as a page action (PageActionProps: label, icon,
+   * tone, onClick or a link's render, disabled with disabledReason, and
+   * native attributes, which reach the button); null: an empty cell.
+   * The button's accessible name is its label and the row's primary
+   * cell ("Revoke ada@example.org"), unless the action brings its own
+   * aria-label or aria-labelledby.
+   */
+  rowAction: (row: Row) => PageActionProps | null;
+};
+
 /** A row menu needs its button's name: both or neither. */
 type RowMenuProps<Row> =
   | {
@@ -162,8 +196,11 @@ type RowMenuProps<Row> =
 export type DataTableProps<Row> = RowMenuProps<Row> & {
   /** The table's accessible name (its caption, for assistive technology). */
   label: string;
-  /** Exactly one with role "primary". */
-  columns: DataTableColumn<Row>[];
+  /**
+   * Exactly one with role "primary"; at most one of kind "action",
+   * shown at the row's end wherever it is in the list.
+   */
+  columns: (DataTableColumn<Row> | DataTableActionColumn<Row>)[];
   rows: Row[];
   rowKey: (row: Row) => string;
   /**
@@ -226,7 +263,7 @@ const LINK = cn(
 
 export function DataTable<Row>({
   label,
-  columns,
+  columns: all,
   rows,
   rowKey,
   rowLink,
@@ -246,6 +283,17 @@ export function DataTable<Row>({
   overflow = "cut",
   ...native
 }: DataTableProps<Row>): ReactElement {
+  const columns = all.filter(
+    (column): column is DataTableColumn<Row> => column.kind !== "action",
+  );
+  const actionColumns = all.filter(
+    (column): column is DataTableActionColumn<Row> => column.kind === "action",
+  );
+  if (process.env.NODE_ENV !== "production" && actionColumns.length > 1)
+    throw new Error(
+      `DataTable "${label}": ${actionColumns.length} columns of kind "action"; a table has at most one.`,
+    );
+  const actionColumn = actionColumns[0];
   const [own, setOwn] = useState<SortState | null>(defaultSort ?? null);
   const controlled = sort !== undefined;
   const current = controlled ? sort : own;
@@ -273,7 +321,20 @@ export function DataTable<Row>({
   const menu = !!rowMenu;
   const showEmpty = !loading && rows.length === 0;
   const cut = overflow === "cut";
-  const widths = layoutWidths(columns, menu);
+  // Each row's action, asked once per render (the rows' cells and the
+  // column's width read it).
+  const actions = useMemo(
+    () =>
+      actionColumn
+        ? new Map(ordered.map((row) => [row, actionColumn.rowAction(row)]))
+        : null,
+    [actionColumn, ordered],
+  );
+  const widths = layoutWidths(
+    columns,
+    menu,
+    actions ? actionLeastWidth([...actions.values()]) : 0,
+  );
   const lineColumns = columns.filter(onRowLine);
 
   // Sortable columns that can give way: while one has, the "Sort by"
@@ -322,6 +383,9 @@ export function DataTable<Row>({
         data-dt={cut ? "" : undefined}
         data-need={cut ? widths.need : undefined}
         data-name-first={cut && nameFirst(columns) ? "" : undefined}
+        // A row-action column (styles.css: its place, and the stacked
+        // row's tracks); "menu" with a row menu after it.
+        data-action={cut && actionColumn ? (menu ? "menu" : "") : undefined}
         className="contents"
       >
         {sortGives.length > 0 && sortByLabels ? (
@@ -363,7 +427,7 @@ export function DataTable<Row>({
           {...native}
           role="table"
           aria-busy={loading || undefined}
-          style={columnTemplates(columns, overflow, menu)}
+          style={columnTemplates(columns, overflow, menu, !!actionColumn)}
           className={cn(
             "w-full text-sm text-ink",
             overflow === "scroll" &&
@@ -399,6 +463,22 @@ export function DataTable<Row>({
                   overflow={overflow}
                 />
               ))}
+              {actionColumn ? (
+                // Named for assistive technology only. Stacked, it gives
+                // way like the headers beside the name.
+                <th
+                  role="columnheader"
+                  scope="col"
+                  data-place={cut ? "action" : undefined}
+                  data-give={cut ? "normal" : undefined}
+                  className={cn(
+                    actionCellClasses(overflow),
+                    overflow === "scroll" && "py-1.5",
+                  )}
+                >
+                  <span className="sr-only">{actionColumn.label}</span>
+                </th>
+              ) : null}
               {menu ? (
                 // The menu column has no heading: each button is named.
                 <th
@@ -416,6 +496,7 @@ export function DataTable<Row>({
                     key={index}
                     columns={columns}
                     menu={menu}
+                    action={!!actionColumn}
                     detail={!!phoneDetail && overflow === "cut"}
                     overflow={overflow}
                   />
@@ -428,12 +509,18 @@ export function DataTable<Row>({
                     rowLink={rowLink}
                     rowMenu={rowMenu}
                     rowMenuLabel={rowMenuLabel}
+                    action={actions ? (actions.get(row) ?? null) : undefined}
                     phoneDetail={overflow === "cut" ? phoneDetail : undefined}
                     rowDetail={rowDetail}
                     lineColumns={cut ? lineColumns : []}
+                    // A row action is on the second line when stacked:
+                    // the primary cell keeps the first to itself.
                     lines={
                       cut &&
-                      (!!phoneDetail || lineColumns.length > 0 || !!rowDetail)
+                      (!!phoneDetail ||
+                        lineColumns.length > 0 ||
+                        !!rowDetail ||
+                        !!actionColumn)
                     }
                     corner={index === ordered.length - 1 && !footer}
                     overflow={overflow}
@@ -529,6 +616,7 @@ function DataRow<Row>({
   rowLink,
   rowMenu,
   rowMenuLabel,
+  action,
   phoneDetail,
   rowDetail,
   lineColumns,
@@ -541,6 +629,8 @@ function DataRow<Row>({
   rowLink?: (row: Row, content: ReactNode) => ReactElement;
   rowMenu?: (row: Row) => ReactNode;
   rowMenuLabel?: (row: Row) => string;
+  /** The row's action: undefined without an action column, null for none. */
+  action?: PageActionProps | null;
   phoneDetail?: (row: Row) => ReactNode;
   rowDetail?: (row: Row) => ReactNode;
   /** The columns whose value the row's line shows while they give way. */
@@ -558,6 +648,8 @@ function DataRow<Row>({
   // Synchronously: the press that follows must land on the real button.
   const wakeNow = wake ? () => flushSync(wake) : undefined;
   const detailId = useId();
+  // The primary cell's content: the second half of the row action's name.
+  const nameId = useId();
   const detailRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLTableRowElement>(null);
   const detail = rowDetail?.(row);
@@ -610,6 +702,7 @@ function DataRow<Row>({
         if (column.role === "primary") {
           const inner = (
             <span
+              id={action ? nameId : undefined}
               className={cn(
                 "relative z-[1] flex w-full min-w-0 items-center gap-3",
                 gridded && !linked && scroll && "py-2",
@@ -766,6 +859,17 @@ function DataRow<Row>({
           </td>
         );
       })}
+      {action !== undefined ? (
+        <td
+          role="cell"
+          data-slot="data-table-action"
+          data-place={scroll ? undefined : "action"}
+          className={actionCellClasses(overflow)}
+        >
+          {/* null: no button; the cell stays, so the columns line up. */}
+          {action ? <RowActionButton action={action} nameId={nameId} /> : null}
+        </td>
+      ) : null}
       {rowMenu && rowMenuLabel ? (
         <td
           role="cell"
@@ -804,5 +908,61 @@ function DataRow<Row>({
         </td>
       ) : null}
     </tr>
+  );
+}
+
+/**
+ * A row's action (#1307): a small Button, secondary (danger for a
+ * destructive one), keeping its 32 px on phones with a 44 px tap area.
+ * Named by its label and the row's primary cell (aria-labelledby: its
+ * own id, then the cell's content), so each row's button says which
+ * row it acts on; an action's own aria-label or aria-labelledby wins.
+ * Disabled with a reason it stays a tab stop, described by the reason
+ * (Button). A link action (render) is a link with the button's look.
+ */
+function RowActionButton({
+  action: {
+    label,
+    icon,
+    tone = "default",
+    onClick,
+    disabled,
+    disabledReason,
+    render,
+    ...native
+  },
+  nameId,
+}: {
+  action: PageActionProps;
+  nameId: string;
+}) {
+  const ownId = useId();
+  const id = native.id ?? ownId;
+  const named =
+    native["aria-label"] !== undefined ||
+    native["aria-labelledby"] !== undefined;
+  const shared = {
+    ...native,
+    id,
+    "aria-labelledby": named ? native["aria-labelledby"] : `${id} ${nameId}`,
+    "data-row-action": "",
+    variant: tone === "danger" ? ("danger" as const) : ("secondary" as const),
+    size: "small" as const,
+    phoneTarget: "area" as const,
+    icon,
+    onClick,
+    disabled,
+    disabledReason,
+  };
+  return render ? (
+    <Button {...shared} asChild>
+      {cloneElement(
+        oneCallerElement(render, "A row action's render"),
+        undefined,
+        label,
+      )}
+    </Button>
+  ) : (
+    <Button {...shared}>{label}</Button>
   );
 }

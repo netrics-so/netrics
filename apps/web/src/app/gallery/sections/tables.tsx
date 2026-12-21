@@ -2,6 +2,8 @@ import { getT } from "@/lib/i18n/server";
 
 import { GalleryGroup, GallerySection } from "../section";
 import {
+  ActionInvites,
+  ActionProjects,
   ChipNames,
   DescribedRuns,
   EmptyTable,
@@ -23,7 +25,9 @@ import {
  * room), a
  * failed run's whole error as a line under its row (rowDetail), names
  * beside long status chips (stacked on phones: the name wraps, the chip
- * wraps at a word, #1160), and the loading and empty states.
+ * wraps at a word, #1160), a row-action column alone (one disabled with
+ * its reason) and beside a row menu at a phone's width (#1307), and the
+ * loading and empty states.
  */
 export async function TablesSection() {
   const t = await getT("gallery.tables");
@@ -46,6 +50,12 @@ export async function TablesSection() {
       </GalleryGroup>
       <GalleryGroup label={t("chips")}>
         <ChipNames />
+      </GalleryGroup>
+      <GalleryGroup label={t("actionGroup")}>
+        <ActionInvites />
+      </GalleryGroup>
+      <GalleryGroup label={t("actionPhoneGroup")}>
+        <ActionProjects />
       </GalleryGroup>
       <GalleryGroup label={t("grid")}>
         <ScrollGrid />
