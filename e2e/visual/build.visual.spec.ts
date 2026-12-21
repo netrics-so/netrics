@@ -1919,3 +1919,152 @@ test.describe("installed-app-portfolio", () => {
     });
   });
 });
+
+// A Developer Portfolio's products (Task 25), on a Developer portfolio of
+// four sources (Railway, Vercel, HTTP checks, PostHog) with two products
+// linked through the API: "Focus" (a service, a site, a check and a
+// PostHog project) and "Blog" (a service and a site; no check, no
+// analytics: "None"). `developer-products`: the table, the third and
+// fourth source columns giving way first on narrow screens, laptop in all
+// three engines, both themes at laptop and phone, tablet and wide light
+// (8). `product-flyout`: Change Focus (`?product=<id>`), each source's
+// picker closed on what it has, laptop in all three engines and dark,
+// tablet dark, phone light (6). The empty list has no baseline (the
+// journey and the gallery cover it). 14 baselines.
+test.describe("developer-products", () => {
+  async function open(
+    page: Page,
+    context: BrowserContext,
+    v: Variant,
+    query = (_ids: Record<string, string>) => "",
+  ) {
+    const seed = await openBuildPage(
+      page,
+      context,
+      v,
+      (s) => `/workspaces/${s.workspaceId}/templates`,
+    );
+    const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+    const connections: string[] = [];
+    try {
+      for (const [connector, name, resources] of [
+        ["railway", "Railway team", ["focus-api", "blog-api"]],
+        ["vercel", "Vercel", ["focus-web", "blog-web"]],
+        ["http-check", "Uptime checks", ["Focus status"]],
+        ["posthog", "PostHog EU", ["Focus app"]],
+      ] as const) {
+        const [row] = await sql<{ id: string }[]>`
+          insert into connections
+            (workspace_id, connector_id, name, setup_pending)
+          values (${seed.workspaceId}, ${connector}, ${name}, false)
+          returning id`;
+        connections.push(row!.id);
+        for (const [at, resource] of resources.entries())
+          await sql`insert into connection_resources
+              (connection_id, workspace_id, resource_id, name, kind)
+            values (${row!.id}, ${seed.workspaceId}, ${`${connector}-${at}`},
+              ${resource}, 'project')`;
+      }
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+    const requestId = crypto.randomUUID();
+    const base = `/v1/workspaces/${seed.workspaceId}/dashboard-templates/developer`;
+    const installed = await page.request.post(base, {
+      headers: { origin: ORIGIN },
+      data: {
+        requestId,
+        name: "Developer portfolio",
+        connections,
+        links: [],
+      },
+      timeout: 90_000,
+    });
+    expect(installed.status(), await installed.text()).toBe(200);
+    const products = `${base}/installs/${requestId}/products`;
+    const ids: Record<string, string> = {};
+    for (const [name, picks] of [
+      [
+        "Focus",
+        [
+          [0, 0],
+          [1, 0],
+          [2, 0],
+          [3, 0],
+        ],
+      ],
+      [
+        "Blog",
+        [
+          [0, 1],
+          [1, 1],
+        ],
+      ],
+    ] as const) {
+      const { tables } = await read<{ tables: unknown }>(page, products);
+      const projectId = crypto.randomUUID();
+      ids[name] = projectId;
+      const linked = await page.request.put(products, {
+        headers: { origin: ORIGIN },
+        data: {
+          tables,
+          create: { projectId, name },
+          link: picks.map(([source, at]) => ({
+            connectionId: connections[source]!,
+            resourceId: `${["railway", "vercel", "http-check", "posthog"][source]}-${at}`,
+            projectId,
+            from: null,
+          })),
+        },
+      });
+      expect(linked.status(), await linked.text()).toBe(200);
+    }
+    await page.goto(
+      `${ORIGIN}/workspaces/${seed.workspaceId}/dashboards/developer/products/${requestId}${query(ids)}`,
+    );
+    // With a flyout open the table is behind it, out of the roles' reach.
+    if (query(ids)) return;
+    const table = page.getByRole("table", {
+      name: dashboardsEn.developerProducts.tableLabel,
+    });
+    await expect(table.getByRole("row")).toHaveCount(3);
+    await hydrated(
+      table.getByRole("button", {
+        name: fill(dashboardsEn.developerProducts.menuLabel, { name: "Blog" }),
+      }),
+    );
+  }
+
+  forEachPageVariant((v) => {
+    const size = v.size.name;
+    if (
+      !(size === "laptop") &&
+      !(size === "phone") &&
+      !(size === "tablet" && v.theme === "light") &&
+      !(size === "wide" && v.theme === "light")
+    )
+      return;
+    test(`developer-products ${v.id}`, async ({ page, context }) => {
+      await open(page, context, v);
+      await checkBuildPage(page, "developer-products", v);
+    });
+  });
+
+  forEachPageVariant((v) => {
+    const size = v.size.name;
+    if (
+      !(size === "laptop") &&
+      !(size === "tablet" && v.theme === "dark") &&
+      !(size === "phone" && v.theme === "light")
+    )
+      return;
+    test(`product-flyout ${v.id}`, async ({ page, context }) => {
+      await open(page, context, v, (ids) => `?product=${ids.Focus}`);
+      const layer = page.getByTestId("product-flyout");
+      await expect(layer).toBeVisible();
+      await expect(layer).not.toHaveAttribute("data-starting-style");
+      await hydrated(layer.getByRole("combobox").first());
+      await checkBuildPage(page, "product-flyout", v, { layer });
+    });
+  });
+});
