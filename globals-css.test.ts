@@ -178,6 +178,13 @@ describe("globals.css after the Build area", () => {
     expect(named(names, "break-anywhere")).toBe(false);
   });
 
+  it("colours the Studio's contrast hint over its help line (#1327)", () => {
+    // `.studio .help` (studio.css) loads later with the same weight: the
+    // hint's rules must name .help as well to win.
+    for (const level of ["fail", "warn"])
+      expect(selectors).toContain(`.studio .help.contrast-${level}`);
+  });
+
   it.each(removed)("defines no .%s any more", (name) => {
     expect(defines(name)).toBe(false);
   });
