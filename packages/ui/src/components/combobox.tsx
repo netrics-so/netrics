@@ -27,7 +27,8 @@ import { SpinnerMark } from "./spinner";
  *
  * `multiple` chooses several: the options stay open as they are ticked,
  * the trigger shows the caller's `summary` ("3 of 500 columns chosen"),
- * and two quiet buttons tick or untick every option the search shows.
+ * and two quiet buttons tick or untick every option the search shows,
+ * except a disabled one, which keeps its state.
  * Chosen values that are not among the options are kept as they are.
  *
  * A single value that is not among the options (a deleted dataset) is not
@@ -349,6 +350,9 @@ export function Combobox(props: ComboboxProps) {
       .map(([item]) => item);
   }, [values, searchable, query, search]);
   const listed = searching ? [] : offered ? [...shown, offered.value] : shown;
+  // What "Select all shown" and "Clear shown" change: a disabled option
+  // (taken elsewhere, locked) keeps its state, as it does under a click.
+  const changeable = shown.filter((item) => !byValue.get(item)?.disabled);
   const optionOf = (item: string) =>
     item === offered?.value ? offered : byValue.get(item)!;
   // Only with a caller's search: without it a value the options drop
@@ -539,7 +543,8 @@ export function Combobox(props: ComboboxProps) {
                   className="max-phone:h-11"
                   aria-disabled={searching || undefined}
                   onClick={() => {
-                    if (!searching) setMany(new Set([...chosen, ...shown]));
+                    if (!searching)
+                      setMany(new Set([...chosen, ...changeable]));
                   }}
                 >
                   {selectShownLabel}
@@ -552,7 +557,7 @@ export function Combobox(props: ComboboxProps) {
                   aria-disabled={searching || undefined}
                   onClick={() => {
                     if (searching) return;
-                    const hidden = new Set(shown);
+                    const hidden = new Set(changeable);
                     setMany(
                       new Set(chosen.filter((item) => !hidden.has(item))),
                     );

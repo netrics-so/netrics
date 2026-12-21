@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
   StoreTemplateOptions,
   StoreTemplatePlan,
@@ -19,11 +19,7 @@ import {
 
 import { withChoice } from "./updates/[requestId]/update/decisions";
 
-import {
-  ScopeReview,
-  StoreTemplateForm,
-  wizardSuggestions,
-} from "./store-template-form";
+import { ScopeReview, StoreTemplateForm } from "./store-template-form";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -64,6 +60,9 @@ const checked = (html: string) =>
     .map((match) => match[0])
     .filter((input) => input.includes('checked=""'));
 
+// Installing moved to the wizard (plan Task 22): its cases are in
+// use-store-install.test.ts and install-steps.test.ts. This is the edit
+// form of an install until plan Task 24.
 describe("store template form", () => {
   it("opens an install in edit mode with its connections", () => {
     const html = renderI18n(
@@ -95,31 +94,6 @@ describe("store template form", () => {
     expect(storeScopePath(W, REQUEST)).toBe(
       `/workspaces/${W}/dashboards/stores?install=${REQUEST}`,
     );
-  });
-
-  it("suggests apps on one website domain in the install wizard, whatever their names (#987)", () => {
-    const app = (key: string, name: string, connectorId: string) => ({
-      key,
-      name,
-      connectorId,
-      domains: ["focus.app"],
-    });
-    const groups = wizardSuggestions(
-      [
-        app("a:1", "Focus Timer", "app-store-connect"),
-        app("p:1", "Focus", "google-play"),
-        { ...app("p:2", "Notes", "google-play"), domains: [] },
-      ],
-      new Set(),
-      "en",
-    );
-    expect(groups.map((group) => group.map((entry) => entry.key))).toEqual([
-      ["a:1", "p:1"],
-    ]);
-    // An app already in a group is not suggested again.
-    expect(
-      wizardSuggestions([app("a:1", "x", "ios")], new Set(["a:1"]), "en"),
-    ).toEqual([]);
   });
 
   it("keeps the install's app choosable before its name is known", () => {
@@ -361,31 +335,5 @@ describe("store template form", () => {
       expect(html).toContain("Focus");
       expect(html).not.toContain("Apply");
     }
-  });
-});
-
-// A self-hosted instance on plain HTTP is not a secure context: no
-// crypto.randomUUID, no crypto.subtle (#993).
-describe("store template form on a plain-HTTP origin (#993)", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-  const render = () =>
-    renderI18n(<StoreTemplateForm workspaceId={W} initialOptions={options} />);
-
-  it("opens a new install with only crypto.getRandomValues", () => {
-    const { getRandomValues } = globalThis.crypto;
-    vi.stubGlobal("crypto", {
-      getRandomValues: getRandomValues.bind(globalThis.crypto),
-    });
-    expect(render()).toContain("Dashboard name");
-  });
-
-  it("opens a new install without any Web Crypto", () => {
-    vi.stubGlobal("crypto", undefined);
-    const random = vi.spyOn(Math, "random");
-    expect(render()).toContain("Dashboard name");
-    expect(random).toHaveBeenCalled();
   });
 });

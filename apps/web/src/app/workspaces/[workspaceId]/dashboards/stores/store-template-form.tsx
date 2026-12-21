@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useState, type RefObject } from "react";
 import type {
   StoreTemplateOptions,
   StoreTemplatePlan,
@@ -11,14 +11,11 @@ import {
   apiErrorMessage,
   changeStoreTemplateScope,
   getStoreTemplateScopePlan,
-  installStoreTemplate,
   listConnectionResources,
   listStoreTemplateOptions,
 } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
-import { linkSuggestions } from "@/lib/product-links";
-import { randomUuid } from "@/lib/uuid";
 import {
   applyReviewed,
   storeUpdatePath,
@@ -34,36 +31,17 @@ type Choice = {
   appId: string;
   name: string;
   account: string;
-  connectorId: string;
-  /** Its web domains (#987); none when unknown. */
-  domains: string[];
 };
-type Group = { id: string; name: string; keys: string[] };
 
-/**
- * The wizard's "Link the same product" suggestions (#783, #987): apps of
- * no group yet, on one website domain first, then of one name.
- */
-export function wizardSuggestions<
-  T extends {
-    key: string;
-    name: string;
-    connectorId: string;
-    domains: string[];
-  },
->(apps: readonly T[], assigned: ReadonlySet<string>, locale: string): T[][] {
-  return linkSuggestions(
-    apps
-      .filter((app) => !assigned.has(app.key))
-      .map((app) => ({ ...app, source: app.connectorId })),
-    locale,
-  ).map((group) => group.resources);
-}
 const PAGE = 50;
+/**
+ * An install's apps (`?install=<requestId>`): its store connections and
+ * app scope, reviewed as a scope plan and applied as drafts. Installing
+ * is the wizard's (install-wizard.tsx, plan Task 22); this edit form
+ * stays until plan Task 24 rebuilds it as the installed page's Apps tab.
+ */
 export function StoreTemplateForm({
   workspaceId,
-  initialConnectionId,
-  projectId = null,
   install,
   initialOptions = null,
   identityGuard,
@@ -71,29 +49,20 @@ export function StoreTemplateForm({
   onUnsaved,
 }: {
   workspaceId: string;
-  initialConnectionId?: string;
-  /**
-   * The user's active project: the dashboard, preparations and models
-   * start in it (#573).
-   */
-  projectId?: string | null;
-  /**
-   * Edit mode (`?install=<requestId>`): change the connections and app
-   * scope of an install. Product links stay in its mapping table.
-   */
-  install?: { requestId: string; name: string; scope: StoreTemplateScope };
+  /** The install whose connections and app scope change. */
+  install: { requestId: string; name: string; scope: StoreTemplateScope };
   /** Options read by the page, so the form starts without loading them. */
   initialOptions?: StoreTemplateOptions | null;
-  /** Edit mode: the app identity beside the form, saved before applying. */
+  /** The app identity beside the form, saved before applying. */
   identityGuard?: RefObject<IdentityGuard | null>;
   /**
-   * Edit mode: whether a scope change is being applied, through the
-   * navigation that follows it (the identity beside the form is locked).
+   * Whether a scope change is being applied, through the navigation that
+   * follows it (the identity beside the form is locked).
    */
   onApplying?: (applying: boolean) => void;
   /**
-   * Edit mode: told whether the form has unsaved changes, for the one
-   * leave guard of the page (#723); the form then has none of its own.
+   * Told whether the form has unsaved changes, for the one leave guard of
+   * the page (#723); the form then has none of its own.
    */
   onUnsaved?: (unsaved: boolean) => void;
 }) {
@@ -101,48 +70,36 @@ export function StoreTemplateForm({
     locale = useLocale(),
     router = useRouter(),
     id = useId();
-  const initialScope = install?.scope.appScope ?? null;
+  const initialScope = install.scope.appScope;
   const [options, setOptions] = useState<StoreTemplateOptions | null>(
       initialOptions,
     ),
-    [selected, setSelected] = useState<string[]>(
-      install?.scope.connections ?? [],
-    ),
+    [selected, setSelected] = useState<string[]>(install.scope.connections),
     [revision, setRevision] = useState(0);
-  const [name, setName] = useState(install?.name ?? t("defaultName")),
-    [mode, setMode] = useState<"portfolio" | "app">(
+  const [mode, setMode] = useState<"portfolio" | "app">(
       initialScope ? "app" : "portfolio",
     ),
     [scope, setScope] = useState(
       initialScope ? initialScope.connectionId + ":" + initialScope.appId : "",
     );
-  const [groups, setGroups] = useState<Group[]>([]),
-    [step, setStep] = useState<"edit" | "review">("edit"),
-    [suggestionPage, setSuggestionPage] = useState(0);
+  const [step, setStep] = useState<"edit" | "review">("edit");
   const [pending, setPending] = useState<
       "options" | "apps" | "create" | "plan" | null
     >(initialOptions ? null : "options"),
     [error, setError] = useState<string | null>(null),
     [notice, setNotice] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false),
-    [done, setDone] = useState(false),
-    [requestId] = useState(() => install?.requestId ?? randomUuid());
+    [done, setDone] = useState(false);
   const [plan, setPlan] = useState<StoreTemplatePlan | null>(null),
     [decisions, setDecisions] = useState<Decisions>({}),
     [reloaded, setReloaded] = useState(false),
-    [askIdentity, setAskIdentity] = useState(false),
-    // A new dashboard whose apps did not all get a slide (#709).
-    [installed, setInstalled] = useState<{
-      dashboardId: string;
-      omittedApps: string[];
-    } | null>(null);
-  const initialized = useRef(!!install || !!initialOptions);
+    [askIdentity, setAskIdentity] = useState(false);
   const unsaved = dirty && !done;
   const leaveDialog = useLeaveGuard(!onUnsaved && unsaved, t("unsaved"));
   useEffect(() => {
     onUnsaved?.(unsaved);
   }, [unsaved, onUnsaved]);
-  const applying = pending === "create" || (!!install && done);
+  const applying = pending === "create" || done;
   useEffect(() => {
     onApplying?.(applying);
   }, [applying, onApplying]);
@@ -153,21 +110,7 @@ export function StoreTemplateForm({
     setError(null);
     listStoreTemplateOptions(workspaceId)
       .then((value) => {
-        if (!alive) return;
-        setOptions(value);
-        if (!initialized.current) {
-          setSelected(
-            value.connections
-              .filter(
-                (connection) =>
-                  !connection.setupPending &&
-                  (!initialConnectionId ||
-                    connection.id === initialConnectionId),
-              )
-              .map((connection) => connection.id),
-          );
-          initialized.current = true;
-        }
+        if (alive) setOptions(value);
       })
       .catch((cause: unknown) => {
         if (alive) setError(apiErrorMessage(cause, locale));
@@ -178,12 +121,12 @@ export function StoreTemplateForm({
     return () => {
       alive = false;
     };
-  }, [workspaceId, initialConnectionId, initialOptions, revision, locale]);
+  }, [workspaceId, initialOptions, revision, locale]);
   const connections =
     options?.connections.filter((connection) =>
       selected.includes(connection.id),
     ) ?? [];
-  /** The scope sent for an install (edit mode): connections still listed. */
+  /** The scope sent: connections still listed. */
   const chosenScope = () => ({
     connections: connections.map((connection) => connection.id),
     appScope:
@@ -198,8 +141,6 @@ export function StoreTemplateForm({
       appId: app.id,
       name: app.name,
       account: connection.name,
-      connectorId: connection.connectorId,
-      domains: app.domains ?? [],
     })),
   );
   // The install's app stays choosable while its name is not known yet.
@@ -221,20 +162,8 @@ export function StoreTemplateForm({
       appId: initialScope.appId,
       name: initialScope.appId,
       account: fixedConnection.name,
-      connectorId: fixedConnection.connectorId,
-      domains: [],
     });
-  const assigned = new Set(groups.flatMap((group) => group.keys));
-  const suggestions = wizardSuggestions(apps, assigned, locale);
-  const visibleSuggestionPage = Math.min(
-    suggestionPage,
-    Math.max(0, Math.ceil(suggestions.length / 5) - 1),
-  );
   const scopeChoice = apps.find((app) => app.key === scope);
-  const scopeGroup = groups.find((group) => group.keys.includes(scope));
-  /** About how many app slides a portfolio would have: products and lone apps. */
-  const productCount =
-    groups.length + apps.filter((app) => !assigned.has(app.key)).length;
   function update() {
     setDirty(true);
     setError(null);
@@ -247,19 +176,7 @@ export function StoreTemplateForm({
         ? [...current, connectionId]
         : current.filter((id) => id !== connectionId),
     );
-    if (!checked) {
-      setGroups((current) =>
-        current
-          .map((group) => ({
-            ...group,
-            keys: group.keys.filter(
-              (key) => !key.startsWith(connectionId + ":"),
-            ),
-          }))
-          .filter((group) => group.keys.length),
-      );
-      if (scope.startsWith(connectionId + ":")) setScope("");
-    }
+    if (!checked && scope.startsWith(connectionId + ":")) setScope("");
   }
   async function refreshApps() {
     setPending("apps");
@@ -305,41 +222,13 @@ export function StoreTemplateForm({
     if (failed) setNotice(t("cachedFallback"));
     setPending(null);
   }
-  function addGroup(choices: Choice[] = []) {
-    update();
-    setGroups((current) => [
-      ...current,
-      {
-        id: randomUuid(),
-        name: choices[0]?.name ?? "",
-        keys: choices.map((app) => app.key),
-      },
-    ]);
-  }
   function review() {
     setError(null);
-    if (install) {
-      if (!connections.length) setError(t("invalid"));
-      else if (mode === "app" && !scopeChoice) setError(t("appRequired"));
-      else void loadScopePlan();
-      return;
-    }
-    if (!name.trim() || !connections.length) {
-      setError(t("invalid"));
-      return;
-    }
-    if (mode === "app" && !scopeChoice) {
-      setError(t("appRequired"));
-      return;
-    }
-    if (groups.some((group) => !group.name.trim() || !group.keys.length)) {
-      setError(t("mappingRequired"));
-      return;
-    }
-    setStep("review");
+    if (!connections.length) setError(t("invalid"));
+    else if (mode === "app" && !scopeChoice) setError(t("appRequired"));
+    else void loadScopePlan();
   }
   async function loadScopePlan() {
-    if (!install) return;
     setPending("plan");
     setError(null);
     try {
@@ -365,7 +254,7 @@ export function StoreTemplateForm({
    * continuation still applies and navigates.
    */
   async function saveIdentityAndApply() {
-    if (!install || !plan) return;
+    if (!plan) return;
     setPending("create");
     setError(null);
     if (!(await identityGuard?.current?.save())) {
@@ -377,7 +266,7 @@ export function StoreTemplateForm({
     await applyScope(true);
   }
   async function applyScope(confirmed = false) {
-    if (!install || !plan) return;
+    if (!plan) return;
     // Applying navigates on; unsaved app identity beside the form is asked
     // about in the page first (#708).
     if (!confirmed && identityGuard?.current?.dirty) {
@@ -413,50 +302,6 @@ export function StoreTemplateForm({
       setPending(null);
     }
   }
-  async function create() {
-    setPending("create");
-    setError(null);
-    try {
-      const result = await installStoreTemplate(workspaceId, {
-        ...(projectId ? { projectId } : {}),
-        requestId,
-        name: name.trim(),
-        connections: selected,
-        groups: groups.map((group) => ({
-          id: group.id,
-          name: group.name.trim(),
-          apps: group.keys.map((key) => {
-            const at = key.indexOf(":");
-            return { connectionId: key.slice(0, at), appId: key.slice(at + 1) };
-          }),
-        })),
-        ...(mode === "app" && scopeChoice
-          ? {
-              appScope: {
-                connectionId: scopeChoice.connectionId,
-                appId: scopeChoice.appId,
-              },
-            }
-          : {}),
-      });
-      setDone(true);
-      setDirty(false);
-      // Apps past the dashboard's limits are named before moving on.
-      if (result.omittedApps?.length)
-        setInstalled({
-          dashboardId: result.dashboardId,
-          omittedApps: result.omittedApps,
-        });
-      else
-        router.push(
-          `/workspaces/${workspaceId}/dashboards/${result.dashboardId}`,
-        );
-    } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-    } finally {
-      setPending(null);
-    }
-  }
   if (!options)
     return (
       <div className="card">
@@ -474,38 +319,13 @@ export function StoreTemplateForm({
         )}
       </div>
     );
-  if (!options.connections.length)
-    return (
-      <div className="card">
-        <p>{t("empty")}</p>
-        <Link href={`/workspaces/${workspaceId}/sources`}>{t("connect")}</Link>
-      </div>
-    );
   return (
     <div className="store-template-form">
       {step === "edit" ? (
         <>
           <section className="card stack">
             <h2>{t("connections")}</h2>
-            <p className="muted">
-              {install ? t("editConnectionsHelp") : t("connectionsHelp")}
-            </p>
-            {install ? null : (
-              <div className="field">
-                <label htmlFor={`${id}-name`}>{t("name")}</label>
-                <input
-                  id={`${id}-name`}
-                  required
-                  maxLength={100}
-                  value={name}
-                  disabled={!!pending}
-                  onChange={(event) => {
-                    update();
-                    setName(event.target.value);
-                  }}
-                />
-              </div>
-            )}
+            <p className="muted">{t("editConnectionsHelp")}</p>
             <div className="store-template-connections">
               {options.connections.map((connection) => (
                 <div className="store-template-connection" key={connection.id}>
@@ -584,158 +404,24 @@ export function StoreTemplateForm({
               <div className="field">
                 <MappingApps
                   apps={apps}
-                  selected={scope ? [scope] : []}
-                  assigned={new Set()}
+                  selected={scope}
                   disabled={!!pending}
-                  single
-                  onChange={(keys) => {
+                  onChange={(key) => {
                     update();
-                    setScope(keys[0] ?? "");
+                    setScope(key);
                   }}
                 />
                 <p className="help">{t("scopeHelp")}</p>
               </div>
             ) : null}
           </section>
-          {install ? null : ( // Edit mode links products on its own (#783).
-            <section className="card stack">
-              <h2>{t("mapping")}</h2>
-              <p className="muted">{t("mappingHelp")}</p>
-              {suggestions.length ? (
-                <div className="actions">
-                  {suggestions
-                    .slice(
-                      visibleSuggestionPage * 5,
-                      visibleSuggestionPage * 5 + 5,
-                    )
-                    .map((choices) => (
-                      <button
-                        key={choices[0]!.key}
-                        disabled={!!pending}
-                        onClick={() => addGroup(choices)}
-                      >
-                        {t("suggestion", { name: choices[0]!.name })}
-                      </button>
-                    ))}
-                  {suggestions.length > 5 ? (
-                    <button
-                      disabled={!!pending}
-                      onClick={() =>
-                        setSuggestionPage(
-                          (value) =>
-                            (value + 1) % Math.ceil(suggestions.length / 5),
-                        )
-                      }
-                    >
-                      {t("moreSuggestions")}
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-              {groups.map((group) => (
-                <div className="store-template-group stack" key={group.id}>
-                  <div className="field">
-                    <label htmlFor={`product-${group.id}`}>
-                      {t("groupName")}
-                    </label>
-                    <input
-                      id={`product-${group.id}`}
-                      value={group.name}
-                      required
-                      maxLength={100}
-                      disabled={!!pending}
-                      onChange={(event) => {
-                        update();
-                        setGroups((current) =>
-                          current.map((entry) =>
-                            entry.id === group.id
-                              ? { ...entry, name: event.target.value }
-                              : entry,
-                          ),
-                        );
-                      }}
-                    />
-                  </div>
-                  <MappingApps
-                    apps={apps}
-                    selected={group.keys}
-                    disabled={!!pending}
-                    assigned={
-                      new Set(
-                        groups
-                          .filter((entry) => entry.id !== group.id)
-                          .flatMap((entry) => entry.keys),
-                      )
-                    }
-                    onChange={(keys) => {
-                      update();
-                      setGroups((current) =>
-                        current.map((entry) =>
-                          entry.id === group.id
-                            ? {
-                                ...entry,
-                                keys,
-                                name:
-                                  entry.name ||
-                                  apps.find((app) => keys.includes(app.key))
-                                    ?.name ||
-                                  "",
-                              }
-                            : entry,
-                        ),
-                      );
-                    }}
-                  />
-                  <div className="actions">
-                    <button
-                      disabled={!!pending}
-                      onClick={() => {
-                        update();
-                        setGroups((current) =>
-                          current.filter((entry) => entry.id !== group.id),
-                        );
-                      }}
-                    >
-                      {t("removeGroup")}
-                    </button>
-                  </div>
-                </div>
-              ))}
-              <div className="actions">
-                <button
-                  disabled={!!pending || !apps.length}
-                  onClick={() => addGroup()}
-                >
-                  {t("addGroup")}
-                </button>
-              </div>
-            </section>
-          )}
           <div className="actions">
             <button className="primary" disabled={!!pending} onClick={review}>
-              {install
-                ? pending === "plan"
-                  ? t("planning")
-                  : t("reviewChanges")
-                : t("review")}
+              {pending === "plan" ? t("planning") : t("reviewChanges")}
             </button>
           </div>
         </>
-      ) : installed ? (
-        <section className="card stack">
-          <p className="notice" role="status">
-            {t("omittedApps", { apps: installed.omittedApps.join(", ") })}
-          </p>
-          <div className="actions">
-            <Link
-              className="button primary"
-              href={`/workspaces/${workspaceId}/dashboards/${installed.dashboardId}`}
-            >
-              {t("openDashboard")}
-            </Link>
-          </div>
-        </section>
-      ) : install && plan ? (
+      ) : plan ? (
         <ScopeReview
           plan={plan}
           decisions={decisions}
@@ -750,61 +436,7 @@ export function StoreTemplateForm({
           onEdit={() => setStep("edit")}
           onApply={() => void applyScope()}
         />
-      ) : (
-        <section className="card stack">
-          <h2>{t("reviewTitle")}</h2>
-          <h3>{name}</h3>
-          <p>{connections.map((connection) => connection.name).join(" · ")}</p>
-          <p>
-            {mode === "app"
-              ? (scopeGroup?.name ?? scopeChoice?.name)
-              : t("portfolio")}
-          </p>
-          {groups.map((group) => (
-            <p key={group.id}>
-              <strong>{group.name}</strong>:{" "}
-              {group.keys
-                .map((key) => {
-                  const app = apps.find((app) => app.key === key);
-                  return app ? `${app.name} (${app.account})` : key;
-                })
-                .join(" · ")}
-            </p>
-          ))}
-          <p className="muted">{t("reviewHelp")}</p>
-          <ul className="store-template-definitions">
-            {(
-              [
-                "downloadsDefinition",
-                "proceedsDefinition",
-                "ratingsDefinition",
-                "missingDefinition",
-              ] as const
-            ).map((key) => (
-              <li key={key}>{t(key)}</li>
-            ))}
-            {mode === "portfolio" ? <li>{t("slidesDefinition")}</li> : null}
-          </ul>
-          {mode === "portfolio" && productCount > 11 ? (
-            <p className="notice" role="status">
-              {t("tooManyApps", { count: productCount })}
-            </p>
-          ) : null}
-          <p className="notice">{t("allHistory")}</p>
-          <div className="actions">
-            <button disabled={!!pending} onClick={() => setStep("edit")}>
-              {t("edit")}
-            </button>
-            <button
-              className="primary"
-              disabled={!!pending}
-              onClick={() => void create()}
-            >
-              {pending === "create" ? t("creating") : t("create")}
-            </button>
-          </div>
-        </section>
-      )}
+      ) : null}
       {askIdentity ? (
         <div
           className="notice stack"
@@ -906,20 +538,18 @@ export function ScopeReview({
     </section>
   );
 }
+/** The app the dashboard shows: searched, paged at 50. */
 function MappingApps({
   apps,
   selected,
-  assigned,
   disabled,
   onChange,
-  single = false,
 }: {
   apps: Choice[];
-  selected: string[];
-  assigned: Set<string>;
+  /** The chosen app's key; "" for none. */
+  selected: string;
   disabled: boolean;
-  onChange: (keys: string[]) => void;
-  single?: boolean;
+  onChange: (key: string) => void;
 }) {
   const t = useT("storeTemplate"),
     id = useId(),
@@ -934,11 +564,7 @@ function MappingApps({
     current = Math.min(page, pages - 1);
   return (
     <fieldset className="app-picker stack" disabled={disabled}>
-      <legend>
-        {single
-          ? t("chooseApp")
-          : t("selectedApps", { count: selected.length })}
-      </legend>
+      <legend>{t("chooseApp")}</legend>
       <div className="field">
         <label htmlFor={`${id}-search`}>{t("searchApps")}</label>
         <input
@@ -955,19 +581,11 @@ function MappingApps({
         {filtered.slice(current * PAGE, (current + 1) * PAGE).map((app) => (
           <label className="checkbox-row" key={app.key}>
             <input
-              type={single ? "radio" : "checkbox"}
+              type="radio"
               name={id}
-              checked={selected.includes(app.key)}
-              disabled={disabled || assigned.has(app.key)}
-              onChange={(event) =>
-                onChange(
-                  single
-                    ? [app.key]
-                    : event.target.checked
-                      ? [...selected, app.key]
-                      : selected.filter((key) => key !== app.key),
-                )
-              }
+              checked={selected === app.key}
+              disabled={disabled}
+              onChange={() => onChange(app.key)}
             />
             <span>
               {app.name}

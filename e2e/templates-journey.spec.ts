@@ -3,9 +3,10 @@ import postgres from "postgres";
 
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
-import { sourcesDe } from "../apps/web/src/messages/sources/de.ts";
-import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
+import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
+import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import {
+  addSourceHref,
   appPortfolioHref,
   dashboardsHref,
   developerProductsHref,
@@ -305,6 +306,19 @@ test("a viewer sees the install cards disabled with the reason", async ({
   // A phone in German: nothing overflows.
   await page.setViewportSize({ width: 320, height: 720 });
   await expectNoHorizontalOverflow(page);
+
+  // The App Portfolio's wizard by its URL: the reason, not a form that
+  // fails when sent (plan Task 22), and the way back to Templates.
+  await gotoReady(page, appPortfolioHref(ws));
+  const states = (locale === "de" ? workspaceDe : workspaceEn).workspace
+    .routeStates;
+  await expect(
+    page.getByRole("heading", { level: 1, name: states.noAccessTitle }),
+  ).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(
+    page.getByTestId("content").getByRole("link", { name: states.back }),
+  ).toHaveAttribute("href", templatesHref(ws));
 });
 
 test("a workspace without a source: each card says what it needs and still opens its template, whose first step leads on to add one", async ({
@@ -326,23 +340,23 @@ test("a workspace without a source: each card says what it needs and still opens
   await expect(page.getByText($.p.empty)).toBeVisible();
   await expect($.table).toHaveCount(0);
 
-  // The App Portfolio's page (legacy until plan Task 22) says what it
-  // needs and links to the sources, where Add source is.
+  // The App Portfolio's wizard (plan Task 22): its first step says what
+  // it needs, how to come back, and leads on to Add source.
   await hydrated(stores);
   await stores.click();
   await expect(page).toHaveURL(url(appPortfolioHref(workspaceId)));
-  await expect(page.getByText(t.storeTemplate.empty)).toBeVisible();
-  await page.getByRole("link", { name: t.storeTemplate.connect }).click();
-  await expect(page).toHaveURL(url(`/workspaces/${workspaceId}/sources`));
+  const i = t.storeInstall;
+  await expect(page.getByText(i.sources.emptyTitle)).toBeVisible();
+  await expect(page.getByText(i.sources.emptyText)).toBeVisible();
+  // Nothing to continue with: no footer.
   await expect(
-    page
-      .getByTestId("content")
-      .getByRole("link", {
-        name: (locale === "de" ? sourcesDe : sourcesEn).sources.connectedList
-          .addSource,
-      })
-      .first(),
-  ).toHaveAttribute("href", `/workspaces/${workspaceId}/connections/new`);
+    page.getByRole("button", { name: i.footer.continue }),
+  ).toHaveCount(0);
+  const addSource = page.getByRole("link", { name: i.sources.addSource });
+  await expect(addSource).toHaveAttribute("href", addSourceHref(workspaceId));
+  await hydrated(addSource);
+  await addSource.click();
+  await expect(page).toHaveURL(url(addSourceHref(workspaceId)));
 
   // The Developer Portfolio's page (legacy until Task 23) likewise.
   await openTemplates(page, workspaceId);

@@ -225,6 +225,40 @@ describe("Combobox", () => {
     expect(trigger().textContent).toBe("0 of 500 columns");
   });
 
+  it("multiple: Select all shown and Clear shown leave a disabled option as it is", async () => {
+    function Locked() {
+      const [value, setValue] = useState<string[]>(["c3"]);
+      return (
+        <>
+          <Combobox
+            multiple
+            // c2 is taken elsewhere, c3 chosen and locked: neither changes.
+            options={COLUMNS.slice(0, 4).map((option) =>
+              option.value === "c2" || option.value === "c3"
+                ? { ...option, disabled: true }
+                : option,
+            )}
+            value={value}
+            onValueChange={setValue}
+            summary={(chosen) => `${chosen.length} of 4 columns`}
+            selectShownLabel="Select all shown"
+            clearShownLabel="Clear shown"
+            searchLabel="Search columns"
+            emptyLabel="No column matches."
+            aria-label="Key columns"
+          />
+          <output>{value.join(",")}</output>
+        </>
+      );
+    }
+    await mount(<Locked />);
+    await click(trigger());
+    await click(button("Select all shown"));
+    expect(document.querySelector("output")!.textContent).toBe("c0,c1,c3");
+    await click(button("Clear shown"));
+    expect(document.querySelector("output")!.textContent).toBe("c3");
+  });
+
   it("by keyboard: ArrowDown opens with the focus in the search, arrows and Enter choose, Escape returns", async () => {
     const chosen: string[] = [];
     await mount(<Single onChange={(value) => chosen.push(value)} />);

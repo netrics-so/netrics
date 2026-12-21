@@ -2152,6 +2152,21 @@ export async function listTemplateInstalls(
 ): Promise<TemplateInstall[]> {
   return (await loadTemplateInstalls(forwarded, workspaceId)).installs;
 }
+/**
+ * Whether a dashboard still exists, in the browser: true, false on 404;
+ * any other failure throws (the caller decides what an unread means).
+ */
+export async function dashboardExists(
+  workspaceId: string,
+  dashboardId: string,
+): Promise<boolean> {
+  const response = await fetch(
+    `/v1/workspaces/${workspaceId}/dashboards/${encodeURIComponent(dashboardId)}`,
+  );
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error(`dashboard read: ${response.status}`);
+  return true;
+}
 /** The same list in the browser, to reload it after a change. */
 export function readStoreTemplateInstalls(
   workspaceId: string,

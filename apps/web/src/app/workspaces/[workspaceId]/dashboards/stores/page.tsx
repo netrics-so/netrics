@@ -1,20 +1,38 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { can } from "@netrics/domain";
+import { RouteNoAccess } from "@/components/page/route-states";
 import {
   ApiError,
   listStoreTemplateInstalls,
-  listWorkspaces,
   readStoreTemplateOptions,
   readStoreTemplateProducts,
   readStoreTemplateScope,
 } from "@/lib/api";
+import { templatesHref } from "@/lib/build-links";
 import { getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
+import { requireMembership } from "@/lib/membership";
 import { scopeNeedsUpdateFirst, storeUpdatePath } from "@/lib/store-updates";
+import { InstallWizard } from "./install-wizard";
 import { StoreInstallEditor } from "./store-install-editor";
-import { StoreTemplateForm } from "./store-template-form";
 export const dynamic = "force-dynamic";
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<Metadata> {
+  const editing = typeof (await searchParams).install === "string";
+  const title = editing
+    ? (await getT("storeTemplate"))("title")
+    : (await getT("storeInstall"))("title");
+  return { title: `${title} · netrics` };
+}
+/**
+ * The App Portfolio template: without a query its install wizard (plan
+ * Task 22, install-wizard.tsx); with `?install=<requestId>` an install's
+ * editor (until plan Task 24 rebuilds it as the installed page's tabs).
+ */
 export default async function StoreTemplatesPage({
   params,
   searchParams,
@@ -24,17 +42,13 @@ export default async function StoreTemplatesPage({
 }) {
   const { workspaceId } = await params,
     query = await searchParams;
-  const { forwarded } = await requireSession();
-  const { workspaces } = await listWorkspaces(forwarded);
-  const workspace = workspaces.find(
-    (workspace) => workspace.id === workspaceId,
-  );
-  if (!workspace) notFound();
-  const t = await getT("storeTemplate");
+  const { forwarded, membership: workspace } =
+    await requireMembership(workspaceId);
   // ?install=<requestId>: change the connections and app scope of an
   // install (data:edit and dashboards:create, like applying an update).
   const installId = typeof query.install === "string" ? query.install : null;
   if (installId) {
+    const t = await getT("storeTemplate");
     const allowed =
       can(workspace.role, "dashboards:create") &&
       can(workspace.role, "data:edit");
@@ -108,27 +122,28 @@ export default async function StoreTemplatesPage({
       </div>
     );
   }
+  // The install wizard: installing needs what the install endpoint checks.
+  const role = workspace.role;
+  if (
+    !can(role, "dashboards:create") ||
+    !can(role, "data:edit") ||
+    !can(role, "data:publish")
+  )
+    return <RouteNoAccess backHref={templatesHref(workspaceId)} role={role} />;
+  // A read that fails is read again on the client, with Try again.
+  const options = await readStoreTemplateOptions(forwarded, workspaceId).catch(
+    () => null,
+  );
   return (
-    <div className="area-page store-template-page">
-      <header className="page-header">
-        <div>
-          <h1>{t("title")}</h1>
-          <p className="page-meta">{t("subtitle")}</p>
-        </div>
-        <Link href={`/workspaces/${workspaceId}/dashboards`}>{t("back")}</Link>
-      </header>
-      {can(workspace.role, "dashboards:create") &&
-      can(workspace.role, "data:publish") ? (
-        <StoreTemplateForm
-          workspaceId={workspaceId}
-          projectId={workspace.activeProjectId}
-          initialConnectionId={
-            typeof query.connection === "string" ? query.connection : undefined
-          }
-        />
-      ) : (
-        <p className="notice">{t("roleCannot")}</p>
-      )}
-    </div>
+    <InstallWizard
+      workspaceId={workspaceId}
+      options={options}
+      preselectedConnectionId={
+        typeof query.connection === "string" ? query.connection : null
+      }
+      projectId={workspace.activeProjectId}
+      canAddSource={can(role, "connections:create")}
+      canFixSources={can(role, "connections:update")}
+    />
   );
 }

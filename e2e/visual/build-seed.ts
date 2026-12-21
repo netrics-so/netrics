@@ -71,6 +71,12 @@ import type { AreaSeed } from "./area-page.ts";
  *   stored as set up, no network, with one app (`names.brandApp`) and its
  *   icon stored (a 64 px teal tile with a sun over a hill), fresh, so the
  *   Brand template offers the app and the icon is used without a fetch.
+ * - `storeApps`: store sources for the App Portfolio's install wizard,
+ *   stored as set up, no network, nothing installed: "Apple team" (App
+ *   Store Connect, eight apps), "Play account" (Google Play, five apps,
+ *   three named as on Apple: suggestions to link) and "Play studio"
+ *   (Google Play, its setup unfinished). Thirteen apps: more than a
+ *   dashboard has slides for.
  * - `role: "viewer"`: the signed-in account is made a viewer at the end.
  */
 export type BuildSeedOptions = {
@@ -82,6 +88,7 @@ export type BuildSeedOptions = {
   /** Empty or missing: none. */
   installs?: readonly ("stores" | "developer" | "update" | "updated")[];
   brandApp?: boolean;
+  storeApps?: boolean;
   role?: "owner" | "viewer";
 };
 
@@ -164,6 +171,9 @@ export function buildNames(locale: Locale = "en") {
     goalAmount: de ? "Werbeausgaben Deutschland" : "Ad spend Germany",
     brandConnection: de ? "Apple-Team" : "Apple team",
     brandApp: de ? "Himmelsgarten" : "Sky Garden",
+    storeApple: "Apple team",
+    storePlay: "Play account",
+    storePending: "Play studio",
   };
 }
 
@@ -593,6 +603,44 @@ export async function seedBuildWorkspace(
           ${BRAND_ICON.length}, 64, 64,
           ${createHash("sha256").update(BRAND_ICON).digest("hex")},
           ${BRAND_ICON}, 'resource_icon', ${apple!.id}, '2001')`;
+    }
+
+    if (options.storeApps) {
+      const source = async (
+        connectorId: string,
+        name: string,
+        pending: boolean,
+        apps: readonly (readonly [string, string])[],
+      ) => {
+        const [row] = await sql<{ id: string }[]>`
+          insert into connections
+            (workspace_id, connector_id, name, setup_pending, created_at)
+          values (${workspaceId}, ${connectorId}, ${name}, ${pending},
+            ${ago(7 * DAY)})
+          returning id`;
+        for (const [id, app] of apps)
+          await sql`insert into connection_resources
+              (connection_id, workspace_id, resource_id, name, kind)
+            values (${row!.id}, ${workspaceId}, ${id}, ${app}, 'app')`;
+      };
+      await source("app-store-connect", names.storeApple, false, [
+        ["3001", "Focus"],
+        ["3002", "Notes"],
+        ["3003", "Timer"],
+        ["3004", "Habits"],
+        ["3005", "Journal"],
+        ["3006", "Budget"],
+        ["3007", "Weather"],
+        ["3008", "Recipes"],
+      ]);
+      await source("google-play", names.storePlay, false, [
+        ["com.example.focus", "Focus"],
+        ["com.example.timer", "Timer"],
+        ["com.example.habits", "Habits"],
+        ["com.example.sleep", "Sleep"],
+        ["com.example.steps", "Steps"],
+      ]);
+      await source("google-play", names.storePending, true, []);
     }
 
     if (options.role === "viewer") await becomeViewer(workspaceId);
