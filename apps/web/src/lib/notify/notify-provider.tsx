@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 
@@ -98,21 +99,66 @@ const NoticeViewContext = createContext<NoticeView>({
   hold() {},
 });
 
-/** Who draws the notices: see useShellNotices and OutsideShellNotices. */
-interface NoticeHost {
+/**
+ * Who draws the notices (useShellNotices, OutsideShellNotices): a small
+ * store, not a context value. A context value that changed when the shell
+ * mounts would reach every Suspense boundary of the page still waiting
+ * to hydrate (the shell registers during hydration), and React would
+ * render those again on the client instead of hydrating them. Only
+ * OutsideShellNotices subscribes.
+ */
+interface HostState {
   /** A shell is mounted: its views draw the notices. */
   shell: boolean;
   /** The queue holds a notice (showing, or about to after a rest). */
   active: boolean;
-  /** Says a shell is mounted; returns its removal. */
-  registerShell(): () => void;
 }
 
-const NoticeHostContext = createContext<NoticeHost>({
-  shell: false,
-  active: false,
-  registerShell: () => () => {},
-});
+interface NoticeHost {
+  get(): HostState;
+  subscribe(listener: () => void): () => void;
+  /** Says a shell is mounted; returns its removal. */
+  registerShell(): () => void;
+  setActive(active: boolean): void;
+}
+
+const SERVER_HOST: HostState = { shell: false, active: false };
+
+function createNoticeHost(): NoticeHost {
+  let shells = 0;
+  let state: HostState = SERVER_HOST;
+  const listeners = new Set<() => void>();
+  const set = (next: HostState) => {
+    if (next.shell === state.shell && next.active === state.active) return;
+    state = next;
+    for (const listener of listeners) listener();
+  };
+  return {
+    get: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    registerShell() {
+      shells += 1;
+      set({ ...state, shell: true });
+      let removed = false;
+      return () => {
+        if (removed) return;
+        removed = true;
+        shells -= 1;
+        set({ ...state, shell: shells > 0 });
+      };
+    },
+    setActive(active) {
+      set({ ...state, active });
+    },
+  };
+}
+
+const NoticeHostContext = createContext<NoticeHost>(createNoticeHost());
 
 /** Shows a notice in the search pill; see NotifyProvider. */
 export function useNotify(): (notice: Notice) => NoticeHandle {
@@ -137,8 +183,9 @@ export function useShellNotices(): void {
 }
 
 /** For OutsideShellNotices only. */
-export function useNoticeHost(): Pick<NoticeHost, "shell" | "active"> {
-  return useContext(NoticeHostContext);
+export function useNoticeHost(): HostState {
+  const host = useContext(NoticeHostContext);
+  return useSyncExternalStore(host.subscribe, host.get, () => SERVER_HOST);
 }
 
 /** --dur-slow in ms as the page has it now (0 with reduced motion). */
@@ -252,18 +299,11 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     [current, dismiss, hold],
   );
 
-  // The shells mounted (one at a time in the app; a count, so a shell
-  // that mounts before the last one's cleanup ran is still counted).
-  const [shells, setShells] = useState(0);
-  const registerShell = useCallback(() => {
-    setShells((count) => count + 1);
-    return () => setShells((count) => count - 1);
-  }, []);
+  // Who draws: a store of its own, so it never changes a context value
+  // above the page (see NoticeHost). Before paint, as the shell's views.
+  const [host] = useState(createNoticeHost);
   const active = queue.current !== null;
-  const host = useMemo<NoticeHost>(
-    () => ({ shell: shells > 0, active, registerShell }),
-    [shells, active, registerShell],
-  );
+  useLayoutEffect(() => host.setActive(active), [host, active]);
 
   return (
     <NotifyContext.Provider value={notify}>
