@@ -129,6 +129,46 @@ describe.each(SETUPS)("a finished flow ($name)", (setup) => {
     expect(model.codeMoves).toBe(0);
   });
 
+  it("rule 2 across a back/forward-cache stay: nothing queued survives pagehide; a Forward after the restore is a Forward", async () => {
+    const kit = await walkToDone(setup);
+    // The walk's step leaves the document (its Back goes to another
+    // document): no popstate comes back to this one.
+    const back = window.history.back;
+    window.history.back = () => {};
+    await kit.act(async () => user.back());
+    await settle(kit, 40);
+    window.dispatchEvent(new Event("pagehide"));
+    const shown = new Event("pageshow");
+    Object.defineProperty(shown, "persisted", { value: true });
+    window.dispatchEvent(shown);
+    window.history.back = back;
+    const landed = where();
+    model.codeMoves = 0;
+    await kit.act(async () => user.forward());
+    await settle(kit, 700);
+    expect(where(), describeHistory()).not.toBe(landed);
+    expect(model.codeMoves).toBe(0);
+  });
+
+  it("rule 2 after the module's own steps: the flow follows them, and a Forward stays a Forward (M5)", async () => {
+    const kit = await walkToDone(setup);
+    // Work on Done, then saved: the guard's extra entry stays, retired.
+    await kit.act(async () => kit.page.setDirty(true));
+    await settle(kit);
+    await kit.act(async () => kit.page.setDirty(false));
+    await settle(kit);
+    // The page closes a state of its own (backPageState): the module's
+    // own Back, past the retired entry and the one it stands for.
+    await kit.act(async () => kit.guard.backPageState());
+    await settle(kit, 120);
+    const after = where();
+    model.codeMoves = 0;
+    await kit.act(async () => user.forward());
+    await settle(kit, 700);
+    expect(where(), describeHistory()).not.toBe(after);
+    expect(model.codeMoves).toBe(0);
+  });
+
   it("rule 3: while a guard holds unsaved work, the guard's own rules decide Back", async () => {
     const kit = await walkToDone(setup);
     await kit.act(async () => kit.page.setDirty(true));

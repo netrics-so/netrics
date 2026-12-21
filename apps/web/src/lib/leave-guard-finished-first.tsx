@@ -77,10 +77,22 @@ export function firstEntryCase(setup: Setup): void {
 
       // Rule 5: one Back walks to the first entry and stops there.
       await kit.act(async () => user.back());
-      await settle(700);
+      await settle(120);
       expect(where(), describeHistory()).toBe("/w/stores");
       if (setup.navigation) expect(model.index).toBe(0);
       expect(question()).toBeNull();
+      // Rule 2 for a step still waiting (without the Navigation API its
+      // Back from the first entry went nowhere): a Forward at once is a
+      // Forward, never undone.
+      model.codeMoves = 0;
+      await kit.act(async () => user.forward());
+      await settle(700);
+      expect(where(), describeHistory()).toBe("/w/stores?step=scope");
+      expect(model.codeMoves).toBe(0);
+      // And Back from there walks to the first entry again.
+      await kit.act(async () => user.back());
+      await settle(700);
+      expect(where(), describeHistory()).toBe("/w/stores");
 
       // Rule 4: Install another lets the flow go; new work on Sources.
       await kit.act(async () => kit.page.setDone(false));

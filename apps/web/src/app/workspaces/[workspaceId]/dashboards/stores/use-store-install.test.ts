@@ -17,6 +17,7 @@ const installStoreTemplate = vi.fn();
 const listStoreTemplateOptions = vi.fn();
 const listConnectionResources = vi.fn();
 const readStoreTemplateInstalls = vi.fn();
+const dashboardExists = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   installStoreTemplate: (...args: unknown[]) =>
@@ -27,6 +28,7 @@ vi.mock("@/lib/api", async (original) => ({
     listConnectionResources(...args) as unknown,
   readStoreTemplateInstalls: (...args: unknown[]) =>
     readStoreTemplateInstalls(...args) as unknown,
+  dashboardExists: (...args: unknown[]) => dashboardExists(...args) as unknown,
 }));
 
 const W = "00000000-0000-4000-8000-000000000001";
@@ -104,6 +106,8 @@ beforeEach(() => {
   listConnectionResources.mockReset();
   readStoreTemplateInstalls.mockReset();
   readStoreTemplateInstalls.mockRejectedValue(new ApiError(503, "x"));
+  dashboardExists.mockReset();
+  dashboardExists.mockResolvedValue(true);
 });
 afterEach(async () => {
   while (mounted.length) await mounted.pop()!.unmount();
@@ -433,6 +437,22 @@ describe("useStoreInstall: the session's install, checked with the server", () =
     expect(hook.checked).toBe(true);
     expect(hook.result).toBeNull();
     expect(kept()).toBeNull();
+  });
+
+  it("one the server lists whose dashboard was deleted is forgotten: a fresh wizard (the list keeps its id)", async () => {
+    readStoreTemplateInstalls.mockResolvedValue(listed([DASHBOARD]));
+    dashboardExists.mockResolvedValue(false);
+    keep({
+      requestId: REQUEST,
+      dashboardId: DASHBOARD,
+      name: "Apps",
+      omitted: [],
+    });
+    await mount();
+    expect(hook.checked).toBe(true);
+    expect(hook.result).toBeNull();
+    expect(kept()).toBeNull();
+    expect(dashboardExists).toHaveBeenCalledWith(W, DASHBOARD);
   });
 
   it("one sent and not answered (the page was left meanwhile) is Done once listed", async () => {

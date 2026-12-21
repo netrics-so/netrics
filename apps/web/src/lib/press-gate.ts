@@ -30,9 +30,10 @@ export type PressGate = {
  * "Create dashboard", or the Continue that leads to such a step): a
  * pointer press counts only when its pointer-down came at least
  * `settleMs` after `shownKey` last changed (the step was shown), and
- * never as the second click of a double click (`detail` > 1). A press by
- * keyboard or assistive technology (`detail` 0) always counts, once: a
- * held Enter or Space does not repeat it. The button is neither disabled
+ * never as the second click of a double click (`detail` > 1). A click
+ * with no pointer-down before it (a keyboard's, `detail` 0; assistive
+ * technology's, `detail` 0 or 1) always counts, once: a held Enter or
+ * Space does not repeat it. The button is neither disabled
  * nor changed in look meanwhile. Time is the page's monotonic clock
  * (`performance.now`), which a pinned wall clock (a test's) leaves alone.
  *
@@ -45,26 +46,31 @@ export function usePressGate(
   settleMs: number = PRESS_SETTLE_MS,
 ): PressGate {
   const shownAt = useRef(0);
-  const pointerOk = useRef(false);
+  /** A pointer-down on the button since the step showed, and its time. */
+  const pointer = useRef<"none" | "early" | "late">("none");
   // In the commit that shows the step: before any press can reach it.
   useLayoutEffect(() => {
     shownAt.current = performance.now();
-    pointerOk.current = false;
+    pointer.current = "none";
   }, [shownKey]);
   return {
     onPointerDown: () => {
-      pointerOk.current = performance.now() - shownAt.current >= settleMs;
+      pointer.current =
+        performance.now() - shownAt.current >= settleMs ? "late" : "early";
     },
     onKeyDown: (event) => {
       if (event.repeat && (event.key === "Enter" || event.key === " "))
         event.preventDefault();
     },
     accept: (event) => {
-      if (event.detail === 0) return true;
+      const seen = pointer.current;
+      pointer.current = "none";
       if (event.detail > 1) return false;
-      const ok = pointerOk.current;
-      pointerOk.current = false;
-      return ok;
+      // Refused only for a pointer-down seen too early. A click with no
+      // pointer-down at all is a keyboard's, or assistive technology's
+      // (Firefox's screen-reader click reports detail 1 without one):
+      // always the person's own.
+      return seen !== "early";
     },
   };
 }

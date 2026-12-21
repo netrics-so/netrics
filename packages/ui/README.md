@@ -872,10 +872,11 @@ sees:
   that had moved to what it made.
 - A finished wizard (`useFinishedPageStates`): one Back from its done
   step leaves it, past its steps; Forward and a guard with unsaved work
-  are left alone. Without the Navigation API, after a reload on done its
-  steps' entries are of another load: Back then shows done once per
-  earlier step. Opened as the tab's first page, the walk stops on its
-  first step's entry, which shows done.
+  are left alone. Without the Navigation API (older Safari and Firefox
+  only), a reload in the middle of the wizard costs one extra Back; a
+  reload on done does not. The walk stops on the tab's first entry (with
+  the API: its first same-origin entry, so a page of another site below
+  the wizard needs one more press).
 
 ## Tables
 

@@ -7,6 +7,7 @@ import type { StoreTemplateOptions } from "@netrics/contracts";
 import {
   ApiError,
   apiErrorMessage,
+  dashboardExists,
   installStoreTemplate,
   listConnectionResources,
   listStoreTemplateOptions,
@@ -553,7 +554,7 @@ export function useStoreInstall(input: StoreInstallInput) {
           installs.find((entry) => entry.requestId === kept.requestId) ?? null,
         () => undefined,
       )
-      .then((listed) => {
+      .then(async (listed) => {
         if (!alive || installed.current) return;
         const dashboardId =
           listed === undefined
@@ -561,7 +562,13 @@ export function useStoreInstall(input: StoreInstallInput) {
             : listed?.dashboardIds.find(
                 (id) => !kept.dashboardId || id === kept.dashboardId,
               );
-        if (dashboardId) {
+        // The install's list keeps a deleted dashboard's id: Done links to
+        // one that still exists only (a failed read counts as there).
+        const there = dashboardId
+          ? await dashboardExists(workspaceId, dashboardId).catch(() => true)
+          : false;
+        if (!alive || installed.current) return;
+        if (dashboardId && there) {
           // Made (and still there, or the list could not be read).
           const made: StoreInstallResult = {
             requestId: kept.requestId,
@@ -572,8 +579,9 @@ export function useStoreInstall(input: StoreInstallInput) {
           installed.current = true;
           writeInstalled(workspaceId, made);
           setResult(made);
-        } else if (kept.dashboardId) {
-          // Made, and gone since: a fresh wizard.
+        } else if (kept.dashboardId || dashboardId) {
+          // Made, and gone since (the install, or its dashboard): a
+          // fresh wizard.
           writeInstalled(workspaceId, null);
         } else {
           // Sent, not answered, not listed (yet): its request id again.

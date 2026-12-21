@@ -302,14 +302,16 @@ export function leavesPage(
  *   everything.
  * - Forward after a Leave can reach a state the reader saved past: the
  *   clean create form of a flyout that had moved to what it made.
- * - A finished flow cannot tell Back from Forward without the Navigation
- *   API when the entries are of another load (Done reloaded, or reached
- *   again after leaving the tab's document): it does nothing then, and
- *   Back from Done shows Done once per earlier step, as without it.
- * - A finished flow as the tab's first entries: the walk stops on the
- *   first entry, where Done shows; the press that found nothing below
- *   leaves the reader there (without the Navigation API it is told only
- *   after a moment).
+ * - A finished flow, without the Navigation API (older Safari and
+ *   Firefox; every engine the app supports ships it now), tells Back
+ *   from Forward by its entries' ids, which only entries of one load
+ *   compare. A reload on Done is fine (Done and its steps were made by
+ *   the same load); a reload in the middle of the flow costs one extra
+ *   Back press (the first re-anchors, the next walks).
+ * - A finished flow's walk stops on the first entry: with the Navigation
+ *   API the first same-origin entry of the tab (a page of another site
+ *   below the wizard stops it too, one more press goes on); without it
+ *   the step that finds nothing below is given up after a moment.
  *
  * Marks carry a token unique to the document that made them; an earlier
  * document's are read the same way (they say what the entry is), never
@@ -1184,7 +1186,13 @@ function onHistoryPop() {
   const own = ownPops.shift();
   if (own) {
     guardsOwnPop = true;
+    // A finished flow follows where the module's own steps lead (its own
+    // steps place it themselves), so a later Forward is never taken for a
+    // Back.
+    const flow = finished;
+    const flowsOwn = !!flow && flow.pops.has(own);
     own();
+    if (flow && !flowsOwn && finished === flow) standHere(flow);
     return;
   }
   if (finished && finishedFlowPop(finished)) {
@@ -1539,16 +1547,18 @@ function finishedFlowPop(flow: Finished): boolean {
  */
 function stepPastFamily(flow: Finished) {
   if (finished !== flow) return;
-  if (currentIndex() === 0) {
-    standHere(flow);
-    return;
-  }
+  // Where this step leaves from: its traversal must land below it.
+  standHere(flow);
+  if (currentIndex() === 0) return;
   let moved = false;
   const step = () => {
     moved = true;
     flow.pops.delete(step);
     if (finished !== flow) return;
-    if (needsSentinel() || !onFinishedFamily(flow)) {
+    // Rule 2 for a queued step too: a traversal that did not land below
+    // (a Forward pressed while the step waited) is not its Back.
+    const back = landedBelow(flow);
+    if (!back || needsSentinel() || !onFinishedFamily(flow)) {
       standHere(flow);
       return;
     }
@@ -1595,7 +1605,23 @@ export function finishPageStates(): () => void {
   };
   finished = flow;
   syncHistoryListener();
+  // A document left for the back/forward cache takes no step along: a
+  // step still queued then would take the next traversal after a
+  // restore for its own. Restored, the flow stands where the page is.
+  const onPageHide = () => {
+    for (const timer of flow.timers) clearTimeout(timer);
+    flow.timers.clear();
+    if (flow.pops.size) ownPops = ownPops.filter((pop) => !flow.pops.has(pop));
+    flow.pops.clear();
+  };
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted && finished === flow) standHere(flow);
+  };
+  window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", onPageShow);
   return () => {
+    window.removeEventListener("pagehide", onPageHide);
+    window.removeEventListener("pageshow", onPageShow);
     dropFlow(flow);
     syncHistoryListener();
   };

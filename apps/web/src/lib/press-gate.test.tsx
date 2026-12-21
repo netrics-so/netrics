@@ -103,6 +103,20 @@ describe("usePressGate", () => {
     expect(repeat.defaultPrevented).toBe(true);
   });
 
+  it("a click with detail 1 and no pointer-down (a screen reader's in Firefox) counts at once", async () => {
+    await act(async () => {
+      button().dispatchEvent(
+        new MouseEvent("click", { bubbles: true, detail: 1 }),
+      );
+    });
+    expect(pressed).toHaveBeenCalledOnce();
+  });
+
+  it("a click with detail 0 and no pointer-down counts at once", async () => {
+    await keyPress();
+    expect(pressed).toHaveBeenCalledOnce();
+  });
+
   it("a new step starts the moment again", async () => {
     await later(PRESS_SETTLE_MS);
     await act(async () => show(3));
