@@ -67,9 +67,8 @@ export type ButtonSize = "default" | "small";
  * Pills (spec "Visual language"): 40 px high, 32 px small; below 720 px
  * at least 44 px, a finger's target (#1185), unless phoneTarget="area"
  * keeps the visible size and grows only the tap area (lib/phone-target).
- * Primary is ink on light and light on dark, or the accent when the look
- * asks for accent buttons (<html data-accent-buttons>, the gallery's look
- * switcher).
+ * Primary is ink on light and light on dark (the brand has no accent
+ * colour: --accent equals ink).
  * Hover darkens toward the surface with color-mix, so it works for every
  * token value; the press scale is motion and stays off under reduced
  * motion. Disabled (the attribute) it takes no pointer events; disabled
@@ -84,9 +83,7 @@ const BASE =
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-ink text-on-ink not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--ink)_86%,var(--surface))] " +
-    "in-data-accent-buttons:bg-accent in-data-accent-buttons:text-on-accent " +
-    "in-data-accent-buttons:not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--accent)_86%,var(--surface))]",
+    "bg-ink text-on-ink not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--ink)_86%,var(--surface))]",
   secondary:
     "bg-surface text-ink ring-1 ring-line ring-inset not-aria-disabled:hover:bg-background",
   ghost: "bg-transparent text-ink not-aria-disabled:hover:bg-fill",

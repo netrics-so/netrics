@@ -70,15 +70,6 @@ describe("Button", () => {
     expect(list).toContain("max-phone:after:min-h-11");
   });
 
-  it("uses the accent on primary buttons only under [data-accent-buttons]", () => {
-    expect(render(<Button>x</Button>)).toContain(
-      "in-data-accent-buttons:bg-accent",
-    );
-    expect(render(<Button variant="secondary">x</Button>)).not.toContain(
-      "bg-accent",
-    );
-  });
-
   it("is busy and disabled while loading, with a decorative spinner", () => {
     const html = render(<Button loading>Save</Button>);
     expect(html).toContain('aria-busy="true"');

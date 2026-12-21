@@ -214,6 +214,13 @@
   --animate-pop-in: pop-in var(--dur-base) var(--ease);
   --animate-bump: bump var(--dur-slow) var(--ease);
 
+  /*
+   * The brand's flip (BRAND.md "Motion"): a tile's face falls, accelerating,
+   * and the next one lands, easing, in --dur-flip. Logo uses it once, on
+   * the last tile of the board, with motion-safe: only.
+   */
+  --animate-flip: flip var(--dur-flip) both;
+
   @keyframes rise-in {
     from {
       opacity: 0;
@@ -225,6 +232,20 @@
     from {
       opacity: 0;
       scale: 0.4;
+    }
+  }
+
+  @keyframes flip {
+    0% {
+      transform: scaleY(1);
+      animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+    }
+    50% {
+      transform: scaleY(0);
+      animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1);
+    }
+    100% {
+      transform: scaleY(1);
     }
   }
 

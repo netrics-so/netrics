@@ -48,7 +48,8 @@ branch takes `main` at least at every stage boundary.
 - The activity feed behind the bell (separate project, likely with
   milestone 14)
 - Full-text search inside data
-- The final logo, typeface and accent colour
+- The final logo, typeface and accent colour (decided on 2026-12-21, in
+  stage 4: the Flap logo from netrics-so/brand, Manrope, no accent)
 - Changing any URL
 
 ## Stages

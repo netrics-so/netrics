@@ -57,12 +57,19 @@ const SHARED_TOKENS = [
   "--dur-fast",
   "--dur-base",
   "--dur-slow",
+  "--dur-flip",
   "--z-notice",
   "--z-layer",
   "--focus-ring-width",
   "--system-selected",
   "--system-on-selected",
   "--system-outline",
+  // The brand's colours (netrics-so/brand tokens.css), the same in both
+  // themes: only Logo and EntryFrame's brand pane read them.
+  "--brand-signal",
+  "--brand-signal-deep",
+  "--brand-graphite",
+  "--brand-paper",
 ] as const;
 
 interface Rule {
@@ -210,11 +217,37 @@ describe("tokens.css", () => {
     expect(light.get("--dur-slow")).toBe("400ms");
     expect(light.get("--focus-ring-width")).toBe("2px");
     expect(light.get("--font-sans")).toMatch(/^var\(--font-manrope\)/);
-    // No accent until the logo exists: accent is ink in both themes.
-    expect(light.get("--accent")).toBe("var(--ink)");
-    expect(dark.get("--accent")).toBe("var(--ink)");
-    expect(light.get("--on-accent")).toBe("var(--on-ink)");
-    expect(dark.get("--on-accent")).toBe("var(--on-ink)");
+  });
+
+  // Decided with the logo (2026-12-21): no accent colour; signal orange
+  // lives in the logo only.
+  it("--accent equals the ink token in both themes", () => {
+    for (const theme of [light, dark, systemDark]) {
+      expect(theme.get("--accent")).toBe("var(--ink)");
+      expect(theme.get("--on-accent")).toBe("var(--on-ink)");
+    }
+  });
+
+  it("has the brand's four colours, as netrics-so/brand names them", () => {
+    // Prettier writes hex in lower case; the values are the brand's.
+    const brand = (token: string) => light.get(token)?.toUpperCase();
+    expect(brand("--brand-signal")).toBe("#FF5A1F");
+    expect(brand("--brand-signal-deep")).toBe("#C93D0A");
+    expect(brand("--brand-graphite")).toBe("#161A21");
+    expect(brand("--brand-paper")).toBe("#F4F2EE");
+  });
+
+  it("has the brand's flip as a motion token, gone under reduced motion", () => {
+    expect(light.get("--dur-flip")).toBe("800ms");
+  });
+
+  it("no rule in tokens.css and no class in button.tsx reads data-accent-buttons", () => {
+    const button = readFileSync(
+      new URL("../components/button.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(css).not.toMatch(/accent-buttons/);
+    expect(button).not.toMatch(/accent-buttons/);
   });
 
   it("names the system's colours for forced colours: the highlighted item (every engine draws it apart from a button) and the text colour for a focus ring", () => {
@@ -254,6 +287,7 @@ describe("tokens.css", () => {
     expect(reduced.get("--dur-fast")).toBe("0ms");
     expect(reduced.get("--dur-base")).toBe("0ms");
     expect(reduced.get("--dur-slow")).toBe("0ms");
+    expect(reduced.get("--dur-flip")).toBe("0ms");
   });
 
   describe.each(Object.entries(themes))("%s theme", (_name, theme) => {

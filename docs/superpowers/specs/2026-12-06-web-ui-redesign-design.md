@@ -446,6 +446,13 @@ exists. So:
   the gallery page, and removed once the owner decides. This switcher is
   a decision aid, not a user feature.
 
+> **Note, 2026-12-21:** decided with the logo. The logo is the Flap logo
+> from netrics-so/brand, copied byte for byte into `packages/ui` and
+> drawn by its `Logo` component; the typeface is Manrope, the brand's
+> typeface; there is no accent colour (`--accent` equals ink, signal
+> orange appears in the logo only). The look switcher, the candidate
+> typefaces and `data-accent-buttons` are removed.
+
 ### Motion
 
 - One easing curve and three durations as tokens; components do not
@@ -545,7 +552,9 @@ engines.
 
 ## Open, for later stages
 
-- Final logo, typeface and accent.
+- Final logo, typeface and accent. **Decided on 2026-12-21:** the Flap
+  logo from netrics-so/brand, Manrope, no accent (see "Theme options stay
+  open").
 - A dedicated Sync health page; a combined Templates page.
 - The activity feed.
 - Page patterns listed under "Stages".
