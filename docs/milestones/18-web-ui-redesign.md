@@ -59,6 +59,8 @@ branch takes `main` at least at every stage boundary.
    session for the data table, detail page, wizard and whole-page states.
 3. **Build area.** Its pages rebuilt.
 4. **Admin area**, plus login, onboarding and account pages.
+   Design:
+   [Admin area, sign-in and first run](../superpowers/specs/2026-12-21-web-ui-admin-auth-design.md).
 5. **Cleanup and merge.** The last old CSS removed, the full checks run, the
    integration branch merged to `main`.
 
