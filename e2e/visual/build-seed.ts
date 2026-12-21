@@ -64,8 +64,9 @@ import type { AreaSeed } from "./area-page.ts";
  *     carried through to the swap (support/store-template.ts finishUpdate),
  *     so its original dashboard is archived (`dashboards.archived`). The
  *     server names an archived original with the day of the swap ("…
- *     (archived 2026-12-14)") and refuses to rename it: mask that name
- *     (build-page.ts maskArchivedName).
+ *     (archived <day>)") and refuses to rename it; the seed writes a fixed
+ *     day into the name (`ARCHIVED_DAY`), and a state that shows it still
+ *     masks it (build-page.ts maskArchivedName).
  * - `brandApp`: an App Store Connect connection (`names.brandConnection`)
  *   stored as set up, no network, with one app (`names.brandApp`) and its
  *   icon stored (a 64 px teal tile with a sun over a hill), fresh, so the
@@ -127,6 +128,8 @@ export type BuildWorkspace = AreaSeed & {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+/** The day an archived original's name carries, whatever day the seed runs. */
+const ARCHIVED_DAY = "2026-12-20";
 
 /** The seed's names in `locale`; nothing else in the seed differs by it. */
 export function buildNames(locale: Locale = "en") {
@@ -523,8 +526,14 @@ export async function seedBuildWorkspace(
     ] as const)
       await sql`update dashboards set updated_at = ${ago(minutes)}
         where workspace_id = ${workspaceId} and id = ${id}`;
+    // The server names the original with the day of the swap, "… (archived
+    // 2026-12-14)"; the day is the seed's own, so the name's width (and
+    // with it whether the header's actions fit beside it) does not depend
+    // on the day the seed runs.
     if (archived)
-      await sql`update dashboards set archived_at = ${ago(1 * DAY)}
+      await sql`update dashboards set archived_at = ${ago(1 * DAY)},
+          name = regexp_replace(name, '\\d{4}-\\d{2}-\\d{2}\\)$',
+            ${ARCHIVED_DAY} || ')')
         where workspace_id = ${workspaceId} and id = ${archived}`;
     if (inProject)
       await sql`update dashboards set project_id = ${projectId}
