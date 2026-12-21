@@ -334,6 +334,10 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       title: "Vorlagen-Updates konnten nicht geladen werden",
       text: "Alle Dashboards sind aufgeführt; welche Vorlage ein Update hat und der Weg zurück für archivierte erscheinen wieder, sobald sie laden. Lade die Seite neu, um es noch einmal zu versuchen.",
     },
+    installsFailedArchived: {
+      title: "Vorlagen-Updates konnten nicht geladen werden",
+      text: "Dieses Dashboard ist archiviert; der Weg zu seinem Update erscheint wieder, sobald sie laden. Lade die Seite neu, um es noch einmal zu versuchen.",
+    },
     menuLabel: "Aktionen für {name}",
     menu: {
       open: "Öffnen",

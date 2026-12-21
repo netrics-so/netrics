@@ -326,6 +326,11 @@ export const dashboardsEn = {
       title: "Template updates could not be loaded",
       text: "Every dashboard is listed; which template has an update, and the way back for archived ones, show again once they load. Reload the page to try again.",
     },
+    /** The dashboard page of an archived dashboard, the installs unread. */
+    installsFailedArchived: {
+      title: "Template updates could not be loaded",
+      text: "This dashboard is archived; the way to its update shows again once they load. Reload the page to try again.",
+    },
     menuLabel: "Actions for {name}",
     menu: {
       open: "Open",

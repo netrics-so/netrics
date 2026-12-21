@@ -13,7 +13,7 @@ import {
   getWorkspace,
   listConnections,
   listStudioImages,
-  listTemplateInstalls,
+  loadTemplateInstalls,
   listWorkspaceMetrics,
 } from "@/lib/api";
 import { dashboardsHref, installedAppPortfolioHref } from "@/lib/build-links";
@@ -89,7 +89,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
   const seesScreens = can(role, "devices:view");
 
   const [
-    installs,
+    { installs, unread },
     screenCount,
     { metrics },
     { connections },
@@ -98,8 +98,8 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
     images,
   ] = await Promise.all([
     archived || canChangeApps
-      ? listTemplateInstalls(forwarded, workspaceId)
-      : [],
+      ? loadTemplateInstalls(forwarded, workspaceId)
+      : { installs: [], unread: [] },
     seesScreens ? readScreenCount(forwarded, workspaceId, dashboard.id) : null,
     listWorkspaceMetrics(forwarded, workspaceId),
     listConnections(forwarded, workspaceId),
@@ -113,6 +113,10 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
       : [],
   ]);
   const archivedNote = archived ? studioUpdateNote(installs, dashboard) : null;
+  // Archived, and the installs could not be read: the way to its update
+  // is not known, said in the Banner's place (the Dashboards list says it
+  // the same way) instead of nothing.
+  const installsUnread = archived && !archivedNote && unread.length > 0;
   // The App Portfolio's apps (the Developer Portfolio has no app scope).
   const scopeInstall =
     !archived && canChangeApps
@@ -135,6 +139,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
     ]),
   );
   const tu = await getT("storeUpdate");
+  const tl = await getT("dashboardsPage");
 
   return (
     <Page width="full">
@@ -177,6 +182,14 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
             </Button>
           }
         />
+      ) : installsUnread ? (
+        <Banner
+          tone="info"
+          title={tl("installsFailedArchived.title")}
+          data-testid="installs-unread"
+        >
+          {tl("installsFailedArchived.text")}
+        </Banner>
       ) : null}
       <DashboardView
         workspaceId={workspaceId}
