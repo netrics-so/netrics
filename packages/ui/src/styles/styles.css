@@ -1732,6 +1732,36 @@
   [data-dt] > table > thead > tr > [data-place="menu"] {
     padding: var(--dt-stack-zero, 0);
   }
+  /* The row action (#1307; data-action on the box, "menu" with a row
+     menu): the track before the menu's (after an empty one taking the
+     spare width, if the table has no fill column). Stacked, a line of
+     its own at the row's end, after the row's lines: across the whole
+     row, so it spans the name's flexible track and takes no width from
+     any track (the name keeps what it has without an action); 0.5 rem
+     under the line above, so its tap area and the menu's never
+     overlap. */
+  [data-dt] [data-place="action"] {
+    --dt-stack-column: var(--dt-stack) 1 / -1;
+    grid-column: var(--dt-stack-column, -2 / -1);
+    --dt-stack-justify: var(--dt-stack) end;
+    justify-self: var(--dt-stack-justify, auto);
+  }
+  [data-dt][data-action="menu"] [data-place="action"] {
+    grid-column: var(--dt-stack-column, -3 / -2);
+  }
+  [data-dt] > table > * > tr > [data-place="action"] {
+    --dt-stack-pad: var(--dt-stack) 0.5rem 0 0;
+    padding: var(
+      --dt-force-padding,
+      var(--dt-stack-pad, 0.25rem 1.25rem 0.25rem 1rem)
+    );
+  }
+  [data-dt][data-action="menu"] > table > * > tr > [data-place="action"] {
+    padding: var(
+      --dt-force-padding,
+      var(--dt-stack-pad, 0.25rem 0 0.25rem 1rem)
+    );
+  }
   /* A column that never gives way: stacked, a line of its own. */
   [data-dt] [data-place="line"] {
     --dt-stack-column: var(--dt-stack) 1 / -1;

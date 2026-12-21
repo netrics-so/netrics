@@ -8,6 +8,7 @@ import type { SortDirection } from "#lib/sort-rows";
 import { narrowWidthStep, tableWidthStep } from "#lib/table-widths";
 
 import { Icon } from "./icon";
+import type { PageActionProps } from "./page-header";
 import { Skeleton } from "./skeleton";
 import { Truncate } from "./truncate";
 
@@ -129,6 +130,33 @@ export function chipLeastWidth(labels: readonly string[]): number {
 const CHIP_REM_PER_CHARACTER = 0.4;
 const CHIP_PADDING_REM = 2;
 
+/**
+ * The least width (rem) of the row-action column (#1307): its widest
+ * label on a small button (a 13 px letter, on average; the button's
+ * padding; its icon and gap, if any) and the cell's padding, at least
+ * 4 rem. Measured like a status column's chips (chipLeastWidth), from
+ * the actions the rows have (none while loading).
+ */
+export function actionLeastWidth(
+  actions: readonly (PageActionProps | null)[],
+): number {
+  const widest = Math.max(
+    0,
+    ...actions.map((action) =>
+      action
+        ? action.label.length * ACTION_REM_PER_CHARACTER +
+          ACTION_PADDING_REM +
+          (action.icon ? ACTION_ICON_REM : 0)
+        : 0,
+    ),
+  );
+  return Math.max(4, Math.round((widest + CELL_PADDING_REM) * 100) / 100);
+}
+
+const ACTION_REM_PER_CHARACTER = 0.45;
+const ACTION_PADDING_REM = 1.5;
+const ACTION_ICON_REM = 1.375;
+
 /** A 12 px medium header letter, on average, and the cell's padding. */
 const HEADER_REM_PER_CHARACTER = 0.4;
 const CELL_PADDING_REM = 2;
@@ -186,6 +214,8 @@ const STACKED_NAME_REM = 8;
 export function layoutWidths(
   columns: Column[],
   menu: boolean,
+  /** The row-action column's least width (actionLeastWidth), or 0. */
+  action = 0,
 ): { stack: number; drop: number; need: number; narrow: number | null } {
   const need = (shown: Column[]) => {
     const primary = shown.find(
@@ -195,6 +225,7 @@ export function layoutWidths(
       shown
         .filter((column) => column !== primary)
         .reduce((sum, column) => sum + leastWidth(column), 0) +
+      action +
       (menu ? MENU_REM : 0) +
       EDGE_REM;
     if (!primary) return others;
@@ -206,7 +237,8 @@ export function layoutWidths(
   // or another content column: its own) beside the widest chip (the
   // status column's least width, its minWidth) and the menu, per table,
   // so short chips ("Failed", "In use") stay beside the name on a phone
-  // while long ones ("Anmeldung fehlgeschlagen") go below.
+  // while long ones ("Anmeldung fehlgeschlagen") go below. A row action
+  // is a line of its own there and takes no part.
   const primary = columns.find((column) => column.role === "primary");
   const status = columns.find((column) => column.role === "status");
   const narrow =
@@ -265,6 +297,8 @@ export function columnTemplates(
   columns: Column[],
   overflow: TableOverflow,
   menu: boolean,
+  /** A row-action column: its track (as wide as its widest button) before the menu's. */
+  action = false,
 ): CSSProperties {
   // A cut table without a fill column keeps its rows the frame's width:
   // an empty track takes the spare width, before the menu (styles.css
@@ -282,6 +316,7 @@ export function columnTemplates(
         ),
       ),
       ...(filler ? ["1fr"] : []),
+      ...(action ? ["max-content"] : []),
       ...(menu ? [MENU_TRACK] : []),
     ].join(" ");
   return {
@@ -336,7 +371,7 @@ export const groupGrid = (overflow: TableOverflow) =>
  * (`data-width`).
  */
 export type CellLayout = {
-  "data-place"?: "primary" | "status" | "menu" | "detail" | "line";
+  "data-place"?: "primary" | "status" | "menu" | "detail" | "line" | "action";
   "data-give"?: "normal" | "low";
   "data-width"?: ColumnWidth;
   /** Cut to one line (truncate): never wider than its track for it. */
@@ -579,6 +614,19 @@ function CellSkeleton({ column }: { column: Column }) {
   return <Skeleton className="h-3 w-4/5 max-w-40" />;
 }
 
+/**
+ * The row-action column's cells (#1307), above the stretched row link
+ * like the menu's. A cut table places them by styles.css (data-place
+ * "action").
+ */
+export const actionCellClasses = (overflow: TableOverflow) =>
+  overflow === "scroll"
+    ? cn(
+        SCROLL_CELL,
+        "relative z-[1] cursor-default text-end whitespace-nowrap",
+      )
+    : "relative z-[1] cursor-default text-end align-middle";
+
 /** The row menu's cell (and its empty header and skeleton cell). */
 export const menuCellClasses = (overflow: TableOverflow) =>
   overflow === "scroll" ? cn(SCROLL_CELL, "w-14") : "align-middle";
@@ -586,11 +634,14 @@ export const menuCellClasses = (overflow: TableOverflow) =>
 export function LoadingRow({
   columns,
   menu,
+  action = false,
   detail,
   overflow = "cut",
 }: {
   columns: Column[];
   menu: boolean;
+  /** The row-action column's cell: a small button's skeleton. */
+  action?: boolean;
   detail: boolean;
   overflow?: TableOverflow;
 }) {
@@ -613,6 +664,15 @@ export function LoadingRow({
           <CellSkeleton column={column} />
         </td>
       ))}
+      {action ? (
+        <td
+          role="cell"
+          data-place={overflow === "cut" ? "action" : undefined}
+          className={actionCellClasses(overflow)}
+        >
+          <Skeleton className="ms-auto h-8 w-20 rounded-full" />
+        </td>
+      ) : null}
       {menu ? (
         <td
           role="cell"

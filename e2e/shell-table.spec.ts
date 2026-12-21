@@ -6,6 +6,7 @@ import { sourcesEn } from "../apps/web/src/messages/sources/en.ts";
 import { clientRendered } from "./support/client-rendered.ts";
 import type { Locale } from "./support/labels.ts";
 import { expectForcedColourTiles } from "./support/forced-colours.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { gotoReady } from "./support/ready.ts";
 import { seedDataWorkspace } from "./visual/data-seed.ts";
 
@@ -722,4 +723,208 @@ test.describe("filter tiles on a phone (#1187)", () => {
           );
         }
       });
+});
+
+/**
+ * The row-action column (#1307) in the gallery: Unarchive beside a row
+ * menu in a box of a phone's width (rows stacked at every size), the
+ * row a link.
+ */
+test.describe("data table row action (#1307)", () => {
+  async function openActions(page: Page, locale: Locale) {
+    await gotoReady(page, `/gallery?theme=light&locale=${locale}`);
+    const table = page.getByRole("table", {
+      name: text(locale).actionProjectsLabel,
+      exact: true,
+    });
+    await table.scrollIntoViewIfNeeded();
+    return table;
+  }
+  const unarchive = (
+    table: Locator,
+    locale: Locale,
+    id: "spring" | "legacy",
+  ) => {
+    const t = text(locale);
+    return table.getByRole("button", {
+      name: `${t.actionUnarchive} ${t.actionProjectNames[id]}`,
+      exact: true,
+    });
+  };
+
+  /** A control's tap area: its box, grown around its centre to its ::after. */
+  const tapArea = (control: Locator) =>
+    control.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const after = getComputedStyle(element, "::after");
+      const width = Math.max(box.width, parseFloat(after.width) || 0);
+      const height = Math.max(box.height, parseFloat(after.height) || 0);
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      return {
+        left: x - width / 2,
+        right: x + width / 2,
+        top: y - height / 2,
+        bottom: y + height / 2,
+        width,
+        height,
+        x,
+        y,
+      };
+    });
+
+  test("at 375 px the row action is hit at 44 px and does not overlap the menu's tap area", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.setViewportSize({ width: 375, height: 812 });
+    const table = await openActions(page, locale);
+    for (const id of ["spring", "legacy"] as const) {
+      const action = unarchive(table, locale, id);
+      const menu = table.getByRole("button", {
+        name: t.menuLabel.replace("{name}", t.actionProjectNames[id]),
+      });
+      await action.scrollIntoViewIfNeeded();
+      await expect(action).toBeInViewport();
+      // The button keeps its small size; its tap area is 44 px.
+      const box = (await action.boundingBox())!;
+      expect(box.height).toBeLessThan(44);
+      const area = await tapArea(action);
+      expect(area.height).toBeGreaterThanOrEqual(44);
+      expect(area.width).toBeGreaterThanOrEqual(44);
+      // A press 21 px above and below its centre still lands on it.
+      for (const dy of [-21, 21]) {
+        const hit = await page.evaluate(
+          ([x, y]) => {
+            const element = document.elementFromPoint(x!, y!);
+            return element?.closest("button")?.getAttribute("aria-labelledby");
+          },
+          [area.x, area.y + dy],
+        );
+        expect(hit, `${id}: ${dy} px from the centre`).toBe(
+          await action.getAttribute("aria-labelledby"),
+        );
+      }
+      // Under the menu, at the end of the row's second line, and never
+      // in the menu's tap area.
+      const menuArea = await tapArea(menu);
+      const overlaps =
+        area.left < menuArea.right - 0.5 &&
+        menuArea.left < area.right - 0.5 &&
+        area.top < menuArea.bottom - 0.5 &&
+        menuArea.top < area.bottom - 0.5;
+      expect(overlaps, `${id}: tap areas overlap`).toBe(false);
+      expect(area.top).toBeGreaterThanOrEqual(menuArea.bottom - 0.5);
+      expect(Math.abs(area.right - menuArea.right)).toBeLessThanOrEqual(
+        (area.width - menuArea.width) / 2 + 1,
+      );
+    }
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("at 320 px the action takes no width from the name: Spring campaign stays on one line, the action is under the row's lines", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const table = await openActions(page, locale);
+    const name = t.actionProjectNames.spring;
+    const link = table.getByRole("link", { name, exact: true });
+    await link.scrollIntoViewIfNeeded();
+    // The name's text on one line: every line box of its text at one top.
+    const lines = await link
+      .getByText(name, { exact: true })
+      .evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return new Set(
+          [...range.getClientRects()]
+            .filter((rect) => rect.width > 0)
+            .map((rect) => Math.round(rect.top)),
+        ).size;
+      });
+    expect(lines, `"${name}" on one line`).toBe(1);
+    // The action is under the row's lines (the phone detail), never
+    // beside or over them, at the row's end.
+    const row = bodyRows(table).filter({ hasText: name });
+    const detail = (await row
+      .getByText(t.actionContentsSpring, { exact: true })
+      // The phone detail, in the primary cell; the Contents column's own
+      // cell (visually hidden, 1 px) comes after it.
+      .first()
+      .boundingBox())!;
+    const action = (await unarchive(table, locale, "spring").boundingBox())!;
+    expect(action.y).toBeGreaterThanOrEqual(detail.y + detail.height - 0.5);
+    const frame = (await table.boundingBox())!;
+    expect(frame.x + frame.width - (action.x + action.width)).toBeLessThan(24);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("Enter on the action runs it and not the row link", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    const table = await openActions(page, locale);
+    const link = table.getByRole("link", { name: t.actionProjectNames.spring });
+    const action = unarchive(table, locale, "spring");
+    await hydrated(action);
+    // Tab order: the row link, its action, then its menu.
+    await link.focus();
+    await page.keyboard.press("Tab");
+    await expect(action).toBeFocused();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", {
+      name: t.actionUnarchiveTitle.replace(
+        "{name}",
+        t.actionProjectNames.spring,
+      ),
+    });
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/\/gallery\?/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(action).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      table.getByRole("button", {
+        name: t.menuLabel.replace("{name}", t.actionProjectNames.spring),
+      }),
+    ).toBeFocused();
+  });
+
+  test("a disabled action stays a tab stop and says why", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await gotoReady(page, `/gallery?theme=light&locale=${locale}`);
+    const table = page.getByRole("table", {
+      name: t.actionInvitesLabel,
+      exact: true,
+    });
+    const owner = table.getByRole("button", {
+      name: `${t.actionRevoke} linus@example.org`,
+      exact: true,
+    });
+    await hydrated(owner);
+    await owner.focus();
+    await expect(owner).toBeFocused();
+    await expect(owner).toHaveAttribute("aria-disabled", "true");
+    await expect(owner).toHaveAccessibleDescription(t.actionOwnerReason);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
 });

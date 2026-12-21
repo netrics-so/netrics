@@ -103,7 +103,8 @@ describe("styles.css", () => {
     // line), the status's own least width, and the narrow switch (the
     // chip under the name). 21 KB since #1180: the narrow switch has a
     // rule per step of a table's own narrow width (25 steps, 1.2 KB).
-    expect(minified.length).toBeLessThan(21_000);
+    // 22 KB since #1307: the row-action column's place (0.6 KB).
+    expect(minified.length).toBeLessThan(22_000);
     expect(gzipSync(minified).length).toBeLessThan(3_000);
     expect(tableWidthStep(41.2)).toBe(42);
     expect(tableWidthStep(44)).toBe(44);

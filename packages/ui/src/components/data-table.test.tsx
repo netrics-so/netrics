@@ -2,11 +2,24 @@
 import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cleanup, click, mount, press, settle, waitFor } from "../test/dom";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { FOCUSABLE } from "../lib/focusable";
+import {
+  cleanup,
+  click,
+  expectDisabledWithReason,
+  mount,
+  press,
+  settle,
+  waitFor,
+} from "../test/dom";
 
 import {
   DataTable,
   DataTableName,
+  type DataTableActionColumn,
   type DataTableColumn,
   type DataTableProps,
   type SortState,
@@ -1432,5 +1445,265 @@ describe("DataTable rowDetail", () => {
         .querySelector('[data-slot="data-table-scroll"]')!
         .className.split(/\s+/),
     ).toContain("@container");
+  });
+});
+
+describe("DataTable row-action column (#1307)", () => {
+  const revoke = vi.fn();
+  const ACTION: DataTableActionColumn<Source> = {
+    kind: "action",
+    id: "revoke",
+    label: "Revoke",
+    rowAction: (row) =>
+      row.name === "Analytics"
+        ? null
+        : row.name === "Crashes"
+          ? {
+              label: "Revoke",
+              disabled: true,
+              disabledReason: "Only owners can revoke this",
+            }
+          : {
+              label: "Revoke",
+              tone: "danger",
+              onClick: () => revoke(row.id),
+              "data-testid": `revoke-${row.id}`,
+              "aria-describedby": "own-description",
+            },
+  };
+  const actionButton = (row: HTMLTableRowElement) =>
+    row.querySelector<HTMLElement>('[data-slot="data-table-action"] button');
+  /** The accessible name aria-labelledby gives. */
+  const nameOf = (element: HTMLElement) =>
+    (element.getAttribute("aria-labelledby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+  const box = () => document.querySelector<HTMLElement>("[data-dt]")!;
+  const frame = () =>
+    document.querySelector<HTMLElement>('[data-slot="data-table"]')!;
+
+  afterEach(() => revoke.mockReset());
+
+  it("an action column renders one button per row named by its label", async () => {
+    // Declared before the other columns: still the row's end.
+    await mount(<Table columns={[ACTION, ...COLUMNS]} />);
+    const [billing] = bodyRows();
+    const button = actionButton(billing!)!;
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.textContent).toBe("Revoke");
+    // Its label, then the row it acts on.
+    expect(nameOf(button)).toBe("Revoke Billing");
+    expect(button.dataset.size).toBe("small");
+    expect(button.dataset.variant).toBe("danger");
+    expect(button.dataset.phoneTarget).toBe("area");
+    // At the row's end, before the menu; the column's name is its
+    // header, for assistive technology only.
+    const cells = [...billing!.children];
+    expect(cells.at(-2)!.getAttribute("data-slot")).toBe("data-table-action");
+    expect(cells.at(-1)!.getAttribute("data-slot")).toBe("data-table-menu");
+    const headers = [
+      ...document.querySelectorAll<HTMLElement>('[role="columnheader"]'),
+    ];
+    const actionHeader = headers.at(-1)!;
+    expect(actionHeader.textContent).toBe("Revoke");
+    expect(actionHeader.querySelector(".sr-only")).not.toBeNull();
+    expect(actionHeader.hasAttribute("aria-sort")).toBe(false);
+    expect(actionHeader.querySelector("button")).toBeNull();
+    await click(button);
+    expect(revoke).toHaveBeenCalledWith("b");
+  });
+
+  it("null renders no button and keeps the cell", async () => {
+    await mount(<Table columns={[...COLUMNS, ACTION]} />);
+    const analytics = bodyRows()[1]!;
+    expect(actionButton(analytics)).toBeNull();
+    expect(
+      analytics.querySelector('[data-slot="data-table-action"]'),
+    ).not.toBeNull();
+    expect(bodyRows().map((row) => actionButton(row) !== null)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it("disabled with a reason describes the button and it stays a tab stop", async () => {
+    await mount(<Table columns={[...COLUMNS, ACTION]} />);
+    const button = actionButton(bodyRows()[2]!)!;
+    expect(button.matches(FOCUSABLE)).toBe(true);
+    expect(nameOf(button)).toBe("Revoke Crashes");
+    await expectDisabledWithReason(button, "Only owners can revoke this");
+  });
+
+  it("the action comes after the row link and before the menu in the tab order", async () => {
+    await mount(<Table columns={[...COLUMNS, ACTION]} />);
+    const row = bodyRows()[0]!;
+    const stops = [...row.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    expect(
+      stops.map((stop) => stop.textContent || stop.getAttribute("aria-label")),
+    ).toEqual(["Billing", "Revoke", "Actions for Billing"]);
+    // Not inside the row link: its own control above the stretched link.
+    const link = row.querySelector('[data-slot="data-table-link"]')!;
+    expect(link.contains(stops[1]!)).toBe(false);
+  });
+
+  it("a click on the action runs it and not the row link (the journey checks Enter)", async () => {
+    await mount(<Table columns={[...COLUMNS, ACTION]} />);
+    const row = bodyRows()[0]!;
+    const follow = vi.fn((event: Event) => event.preventDefault());
+    for (const link of row.querySelectorAll("a"))
+      link.addEventListener("click", follow);
+    await click(actionButton(row)!);
+    expect(revoke).toHaveBeenCalledTimes(1);
+    expect(follow).not.toHaveBeenCalled();
+  });
+
+  it("a stacked row puts it on a line of its own at the row's end, taking no width from the name", async () => {
+    // A long label (wider than the status and the menu together).
+    const wide: DataTableActionColumn<Source> = {
+      ...ACTION,
+      rowAction: () => ({ label: "Aus dem Archiv holen" }),
+    };
+    const columns = [COLUMNS[0]!, COLUMNS[1]!];
+    const layout = () => ({
+      narrow: /\bdt-n-\d+\b/.exec(frame().style.containerName)?.[0],
+      primary: [
+        ...bodyRows()[0]!.querySelector('[data-place="primary"]')!.attributes,
+      ]
+        .map((attribute) => `${attribute.name}=${attribute.value}`)
+        .sort(),
+    });
+    await mount(<Table columns={columns} />);
+    const without = layout();
+    await cleanup();
+    await mount(<Table columns={[...columns, wide]} />);
+    // The primary cell and the narrow width are those of the table
+    // without an action: the stacked row's first line is unchanged.
+    expect(layout()).toEqual(without);
+    expect(box().dataset.action).toBe("menu");
+    const cell = bodyRows()[0]!.querySelector<HTMLElement>(
+      '[data-slot="data-table-action"]',
+    )!;
+    expect(cell.dataset.place).toBe("action");
+    // styles.css: stacked, across the whole row (spanning the name's
+    // flexible track, so it sizes no track), after the row's lines
+    // (auto-placed: no row of its own), at its end; the stacked row's
+    // tracks are not changed for an action table.
+    const styles = readFileSync(
+      join(import.meta.dirname, "../styles/styles.css"),
+      "utf8",
+    );
+    const rule =
+      /\[data-dt\] \[data-place="action"\] \{([^}]*)\}/.exec(styles)?.[1] ?? "";
+    expect(rule).toContain("--dt-stack-column: var(--dt-stack) 1 / -1;");
+    expect(rule).toContain("--dt-stack-justify: var(--dt-stack) end;");
+    expect(rule).not.toMatch(/grid-row/);
+    expect(styles).not.toMatch(
+      /\[data-action[^\]]*\][^{]*\{[^}]*--dt-stack-columns/,
+    );
+    // Without a row menu the box says so: the action is the row's end.
+    await cleanup();
+    await mount(
+      <Table
+        columns={[...COLUMNS, ACTION]}
+        rowMenu={undefined}
+        rowMenuLabel={undefined}
+      />,
+    );
+    expect(box().dataset.action).toBe("");
+    expect(document.querySelector('[data-slot="data-table-menu"]')).toBeNull();
+  });
+
+  it("its track is the widest button's, before the menu's, and counts in the layout widths", async () => {
+    await mount(<Table columns={[...COLUMNS, ACTION]} />);
+    expect(table().style.getPropertyValue("--data-table-columns")).toBe(
+      "minmax(max(12rem, 25%), max-content) fit-content(15rem) fit-content(15rem) minmax(10rem, 1fr) max-content 3.5rem",
+    );
+    // "Revoke": 6 x 0.45 + 1.5 + 2 = 6.2 rem more than without (36.85).
+    expect(box().dataset.need).toBe("43.05");
+    expect(frame().style.containerName).toBe("dt-s-34 dt-d-44 dt-n-17");
+  });
+
+  it("two action columns throw in development", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(
+        mount(
+          <Table columns={[...COLUMNS, ACTION, { ...ACTION, id: "second" }]} />,
+        ),
+      ).rejects.toThrow(/at most one/);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("native attributes of the action reach its button", async () => {
+    await mount(<Table columns={[...COLUMNS, ACTION]} />);
+    const button = document.querySelector<HTMLElement>(
+      '[data-testid="revoke-b"]',
+    )!;
+    expect(button).toBe(actionButton(bodyRows()[0]!));
+    expect(button.getAttribute("aria-describedby")).toBe("own-description");
+  });
+
+  it("an action's own aria-label names it instead", async () => {
+    await mount(
+      <Table
+        columns={[
+          ...COLUMNS,
+          {
+            ...ACTION,
+            rowAction: (row: Source) => ({
+              label: "Revoke",
+              "aria-label": `Revoke the invitation for ${row.name}`,
+            }),
+          },
+        ]}
+      />,
+    );
+    const button = actionButton(bodyRows()[0]!)!;
+    expect(button.getAttribute("aria-label")).toBe(
+      "Revoke the invitation for Billing",
+    );
+    expect(button.hasAttribute("aria-labelledby")).toBe(false);
+  });
+
+  it("a link action is a link with the button's look", async () => {
+    await mount(
+      <Table
+        columns={[
+          ...COLUMNS,
+          {
+            ...ACTION,
+            rowAction: (row: Source) => ({
+              label: "Open",
+              render: <a href={`/open/${row.id}`} />,
+            }),
+          },
+        ]}
+      />,
+    );
+    const link = bodyRows()[0]!.querySelector<HTMLAnchorElement>(
+      '[data-slot="data-table-action"] a',
+    )!;
+    expect(link.getAttribute("href")).toBe("/open/b");
+    expect(link.textContent).toBe("Open");
+    expect(nameOf(link)).toBe("Open Billing");
+  });
+
+  it("loading rows keep the action's cell", async () => {
+    await mount(<Table columns={[...COLUMNS, ACTION]} loading rows={[]} />);
+    for (const row of bodyRows())
+      expect(row.querySelector('[data-place="action"]')).not.toBeNull();
+  });
+
+  it('works in a table of overflow="scroll"', async () => {
+    await mount(<Table columns={[...COLUMNS, ACTION]} overflow="scroll" />);
+    expect(actionButton(bodyRows()[0]!)).not.toBeNull();
+    expect(document.querySelector('[data-place="action"]')).toBeNull();
+    expect(table().style.getPropertyValue("--data-table-columns")).toContain(
+      "max-content 3.5rem",
+    );
   });
 });

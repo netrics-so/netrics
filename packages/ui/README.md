@@ -949,7 +949,7 @@ the page, which turns serialisable rows and catalog text into columns.
   `aria-hidden`, `className`, `data-slot`): the table reuses it, out of
   the tab order and hidden, for each truncate cell. Next.js `Link`
   does. Row
-  actions live only in `rowMenu` (DropdownMenuItems; `null` for a row
+  actions live in `rowMenu` (DropdownMenuItems; `null` for a row
   with nothing to offer, which then has no button) with
   `rowMenuLabel` ("Actions for …"): a separate tab stop above the link,
   quiet until the row is hovered or focused where a pointer can hover,
@@ -957,6 +957,35 @@ the page, which turns serialisable rows and catalog text into columns.
   phones and grows only its tap area to 44 px (`phoneTarget="area"`), so
   dense rows keep their height. Each row's menu mounts on first use
   (pointer or focus in the row), so long tables stay cheap.
+- The row-action column (#1307): when a row is for one action (Revoke
+  an open invitation, Unarchive an archived project), a column of
+  `kind: "action"` shows it as a visible small button instead of a menu
+  of one: `{ kind: "action", id, label, rowAction: (row) =>
+PageActionProps | null }` (`DataTableActionColumn`; declare the
+  columns as `(DataTableColumn<Row> | DataTableActionColumn<Row>)[]`).
+  `label` names the column for assistive technology (its header is
+  visually hidden). `rowAction` returns a page action (`label`, `icon`,
+  `tone: "danger"`, `onClick` or a link's `render`, `disabled` with
+  `disabledReason`, native attributes, which reach the button) or
+  `null` for an empty cell. The button sits at the row's end, before
+  the menu, wherever the column is in the list; above the stretched
+  row link, a tab stop after it and before the menu button; a press or
+  Enter on it runs the action, never the row's link. Its name is its
+  label and the row's primary cell ("Revoke ada@example.org"), through
+  `aria-labelledby`; an action's own `aria-label` or `aria-labelledby`
+  wins. Disabled with a reason it stays a tab stop, described by the
+  reason. On phones it keeps its 32 px and gets the 44 px tap area
+  (`phoneTarget="area"`); in a stacked row it is a line of its own at
+  the row's end, after the row's lines (`phoneDetail`, the row's line,
+  `rowDetail`; the second line when there are none), 0.5 rem under the
+  line above, so its tap area never overlaps the menu's. It spans the
+  whole row there and takes no width from the name: the first line is
+  what it is without an action, however long the label.
+  Its column is as wide as its widest button (estimated from
+  the rows' labels, like a status column's chips) and counts in the
+  layout widths; it is never sortable and never gives way. At most one
+  per table: a second throws in development. The Templates index may
+  take it later (stage 3 used a Banner there); not in this stage.
 - Sorting: a column with `sortValue` gets a sort button in its header
   (`aria-sort` on the `th`). Without `sort` the table sorts by itself
   (`sortRows` from `lib/sort-rows`: stable, numbers numerically, strings
