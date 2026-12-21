@@ -1062,7 +1062,13 @@ Connected and Sync health pages at 375 px) and adds none.
   lists could not be read, so the Templates index can tell "nothing
   installed" from "could not be read"; `listTemplateInstalls` stays for the
   pages that work without updates. A web-app function, not an API change.
-- **Contracts** are unchanged; no page keeps data the API does not return.
+- **Contracts** are unchanged by the plan; no page keeps data the API does
+  not return. That was the plan's intent: fixes during the stage did
+  change the contract, the OpenAPI document and the schema (migration
+  `0112_failed_syncs.sql`, `failedSyncs`, 409 `device_revoked`, the
+  sync-run "failed" rule). The milestone record lists them under
+  "Contracts, schema and the merge to `main`", with the deploy order for
+  the merge: the migration with the API, the API before the web app.
 
 ### Boundaries
 

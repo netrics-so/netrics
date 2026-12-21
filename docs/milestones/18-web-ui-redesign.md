@@ -565,7 +565,47 @@ revoked screen takes no changes (#1271 in #1296); focus after a delete
 (#1236 in #1237, #1250 in #1261, #1279, #1290 and #1283 in #1297, #1316
 in #1317); CI: e2e shards per language (#1246 in #1262), the
 development-mode journeys (#1241 in #1245, #1269), the docker legs
-(#1292 in #1293); the plan's hand-over after the split (#1253 in #1254).
+(#1292 in #1293); the plan's hand-over after the split (#1253 in #1254);
+the outage from two failed syncs in a row (#1193 in #1196).
+
+### Contracts, schema and the merge to `main`
+
+> **For the merge of `redesign/web-ui` to `main`:** the stage carries a
+> database migration (`0112_failed_syncs.sql`) and API changes the web app
+> relies on. The migration runs with the API's release, and **the API
+> deploys before the web app** (ADR 0013): the web app reads the new
+> optional `failedSyncs` field and the `device_revoked` answer.
+
+The stage was planned without a contract change, but three of its fixes
+(#1196, #1209, #1296) changed the API, its contract and the schema, and
+one more (#1205) the API's behaviour:
+
+- **Migration `0112_failed_syncs.sql`** (#1193 in #1196): two columns on
+  `connection_state` (`failed_syncs`, `failed_sync_job_id`) and a backfill
+  `UPDATE` from `consecutive_failures`. Forward-only; it sets a 5 s
+  `lock_timeout`, so a busy table fails the migration (to be re-run)
+  instead of queueing every request behind it.
+- **`failedSyncs`** (#1193 in #1196, #1209): a new optional field of a
+  connection's state view, the failed syncs in a row (a sync with its
+  retries counts once). The API's `health` keeps its meaning; the admin
+  pages show an `outage` with fewer than two as "Sync failed"
+  (`displayHealth`). Optional on purpose: a web app of the previous
+  release parses the view strictly while the API deploys first.
+- **409 `device_revoked`** (#1271 in #1296): `PATCH …/devices/:id` refuses
+  a revoked device for every field, where it answered 404 or applied the
+  change. New in the contract: `DEVICE_REVOKED`, `UPDATE_DEVICE_CONFLICTS`
+  and `updateDeviceErrorResponseSchema`.
+- **The sync-run "failed" rule** (#1208 in #1209): a run stopped by the
+  provider's request limit no longer counts as failed in sync-run lists,
+  the Failed tile, the `result=failed` filter and the failing
+  connections.
+- **Custom API drafts** (#1197 in #1205): the draft check also refuses a
+  base URL with a login written without a scheme and login headers under
+  the login method's own headers; archive and restore change the row in
+  one guarded statement. No contract shape changed.
+- **OpenAPI** (`packages/contracts/openapi.json`): `failedSyncs` in the
+  connection views and the device update's 409 schema; the tvOS client is
+  generated from it.
 
 ## Stage 3 close-out
 
@@ -597,8 +637,9 @@ select). The confirmation dialog left the list: it is built from
 `@netrics/ui` only.
 
 The close-out ran every check on the branch: unit tests (12,527 passed, 6 skipped), the
-format, lint and type checks, the web build check, the OpenAPI check (no
-change: the stage changed no contract), every journey in English and
+format, lint and type checks, the web build check, the OpenAPI check (in step
+with the contract the stage changed: see "Contracts, schema and the merge
+to `main`" above), every journey in English and
 German (1,101 passed, 7 skipped), and the visual checks: the Build and pages suites in
 Chromium, WebKit and Firefox and the gallery in Chromium locally
 (build 275 passed, pages 334, gallery 41); CI on this close-out's PR (#1326) ran every suite in every engine; the gallery in WebKit and Firefox ran only there.
