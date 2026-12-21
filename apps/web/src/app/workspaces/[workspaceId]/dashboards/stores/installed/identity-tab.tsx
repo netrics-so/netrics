@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type {
   StoreProductPricing,
@@ -24,6 +24,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 
+import { BannerSlot, type PageNote } from "./banner-slot";
 import { useProductIdentity } from "./use-product-identity";
 
 type Product = StoreTemplateProducts["products"][number];
@@ -45,10 +46,13 @@ export function IdentityTab({
   workspaceId,
   requestId,
   products,
+  note,
 }: {
   workspaceId: string;
   requestId: string;
   products: StoreTemplateProducts;
+  /** The page's note, for the page's one Banner (banner-slot.tsx). */
+  note: PageNote;
 }) {
   const t = useT("installedPortfolio");
   const s = useT("storeTemplate");
@@ -63,8 +67,16 @@ export function IdentityTab({
   const store = (connectorId: string) =>
     connectorId === "google-play" ? s("googlePlay") : s("appStoreConnect");
 
+  // Left (Leave, another tab): a save that answers afterwards says nothing.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   async function save() {
-    if (await form.save())
+    if ((await form.save()) && alive.current)
       notify({ kind: "success", title: t("identity.saved") });
   }
 
@@ -103,7 +115,7 @@ export function IdentityTab({
       width: "fill",
       minWidth: 14,
       cell: (product) => (
-        <Control>
+        <Control label={t("identity.pricing")}>
           <Select
             aria-label={t("identity.pricingOf", { name: product.name })}
             value={form.choiceOf(product).pricing}
@@ -129,10 +141,14 @@ export function IdentityTab({
       id: "website",
       label: t("identity.website"),
       priority: "always",
-      minWidth: 12,
-      cell: (product) =>
-        data.websites.length || form.choiceOf(product).website ? (
-          <Control>
+      // Project names are the longer values: this column takes the spare
+      // width too.
+      width: "fill",
+      minWidth: 14,
+      cell: (product) => {
+        const suggestion = form.suggestionFor(product);
+        return data.websites.length || form.choiceOf(product).website ? (
+          <Control label={t("identity.website")}>
             <WebsitePicker
               product={product}
               value={form.choiceOf(product).website}
@@ -141,20 +157,44 @@ export function IdentityTab({
               disabled={busy || product.notEditable !== null}
               onChange={(website) => form.choose(product, { website })}
             />
+            {suggestion ? (
+              // After the control it fills.
+              <span className="mt-2 flex flex-wrap items-center gap-2 text-[13px] leading-5 text-ink-muted">
+                <span>
+                  {t(
+                    suggestion.by === "domain"
+                      ? "identity.suggestedDomain"
+                      : "identity.suggested",
+                    { name: suggestion.name },
+                  )}
+                </span>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  disabled={busy}
+                  aria-label={s("websiteUseNamed", {
+                    name: suggestion.name,
+                    product: product.name,
+                  })}
+                  onClick={() =>
+                    form.choose(product, { website: suggestion.value })
+                  }
+                >
+                  {t("identity.useWebsite", { name: suggestion.name })}
+                </Button>
+              </span>
+            ) : null}
           </Control>
         ) : (
-          <Link
-            href={sourcesHref(workspaceId)}
-            className="rounded-small text-sm font-medium underline underline-offset-2 outline-none focus-visible:focus-ring"
-          >
-            {t("identity.noWebsites")}
-          </Link>
-        ),
+          <span className="text-sm leading-5 text-ink-muted">
+            {s("websiteNone")}
+          </span>
+        );
+      },
     },
   ];
 
   const detail = (product: Product) => {
-    const suggestion = form.suggestionFor(product);
     const parts = [
       product.notEditable ? (
         <span key="not-editable">
@@ -176,30 +216,6 @@ export function IdentityTab({
           </Button>
         </span>
       ) : null,
-      suggestion ? (
-        <span key="suggestion" className="flex flex-wrap items-center gap-2">
-          <span>
-            {t(
-              suggestion.by === "domain"
-                ? "identity.suggestedDomain"
-                : "identity.suggested",
-              { name: suggestion.name },
-            )}
-          </span>
-          <Button
-            variant="secondary"
-            size="small"
-            disabled={busy}
-            aria-label={s("websiteUseNamed", {
-              name: suggestion.name,
-              product: product.name,
-            })}
-            onClick={() => form.choose(product, { website: suggestion.value })}
-          >
-            {t("identity.useWebsite", { name: suggestion.name })}
-          </Button>
-        </span>
-      ) : null,
     ].filter(Boolean);
     return parts.length ? (
       <span className="flex flex-col items-start gap-2">{parts}</span>
@@ -209,9 +225,23 @@ export function IdentityTab({
   return (
     <div className="flex min-w-0 flex-col gap-6">
       {leaveDialog}
+      <BannerSlot note={note} />
       <p className="m-0 max-w-180 text-sm leading-5 text-ink-muted">
         {t("identity.description")}
       </p>
+      {data.websites.length === 0 ? (
+        // Without a Vercel source no website can be chosen: why it is
+        // worth one, and where to add it.
+        <p className="m-0 max-w-180 text-sm leading-5 text-ink">
+          {t("identity.websiteConnect")}{" "}
+          <Link
+            href={sourcesHref(workspaceId)}
+            className="rounded-small font-medium underline underline-offset-2 outline-none focus-visible:focus-ring"
+          >
+            {t("identity.connect")}
+          </Link>
+        </p>
+      ) : null}
       {form.iconsMissing ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <p className="m-0 text-sm leading-5 text-ink">
@@ -270,8 +300,21 @@ export function IdentityTab({
  * so a stacked row on a phone keeps the page's width and the choice is
  * cut instead, whole in the open list.
  */
-function Control({ children }: { children: ReactNode }) {
-  return <div className="w-full min-w-0 contain-inline-size">{children}</div>;
+function Control({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="w-full min-w-0 contain-inline-size">
+      {/* The column's name over the control where the table stacks its
+          rows and shows no header (the table's own --dt-stack switch);
+          the control is named by its aria-label at every width. */}
+      <span
+        aria-hidden="true"
+        className="mb-1 text-[13px] leading-5 font-medium text-ink [--install-label:var(--dt-stack)_block] [display:var(--install-label,none)]"
+      >
+        {label}
+      </span>
+      {children}
+    </div>
+  );
 }
 
 /** "No website" or one of the Vercel projects, searched. */

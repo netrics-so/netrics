@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
 
 import type { StoreTemplateProducts } from "@netrics/contracts";
 import { Actions } from "@netrics/ui/components/actions";
@@ -11,11 +12,12 @@ import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Heading } from "@netrics/ui/components/heading";
 
 import { templatesHref } from "@/lib/build-links";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { storeUpdatePath } from "@/lib/store-updates";
 
+import { BannerSlot, type PageNote } from "./banner-slot";
 import { LINK_MAX, useProductLinks } from "./use-product-links";
 
 type App = StoreTemplateProducts["products"][number]["apps"][number];
@@ -40,6 +42,7 @@ export function ProductsTab({
   products,
   accounts,
   fixedApp,
+  note,
 }: {
   workspaceId: string;
   requestId: string;
@@ -48,10 +51,13 @@ export function ProductsTab({
   accounts: Readonly<Record<string, string>>;
   /** The dashboard shows one app: its filter names the product. */
   fixedApp: boolean;
+  /** The page's note, for the page's one Banner (banner-slot.tsx). */
+  note: PageNote;
 }) {
   const t = useT("installedPortfolio");
   const common = useT("storeTemplate");
   const wizard = useT("storeInstall");
+  const locale = useLocale();
   const router = useRouter();
   const notify = useNotify();
   const form = useProductLinks({
@@ -62,7 +68,22 @@ export function ProductsTab({
       label: wizard("back"),
       onLeave: () => router.push(templatesHref(workspaceId)),
     },
+    changedText: (names) =>
+      t("products.changedMeanwhile", {
+        names: new Intl.ListFormat(locale, { type: "conjunction" }).format(
+          names,
+        ),
+      }),
   });
+  // Left (Leave, another tab): a save that answers afterwards says and
+  // refreshes nothing.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const leaveDialog = useLeaveGuard(form.dirty, t("unsaved"), {
     history: true,
   });
@@ -74,6 +95,8 @@ export function ProductsTab({
           : common("appStoreConnect"),
       account: accounts[app.connectionId] ?? app.connectionId,
     });
+  const appsOf = (apps: readonly App[]) =>
+    apps.map((app) => `${app.name} (${store(app)})`).join(" · ");
   const mapping = (
     <div className="flex">
       <Button variant="secondary" size="small" asChild>
@@ -87,6 +110,7 @@ export function ProductsTab({
   if (fixedApp)
     return (
       <div className="flex max-w-180 min-w-0 flex-col gap-4">
+        <BannerSlot note={note} />
         <Heading>{t("products.title")}</Heading>
         <p className="m-0 text-sm leading-5 text-ink-muted">
           {t("products.fixedApp")}
@@ -96,7 +120,7 @@ export function ProductsTab({
     );
 
   async function save() {
-    if (!(await form.save())) return;
+    if (!(await form.save()) || !alive.current) return;
     notify({
       kind: "success",
       title: t("products.saved"),
@@ -119,7 +143,8 @@ export function ProductsTab({
   return (
     <div className="flex max-w-180 min-w-0 flex-col gap-6">
       {leaveDialog}
-      {form.conflict.banner}
+      {/* The page's one Banner: a save conflict outranks its note. */}
+      <BannerSlot note={note} urgent={form.conflict.banner} />
       <div className="flex min-w-0 flex-col gap-2">
         <Heading>{t("products.title")}</Heading>
         <p className="m-0 text-sm leading-5 text-ink-muted">
@@ -138,9 +163,13 @@ export function ProductsTab({
               <Checkbox
                 key={product.productId}
                 label={product.name}
-                description={product.apps
-                  .map((app) => `${app.name} (${store(app)})`)
-                  .join(" · ")}
+                description={
+                  form.keeps(product.productId)
+                    ? appsOf(product.apps)
+                    : t("products.unlinkedLine", {
+                        apps: appsOf(product.apps),
+                      })
+                }
                 checked={form.keeps(product.productId)}
                 onCheckedChange={(checked) =>
                   form.keepLink(product.productId, checked)

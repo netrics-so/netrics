@@ -16,6 +16,7 @@ import {
 
 import { ProductsTab } from "./products-tab";
 import {
+  draftOnFresh,
   isLinked,
   linkRequest,
   useProductLinks,
@@ -112,6 +113,7 @@ async function mountHook(value: StoreTemplateProducts = products) {
         requestId: REQUEST,
         products: value,
         leave: { label: "Back to Templates", onLeave: leave },
+        changedText: (names) => `changed: ${names.join(", ")}`,
       }),
     ),
   );
@@ -128,6 +130,7 @@ async function mountTab(
         products,
         accounts,
         fixedApp: false,
+        note: null,
         ...props,
       }),
       locale,
@@ -382,5 +385,82 @@ describe("the Products tab", () => {
     expect(byRole("checkbox", /^Habit/).getAttribute("aria-checked")).toBe(
       "true",
     );
+  });
+
+  it("one Banner: a save conflict outranks the page's note, which stays as a line", async () => {
+    await mountTab({ note: { tone: "info", title: "The app slides follow." } });
+    expect(
+      document.querySelectorAll('[data-testid="install-note"]'),
+    ).toHaveLength(1);
+    linkStoreTemplateProducts.mockRejectedValueOnce(
+      new ApiError(409, "store_links_stale"),
+    );
+    await click(byRole("button", "Save links"));
+    expect(document.querySelectorAll('[data-slot="banner"]')).toHaveLength(1);
+    expect(byRole("button", "Load theirs")).toBeTruthy();
+    expect(
+      document.querySelectorAll('[data-testid="install-note-line"]'),
+    ).toHaveLength(1);
+  });
+
+  it("Save mine anyway sends nothing when someone linked the same apps meanwhile, and says so", async () => {
+    await mountTab();
+    linkStoreTemplateProducts.mockRejectedValueOnce(
+      new ApiError(409, "store_links_stale"),
+    );
+    await click(byRole("button", "Save links"));
+    // Someone linked Habit meanwhile.
+    getStoreTemplateProducts.mockResolvedValue(linkedHabit);
+    await click(byRole("button", "Save mine anyway"));
+    expect(linkStoreTemplateProducts).toHaveBeenCalledOnce();
+    expect(
+      hasText("Someone changed Habit meanwhile, so nothing was saved."),
+    ).toBe(true);
+    expect(byRole("button", "Load theirs")).toBeTruthy();
+  });
+
+  it("an unticked linked product says what saving does to it", async () => {
+    await mountTab();
+    const focus = byRole("checkbox", /^Focus/);
+    await click(focus);
+    expect(accessibleDescription(byRole("checkbox", /^Focus/))).toContain(
+      "Unlinked when you save: each app goes back to its own pricing and website.",
+    );
+    expect(hasText("Unlinks 1 product.")).toBe(true);
+  });
+});
+
+describe("draftOnFresh: Save mine anyway against the products as they are now", () => {
+  const habit = products.products.slice(1, 3).map((entry) => entry.apps[0]!);
+  const link = { productId: "product:new", name: "Habit", apps: habit };
+
+  it("sends the same change on the fresh tables while it still fits", () => {
+    const fresh = { ...products, tables: { products: "p3", mapping: "m3" } };
+    const checked = draftOnFresh(fresh, [link], [products.products[0]!]);
+    expect(checked).toEqual({
+      request: linkRequest(fresh, [link], [products.products[0]!]),
+    });
+  });
+
+  it("names a link whose apps someone linked meanwhile, and an unlink of a product that changed", () => {
+    expect(draftOnFresh(linkedHabit, [link], [])).toEqual({
+      changed: ["Habit"],
+    });
+    const grown = {
+      ...products,
+      products: [
+        {
+          ...products.products[0]!,
+          apps: [
+            ...products.products[0]!.apps,
+            { ...products.products[3]!.apps[0]! },
+          ],
+        },
+        ...products.products.slice(1, 3),
+      ],
+    };
+    expect(draftOnFresh(grown, [], [products.products[0]!])).toEqual({
+      changed: ["Focus"],
+    });
   });
 });

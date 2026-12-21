@@ -1096,8 +1096,8 @@ export const dashboardsEn = {
     banner: {
       updateFirst:
         "The template has an update for this dashboard. Review it first, then change the apps.",
-      inProgress:
-        "An update of this dashboard is under way. Finish it, then change the apps.",
+      unpublished:
+        "This dashboard’s update has drafts that are not published yet. Publish them in the update, or close the update to keep them as drafts, then change the apps.",
       unavailable:
         "The apps of this dashboard can’t be changed here. It was set up before templates had versions, and a store source it used was deleted since.",
       appsFollow:
@@ -1113,11 +1113,15 @@ export const dashboardsEn = {
     retry: "Try again",
     apps: {
       sourcesHelp:
-        "Your own changes to preparations, measures and widgets stay. What follows from the apps is made again: new sources arrive as drafts, removed ones are detached and kept.",
+        "Add or remove store sources and choose the app the dashboard shows, without connecting anything again. Your own changes to preparations, measures and widgets stay; what follows from the apps is made again: new sources arrive as drafts, removed ones are detached and kept.",
       appHelp:
         "A linked product shows every app linked to it on the Products tab. Ratings stay separate for each store listing.",
-      openSource: "Source settings",
-      openSourceNamed: "Source settings: {name}",
+      openSources: "Open the sources in Data",
+      noApps:
+        "No app matches. Refresh the apps above, or finish setting up its source.",
+      reloadedDropped:
+        "{count, plural, one {Your decision on {records} no longer applies: decide it again.} other {Your decisions on {records} no longer apply: decide them again.}}",
+      reloadedKept: "Your decisions still apply: check them and apply again.",
       review: "Review changes",
       reviewing: "Comparing…",
       unchangedReason: "Change a source or the app first.",
@@ -1149,6 +1153,10 @@ export const dashboardsEn = {
       mapping: "Edit the mapping table in Data & measures",
       save: "Save links",
       saving: "Saving links…",
+      unlinkedLine:
+        "{apps} · Unlinked when you save: each app goes back to its own pricing and website.",
+      changedMeanwhile:
+        "Someone changed {names} meanwhile, so nothing was saved. Load theirs to see the links as they are now.",
       nothingReason: "Tick a suggestion or untick a linked product first.",
       summary:
         "{link, plural, =0 {} one {Links # product.} other {Links # products.}} {unlink, plural, =0 {} one {Unlinks # product.} other {Unlinks # products.}}",
@@ -1168,7 +1176,9 @@ export const dashboardsEn = {
       websiteOf: "Website for {name}",
       websiteSearch: "Search website projects",
       websiteEmpty: "No project matches.",
-      noWebsites: "Connect Vercel Web Analytics first",
+      websiteConnect:
+        "To show visitors per app, connect Vercel Web Analytics first.",
+      connect: "Connect Vercel Web Analytics",
       suggested: "Suggested: {name}, named like this app.",
       suggestedDomain: "Suggested: {name}, on this app’s website domain.",
       save: "Save app identity",

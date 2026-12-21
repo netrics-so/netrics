@@ -187,6 +187,7 @@ async function mountTab(
         scope: portfolio,
         options,
         locked: null,
+        note: null,
         canFixSources: true,
         ...props,
       }),
@@ -473,6 +474,106 @@ describe("the Apps tab", () => {
     expect(hasText("sie wird nie gelöscht")).toBe(true);
     expect(hasText("0 von 1 entschieden")).toBe(true);
     expect(byRole("button", "Als Entwürfe anwenden")).toBeTruthy();
+  });
+});
+
+describe("the Apps tab: one Banner, reasons and leaving", () => {
+  const banners = () =>
+    allByRole("alert")
+      .concat(allByRole("status"))
+      .filter(
+        (element) =>
+          element.closest("[data-slot]")?.getAttribute("data-slot") ===
+          "banner",
+      );
+  const info = { tone: "info" as const, title: "The app slides follow." };
+
+  it("an apply that failed outranks the page's note, which stays as a line", async () => {
+    await mountTab({ note: info });
+    expect(
+      document.querySelectorAll('[data-testid="install-note"]'),
+    ).toHaveLength(1);
+    await toReview(twoRemoved);
+    for (const box of allByRole("checkbox", "Detach (kept in Data & measures)"))
+      await click(box);
+    changeStoreTemplateScope.mockRejectedValue(new ApiError(500, "x"));
+    await click(byRole("button", "Apply as drafts"));
+    // One Banner: the error. The note follows as one quiet line.
+    expect(
+      document.querySelectorAll('[data-testid="install-note"]'),
+    ).toHaveLength(0);
+    expect(
+      document.querySelectorAll('[data-testid="install-note-line"]'),
+    ).toHaveLength(1);
+    expect(banners()).toHaveLength(1);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("a plan changed meanwhile: one Banner, and a line names the decisions that no longer apply", async () => {
+    await mountTab({ note: info });
+    await toReview(plan);
+    await click(allByRole("checkbox", "Detach (kept in Data & measures)")[0]!);
+    changeStoreTemplateScope.mockRejectedValue(
+      new ApiError(409, "store_update_stale"),
+    );
+    // The reload no longer holds the decided record.
+    getStoreTemplateScopePlan.mockResolvedValue({
+      ...twoRemoved,
+      records: twoRemoved.records.slice(1),
+    });
+    await click(byRole("button", "Apply as drafts"));
+    expect(banners()).toHaveLength(1);
+    expect(
+      byRole("status", /^The update changed since you opened it/),
+    ).toBeTruthy();
+    expect(
+      hasText(
+        "Your decision on Downloads · Play account no longer applies: decide it again.",
+      ),
+    ).toBe(true);
+  });
+
+  it("a source the install names that the workspace no longer lists can be reviewed away", async () => {
+    const GONE = "00000000-0000-4000-8000-0000000000a9";
+    await mountTab({
+      scope: {
+        requestId: REQUEST,
+        connections: [APPLE, PLAY, GONE],
+        appScope: null,
+      },
+    });
+    expect(
+      byRole("button", "Review changes").getAttribute("aria-disabled"),
+    ).toBeNull();
+    getStoreTemplateScopePlan.mockResolvedValue({ ...plan, records: [] });
+    await click(byRole("button", "Review changes"));
+    expect(getStoreTemplateScopePlan.mock.calls[0]![2]).toEqual({
+      connections: [APPLE, PLAY],
+      appScope: null,
+    });
+  });
+
+  it("while the apps are held, each source says why", async () => {
+    await mountTab({ locked: "Publish the update's drafts first." });
+    expect(accessibleDescription(byRole("checkbox", /^Second Play/))).toContain(
+      "Publish the update's drafts first.",
+    );
+  });
+
+  it("an apply that answers after the tab was left does not navigate", async () => {
+    await mountTab();
+    await toReview({ ...plan, records: [plan.records[1]!] });
+    let release!: (value: unknown) => void;
+    changeStoreTemplateScope.mockReturnValue(
+      new Promise((resolve) => (release = resolve)),
+    );
+    await click(byRole("button", "Apply as drafts"));
+    await mounted.pop()!.unmount();
+    await act(async () => {
+      release(applied);
+      await Promise.resolve();
+    });
+    expect(push).not.toHaveBeenCalled();
   });
 });
 

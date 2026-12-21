@@ -1117,8 +1117,8 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     banner: {
       updateFirst:
         "Die Vorlage hat ein Update für dieses Dashboard. Prüfe es zuerst und ändere danach die Apps.",
-      inProgress:
-        "Ein Update dieses Dashboards läuft. Schließe es ab und ändere danach die Apps.",
+      unpublished:
+        "Das Update dieses Dashboards hat noch unveröffentlichte Entwürfe. Veröffentliche sie im Update oder schließe das Update, um sie als Entwürfe zu behalten, und ändere danach die Apps.",
       unavailable:
         "Die Apps dieses Dashboards lassen sich hier nicht ändern. Es wurde eingerichtet, bevor Vorlagen Versionen hatten, und eine Store-Quelle, die es genutzt hat, wurde inzwischen gelöscht.",
       appsFollow:
@@ -1135,11 +1135,16 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     retry: "Erneut versuchen",
     apps: {
       sourcesHelp:
-        "Deine eigenen Änderungen an Aufbereitungen, Kennzahlen und Widgets bleiben. Was sich aus den Apps ergibt, wird neu erzeugt: Neue Quellen kommen als Entwürfe, entfernte werden abgelöst und bleiben erhalten.",
+        "Füge Store-Quellen hinzu oder entferne sie und wähle die App, die das Dashboard zeigt, ohne etwas neu zu verbinden. Deine eigenen Änderungen an Aufbereitungen, Kennzahlen und Widgets bleiben; was sich aus den Apps ergibt, wird neu erzeugt: Neue Quellen kommen als Entwürfe, entfernte werden abgelöst und bleiben erhalten.",
       appHelp:
         "Ein verknüpftes Produkt zeigt jede App, die auf dem Tab Produkte mit ihm verknüpft ist. Bewertungen bleiben für jeden Store-Eintrag getrennt.",
-      openSource: "Quelleneinstellungen",
-      openSourceNamed: "Quelleneinstellungen: {name}",
+      openSources: "Quellen unter Daten öffnen",
+      noApps:
+        "Keine App passt. Aktualisiere die Apps oben oder schließe die Einrichtung ihrer Quelle ab.",
+      reloadedDropped:
+        "{count, plural, one {Deine Entscheidung zu {records} gilt nicht mehr: entscheide sie neu.} other {Deine Entscheidungen zu {records} gelten nicht mehr: entscheide sie neu.}}",
+      reloadedKept:
+        "Deine Entscheidungen gelten weiter: prüfe sie und wende sie erneut an.",
       review: "Änderungen prüfen",
       reviewing: "Wird verglichen …",
       unchangedReason: "Ändere zuerst eine Quelle oder die App.",
@@ -1173,6 +1178,10 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       mapping: "Zuordnungstabelle in Daten & Kennzahlen bearbeiten",
       save: "Verknüpfungen speichern",
       saving: "Verknüpfungen werden gespeichert …",
+      unlinkedLine:
+        "{apps} · Beim Speichern getrennt: Jede App bekommt wieder ihre eigene Preisart und Website.",
+      changedMeanwhile:
+        "Jemand hat {names} inzwischen geändert, daher wurde nichts gespeichert. Lade ihre Fassung, um die Verknüpfungen so zu sehen, wie sie jetzt sind.",
       nothingReason:
         "Hake zuerst einen Vorschlag an oder entferne den Haken bei einem verknüpften Produkt.",
       summary:
@@ -1194,7 +1203,9 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       websiteOf: "Website für {name}",
       websiteSearch: "Website-Projekte suchen",
       websiteEmpty: "Kein Projekt passt.",
-      noWebsites: "Verbinde zuerst Vercel Web Analytics",
+      websiteConnect:
+        "Um Besucher pro App zu zeigen, verbinde zuerst Vercel Web Analytics.",
+      connect: "Vercel Web Analytics verbinden",
       suggested: "Vorschlag: {name}, benannt wie diese App.",
       suggestedDomain: "Vorschlag: {name}, auf der Website-Domain dieser App.",
       save: "App-Identität speichern",

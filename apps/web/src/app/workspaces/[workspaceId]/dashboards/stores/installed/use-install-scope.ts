@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   StoreTemplateOptions,
@@ -62,6 +62,26 @@ const sameSet = (a: readonly string[], b: readonly string[]) =>
 /** An unknown or failed field of a review that was not sent. */
 export type ScopeProblem = "noSources" | "appMissing";
 
+/**
+ * The records (by name) of the decisions a reload of the plan dropped:
+ * those of `before` that `after` no longer holds.
+ */
+export function droppedRecords(
+  plan: StoreTemplatePlan,
+  before: Decisions,
+  after: Decisions,
+): string[] {
+  const names = new Set<string>();
+  for (const ref of Object.keys(before)) {
+    if (ref in after) continue;
+    const record = plan.records.find((entry) =>
+      entry.items.some((item) => item.ref === ref),
+    );
+    if (record) names.add(record.name);
+  }
+  return [...names];
+}
+
 export function useInstallScope(input: InstallScopeInput) {
   const { workspaceId, requestId } = input;
   const locale = useLocale();
@@ -81,6 +101,19 @@ export function useInstallScope(input: InstallScopeInput) {
   const [plan, setPlan] = useState<StoreTemplatePlan | null>(null);
   const [decisions, setDecisions] = useState<Decisions>({});
   const [reloaded, setReloaded] = useState(false);
+  /** The records whose decisions a reload dropped (they ask again). */
+  const [dropped, setDropped] = useState<string[]>([]);
+  // Mounted: an answer that comes after the tab was left changes nothing
+  // (no state, no navigation by the tab).
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  // Read-like requests sent once per press, also two presses in a frame.
+  const busy = useRef({ refresh: false, plan: false });
   const [planning, setPlanning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
@@ -130,6 +163,17 @@ export function useInstallScope(input: InstallScopeInput) {
     (mode === "app") !== (initialScope !== null) ||
     (mode === "app" && scope !== initialKey);
   const dirty = changed && !done;
+  /**
+   * Something to review: the person's change, or a source the install
+   * still names that the workspace no longer lists (its review drops it).
+   */
+  const reviewable =
+    !done &&
+    (changed ||
+      !sameSet(
+        chosen.map((connection) => connection.id),
+        input.scope.connections,
+      ));
 
   /** What is sent: the chosen sources still listed, and the app. */
   const chosenScope = () => ({
@@ -172,7 +216,8 @@ export function useInstallScope(input: InstallScopeInput) {
    * time; a source that fails keeps its known apps and says so.
    */
   async function refreshApps(): Promise<void> {
-    if (refreshing) return;
+    if (busy.current.refresh) return;
+    busy.current.refresh = true;
     setRefreshing(true);
     setRefreshFailed(false);
     setRefreshed(false);
@@ -213,6 +258,8 @@ export function useInstallScope(input: InstallScopeInput) {
         }));
       });
     }
+    busy.current.refresh = false;
+    if (!alive.current) return;
     setRefreshFailed(failed);
     setRefreshed(!failed);
     setRefreshing(false);
@@ -224,7 +271,7 @@ export function useInstallScope(input: InstallScopeInput) {
    * app the dashboard is to show, it says so and reads nothing.
    */
   async function review(): Promise<boolean> {
-    if (planning || saving) return false;
+    if (busy.current.plan || inFlight.current) return false;
     setError(null);
     if (!chosen.length) {
       setProblem("noSources");
@@ -235,20 +282,27 @@ export function useInstallScope(input: InstallScopeInput) {
       return false;
     }
     setProblem(null);
+    busy.current.plan = true;
     setPlanning(true);
     try {
-      setPlan(
-        await getStoreTemplateScopePlan(workspaceId, requestId, chosenScope()),
+      const next = await getStoreTemplateScopePlan(
+        workspaceId,
+        requestId,
+        chosenScope(),
       );
+      if (!alive.current) return false;
+      setPlan(next);
       setDecisions({});
       setReloaded(false);
+      setDropped([]);
       setStep("review");
       return true;
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      if (alive.current) setError(apiErrorMessage(cause, locale));
       return false;
     } finally {
-      setPlanning(false);
+      busy.current.plan = false;
+      if (alive.current) setPlanning(false);
     }
   }
 
@@ -289,20 +343,22 @@ export function useInstallScope(input: InstallScopeInput) {
             }),
           reload: () => getStoreTemplateScopePlan(workspaceId, requestId, sent),
         });
+        if (!alive.current) return false;
         if (result.kind === "reloaded") {
           setPlan(result.plan);
           setDecisions(result.decisions);
           setReloaded(true);
+          setDropped(droppedRecords(reviewed, decisions, result.decisions));
           return false;
         }
         setDone(true);
         return true;
       } catch (cause) {
-        setError(apiErrorMessage(cause, locale));
+        if (alive.current) setError(apiErrorMessage(cause, locale));
         return false;
       } finally {
-        setSaving(false);
         inFlight.current = null;
+        if (alive.current) setSaving(false);
       }
     })();
     inFlight.current = run;
@@ -332,6 +388,10 @@ export function useInstallScope(input: InstallScopeInput) {
     decisions,
     decide,
     reloaded,
+    /** The records whose decisions the reload dropped, by name. */
+    dropped,
+    /** "Review changes" has something to read (see `reviewable`). */
+    reviewable,
     planning,
     review,
     edit,

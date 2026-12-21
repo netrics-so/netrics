@@ -9,7 +9,6 @@ import type {
   StoreTemplateProducts,
   StoreTemplateScope,
 } from "@netrics/contracts";
-import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Page } from "@netrics/ui/components/page";
 import {
@@ -34,7 +33,9 @@ import type { UpdateAction } from "@/lib/store-updates";
 import { TONES } from "../../../templates/installs-table";
 import type { InstallStatus } from "../../../templates/install-rows";
 import { AppsTab } from "./apps-tab";
+import { BannerSlot, type PageNote } from "./banner-slot";
 import { IdentityTab } from "./identity-tab";
+import { locksApps, type InstallNote } from "./install-note";
 import { ProductsTab } from "./products-tab";
 
 export type { InstallTab } from "@/lib/build-links";
@@ -70,9 +71,7 @@ export type InstallTabData =
       read: { products: StoreTemplateProducts } | { error: ReadFailure };
     };
 
-/** Why the apps cannot change now; the page's one Banner says it. */
-export type InstallNote =
-  "updateFirst" | "inProgress" | "unavailable" | "appsFollow" | null;
+export type { InstallNote } from "./install-note";
 
 export type InstalledPageProps = {
   workspaceId: string;
@@ -103,9 +102,7 @@ export type InstalledPageProps = {
  * the Templates table shows it, "Review update" or "Continue update" as
  * its primary action while its update calls for one (updateAction, the
  * rule of every place that offers an update), "Open dashboard" in its
- * menu. One Banner says what holds the apps (an update first, one under
- * way, an install that cannot change) or that the app slides follow an
- * update. Then RouteTabs and the shown tab, each one form with its own
+ * menu. Then RouteTabs and the shown tab, each one form with its own
  * Save and leave guard; only the shown tab is mounted, so nothing couples
  * them. A tab switch with unsaved work asks through that tab's guard
  * (Stay keeps it; Leave drops it and shows the other tab).
@@ -113,6 +110,13 @@ export type InstalledPageProps = {
  * A tab whose data could not be read is its own PageState at heading
  * level 2, under the tabs (the identity's row limit, #708, says so in
  * words); the other tabs work.
+ *
+ * The page has one Banner (banner-slot.tsx, with its priority): each tab
+ * renders the slot first, the page's note (installNote: what holds the
+ * apps, or that the app slides follow an update) unless the tab has a
+ * Banner of its own that needs the person now; the note then follows as
+ * one quiet line. Products and Identity stay open under every note: the
+ * server holds only a change of apps.
  */
 export function InstalledPage({
   workspaceId,
@@ -146,32 +150,47 @@ export function InstalledPage({
       ]
     : [];
 
+  const pageNote: PageNote = note
+    ? {
+        tone:
+          note === "unavailable"
+            ? "error"
+            : note === "appsFollow"
+              ? "info"
+              : "warning",
+        title: t(`banner.${note}`),
+      }
+    : null;
+
   const failed = (failure: ReadFailure) => (
-    <PageState
-      kind="error"
-      headingLevel={2}
-      title={t(`loadFailed.${tab}`)}
-      description={
-        failure.code === "data_source_row_limit"
-          ? t("tooLarge")
-          : apiErrorMessage(new ApiError(failure.status, failure.code), locale)
-      }
-      action={
-        <Button
-          icon="refresh"
-          loading={retrying}
-          onClick={() => startRetry(() => router.refresh())}
-        >
-          {t("retry")}
-        </Button>
-      }
-    />
+    <>
+      <BannerSlot note={pageNote} />
+      <PageState
+        kind="error"
+        headingLevel={2}
+        title={t(`loadFailed.${tab}`)}
+        description={
+          failure.code === "data_source_row_limit"
+            ? t("tooLarge")
+            : apiErrorMessage(
+                new ApiError(failure.status, failure.code),
+                locale,
+              )
+        }
+        action={
+          <Button
+            icon="refresh"
+            loading={retrying}
+            onClick={() => startRetry(() => router.refresh())}
+          >
+            {t("retry")}
+          </Button>
+        }
+      />
+    </>
   );
 
-  const locked =
-    note === "updateFirst" || note === "inProgress" || note === "unavailable"
-      ? t(`banner.${note}`)
-      : null;
+  const locked = locksApps(note) && pageNote ? pageNote.title : null;
 
   return (
     <Page width="full">
@@ -196,19 +215,6 @@ export function InstalledPage({
         menuActions={menuActions}
         moreLabel={t("moreActions")}
       />
-      {note ? (
-        <Banner
-          tone={
-            note === "unavailable"
-              ? "error"
-              : note === "appsFollow"
-                ? "info"
-                : "warning"
-          }
-          title={t(`banner.${note}`)}
-          data-testid="install-note"
-        />
-      ) : null}
       <RouteTabs
         label={t("tabsLabel")}
         current={tab}
@@ -229,6 +235,7 @@ export function InstalledPage({
             scope={data.read.scope}
             options={data.read.options}
             locked={locked}
+            note={pageNote}
             canFixSources={canFixSources}
           />
         )
@@ -242,6 +249,7 @@ export function InstalledPage({
             products={data.read.products}
             accounts={data.read.accounts}
             fixedApp={data.read.fixedApp}
+            note={pageNote}
           />
         )
       ) : "error" in data.read ? (
@@ -251,6 +259,7 @@ export function InstalledPage({
           workspaceId={workspaceId}
           requestId={install.requestId}
           products={data.read.products}
+          note={pageNote}
         />
       )}
     </Page>

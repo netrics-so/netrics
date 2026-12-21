@@ -9,6 +9,7 @@ import type {
   StoreTemplateScope,
 } from "@netrics/contracts";
 import { Actions } from "@netrics/ui/components/actions";
+import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
 import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Field } from "@netrics/ui/components/field";
@@ -18,13 +19,14 @@ import { KeyValueList } from "@netrics/ui/components/key-value-list";
 import { RadioGroup } from "@netrics/ui/components/radio-group";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 
-import { connectionHref } from "@/lib/build-links";
+import { connectionHref, sourcesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { storeUpdatePath } from "@/lib/store-updates";
 
 import { AppPicker } from "../steps/app-picker";
 import { ReviewView } from "../updates/[requestId]/update/review-view";
+import { BannerSlot, type PageNote } from "./banner-slot";
 import { useInstallScope } from "./use-install-scope";
 
 const CONNECTORS = {
@@ -56,6 +58,7 @@ export function AppsTab({
   scope,
   options,
   locked,
+  note,
   canFixSources,
 }: {
   workspaceId: string;
@@ -64,11 +67,14 @@ export function AppsTab({
   options: StoreTemplateOptions;
   /** Why the apps cannot change now (the page's Banner); null: they can. */
   locked: string | null;
+  /** The page's note, for the page's one Banner (banner-slot.tsx). */
+  note: PageNote;
   /** The role may finish a source's setup. */
   canFixSources: boolean;
 }) {
   const t = useT("installedPortfolio");
   const i = useT("storeInstall");
+  const u = useT("storeUpdate");
   const common = useT("storeTemplate");
   const locale = useLocale();
   const router = useRouter();
@@ -76,6 +82,15 @@ export function AppsTab({
   const leaveDialog = useLeaveGuard(form.dirty, t("unsaved"), {
     history: true,
   });
+  // Left (Leave, another tab): an apply that answers afterwards does not
+  // take the reader to the update page.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   // A review that read nothing: to the field it names.
   const problemField = form.problemField;
@@ -109,16 +124,24 @@ export function AppsTab({
   const names = new Intl.ListFormat(locale, { type: "conjunction" });
 
   async function apply() {
-    if (await form.save())
+    if ((await form.save()) && alive.current)
       // Clean now: the update page publishes the drafts and makes the copy.
       router.push(storeUpdatePath(workspaceId, requestId));
   }
 
   if (form.step === "review" && form.plan) {
     const changes = form.plan.records.some((record) => record.items.length);
+    // The review's own Banners go to the page's one slot: an apply that
+    // failed, else the plan read again (ReviewView shows neither here).
+    const urgent = form.error ? (
+      <Banner tone="error" role="alert" title={form.error} />
+    ) : form.reloaded ? (
+      <Banner tone="warning" role="status" title={u("reloaded")} />
+    ) : null;
     return (
       <div className="flex max-w-180 min-w-0 flex-col gap-6">
         {leaveDialog}
+        <BannerSlot note={note} urgent={urgent} />
         <Heading ref={reviewHeading} tabIndex={-1}>
           {t("apps.reviewTitle")}
         </Heading>
@@ -149,6 +172,20 @@ export function AppsTab({
             {t("apps.edit")}
           </Button>
         </Actions>
+        {form.reloaded ? (
+          <p
+            role="status"
+            className="m-0 text-sm leading-5 text-ink"
+            data-testid="scope-reloaded"
+          >
+            {form.dropped.length
+              ? t("apps.reloadedDropped", {
+                  count: form.dropped.length,
+                  records: names.format(form.dropped),
+                })
+              : t("apps.reloadedKept")}
+          </p>
+        ) : null}
         {changes ? (
           <ReviewView
             scopeChange
@@ -157,8 +194,8 @@ export function AppsTab({
             onDecide={form.decide}
             onApply={() => void apply()}
             pending={form.saving}
-            notice={form.reloaded ? "reloaded" : null}
-            error={form.error}
+            notice={null}
+            error={null}
           />
         ) : (
           <p className="m-0 text-sm leading-5 text-ink-muted">
@@ -170,10 +207,13 @@ export function AppsTab({
   }
 
   const reviewReason =
-    locked ?? (form.dirty ? null : t("apps.unchangedReason"));
+    locked ?? (form.reviewable ? null : t("apps.unchangedReason"));
+  // While the apps are held, every choice says why, as Review does.
+  const held = locked !== null ? { disabledReason: locked } : {};
   return (
     <div className="flex max-w-180 min-w-0 flex-col gap-6">
       {leaveDialog}
+      <BannerSlot note={note} />
       <FieldGroup
         id={SOURCES_FIELD}
         label={i("sources.label")}
@@ -206,36 +246,27 @@ export function AppsTab({
                       ),
                     }
                   : busy
-                    ? { disabled: true }
+                    ? { disabled: true, ...held }
                     : {})}
               />
-              {connection.setupPending ? (
-                canFixSources ? (
-                  <div className="flex pb-2 pl-8">
-                    <Button variant="secondary" size="small" asChild>
-                      <Link href={connectionHref(workspaceId, connection.id)}>
-                        {i("sources.finishSetup", { name: connection.name })}
-                      </Link>
-                    </Button>
-                  </div>
-                ) : null
-              ) : (
-                // The source's own page (its apps, sync and settings).
+              {connection.setupPending && canFixSources ? (
                 <div className="flex pb-2 pl-8">
-                  <Button variant="ghost" size="small" asChild>
-                    <Link
-                      href={connectionHref(workspaceId, connection.id)}
-                      aria-label={t("apps.openSourceNamed", {
-                        name: connection.name,
-                      })}
-                    >
-                      {t("apps.openSource")}
+                  <Button variant="secondary" size="small" asChild>
+                    <Link href={connectionHref(workspaceId, connection.id)}>
+                      {i("sources.finishSetup", { name: connection.name })}
                     </Link>
                   </Button>
                 </div>
-              )}
+              ) : null}
             </div>
           ))}
+        </div>
+        {/* One line for the group: each source's page (its apps, sync
+            and settings) is a row of the Connected list. */}
+        <div className="flex">
+          <Button variant="ghost" size="small" asChild>
+            <Link href={sourcesHref(workspaceId)}>{t("apps.openSources")}</Link>
+          </Button>
         </div>
       </FieldGroup>
       <div className="flex min-w-0 flex-col items-start gap-2">
@@ -293,6 +324,7 @@ export function AppsTab({
             refreshFailed={form.refreshFailed}
             onRetry={() => void form.refreshApps()}
             disabled={busy}
+            emptyLabel={t("apps.noApps")}
           />
         </Field>
       ) : null}

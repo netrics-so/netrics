@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   StoreProductPricing,
@@ -71,6 +71,16 @@ export function useProductIdentity(input: ProductIdentityInput) {
   const [pending, setPending] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Mounted: an answer after the tab was left changes nothing.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  /** "icons" or an icon fetch on its way: one at a time, also in one frame. */
+  const busy = useRef(false);
 
   const dirty = choices.size > 0;
   const choiceOf = (product: Product): IdentityChoice =>
@@ -143,7 +153,8 @@ export function useProductIdentity(input: ProductIdentityInput) {
   ).length;
 
   async function loadIcon(product: Product) {
-    if (!product.iconSource || pending || saving) return;
+    if (!product.iconSource || busy.current || inFlight.current) return;
+    busy.current = true;
     setPending("icon:" + product.productId);
     setError(null);
     try {
@@ -152,23 +163,28 @@ export function useProductIdentity(input: ProductIdentityInput) {
         product.iconSource.connectionId,
         product.iconSource.resourceId,
       );
-      setData(await getStoreTemplateProducts(workspaceId, requestId));
+      const next = await getStoreTemplateProducts(workspaceId, requestId);
+      if (alive.current) setData(next);
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      if (alive.current) setError(apiErrorMessage(cause, locale));
     } finally {
-      setPending(null);
+      busy.current = false;
+      if (alive.current) setPending(null);
     }
   }
   async function retryIcons() {
-    if (pending || saving) return;
+    if (busy.current || inFlight.current) return;
+    busy.current = true;
     setPending("icons");
     setError(null);
     try {
-      setData(await retryStoreTemplateIcons(workspaceId, requestId));
+      const next = await retryStoreTemplateIcons(workspaceId, requestId);
+      if (alive.current) setData(next);
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      if (alive.current) setError(apiErrorMessage(cause, locale));
     } finally {
-      setPending(null);
+      busy.current = false;
+      if (alive.current) setPending(null);
     }
   }
 
@@ -201,6 +217,7 @@ export function useProductIdentity(input: ProductIdentityInput) {
             };
           }),
         });
+        if (!alive.current) return false;
         setData(next);
         // Choices made while it was on its way stay unsaved.
         setChoices((current) => {
@@ -211,11 +228,11 @@ export function useProductIdentity(input: ProductIdentityInput) {
         });
         return true;
       } catch (cause) {
-        setError(apiErrorMessage(cause, locale));
+        if (alive.current) setError(apiErrorMessage(cause, locale));
         return false;
       } finally {
-        setSaving(false);
         inFlight.current = null;
+        if (alive.current) setSaving(false);
       }
     })();
     inFlight.current = run;

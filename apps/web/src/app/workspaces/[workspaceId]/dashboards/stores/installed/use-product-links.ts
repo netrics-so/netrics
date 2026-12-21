@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   StoreTemplateLinksInput,
@@ -173,6 +173,45 @@ export function suggestionsOf(
   return { suggestions, wanted };
 }
 
+/**
+ * The draft's links and unlinks, checked against products read again
+ * after a conflict: a link fits while each of its apps is still an app on
+ * its own (no one linked it meanwhile), an unlink while the product still
+ * has the apps the person saw. All fit: the request on the fresh tables
+ * (the draft as shown, nothing of theirs undone). Else the names of what
+ * changed, and nothing is sent.
+ */
+export function draftOnFresh(
+  fresh: StoreTemplateProducts,
+  links: readonly { productId: string; name: string; apps: readonly App[] }[],
+  unlinks: readonly Pick<Product, "productId" | "name" | "apps">[],
+): { request: StoreTemplateLinksInput } | { changed: string[] } {
+  const alone = new Set(
+    fresh.products
+      .filter((product) => !isLinked(product))
+      .map((product) => appKey(product.apps[0]!)),
+  );
+  const changed: string[] = [];
+  for (const link of links)
+    if (!link.apps.every((app) => alone.has(appKey(app))))
+      changed.push(link.name);
+  for (const unlink of unlinks) {
+    const now = fresh.products.find(
+      (product) => product.productId === unlink.productId,
+    );
+    const same =
+      now &&
+      now.apps.length === unlink.apps.length &&
+      unlink.apps.every((app) =>
+        now.apps.some((other) => appKey(other) === appKey(app)),
+      );
+    if (!same) changed.push(unlink.name);
+  }
+  return changed.length
+    ? { changed }
+    : { request: linkRequest(fresh, links, unlinks) };
+}
+
 export type ProductLinksInput = {
   workspaceId: string;
   requestId: string;
@@ -180,6 +219,11 @@ export type ProductLinksInput = {
   products: StoreTemplateProducts;
   /** The way out when the install is gone (Back to Templates). */
   leave: { label: string; onLeave: () => void };
+  /**
+   * What "Save mine anyway" says when the draft no longer fits the
+   * products as they are now (someone linked or changed them).
+   */
+  changedText: (names: string[]) => string;
 };
 
 export function useProductLinks(input: ProductLinksInput) {
@@ -197,6 +241,14 @@ export function useProductLinks(input: ProductLinksInput) {
   // A new product's id, chosen once per suggestion: a retry of the same
   // link (after a lost answer) links the same product, never a second.
   const productIds = useRef(new Map<string, string>());
+  // Mounted: an answer after the tab was left changes nothing.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const productIdOf = (key: string) => {
     let productId = productIds.current.get(key);
     if (!productId) {
@@ -214,16 +266,16 @@ export function useProductLinks(input: ProductLinksInput) {
   /** Something to send: a ticked suggestion or a product to unlink. */
   const changes = toLink.length + toUnlink.length;
 
+  /** The draft's links, each with the id it keeps across retries. */
+  const links = () =>
+    toLink.map((suggestion) => ({
+      productId: productIdOf(suggestion.key),
+      name: suggestion.name,
+      apps: suggestion.apps,
+    }));
   /** The change as it stands, on the tables of `on`. */
   const request = (on: Pick<StoreTemplateProducts, "tables">) =>
-    linkRequest(
-      on,
-      toLink.map((suggestion) => ({
-        productId: productIdOf(suggestion.key),
-        apps: suggestion.apps,
-      })),
-      toUnlink,
-    );
+    linkRequest(on, links(), toUnlink);
 
   /** The saved products, a fresh draft on them. */
   function settle(next: StoreTemplateProducts) {
@@ -240,15 +292,21 @@ export function useProductLinks(input: ProductLinksInput) {
     isGone: goneBy("store_template_not_found"),
     errorText: (failure) => apiErrorMessage(failure, locale),
     leave: input.leave,
+    // "Save mine anyway": the draft as shown, checked against the
+    // products as they are now (draftOnFresh). It never moves an app out
+    // of a product someone else made meanwhile: then nothing is sent and
+    // the choice says what changed (Load theirs shows it).
     async overwrite(signal) {
       const fresh = await getStoreTemplateProducts(workspaceId, requestId);
-      if (signal.aborted) return kept();
+      if (signal.aborted || !alive.current) return kept();
+      const checked = draftOnFresh(fresh, links(), toUnlink);
+      if ("changed" in checked) return kept(input.changedText(checked.changed));
       const next = await linkStoreTemplateProducts(
         workspaceId,
         requestId,
-        request(fresh),
+        checked.request,
       );
-      if (signal.aborted) return kept();
+      if (signal.aborted || !alive.current) return kept();
       settle(next);
       return SAVED;
     },
@@ -295,11 +353,11 @@ export function useProductLinks(input: ProductLinksInput) {
         const result = await conflict.guard(() =>
           linkStoreTemplateProducts(workspaceId, requestId, request(data)),
         );
-        if (result.status !== "done") return false;
+        if (result.status !== "done" || !alive.current) return false;
         settle(result.value);
         return true;
       } catch (cause) {
-        setError(apiErrorMessage(cause, locale));
+        if (alive.current) setError(apiErrorMessage(cause, locale));
         return false;
       } finally {
         setSaving(false);

@@ -426,3 +426,50 @@ test("leaving a tab with unsaved changes asks once", async ({
   await leave("apps");
   expect(native).toEqual([]);
 });
+
+/**
+ * Browser Back with unsaved work on a tab (Review Focus 1): it asks; Stay
+ * keeps the tab and its draft; Leave leaves the page (past its tab
+ * states), here to Templates, where the reader came from.
+ */
+test("browser Back with unsaved identity choices asks; Stay keeps them; Leave leaves the page", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const $ = installedPage(page, locale);
+  const common = commonText(locale);
+
+  const { workspaceId } = await startWorkspace(page, locale);
+  const { requestId, connections } = await installWithConnections(
+    page,
+    workspaceId,
+  );
+  await seedFocus(workspaceId, connections.apple);
+  await page.goto(templatesHref(workspaceId));
+  const identity = installedAppPortfolioHref(
+    workspaceId,
+    requestId,
+    "identity",
+  );
+  await page.goto(identity);
+  await hydrated($.pricing("Focus"));
+  await choose($.pricing("Focus"), $.s.pricingFree);
+
+  const question = page.getByRole("alertdialog", { name: $.p.unsaved });
+  await page.goBack();
+  await expect(question).toBeVisible();
+  await question
+    .getByRole("button", { name: common.stay, exact: true })
+    .click();
+  await expect(question).toHaveCount(0);
+  await expect(page).toHaveURL(identity);
+  await expect($.tab("identity")).toHaveAttribute("aria-current", "page");
+  await expect($.pricing("Focus")).toHaveText($.s.pricingFree);
+
+  await page.goBack();
+  await expect(question).toBeVisible();
+  await question
+    .getByRole("button", { name: common.leave, exact: true })
+    .click();
+  await expect(page).toHaveURL(templatesHref(workspaceId));
+});

@@ -17,16 +17,12 @@ import {
 } from "@/lib/build-links";
 import { getT } from "@/lib/i18n/server";
 import { requireMembership } from "@/lib/membership";
-import {
-  installUpdatePath,
-  scopeNeedsUpdateFirst,
-  updateAction,
-} from "@/lib/store-updates";
+import { installUpdatePath, updateAction } from "@/lib/store-updates";
 import { installStatus } from "../../templates/install-rows";
 import { InstallWizard } from "./install-wizard";
+import { installNote } from "./installed/install-note";
 import {
   InstalledPage,
-  type InstallNote,
   type InstallTabData,
   type ReadFailure,
 } from "./installed/installed-page";
@@ -88,20 +84,8 @@ export default async function StoreTemplatesPage({
     if (!install)
       return <RouteNotFound backHref={templatesHref(workspaceId)} />;
     const tab = tabFromParam(query.tab, INSTALL_TABS, DEFAULT_INSTALL_TAB);
-    // What holds the apps: a newer template version is reviewed first (as
-    // the server requires; an update that only follows changed apps, #709,
-    // leaves them editable), an update under way is finished first, and
-    // an install without its baseline cannot change.
-    const note: InstallNote =
-      install.error !== null
-        ? "unavailable"
-        : scopeNeedsUpdateFirst(install)
-          ? "updateFirst"
-          : install.openUpdate
-            ? "inProgress"
-            : install.updateAvailable
-              ? "appsFollow"
-              : null;
+    // What holds the apps, as the server's rules do (installNote).
+    const note = installNote(install);
     let data: InstallTabData;
     if (tab === "apps") {
       const [scope, options] = await Promise.all([
@@ -134,29 +118,30 @@ export default async function StoreTemplatesPage({
         };
       else {
         // Source names tell two stores' accounts apart; without them the
-        // ids stand in.
-        // A dashboard of one app keeps its links (the tab says so).
+        // ids stand in. Whether the dashboard shows one app (its links
+        // stay as they are here) must be known: a failed read is the
+        // tab's error, never "not a one-app dashboard".
         const [options, scope] = await Promise.all([
           readStoreTemplateOptions(forwarded, workspaceId).catch(() => null),
-          readStoreTemplateScope(forwarded, workspaceId, installId).catch(
-            () => null,
-          ),
+          settled(readStoreTemplateScope(forwarded, workspaceId, installId)),
         ]);
         data = {
           tab,
           read:
             "error" in products
               ? { error: products.error }
-              : {
-                  products: products.value,
-                  fixedApp: !!scope?.appScope,
-                  accounts: Object.fromEntries(
-                    (options?.connections ?? []).map((connection) => [
-                      connection.id,
-                      connection.name,
-                    ]),
-                  ),
-                },
+              : "error" in scope
+                ? { error: scope.error }
+                : {
+                    products: products.value,
+                    fixedApp: scope.value.appScope !== null,
+                    accounts: Object.fromEntries(
+                      (options?.connections ?? []).map((connection) => [
+                        connection.id,
+                        connection.name,
+                      ]),
+                    ),
+                  },
         };
       }
     }

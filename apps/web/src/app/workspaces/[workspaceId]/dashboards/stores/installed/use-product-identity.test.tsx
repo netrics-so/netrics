@@ -140,6 +140,7 @@ async function mountTab(
         workspaceId: W,
         requestId: REQUEST,
         products: value,
+        note: null,
       }),
       locale,
     ),
@@ -361,10 +362,14 @@ describe("the Identity tab", () => {
     );
     expect(byRole("table", "App-Identität")).toBeTruthy();
     expect(shown()).toEqual(["Kostenpflichtig"]);
+    // Why a website is worth it, and where to add one.
     expect(
-      byRole("link", "Verbinde zuerst Vercel Web Analytics").getAttribute(
-        "href",
+      hasText(
+        "Um Besucher pro App zu zeigen, verbinde zuerst Vercel Web Analytics.",
       ),
+    ).toBe(true);
+    expect(
+      byRole("link", "Vercel Web Analytics verbinden").getAttribute("href"),
     ).toBe(`/workspaces/${W}/sources`);
   });
 
@@ -448,14 +453,35 @@ describe("an installed App Portfolio's page", () => {
         createElement(InstalledPage, {
           workspaceId: W,
           install: { ...install, status: "progress", updateAction: "continue" },
-          note: "inProgress",
+          note: "unpublished",
           data: { tab: "identity", read: { products } },
           canFixSources: true,
         }),
       ),
     );
-    expect(hasText("An update of this dashboard is under way.")).toBe(true);
+    expect(
+      hasText("This dashboard’s update has drafts that are not published yet."),
+    ).toBe(true);
     expect(allByRole("link", "Continue update").length).toBeGreaterThan(0);
     expect(byRole("table", "App identity")).toBeTruthy();
+    // One Banner on the page.
+    expect(
+      document.querySelectorAll('[data-testid="install-note"]'),
+    ).toHaveLength(1);
+  });
+
+  it("puts each control's name over it where the rows stack, and a suggestion after the control it fills", async () => {
+    await mountTab();
+    const timerRow = allByRole("row").find((row) =>
+      row.textContent?.includes("Timer"),
+    )!;
+    const website = byRole("combobox", "Website for Timer", timerRow);
+    const use = byRole("button", "Use timer.example for Timer", timerRow);
+    expect(
+      website.compareDocumentPosition(use) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // The stacked rows' label is the column's name, beside the control.
+    const cell = website.closest("td")!;
+    expect(cell.textContent).toContain("Website");
   });
 });
