@@ -1,18 +1,15 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Page } from "@netrics/ui/components/page";
 
-import {
-  listStoreTemplateInstalls,
-  listWorkspaces,
-  readDeveloperProducts,
-} from "@/lib/api";
+import { RouteNoAccess, RouteNotFound } from "@/components/page/route-states";
+import { listStoreTemplateInstalls, readDeveloperProducts } from "@/lib/api";
+import { templatesHref } from "@/lib/build-links";
 import { getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
+import { requireMembership } from "@/lib/membership";
 
-import { DeveloperProductsView } from "./developer-products";
+import { ProductsList } from "./products-table";
 
 export const dynamic = "force-dynamic";
 
@@ -21,59 +18,44 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: `${t("title")} · netrics` };
 }
 
-/** A Developer Portfolio install's products and adding one (#879). */
+/**
+ * A Developer Portfolio install's products (#879; stage 3, plan Task 25):
+ * the list page (products-table.tsx). Reached from the Templates index's
+ * Installed row and the install wizard's "Add products". A role that may
+ * not change products (what the products endpoints and the updates they
+ * run check: data:edit, data:publish, dashboards:create) gets the
+ * no-access state with the way back to Templates; an install that does
+ * not exist, the not-found state.
+ */
 export default async function DeveloperProductsPage({
   params,
 }: {
   params: Promise<{ workspaceId: string; requestId: string }>;
 }) {
   const { workspaceId, requestId } = await params;
-  const { forwarded } = await requireSession();
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) notFound();
+  const { forwarded, membership } = await requireMembership(workspaceId);
   const role = membership.role;
-  const t = await getT("developerProducts");
-  const back = (
-    <Link href={`/workspaces/${workspaceId}/dashboards`}>{t("back")}</Link>
-  );
+  const back = templatesHref(workspaceId);
   if (
     !can(role, "data:edit") ||
     !can(role, "data:publish") ||
     !can(role, "dashboards:create")
   )
-    return (
-      <div className="area-page store-template-page">
-        <header className="page-header">
-          <div>
-            <h1>{t("title")}</h1>
-          </div>
-          {back}
-        </header>
-        <p className="notice">{t("roleCannot")}</p>
-      </div>
-    );
+    return <RouteNoAccess backHref={back} role={role} />;
   const [{ installs }, stores] = await Promise.all([
     listStoreTemplateInstalls(forwarded, workspaceId, "developer"),
     listStoreTemplateInstalls(forwarded, workspaceId),
   ]);
   const install = installs.find((entry) => entry.requestId === requestId);
-  if (!install) notFound();
-  const products = await readDeveloperProducts(
-    forwarded,
-    workspaceId,
-    requestId,
-  );
+  if (!install) return <RouteNotFound backHref={back} />;
+  const [products, t] = await Promise.all([
+    readDeveloperProducts(forwarded, workspaceId, requestId),
+    getT("developerProducts"),
+  ]);
+  const rename = can(role, "projects:rename");
   return (
-    <div className="area-page store-template-page">
-      <header className="page-header">
-        <div>
-          <h1>{t("titleNamed", { name: install.name })}</h1>
-          <p className="page-meta">{t("subtitle")}</p>
-        </div>
-        {back}
-      </header>
-      <DeveloperProductsView
+    <Page width="full">
+      <ProductsList
         workspaceId={workspaceId}
         install={{ requestId, name: install.name }}
         initial={products}
@@ -81,10 +63,15 @@ export default async function DeveloperProductsPage({
           requestId,
           name,
         }))}
-        canSwap={can(role, "dashboards:update") && can(role, "devices:manage")}
-        canCreateProject={can(role, "projects:create")}
-        canRename={can(role, "projects:rename")}
+        can={{
+          change: true,
+          changeReason: null,
+          rename,
+          renameReason: rename ? null : t("cannotRename"),
+          createProject: can(role, "projects:create"),
+          swap: can(role, "dashboards:update") && can(role, "devices:manage"),
+        }}
       />
-    </div>
+    </Page>
   );
 }
