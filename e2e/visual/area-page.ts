@@ -9,6 +9,7 @@ import {
 import { THEME_COOKIE } from "../../apps/web/src/lib/preference-cookies.ts";
 import { ORIGIN } from "../support/origin.ts";
 import {
+  entryCheckLocaleNow,
   expectNoA11yViolations,
   expectNoHorizontalOverflow,
   snap,
@@ -123,6 +124,13 @@ export async function openAreaPage<S extends AreaSeed>(
  *   look is tv-safety's job).
  * - `axeExclude`: parts axe leaves out (CSS selectors), such as a theme's
  *   sample slide drawn in colours the state chose below AA on purpose.
+ * - `viewport`: the viewport is snapped as the window shows it, not the
+ *   target (an entry page, whose brand pane lies outside its `main`);
+ *   axe and the 320 px check still use `target`.
+ * - `checkLocale`: the state's checks run in this language only; in the
+ *   others it is only snapped. entryVariants sets it ("de") for every
+ *   test it declares, so its three German check-only tests check an
+ *   entry state.
  */
 export async function checkAreaPage(
   page: Page,
@@ -136,12 +144,18 @@ export async function checkAreaPage(
     layer?: Locator;
     target?: Locator;
     axeExclude?: string[];
+    viewport?: boolean;
+    checkLocale?: "de";
   } = {},
 ): Promise<void> {
   const target = options.target ?? page.getByTestId("content");
   const mask = options.mask ?? [];
+  const checkLocale = options.checkLocale ?? entryCheckLocaleNow();
   if (options.layer) {
     await expect(options.layer).toBeVisible();
+    await snap(page, name, v, undefined, mask);
+  } else if (options.viewport) {
+    await expect(target).toBeVisible();
     await snap(page, name, v, undefined, mask);
   } else {
     const full = options.window
@@ -157,6 +171,10 @@ export async function checkAreaPage(
   }
 
   if (test.info().project.name !== "chromium") return;
+  if (checkLocale) {
+    if (v.locale !== checkLocale) return;
+    await expect(page.locator("html")).toHaveAttribute("lang", checkLocale);
+  }
   // The light phone in the state's language (a German-only state's is
   // phone-de-light): pageVariants gives every state these variants.
   const lightPhone = v.size.name === "phone" && v.theme === "light";

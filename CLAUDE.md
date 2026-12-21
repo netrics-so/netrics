@@ -94,10 +94,11 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
   variant), so workers and shards split the gallery too. CI runs
   the gallery spec in its own jobs (WebKit in four shards, Chromium and
   Firefox in two), the Build area's `build.visual.spec` in one job per
-  engine, and every other spec in one job per engine, three workers each
-  (`NETRICS_VISUAL_SUITE=gallery|build|pages`, `e2e/visual/suite.ts`;
-  unset runs all); the required check `visual` passes when all of them
-  do.
+  engine, the Admin area's and the entry pages' `admin.visual.spec` in
+  one job per engine, and every other spec in one job per engine, three
+  workers each (`NETRICS_VISUAL_SUITE=gallery|build|admin|pages`,
+  `e2e/visual/suite.ts`; unset runs all); the required check `visual`
+  passes when all of them do.
 - The dashboard surfaces' baselines (`tv-safety.visual.spec`) must not
   change during the web UI redesign.
 - `pnpm e2e` does not run the visual specs (`testIgnore` in
@@ -121,6 +122,18 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
    `selfhost`, `visual`, `web-build-env`). A merge to `main` publishes
    images and deploys the hosted service; confirm the new commit on
    `/health/live`.
+
+## Brand
+
+Logo, colours, typeface and usage rules come from the public repository
+`netrics-so/brand` (`BRAND.md`), the single source of truth for the brand.
+
+- Before touching a logo, icon, favicon, brand colour or the typeface, read
+  `BRAND.md` there and follow it.
+- Copy files from that repository; never redraw, recolour or hand-edit them
+  here. Use its colour tokens instead of new hex values.
+- When you add, move or update a copy here, update the table "Where the
+  brand is used" in `BRAND.md` in the same change.
 
 ## Invariants that must hold
 

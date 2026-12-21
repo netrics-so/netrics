@@ -13,7 +13,12 @@ function workspacePath(workspaceId: string, rest: string): string {
   return `/workspaces/${encodeURIComponent(workspaceId)}/${rest}`;
 }
 
-function withQuery(
+/**
+ * `path` with the parameters that have a value, in the given order; one
+ * without a value is left out, never written empty. Shared with the other
+ * links modules (admin-links.ts, entry-links.ts).
+ */
+export function withQuery(
   path: string,
   params: Record<string, string | null | undefined>,
 ): string {
@@ -178,8 +183,8 @@ export function addSourceHref(workspaceId: string): string {
 
 /*
  * Where the Overview leads outside the Build area: the Connected list
- * (on its "Needs attention" tile when given), and the Team page (Add source:
- * addSourceHref above).
+ * (on its "Needs attention" tile when given; Add source: addSourceHref
+ * above). The Team page's href is the Admin area's (admin-links.ts).
  */
 
 /** The Connected list (`?filter=` as its tiles write it). */
@@ -190,11 +195,6 @@ export function sourcesHref(
   return withQuery(workspacePath(workspaceId, "sources"), {
     filter: options.filter,
   });
-}
-
-/** The Team page, where a viewer finds the owners and admins. */
-export function teamHref(workspaceId: string): string {
-  return workspacePath(workspaceId, "team");
 }
 
 /** A source's own page (its settings; "Finish setup" while it is pending). */

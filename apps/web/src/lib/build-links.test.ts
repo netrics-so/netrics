@@ -18,7 +18,6 @@ import {
   screenHref,
   screensHref,
   sourcesHref,
-  teamHref,
   templatesHref,
   themeHref,
   DEFAULT_INSTALL_TAB,
@@ -89,10 +88,6 @@ describe("build-links", () => {
     expect(sourcesHref("w1", { filter: "attention" })).toBe(
       `${W}/sources?filter=attention`,
     );
-  });
-
-  it("teamHref: the Team page", () => {
-    expect(teamHref("w 1")).toBe("/workspaces/w%201/team");
   });
 
   it("dashboardHref: the dashboard's own page", () => {

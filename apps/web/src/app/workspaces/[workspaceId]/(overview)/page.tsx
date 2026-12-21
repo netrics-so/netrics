@@ -18,6 +18,7 @@ import { Section } from "@netrics/ui/components/section";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 
 import { DashboardCard } from "@/components/build/dashboard-card";
+import { teamHref } from "@/lib/admin-links";
 import {
   listConnections,
   listDashboards,
@@ -34,7 +35,6 @@ import {
   pairHref,
   screensHref,
   sourcesHref,
-  teamHref,
 } from "@/lib/build-links";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { requireMembership } from "@/lib/membership";
