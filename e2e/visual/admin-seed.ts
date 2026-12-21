@@ -4,8 +4,10 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import postgres from "postgres";
 
 import type { Locale } from "../support/labels.ts";
+import { confirmInDatabase } from "../support/mail.ts";
 import { ORIGIN } from "../support/origin.ts";
 import { ownerUrl } from "../support/owner-db.ts";
+import { TERMS_HEADERS } from "../support/stack.ts";
 import type { AreaSeed } from "./area-page.ts";
 
 /**
@@ -23,10 +25,14 @@ import type { AreaSeed } from "./area-page.ts";
  *
  * What it seeds, each part only when asked (`options`):
  *
- * - `account`: "confirmed" (default) or "unconfirmed" signs the account up
- *   through the API and sets its address confirmed or not straight in the
- *   database (auth."user".email_verified); "none" seeds nobody and signs
- *   nobody in (a signed-out entry page), with workspaceId "".
+ * - `account`: the account signs up through the API with the terms
+ *   accepted (TERMS_HEADERS: the `admin` suite's stack names terms and
+ *   sends mail, e2e/support/stack.ts). "confirmed" (default) then marks its
+ *   address confirmed straight in the database (confirmInDatabase) before
+ *   it creates the workspace, as the gate asks; "unconfirmed" leaves it as
+ *   sign-up left it and is a signed-in account without a workspace;
+ *   "none" seeds nobody and signs nobody in (a signed-out entry page),
+ *   with workspaceId "".
  * - `workspace` (default true): "Acme", made by the signed-in account
  *   (with the demo data when `demo`). false: an account without one.
  * - `role` (default "owner"): "viewer" signs the viewer's address in and
@@ -35,7 +41,8 @@ import type { AreaSeed } from "./area-page.ts";
  *   through owner-db.ts, as e2e/support/viewer.ts does): no invitation, so
  *   the seed is the same whether the stack sends mail or not.
  * - `invitations`: one open invitation for the `invited` address (editor),
- *   made through the API route and never accepted.
+ *   made through the API route and never accepted (on a stack with mail
+ *   it is mailed to the sink, and nobody reads it).
  * - `projects`: two active projects and one archived.
  * - `salt`: a second seed inside one test.
  */
@@ -48,7 +55,10 @@ export type AdminSeedOptions = {
   projects?: boolean;
   /** The workspace is made with demo data. */
   demo?: boolean;
-  /** "none": no account at all (signed-out states). */
+  /**
+   * "unconfirmed": a signed-in account without a workspace; "none": no
+   * account at all (signed-out states).
+   */
   account?: "confirmed" | "unconfirmed" | "none";
   /** false: a signed-in account without a workspace (default true). */
   workspace?: boolean;
@@ -154,7 +164,7 @@ export async function seedAdminWorkspace(
   const locale = options.locale ?? "en";
   const account = options.account ?? "confirmed";
   const role = options.role ?? "owner";
-  const withWorkspace = (options.workspace ?? true) && account !== "none";
+  const withWorkspace = (options.workspace ?? true) && account === "confirmed";
   // Resolved first: a run without its own database fails before anything.
   const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
   const addresses = adminAddresses(seedTag(testInfo, options.salt));
@@ -188,7 +198,7 @@ export async function seedAdminWorkspace(
       "accept-language": acceptLanguage(locale),
     };
     const signUp = await page.request.post("/api/auth/sign-up/email", {
-      headers,
+      headers: { ...headers, ...TERMS_HEADERS },
       data: {
         name: PEOPLE[signedIn].name,
         email: addresses[signedIn],
@@ -196,9 +206,7 @@ export async function seedAdminWorkspace(
       },
     });
     expect(signUp.status(), await signUp.text()).toBe(200);
-    await sql`
-      update auth."user" set email_verified = ${account === "confirmed"}
-      where email = ${addresses[signedIn]}`;
+    if (account === "confirmed") await confirmInDatabase(addresses[signedIn]);
     if (!withWorkspace) return seeded;
 
     const created = await page.request.post("/v1/workspaces", {

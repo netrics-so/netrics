@@ -3,9 +3,12 @@
  * in its own jobs: `gallery` is the gallery spec, the long pole (three
  * whole-page tests per variant); `build` is the Build area's page states
  * (stage 3); `admin` is the Admin area's, the entry pages' and the pages
- * outside the shell (stage 4); `pages` is every other spec, so a new spec
- * is run without a change in CI. Unset (a local run) is everything. Pure:
- * read by playwright.visual.config.ts and its test.
+ * outside the shell (stage 4), on a stack of its own that sends mail
+ * (playwright.visual.config.ts); `pages` is every other spec, so a new
+ * spec is run without a change in CI. Unset (a local run) is every spec
+ * of the default stack, so all but `admin`: scripts/visual.sh runs that
+ * one after it on its own stack. Pure: read by playwright.visual.config.ts
+ * and its test.
  */
 export type VisualSuite = "gallery" | "pages" | "build" | "admin";
 
@@ -28,12 +31,15 @@ const SUITES: Record<VisualSuite, { testMatch: string; testIgnore: string[] }> =
 const isSuite = (suite: string): suite is VisualSuite =>
   Object.hasOwn(SUITES, suite);
 
-/** The specs of `suite`; unset (or empty) is every spec, unknown throws. */
+/**
+ * The specs of `suite`; unset (or empty) is every spec but the `admin`
+ * suite's, unknown throws.
+ */
 export function suiteSpecs(suite: string | undefined): {
   testMatch: string;
   testIgnore: string[];
 } {
-  if (!suite) return { testMatch: EVERY_SPEC, testIgnore: [] };
+  if (!suite) return { testMatch: EVERY_SPEC, testIgnore: [ADMIN_SPEC] };
   if (!isSuite(suite))
     throw new Error(
       `NETRICS_VISUAL_SUITE is ${Object.keys(SUITES)

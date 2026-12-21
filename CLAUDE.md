@@ -37,6 +37,10 @@ container). It reuses a running `pnpm dev`, or starts the built API and
 web app (`pnpm build`) itself. CI runs them in one job per language and
 shard, each on its own database (`pnpm e2e --project=de --shard=2/3`
 runs one locally); the required check `e2e` passes when all of them do.
+`pnpm e2e:mail` runs the journeys with mail (`e2e/mail/`, in CI the job
+`e2e (mail)`, also under `e2e`) on a stack of their own whose API mails
+to an in-memory sink on 127.0.0.1 (`e2e/support/mail-sink.ts`), so the
+address confirmation's gate is on there and nowhere else.
 
 ### Web UI
 
@@ -97,8 +101,12 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
   engine, the Admin area's and the entry pages' `admin.visual.spec` in
   one job per engine, and every other spec in one job per engine, three
   workers each (`NETRICS_VISUAL_SUITE=gallery|build|admin|pages`,
-  `e2e/visual/suite.ts`; unset runs all); the required check `visual`
-  passes when all of them do.
+  `e2e/visual/suite.ts`; unset runs all but `admin`); the required check
+  `visual` passes when all of them do.
+- The `admin` suite runs on its own stack (the API sends mail to the sink
+  and names invented terms, `e2e/support/stack.ts`): `pnpm visual admin`
+  runs it, and `pnpm visual` without a filter runs the other suites and
+  then it.
 - The dashboard surfaces' baselines (`tv-safety.visual.spec`) must not
   change during the web UI redesign.
 - `pnpm e2e` does not run the visual specs (`testIgnore` in
