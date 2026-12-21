@@ -622,6 +622,22 @@ one more (#1205) the API's behaviour:
   with the contract's defaults neither order of the two deploys opens
   anything. An installation whose `SMTP_URL` is set but wrong gates new
   accounts that can get no mail; the operator fixes or unsets `SMTP_URL`.
+- **Resend and change of an unconfirmed address** (#1337, Task 5 in #1343):
+  `POST /v1/me/email-confirmation` mails the session's own address a new
+  link (204 also for a confirmed account and without mail, nothing sent
+  then); `PATCH /v1/me/email` moves an unconfirmed account to another
+  address, the login record and the app's user row in one transaction with
+  the installation audit event `auth.email_changed`, and mails the new
+  address (403 `email_confirmation_off` without mail, 403
+  `email_already_confirmed`, one 400 `email_unusable`). Both draw on one
+  budget in `email_confirmation_sends`: 5 mails in 15 minutes per account
+  and per client address, sign-up's own mail counted as the first (429
+  `email_send_limit`), and at most 3 changes per account in 24 hours, an
+  attempt refused as taken included (429 `email_change_limit`); a mail
+  that is not delivered answers 502 `email_delivery_failed`. The library's
+  rate rules for its closed `/send-verification-email` and `/change-email`
+  are removed. No migration (the table is `0113`'s); no deploy order
+  needed.
 
 ## Stage 3 close-out
 

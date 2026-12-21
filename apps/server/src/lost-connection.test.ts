@@ -28,6 +28,7 @@ const noSession: AuthService = {
   getSessionIdentity: async () => null,
   emailConfirmation: "off",
   confirmEmail: async () => null,
+  sendConfirmation: async () => "signed_out",
 };
 
 let testDb: TestDatabase;

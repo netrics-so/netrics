@@ -187,9 +187,13 @@ Relevant environment variables (see `.env.example`):
   Installation administrators can override policy per workspace for customer
   tiers. See [data-processing.md](docs/data-processing.md).
 - `NETRICS_AUTH_RATE_LIMIT` — `on` (default in production) or `off`.
-  Sign-in, sign-up, password reset and verification mail are limited per
-  client IP (`apps/server/src/auth/rate-limit.ts`). The counters live in
-  `auth.rate_limit`, so they hold across api replicas.
+  Sign-in, sign-up and password reset are limited per client IP
+  (`apps/server/src/auth/rate-limit.ts`). The counters live in
+  `auth.rate_limit`, so they hold across api replicas. Address
+  confirmation mails have their own budget, which this switch does not
+  touch: 5 in 15 minutes per account and per client address, and at most
+  3 address changes per account in 24 hours
+  (`apps/server/src/auth/email-budget.ts`).
 - `NETRICS_TRUSTED_PROXIES` — proxy hops whose `X-Forwarded-For` the api
   believes when it resolves the client IP: IPs, CIDR ranges, or `loopback`,
   `linklocal`, `uniquelocal` (default: those three, the private networks the

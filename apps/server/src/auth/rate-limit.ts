@@ -28,7 +28,10 @@ export const DEFAULT_AUTH_RATE_LIMIT: Rule = { window: 60, max: 100 };
 /**
  * Explicit limits per client IP, keyed by path below /api/auth. Generous
  * enough for a team joining from one office address, tight enough to make
- * password guessing and reset-mail flooding slow.
+ * password guessing and reset-mail flooding slow. The library's resend,
+ * verify and change-of-address routes are closed (closed-paths.ts); the
+ * confirmation mails have their own budget per account and per client
+ * address (email-budget.ts), which these rules do not touch.
  */
 export const AUTH_RATE_LIMIT_RULES: Record<string, Rule | false> = {
   "/sign-in/*": { window: 60, max: 10 },
@@ -38,9 +41,7 @@ export const AUTH_RATE_LIMIT_RULES: Record<string, Rule | false> = {
   "/forget-password/*": { window: 900, max: 5 },
   "/reset-password": { window: 900, max: 10 },
   "/reset-password/*": { window: 900, max: 10 },
-  "/send-verification-email": { window: 900, max: 5 },
   "/change-password": { window: 60, max: 5 },
-  "/change-email": { window: 60, max: 5 },
   // The web server checks the session for every page render from its own
   // address, without a client IP; a per-IP limit would throttle all users
   // together. It only reads the session the cookie already proves.

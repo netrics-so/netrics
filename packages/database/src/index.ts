@@ -691,3 +691,13 @@ export type {
   DatasetBackfillOutcome,
   DatasetVersions,
 } from "./dataset-backfill.js";
+export {
+  changeUnconfirmedEmail,
+  recordEmailSend,
+  takeEmailSend,
+} from "./email-confirmation.js";
+export type {
+  EmailChangeOutcome,
+  EmailLimit,
+  EmailSendRefusal,
+} from "./email-confirmation.js";
