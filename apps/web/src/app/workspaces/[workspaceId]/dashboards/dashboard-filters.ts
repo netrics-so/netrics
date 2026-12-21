@@ -1,7 +1,11 @@
 import type { DashboardListResponse } from "@netrics/contracts";
 
 import type { DashboardCardData } from "@/components/build/dashboard-card";
-import { searchKey } from "@/components/page/search-key";
+import {
+  MAX_SEARCH,
+  searchKey,
+  singleParam,
+} from "@/components/page/search-key";
 import {
   installUpdatePath,
   studioUpdateNote,
@@ -62,12 +66,6 @@ export const DASHBOARD_SORTS = [
   "screens",
 ] as const satisfies readonly DashboardSort[];
 
-/** The longest search kept from the URL. */
-const MAX_SEARCH = 200;
-
-const single = (value: string | string[] | undefined) =>
-  typeof value === "string" ? value : undefined;
-
 const oneOf = <T extends string>(
   values: readonly T[],
   value: string | undefined,
@@ -80,9 +78,9 @@ export function parseDashboardQuery(
   query: Record<string, string | string[] | undefined>,
 ): { show: DashboardShow; sort: DashboardSort; q: string } {
   return {
-    show: oneOf(DASHBOARD_SHOWS, single(query.show), "all"),
-    sort: oneOf(DASHBOARD_SORTS, single(query.sort), "changed"),
-    q: (single(query.q) ?? "").slice(0, MAX_SEARCH),
+    show: oneOf(DASHBOARD_SHOWS, singleParam(query.show), "all"),
+    sort: oneOf(DASHBOARD_SORTS, singleParam(query.sort), "changed"),
+    q: (singleParam(query.q) ?? "").slice(0, MAX_SEARCH),
   };
 }
 
@@ -120,10 +118,6 @@ function under(entry: DashboardItem, show: DashboardShow): boolean {
   }
 }
 
-/** As the search compares text: searchKey, and accents folded ("Café" is "cafe"). */
-const folded = (text: string) =>
-  searchKey(text).normalize("NFD").replace(/\p{M}/gu, "");
-
 /**
  * The dashboards under a tile whose name holds the search, in the order
  * asked: one pass to filter, one sort of what is left (a new array).
@@ -138,7 +132,7 @@ export function filterDashboards(
   sort: DashboardSort,
   locale: string,
 ): DashboardItem[] {
-  const needle = folded(q);
+  const needle = searchKey(q);
   const collator = new Intl.Collator(locale, {
     numeric: true,
     sensitivity: "base",
@@ -148,7 +142,7 @@ export function filterDashboards(
   const shown = items.filter(
     (entry) =>
       under(entry, show) &&
-      (needle === "" || folded(entry.name).includes(needle)),
+      (needle === "" || searchKey(entry.name).includes(needle)),
   );
   switch (sort) {
     case "changed": {

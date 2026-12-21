@@ -1,3 +1,4 @@
+import { searchKey } from "@/components/page/search-key";
 import { linkSuggestions } from "@/lib/product-links";
 
 /*
@@ -156,15 +157,6 @@ export function installErrorPlace(
 /** How many apps a picker shows at a time ("Show 50 more"). */
 export const APPS_PAGE = 50;
 
-/** Lower case without accents, so "grosse" finds "Größe". */
-function folded(text: string): string {
-  return text
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .replace(/ß/g, "ss")
-    .toLocaleLowerCase();
-}
-
 /**
  * The apps a picker shows: those the search finds (by name, app id or
  * account), `pages` pages of APPS_PAGE, and how many it found.
@@ -179,10 +171,10 @@ export function pageOfApps<
   shown: T[];
   total: number;
 } {
-  const query = folded(search.trim());
+  const query = searchKey(search.trim());
   const found = query
     ? apps.filter((app) =>
-        folded(`${app.name} ${app.appId} ${app.account}`).includes(query),
+        searchKey(`${app.name} ${app.appId} ${app.account}`).includes(query),
       )
     : apps;
   return {

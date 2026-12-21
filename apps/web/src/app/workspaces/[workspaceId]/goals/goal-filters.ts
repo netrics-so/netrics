@@ -1,7 +1,11 @@
 import type { Goal } from "@netrics/contracts";
 import { goalReached } from "@netrics/domain";
 
-import { searchKey } from "@/components/page/search-key";
+import {
+  MAX_SEARCH,
+  searchKey,
+  singleParam,
+} from "@/components/page/search-key";
 
 /*
  * The Goals list's filters (spec "Goals"): one filter tile at a time (All,
@@ -19,9 +23,6 @@ export type GoalState = "reached" | "running" | "nodata" | "unavailable";
 
 /** The tiles after All, in their order. */
 export const GOAL_SHOWS = ["reached", "running", "nodata"] as const;
-
-/** The longest search kept from the URL. */
-const MAX_SEARCH = 200;
 
 /**
  * Reached at or above its target; running with a value below it; no data
@@ -44,19 +45,16 @@ function shows(goal: Goal, show: GoalShow): boolean {
     : state === show;
 }
 
-const single = (value: string | string[] | undefined) =>
-  typeof value === "string" ? value : undefined;
-
 /** The tile and search of the page's query; anything else is the default. */
 export function parseGoalQuery(
   query: Record<string, string | string[] | undefined>,
 ): { show: GoalShow; q: string } {
-  const show = single(query.show);
+  const show = singleParam(query.show);
   return {
     show: (GOAL_SHOWS as readonly string[]).includes(show ?? "")
       ? (show as GoalShow)
       : "all",
-    q: (single(query.q) ?? "").slice(0, MAX_SEARCH),
+    q: (singleParam(query.q) ?? "").slice(0, MAX_SEARCH),
   };
 }
 
