@@ -6,6 +6,7 @@ import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import {
   appPortfolioHref,
+  installedAppPortfolioHref,
   templatesHref,
 } from "../apps/web/src/lib/build-links.ts";
 import { hydrated } from "./support/hydrated.ts";
@@ -32,11 +33,12 @@ const ARCHIVED = (name: string) =>
 
 /**
  * From "link my apps" to the screens in about three clicks (#783), in
- * English and German: the install page suggests the apps of the same name
- * in both stores, ticked, and one click links them; the update that
- * follows asks about the old app slides once each, with their widgets,
- * and "Remove all suggested" decides them; applying makes the updated
- * copy at once (nothing to publish), and one swap puts it on the screen.
+ * English and German: the installed page's Products tab suggests the apps
+ * of the same name in both stores, ticked, and one Save links them; the
+ * header then offers the update, which asks about the old app slides
+ * once each, with their widgets, and "Remove all suggested" decides them;
+ * applying makes the updated copy at once (nothing to publish), and one
+ * swap puts it on the screen.
  * The copy keeps the dashboard's name; the original is archived under a
  * dated one.
  */
@@ -44,7 +46,7 @@ test("links the same app across stores and updates the screens in a few clicks",
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { storeTemplate: s, storeUpdate: u } = catalog(locale);
+  const { installedPortfolio: p, storeUpdate: u } = catalog(locale);
   page.on("dialog", (dialog) => {
     throw new Error(`native dialog: ${dialog.message()}`);
   });
@@ -75,50 +77,48 @@ test("links the same app across stores and updates the screens in a few clicks",
     dashboardId,
   });
 
-  // 1. The install page suggests Focus in both stores, ticked: one click.
+  // 1. The installed page's Products tab suggests Focus in both stores,
+  // ticked: one Save.
   await page.goto(
-    `/workspaces/${workspaceId}/dashboards/stores?install=${requestId}`,
+    installedAppPortfolioHref(workspaceId, requestId, "products"),
   );
-  const links = page.locator("section.store-product-links");
-  const suggestion = links.getByRole("checkbox", {
-    name: fill(s.suggestion, { name: "Focus" }),
+  const suggestion = page.getByRole("checkbox", {
+    name: new RegExp(
+      `^${escape(fill(p.products.suggestion, { name: "Focus" }))}`,
+    ),
   });
   await expect(suggestion).toBeChecked();
-  await expect(links.getByText("Notes")).toHaveCount(0);
-  // While the link saves (held here), the app identity beside it cannot
-  // be edited: it starts again from the linked products afterwards.
+  await expect(page.getByText("Notes")).toHaveCount(0);
+  // While the link saves (held here), Save is busy and sends nothing more.
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   const linksRoute = `**/installs/${requestId}/links`;
+  let sent = 0;
   await page.route(linksRoute, async (route) => {
+    sent += 1;
     await held;
     await route.continue();
   });
-  const identity = page.locator("section.store-product-identity");
-  await expect(identity.locator("select").first()).toBeEnabled();
-  await links
-    .getByRole("button", {
-      name: s.linkConfirm
-        .replace(/^.*one \{([^}]*)\}.*$/, "$1")
-        .replace("#", "1"),
-    })
-    .click();
-  await expect(links.getByRole("button", { name: s.linking })).toBeVisible();
-  for (const select of await identity.locator("select").all())
-    await expect(select).toBeDisabled();
-  release();
-  await expect(links.getByRole("status")).toContainText(s.linked);
-  await page.unroute(linksRoute);
-  await expect(identity.locator("select").first()).toBeEnabled();
+  const save = page.getByRole("button", { name: p.products.save });
+  await hydrated(save);
+  await save.click();
   await expect(
-    links.getByRole("button", {
-      name: fill(s.unlinkNamed, { name: "Focus" }),
-    }),
+    page.getByRole("button", { name: p.products.saving }),
+  ).toBeDisabled();
+  release();
+  await expect(
+    page.getByRole("status").filter({ hasText: p.products.saved }),
   ).toBeVisible();
+  await page.unroute(linksRoute);
+  expect(sent).toBe(1);
+  // Linked now: a product to keep, no suggestion left.
+  await expect(page.getByRole("checkbox", { name: /^Focus/ })).toBeChecked();
+  await expect(suggestion).toHaveCount(0);
 
-  // 2. The update for the linked apps: the old app slides go, each one
-  // decided with its widgets; "Remove all suggested" decides them all.
-  await links.getByRole("link", { name: s.linkedReview }).click();
+  // 2. The update for the linked apps, from the page's header: the old
+  // app slides go, each one decided with its widgets; "Remove all
+  // suggested" decides them all.
+  await page.getByRole("link", { name: u.actions.review }).click();
   await expect(page).toHaveURL(
     `/workspaces/${workspaceId}/dashboards/stores/updates/${requestId}`,
   );

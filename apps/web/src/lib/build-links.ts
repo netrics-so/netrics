@@ -125,9 +125,34 @@ export function themeHref(workspaceId: string, themeId: string): string {
   );
 }
 
-/** The App Portfolio template's page (install, or an install's editor). */
+/** The App Portfolio template's page (its install wizard). */
 export function appPortfolioHref(workspaceId: string): string {
   return workspacePath(workspaceId, "dashboards/stores");
+}
+
+/** The tabs of an installed App Portfolio's page, in their order. */
+export const INSTALL_TABS = ["apps", "products", "identity"] as const;
+/**
+ * A tab of an installed App Portfolio (`?install=<id>&tab=…`); a missing
+ * or unknown `tab` shows Apps (tabFromParam).
+ */
+export type InstallTab = (typeof INSTALL_TABS)[number];
+/** The tab shown without `?tab=`. */
+export const DEFAULT_INSTALL_TAB: InstallTab = "apps";
+
+/**
+ * An installed App Portfolio's page (`?install=<requestId>`), on `tab`:
+ * Apps (the default) without `&tab=`.
+ */
+export function installedAppPortfolioHref(
+  workspaceId: string,
+  requestId: string,
+  tab: InstallTab = DEFAULT_INSTALL_TAB,
+): string {
+  return withQuery(workspacePath(workspaceId, "dashboards/stores"), {
+    install: requestId,
+    tab: tab === DEFAULT_INSTALL_TAB ? null : tab,
+  });
 }
 
 /** The Developer Portfolio template's page. */

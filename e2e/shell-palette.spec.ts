@@ -40,7 +40,7 @@ const studioText = (locale: Locale) =>
   (locale === "de" ? studioDe : studioEn).studio as typeof studioEn.studio;
 const storeText = (locale: Locale) =>
   (locale === "de" ? dashboardsDe : dashboardsEn)
-    .storeTemplate as typeof dashboardsEn.storeTemplate;
+    .installedPortfolio as typeof dashboardsEn.installedPortfolio;
 const actionsText = (locale: Locale) =>
   (locale === "de" ? workspaceDe : workspaceEn).connections
     .actions as typeof workspaceEn.connections.actions;

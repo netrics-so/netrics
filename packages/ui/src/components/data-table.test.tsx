@@ -350,6 +350,30 @@ describe("DataTable", () => {
     expect(cells(1)[1]!.dataset.place).toBe("status");
   });
 
+  it("phoneLabel puts an always column's label in its cells, for stacked rows, hidden from assistive technology", async () => {
+    const columns: DataTableColumn<Source>[] = [
+      COLUMNS[0]!,
+      { ...COLUMNS[2]!, priority: "always", phoneLabel: true },
+      // Without the option, or on a column that gives way: none.
+      { ...COLUMNS[3]!, phoneLabel: true },
+    ];
+    await mount(<Table columns={columns} rowLink={undefined} />);
+    const labels = (index: number) =>
+      bodyRows().map((row) =>
+        row.cells[index]!.querySelector('[data-slot="data-table-cell-label"]'),
+      );
+    for (const label of labels(1)) {
+      expect(label?.textContent).toBe("Rows");
+      expect(label?.getAttribute("aria-hidden")).toBe("true");
+    }
+    for (const label of [...labels(0), ...labels(2)]) expect(label).toBeNull();
+    // The header keeps its name; the cell's value stays as it was.
+    expect(header("Rows")).toBeTruthy();
+    expect(bodyRows()[0]!.cells[1]!.textContent).toContain(
+      SOURCES[0]!.rows === null ? "–" : String(SOURCES[0]!.rows),
+    );
+  });
+
   it("keeps table roles at every width", async () => {
     await mount(<Table />);
     expect(table().getAttribute("role")).toBe("table");

@@ -30,6 +30,8 @@ type Common = {
   refreshFailed: boolean;
   onRetry: () => void;
   disabled?: boolean;
+  /** What "nothing matches" says; the wizard's (refresh on the first step) by default. */
+  emptyLabel?: string;
   id?: string;
   "aria-describedby"?: string;
   "aria-invalid"?: boolean | "true" | "false";
@@ -67,7 +69,7 @@ export function AppPicker(props: AppPickerProps) {
   const common = {
     options,
     searchLabel: t("apps.search"),
-    emptyLabel: t("apps.empty"),
+    emptyLabel: props.emptyLabel ?? t("apps.empty"),
     search: {
       value: query,
       onValueChange: (value: string) => {

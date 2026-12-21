@@ -10,129 +10,27 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     title: "App-Portfolio",
     subtitle:
       "Downloads, Erlöse und Store-Bewertungen mit gemeinsamen Filtern und bearbeitbaren Kennzahlen.",
-    back: "Zurück zu Dashboards",
     defaultName: "App-Portfolio",
-    loading: "Store-Verbindungen werden geladen…",
-    loadFailed: "Die Verbindungen konnten nicht geladen werden.",
-    retry: "Erneut versuchen",
-    connect: "Stores verbinden",
-    connections: "1. Verbindungen auswählen",
-    finishSetup: "Einrichtung abschließen",
-    appsCached: "{count, plural, one {# bekannte App} other {# bekannte Apps}}",
-    refreshApps: "App-Namen aktualisieren",
-    refreshing: "Apps werden gesucht…",
     cachedFallback:
       "Einige App-Listen konnten nicht aktualisiert werden. Bekannte Namen und aufbewahrte Daten bleiben verfügbar; prüfe die betroffene Verbindung, wenn eine App fehlt.",
-    scope: "2. Übersicht auswählen",
-    portfolio: "Alle Apps dieser Verbindungen",
-    single: "Eine App oder ein verknüpftes Produkt",
-    chooseApp: "App auswählen",
-    scopeHelp:
-      "Ein verknüpftes Produkt umfasst jede App, die du unten bestätigst. Bewertungen bleiben für jeden Store-Eintrag getrennt.",
-    searchApps: "Apps nach Name oder ID suchen",
-    noApps:
-      "Keine passenden Apps. Aktualisiere die App-Namen oder schließe die Verbindungseinrichtung ab.",
-    previous: "Zurück",
-    next: "Weiter",
-    page: "Seite {page} von {pages}",
-    suggestion: "„{name}“ über Stores hinweg verknüpfen",
-    suggestionDomain:
-      "„{name}“ über Stores hinweg verknüpfen (gleiche Website)",
-    edit: "Einrichtung bearbeiten",
-    unsaved:
-      "Diese Dashboard-Einrichtung wurde noch nicht gespeichert. Seite verlassen?",
-    invalid:
-      "Wähle eine Verbindung und einen Dashboard-Namen. Jede verknüpfte App braucht einen Produktnamen und darf nur einer Verknüpfung angehören.",
-    appRequired: "Wähle die App für diese Übersicht.",
     appDashboard: "App-Dashboard erstellen",
-    editTitle: "Apps von {name} ändern",
-    editSubtitle:
-      "Füge Store-Verbindungen hinzu oder entferne sie und wähle, welche App das Dashboard zeigt, ohne etwas neu zu verbinden.",
-    editRoleCannot:
-      "Die Apps eines Vorlagen-Dashboards können Bearbeiter, Admins oder Inhaber des Workspaces ändern.",
-    editUnavailable:
-      "Die Apps dieses Dashboards lassen sich hier nicht ändern. Es wurde eingerichtet, bevor Vorlagen Versionen hatten, und eine Store-Verbindung, die es genutzt hat, wurde inzwischen gelöscht.",
-    editUpdateFirst:
-      "Die Vorlage hat ein Update für dieses Dashboard. Prüfe es zuerst und ändere danach die Apps.",
-    editOpenUpdate: "Update öffnen",
-    appSlidesUpdate:
-      "Die App-Folien übernehmen diese Apps und Einstellungen mit einem Dashboard-Update.",
-    editConnectionsHelp:
-      "Deine eigenen Änderungen an Aufbereitungen, Kennzahlen und Widgets bleiben. Was sich aus den Apps ergibt, wird neu erzeugt: Neue Verbindungen kommen als Entwürfe, entfernte werden abgelöst und bleiben erhalten.",
-    editMappingLink: "Zuordnungstabelle in Daten & Kennzahlen bearbeiten",
-    links: "Dasselbe Produkt über Stores hinweg verknüpfen",
-    linksHelp:
-      "Apps bleiben getrennt, bis du sie verknüpfst. Apps mit gleichem Namen in verschiedenen Stores werden vorgeschlagen und sind angehakt; bestätige die, die zusammengehören.",
-    linksNone: "Noch keine Apps verknüpft.",
-    linksNoSuggestions:
-      "Keine weiteren Apps mit gleichem Namen in verschiedenen Stores.",
-    linkSuggestions: "Vorgeschlagene Verknüpfungen",
-    linkConfirm:
-      "{count, plural, =0 {Ausgewählte Apps verknüpfen} one {# Produkt verknüpfen} other {# Produkte verknüpfen}}",
-    linking: "Wird verknüpft …",
-    linked:
-      "Verknüpfungen gespeichert. Die App-Folien folgen, sobald du das Dashboard-Update anwendest.",
-    linkedReview: "Dashboard-Update prüfen",
-    unlink: "Verknüpfung lösen",
-    unlinkNamed: "Verknüpfung von {name} lösen",
-    linksFixedApp:
-      "Dieses Dashboard zeigt eine App, daher bleiben seine Produkt-Verknüpfungen hier, wie sie sind. Bearbeite sie in der Zuordnungstabelle.",
-    linkTooManyApps:
-      "{count} Apps mit diesem Namen: höchstens {max} auf einmal, in der Zuordnungstabelle.",
-    linksTooMany:
-      "{count} Vorschläge: Die ersten {max} werden jetzt verknüpft, die übrigen danach.",
-    linksStale:
-      "Jemand hat diese Verknüpfungen inzwischen geändert. Sie werden jetzt so angezeigt, wie sie sind; prüfe sie und verknüpfe erneut.",
-    linksApplying:
-      "Das Verknüpfen wartet, während die App-Änderung angewendet wird.",
-    linksIdentityUnsaved:
-      "Speichere oder verwirf zuerst die Änderungen an der App-Identität unten.",
-    reviewChanges: "Änderungen prüfen",
-    planning: "Wird verglichen …",
-    editReviewTitle: "Was sich ändert",
-    scopeUnchanged:
-      "Das sind die Apps, die das Dashboard schon nutzt. Ändere zuerst eine Verbindung oder die App.",
-    identity: "App-Identität",
-    identityHelp:
-      "Icon, kostenpflichtig oder kostenlos und Website jeder App, für die App-Folien. Wird direkt gespeichert, ohne Prüfung.",
-    identityEmpty:
-      "Noch keine Apps. Sie erscheinen, sobald eine Verbindung synchronisiert hat.",
     useIcon: "App-Icon verwenden",
     iconLoading: "Icon wird geholt …",
     iconsMissing:
       "{count, plural, one {# App-Icon konnte nicht geladen werden.} other {# App-Icons konnten nicht geladen werden.}}",
     iconsRetry: "Erneut versuchen",
     iconsRetrying: "Icons werden geladen …",
-    pricing: "Kostenpflichtig oder kostenlos",
     pricingAutoPaid:
       "Automatisch (jetzt kostenpflichtig: Erlöse in den letzten 90 Tagen)",
     pricingAutoFree:
       "Automatisch (jetzt kostenlos: keine Erlöse in den letzten 90 Tagen)",
     pricingPaid: "Kostenpflichtig",
     pricingFree: "Kostenlos",
-    pricingHelp:
-      "Automatisch zählt eine App als kostenpflichtig, solange sie in den letzten 90 Tagen Erlöse hatte. Die Folie einer kostenlosen App lässt den Umsatz weg.",
-    website: "Website",
     websiteNone: "Keine Website",
     websiteMissing: "Projekt nicht mehr verfügbar",
-    websiteSuggested: "Vorschlag: {name}, benannt wie diese App.",
-    websiteSuggestedDomain:
-      "Vorschlag: {name}, auf der Website-Domain dieser App.",
-    websiteUse: "Übernehmen",
-    websiteUseNamed: "{name} für {product} übernehmen",
-    websiteConnect:
-      "Um Besucher pro App zu zeigen, verbinde zuerst Vercel Web Analytics.",
-    identitySave: "App-Identität speichern",
-    identitySaving: "Wird gespeichert …",
-    identitySaved: "App-Identität gespeichert.",
-    identityPending:
-      "Die App-Identität unten hat ungespeicherte Änderungen. Nach dem Übernehmen öffnet sich das Update.",
-    identitySaveAndApply: "Speichern und übernehmen",
-    identityDiscardAndApply: "Verwerfen und übernehmen",
-    identityKeepEditing: "Weiter bearbeiten",
-    identityTooLarge:
-      "Die App-Identität kann nicht angezeigt werden: Diese Verbindungen haben mehr Apps oder Website-Projekte, als das Zeilenlimit dieses Workspaces erlaubt. Die Apps oben kannst du weiter ändern, zum Beispiel eine Verbindung entfernen.",
+    websiteUseNamed: "{name} übernehmen (für {product})",
   },
+
   developerTemplate: {
     title: "Developer-Portfolio",
     defaultName: "Developer-Portfolio",
@@ -1204,6 +1102,127 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
         "Die App gehört nicht mehr zu den gewählten Quellen. Wähle die App neu.",
       mappingDuplicate:
         "Eine App steckt in zwei Verknüpfungen, oder ihre Quelle ist nicht mehr gewählt. Prüfe die Verknüpfungen.",
+    },
+  },
+  installedPortfolio: {
+    breadcrumbLabel: "Brotkrumen",
+    templates: "Vorlagen",
+    moreActions: "Weitere Aktionen",
+    openDashboard: "Dashboard öffnen",
+    tabsLabel: "Teile dieses App-Portfolios",
+    tabs: { apps: "Apps", products: "Produkte", identity: "Identität" },
+    tabLoading: "{tab} wird geladen …",
+    unsaved:
+      "Die Änderungen auf diesem Tab sind nicht gespeichert. Ohne Speichern verlassen?",
+    banner: {
+      updateFirst:
+        "Die Vorlage hat ein Update für dieses Dashboard. Prüfe es zuerst und ändere danach die Apps.",
+      unpublished:
+        "Das Update dieses Dashboards hat noch unveröffentlichte Entwürfe. Veröffentliche sie im Update oder schließe das Update, um sie als Entwürfe zu behalten, und ändere danach die Apps.",
+      unavailable:
+        "Dieses App-Portfolio lässt sich hier nicht ändern: Es wurde eingerichtet, bevor Vorlagen Versionen hatten, und eine Store-Quelle, die es genutzt hat, wurde inzwischen gelöscht. Sein Dashboard funktioniert weiter wie bisher.",
+      appsFollow:
+        "Die App-Folien übernehmen die hier gespeicherten Apps und Einstellungen, sobald du das Dashboard-Update anwendest.",
+    },
+    held: {
+      apps: "Seine Apps lassen sich nicht ändern",
+      products: "Seine Produkt-Verknüpfungen lassen sich nicht ändern",
+      identity: "Seine App-Identität lässt sich nicht ändern",
+      description:
+        "Um andere Apps zu zeigen, Produkte zu verknüpfen oder ihre Identität festzulegen, installiere über Vorlagen ein neues App-Portfolio.",
+      install: "App-Portfolio installieren",
+    },
+    loadFailed: {
+      apps: "Die Quellen dieses App-Portfolios konnten nicht geladen werden.",
+      products:
+        "Die Produkte dieses App-Portfolios konnten nicht geladen werden.",
+      identity: "Die App-Identität konnte nicht geladen werden.",
+    },
+    tooLarge:
+      "Diese Quellen haben mehr Apps oder Website-Projekte, als das Zeilenlimit dieses Workspaces erlaubt. Auf dem Tab Apps kannst du die Apps weiter ändern, zum Beispiel eine Quelle weglassen.",
+    retry: "Erneut versuchen",
+    apps: {
+      sourcesHelp:
+        "Füge Store-Quellen hinzu oder entferne sie und wähle die App, die das Dashboard zeigt, ohne etwas neu zu verbinden. Deine eigenen Änderungen an Aufbereitungen, Kennzahlen und Widgets bleiben; was sich aus den Apps ergibt, wird neu erzeugt: Neue Quellen kommen als Entwürfe, entfernte werden abgelöst und bleiben erhalten.",
+      appHelp:
+        "Ein verknüpftes Produkt zeigt jede App, die auf dem Tab Produkte mit ihm verknüpft ist. Bewertungen bleiben für jeden Store-Eintrag getrennt.",
+      openSources: "Quellen unter Daten öffnen",
+      noApps:
+        "Keine App passt. Aktualisiere die Apps oben oder schließe die Einrichtung ihrer Quelle ab.",
+      reloadedDropped:
+        "{count, plural, one {Deine Entscheidung zu {records} gilt nicht mehr: entscheide sie neu.} other {Deine Entscheidungen zu {records} gelten nicht mehr: entscheide sie neu.}}",
+      reloadedKept:
+        "Deine Entscheidungen gelten weiter: prüfe sie und wende sie erneut an.",
+      review: "Änderungen prüfen",
+      reviewing: "Wird verglichen …",
+      unchangedReason: "Ändere zuerst eine Quelle oder die App.",
+      reviewTitle: "Was sich ändert",
+      facts: { sources: "Quellen", shows: "Zeigt" },
+      unchanged:
+        "Das sind die Apps, die das Dashboard schon nutzt. Ändere zuerst eine Quelle oder die App.",
+      edit: "Auswahl ändern",
+    },
+    products: {
+      title: "Dasselbe Produkt über Stores hinweg verknüpfen",
+      description:
+        "Apps bleiben getrennt, bis du sie verknüpfst. Apps auf derselben Website oder mit gleichem Namen in verschiedenen Stores werden vorgeschlagen und sind angehakt; speichere die, die zusammengehören.",
+      linked: "Verknüpfte Produkte",
+      linkedDescription:
+        "Entferne den Haken bei einem Produkt, um seine Apps beim Speichern zu trennen.",
+      none: "Noch keine Apps verknüpft.",
+      suggestions: "Vorgeschlagene Verknüpfungen",
+      suggestion: "„{name}“ über Stores hinweg verknüpfen",
+      suggestionDomain:
+        "„{name}“ über Stores hinweg verknüpfen (gleiche Website)",
+      noSuggestions: "Keine weiteren Apps, die ein Produkt zu sein scheinen.",
+      storeLine: "{store} · {account}",
+      tooManyApps:
+        "{count} Apps mit diesem Namen: höchstens {max} auf einmal, in der Zuordnungstabelle.",
+      overflow:
+        "{count} Vorschläge: Die ersten {max} werden mit diesem Speichern verknüpft, die übrigen danach.",
+      notEditable: "Die ID dieses Produkts lässt sich hier nicht verknüpfen.",
+      fixedApp:
+        "Dieses Dashboard zeigt eine App, daher bleiben seine Produkt-Verknüpfungen hier, wie sie sind. Bearbeite sie in der Zuordnungstabelle.",
+      mapping: "Zuordnungstabelle in Daten & Kennzahlen bearbeiten",
+      save: "Verknüpfungen speichern",
+      saving: "Verknüpfungen werden gespeichert …",
+      unlinkedLine:
+        "{apps} · Beim Speichern getrennt: Jede App bekommt wieder ihre eigene Preisart und Website.",
+      changedMeanwhile:
+        "Jemand hat {names} inzwischen geändert, daher wurde nichts gespeichert. Lade ihre Fassung, um die Verknüpfungen so zu sehen, wie sie jetzt sind.",
+      nothingReason:
+        "Hake zuerst einen Vorschlag an oder entferne den Haken bei einem verknüpften Produkt.",
+      summary:
+        "{link, plural, =0 {} one {Verknüpft # Produkt.} other {Verknüpft # Produkte.}} {unlink, plural, =0 {} one {Trennt # Produkt.} other {Trennt # Produkte.}}",
+      saved: "Verknüpfungen gespeichert",
+      savedDetail:
+        "Die App-Folien folgen, sobald du das Dashboard-Update anwendest.",
+      review: "Update prüfen",
+    },
+    identity: {
+      useWebsite: "{name} übernehmen",
+      description:
+        "Icon, kostenpflichtig oder kostenlos und Website jeder App, für die App-Folien; die Folie einer kostenlosen App lässt den Umsatz weg. Wird direkt gespeichert, ohne Prüfung.",
+      table: "App-Identität",
+      app: "App",
+      pricing: "Kostenpflichtig oder kostenlos",
+      website: "Website",
+      pricingOf: "Kostenpflichtig oder kostenlos für {name}",
+      websiteOf: "Website für {name}",
+      websiteSearch: "Website-Projekte suchen",
+      websiteEmpty: "Kein Projekt passt.",
+      websiteConnect:
+        "Um Besucher pro App zu zeigen, verbinde zuerst Vercel Web Analytics.",
+      connect: "Vercel Web Analytics verbinden",
+      suggested: "Vorschlag: {name}, benannt wie diese App.",
+      suggestedDomain: "Vorschlag: {name}, auf der Website-Domain dieser App.",
+      save: "App-Identität speichern",
+      saving: "Wird gespeichert …",
+      saved: "App-Identität gespeichert",
+      nothingReason:
+        "Ändere zuerst bei einer App die Preisart oder die Website.",
+      empty:
+        "Noch keine Apps. Sie erscheinen, sobald eine Quelle synchronisiert hat.",
     },
   },
 };

@@ -375,11 +375,6 @@ export const LEGACY_WEB = [
     "dashboards/\\[dashboardId\\]/use-server-refresh.ts", // stage 3
     "dashboards/developer/products/\\[requestId\\]/developer-products.tsx", // stage 3
     "dashboards/developer/products/\\[requestId\\]/page.tsx", // stage 3
-    "dashboards/stores/page.tsx", // stage 3
-    "dashboards/stores/store-install-editor.tsx", // stage 3
-    "dashboards/stores/store-product-identity.tsx", // stage 3
-    "dashboards/stores/store-product-links.tsx", // stage 3
-    "dashboards/stores/store-template-form.tsx", // stage 3
     // The workspace's settings (stage 4).
     "settings/delete-workspace.tsx", // stage 4
     "settings/display-currency-form.tsx", // stage 4

@@ -67,6 +67,11 @@ import type { AreaSeed } from "./area-page.ts";
  *     (archived <day>)") and refuses to rename it; the seed writes a fixed
  *     day into the name (`ARCHIVED_DAY`), and a state that shows it still
  *     masks it (build-page.ts maskArchivedName).
+ * - `installApps` (with "stores"): the install's "Apple team" knows Focus
+ *   (its icon stored, the Brand tile), Notes and Timer, its "Play
+ *   account" Focus and Timer (named as on Apple: suggestions to link), and
+ *   a Vercel source "Websites" has the projects focus.example and
+ *   timer.example (named like two apps: suggested websites).
  * - `brandApp`: an App Store Connect connection (`names.brandConnection`)
  *   stored as set up, no network, with one app (`names.brandApp`) and its
  *   icon stored (a 64 px teal tile with a sun over a hill), fresh, so the
@@ -87,6 +92,11 @@ export type BuildSeedOptions = {
   theme?: boolean;
   /** Empty or missing: none. */
   installs?: readonly ("stores" | "developer" | "update" | "updated")[];
+  /**
+   * With `installs: ["stores"]`: the install's sources know apps, and a
+   * Vercel source has website projects (its installed page's tabs).
+   */
+  installApps?: boolean;
   brandApp?: boolean;
   storeApps?: boolean;
   role?: "owner" | "viewer";
@@ -496,12 +506,43 @@ export async function seedBuildWorkspace(
       updated: null,
     };
     let archived: string | null = null;
-    if (installs.has("stores"))
-      result.stores = (
-        await installWithConnections(page, workspaceId, {
-          name: names.installStores,
-        })
-      ).requestId;
+    if (installs.has("stores")) {
+      const stores = await installWithConnections(page, workspaceId, {
+        name: names.installStores,
+      });
+      result.stores = stores.requestId;
+      if (options.installApps) {
+        const app = (connectionId: string, id: string, name: string) =>
+          sql`insert into connection_resources
+              (connection_id, workspace_id, resource_id, name, kind)
+            values (${connectionId}, ${workspaceId}, ${id}, ${name}, 'app')`;
+        await app(stores.connections.apple, "1001", "Focus");
+        await app(stores.connections.apple, "1002", "Notes");
+        await app(stores.connections.apple, "1003", "Timer");
+        await app(stores.connections.play, "com.example.focus", "Focus");
+        await app(stores.connections.play, "com.example.timer", "Timer");
+        const [vercel] = await sql<{ id: string }[]>`
+          insert into connections
+            (workspace_id, connector_id, name, setup_pending, created_at)
+          values (${workspaceId}, 'vercel', 'Websites', false, ${ago(7 * DAY)})
+          returning id`;
+        for (const [id, name] of [
+          ["prj_focus", "focus.example"],
+          ["prj_timer", "timer.example"],
+        ] as const)
+          await sql`insert into connection_resources
+              (connection_id, workspace_id, resource_id, name, kind)
+            values (${vercel!.id}, ${workspaceId}, ${id}, ${name}, 'project')`;
+        await sql`insert into workspace_images
+            (workspace_id, name, content_type, bytes, width, height, sha256,
+             content, origin, connection_id, resource_id)
+          values (${workspaceId}, 'Focus icon', 'image/png',
+            ${BRAND_ICON.length}, 64, 64,
+            ${createHash("sha256").update(BRAND_ICON).digest("hex")},
+            ${BRAND_ICON}, 'resource_icon', ${stores.connections.apple},
+            '1001')`;
+      }
+    }
     if (installs.has("developer"))
       result.developer = (
         await installDeveloper(page, workspaceId, {

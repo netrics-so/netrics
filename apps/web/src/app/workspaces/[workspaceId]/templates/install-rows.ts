@@ -1,8 +1,11 @@
-import { dashboardHref, developerProductsHref } from "@/lib/build-links";
+import {
+  dashboardHref,
+  developerProductsHref,
+  installedAppPortfolioHref,
+} from "@/lib/build-links";
 import {
   installUpdatePath,
   stageOf,
-  storeScopePath,
   updateAction,
   type StoreInstall,
   type UpdateAction,
@@ -75,7 +78,7 @@ export function installRows(
       href:
         template === "developer"
           ? developerProductsHref(workspaceId, install.requestId)
-          : storeScopePath(workspaceId, install.requestId),
+          : installedAppPortfolioHref(workspaceId, install.requestId),
       updateAction: action,
       updateHref: action ? installUpdatePath(workspaceId, install) : null,
       dashboardHref: dashboard ? dashboardHref(workspaceId, dashboard) : null,

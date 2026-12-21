@@ -10,121 +10,25 @@ export const dashboardsEn = {
     title: "App portfolio",
     subtitle:
       "Downloads, proceeds and store ratings, with shared filters and editable measures.",
-    back: "Back to dashboards",
     defaultName: "App portfolio",
-    loading: "Loading store connections…",
-    loadFailed: "Connections could not be loaded.",
-    retry: "Try again",
-    connect: "Connect stores",
-    connections: "1. Choose connections",
-    finishSetup: "Finish setup",
-    appsCached: "{count, plural, one {# known app} other {# known apps}}",
-    refreshApps: "Refresh app names",
-    refreshing: "Finding apps…",
     cachedFallback:
       "Some app lists could not be refreshed. Known names and retained data remain available; check the affected connection if an app is missing.",
-    scope: "2. Choose the overview",
-    portfolio: "All apps in these connections",
-    single: "One app or linked product",
-    chooseApp: "Choose an app",
-    scopeHelp:
-      "A linked product includes every app you confirm below. Its ratings remain separate for each store listing.",
-    searchApps: "Search apps by name or ID",
-    noApps:
-      "No matching apps. Refresh the app names or finish connecting the account.",
-    previous: "Previous",
-    next: "Next",
-    page: "Page {page} of {pages}",
-    suggestion: "Link “{name}” across stores",
-    suggestionDomain: "Link “{name}” across stores (same website)",
-    edit: "Edit setup",
-    unsaved: "This dashboard setup has not been saved. Leave this page?",
-    invalid:
-      "Choose a connection and a dashboard name. Each linked app needs one product name and can belong to only one link.",
-    appRequired: "Choose the app to focus on.",
     appDashboard: "Create app dashboard",
-    editTitle: "Change the apps of {name}",
-    editSubtitle:
-      "Add or remove store connections and choose which app the dashboard shows, without connecting anything again.",
-    editRoleCannot:
-      "A workspace editor, admin or owner can change the apps of a template dashboard.",
-    editUnavailable:
-      "The apps of this dashboard can’t be changed here. It was set up before templates had versions, and a store connection it used was deleted since.",
-    editUpdateFirst:
-      "The template has an update for this dashboard. Review it first, then change the apps.",
-    editOpenUpdate: "Open the update",
-    appSlidesUpdate:
-      "The app slides follow these apps and settings after a dashboard update.",
-    editConnectionsHelp:
-      "Your own changes to preparations, measures and widgets stay. What follows from the apps is regenerated: new connections arrive as drafts, removed ones are detached and kept.",
-    editMappingLink: "Edit the mapping table in Data & measures",
-    links: "Link the same product across stores",
-    linksHelp:
-      "Apps keep separate identities until you link them. Apps with the same name in different stores are suggested and ticked; confirm the ones that belong together.",
-    linksNone: "No apps are linked yet.",
-    linksNoSuggestions: "No more apps with the same name in different stores.",
-    linkSuggestions: "Suggested links",
-    linkConfirm:
-      "{count, plural, =0 {Link the selected apps} one {Link # product} other {Link # products}}",
-    linking: "Linking…",
-    linked:
-      "Links saved. The app slides follow once you apply the dashboard update.",
-    linkedReview: "Review the dashboard update",
-    unlink: "Unlink",
-    unlinkNamed: "Unlink {name}",
-    linksFixedApp:
-      "This dashboard shows one app, so its product links stay as they are here. Edit them in the mapping table.",
-    linkTooManyApps:
-      "{count} apps with this name: link at most {max} at once in the mapping table.",
-    linksTooMany:
-      "{count} suggestions: the first {max} are linked now, the others after.",
-    linksStale:
-      "Someone changed these links meanwhile. They are shown as they are now; check them and link again.",
-    linksApplying: "Linking waits while the app change is applied.",
-    linksIdentityUnsaved:
-      "Save or discard the app identity changes below before linking.",
-    reviewChanges: "Review changes",
-    planning: "Comparing…",
-    editReviewTitle: "What changes",
-    scopeUnchanged:
-      "These are the apps the dashboard already uses. Change a connection or the app first.",
-    identity: "App identity",
-    identityHelp:
-      "The icon, paid or free, and the website of each app, for the app slides. Saved on their own, without a review.",
-    identityEmpty: "No apps yet. They appear once a connection has synced.",
     useIcon: "Use app icon",
     iconLoading: "Getting icon…",
     iconsMissing:
       "{count, plural, one {# app icon could not be loaded.} other {# app icons could not be loaded.}}",
     iconsRetry: "Retry",
     iconsRetrying: "Loading icons…",
-    pricing: "Paid or free",
     pricingAutoPaid: "Automatic (now paid: proceeds in the last 90 days)",
     pricingAutoFree: "Automatic (now free: no proceeds in the last 90 days)",
     pricingPaid: "Paid",
     pricingFree: "Free",
-    pricingHelp:
-      "Automatic counts an app as paid while it had proceeds in the last 90 days. A free app’s slide leaves revenue out.",
-    website: "Website",
     websiteNone: "No website",
     websiteMissing: "Project no longer available",
-    websiteSuggested: "Suggested: {name}, named like this app.",
-    websiteSuggestedDomain: "Suggested: {name}, on this app's website domain.",
-    websiteUse: "Use it",
     websiteUseNamed: "Use {name} for {product}",
-    websiteConnect:
-      "To show visitors per app, connect Vercel Web Analytics first.",
-    identitySave: "Save app identity",
-    identitySaving: "Saving…",
-    identitySaved: "App identity saved.",
-    identityPending:
-      "The app identity below has unsaved changes. Applying opens the update next.",
-    identitySaveAndApply: "Save them and apply",
-    identityDiscardAndApply: "Discard them and apply",
-    identityKeepEditing: "Keep editing",
-    identityTooLarge:
-      "App identity can’t be shown: these connections have more apps or website projects than this workspace’s row limit allows. You can still change the apps above, for example remove a connection.",
   },
+
   /** The Developer Portfolio template (#876). */
   developerTemplate: {
     title: "Developer portfolio",
@@ -1176,6 +1080,120 @@ export const dashboardsEn = {
         "The app is no longer in the chosen sources. Choose the app again.",
       mappingDuplicate:
         "An app is in two links, or its source is no longer chosen. Check the links.",
+    },
+  },
+  /** An installed App Portfolio's page (plan Task 24): tabs Apps, Products, Identity. */
+  installedPortfolio: {
+    breadcrumbLabel: "Breadcrumb",
+    templates: "Templates",
+    moreActions: "More actions",
+    openDashboard: "Open dashboard",
+    tabsLabel: "Parts of this App portfolio",
+    tabs: { apps: "Apps", products: "Products", identity: "Identity" },
+    tabLoading: "Loading {tab}…",
+    unsaved:
+      "The changes on this tab are not saved. Leave without saving them?",
+    banner: {
+      updateFirst:
+        "The template has an update for this dashboard. Review it first, then change the apps.",
+      unpublished:
+        "This dashboard’s update has drafts that are not published yet. Publish them in the update, or close the update to keep them as drafts, then change the apps.",
+      unavailable:
+        "This App portfolio can’t be changed here: it was set up before templates had versions, and a store source it used was deleted since. Its dashboard keeps working as it is.",
+      appsFollow:
+        "The app slides follow the apps and settings saved here once you apply the dashboard update.",
+    },
+    held: {
+      apps: "Its apps can’t be changed",
+      products: "Its product links can’t be changed",
+      identity: "Its app identity can’t be changed",
+      description:
+        "To show other apps, link products or set their identity, install a new App portfolio from Templates.",
+      install: "Install App portfolio",
+    },
+    loadFailed: {
+      apps: "The sources of this App portfolio could not be loaded.",
+      products: "The products of this App portfolio could not be loaded.",
+      identity: "The app identity could not be loaded.",
+    },
+    tooLarge:
+      "These sources have more apps or website projects than this workspace’s row limit allows. You can still change the apps on the Apps tab, for example leave out a source.",
+    retry: "Try again",
+    apps: {
+      sourcesHelp:
+        "Add or remove store sources and choose the app the dashboard shows, without connecting anything again. Your own changes to preparations, measures and widgets stay; what follows from the apps is made again: new sources arrive as drafts, removed ones are detached and kept.",
+      appHelp:
+        "A linked product shows every app linked to it on the Products tab. Ratings stay separate for each store listing.",
+      openSources: "Open the sources in Data",
+      noApps:
+        "No app matches. Refresh the apps above, or finish setting up its source.",
+      reloadedDropped:
+        "{count, plural, one {Your decision on {records} no longer applies: decide it again.} other {Your decisions on {records} no longer apply: decide them again.}}",
+      reloadedKept: "Your decisions still apply: check them and apply again.",
+      review: "Review changes",
+      reviewing: "Comparing…",
+      unchangedReason: "Change a source or the app first.",
+      reviewTitle: "What changes",
+      facts: { sources: "Sources", shows: "Shows" },
+      unchanged:
+        "These are the apps the dashboard already uses. Change a source or the app first.",
+      edit: "Change the choices",
+    },
+    products: {
+      title: "Link the same product across stores",
+      description:
+        "Apps keep separate identities until you link them. Apps on the same website or with the same name in different stores are suggested and ticked; save the ones that belong together.",
+      linked: "Linked products",
+      linkedDescription: "Untick a product to unlink its apps when you save.",
+      none: "No apps are linked yet.",
+      suggestions: "Suggested links",
+      suggestion: "Link “{name}” across stores",
+      suggestionDomain: "Link “{name}” across stores (same website)",
+      noSuggestions: "No more apps that seem to be one product.",
+      storeLine: "{store} · {account}",
+      tooManyApps:
+        "{count} apps with this name: link at most {max} at once in the mapping table.",
+      overflow:
+        "{count} suggestions: the first {max} are linked with this save, the others after.",
+      notEditable: "This product’s id can’t be linked here.",
+      fixedApp:
+        "This dashboard shows one app, so its product links stay as they are here. Edit them in the mapping table.",
+      mapping: "Edit the mapping table in Data & measures",
+      save: "Save links",
+      saving: "Saving links…",
+      unlinkedLine:
+        "{apps} · Unlinked when you save: each app goes back to its own pricing and website.",
+      changedMeanwhile:
+        "Someone changed {names} meanwhile, so nothing was saved. Load theirs to see the links as they are now.",
+      nothingReason: "Tick a suggestion or untick a linked product first.",
+      summary:
+        "{link, plural, =0 {} one {Links # product.} other {Links # products.}} {unlink, plural, =0 {} one {Unlinks # product.} other {Unlinks # products.}}",
+      saved: "Links saved",
+      savedDetail: "The app slides follow once you apply the dashboard update.",
+      review: "Review update",
+    },
+    identity: {
+      useWebsite: "Use {name}",
+      description:
+        "The icon, paid or free, and the website of each app, for the app slides; a free app’s slide leaves revenue out. Saved on their own, without a review.",
+      table: "App identity",
+      app: "App",
+      pricing: "Paid or free",
+      website: "Website",
+      pricingOf: "Paid or free for {name}",
+      websiteOf: "Website for {name}",
+      websiteSearch: "Search website projects",
+      websiteEmpty: "No project matches.",
+      websiteConnect:
+        "To show visitors per app, connect Vercel Web Analytics first.",
+      connect: "Connect Vercel Web Analytics",
+      suggested: "Suggested: {name}, named like this app.",
+      suggestedDomain: "Suggested: {name}, on this app’s website domain.",
+      save: "Save app identity",
+      saving: "Saving…",
+      saved: "App identity saved",
+      nothingReason: "Change an app’s pricing or website first.",
+      empty: "No apps yet. They appear once a source has synced.",
     },
   },
 } as const;

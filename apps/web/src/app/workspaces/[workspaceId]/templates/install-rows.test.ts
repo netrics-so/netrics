@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { dashboardHref, developerProductsHref } from "@/lib/build-links";
 import {
-  installUpdatePath,
-  storeScopePath,
-  type StoreInstall,
-} from "@/lib/store-updates";
+  dashboardHref,
+  developerProductsHref,
+  installedAppPortfolioHref,
+} from "@/lib/build-links";
+import { installUpdatePath, type StoreInstall } from "@/lib/store-updates";
 
 import { installRows, installStatus } from "./install-rows";
 
@@ -75,7 +75,7 @@ describe("installRows", () => {
       template: "stores",
       dashboards: 1,
       status: "upToDate",
-      href: storeScopePath(W, REQUEST),
+      href: installedAppPortfolioHref(W, REQUEST),
       updateAction: null,
       updateHref: null,
       dashboardHref: dashboardHref(W, DASHBOARD),
