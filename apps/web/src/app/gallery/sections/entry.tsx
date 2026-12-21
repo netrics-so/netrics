@@ -1,0 +1,190 @@
+import { Field } from "@netrics/ui/components/field";
+import { Logo } from "@netrics/ui/components/logo";
+import { PasswordInput } from "@netrics/ui/components/password-input";
+
+import { ENTRY_LINK } from "@/components/entry/entry-block";
+import { getT } from "@/lib/i18n/server";
+
+import {
+  GalleryGroup,
+  GalleryRow,
+  GalleryState,
+  GallerySection,
+} from "../section";
+import { EntryColumn, LogoGround } from "./entry-examples";
+
+/* An obviously fake value, the same in every run. */
+const FAKE_PASSWORD = "correct-horse-0000";
+
+/**
+ * Minimum sizes: the width given to Logo holds the clear space, so the
+ * drawing itself is the brand's minimum (BRAND.md): the symbol's file
+ * 28 px (32 px with its clear space), the lockup 110 px (124 px), the
+ * name in tiles a 28 px tile (176 px).
+ *
+ * The entry pages' own parts (spec "New and extended components"): Logo
+ * in each variant on surface, background and graphite, at the minimum
+ * sizes and with its flip (still under reduced motion and in the
+ * snapshots, which take the end of the flip); PasswordInput empty,
+ * filled, shown, with an error, disabled, with the field's own link
+ * after it in the tab order ("Forgot password?") and at 320 px. The
+ * "shown" example is pressed by the visual check before its snapshot.
+ */
+export async function EntrySection() {
+  const t = await getT("gallery.entry");
+  const auth = await getT("entryFrame");
+  const captions = {
+    symbol: t("variants.symbol"),
+    horizontal: t("variants.horizontal"),
+    board: t("variants.board"),
+  };
+  const reveal = auth("showPassword");
+  const name = auth("logoLabel");
+  return (
+    <GallerySection name="entry" heading={t("heading")}>
+      <GalleryGroup label={t("logos")}>
+        <div className="grid min-w-0 gap-4 narrow:grid-cols-3">
+          <LogoGround
+            ground="surface"
+            label={t("grounds.surface")}
+            name={name}
+            captions={captions}
+          />
+          <LogoGround
+            ground="background"
+            label={t("grounds.background")}
+            name={name}
+            captions={captions}
+          />
+          <LogoGround
+            ground="graphite"
+            label={t("grounds.graphite")}
+            name={name}
+            captions={captions}
+          />
+        </div>
+      </GalleryGroup>
+      <GalleryGroup label={t("minimum")}>
+        <GalleryRow>
+          <div className="flex flex-wrap items-end gap-8">
+            <GalleryState caption={t("minimumSymbol")}>
+              <Logo variant="symbol" label={name} className="w-8" />
+            </GalleryState>
+            <GalleryState caption={t("minimumHorizontal")}>
+              <Logo variant="horizontal" label={name} className="w-[124px]" />
+            </GalleryState>
+            <GalleryState caption={t("minimumBoard")}>
+              <Logo variant="board" label={name} className="w-44" />
+            </GalleryState>
+          </div>
+        </GalleryRow>
+      </GalleryGroup>
+      <GalleryGroup label={t("flip")}>
+        <div data-testid="gallery-entry-flip" className="flex flex-wrap gap-4">
+          <Logo variant="board" flip label={name} className="w-56" />
+        </div>
+      </GalleryGroup>
+      <GalleryGroup label={t("passwords")}>
+        <div className="grid min-w-0 gap-8 compact:grid-cols-2">
+          <EntryColumn>
+            <GalleryState caption={t("empty")}>
+              <div className="w-full">
+                <Field label={t("password")}>
+                  <PasswordInput
+                    autoComplete="current-password"
+                    revealLabel={reveal}
+                  />
+                </Field>
+              </div>
+            </GalleryState>
+            <GalleryState caption={t("filled")}>
+              <div className="w-full">
+                <Field label={t("newPassword")} description={t("atLeast")}>
+                  <PasswordInput
+                    autoComplete="new-password"
+                    revealLabel={reveal}
+                    defaultValue={FAKE_PASSWORD}
+                  />
+                </Field>
+              </div>
+            </GalleryState>
+            <GalleryState caption={t("shown")}>
+              <div className="w-full" data-testid="gallery-password-shown">
+                <Field label={t("newPassword")} description={t("atLeast")}>
+                  <PasswordInput
+                    autoComplete="new-password"
+                    revealLabel={reveal}
+                    defaultValue={FAKE_PASSWORD}
+                  />
+                </Field>
+              </div>
+            </GalleryState>
+          </EntryColumn>
+          <EntryColumn>
+            <GalleryState caption={t("withError")}>
+              <div className="w-full">
+                <Field label={t("newPassword")} error={t("error")}>
+                  <PasswordInput
+                    autoComplete="new-password"
+                    revealLabel={reveal}
+                    defaultValue="short"
+                  />
+                </Field>
+              </div>
+            </GalleryState>
+            <GalleryState caption={t("disabled")}>
+              <div className="w-full">
+                <Field label={t("password")}>
+                  <PasswordInput
+                    autoComplete="current-password"
+                    revealLabel={reveal}
+                    defaultValue={FAKE_PASSWORD}
+                    disabled
+                  />
+                </Field>
+              </div>
+            </GalleryState>
+            <GalleryState caption={t("withAction")}>
+              <div className="w-full" data-testid="gallery-password-action">
+                <Field
+                  label={t("password")}
+                  actionsAfterControl
+                  actions={
+                    <a href="#forgot" className={`${ENTRY_LINK} text-[13px]`}>
+                      {t("forgot")}
+                    </a>
+                  }
+                >
+                  <PasswordInput
+                    autoComplete="current-password"
+                    revealLabel={reveal}
+                  />
+                </Field>
+              </div>
+            </GalleryState>
+          </EntryColumn>
+        </div>
+      </GalleryGroup>
+      <GalleryGroup label={t("narrow")}>
+        <EntryColumn narrow>
+          <Field
+            label={t("long")}
+            actionsAfterControl
+            actions={
+              <a href="#forgot" className={`${ENTRY_LINK} text-[13px]`}>
+                {t("forgot")}
+              </a>
+            }
+            description={t("atLeast")}
+          >
+            <PasswordInput
+              autoComplete="new-password"
+              revealLabel={reveal}
+              defaultValue={FAKE_PASSWORD}
+            />
+          </Field>
+        </EntryColumn>
+      </GalleryGroup>
+    </GallerySection>
+  );
+}

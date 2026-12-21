@@ -77,6 +77,17 @@ export const authDe: Catalog<typeof authEn> = {
       connectSource: "Quelle verbinden",
     },
   },
+  /** The entry frame around every entry page (components/entry/). */
+  entryFrame: {
+    logoLabel: "netrics",
+    brandSentence:
+      "Deine Zahlen an der Wand, immer aktuell. Niemand muss den Bildschirm anfassen.",
+    signedInAs: "Angemeldet als {email}",
+    signOut: "Abmelden",
+    signOutFailed: "Abmelden hat nicht geklappt. Versuch es noch einmal.",
+    status: "Status",
+    showPassword: "Passwort anzeigen",
+  },
   login: {
     title: "Anmelden",
     heading: "Willkommen zurück",

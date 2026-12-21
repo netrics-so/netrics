@@ -118,6 +118,8 @@ describe("the brand's copies", () => {
       "styles/tokens.css",
       // The token test checks the four values.
       "styles/tokens.test.ts",
+      // EntryFrame's test checks that its brand surface reads them.
+      "components/entry-frame.test.tsx",
     ]);
     const offenders: string[] = [];
     const walk = (path: string) => {

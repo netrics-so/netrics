@@ -46,7 +46,15 @@ export function useShownTheme(): ThemePreference {
   return useSyncExternalStore(subscribe, shownTheme, () => "system");
 }
 
-export function ThemeSetting() {
+/**
+ * menu (the default): the account menu's, the label above and the three
+ * choices across the menu's width. row: one compact line for a footer
+ * (the entry frame's), the visible label beside the choices at their
+ * own width, wrapping under it when the line is too narrow.
+ */
+export function ThemeSetting({
+  variant = "menu",
+}: { variant?: "menu" | "row" } = {}) {
   const t = useT("shell.account");
   const theme = useShownTheme();
   return (
@@ -58,7 +66,11 @@ export function ThemeSetting() {
         value,
         label: t(`themes.${value}`),
       }))}
-      className="w-full [&>[data-slot=segmented-control]]:w-full"
+      className={
+        variant === "row"
+          ? "flex-row flex-wrap items-center gap-x-3 gap-y-1.5"
+          : "w-full [&>[data-slot=segmented-control]]:w-full"
+      }
     />
   );
 }

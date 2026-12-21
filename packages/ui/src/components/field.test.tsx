@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -263,5 +264,75 @@ describe("Field", () => {
     );
     expect(html).toContain('data-slot="field-label-row"');
     expect(html).not.toContain("<label");
+  });
+
+  it("with actionsAfterControl the action is after the control in the DOM and still in the label row's grid area", () => {
+    const doc = new DOMParser().parseFromString(
+      render(
+        <Field
+          label="Password"
+          actionsAfterControl
+          actions={<a href="/forgot-password">Forgot password?</a>}
+          description="At least 8 characters."
+        >
+          <Input type="password" />
+        </Field>,
+      ),
+      "text/html",
+    );
+    const field = doc.querySelector<HTMLElement>('[data-slot="field"]')!;
+    const input = field.querySelector("input")!;
+    const link = field.querySelector("a")!;
+    const label = field.querySelector("label")!;
+    // DOM (and so tab) order: label, control, then the action.
+    expect(
+      input.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      label.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // To the eye: the field is a grid, label and action share its first
+    // row (the action at its end), the control spans the second.
+    expect(field.className).toContain("grid");
+    expect(field.className).toContain("grid-cols-[minmax(0,1fr)_auto]");
+    const actions = field.querySelector<HTMLElement>(
+      '[data-slot="field-actions"]',
+    )!;
+    expect(actions.contains(link)).toBe(true);
+    expect(actions.className).toMatch(/\brow-start-1\b/);
+    expect(actions.className).toMatch(/\bcol-start-2\b/);
+    expect(label.parentElement!.className).toMatch(/\brow-start-1\b/);
+    expect(label.parentElement!.className).toMatch(/\bcol-start-1\b/);
+    const control = field.querySelector<HTMLElement>(
+      '[data-slot="field-control"]',
+    )!;
+    expect(control.contains(input)).toBe(true);
+    expect(control.className).toMatch(/\brow-start-2\b/);
+    expect(control.className).toMatch(/\bcol-span-2\b/);
+    // The label still names the control; the link is no part of the name.
+    expect(label.htmlFor).toBe(input.id);
+    expect(label.textContent).toBe("Password");
+    // The description spans the row under the control.
+    expect(field.className).toContain(
+      "*:data-[slot=field-description]:col-span-2",
+    );
+    expect(
+      field.querySelector('[data-slot="field-description"]')!.parentElement,
+    ).toBe(field);
+  });
+
+  it("without actionsAfterControl the action stays in the label row before the control", () => {
+    const html = render(
+      <Field
+        label="Password"
+        actions={<a href="/forgot-password">Forgot password?</a>}
+      >
+        <Input type="password" />
+      </Field>,
+    );
+    expect(html.indexOf("Forgot password?")).toBeLessThan(
+      html.indexOf("<input"),
+    );
+    expect(html).toContain('data-slot="field-label-row"');
   });
 });

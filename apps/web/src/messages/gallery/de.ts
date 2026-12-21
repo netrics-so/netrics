@@ -802,6 +802,88 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       lastAction: "Letzte Aktion: {action}",
       noAction: "Noch keine Aktion",
     },
+    /** The entry section: Logo, PasswordInput, a field's own link. */
+    entry: {
+      heading: "Einstieg",
+      logos: "Logo auf jedem Grund",
+      grounds: {
+        surface: "Auf Fläche",
+        background: "Auf Hintergrund",
+        graphite: "Auf Graphit (Ton on-brand)",
+      },
+      variants: {
+        symbol: "Symbol",
+        horizontal: "Horizontale Kombination",
+        board: "Der Name in Kacheln",
+      },
+      minimum: "Mindestgrößen",
+      minimumSymbol: "Symbol, 28 px",
+      minimumHorizontal: "Kombination, 110 px breit",
+      minimumBoard: "Name in Kacheln, 176 px breit (eine Kachel 28 px)",
+      flip: "Das Umklappen (einmal beim Laden; still bei reduzierter Bewegung)",
+      passwords: "Passwortfeld",
+      password: "Passwort",
+      newPassword: "Neues Passwort",
+      atLeast: "Mindestens 8 Zeichen.",
+      empty: "Leer",
+      filled: "Ausgefüllt",
+      shown: "Angezeigt (Schalter gedrückt)",
+      withError: "Mit Fehler",
+      error: "Das Passwort ist zu kurz. Nimm mindestens 8 Zeichen.",
+      disabled: "Deaktiviert",
+      withAction:
+        "Mit dem eigenen Link des Felds, danach in der Tab-Reihenfolge",
+      forgot: "Passwort vergessen?",
+      narrow: "Bei 320 px",
+      long: "Passwort für die Installation von netrics im Büro",
+    },
+    /** /gallery/entry-frame: the entry frame with the app's shell. */
+    entryFrame: {
+      metaTitle: "Einstiegsrahmen",
+      short: {
+        title: "Willkommen zurück",
+        description:
+          "Melde dich an, um zu ändern, was deine Bildschirme zeigen.",
+        email: "E-Mail",
+        password: "Passwort",
+        forgot: "Passwort vergessen?",
+        submit: "Anmelden",
+        pending: "Wird angemeldet…",
+        noAccount: "Noch kein Konto?",
+        createOne: "Konto erstellen",
+        emailMissing: "Gib deine E-Mail-Adresse ein.",
+        passwordMissing: "Gib dein Passwort ein.",
+        wrong: "E-Mail und Passwort passen zu keinem Konto.",
+      },
+      long: {
+        title: "Erstelle das erste Konto dieser Installation",
+        description:
+          "Du wirst ihr Inhaber und kannst danach dein Team einladen. Den Einrichtungsschlüssel findest du im Protokoll des Servers.",
+        banner:
+          "Zu viele Versuche aus diesem Netzwerk. Warte ein paar Minuten und versuch es dann noch einmal.",
+        name: "Dein Name",
+        email: "E-Mail",
+        emailError:
+          "Das ist keine E-Mail-Adresse. Prüf sie auf ein fehlendes @ oder einen Tippfehler.",
+        password: "Passwort",
+        passwordDescription: "Mindestens 8 Zeichen.",
+        passwordError: "Das Passwort ist zu kurz. Nimm mindestens 8 Zeichen.",
+        token: "Einrichtungsschlüssel",
+        tokenDescription:
+          "Einmal im Protokoll des Servers ausgegeben, als er gestartet ist.",
+        workspace: "Name des Workspace",
+        submit: "Konto und Workspace erstellen",
+        pending: "Konto wird erstellt…",
+        haveAccount: "Du hast schon ein Konto?",
+        signIn: "Anmelden",
+      },
+      done: {
+        title: "Schau in dein Postfach",
+        description:
+          "Wenn ein Konto diese Adresse nutzt, ist ein Link für ein neues Passwort unterwegs. Er funktioniert eine Stunde lang.",
+        back: "Zurück zur Anmeldung",
+      },
+    },
     pageFrame: {
       metaTitle: "Seitenrahmen",
       strip: "Seitenrahmen auf einer langen Seite",

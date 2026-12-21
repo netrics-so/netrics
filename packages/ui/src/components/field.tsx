@@ -107,6 +107,14 @@ export type FieldProps = {
    * the label when the row is too narrow.
    */
   actions?: ReactNode;
+  /**
+   * `actions` stays at the label row's end to the eye but comes after the
+   * control in the DOM and the tab order: a link that belongs to the
+   * field ("Forgot password?") and must not be the stop between one
+   * field and the next. The row is a grid, so the action keeps its place
+   * beside the label whatever the order.
+   */
+  actionsAfterControl?: boolean;
   /** One line under the control saying what the value is for. */
   description?: string;
   /** What is wrong and how to fix it; replaces the description while set. */
@@ -147,6 +155,7 @@ export function Field({
   labelHidden = false,
   optionalLabel,
   actions,
+  actionsAfterControl = false,
   description,
   error,
   errorLang,
@@ -172,6 +181,47 @@ export function Field({
     "aria-describedby": describedBy,
     "aria-invalid": invalid ? true : child.props["aria-invalid"],
   });
+
+  if (actions && actionsAfterControl)
+    return (
+      <div
+        {...native}
+        data-slot="field"
+        data-invalid={invalid || undefined}
+        data-disabled={disabled || undefined}
+        // Label and action share the first row, the control spans the
+        // second, the description and error lines follow (the empty
+        // error line is out of the flow, as in the column below).
+        className={cn(
+          "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5",
+          "*:data-[slot=field-description]:col-span-2 *:data-[slot=field-error]:col-span-2",
+          className,
+        )}
+      >
+        <div className="col-start-1 row-start-1 min-w-0">
+          <FieldLabel
+            label={label}
+            optionalLabel={optionalLabel}
+            htmlFor={id}
+            labelHidden={labelHidden}
+            disabled={disabled}
+          />
+        </div>
+        <div
+          data-slot="field-control"
+          className="col-span-2 row-start-2 min-w-0"
+        >
+          {control}
+        </div>
+        <div
+          data-slot="field-actions"
+          className="col-start-2 row-start-1 flex min-w-0 items-center justify-end"
+        >
+          {actions}
+        </div>
+        {messages}
+      </div>
+    );
 
   return (
     <div

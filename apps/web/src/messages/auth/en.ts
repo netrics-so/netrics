@@ -76,6 +76,17 @@ export const authEn = {
       connectSource: "Connect a source",
     },
   },
+  /** The entry frame around every entry page (components/entry/). */
+  entryFrame: {
+    logoLabel: "netrics",
+    brandSentence:
+      "Your numbers on the wall, up to date. Nobody has to touch the screen.",
+    signedInAs: "Signed in as {email}",
+    signOut: "Sign out",
+    signOutFailed: "Could not sign out. Try again.",
+    status: "Status",
+    showPassword: "Show password",
+  },
   login: {
     title: "Sign in",
     heading: "Welcome back",
