@@ -12,7 +12,11 @@ import {
   type NoticeView,
 } from "@/lib/notify/notify-provider";
 
-import { isSignedOutPath, SessionNotices } from "./session-notices";
+import {
+  isSignedOutPath,
+  SessionNotices,
+  SignedOutVisit,
+} from "./session-notices";
 
 const route = vi.hoisted(() => ({ pathname: "/workspaces/w1" }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
@@ -84,5 +88,41 @@ describe("SessionNotices", () => {
       expect(isSignedOutPath(path)).toBe(true);
     for (const path of ["/", "/workspaces/w1", "/settings/account", "/loginx"])
       expect(isSignedOutPath(path)).toBe(false);
+  });
+});
+
+describe("SignedOutVisit", () => {
+  /** A notice of the session, then a site frame for `session` mounts. */
+  async function visit(session: "signed-in" | "signed-out" | "unknown") {
+    root = createRoot(document.createElement("div"));
+    await act(async () =>
+      root!.render(
+        <NotifyProvider>
+          <Probe />
+        </NotifyProvider>,
+      ),
+    );
+    await act(async () => void notify({ kind: "info", title: "Synced" }));
+    await act(async () =>
+      root!.render(
+        <NotifyProvider>
+          <Probe />
+          <SignedOutVisit session={session} />
+        </NotifyProvider>,
+      ),
+    );
+    return view.current?.notice.title ?? null;
+  }
+
+  it("a visitor known to be signed out: the session's notices end", async () => {
+    expect(await visit("signed-out")).toBeNull();
+  });
+
+  it("a signed-in person: their notices stay", async () => {
+    expect(await visit("signed-in")).toBe("Synced");
+  });
+
+  it("unknown (the API could not be asked): the notices stay", async () => {
+    expect(await visit("unknown")).toBe("Synced");
   });
 });

@@ -15,6 +15,13 @@ import { getT } from "@/lib/i18n/server";
 export interface SiteFrameProps {
   /** The person signed in (getCurrentMe), or null for a visitor. */
   me: MeResponse | null;
+  /**
+   * The request is known to be signed out (no session cookie, or a 401;
+   * getCurrentSession). Only then does the frame end an earlier
+   * session's notices: a null `me` because the API could not be asked
+   * keeps them.
+   */
+  signedOut?: boolean;
   children: ReactNode;
   /** "Back to the app" for a signed-in person; false leaves it out. */
   back?: boolean;
@@ -36,14 +43,16 @@ export interface SiteFrameProps {
  * - Under it the shell's content container (both top corners rounded),
  *   which scrolls and holds the page's `Page`.
  * - Results are said by OutsideShellNotices (the root layout's bottom
- *   bar, at every width: there is no search pill here). A visitor gets no
- *   notice of a session that ended (SignedOutVisit).
+ *   bar, at every width: there is no search pill here). A visitor known
+ *   to be signed out gets no notice of a session that ended
+ *   (SignedOutVisit).
  *
  * It asks the API for the person only (the caller's getCurrentMe) and
  * renders no workspace data.
  */
 export async function SiteFrame({
   me,
+  signedOut = false,
   children,
   back = true,
 }: SiteFrameProps): Promise<ReactElement> {
@@ -100,7 +109,9 @@ export async function SiteFrame({
       <ShellContent corners="both" className={PAGE_SCROLL_CONTAINER}>
         {children}
       </ShellContent>
-      {me ? null : <SignedOutVisit />}
+      <SignedOutVisit
+        session={me ? "signed-in" : signedOut ? "signed-out" : "unknown"}
+      />
     </div>
   );
 }

@@ -19,8 +19,11 @@ const KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
 /**
  * The arrow keys of a popover's rows, as in a menu: Down and Up move to
  * the next and previous row (wrapping around), Home and End to the first
- * and last. Keys pressed anywhere else (a field, a radio group, which use
- * the arrows themselves) are left alone.
+ * and last. Only the rows on screen count: a disabled one, and one not
+ * displayed at this width (a row a caller shows on phones only, like the
+ * site frame's "Back to the app"), are passed over, as Tab passes them.
+ * Keys pressed anywhere else (a field, a radio group, which use the
+ * arrows themselves) are left alone.
  */
 export function moveItemFocus(event: KeyboardEvent<HTMLElement>): void {
   if (!KEYS.has(event.key)) return;
@@ -30,7 +33,7 @@ export function moveItemFocus(event: KeyboardEvent<HTMLElement>): void {
     event.currentTarget.querySelectorAll<HTMLElement>(
       `[data-slot="${POPOVER_ITEM}"]:not([disabled]):not([aria-disabled="true"])`,
     ),
-  );
+  ).filter((item) => getComputedStyle(item).display !== "none");
   const index = items.indexOf(target);
   if (index < 0 || items.length === 0) return;
   const next =

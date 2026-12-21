@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { settingsDe } from "../apps/web/src/messages/settings/de.ts";
+import { shellDe } from "../apps/web/src/messages/shell/de.ts";
+import { shellEn } from "../apps/web/src/messages/shell/en.ts";
 import { settingsEn } from "../apps/web/src/messages/settings/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
@@ -177,4 +179,37 @@ test('at 375 px "Back to the app" is the account menu\'s first item', async ({
   await expect(first).toHaveText(t.backToApp);
   await first.click();
   await expect(page).toHaveURL(new RegExp(`/workspaces/${workspaceId}`));
+});
+
+test("from 720 px the account menu's arrow keys move only between the rows on screen", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const a = (locale === "de" ? shellDe : shellEn).shell
+    .account as typeof shellEn.shell.account;
+  const account = newAccount(locale);
+  await createAccount(page, locale, account, { workspace: "Site frame keys" });
+  await signInThroughPage(page, locale, account);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/status");
+  const avatar = page.getByTestId("account-menu");
+  await hydrated(avatar);
+  await avatar.click();
+  const menu = page.getByTestId("account-menu-popover");
+  await expect(menu).toBeVisible();
+  const settings = menu.getByRole("link", { name: a.settings, exact: true });
+  const signOut = menu.getByRole("button", { name: a.signOut, exact: true });
+  // "Back to the app" is the bar's button here, not a row of the menu.
+  await expect(
+    menu.getByRole("link", { name: siteText(locale).backToApp }),
+  ).toHaveCount(0);
+  await settings.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(signOut).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(settings).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(signOut).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(settings).toBeFocused();
 });

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { SiteFrame } from "@/components/site/site-frame";
-import { getCurrentMe } from "@/lib/current-user";
+import { getCurrentSession } from "@/lib/current-user";
 
 /**
  * Pages outside a workspace (account, status, device approval): the site
@@ -14,5 +14,10 @@ export default async function SiteLayout({
 }: {
   children: ReactNode;
 }) {
-  return <SiteFrame me={await getCurrentMe()}>{children}</SiteFrame>;
+  const session = await getCurrentSession();
+  return (
+    <SiteFrame me={session.me} signedOut={session.state === "signed-out"}>
+      {children}
+    </SiteFrame>
+  );
 }

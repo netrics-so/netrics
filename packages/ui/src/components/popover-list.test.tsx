@@ -126,4 +126,35 @@ describe("the rows in a popover", () => {
     await press("End");
     expect(focused()).toBe("New");
   });
+
+  it("move only between the rows on screen: a row hidden at this width is skipped", async () => {
+    // A row shown below 720 px only (`phone:hidden`, display none from
+    // there on), as the site frame's "Back to the app" in the account menu.
+    await mount(
+      <Popover>
+        <PopoverTrigger data-testid="trigger">Open</PopoverTrigger>
+        <PopoverContent aria-label="Account">
+          <PopoverItem data-testid="hidden-row">Back</PopoverItem>
+          <PopoverItem>Settings</PopoverItem>
+          <PopoverItem>Status</PopoverItem>
+        </PopoverContent>
+      </Popover>,
+    );
+    await click(document.querySelector('[data-testid="trigger"]')!);
+    document.querySelector<HTMLElement>(
+      '[data-testid="hidden-row"]',
+    )!.style.display = "none";
+    const focused = () => document.activeElement?.textContent;
+    const [, settings] = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-slot="popover-item"]'),
+    );
+    settings!.focus();
+    await press("ArrowUp");
+    expect(focused()).toBe("Status");
+    await press("ArrowDown");
+    expect(focused()).toBe("Settings");
+    await press("End");
+    await press("Home");
+    expect(focused()).toBe("Settings");
+  });
 });

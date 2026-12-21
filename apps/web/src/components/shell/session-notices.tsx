@@ -53,16 +53,22 @@ export function SessionNotices(): null {
 }
 
 /**
- * A signed-out visitor on a site page (the site frame without a person,
- * on the public status page): a notice of a session that ended without
- * passing a signed-out entry page (it expired, and the next page was
- * opened from the app) is not shown to them. Rendered by SiteFrame for a
- * visitor only, so a signed-in person's notices stay across the site
- * pages; draws nothing.
+ * A visitor on a site page (the site frame, the public status page):
+ * a notice of a session that ended without passing a signed-out entry
+ * page (it expired, and the next page was opened from the app) is not
+ * shown to someone the request found signed out (no session cookie, or
+ * the API answered 401). A signed-in person's notices stay across the
+ * site pages, and so do they when the request could not tell (the API
+ * unreachable: `unknown`). Rendered by SiteFrame; draws nothing.
  */
-export function SignedOutVisit(): null {
+export function SignedOutVisit({
+  session,
+}: {
+  session: "signed-in" | "signed-out" | "unknown";
+}): null {
+  const signedOut = session === "signed-out";
   useLayoutEffect(() => {
-    endNoticeSession();
-  }, []);
+    if (signedOut) endNoticeSession();
+  }, [signedOut]);
   return null;
 }
