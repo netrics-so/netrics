@@ -52,6 +52,8 @@ export function authErrorMessage(
       return t("passwordTooLong", { count: PASSWORD_MAX_LENGTH });
     case "SIGNUP_DISABLED":
       return t("signupDisabled");
+    case "TERMS_NOT_ACCEPTED":
+      return t("termsNotAccepted");
     case "EMAIL_NOT_VERIFIED":
       return t("emailNotVerified");
     case "SESSION_EXPIRED":

@@ -179,6 +179,7 @@ describe("GET /v1/setup-status", () => {
       setupRequired: true,
       signup: "closed",
       emailConfirmation: "off",
+      terms: null,
     });
     await signUp(instance.app, "first@example.com", loggedToken(instance.logs));
     const after = await instance.app.inject({ url: "/v1/setup-status" });
@@ -186,6 +187,7 @@ describe("GET /v1/setup-status", () => {
       setupRequired: false,
       signup: "closed",
       emailConfirmation: "off",
+      terms: null,
     });
   }, 60_000);
 });

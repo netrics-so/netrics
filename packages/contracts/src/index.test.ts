@@ -14,6 +14,8 @@ import {
   healthReadyResponseSchema,
   meResponseSchema,
   setupStatusResponseSchema,
+  termsAcceptedValue,
+  termsSchema,
   workspaceRoleSchema,
 } from "./index.js";
 
@@ -239,6 +241,7 @@ describe("address confirmation contracts", () => {
       setupRequired: false,
       signup: "open",
       emailConfirmation: "off",
+      terms: null,
     });
   });
 
@@ -280,5 +283,48 @@ describe("address confirmation contracts", () => {
         session: "mine",
       }).success,
     ).toBe(false);
+  });
+});
+
+// Terms acceptance (milestone 18): an old API's setup status has no terms,
+// and the header's value is one format shared by the page and the server.
+describe("terms acceptance contracts", () => {
+  it("a setup status without terms parses as null", () => {
+    expect(
+      setupStatusResponseSchema.parse({
+        setupRequired: false,
+        signup: "open",
+        emailConfirmation: "required",
+      }).terms,
+    ).toBeNull();
+    const terms = {
+      termsUrl: "https://example.org/terms",
+      privacyUrl: "https://example.org/privacy",
+    };
+    expect(
+      setupStatusResponseSchema.parse({
+        setupRequired: false,
+        signup: "open",
+        terms,
+      }).terms,
+    ).toEqual(terms);
+    expect(() =>
+      setupStatusResponseSchema.parse({
+        setupRequired: false,
+        signup: "open",
+        terms: { termsUrl: "not an address", privacyUrl: terms.privacyUrl },
+      }),
+    ).toThrow();
+  });
+
+  it("termsAcceptedValue joins with one space", () => {
+    expect(
+      termsAcceptedValue(
+        termsSchema.parse({
+          termsUrl: "https://example.org/terms/v2",
+          privacyUrl: "https://example.org/privacy/v3",
+        }),
+      ),
+    ).toBe("https://example.org/terms/v2 https://example.org/privacy/v3");
   });
 });

@@ -799,6 +799,13 @@
       "when": 1797868741235,
       "tag": "0113_email_confirmation",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1797877340771,
+      "tag": "0114_terms_acceptance",
+      "breakpoints": true
     }
   ]
 }

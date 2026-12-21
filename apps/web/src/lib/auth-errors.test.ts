@@ -28,6 +28,16 @@ describe("authErrorMessage", () => {
     ).toBe("Die Registrierung ist auf dieser Installation deaktiviert.");
   });
 
+  it("words a refused terms acceptance in English and German", () => {
+    const refused = { status: 400, code: "TERMS_NOT_ACCEPTED" };
+    expect(authErrorMessage(refused, "en", "signUp")).toBe(
+      "The terms changed while this page was open. Read them again and tick the box.",
+    );
+    expect(authErrorMessage(refused, "de", "signUp")).toBe(
+      "Die Bedingungen haben sich geändert, während diese Seite offen war. Lies sie noch einmal und setze den Haken.",
+    );
+  });
+
   it("names a wrong current password when changing it", () => {
     const error = { status: 400, code: "INVALID_PASSWORD" };
     expect(authErrorMessage(error, "en", "changePassword")).toBe(

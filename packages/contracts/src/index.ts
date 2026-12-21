@@ -143,6 +143,28 @@ export const bootstrapResponseSchema = z.object({
 });
 export type BootstrapResponse = z.infer<typeof bootstrapResponseSchema>;
 
+/**
+ * Sign-up on an installation with terms carries this header: the two
+ * addresses the page showed, as `termsAcceptedValue` writes them. The
+ * server compares it with its own (milestone 18, terms acceptance).
+ */
+export const TERMS_ACCEPTED_HEADER = "x-netrics-terms-accepted";
+
+/** The installation's published terms and privacy policy. */
+export const termsSchema = z.object({
+  termsUrl: z.url(),
+  privacyUrl: z.url(),
+});
+export type Terms = z.infer<typeof termsSchema>;
+
+/**
+ * The value of `TERMS_ACCEPTED_HEADER`: the terms address, one space, the
+ * privacy address, in that order (an address holds no space).
+ */
+export function termsAcceptedValue(terms: Terms): string {
+  return `${terms.termsUrl} ${terms.privacyUrl}`;
+}
+
 /** Public: whether first-run setup is pending and who may sign up. */
 export const setupStatusResponseSchema = z.object({
   setupRequired: z.boolean(),
@@ -153,6 +175,13 @@ export const setupStatusResponseSchema = z.object({
    * app deployed before its API still parses the answer.
    */
   emailConfirmation: z.enum(["required", "off"]).default("off"),
+  /**
+   * The installation's terms and privacy policy, when it publishes them
+   * (`NETRICS_TERMS_URL` and `NETRICS_PRIVACY_URL`): sign-up then asks for
+   * them to be accepted. Defaults to null so a web app deployed before its
+   * API still parses the answer (and shows no box).
+   */
+  terms: termsSchema.nullable().default(null),
 });
 export type SetupStatusResponse = z.infer<typeof setupStatusResponseSchema>;
 

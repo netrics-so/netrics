@@ -734,3 +734,72 @@ describe("image quota (#217)", () => {
     }
   });
 });
+
+describe("terms and privacy addresses (milestone 18)", () => {
+  const terms = "https://example.org/legal/terms-2026-12";
+  const privacy = "https://example.org/legal/privacy-2026-12";
+
+  it("both values set parse", () => {
+    expect(
+      loadConfig({ NETRICS_TERMS_URL: terms, NETRICS_PRIVACY_URL: privacy })
+        .terms,
+    ).toEqual({ termsUrl: terms, privacyUrl: privacy });
+    expect(loadConfig({}).terms).toBeNull();
+    // An empty value counts as unset, like every other value.
+    expect(
+      loadConfig({ NETRICS_TERMS_URL: "", NETRICS_PRIVACY_URL: "" }).terms,
+    ).toBeNull();
+  });
+
+  it("one without the other fails and the message names both", () => {
+    for (const env of [
+      { NETRICS_TERMS_URL: terms },
+      { NETRICS_PRIVACY_URL: privacy },
+      { NETRICS_TERMS_URL: terms, NETRICS_PRIVACY_URL: "" },
+    ]) {
+      let message = "";
+      try {
+        loadConfig(env);
+      } catch (error) {
+        expect(error).toBeInstanceOf(ConfigError);
+        message = (error as Error).message;
+      }
+      expect(message).toContain("NETRICS_TERMS_URL");
+      expect(message).toContain("NETRICS_PRIVACY_URL");
+      // Names the variables, never the value.
+      expect(message).not.toContain("example.org");
+    }
+  });
+
+  it("an http address fails", () => {
+    for (const [key, other] of [
+      ["NETRICS_TERMS_URL", { NETRICS_PRIVACY_URL: privacy }],
+      ["NETRICS_PRIVACY_URL", { NETRICS_TERMS_URL: terms }],
+    ] as const) {
+      expect(() =>
+        loadConfig({ ...other, [key]: "http://example.org/legal" }),
+      ).toThrowError(new RegExp(`${key} must be an https:// address`));
+    }
+  });
+
+  it("an address with a space, a non-ASCII character, or over 2,048 characters fails", () => {
+    for (const value of [
+      "https://example.org/legal terms",
+      "https://example.org/legal\tterms",
+      "https://example.org/datenschutzerklärung",
+      ` ${terms}`,
+      `https://example.org/${"a".repeat(2048)}`,
+      "not an address",
+    ]) {
+      expect(() =>
+        loadConfig({ NETRICS_TERMS_URL: value, NETRICS_PRIVACY_URL: privacy }),
+      ).toThrowError(/NETRICS_TERMS_URL/);
+    }
+    expect(
+      loadConfig({
+        NETRICS_TERMS_URL: `https://example.org/${"a".repeat(2048 - 20)}`,
+        NETRICS_PRIVACY_URL: privacy,
+      }).terms?.termsUrl,
+    ).toHaveLength(2048);
+  });
+});

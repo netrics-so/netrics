@@ -201,6 +201,9 @@ export async function buildApp(
           config.signup === "closed" && (await countUsers(db)) === 0,
         signup: config.signup,
         emailConfirmation: authService.emailConfirmation,
+        // The two addresses sign-up asks to accept (the web app reads them
+        // here at request time; it has no value of its own), or null.
+        terms: config.terms,
       }),
   );
 

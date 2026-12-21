@@ -22,6 +22,14 @@ export const user = authSchema.table("user", {
     .defaultNow()
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
+  // Terms acceptance (milestone 18), written in the same insert as the login
+  // record by the server's own check (apps/server/src/auth, the library's
+  // additionalFields with input: false and returned: false), so an account
+  // on an installation with terms never exists without it. Copied to the
+  // domain user (users) when it is provisioned.
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
+  termsUrl: text("terms_url"),
+  privacyUrl: text("privacy_url"),
 });
 
 export const session = authSchema.table(

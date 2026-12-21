@@ -11,6 +11,7 @@ import {
   processRoleSchema,
   dataPolicyOverrideSchema,
   parseDataPolicyDefaults,
+  type Terms,
 } from "@netrics/contracts";
 import { parsePrivateHostEntries } from "@netrics/connector-runtime";
 import { DEFAULT_BACKFILLS_PER_APP } from "@netrics/database";
@@ -182,6 +183,32 @@ const OAUTH_CLIENT_ENV = [
   ["NETRICS_OAUTH_GOOGLE_CLIENT_ID", "NETRICS_OAUTH_GOOGLE_CLIENT_SECRET"],
 ] as const;
 
+/**
+ * A terms or privacy address: https, at most 2,048 printable ASCII
+ * characters, no space. It travels back verbatim in the sign-up header
+ * (TERMS_ACCEPTED_HEADER: the two addresses joined by one space, which a
+ * browser can only send as ASCII), so it must be exactly what a page can
+ * send. Messages name the variable, never the value.
+ */
+function termsAddress(name: string) {
+  return z
+    .string()
+    .max(2048, { message: `${name} must be at most 2,048 characters` })
+    .refine((value) => /^[\x21-\x7e]+$/.test(value), {
+      message: `${name} must be an https:// address without spaces or non-ASCII characters`,
+    })
+    .refine(
+      (value) => {
+        try {
+          return new URL(value).protocol === "https:";
+        } catch {
+          return false;
+        }
+      },
+      { message: `${name} must be an https:// address` },
+    );
+}
+
 const envSchema = z
   .object({
     NODE_ENV: z
@@ -242,6 +269,11 @@ const envSchema = z
     // the one-time setup token (see src/setup.ts). "open": anyone (hosted
     // service, local development). Default: closed in production.
     NETRICS_SIGNUP: z.enum(["open", "closed"]).optional(),
+    // The installation's terms and privacy policy (milestone 18): both or
+    // neither. With both, sign-up asks for them to be accepted and the
+    // account records the two addresses; the setup status reports them.
+    NETRICS_TERMS_URL: termsAddress("NETRICS_TERMS_URL").optional(),
+    NETRICS_PRIVACY_URL: termsAddress("NETRICS_PRIVACY_URL").optional(),
     // Optional fixed setup token (>= 24 chars) instead of a generated one
     // that is printed to the log, e.g. set by an install script.
     NETRICS_SETUP_TOKEN: z.string().min(24).optional(),
@@ -423,6 +455,21 @@ const envSchema = z
         message: "APP_ENCRYPTION_KEY is the public development value",
       });
     }
+    if (
+      (env.NETRICS_TERMS_URL === undefined) !==
+      (env.NETRICS_PRIVACY_URL === undefined)
+    ) {
+      const missing =
+        env.NETRICS_TERMS_URL === undefined
+          ? "NETRICS_TERMS_URL"
+          : "NETRICS_PRIVACY_URL";
+      ctx.addIssue({
+        code: "custom",
+        path: [missing],
+        message:
+          "NETRICS_TERMS_URL and NETRICS_PRIVACY_URL go together (set both or neither)",
+      });
+    }
     if (env.SMTP_URL && !env.MAIL_FROM) {
       ctx.addIssue({
         code: "custom",
@@ -503,6 +550,14 @@ const envSchema = z
         "/devices/approve",
         env.WEB_ORIGIN ?? "http://localhost:3000",
       ).toString(),
+    terms:
+      env.NETRICS_TERMS_URL !== undefined &&
+      env.NETRICS_PRIVACY_URL !== undefined
+        ? ({
+            termsUrl: env.NETRICS_TERMS_URL,
+            privacyUrl: env.NETRICS_PRIVACY_URL,
+          } satisfies Terms)
+        : null,
     smtp:
       env.SMTP_URL && env.MAIL_FROM
         ? { url: env.SMTP_URL, from: env.MAIL_FROM }

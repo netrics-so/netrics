@@ -638,6 +638,40 @@ one more (#1205) the API's behaviour:
   rate rules for its closed `/send-verification-email` and `/change-email`
   are removed. No migration (the table is `0113`'s); no deploy order
   needed.
+- **Terms acceptance, the server** (Task 6 in #1345): two optional API
+  values, `NETRICS_TERMS_URL` and `NETRICS_PRIVACY_URL` (https, at most
+  2,048 printable ASCII characters, no space; both or neither, else the
+  API does not start); `terms` in the setup status (`{ termsUrl,
+privacyUrl }`, default `null`). With both set, every account creation
+  but the first setup (open sign-up and an invitation's sign-up alike)
+  must carry `x-netrics-terms-accepted` equal to the terms address, one
+  space, the privacy address, compared exactly; otherwise 400
+  `TERMS_NOT_ACCEPTED` and no account. The first-setup owner is exempt
+  because the setup token was consumed for that account, never because a
+  setup-token header was sent. Migration `0114_terms_acceptance.sql`:
+  three nullable columns (`terms_accepted_at`, `terms_url`,
+  `privacy_url`) on the login record `auth."user"` and on `users`, no
+  backfill, every lock under a 5 s `lock_timeout`. The configured
+  addresses and the server's time are written in the same insert that
+  creates the login record (the library's `additionalFields`, which
+  refuses them in a sign-up or update body and leaves them out of its
+  answers), and copied to `users`, with the installation audit event
+  `terms.accepted`, by whichever path provisions the domain user (the
+  sign-up hook, or the session's self-heal if that hook failed), exactly
+  once. Neither `/v1/me` nor the library's session answer exposes them;
+  no contract changed for this. The migration runs with the API's
+  release.
+  **Deploy window:** both values are unset by default, and while they are
+  unset the API asks for nothing, so the API can deploy before or after
+  the web app. Once they are set, the API refuses every sign-up and
+  invitation sign-up that does not send the header, and the web app of
+  the previous release sends none: setting them while that web app is
+  still live refuses every new account there until the new web app is
+  live. So the hosted service sets the two addresses only after the new
+  web app is live, and self-hosters set them (if at all) after upgrading
+  both images. Publish the legal texts under addresses that change with
+  the text: the stored addresses are what tells the versions apart, and
+  nobody is asked again when they change.
 
 ## Stage 3 close-out
 

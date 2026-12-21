@@ -8,6 +8,7 @@ import {
 } from "./context.js";
 import * as authSchema from "./auth-schema.js";
 import * as schema from "./schema.js";
+import { insertAuditEvent } from "./workspaces.js";
 
 export type DomainUser = typeof schema.users.$inferSelect;
 
@@ -74,6 +75,14 @@ export async function findUserByEmail(
  * Inserts the domain user mirroring a freshly created auth user
  * (installation-level table, no tenant context needed). Idempotent: a
  * conflict on auth_user_id or email simply falls through to the select.
+ *
+ * The terms acceptance (milestone 18) is copied from the login record,
+ * where the server's sign-up check wrote it in the same insert that created
+ * the account; when it is there, an installation audit event
+ * `terms.accepted` (actor and target the user, the two addresses as
+ * metadata) is written in the same transaction, only when this call
+ * inserted the row. Every path that provisions (the sign-up hook, the
+ * session's self-heal) therefore records it exactly once.
  */
 export async function provisionDomainUser(
   db: Db,
@@ -87,15 +96,48 @@ export async function provisionDomainUser(
 ): Promise<DomainUser> {
   const email = input.email.toLowerCase();
   const displayName = input.name?.trim() || email.split("@")[0] || email;
-  await db
-    .insert(schema.users)
-    .values({
-      authUserId: input.authUserId,
-      email,
-      displayName,
-      locale: input.locale ?? null,
-    })
-    .onConflictDoNothing();
+  await db.transaction(async (tx) => {
+    const [login] = await tx
+      .select({
+        termsAcceptedAt: authSchema.user.termsAcceptedAt,
+        termsUrl: authSchema.user.termsUrl,
+        privacyUrl: authSchema.user.privacyUrl,
+      })
+      .from(authSchema.user)
+      .where(eq(authSchema.user.id, input.authUserId))
+      .limit(1);
+    const terms =
+      login?.termsAcceptedAt && login.termsUrl && login.privacyUrl
+        ? {
+            acceptedAt: login.termsAcceptedAt,
+            termsUrl: login.termsUrl,
+            privacyUrl: login.privacyUrl,
+          }
+        : null;
+    const inserted = await tx
+      .insert(schema.users)
+      .values({
+        authUserId: input.authUserId,
+        email,
+        displayName,
+        locale: input.locale ?? null,
+        termsAcceptedAt: terms?.acceptedAt ?? null,
+        termsUrl: terms?.termsUrl ?? null,
+        privacyUrl: terms?.privacyUrl ?? null,
+      })
+      .onConflictDoNothing()
+      .returning({ id: schema.users.id });
+    const row = inserted[0];
+    if (terms && row) {
+      await insertAuditEvent(tx, {
+        workspaceId: null,
+        actorUserId: row.id,
+        action: "terms.accepted",
+        target: row.id,
+        metadata: { termsUrl: terms.termsUrl, privacyUrl: terms.privacyUrl },
+      });
+    }
+  });
   const user = await findUserByAuthUserId(db, input.authUserId);
   if (!user) {
     throw new Error(
