@@ -2,7 +2,12 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    # `redesign/web-ui` (the integration branch, which takes squash merges
+    # of green pull requests) runs only `check`: every other job carries
+    # an `if:` on its ref (and the two aggregate jobs, which run on
+    # `always()`, in their own condition).
+    # Task branches are not listed: their pull request already runs CI.
+    branches: [main, redesign/web-ui]
   pull_request:
 
 permissions: {}
@@ -119,6 +124,7 @@ jobs:
   # of the whole matrix, so a new shard needs no change there.
   e2e-shard:
     name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
+    if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -192,6 +198,7 @@ jobs:
   # WEB_ORIGIN are not set here.
   e2e-mail:
     name: e2e (mail)
+    if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -249,7 +256,7 @@ jobs:
   # one green when it failed.
   e2e:
     needs: [e2e-shard, e2e-mail]
-    if: always()
+    if: ${{ always() && github.ref != 'refs/heads/redesign/web-ui' }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 5
@@ -282,6 +289,7 @@ jobs:
   # shard needs no change there.
   visual-engine:
     name: visual (${{ matrix.project }} ${{ matrix.suite }} ${{ matrix.shard }}/${{ matrix.shards }})
+    if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -361,7 +369,7 @@ jobs:
   # The required check (CLAUDE.md, branch protection): all engines passed.
   visual:
     needs: visual-engine
-    if: always()
+    if: ${{ always() && github.ref != 'refs/heads/redesign/web-ui' }}
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 5
@@ -376,6 +384,7 @@ jobs:
   # build identity and with sample NETRICS_* configuration, and fails if the
   # output differs (apps/web/scripts/build-env-check.ts, #160).
   web-build-env:
+    if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -406,7 +415,7 @@ jobs:
     needs: netrics-tv-changes
     # Fails open: runs unless the decision says "false", also when the
     # decision job failed (`!cancelled()` keeps a cancelled run cancelled).
-    if: ${{ !cancelled() && needs.netrics-tv-changes.outputs.run != 'false' }}
+    if: ${{ !cancelled() && github.ref != 'refs/heads/redesign/web-ui' && needs.netrics-tv-changes.outputs.run != 'false' }}
     runs-on: xcode-27
     permissions:
       contents: read
@@ -448,6 +457,7 @@ jobs:
   # name parsing). Anything other than a clean "no change" (a push, a
   # commit that is not a merge, a git error) answers run=true.
   netrics-tv-changes:
+    if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -481,6 +491,7 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
   migrations:
+    if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -519,6 +530,7 @@ jobs:
   # natively so an arm64-only breakage shows up on the pull request.
   docker:
     name: docker (${{ matrix.arch }})
+    if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -576,6 +588,7 @@ jobs:
   # images from this commit, run install.sh, start deploy/compose, and complete
   # first-run setup over HTTPS through Caddy.
   selfhost:
+    if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -759,6 +772,7 @@ jobs:
   # the run gets an ID token; pull requests from forks do not,
   # and fall back to a throwaway key without the transparency log.
   signing:
+    if: github.ref != 'refs/heads/redesign/web-ui'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
