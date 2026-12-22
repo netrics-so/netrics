@@ -90,6 +90,9 @@ const removed = [
   // Projects table (stage 4, Task 22).
   "projects-",
   "section-label",
+  // The old sign-in card's brand dot, gone with `(auth)/layout.tsx`
+  // (stage 4, Task 15).
+  "brand-dot",
 ];
 
 // Read by the dashboard surfaces, the Studio and the stage 4 pages.

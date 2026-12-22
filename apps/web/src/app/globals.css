@@ -1335,16 +1335,6 @@ button.danger:hover:not(:disabled) {
   background: #0b0d10;
 }
 
-/* The brand dot of the sign-in pages. */
-.brand-dot {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
 /* Area pages: title, one-line meta, actions on the right. */
 .page-header {
   display: flex;
