@@ -710,6 +710,51 @@ describe("PATCH /v1/me/email", () => {
     expect(await isConfirmed(mail, account.authUserId)).toBe(true);
   });
 
+  it("a reset link mailed to the old address is dead after the change; one asked for afterwards works", async () => {
+    const account = await newAccount(mail, "change-reset");
+    const requestReset = (email: string) =>
+      call(mail, "POST", "/api/auth/request-password-reset", {
+        remoteAddress: nextClientAddress(),
+        headers: { origin: WEB_ORIGIN },
+        payload: { email, redirectTo: `${WEB_ORIGIN}/reset-password` },
+      });
+    const resetMail = async (to: string) =>
+      vi.waitFor(() => {
+        const found = mail.mails.find(
+          (m) => m.kind === "password-reset" && m.to === to,
+        );
+        if (!found) throw new Error(`no reset mail to ${to} yet`);
+        return found;
+      });
+    const resetToken = (m: Mail) => new URL(m.url).pathname.split("/").pop()!;
+    const resetPassword = (token: string, newPassword: string) =>
+      call(mail, "POST", "/api/auth/reset-password", {
+        remoteAddress: nextClientAddress(),
+        headers: { origin: WEB_ORIGIN },
+        payload: { token, newPassword },
+      });
+
+    expect((await requestReset(account.email)).statusCode).toBe(200);
+    const oldToken = resetToken(await resetMail(account.email));
+
+    const to = nextEmail("change-reset-to");
+    expect(
+      (await change(mail, account.cookie, nextClientAddress(), { email: to }))
+        .statusCode,
+    ).toBe(200);
+
+    const dead = await resetPassword(oldToken, "stranger-password-1");
+    expect(dead.statusCode).toBe(400);
+    expect(dead.json()).toMatchObject({ code: "INVALID_TOKEN" });
+
+    expect((await requestReset(to)).statusCode).toBe(200);
+    const fresh = await resetPassword(
+      resetToken(await resetMail(to)),
+      "owner-password-2",
+    );
+    expect(fresh.statusCode).toBe(200);
+  });
+
   it("a change after the account was confirmed in between writes nothing", async () => {
     const account = await newAccount(mail, "change-between");
     const [signupMail] = verificationMails(mail, account.email);

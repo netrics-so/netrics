@@ -640,7 +640,8 @@ one more (#1205) the API's behaviour:
   link (204 also for a confirmed account and without mail, nothing sent
   then); `PATCH /v1/me/email` moves an unconfirmed account to another
   address, the login record and the app's user row in one transaction with
-  the installation audit event `auth.email_changed`, and mails the new
+  the installation audit event `auth.email_changed` (the same transaction
+  deletes the account's outstanding password-reset links), and mails the new
   address (403 `email_confirmation_off` without mail, 403
   `email_already_confirmed`, one 400 `email_unusable`). Both draw on one
   budget in `email_confirmation_sends`: 5 mails in 15 minutes per account

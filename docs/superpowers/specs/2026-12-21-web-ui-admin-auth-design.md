@@ -1590,7 +1590,8 @@ telling that an address has an account.
   record (`auth.user.email`) and to the app's `users.email` (which
   invitations and the session identity read) **in one database
   transaction**, with an installation audit event (`auth.email_changed`,
-  old and new address) in the same transaction; then a link is sent to
+  old and new address) in the same transaction, which also deletes the
+  account's outstanding password-reset links; then a link is sent to
   the new address. An address that has an account, on either table, or
   that is no address, is refused with one code (`email_unusable`, 400)
   and nothing changes. The library's route is not used for this: its
@@ -2581,3 +2582,9 @@ above, where its statement lives; this list says what changed.
   render error at a TV-mode address shows one line the same way
   (`[dashboardId]/error.tsx`, `lib/screen-surface.ts`); the Studio keeps
   its Retry and its way back (Task 19's fix round 1).
+
+### After the final review (stage 4 fix wave)
+
+- An address change also deletes the account's outstanding
+  password-reset links, in the same transaction: a link mailed to the old
+  address does not outlive it (server review I1).
