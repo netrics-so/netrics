@@ -95,7 +95,6 @@ function NewWorkspacePanel({ open, onOpenChange }: FlyoutProps) {
   // Where the page goes once the form is clean: the new Overview, or the
   // confirm step.
   const [leaving, setLeaving] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const workspace = useNewWorkspace({
     onGate: () => setLeaving(homeHref({ new: true })),
   });
@@ -115,7 +114,6 @@ function NewWorkspacePanel({ open, onOpenChange }: FlyoutProps) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setAttempt((count) => count + 1);
     const created = await workspace.submit();
     if (created) setLeaving(overviewHref(created.workspaceId));
   }
@@ -152,7 +150,7 @@ function NewWorkspacePanel({ open, onOpenChange }: FlyoutProps) {
           noValidate
           aria-busy={busy}
         >
-          <FormFailure title={workspace.error} attempt={attempt} />
+          <FormFailure title={workspace.error} attempt={workspace.told} />
           <NewWorkspaceForm form={workspace} />
         </form>
       </GuardedFlyout>

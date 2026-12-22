@@ -29,9 +29,11 @@ export function NewWorkspaceForm({
   const t = useT("workspace.newWorkspace");
   const input = useRef<HTMLInputElement>(null);
 
+  // Each told field failure takes the focus, also with the same words.
+  const { nameError, told } = form;
   useEffect(() => {
-    if (form.nameError !== null) input.current?.focus();
-  }, [form.nameError]);
+    if (nameError !== null) input.current?.focus();
+  }, [nameError, told]);
   useEffect(() => {
     if (autoFocus) input.current?.focus();
   }, [autoFocus]);

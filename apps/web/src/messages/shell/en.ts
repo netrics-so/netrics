@@ -35,7 +35,7 @@ export const shellEn = {
       description:
         "A workspace has its own dashboards, sources, screens and team.",
       discardTitle: "Discard the new workspace?",
-      discardText: "The name you typed is not kept.",
+      discardText: "What you entered is not kept.",
     },
     allProjects: "All projects",
     manageProjects: "Manage projects",

@@ -27,7 +27,7 @@ export const shellDe: Catalog<typeof shellEn> = {
       description:
         "Ein Workspace hat eigene Dashboards, Quellen, Bildschirme und ein eigenes Team.",
       discardTitle: "Neuen Workspace verwerfen?",
-      discardText: "Der eingegebene Name geht verloren.",
+      discardText: "Deine Eingaben gehen verloren.",
     },
     manageProjects: "Projekte verwalten",
     allProjects: "Alle Projekte",

@@ -29,6 +29,7 @@ const createWorkspace = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   createWorkspace: (...args: unknown[]) => createWorkspace(...args) as unknown,
+  listWorkspacesInBrowser: () => Promise.resolve({ workspaces: [] }) as unknown,
 }));
 
 const { ApiError } = await import("@/lib/api");
@@ -138,12 +139,44 @@ describe("NewWorkspaceFlyout", () => {
     await typeInto(nameInput(), "Acme");
     await press(button(common.cancel, flyout()!));
     expect(question()!.textContent).toContain(t.discardTitle);
+    expect(question()!.textContent).toContain(t.discardText);
     await press(button(common.keepEditing, question()!));
     expect(question()).toBeNull();
     expect(nameInput().value).toBe("Acme");
     await press(button(common.cancel, flyout()!));
     await press(button(common.discard, question()!));
     expect(flyout()?.getAttribute("data-open")).not.toBe("");
+  });
+
+  it("only the box unticked: the question is true for it too", async () => {
+    await mount();
+    await open();
+    await press(flyout()!.querySelector<HTMLElement>('[role="checkbox"]')!);
+    await press(button(common.cancel, flyout()!));
+    // Nothing typed: it does not speak of a name.
+    expect(t.discardText).not.toMatch(/name/i);
+    expect(question()!.textContent).toContain(t.discardText);
+  });
+
+  it("a validation failure after a refused save: only the field's error, with the focus", async () => {
+    createWorkspace.mockRejectedValueOnce(
+      new ApiError(429, "too_many_requests"),
+    );
+    await mount();
+    await open();
+    await typeInto(nameInput(), "Acme");
+    await submit();
+    expect(
+      flyout()!.querySelector('[data-testid="form-failure"]'),
+    ).not.toBeNull();
+    await typeInto(nameInput(), " ");
+    await submit();
+    expect(flyout()!.querySelector('[data-testid="form-failure"]')).toBeNull();
+    expect(document.activeElement).toBe(nameInput());
+    // The same field failure again takes the focus again.
+    (document.activeElement as HTMLElement).blur();
+    await submit();
+    expect(document.activeElement).toBe(nameInput());
   });
 
   it("Cancel with nothing typed closes without a question", async () => {

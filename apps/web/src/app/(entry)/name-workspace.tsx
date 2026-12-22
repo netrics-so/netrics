@@ -38,11 +38,11 @@ export function NameWorkspace({
   const [leaving, setLeaving] = useState(false);
   const banner = useRef<HTMLDivElement>(null);
 
-  // A failure is told once and takes the focus (it is cleared at each
-  // submit, so the same words again are told again).
+  // Each told failure takes the focus, also with the same words again.
+  const { error, told } = form;
   useEffect(() => {
-    if (form.error !== null) banner.current?.focus();
-  }, [form.error]);
+    if (error !== null) banner.current?.focus();
+  }, [error, told]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -20,14 +20,24 @@ vi.mock("next/navigation", () => ({
 }));
 
 const createWorkspace = vi.fn();
+const listWorkspacesInBrowser = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   createWorkspace: (...args: unknown[]) => createWorkspace(...args) as unknown,
+  listWorkspacesInBrowser: (...args: unknown[]) =>
+    listWorkspacesInBrowser(...args) as unknown,
 }));
 
 const { ApiError } = await import("@/lib/api");
 
 const t = workspaceEn.workspace.newWorkspace;
+/** A workspace the person had before, named as the new one will be. */
+const OLD = {
+  id: "00000000-0000-4000-8000-0000000000b1",
+  name: "Acme",
+  role: "owner",
+  activeProjectId: null,
+};
 const CREATED = {
   workspace: { id: "00000000-0000-4000-8000-0000000000a1", name: "Acme" },
   demoDashboardId: null,
@@ -58,6 +68,8 @@ beforeEach(() => {
   refresh.mockReset();
   createWorkspace.mockReset();
   createWorkspace.mockResolvedValue(CREATED);
+  listWorkspacesInBrowser.mockReset();
+  listWorkspacesInBrowser.mockResolvedValue({ workspaces: [OLD] });
 });
 afterEach(async () => {
   await unmount?.();
@@ -164,6 +176,7 @@ describe("useNewWorkspace", () => {
     const cases: [unknown, string][] = [
       [new ApiError(429, "too_many_requests"), t.tooMany],
       [new TypeError("Failed to fetch"), t.unreachable],
+      [new SyntaxError("Unexpected token"), t.failed],
       [new ApiError(500, "internal_error"), t.failed],
       [new ApiError(502, "request_failed"), t.failed],
       [
@@ -190,5 +203,94 @@ describe("useNewWorkspace", () => {
     await submit();
     expect(form.error).toBeNull();
     expect(createWorkspace).toHaveBeenCalledTimes(cases.length + 1);
+  });
+
+  it("the same field failure again is told again", async () => {
+    await mount();
+    await type("   ");
+    await submit();
+    const first = form.told;
+    await submit();
+    expect(form.nameError).toBe(t.nameRequired);
+    expect(form.told).toBe(first + 1);
+  });
+
+  it("a new submit shows only its own failure", async () => {
+    createWorkspace.mockRejectedValueOnce(
+      new ApiError(429, "too_many_requests"),
+    );
+    await mount();
+    await type("Acme");
+    await submit();
+    expect(form.error).toBe(t.tooMany);
+    const told = form.told;
+    // Then a validation failure: the Banner's failure is gone.
+    await type("  ");
+    await submit();
+    expect(form.error).toBeNull();
+    expect(form.nameError).toBe(t.nameRequired);
+    expect(form.told).toBe(told + 1);
+    // And a server failure clears the field's.
+    createWorkspace.mockRejectedValueOnce(new ApiError(500, "internal_error"));
+    await type("Acme");
+    await submit();
+    expect(form.nameError).toBeNull();
+    expect(form.error).toBe(t.failed);
+  });
+
+  it("an unreadable answer after the server made it goes on to that workspace, without a second request", async () => {
+    // The answer fails to parse, but the workspace exists.
+    createWorkspace.mockRejectedValueOnce(new SyntaxError("bad json"));
+    listWorkspacesInBrowser
+      .mockResolvedValueOnce({ workspaces: [OLD] })
+      .mockResolvedValueOnce({
+        workspaces: [OLD, { ...OLD, id: CREATED.workspace.id }],
+      });
+    await mount();
+    await type("Acme");
+    // An older workspace with the same name is not taken for the new one.
+    expect(await submit()).toEqual({ workspaceId: CREATED.workspace.id });
+    expect(createWorkspace).toHaveBeenCalledTimes(1);
+    expect(form.error).toBeNull();
+  });
+
+  it("an unreadable answer and nothing made: the general failure, and a retry sends again", async () => {
+    createWorkspace.mockRejectedValueOnce(new SyntaxError("bad json"));
+    await mount();
+    await type("Acme");
+    expect(await submit()).toBeNull();
+    expect(form.error).toBe(t.failed);
+    expect(await submit()).toEqual({ workspaceId: CREATED.workspace.id });
+    expect(createWorkspace).toHaveBeenCalledTimes(2);
+  });
+
+  it("a lost answer that cannot be checked: a retry checks first and never makes a second one", async () => {
+    // The request is lost on its way back, and so is the check after it.
+    createWorkspace.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    listWorkspacesInBrowser
+      .mockResolvedValueOnce({ workspaces: [OLD] })
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      // Back online: the server had made it.
+      .mockResolvedValueOnce({
+        workspaces: [OLD, { ...OLD, id: CREATED.workspace.id }],
+      });
+    await mount();
+    await type("Acme");
+    expect(await submit()).toBeNull();
+    expect(form.error).toBe(t.unreachable);
+    expect(form.pending).toBe(false);
+    expect(await submit()).toEqual({ workspaceId: CREATED.workspace.id });
+    expect(createWorkspace).toHaveBeenCalledTimes(1);
+  });
+
+  it("the network down before anything is sent: unreachable, and nothing is sent", async () => {
+    listWorkspacesInBrowser.mockRejectedValueOnce(
+      new TypeError("Failed to fetch"),
+    );
+    await mount();
+    await type("Acme");
+    expect(await submit()).toBeNull();
+    expect(form.error).toBe(t.unreachable);
+    expect(createWorkspace).not.toHaveBeenCalled();
   });
 });
