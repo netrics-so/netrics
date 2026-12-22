@@ -2611,3 +2611,8 @@ above, where its statement lives; this list says what changed.
 - Sign-up's own confirmation mail counts against the budget but is never
   refused by it; how many sign-ups one client address makes is bounded
   only by the sign-up rate limit (server review M3).
+- The global error page has no journey and no axe run of its own: it is
+  reached only when the root layout's own reads fail, which a journey on
+  the running stack cannot cause without a test path in the product. Its
+  component test and the close-out's walk (forced on a production build,
+  both languages and schemes) stand for it (tests review M4).

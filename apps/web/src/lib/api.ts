@@ -868,7 +868,7 @@ export function listWorkspacesInBrowser(): Promise<WorkspaceListResponse> {
 
 /**
  * The demo connection and a sample dashboard for an existing workspace
- * (onboarding's "Skip, use demo data", #308). `demoDashboardId` is null
+ * (the Overview's "Explore with demo data", #308). `demoDashboardId` is null
  * when they could not be added.
  */
 export function addDemoContent(

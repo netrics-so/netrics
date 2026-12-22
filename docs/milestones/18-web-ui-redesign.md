@@ -1293,26 +1293,25 @@ Open issues of the stage, one line each, with the stage that owns them:
 - #1372 (stage 5): two Data area helpers still read `DataTable`'s markup
   instead of its `ref`.
 - #1373 (CI): walk first setup through the web page in the `selfhost` job.
-- #1378 (final review's fix wave): a list refresh while a URL-state
-  flyout is open breaks opening by URL after Back.
 - #1383 (CI): a guard that the `netrics-tv` path filter covers every file
   the Swift tests read.
 - #1390 (stage 5): TV mode and the Studio answer an unknown dashboard
   with 200 instead of 404.
 - #1392 (CI): the one-off failures of this stage that passed on a re-run,
   to de-flake together.
-- #1393 (final review's fix wave or stage 5): the global error page is
-  English for a German person when the first load fails.
+- #1393 (stage 5): the global error page is English for a German person
+  when the first load fails.
 - #1396 (stage 5): the Studio's render error is still the old unstyled
   strip.
 - #1397 (server): `POST …/demo` adds a second demo when the workspace
   already has one.
-- #1398 (stage 5 or the final review's fix wave): the Overview's header
-  shows the role in lowercase ("Your role: owner") in English.
 - #1220 (package): small items from the reviews; this stage's deferred
   review findings go to the stage's final review.
 
-Filed at the close-out: #1392, #1393, #1396, #1397 and #1398 (above).
+Filed at the close-out: #1392, #1393, #1396, #1397, #1398 and #1399. The
+stage's fix wave closed #1378 (a refresh while a URL-state flyout is open),
+#1398 (the Overview's role in lowercase) and #1399 (the flyouts' focus
+trap under load).
 
 The stage 1 known gaps owned by stage 4 (tokens outside the root layout,
 the account page's sign-out error) are closed and removed above.
