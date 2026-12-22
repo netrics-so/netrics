@@ -216,6 +216,7 @@ test("a notice raised just before TV mode opens in the same tab does not show th
   const t = text(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   await seed(page, workspaceId);
+  await page.clock.install();
   await openList(page, workspaceId);
   const $ = list(page, locale);
   await $.menu("Sales board").click();
@@ -225,10 +226,18 @@ test("a notice raised just before TV mode opens in the same tab does not show th
     page.getByTestId("notice").filter({ hasText: duplicated }).first(),
   ).toBeVisible();
   await $.menu("Sales board").click();
+  // Time stands still from here: the notice cannot run out on its own
+  // while TV mode loads, so only the wall rule can keep it away.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
   await page.getByRole("menuitem", { name: t.menu.tv }).click();
   await expect(page).toHaveURL(/\/dashboards\/[0-9a-f-]{36}\/tv$/);
-  await expect(page.locator(".studio-header")).toBeVisible();
+  // TV mode's own frame is there (its tiles wait for the clock).
+  await expect(page.getByTestId("shell")).toHaveCount(0);
   await expect(page.getByText(duplicated)).toHaveCount(0);
+  await expect(page.getByTestId("notice")).toHaveCount(0);
+  // And with time running again, the dashboard draws and still no notice.
+  await page.clock.resume();
+  await expect(page.locator(".studio-header")).toBeVisible();
   await expect(page.getByTestId("notice")).toHaveCount(0);
 });
 
