@@ -3,7 +3,9 @@
  * in its own jobs: `gallery` is the gallery spec, the long pole (three
  * whole-page tests per variant); `build` is the Build area's page states
  * (stage 3); `admin` is the Admin area's, the entry pages' and the pages
- * outside the shell (stage 4), on a stack of its own that sends mail
+ * outside the shell (stage 4): `admin.visual.spec.ts` and a spec of a
+ * task's own named `admin-<name>.visual.spec.ts` (`admin-account`), so
+ * parallel tasks do not all append to one file; on a stack of its own that sends mail
  * (playwright.visual.config.ts); `pages` is every other spec, so a new
  * spec is run without a change in CI. Unset (a local run) is every spec
  * of the default stack, so all but `admin`: scripts/visual.sh runs that
@@ -15,7 +17,7 @@ export type VisualSuite = "gallery" | "pages" | "build" | "admin";
 const EVERY_SPEC = "**/*.visual.spec.ts";
 const GALLERY_SPEC = "**/gallery.visual.spec.ts";
 const BUILD_SPEC = "**/build.visual.spec.ts";
-const ADMIN_SPEC = "**/admin.visual.spec.ts";
+const ADMIN_SPEC = "**/admin*.visual.spec.ts";
 
 const SUITES: Record<VisualSuite, { testMatch: string; testIgnore: string[] }> =
   {

@@ -340,12 +340,10 @@ const noNavigatorClipboard = {
  * with it empty. Never add a folder to it for new code.
  */
 export const LEGACY_WEB = [
-  // The pages outside the workspace, file by file: the account settings
-  // and the status page go with stage 4 (the pairing page was rebuilt in
-  // stage 3; the site frame in stage 4's Task 10).
+  // The pages outside the workspace, file by file: the status page goes
+  // with stage 4 (the pairing page was rebuilt in stage 3; the site frame
+  // in stage 4's Task 10, the account page in its Task 18).
   ...[
-    "settings/account/account-forms.tsx", // stage 4
-    "settings/account/page.tsx", // stage 4
     "status/page.tsx", // stage 4
     "status/rendered-at.tsx", // stage 4
   ].map((path) => `apps/web/src/app/(site)/${path}`),
