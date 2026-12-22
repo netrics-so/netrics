@@ -1368,6 +1368,12 @@ exact wording in both languages):
 - Settings (#1387): one Save for the general cards; the read-only view's
   line; the danger card; old anchors moved to Projects and Team.
 
+Recorded, decided by the owner on 2026-12-22 (not open): `netrics-tv`
+runs only when the tvOS app or what it reads changes (#1382); a reviewed
+pull request that touches no tvOS file may merge into the integration
+branch when `netrics-tv` was only cancelled for lack of a runner (the
+final review runs it on the whole branch before `main`).
+
 Earlier owner items listed at the end of the stage 3 ledger are out of
 this stage's scope.
 
