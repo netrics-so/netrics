@@ -92,6 +92,7 @@ function useColumns(selfId: string): DataTableColumn<MemberRow>[] {
                 ? { badges: <StatusChip tone="neutral">{t("you")}</StatusChip> }
                 : {})}
               description={member.email}
+              verbatim
             />
           </span>
         ),

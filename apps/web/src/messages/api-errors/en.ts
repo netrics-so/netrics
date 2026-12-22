@@ -114,6 +114,16 @@ export const apiErrorsEn = {
     membership_exists: "That person is already a member of this workspace.",
     email_delivery_failed:
       "The invitation email could not be sent. Try again later.",
+    email_not_confirmed:
+      "Confirm your address first. Open the link we sent you.",
+    email_already_confirmed: "This address is confirmed already.",
+    email_unusable: "This address cannot be used. Try another one.",
+    email_send_limit: "Too many mails for now. Try again in a few minutes.",
+    email_change_limit:
+      "You changed the address three times today. Try again tomorrow, or sign up again.",
+    confirmation_link_invalid: "This link no longer works.",
+    email_confirmation_off:
+      "This installation sends no mail, so addresses are not confirmed here.",
     invitation_not_found: "This invitation link is not valid.",
     invitation_revoked: "This invitation was withdrawn. Ask for a new one.",
     invitation_used: "This invitation has already been used.",

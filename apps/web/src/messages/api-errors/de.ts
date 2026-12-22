@@ -120,6 +120,18 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
     membership_exists: "Diese Person ist schon Mitglied dieses Workspaces.",
     email_delivery_failed:
       "Die Einladungs-E-Mail konnte nicht gesendet werden. Versuch es später noch einmal.",
+    email_not_confirmed:
+      "Bestätige zuerst deine Adresse. Öffne den Link, den wir dir geschickt haben.",
+    email_already_confirmed: "Diese Adresse ist schon bestätigt.",
+    email_unusable:
+      "Diese Adresse kann nicht verwendet werden. Versuch eine andere.",
+    email_send_limit:
+      "Im Moment zu viele Mails. Versuch es in ein paar Minuten noch einmal.",
+    email_change_limit:
+      "Du hast die Adresse heute dreimal geändert. Versuch es morgen noch einmal oder registriere dich neu.",
+    confirmation_link_invalid: "Dieser Link funktioniert nicht mehr.",
+    email_confirmation_off:
+      "Diese Installation sendet keine Mails, deshalb werden Adressen hier nicht bestätigt.",
     invitation_not_found: "Dieser Einladungslink ist ungültig.",
     invitation_revoked:
       "Diese Einladung wurde zurückgezogen. Bitte um eine neue.",

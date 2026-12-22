@@ -205,4 +205,36 @@ export const authDe: Catalog<typeof authEn> = {
       "Das Passwort konnte nicht geändert werden. Versuch es noch einmal.",
     generic: "Etwas ist schiefgelaufen. Versuch es noch einmal.",
   },
+  confirmAddress: {
+    title: "Bestätige deine Adresse",
+    description:
+      "Wir haben einen Link an {email} geschickt. Öffne ihn, um weiterzumachen. Er gilt 24 Stunden.",
+    check: "Ich habe bestätigt",
+    notYet: "Noch nicht bestätigt. Öffne zuerst den Link in der Mail.",
+    resend: "Link noch einmal senden",
+    resent: "Noch einmal an {email} gesendet.",
+    cooldown: "Du kannst ihn in {seconds} s noch einmal senden.",
+    tooMany:
+      "Im Moment zu viele Mails. Versuch es in ein paar Minuten noch einmal.",
+    sendFailed: "Die Mail konnte nicht gesendet werden.",
+    wrongAddress: "Falsche Adresse?",
+    change: "Adresse ändern und senden",
+    unusable: "Diese Adresse kann nicht verwendet werden. Versuch eine andere.",
+    changeLimit:
+      "Du hast die Adresse heute dreimal geändert. Versuch es morgen noch einmal oder registriere dich neu.",
+    help: "Nichts angekommen? Sieh im Spam-Ordner nach oder sende den Link noch einmal.",
+    landingText: "Noch ein Klick und deine Adresse ist bestätigt.",
+    confirm: "Adresse bestätigen",
+    doneTitle: "Adresse bestätigt",
+    doneSignedOut:
+      "{confirmed} ist bestätigt. Melde dich an, um weiterzumachen.",
+    doneOther: "{confirmed} ist jetzt bestätigt.",
+    signedInHere: "Dieser Browser ist als {signedIn} angemeldet.",
+    stay: "Mit diesem Konto weitermachen",
+    switchAccount: "Konto wechseln",
+    signIn: "Anmelden",
+    invalidTitle: "Dieser Link funktioniert nicht mehr",
+    invalidText: "Melde dich an und sende einen neuen.",
+    sendNew: "Neuen Link senden",
+  },
 };

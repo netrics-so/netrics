@@ -151,49 +151,32 @@ test("GET /reset-password, /setup, /invite/x and /confirm-email answer with Refe
   const expectTokenHeaders = (
     response: { status(): number; headers(): Record<string, string> },
     what: string,
-    cacheControl: "exact" | "directive",
   ) => {
     expect(response.status(), what).toBeLessThan(500);
     const headers = response.headers();
     expect(headers["referrer-policy"], what).toBe("no-referrer");
-    if (cacheControl === "exact") {
-      // Exactly the config's value: a rendered page without the entry
-      // would carry Next's own longer value, which holds no-store too.
-      expect(headers["cache-control"], what).toBe("no-store");
-    } else {
-      expect(
-        (headers["cache-control"] ?? "").split(",").map((d) => d.trim()),
-        what,
-      ).toContain("no-store");
-    }
+    // Exactly the config's value: a rendered page without the entry
+    // would carry Next's own longer value, which holds no-store too.
+    expect(headers["cache-control"], what).toBe("no-store");
   };
   for (const path of [
     "/reset-password?token=header-check",
     "/reset-password?error=INVALID_TOKEN",
     "/setup?token=header-check",
     "/invite/header-check",
+    "/confirm-email?token=header-check",
   ]) {
     expectTokenHeaders(
       await page.request.get(path, { maxRedirects: 0 }),
       `GET ${path}`,
-      "exact",
     );
   }
-  // No page yet (Task 12 adds it): Next answers its not-found page with its
-  // own Cache-Control, which holds the no-store directive. Exact once the
-  // page exists.
-  expectTokenHeaders(
-    await page.request.get("/confirm-email?token=header-check", {
-      maxRedirects: 0,
-    }),
-    "GET /confirm-email",
-    "directive",
-  );
   // A submit before hydration posts the form to its own URL, token and
   // all (method="post"): that answer carries the headers too.
   for (const path of [
     "/reset-password?token=header-check",
     "/setup?token=header-check",
+    "/confirm-email?token=header-check",
   ]) {
     expectTokenHeaders(
       await page.request.post(path, {
@@ -201,7 +184,6 @@ test("GET /reset-password, /setup, /invite/x and /confirm-email answer with Refe
         form: { password: "header-check-password" },
       }),
       `POST ${path}`,
-      "exact",
     );
   }
   // And a page without a token keeps the site's policy.

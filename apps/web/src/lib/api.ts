@@ -182,6 +182,10 @@ import {
   invitationPreviewResponseSchema,
   invitationResponseSchema,
   meResponseSchema,
+  changeEmailRequestSchema,
+  confirmEmailRequestSchema,
+  confirmEmailResponseSchema,
+  type ConfirmEmailResponse,
   memberListResponseSchema,
   memberResponseSchema,
   observationListResponseSchema,
@@ -897,6 +901,59 @@ export function setMyLocale(locale: Locale | null): Promise<MeResponse> {
     "PATCH",
     "/v1/me",
     updateMeRequestSchema.parse({ locale }),
+  );
+}
+
+/*
+ * Confirm your address (spec "Confirm your address"): the confirm step's
+ * two requests and the link's one. Each goes through the web app's /v1
+ * proxy, which states the client address the API counts the mail budget
+ * by (5 sends in 15 minutes per account and per client address).
+ */
+
+/**
+ * Sends the confirmation link again, to the session's own address (the
+ * route takes no address). 204 also for a confirmed account; 429
+ * `email_send_limit`, 502 `email_delivery_failed` as ApiError.
+ */
+export async function resendConfirmation(): Promise<void> {
+  // An empty JSON object: a body that is not JSON is a 400.
+  const response = await fetch("/v1/me/email-confirmation", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  if (!response.ok) throw await readError(response);
+}
+
+/**
+ * Changes an unconfirmed account's address and mails the new one a link;
+ * the answer holds the address the server now holds. 400
+ * `email_unusable` (no address, or one that has an account: one answer),
+ * 429 `email_change_limit` or `email_send_limit`, 403
+ * `email_already_confirmed` or `email_confirmation_off`, 502
+ * `email_delivery_failed` (changed, not mailed) as ApiError.
+ */
+export function changeUnconfirmedEmail(email: string): Promise<MeResponse> {
+  return browserSend(
+    meResponseSchema,
+    "PATCH",
+    "/v1/me/email",
+    changeEmailRequestSchema.parse({ email }),
+  );
+}
+
+/**
+ * Confirms the address of the mailed link's token (in the body, never
+ * the URL). 400 `confirmation_link_invalid` for every bad token, and for
+ * an address confirmed already, as ApiError.
+ */
+export function confirmEmail(token: string): Promise<ConfirmEmailResponse> {
+  return browserSend(
+    confirmEmailResponseSchema,
+    "POST",
+    "/v1/email-confirmation",
+    confirmEmailRequestSchema.parse({ token }),
   );
 }
 

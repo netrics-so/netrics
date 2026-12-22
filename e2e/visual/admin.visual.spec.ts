@@ -14,7 +14,7 @@ import {
 } from "./admin-seed.ts";
 import { shellEn } from "../../apps/web/src/messages/shell/en.ts";
 import { shellDe } from "../../apps/web/src/messages/shell/de.ts";
-import { newWorkspaceText } from "../support/entry.ts";
+import { authText, newWorkspaceText } from "../support/entry.ts";
 import { ENTRY_TARGET, checkAdminPage, openAdminPage } from "./admin-page.ts";
 import {
   entryVariants,
@@ -654,6 +654,97 @@ test.describe("setup", () => {
         "off",
       );
       await checkAdminPage(page, "setup", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+/*
+ * Confirm your address (Task 12). `confirm-step`: `/` for a signed-in
+ * account whose address is not confirmed (the `admin` stack sends mail,
+ * so the gate is on), "Wrong address?" open with the address selected.
+ * `confirm-landing`: the mailed link (from the sink) opened signed out,
+ * before the press; the token is in the URL only, never in the picture.
+ * `confirm-done`: pressed in that signed-out context ("Sign in to go
+ * on", the address named after the press).
+ */
+const confirmAddressText = (locale: Variant["locale"]) =>
+  authText(locale).confirmAddress;
+
+test.describe("confirm-step", () => {
+  entryVariants((v) => {
+    test(`confirm-step ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(page, context, v, () => "/", {
+        account: "unconfirmed",
+      });
+      const t = confirmAddressText(v.locale);
+      await hydrated(page.getByRole("button", { name: t.check, exact: true }));
+      await page.getByText(t.wrongAddress, { exact: true }).click();
+      await expect(page.getByRole("textbox")).toBeFocused();
+      await expect(page.getByTestId("entry-account")).toBeVisible();
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "confirm-step", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+/**
+ * The signed-out page of the seed account's mailed link, before the
+ * press: the seed signs up (the mail goes to the sink) and signs out.
+ */
+async function openConfirmLink(
+  page: Page,
+  context: BrowserContext,
+  v: Variant,
+) {
+  const seed = await openAdminPage(page, context, v, () => "/confirm-email", {
+    account: "unconfirmed",
+  });
+  const mail = await waitForMail(seed.email, {
+    subject: mailSubject(v.locale, "verification"),
+  });
+  const out = await page.request.post("/api/auth/sign-out", {
+    headers: { origin: ORIGIN },
+  });
+  expect(out.status()).toBe(200);
+  await page.goto(mail.link);
+  await expect(page).toHaveURL(/\/confirm-email\?token=[^&]+$/);
+  const t = confirmAddressText(v.locale);
+  const confirm = page.getByRole("button", { name: t.confirm, exact: true });
+  await hydrated(confirm);
+  return { seed, confirm, t };
+}
+
+test.describe("confirm-landing", () => {
+  entryVariants((v) => {
+    test(`confirm-landing ${v.id}`, async ({ page, context }) => {
+      await openConfirmLink(page, context, v);
+      await expect(page.getByTestId("entry-account")).toHaveCount(0);
+      await checkAdminPage(page, "confirm-landing", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+test.describe("confirm-done", () => {
+  entryVariants((v) => {
+    test(`confirm-done ${v.id}`, async ({ page, context }) => {
+      const { seed, confirm, t } = await openConfirmLink(page, context, v);
+      await confirm.click();
+      const done = page.getByTestId("confirm-done");
+      await expect(done).toContainText(
+        t.doneSignedOut.replace("{confirmed}", seed.email),
+      );
+      await expect(page).toHaveURL(`${ORIGIN}/confirm-email`);
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "confirm-done", v, {
         viewport: true,
         target: page.locator(ENTRY_TARGET),
       });

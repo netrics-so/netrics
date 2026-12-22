@@ -22,7 +22,7 @@ type Fields = "email" | "password";
 function SignIn({
   submit,
 }: {
-  submit: (data: FormData) => Promise<EntryFailure<Fields> | null>;
+  submit: (data: FormData) => Promise<EntryFailure<Fields> | null | "done">;
 }) {
   const form = useEntryForm<Fields>({ submit, clearOnFormError: "password" });
   return (
@@ -65,7 +65,7 @@ afterEach(async () => {
 });
 
 async function render(
-  submit: (data: FormData) => Promise<EntryFailure<Fields> | null>,
+  submit: (data: FormData) => Promise<EntryFailure<Fields> | null | "done">,
 ) {
   root = createRoot(container);
   await act(async () =>
@@ -154,6 +154,28 @@ describe("useEntryForm", () => {
     // It worked: still pending while the page moves on.
     await act(async () => finish(null));
     expect(form().getAttribute("aria-busy")).toBe("true");
+  });
+
+  it('"done": it worked and the page stays; usable again, the last failure gone', async () => {
+    const submit = vi
+      .fn<(data: FormData) => Promise<EntryFailure<Fields> | null | "done">>()
+      .mockResolvedValueOnce({ field: "email", message: "Taken." })
+      .mockResolvedValueOnce("done")
+      .mockResolvedValueOnce("done");
+    await render(submit);
+    await send();
+    expect(
+      container.querySelector('[data-testid="email-error"]')!.textContent,
+    ).toBe("Taken.");
+    await send();
+    expect(form().getAttribute("aria-busy")).toBe("false");
+    expect(field("email").disabled).toBe(false);
+    expect(
+      container.querySelector('[data-testid="email-error"]')!.textContent,
+    ).toBe("");
+    // And it can be sent again.
+    await send();
+    expect(submit).toHaveBeenCalledTimes(3);
   });
 
   it("after a failure it can be sent again", async () => {

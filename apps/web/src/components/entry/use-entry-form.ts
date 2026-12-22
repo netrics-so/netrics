@@ -50,11 +50,13 @@ export type EntryFormOptions<F extends string> = {
   /**
    * Sends the form. Resolves with a failure to show, or null when it
    * worked and `submit` has navigated (the form stays pending until the
-   * page is gone). Expected failures (a refused password, the network)
-   * are returned with their own message, not thrown; a throw shows the
-   * general failure (see above).
+   * page is gone), or "done" when it worked and the page stays (it shows
+   * the result itself, as the confirm step's "Wrong address?" does): the
+   * form is usable again and the last failure goes. Expected failures (a
+   * refused password, the network) are returned with their own message,
+   * not thrown; a throw shows the general failure (see above).
    */
-  submit: (data: FormData) => Promise<EntryFailure<F> | null>;
+  submit: (data: FormData) => Promise<EntryFailure<F> | null | "done">;
   /** Emptied after a failure that belongs to no field (the password). */
   clearOnFormError?: F;
 };
@@ -113,7 +115,7 @@ export function useEntryForm<F extends string>({
       const data = new FormData(element);
       running.current = true;
       setPending(true);
-      let failure: EntryFailure<F> | null;
+      let failure: EntryFailure<F> | null | "done";
       try {
         failure = await submit(data);
       } catch {
@@ -121,6 +123,13 @@ export function useEntryForm<F extends string>({
         failure = { message: general };
       }
       if (!failure) return; // It worked; the page moves on.
+      if (failure === "done") {
+        // It worked and the page stays: usable again, nothing to tell.
+        running.current = false;
+        setPending(false);
+        setShown(null);
+        return;
+      }
       if (failure.field === undefined && clearOnFormError) {
         const cleared = control(element, clearOnFormError);
         if (cleared instanceof HTMLInputElement) cleared.value = "";

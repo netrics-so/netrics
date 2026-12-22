@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@netrics/ui/components/button";
+import { Verbatim } from "@netrics/ui/components/verbatim";
 
 import { useT } from "@/lib/i18n/client";
 import { useSignOut } from "@/lib/use-sign-out";
@@ -19,7 +20,11 @@ export function EntryAccount({ email }: { email: string }) {
       data-testid="entry-account"
       className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-5 text-ink-muted"
     >
-      <span className="min-w-0 break-words">{t("signedInAs", { email })}</span>
+      <span className="min-w-0 break-words">
+        {t.rich("signedInAs", {
+          email: <Verbatim key="email">{email}</Verbatim>,
+        })}
+      </span>
       <Button
         variant="ghost"
         size="small"
