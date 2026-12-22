@@ -2518,3 +2518,5 @@ above, where its statement lives; this list says what changed.
 
 - Tablet: the logo at the start of the block's column (Task 3's review),
   not at the start of the band.
+- Dark theme: a hairline in `--line` on the form pane's end edge (Task
+  3's re-review).

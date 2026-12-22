@@ -551,8 +551,9 @@ container and how baselines are made.
 - Checkbox rows: a list of things to tick, each with a second line (the
   sources of an install, the screens to show a dashboard on), is a
   `FieldGroup` whose rows are `Checkbox`es with `description`. The row
-  is the label: the whole row (at least 44 px) is the target, and the
-  description is read with the box. Status chips go in `badges`, at the
+  is the label (at least 44 px): the box and the label's text are the
+  target; the description and an error line are read with the box but a
+  click on them does not tick it. Status chips go in `badges`, at the
   row's end (a screen's "Online"): read after the description, never
   focusable, a tap on them ticks the row; never controls. A limit
   ("Choose at most 5") is the group's `error`. A row that cannot be
@@ -566,7 +567,9 @@ container and how baselines are made.
   the row's last line in Field's error look and describes the box
   (`aria-invalid`). Its `label` may hold `TextLink`s (the terms' names,
   opening in a new tab): a click on a link follows it and does not tick
-  the box. Never ticked in advance.
+  the box, nor does a click on the error line (no consent by accident).
+  Never ticked in advance. Error lines (Field's and the box's) are not
+  hyphenated: they break between words.
 - `Actions` is the row of buttons under a form or part of one: it wraps
   and `align="end"` puts the buttons at the end (below 720 px they are
   44 px high, as every Button is there). `besideFields` is for buttons in one row with

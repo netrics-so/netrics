@@ -158,6 +158,20 @@ test("?next=//example.org and ?next=https://example.org land on /", async ({
   }
 });
 
+test("a next with a control character stays on this origin", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const account = newAccount(locale);
+  await createAccount(page, locale, account);
+  const hostile = "/\t/example.org";
+  // After signing in through the form, and signed in on a second visit.
+  await signInThroughPage(page, locale, account, hostile);
+  await expect(page).toHaveURL(`${ORIGIN}/`);
+  await page.goto(`/login?next=${encodeURIComponent(hostile)}`);
+  await expect(page).toHaveURL(`${ORIGIN}/`);
+});
+
 test("Back after sign-in does not return to /login", async ({
   page,
 }, testInfo) => {

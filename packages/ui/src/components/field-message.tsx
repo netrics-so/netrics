@@ -42,9 +42,12 @@ export function OptionalMarker({ label }: { label?: string | undefined }) {
 /**
  * The error line's look (Field's, a Checkbox's): 12 px, the bad colour,
  * an error icon first so it does not rely on colour (FieldErrorText).
+ * No automatic hyphenation: a line a person must act on breaks between
+ * words ("erstellen", not "erstel-len"); only a word longer than the
+ * line breaks inside.
  */
 export const FIELD_ERROR =
-  "m-0 flex items-start gap-1.5 text-xs leading-4 font-[540] break-words hyphens-auto text-bad";
+  "m-0 flex items-start gap-1.5 text-xs leading-4 font-[540] break-words text-bad";
 
 /** The error line's content: the icon, then the text (in `lang` when given). */
 export function FieldErrorText({

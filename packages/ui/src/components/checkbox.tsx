@@ -1,7 +1,7 @@
 "use client";
 
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type MouseEvent, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -14,7 +14,8 @@ import type { CheckedProps } from "./switch";
  * Registry item (shadcn base-nova "checkbox", Base UI), restyled: a 20 px
  * box with the small radius, its border in --ink-faint (3:1), filled with
  * the accent and an on-accent tick when checked. The row is a <label>
- * at least 44 px tall, so clicking the text toggles; the box is named by
+ * at least 44 px tall, so clicking the label's text toggles (not its
+ * description or error line, which only describe it); the box is named by
  * the label and described by the optional description. Disabled fades
  * the row; read-only keeps it fully legible and its border at 3:1 (an
  * unticked box on a muted fill, a ticked one in the muted ink instead of
@@ -49,6 +50,15 @@ import type { CheckedProps } from "./switch";
  * after the description (`aria-describedby`), never focusable. Not for
  * controls: a row's own actions do not belong in a label.
  */
+
+/**
+ * A click on the description or the error line reads it, it does not
+ * tick the box: the label's activation is cancelled there. Both stay
+ * linked to the box through aria-describedby.
+ */
+function notTheBox(event: MouseEvent<HTMLElement>) {
+  event.preventDefault();
+}
 
 export type CheckboxProps = CheckedProps & {
   /** The row's text; it names the box. Inline links are allowed. */
@@ -168,7 +178,8 @@ export function Checkbox({
         {description ? (
           <span
             id={descriptionId}
-            className="text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted"
+            onClick={notTheBox}
+            className="cursor-default text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted"
           >
             {description}
           </span>
@@ -187,7 +198,8 @@ export function Checkbox({
           <span
             id={errorId}
             data-slot="checkbox-error"
-            className={cn(FIELD_ERROR, "mt-1")}
+            onClick={notTheBox}
+            className={cn(FIELD_ERROR, "mt-1 cursor-default")}
           >
             <FieldErrorText error={error} />
           </span>
