@@ -629,3 +629,34 @@ test.describe("projects", () => {
     });
   });
 });
+
+/*
+ * First setup (Task 14). Every stack here runs with open sign-up, where
+ * `/setup` redirects to `/login`: the state is the app's own SetupBlock
+ * on the entry frame's gallery page (`?example=setup`, on a pretend
+ * sender), as an operator sees it with NETRICS_SETUP_TOKEN set (the
+ * field empty).
+ */
+test.describe("setup", () => {
+  entryVariants((v) => {
+    test(`setup ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(
+        page,
+        context,
+        v,
+        () => "/gallery/entry-frame?example=setup",
+        { account: "none" },
+      );
+      const form = page.getByTestId("setup-form");
+      await hydrated(form.locator('button[type="submit"]'));
+      await expect(form.locator('input[name="token"]')).toHaveAttribute(
+        "autocomplete",
+        "off",
+      );
+      await checkAdminPage(page, "setup", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});

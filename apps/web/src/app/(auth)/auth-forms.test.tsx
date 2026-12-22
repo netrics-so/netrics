@@ -3,21 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { Locale } from "@netrics/domain";
 
 import { InvitationActions } from "./invite/[token]/invitation-actions";
-import { SetupForm } from "./setup/setup-form";
 import { renderI18n } from "@/lib/i18n/test-render";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {} }),
 }));
-
-function forms(locale: Locale) {
-  return renderI18n(
-    <>
-      <SetupForm initialToken="" />
-    </>,
-    locale,
-  );
-}
 
 function invitation(locale: Locale, signedInEmail: string | null) {
   return renderI18n(
@@ -31,28 +21,6 @@ function invitation(locale: Locale, signedInEmail: string | null) {
 }
 
 describe("auth forms", () => {
-  it("render in English", () => {
-    const html = forms("en");
-    for (const text of ["Setup token", "Create owner account", "Password"]) {
-      expect(html).toContain(text);
-    }
-  });
-
-  it("render in German", () => {
-    const html = forms("de");
-    for (const text of [
-      "Einrichtungs-Token",
-      "Inhaber-Konto erstellen",
-      "Passwort",
-      "E-Mail",
-    ]) {
-      expect(html).toContain(text);
-    }
-    for (const english of ["Sign in", "Create account", "Email", "Password<"]) {
-      expect(html).not.toContain(english);
-    }
-  });
-
   it("word the invitation in both languages", () => {
     expect(invitation("en", null)).toContain("Create account and join");
     expect(invitation("de", null)).toContain("Konto erstellen und beitreten");

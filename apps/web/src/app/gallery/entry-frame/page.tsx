@@ -7,7 +7,7 @@ import { PageState } from "@netrics/ui/components/page-state";
 import { EntryShell } from "@/components/entry/entry-shell";
 import { getT } from "@/lib/i18n/server";
 
-import { EntryFrameDemo } from "./entry-frame-demo";
+import { EntryFrameDemo, SetupExample } from "./entry-frame-demo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT("gallery.entryFrame");
@@ -24,6 +24,12 @@ type State = "short" | "long" | "done";
  * PageState at heading level 1 in place of the form); ?account=1 adds
  * the footer's "Signed in as" line. Checked by e2e/shell-entry.spec.ts
  * and the visual checks (gallery.visual.spec.ts, "entry frame").
+ *
+ * ?example=setup is an app page's own block instead: the first setup's
+ * SetupBlock (empty, as with NETRICS_SETUP_TOKEN set), whose page
+ * redirects away on every stack with open sign-up; its state is snapped
+ * here (admin.visual.spec.ts, "setup"). Like every example here it is
+ * inert: its sender is a pretend one (entry-frame-demo.tsx).
  */
 export default async function EntryFrameGalleryPage({
   searchParams,
@@ -38,7 +44,9 @@ export default async function EntryFrameGalleryPage({
     <EntryShell
       account={query.account === "1" ? { email: "dana@example.org" } : null}
     >
-      {state === "done" ? (
+      {query.example === "setup" ? (
+        <SetupExample />
+      ) : state === "done" ? (
         <PageState
           kind="success"
           headingLevel={1}

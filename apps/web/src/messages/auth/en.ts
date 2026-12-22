@@ -130,6 +130,9 @@ export const authEn = {
     submit: "Create owner account",
     pending: "Setting up…",
     invalidToken: "The setup token is invalid or was already used.",
+    tokenMissing: "Enter the setup token.",
+    /** The token field's show/hide toggle. */
+    showToken: "Show token",
   },
   passwordReset: {
     forgotTitle: "Reset your password",
