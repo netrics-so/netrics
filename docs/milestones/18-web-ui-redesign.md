@@ -1081,7 +1081,7 @@ the merge to `main`" above.
 | 21   | #1374 | Team: invitations table, invite flyout, shown once, revoke; palette and hash       | #1377 |
 | 22   | #1361 | Projects: table, tiles, flyout, archive                                            | #1362 |
 | 23   | #1386 | Settings: one form, read-only view, danger zone, anchors                           | #1387 |
-| 24   | #1391 | Cleanup and stage close-out                                                        | ⟨PR⟩  |
+| 24   | #1391 | Cleanup and stage close-out                                                        | #1394 |
 
 Outside the task list: CI runs `netrics-tv` only when the tvOS app or
 what it reads changes (#1381 in #1382; on pull requests it is skipped
@@ -1109,7 +1109,25 @@ boundary files beside it, the six data editor files, the goal form, the
 connector icon, the project select). `e2e/visual/snap.css` is gone (its
 one rule hid an attribute nothing sets since the look switcher went).
 
-⟨RUNS⟩
+The close-out ran every check on the branch. Locally, on a machine busy
+with other projects (load average 50 to 136): the format, lint and type
+checks; unit tests (13,411: 13,384 passed, 6 skipped, 21 timed out under
+the load in 17 files, which all passed when run again with three
+workers); the web build check and the OpenAPI check; every journey in
+English and German (1,306 passed, 8 skipped, 4 failed once and passed on
+a re-run: two known, `developer-products` with #1322's
+`version_conflict`, and two added to #1392); the mail journeys (27
+passed). The visual checks could not complete locally: in the
+pinned container (emulated amd64, sharing Docker with other projects'
+busy stacks) the Build suite (267) and the Data suite (176) passed in
+Chromium, then the gallery's whole-page tests, a second pages run and a
+Chromium-only `tv-safety` and `admin` run failed on timeouts and
+browser crashes (none reported an image difference) and were stopped. CI on this close-out's pull request (#1394) ran
+every suite in every engine and passed (one Chromium gallery shard after
+one re-run of the known screenshot timeout).
+
+**Expected failures:** none. No journey is marked `test.fixme`; the
+skipped journeys are language-specific on purpose.
 
 ### Baselines and engine time
 
@@ -1144,13 +1162,13 @@ Build suite's "Get started" cards, Task 17, 5. Within the stage, Task 11
 retook 38 of Task 3's entry images and Task 21 14 of Task 20's Team
 images.
 
-Engine time on CI (the last task's run, #1389, on the whole stage's
+Engine time on CI (this close-out's run, #1394, on the whole stage's
 suites, three workers per job), with the new `admin` suite in its own job
-per engine: Chromium admin 6.5 minutes, build 10.8, pages 12.5, gallery
-10.8 and 6.6; Firefox admin 3.3, build 4.3, pages 10.4, gallery 11.8 and
-9.7; WebKit admin 3.1, build 4.8, pages 13.6, gallery 7.7, 10.2, 10.2 and
-10.4. Every job is under the budget (about 15 of its 30 minutes,
-`ci.yml`); WebKit's pages job is the closest. ⟨LOCALVISUAL⟩
+per engine: Chromium admin 7.2 minutes, build 7.9, pages 12.2, gallery
+9.2 and 8.5; Firefox admin 3.8, build 3.8, pages 7.9, gallery 7.2 and
+10.6; WebKit admin 3.5, build 4.6, pages 10.5, gallery 7.6, 8.6, 7.3 and
+8.2. Every job is under the budget (about 15 of its 30 minutes,
+`ci.yml`); Chromium's pages job is the closest.
 
 ### Spec walk
 
