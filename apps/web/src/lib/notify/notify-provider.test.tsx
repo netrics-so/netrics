@@ -3,6 +3,7 @@ import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { NoticeAnnouncer } from "@/components/shell/notice-parts";
 import {
   ANNOUNCE_AFTER_MS,
   OutsideShellNotices,
@@ -251,11 +252,21 @@ describe("NotifyProvider", () => {
 });
 
 describe("who draws: the shell or OutsideShellNotices", () => {
-  /** A stand-in for the shell: it says it is mounted and draws the notice. */
+  /**
+   * A stand-in for the shell: it says it is mounted, draws the notice and
+   * reads it out, as the shell's views do.
+   */
   function Shell() {
     useShellNotices();
     const { current } = useNoticeView();
-    return <p data-testid="shell-view">{current?.notice.title}</p>;
+    return (
+      <>
+        <p data-testid="shell-view">{current?.notice.title}</p>
+        <div data-testid="shell-announcer">
+          <NoticeAnnouncer />
+        </div>
+      </>
+    );
   }
 
   let setShell: (on: boolean) => void = () => {};
@@ -298,9 +309,15 @@ describe("who draws: the shell or OutsideShellNotices", () => {
     await act(async () => void notify(success("Saved")));
     expect(shellView()?.textContent).toBe("Saved");
     expect(bar()).toBeNull();
+    // Only the shell's own announcer: none from OutsideShellNotices.
     expect(
-      container.querySelector('[data-testid="notice-announcer-polite"]'),
-    ).toBeNull();
+      container.querySelectorAll('[data-testid="notice-announcer-polite"]'),
+    ).toHaveLength(1);
+    expect(
+      container
+        .querySelector('[data-testid="notice-announcer-polite"]')!
+        .closest('[data-testid="shell-announcer"]'),
+    ).not.toBeNull();
   });
 
   it("unmounting the shell hands over", async () => {
@@ -312,6 +329,12 @@ describe("who draws: the shell or OutsideShellNotices", () => {
     await act(async () => setShell(false));
     expect(shellView()).toBeNull();
     expect(bar()?.textContent).toContain("Ready");
+    // The shell's announcer read it out; the one outside does not again.
+    await advance(ANNOUNCE_AFTER_MS);
+    expect(
+      container.querySelector('[data-testid="shell-announcer"]'),
+    ).toBeNull();
+    expect(polite()).toBe("");
     // And back: the shell takes it again.
     await act(async () => setShell(true));
     expect(shellView()?.textContent).toBe("Ready");
@@ -332,7 +355,7 @@ describe("who draws: the shell or OutsideShellNotices", () => {
         null)
       : null;
 
-  it("a success and an error pushed behind a sticky notice are both seen and announced, and the sticky notice returns", async () => {
+  it("a success and an error pushed behind a sticky notice are both seen and announced, and the sticky notice returns, shown but not read out again", async () => {
     await mount(<App shell={false} />);
     await act(async () => {
       notify({ kind: "info", title: "Ready", sticky: true });
@@ -353,9 +376,10 @@ describe("who draws: the shell or OutsideShellNotices", () => {
     expect(barTitle()).toBe("Couldn't save");
     expect(assertive()).toBe("Couldn't save");
     await advance(NOTICE_MS + 400);
-    // Back, and still sticky.
+    // Back, and still sticky; it was heard once, so it is not read again
+    // after every result.
     expect(barTitle()).toBe("Ready");
-    expect(polite()).toBe("Ready");
+    expect(polite()).toBe("");
     await advance(NOTICE_MS * 5);
     expect(barTitle()).toBe("Ready");
   });
