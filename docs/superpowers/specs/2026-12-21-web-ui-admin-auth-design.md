@@ -297,7 +297,8 @@ Recorded from the code so that no task trades one away. Each has a test in
   `confirmAddress.tooMany`). No page retries by itself.
 - **`next`** is read on `/login` only, through `safeNextPath`
   (`web/lib/next-path.ts`: a path that starts with one `/`, no `//`, no
-  backslash). Sign-in replaces the history entry, so Back does not return
+  backslash; hardened since against control characters and other values
+  that would leave the site, see "While building"). Sign-in replaces the history entry, so Back does not return
   to a sign-in page that would send the person on again.
 - **Enumeration.** Forgot-password gives the same answer for every address.
   Sign-in has one message for an unknown address and a wrong password

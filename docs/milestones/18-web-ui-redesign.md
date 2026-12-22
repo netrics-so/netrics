@@ -743,16 +743,22 @@ The windows between the two deploys, and what the operator does:
 - **The reset mail is sent without the request waiting for it** (Task 13,
   in `apps/server/src/auth/index.ts`): the answer comes as fast for an
   address with an account as for one without, and a failed send is
-  logged without the address, the link or the token. The reset page no
-  longer says that the mail could not be sent.
+  logged by the request's own line ("password reset email not sent")
+  with the error's name only: no address, link or token. The mailer's own
+  failure line (`apps/server/src/mail/mailer.ts`, SMTP failure or SMTP
+  not configured) still names the recipient's address until #1367 is
+  fixed. The reset page no longer says that the mail could not be sent.
 - **Re-inviting an address** replaces its open invitation only if the
   caller may revoke that invitation (403 `invitation_not_replaceable`
   otherwise), and every replacement is audited (Task 21, above).
-- **TV mode, the Studio and kiosk addresses** answer an unknown page with
-  a bare "404" and one line, and a render error in TV mode with one bare
-  line: no frame, no link, no button (`app/not-found.tsx` through
-  `lib/screen-surface.ts`, Task 19). The Studio's render error keeps its
-  Retry and its way back.
+- **TV mode, the Studio and kiosk addresses** show an unknown page as a
+  bare "404" heading and one line, and a render error in TV mode as one
+  bare line: no frame, no link, no button (`app/not-found.tsx` through
+  `lib/screen-surface.ts`, Task 19). The response status is 404 for a
+  kiosk address but 200 for an unknown dashboard in TV mode or the
+  Studio (#1390), and 200 for the TV render error (the `[dashboardId]/loading.tsx`
+  state streams first). The Studio's render error keeps its Retry and its way back
+  (in the old style until stage 5, #1396).
 - **The sign-in page's `next`** (`safeNextPath`, `web/lib/next-path.ts`)
   is hardened against control characters and other values that would
   leave the site, and refuses `/api` paths (Task 11). The fix is on this
@@ -1120,9 +1126,10 @@ a re-run: two known, `developer-products` with #1322's
 passed). The visual checks could not complete locally: in the
 pinned container (emulated amd64, sharing Docker with other projects'
 busy stacks) the Build suite (267) and the Data suite (176) passed in
-Chromium, then the gallery's whole-page tests, a second pages run and a
-Chromium-only `tv-safety` and `admin` run failed on timeouts and
-browser crashes (none reported an image difference) and were stopped. CI on this close-out's pull request (#1394) ran
+Chromium, then the gallery's whole-page tests in Chromium, a second run
+of the pages suite and a Chromium-only `tv-safety` run failed on
+timeouts and browser crashes (none reported an image difference) and
+were stopped; the `admin` suite was not run locally. CI on this close-out's pull request (#1394) ran
 every suite in every engine and passed (one Chromium gallery shard after
 one re-run of the known screenshot timeout).
 
@@ -1184,12 +1191,17 @@ and invite flyouts, Projects (active, archived, the rename flyout),
 Settings, Account, `/devices/approve`, `/?new=1` and someone else's
 workspace. Light and dark, English and German, at 320, 375, 768, 1,280 and
 1,920 px (560 screenshots), with a horizontal-overflow check at each: none
-overflows. The keyboard once per page in both languages at 1,280 px: every
-stop has a name, the order follows the page (logo, the block's fields,
-the password's toggle, "Forgot password?" after it, the primary button,
-the quiet links, the footer; in the shell the skip link first), focus
-stays inside an open flyout, and the table rows show their focus on the
-row. The first run once per language at 375 px through the pages (create
+overflows (that check measured the document only; the shell scrolls in
+its own content container, see the retake below). The keyboard once per
+page in both languages at 1,280 px: every stop the probe could read has
+a name (the logo link's name is in its drawing, which the probe does not
+read), the order follows the page (logo, the block's fields, the
+password's toggle, "Forgot password?" after it, the primary button, the
+quiet links, the footer; in the shell the skip link first), and the
+table rows show their focus on the row. Focus stayed inside the invite
+and project flyouts in a dedicated check in both languages; one earlier
+German pass of the member flyout showed focus leaving it, which that
+check did not reproduce. The first run once per language at 375 px through the pages (create
 account, name your workspace, the Overview): no overflow. On the `mail`
 stack, once per language at 1,280 and 375 px (52 screenshots): sign-up
 with the terms box (refused unticked, with the box's error), the confirm
@@ -1204,25 +1216,37 @@ languages and both schemes at 1,280 and 320 px: 500, its own tokens and
 logo, one "Reload" as the first tab stop, no frame, no overflow; in
 English also for a German account (#1393).
 
-| Spec section                                                               | State                                                                                                         | Issue        |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------ |
-| The entry frame: two panes, one column on tablets and phones, logo, footer | Met; the tablet logo at the block's column and the dark hairline as corrected                                 | –            |
-| Sign in, create account, the terms box                                     | Met; the box's error unticked, links to both addresses                                                        | –            |
-| Forgot password and new password                                           | Met; the invalid link's state with "Request a new link"                                                       | –            |
-| First setup                                                                | Met on an open installation (sends to sign-in); the closed walk is #1373                                      | #1373        |
-| Invitation: signed out, someone else, unknown                              | Met                                                                                                           | –            |
-| Confirm your address: the step, resend, the landing in its three outcomes  | Met on the `mail` stack in both languages                                                                     | –            |
-| Name your workspace and the new-workspace page                             | Met; "Back to {workspace}" and "Sign out" on `/?new=1`                                                        | –            |
-| The first run: "Get started", demo data, Hide                              | Met; the chips "Next step" and "Demo data added" look alike (owner)                                           | Owner        |
-| Team: members, invitations, member and invite flyouts                      | Met; three-line rows on phones, as corrected                                                                  | –            |
-| Projects: tiles, table, flyout, archived                                   | Met                                                                                                           | –            |
-| Settings: one form, danger card                                            | Met; the only workspace's disabled delete has no visible reason at rest (owner)                               | Owner        |
-| The site frame: Account, Status, not found, `/devices/approve`             | Met                                                                                                           | –            |
-| Not found and errors outside the shell; the global error                   | Met; TV-mode address signed out goes to sign-in; the global error is English on a failed first load           | #1393, #1390 |
-| Notices outside the shell and the deployment notice                        | Met in the `mail` walk (resend notice in the bottom bar); the deployment notice by its baselines and journeys | –            |
-| No horizontal scrolling at 320 px                                          | Met on every walked page, both themes and languages                                                           | –            |
-| Keyboard only                                                              | Met                                                                                                           | –            |
-| TV, kiosk and Studio canvas baselines unchanged                            | Met: byte-identical to the stage's start                                                                      | –            |
+Retaken after the close-out's review: the shell pages with content below
+the fold (the first-run Overview, Team with its invitations, Projects
+active and archived, Settings with the danger card, Account) at 320 and
+375 px, light and dark, English and German (48 screenshots), each grown
+to the content container's full height, with the overflow measured on
+the document and on the content container: none overflows. And, signed
+in as a member at 1,920 px in both languages: an unknown dashboard at
+its TV-mode and Studio addresses and an unknown `/kiosk/…` path (a bare
+"404" and one line, no control; status 200, 200 and 404), a render
+error in TV mode (one bare line, no control) and in the Studio (the old
+error strip with "Try again" and "Back to your workspaces", #1396).
+
+| Spec section                                                               | State                                                                                                                                                                  | Issue               |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| The entry frame: two panes, one column on tablets and phones, logo, footer | Met; the tablet logo at the block's column and the dark hairline as corrected                                                                                          | –                   |
+| Sign in, create account, the terms box                                     | Met; the box's error unticked, links to both addresses                                                                                                                 | –                   |
+| Forgot password and new password                                           | Met; the invalid link's state with "Request a new link"                                                                                                                | –                   |
+| First setup                                                                | Met on an open installation (sends to sign-in); the closed walk is #1373                                                                                               | #1373               |
+| Invitation: signed out, someone else, unknown                              | Met                                                                                                                                                                    | –                   |
+| Confirm your address: the step, resend, the landing in its three outcomes  | Met on the `mail` stack in both languages                                                                                                                              | –                   |
+| Name your workspace and the new-workspace page                             | Met; "Back to {workspace}" and "Sign out" on `/?new=1`                                                                                                                 | –                   |
+| The first run: "Get started", demo data, Hide                              | Met; the chips "Next step" and "Demo data added" look alike (owner)                                                                                                    | Owner               |
+| Team: members, invitations, member and invite flyouts                      | Met; three-line rows on phones, as corrected                                                                                                                           | –                   |
+| Projects: tiles, table, flyout, archived                                   | Met                                                                                                                                                                    | –                   |
+| Settings: one form, danger card                                            | Met; the only workspace's disabled delete has no visible reason at rest (owner)                                                                                        | Owner               |
+| The site frame: Account, Status, not found, `/devices/approve`             | Met                                                                                                                                                                    | –                   |
+| Not found and errors outside the shell; the global error                   | Met; as a member the TV, Studio and kiosk 404s and the TV error line are bare; the Studio's error is the old strip; the global error is English on a failed first load | #1393, #1390, #1396 |
+| Notices outside the shell and the deployment notice                        | Met in the `mail` walk (resend notice in the bottom bar); the deployment notice by its baselines and journeys                                                          | –                   |
+| No horizontal scrolling at 320 px                                          | Met on every walked page, both themes and languages                                                                                                                    | –                   |
+| Keyboard only                                                              | Met                                                                                                                                                                    | –                   |
+| TV, kiosk and Studio canvas baselines unchanged                            | Met: byte-identical to the stage's start                                                                                                                               | –                   |
 
 Not done, for the owner (a headless browser cannot):
 
@@ -1262,11 +1286,14 @@ Open issues of the stage, one line each, with the stage that owns them:
   to de-flake together.
 - #1393 (final review's fix wave or stage 5): the global error page is
   English for a German person when the first load fails.
+- #1396 (stage 5): the Studio's render error is still the old unstyled
+  strip.
+- #1397 (server): `POST …/demo` adds a second demo when the workspace
+  already has one.
 - #1220 (package): small items from the reviews; this stage's deferred
   review findings go to the stage's final review.
 
-Filed at the close-out: #1393 (the global error page is English for a
-German person when the first load fails) and #1392 (above).
+Filed at the close-out: #1392, #1393, #1396 and #1397 (above).
 
 The stage 1 known gaps owned by stage 4 (tokens outside the root layout,
 the account page's sign-out error) are closed and removed above.
@@ -1288,6 +1315,147 @@ Decisions to take (each has a default that is built or kept):
   repository's eleven copies) waits for the owner's merge.
 - **Branch protection on `main`**: the rule below, to be set in GitHub
   before stage 5 merges.
+
+Decided in the owner's name by the spec (its section "Decided in the
+owner's name" has the reason and the cost of each); each is built and can
+be changed. Where to see it is in brackets.
+
+The frames and the entry pages:
+
+- Two frames and one spine (the spec's approach B): the entry frame for
+  everything before a workspace, the site frame for pages outside one;
+  no third frame
+  (any entry page; `/settings/account`, `/status`).
+- The entry frame has two panes, the form at the start and the brand at
+  the end, not a centred card; one column on tablets and phones
+  (`/login` at 1,280 and 375 px).
+- The brand pane shows "netrics" in split-flap tiles and one sentence:
+  "Your numbers on the wall, up to date. Nobody has to touch the screen."
+  (`/login` from 1,020 px).
+- The last tile flips once when an entry page opens; never with reduced
+  motion (`/login`).
+- A new password is typed once and can be shown; the second field is gone
+  (`/reset-password` with a link from the reset mail).
+- Signed out, the theme is chosen in the footer ("Appearance"); the
+  language follows the installation and the browser (any entry page).
+- "Forgot password?" sits at the end of the Password label's row and
+  comes after the field and its show button in the tab order (`/login`).
+- Sign-up's "this address has an account" message stays as it was
+  (`/signup` with a taken address).
+- A favicon and an apple-touch icon; no web manifest (the browser tab).
+
+Address confirmation (only where the installation sends mail):
+
+- The gate is on creating a workspace, not on signing in: an unconfirmed
+  account is signed in and meets "Confirm your address" at `/`.
+- The gate applies only where mail is configured (`SMTP_URL`); without
+  mail nobody is asked.
+- Accounts that existed before the upgrade count as confirmed (migration
+  `0113`).
+- A link, not a code; it works for 24 hours; opening it confirms nothing,
+  the page's "Confirm address" button does (`/confirm-email?token=…`).
+- Confirming signs nobody in: confirmed on another device, the page says
+  "Address confirmed" and offers "Sign in".
+- A mistyped address is corrected on the step ("Wrong address?"), only
+  while the account is unconfirmed.
+- An emailed invitation counts as confirmation, also for an account that
+  exists: accepting it confirms the address.
+- "Send the link again" is for the signed-in person and their own
+  address only; the library's signed-out resend is closed on the server
+  (controller's call 1).
+- Resend and "Wrong address?" share one budget: 5 mails in 15 minutes
+  per account and per client address, and at most 3 address changes per
+  account in 24 hours (controller's call 2).
+- A link pressed while signed in as another account confirms the link's
+  account and says so, naming both addresses, with "Continue with this
+  account" and "Switch account"; it never moves on by itself
+  (controller's call 3).
+- An address change writes the login record and the app's user row in
+  one transaction through the stage's own route; the library's
+  change-email stays closed (controller's call 4).
+- Stage 4 needs no deploy order; "API first" stays only for stage 3's
+  migration and API changes (controller's call 5; the merge note above).
+- The confirm route reads the account's flag first, so a used link says
+  "This link no longer works" (controller's call 6).
+- The library's three mail routes are closed twice, in the bridge and in
+  the library's settings (controller's call 7).
+- A change refused because the address cannot be used still counts
+  against the 3 changes a day (controller's call 8).
+- The budget is counted under a lock on the account, so two requests at
+  once cannot both take the last mail (controller's call 9).
+- With the gate off, changing the address answers 403
+  `email_confirmation_off`; no page offers it there (controller's call 10).
+
+Terms (only where the installation names its terms and privacy addresses):
+
+- The terms box is not ticked in advance, sits above the button and names
+  both texts in one sentence (`/signup`, the invitation page).
+- The acceptance stores the time and the two addresses as accepted, on
+  the login record and the user's row; nobody is asked again when the
+  addresses change.
+- First setup is exempt from the box (`/setup`).
+- The box's acceptance is sent as the terms address, one space, the
+  privacy address, compared exactly by the server (controller's call 11).
+- First setup is exempt only when the setup token was used up for that
+  account, never because a header was sent (controller's call 12).
+
+Workspaces, the first run, Team, Projects, Settings and the pages outside:
+
+- Deleting a project is not in this stage: Projects offers archive only
+  (not put to the owner).
+- An invitation link exists only where there is no mail; with mail,
+  invitations are mailed and no link is shown (not put to the owner).
+- After sign-in a person with several workspaces lands in the first of
+  their list, as before.
+- The first run ends in the shell, on the Overview's "Get started"; the
+  welcome pages are gone and old `…/welcome` links redirect.
+- "Get started" shows until its three steps are done, it is hidden, or a
+  dashboard in scope is on a paired screen; demo data does not finish
+  step 1 (the Overview of a new workspace).
+- "Hide" is remembered per browser and workspace (a cookie), not per
+  person (the card's menu).
+- Step 2 opens "New dashboard" on "One slide per connected source" once a
+  real source exists.
+- The workspace form's demo box stays ticked (owner decision 5, recorded,
+  not open; `/` and the shell's "New workspace").
+- "New workspace" inside the shell is a flyout; `/?new=1` stays as a page.
+- The create-workspace page offers "Sign out" (`/` without a workspace).
+- Account, Status, the pairing page and not found share the site frame
+  outside the workspace.
+- Team is one page with two tables (members, invitations), not tabs.
+- A role is changed in the member's flyout, and every change asks first.
+- Each role carries one sentence on what it may do; the wording is the
+  owner's (the member and invite flyouts).
+- Every member can leave a workspace from their own row; the only owner
+  cannot until another owner exists.
+- Revoking an invitation and archiving a project ask first.
+- The invitation link without mail is shown once, in the invite flyout,
+  with a question before it is closed uncopied.
+- Projects show what they hold (dashboards and sources).
+- Settings has one Save for name, time zone, screens' language and
+  currency.
+- The three link cards (Projects, Themes, Team) left Settings; the menu
+  has them.
+- A role that may not change settings sees their values, read-only, and
+  who can change them.
+- On the account page the language saves when it changes; the password
+  has its own button.
+- Not found answers the same for an unknown URL and for someone else's
+  workspace.
+- The new deployment notice is a notice: the search pill in the shell,
+  the bottom bar outside it, with "Reload now" while it waits.
+- The reset, setup and invitation URLs (and `/confirm-email`) are served
+  with no referrer and no store.
+- The kiosk moved to a route group of its own (`app/(screen)`), its markup
+  untouched.
+- At most 340 new baselines; entry and Admin states in the reduced set
+  (308 used).
+- German says "du", also on the sign-in page.
+
+Also from the reviews, not yet decided: the demo data's failure shows one
+fixed sentence ("The demo data could not be added. Try again, or connect
+a source instead."), whatever went wrong; and two tabs pressing "Explore
+with demo data" can add two copies (#1397).
 
 To look at on the running app (choices made in the owner's name; each is
 built and can be changed):
@@ -1369,10 +1537,13 @@ exact wording in both languages):
   line; the danger card; old anchors moved to Projects and Team.
 
 Recorded, decided by the owner on 2026-12-22 (not open): `netrics-tv`
-runs only when the tvOS app or what it reads changes (#1382); a reviewed
-pull request that touches no tvOS file may merge into the integration
-branch when `netrics-tv` was only cancelled for lack of a runner (the
-final review runs it on the whole branch before `main`).
+runs on pull requests only when its paths change (#1382: `apps/netrics-tv`,
+`packages/domain/test-vectors`, the server's legacy payload fixture and
+`.github/workflows/ci.yml`); a reviewed pull request that touches no
+tvOS or shared Swift file may merge into the integration branch when
+`netrics-tv` is the only check not green and was cancelled for lack of a
+runner, never when it ran and failed (the final review runs it on the
+whole branch before `main`).
 
 Earlier owner items listed at the end of the stage 3 ledger are out of
 this stage's scope.
@@ -1385,7 +1556,9 @@ protection and no ruleset today). As a ruleset on the default branch
 (Settings, Rules, Rulesets, "New branch ruleset"), target `main`:
 
 - Restrict deletions; block force pushes.
-- Require a pull request before merging (no direct pushes); allowed merge
+- Require a pull request before merging (no direct pushes), with 0
+  required approvals (a sole maintainer could not approve their own
+  pull request; review happens as the stage's reviews do); allowed merge
   method: squash.
 - Require status checks to pass, with these check names (as the jobs
   report them): `check`, `docker (amd64)`, `docker (arm64)`, `e2e`,
@@ -1393,16 +1566,22 @@ protection and no ruleset today). As a ruleset on the default branch
   `e2e` and `visual` are the aggregating jobs (green only when every
   shard and engine is); `docker` reports one check per architecture, so
   both are named.
-- `netrics-tv`: proposed as required. On a pull request that does not
-  touch the tvOS app or what it reads, the job is skipped
+- `netrics-tv`: proposed as required. On a pull request that changes
+  none of its four paths (`apps/netrics-tv`, `packages/domain/test-vectors`,
+  `apps/server/src/devices/fixtures/compare-legacy-payloads.json`,
+  `.github/workflows/ci.yml`), the job is skipped
   (`netrics-tv-changes` decides, #1382), and a skipped required check
   counts as passed; on one that does, it runs and must pass, which is
-  exactly when it matters. The cost: such a pull request waits when
-  GitHub has no `xcode-27` runner, and an owner can merge past it with a
+  exactly when it matters. The cost: such a pull request, including any
+  that changes `ci.yml` and the redesign's own merge, waits when GitHub
+  has no `xcode-27` runner, and an owner can merge past it with a
   bypass. Leave it out instead if that wait is not acceptable; it then
   guards nothing.
 - Optional: `signing` (the release signing path on a throwaway image),
   which every pull request runs today.
+- Not required: `Proof`, a check that appears on pull requests but comes
+  from no job in `ci.yml` (it was skipped on this stage's pull
+  requests).
 - Bypass: the owner only.
 
 ## Security invariants
