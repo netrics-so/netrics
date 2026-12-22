@@ -28,11 +28,15 @@ async function requestLink(page: Page, locale: Locale, email: string) {
   await hydrated(submit);
   await page.getByLabel(t.authFields.email, { exact: true }).fill(email);
   await submit.click();
-  // The "sent" answer itself (the page may hold an empty status region).
-  const sent = t.passwordReset.sent.split("{")[0]!.trim();
-  await expect(
-    page.getByRole("status").filter({ hasText: sent }),
-  ).toBeVisible();
+  // The success state itself: its title and the sentence as rendered
+  // (the catalog's one placeholder, the link's lifetime, filled in).
+  const sent = t.passwordReset.sent.replace(
+    /\{hours, plural, .*\}\}/,
+    locale === "de" ? "1 Stunde" : "1 hour",
+  );
+  expect(sent).not.toContain("{");
+  const answer = page.getByRole("main").getByRole("status");
+  await expect(answer).toHaveText(`${t.passwordReset.sentTitle}${sent}`);
 }
 
 test("the mailed link opens /reset-password with a token; a new password is set; the old session in a second context is signed out; the old password no longer signs in", async ({
@@ -72,9 +76,6 @@ test("the mailed link opens /reset-password with a token; a new password is set;
     await page
       .getByLabel(t.passwordReset.newPassword, { exact: true })
       .fill(password);
-    await page
-      .getByLabel(t.passwordReset.confirmPassword, { exact: true })
-      .fill(password);
     const answered = page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
@@ -83,12 +84,13 @@ test("the mailed link opens /reset-password with a token; a new password is set;
     await submit.click();
     const reset = await answered;
     expect(reset.status()).toBe(200);
-    // The success state itself: the "done" sentence and its exact "Sign
-    // in" link (not "Back to sign in", which the form shows all along).
-    const done = t.passwordReset.done.split("{link}")[0]!.trim();
-    await expect(page.getByText(done)).toBeVisible();
+    // The success state itself: its title and sentence in `main`'s one
+    // status, and its exact "Sign in" (not "Back to sign in").
+    await expect(page.getByRole("main").getByRole("status")).toHaveText(
+      `${t.passwordReset.doneTitle}${t.passwordReset.doneText}`,
+    );
     await expect(
-      page.getByRole("link", { name: t.passwordReset.signIn, exact: true }),
+      page.getByRole("button", { name: t.passwordReset.signIn, exact: true }),
     ).toBeVisible();
     await expect(submit).toHaveCount(0);
 
@@ -103,6 +105,25 @@ test("the mailed link opens /reset-password with a token; a new password is set;
     ).toBe(401);
     await otherPage.goto("/");
     await expect(otherPage).toHaveURL(/\/login(\?|$)/);
+
+    // "Sign in" takes the used link's place in the history: Back does not
+    // return to it.
+    await page
+      .getByRole("button", { name: t.passwordReset.signIn, exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.goBack();
+    await expect(page).not.toHaveURL(/\/reset-password/);
+
+    // The link works once: opened again, the API hands over its refusal.
+    await page.goto(mail.link);
+    await expect(page).toHaveURL(/\/reset-password\?error=INVALID_TOKEN$/);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: t.passwordReset.invalidTitle,
+      }),
+    ).toBeVisible();
   } finally {
     await other.close();
   }
@@ -119,4 +140,36 @@ test("the mailed link opens /reset-password with a token; a new password is set;
     password: `${account.password}-new`,
   });
   expect((await page.request.get("/v1/me")).status()).toBe(200);
+});
+
+test("GET /reset-password, /setup, /invite/x and /confirm-email answer with Referrer-Policy: no-referrer and Cache-Control: no-store", async ({
+  page,
+}) => {
+  // Their URLs hold single-use tokens (spec "One change to the web
+  // server's own headers"). The first answer itself, not where a
+  // redirect leads; with a token-like query as the links carry one.
+  for (const path of [
+    "/reset-password?token=header-check",
+    "/reset-password?error=INVALID_TOKEN",
+    "/setup?token=header-check",
+    "/invite/header-check",
+    "/confirm-email?token=header-check",
+  ]) {
+    const response = await page.request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBeLessThan(500);
+    const headers = response.headers();
+    expect(headers["referrer-policy"], path).toBe("no-referrer");
+    // no-store as the config sets it; Next writes its own longer value
+    // (which holds no-store too) on a page it renders as not found, as
+    // /confirm-email is until its page exists.
+    const cacheControl = (headers["cache-control"] ?? "")
+      .split(",")
+      .map((directive) => directive.trim());
+    expect(cacheControl, path).toContain("no-store");
+  }
+  // And a page without a token keeps the site's policy.
+  const login = await page.request.get("/login", { maxRedirects: 0 });
+  expect(login.headers()["referrer-policy"]).toBe(
+    "strict-origin-when-cross-origin",
+  );
 });

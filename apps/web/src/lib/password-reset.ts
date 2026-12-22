@@ -44,10 +44,17 @@ export function readResetLink(query: {
   return { kind: "missing" };
 }
 
-/** The message for a new password the form must not submit, or null. */
+/**
+ * The message for a new password the form must not submit, or null: the
+ * API's rule (better-auth's minPasswordLength and its default
+ * maxPasswordLength, both counted as `String.length`), so the page refuses
+ * nothing the API would take and takes nothing it would refuse. The new
+ * password is typed once (spec "A new password is typed once and can be
+ * shown"): there is no confirmation to compare. The reset page and the
+ * account's password change use this one rule.
+ */
 export function newPasswordProblem(
   password: string,
-  confirmation: string,
   locale: Locale,
 ): string | null {
   const t = webTranslator(locale, "authErrors");
@@ -56,9 +63,6 @@ export function newPasswordProblem(
   }
   if (password.length > PASSWORD_MAX_LENGTH) {
     return t("passwordTooLong", { count: PASSWORD_MAX_LENGTH });
-  }
-  if (password !== confirmation) {
-    return webTranslator(locale, "passwordReset")("mismatch");
   }
   return null;
 }

@@ -40,8 +40,11 @@ const suite = suiteSpecs(process.env.NETRICS_VISUAL_SUITE);
  * (e2e/support/mail-sink.ts) and names invented terms (e2e/support/stack.ts),
  * so the entry pages show what an installation with mail and terms shows
  * and the address confirmation's gate is on (admin-seed.ts confirms the
- * accounts whose states need a workspace). Nobody reads the mails. Every
- * other suite keeps the default stack.
+ * accounts whose states need a workspace). One state reads a mail: the
+ * new-password page opened from the mailed reset link, which leads
+ * through the web origin as in a real installation (BETTER_AUTH_URL, as
+ * the `mail` journeys' stack sets it). Every other suite keeps the
+ * default stack.
  */
 const mailStack = process.env.NETRICS_VISUAL_SUITE === "admin";
 
@@ -117,7 +120,14 @@ export default defineConfig({
         ...server,
         reuseExistingServer: false,
         ...(mailStack && server.command.includes("apps/server/dist")
-          ? { env: { ...server.env, ...MAIL_ENV, ...TERMS_ENV } }
+          ? {
+              env: {
+                ...server.env,
+                ...MAIL_ENV,
+                ...TERMS_ENV,
+                BETTER_AUTH_URL: ORIGIN,
+              },
+            }
           : {}),
       })),
   ],

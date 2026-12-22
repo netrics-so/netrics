@@ -36,6 +36,21 @@ const securityHeaders = [
   },
 ];
 
+// The pages whose URLs carry a single-use token: no Referer may repeat the
+// URL and no cache may keep the page (next-config.test.ts, and the mail
+// journeys at the HTTP level).
+const TOKEN_PAGE_SOURCES = [
+  "/reset-password",
+  "/setup",
+  "/invite/:path*",
+  "/confirm-email",
+] as const;
+
+const TOKEN_PAGE_HEADERS = [
+  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "Cache-Control", value: "no-store" },
+];
+
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
@@ -58,6 +73,14 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-store" },
         ],
       },
+      // The entry pages whose URLs hold single-use tokens (spec "One change
+      // to the web server's own headers"): a reset link, the setup token,
+      // an invitation, an address confirmation. The same two headers as
+      // the OAuth callbacks, for the same reason.
+      ...TOKEN_PAGE_SOURCES.map((source) => ({
+        source,
+        headers: TOKEN_PAGE_HEADERS,
+      })),
       // Image bytes proxied from the API keep the API's sandboxing policy
       // (ADR 0015, section 5), not the policy for pages.
       ...[

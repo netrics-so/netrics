@@ -343,13 +343,9 @@ export const LEGACY_WEB = [
   // The sign-in pages, file by file (stage 4). A glob reads `[token]` as
   // a character class unless the brackets are escaped.
   ...[
-    "forgot-password/forgot-password-form.tsx", // stage 4
-    "forgot-password/page.tsx", // stage 4
     "invite/\\[token\\]/invitation-actions.tsx", // stage 4
     "invite/\\[token\\]/page.tsx", // stage 4
     "layout.tsx", // stage 4
-    "reset-password/page.tsx", // stage 4
-    "reset-password/reset-password-form.tsx", // stage 4
     "setup/page.tsx", // stage 4
     "setup/setup-form.tsx", // stage 4
   ].map((path) => `apps/web/src/app/(auth)/${path}`),
