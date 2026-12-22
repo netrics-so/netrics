@@ -99,7 +99,8 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
   variant), so workers and shards split the gallery too. CI runs
   the gallery spec in its own jobs (WebKit in four shards, Chromium and
   Firefox in two), the Build area's `build.visual.spec` in one job per
-  engine, the Admin area's and the entry pages' `admin.visual.spec` in
+  engine, the Admin area's and the entry pages' `admin.visual.spec` (and
+  the `admin-<name>.visual.spec` files beside it) in
   one job per engine, and every other spec in one job per engine, three
   workers each (`NETRICS_VISUAL_SUITE=gallery|build|admin|pages`,
   `e2e/visual/suite.ts`; unset runs all but `admin`); the required check

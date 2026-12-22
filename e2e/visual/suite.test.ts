@@ -46,8 +46,21 @@ describe("suiteSpecs", () => {
     expect(run("build")).toEqual(["build.visual.spec.ts"]);
   });
 
-  it('"admin" matches only admin.visual.spec.ts', () => {
-    expect(run("admin")).toEqual(["admin.visual.spec.ts"]);
+  it('"admin" matches admin.visual.spec.ts and the admin-<name> specs only', () => {
+    const admin = SPECS.filter(
+      (file) =>
+        file === "admin.visual.spec.ts" ||
+        /^admin-[\w-]+\.visual\.spec\.ts$/.test(file),
+    );
+    expect(admin).toContain("admin-account.visual.spec.ts");
+    expect(run("admin")).toEqual(admin);
+    // Matched by its own name: "admin" inside another name is not.
+    expect(
+      matchesGlob(
+        "e2e/visual/sysadmin.visual.spec.ts",
+        suiteSpecs("admin").testMatch,
+      ),
+    ).toBe(false);
   });
 
   it('"pages" ignores gallery, build and admin', () => {
@@ -58,7 +71,7 @@ describe("suiteSpecs", () => {
             "gallery.visual.spec.ts",
             "build.visual.spec.ts",
             "admin.visual.spec.ts",
-          ].includes(file),
+          ].includes(file) && !file.startsWith("admin-"),
       ),
     );
     expect(run("pages")).toContain("tv-safety.visual.spec.ts");
@@ -68,8 +81,10 @@ describe("suiteSpecs", () => {
     expect(run("gallery")).toEqual(["gallery.visual.spec.ts"]);
   });
 
-  it("unset ignores admin.visual.spec.ts", () => {
-    const others = SPECS.filter((file) => file !== "admin.visual.spec.ts");
+  it("unset ignores the admin suite's specs", () => {
+    const others = SPECS.filter(
+      (file) => file !== "admin.visual.spec.ts" && !file.startsWith("admin-"),
+    );
     expect(run(undefined)).toEqual(others);
     expect(run("")).toEqual(others);
     expect(others).toContain("gallery.visual.spec.ts");

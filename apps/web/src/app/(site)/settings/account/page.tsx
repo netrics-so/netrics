@@ -1,31 +1,83 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { LOCALE_NAMES } from "@netrics/domain";
+import { Card } from "@netrics/ui/components/card";
+import { KeyValueList } from "@netrics/ui/components/key-value-list";
+import { Page } from "@netrics/ui/components/page";
+import { PageHeader } from "@netrics/ui/components/page-header";
+import { PageState } from "@netrics/ui/components/page-state";
+import { StatusChip } from "@netrics/ui/components/status-chip";
+import { TextLink } from "@netrics/ui/components/text-link";
+import { Verbatim } from "@netrics/ui/components/verbatim";
 
-import {
-  ChangePasswordForm,
-  LanguageForm,
-  SignOutButton,
-} from "./account-forms";
-import { getCurrentMe } from "@/lib/current-user";
+import { getSetupStatus } from "@/lib/api";
+import { getCurrentSession } from "@/lib/current-user";
+import { homeHref, loginHref } from "@/lib/entry-links";
 import { instanceDefaultLocale, requestLocale } from "@/lib/i18n/locale";
 import { getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
+
+import { CardBannerScope } from "./card-banner";
+import { LanguageCard } from "./language-card";
+import { PasswordCard } from "./password-card";
+import { SessionCard } from "./session-card";
+import { WorkspacesCard } from "./workspaces-card";
 
 export const dynamic = "force-dynamic";
 
-export default async function AccountSettingsPage() {
-  await requireSession();
-  const [me, t, roles, requestHeaders] = await Promise.all([
-    getCurrentMe(),
-    getT("account"),
-    getT("common.roles"),
-    headers(),
-  ]);
-  if (!me) {
-    notFound();
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT("account");
+  return { title: t("pageTitle") };
+}
+
+/**
+ * Whether this installation asks for a confirmed address (the setup
+ * status). Read only for an unconfirmed account; a status that cannot be
+ * read shows no chip rather than failing the page.
+ */
+async function confirmationRequired(): Promise<boolean> {
+  try {
+    return (await getSetupStatus()).emailConfirmation === "required";
+  } catch {
+    return false;
   }
+}
+
+/**
+ * The Account page (spec "Account"), in the site frame ((site)/layout.tsx):
+ * the person's own things, whatever workspace they are in. A `Page` of
+ * default width with the cards in a column of at most 720 px: Profile
+ * (read-only; an unconfirmed address on an installation that asks for
+ * confirmation carries "Not confirmed" and "Confirm", which leads to the
+ * confirm step on `/`), Language (saves on change), Password (its own
+ * button), Workspaces, Session. Nothing on the page offers to change the
+ * name or the address: the address can change only before it is
+ * confirmed, on the confirm step.
+ *
+ * Signed out: sign-in, without `next` (as before). The API not reachable:
+ * the error state.
+ */
+export default async function AccountPage() {
+  const session = await getCurrentSession();
+  if (session.state === "signed-out") redirect(loginHref());
+  const t = await getT("account");
+  if (session.state === "unknown")
+    return (
+      <Page>
+        <PageState
+          kind="error"
+          title={t("loadFailedTitle")}
+          description={t("loadFailedText")}
+        />
+      </Page>
+    );
+
+  const { user, memberships } = session.me;
+  const [requestHeaders, unconfirmed] = await Promise.all([
+    headers(),
+    user.emailConfirmed ? false : confirmationRequired(),
+  ]);
   // What "Automatic" means here: the instance default, else the browser.
   const automatic = requestLocale({
     userLocale: null,
@@ -34,56 +86,46 @@ export default async function AccountSettingsPage() {
   });
 
   return (
-    // The old 720 px column inside the site frame, until this page is
-    // rebuilt (stage 4).
-    <div className="max-w-180">
-      <h1>{t("title")}</h1>
-      <p className="subtitle">{me.user.email}</p>
-
-      <div className="card">
-        <h2>{t("profile")}</h2>
-        <div className="row">
-          <span className="label">{t("name")}</span>
-          <span className="value">{me.user.displayName}</span>
+    <Page>
+      <PageHeader
+        title={t("title")}
+        description={<Verbatim>{user.email}</Verbatim>}
+      />
+      <CardBannerScope>
+        {/* Page sizes its children; the 720 px column is the one inside. */}
+        <div>
+          <div className="flex min-w-0 max-w-180 flex-col gap-6">
+            <Card title={t("profile")}>
+              <KeyValueList
+                items={[
+                  { id: "name", term: t("name"), value: user.displayName },
+                  {
+                    id: "email",
+                    term: t("email"),
+                    value: unconfirmed ? (
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                        <Verbatim>{user.email}</Verbatim>
+                        <StatusChip tone="neutral">
+                          {t("notConfirmed")}
+                        </StatusChip>
+                        <TextLink size="small" asChild>
+                          <Link href={homeHref()}>{t("confirm")}</Link>
+                        </TextLink>
+                      </span>
+                    ) : (
+                      <Verbatim>{user.email}</Verbatim>
+                    ),
+                  },
+                ]}
+              />
+            </Card>
+            <LanguageCard current={user.locale} automatic={automatic} />
+            <PasswordCard />
+            <WorkspacesCard memberships={memberships} />
+            <SessionCard />
+          </div>
         </div>
-        <div className="row">
-          <span className="label">{t("email")}</span>
-          <span className="value">{me.user.email}</span>
-        </div>
-      </div>
-
-      <div className="card">
-        <h2>{t("language.title")}</h2>
-        <LanguageForm
-          current={me.user.locale}
-          automaticName={LOCALE_NAMES[automatic]}
-        />
-        <p className="muted">{t("language.hint")}</p>
-      </div>
-
-      <div className="card">
-        <h2>{t("memberships")}</h2>
-        {me.memberships.length === 0 ? (
-          <p className="muted">{t("noMemberships")}</p>
-        ) : (
-          me.memberships.map((membership) => (
-            <div className="row" key={membership.workspaceId}>
-              <span>{membership.workspaceName}</span>
-              <span className="role-badge">{roles(membership.role)}</span>
-            </div>
-          ))
-        )}
-      </div>
-
-      <div className="card">
-        <h2>{t("changePassword")}</h2>
-        <ChangePasswordForm />
-      </div>
-
-      <div className="card">
-        <h2>{t("session")}</h2>
-        <SignOutButton />
-      </div>
-    </div>
+      </CardBannerScope>
+    </Page>
   );
 }
