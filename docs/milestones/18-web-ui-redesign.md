@@ -752,12 +752,12 @@ The windows between the two deploys, and what the operator does:
   caller may revoke that invitation (403 `invitation_not_replaceable`
   otherwise), and every replacement is audited (Task 21, above).
 - **TV mode, the Studio and kiosk addresses** show an unknown page as a
-  bare "404" heading and one line, and a render error in TV mode as one
-  bare line: no frame, no link, no button (`app/not-found.tsx` through
-  `lib/screen-surface.ts`, Task 19). The response status is 404 for a
-  kiosk address but 200 for an unknown dashboard in TV mode or the
-  Studio (#1390), and 200 for the TV render error (the `[dashboardId]/loading.tsx`
-  state streams first). The Studio's render error keeps its Retry and its way back
+  bare "404" heading and one line, and a render error in TV mode as one bare
+  line: no frame, no link, no button (`app/not-found.tsx` through
+  `lib/screen-surface.ts`, Task 19). The response status is 404 for a kiosk
+  address but 200 for an unknown dashboard in TV mode or the Studio (#1390),
+  and 200 for the TV render error (the `[dashboardId]/loading.tsx` state
+  streams first). The Studio's render error keeps its Retry and its way back
   (in the old style until stage 5, #1396).
 - **The sign-in page's `next`** (`safeNextPath`, `web/lib/next-path.ts`)
   is hardened against control characters and other values that would
@@ -1115,23 +1115,22 @@ boundary files beside it, the six data editor files, the goal form, the
 connector icon, the project select). `e2e/visual/snap.css` is gone (its
 one rule hid an attribute nothing sets since the look switcher went).
 
-The close-out ran every check on the branch. Locally, on a machine busy
-with other projects (load average 50 to 136): the format, lint and type
-checks; unit tests (13,411: 13,384 passed, 6 skipped, 21 timed out under
-the load in 17 files, which all passed when run again with three
-workers); the web build check and the OpenAPI check; every journey in
-English and German (1,306 passed, 8 skipped, 4 failed once and passed on
-a re-run: two known, `developer-products` with #1322's
-`version_conflict`, and two added to #1392); the mail journeys (27
-passed). The visual checks could not complete locally: in the
-pinned container (emulated amd64, sharing Docker with other projects'
-busy stacks) the Build suite (267) and the Data suite (176) passed in
-Chromium, then the gallery's whole-page tests in Chromium, a second run
-of the pages suite and a Chromium-only `tv-safety` run failed on
-timeouts and browser crashes (none reported an image difference) and
-were stopped; the `admin` suite was not run locally. CI on this close-out's pull request (#1394) ran
-every suite in every engine and passed (one Chromium gallery shard after
-one re-run of the known screenshot timeout).
+The close-out ran every check on the branch. Locally, on a machine busy with
+other projects (load average 50 to 136): the format, lint and type checks;
+unit tests (13,411: 13,384 passed, 6 skipped, 21 timed out under the load in
+17 files, which all passed when run again with three workers); the web build
+check and the OpenAPI check; every journey in English and German (1,306
+passed, 8 skipped, 4 failed once and passed on a re-run: two known,
+`developer-products` with #1322's `version_conflict`, and two added to
+#1392); the mail journeys (27 passed). The visual checks could not complete
+locally: in the pinned container (emulated amd64, sharing Docker with other
+projects' busy stacks) the Build suite (267) and the Data suite (176) passed
+in Chromium, then the gallery's whole-page tests in Chromium, a second run
+of the pages suite and a Chromium-only `tv-safety` run failed on timeouts
+and browser crashes (none reported an image difference) and were stopped;
+the `admin` suite was not run locally. CI on this close-out's pull request
+(#1394) ran every suite in every engine and passed (one Chromium gallery
+shard after one re-run of the known screenshot timeout).
 
 **Expected failures:** none. No journey is marked `test.fixme`; the
 skipped journeys are language-specific on purpose.
@@ -1180,41 +1179,46 @@ per engine: Chromium admin 7.2 minutes, build 7.9, pages 12.2, gallery
 ### Spec walk
 
 The stage 4 spec walked page by page in headless Chromium on a production
-build, against seeded workspaces (two members, an open invitation shown
-as a link, an active and an archived project, demo data): sign in, create
+build, against seeded workspaces (two members, an open invitation shown as a
+link, an active and an archived project, demo data): sign in, create
 account, forgot and new password (ready and invalid), first setup (an open
-installation sends it to sign-in), the invitation (signed out, signed in
-as someone else, unknown link), the confirm link's landing (with and
-without a token), Status and not found signed in and out, a TV-mode
-address signed out, the Overview with "Get started", Team with the member
-and invite flyouts, Projects (active, archived, the rename flyout),
-Settings, Account, `/devices/approve`, `/?new=1` and someone else's
-workspace. Light and dark, English and German, at 320, 375, 768, 1,280 and
-1,920 px (560 screenshots), with a horizontal-overflow check at each: none
-overflows (that check measured the document only; the shell scrolls in
-its own content container, see the retake below). The keyboard once per
-page in both languages at 1,280 px: every stop the probe could read has
-a name (the logo link's name is in its drawing, which the probe does not
-read), the order follows the page (logo, the block's fields, the
-password's toggle, "Forgot password?" after it, the primary button, the
-quiet links, the footer; in the shell the skip link first), and the
-table rows show their focus on the row. Focus stayed inside the invite
-and project flyouts in a dedicated check in both languages; one earlier
-German pass of the member flyout showed focus leaving it, which that
-check did not reproduce. The first run once per language at 375 px through the pages (create
-account, name your workspace, the Overview): no overflow. On the `mail`
-stack, once per language at 1,280 and 375 px (52 screenshots): sign-up
-with the terms box (refused unticked, with the box's error), the confirm
-step, "I have confirmed" before confirming, "Send the link again" and its
-notice, the mailed link opened signed out (confirm, then "Address
-confirmed"), the same link again ("This link no longer works"), the
+installation sends it to sign-in), the invitation (signed out, signed in as
+someone else, unknown link), the confirm link's landing (with and without a
+token), Status and not found signed in and out, a TV-mode address signed
+out, the Overview with "Get started", Team with the member and invite
+flyouts, Projects (active, archived, the rename flyout), Settings, Account,
+`/devices/approve`, `/?new=1` and someone else's workspace. Light and dark,
+English and German, at 320, 375, 768, 1,280 and 1,920 px (560 screenshots),
+with a horizontal-overflow check at each: none overflows (that check
+measured the document only; the shell scrolls in its own content container,
+see the retake below). The keyboard once per page in both languages at 1,280
+px: every stop the probe could read has a name (the logo link's name is in
+its drawing, which the probe does not read), the order follows the page
+(logo, the block's fields, the password's toggle, "Forgot password?" after
+it, the primary button, the quiet links, the footer; in the shell the skip
+link first), and the table rows show their focus on the row. In that German
+pass focus left all three flyouts it opened (member, invite, project) after
+their last control. A dedicated check afterwards, on a quiet stack, found
+focus contained in every case: the member, invite, project and new-workspace
+flyouts, English and German, at 1,280 and 375 px, two full cycles of Tab and
+of Shift+Tab each (22 to 42 presses per flyout), plus a replay of the first
+pass's timing; focus never left a flyout. The first pass read focus
+immediately after each press, while the full journey suite ran on the same
+servers at a load average near 100; the escape is taken to be an artefact of
+that run, its cause not proven. The first run once per language at 375 px
+through the pages (create account, name your workspace, the Overview): no
+overflow. On the `mail` stack, once per language at 1,280 and 375 px (52
+screenshots): sign-up with the terms box (refused unticked, with the box's
+error), the confirm step, "I have confirmed" before confirming, "Send the
+link again" and its notice, the mailed link opened signed out (confirm, then
+"Address confirmed"), the same link again ("This link no longer works"), the
 link of another account pressed while signed in ("Continue with this
 account", "Switch account"), name your workspace, the Overview, the reset
-mail and its page. The global error once, forced on a production build
-by making the workspace layout's connections read answer 500, in both
-languages and both schemes at 1,280 and 320 px: 500, its own tokens and
-logo, one "Reload" as the first tab stop, no frame, no overflow; in
-English also for a German account (#1393).
+mail and its page. The global error once, forced on a production build by
+making the workspace layout's connections read answer 500, in both languages
+and both schemes at 1,280 and 320 px: 500, its own tokens and logo, one
+"Reload" as the first tab stop, no frame, no overflow; in English also for a
+German account (#1393).
 
 Retaken after the close-out's review: the shell pages with content below
 the fold (the first-run Overview, Team with its invitations, Projects
@@ -1290,10 +1294,12 @@ Open issues of the stage, one line each, with the stage that owns them:
   strip.
 - #1397 (server): `POST …/demo` adds a second demo when the workspace
   already has one.
+- #1398 (stage 5 or the final review's fix wave): the Overview's header
+  shows the role in lowercase ("Your role: owner") in English.
 - #1220 (package): small items from the reviews; this stage's deferred
   review findings go to the stage's final review.
 
-Filed at the close-out: #1392, #1393, #1396 and #1397 (above).
+Filed at the close-out: #1392, #1393, #1396, #1397 and #1398 (above).
 
 The stage 1 known gaps owned by stage 4 (tokens outside the root layout,
 the account page's sign-out error) are closed and removed above.
@@ -1340,8 +1346,9 @@ The frames and the entry pages:
   language follows the installation and the browser (any entry page).
 - "Forgot password?" sits at the end of the Password label's row and
   comes after the field and its show button in the tab order (`/login`).
-- Sign-up's "this address has an account" message stays as it was
-  (`/signup` with a taken address).
+- Sign-up's "this address has an account" message stays as it was:
+  confirmed by the owner on 2026-12-21 ("Keep the session"; recorded, not
+  open) (`/signup` with a taken address).
 - A favicon and an apple-touch icon; no web manifest (the browser tab).
 
 Address confirmation (only where the installation sends mail):
@@ -1424,8 +1431,9 @@ Workspaces, the first run, Team, Projects, Settings and the pages outside:
   outside the workspace.
 - Team is one page with two tables (members, invitations), not tabs.
 - A role is changed in the member's flyout, and every change asks first.
-- Each role carries one sentence on what it may do; the wording is the
-  owner's (the member and invite flyouts).
+- Each role carries one sentence on what it may do, checked against the
+  permission table by a test; the owner may change the wording (the
+  member and invite flyouts).
 - Every member can leave a workspace from their own row; the only owner
   cannot until another owner exists.
 - Revoking an invitation and archiving a project ask first.
@@ -1455,7 +1463,9 @@ Workspaces, the first run, Team, Projects, Settings and the pages outside:
 Also from the reviews, not yet decided: the demo data's failure shows one
 fixed sentence ("The demo data could not be added. Try again, or connect
 a source instead."), whatever went wrong; and two tabs pressing "Explore
-with demo data" can add two copies (#1397).
+with demo data" can add two copies (#1397). For the stage's final review
+(test fidelity, not the owner's): the first-run viewer journey makes its
+viewer by demoting the workspace's creator instead of inviting one.
 
 To look at on the running app (choices made in the owner's name; each is
 built and can be changed):
@@ -1536,14 +1546,18 @@ exact wording in both languages):
 - Settings (#1387): one Save for the general cards; the read-only view's
   line; the danger card; old anchors moved to Projects and Team.
 
-Recorded, decided by the owner on 2026-12-22 (not open): `netrics-tv`
-runs on pull requests only when its paths change (#1382: `apps/netrics-tv`,
-`packages/domain/test-vectors`, the server's legacy payload fixture and
-`.github/workflows/ci.yml`); a reviewed pull request that touches no
-tvOS or shared Swift file may merge into the integration branch when
-`netrics-tv` is the only check not green and was cancelled for lack of a
-runner, never when it ran and failed (the final review runs it on the
-whole branch before `main`).
+Recorded, decided by the owner on 2026-12-22 (not open): `netrics-tv` runs
+on pull requests only when tvOS or shared-package paths change (as built in
+#1382: `apps/netrics-tv`, `packages/domain/test-vectors`, the server's
+legacy payload fixture and `.github/workflows/ci.yml`); a reviewed pull
+request that touches no tvOS or shared Swift file may merge into the
+integration branch when `netrics-tv` is the only check not green and was
+cancelled for lack of a runner, never when it ran and failed (the final
+review runs it on the whole branch before `main`). One merge under this rule
+was made while `netrics-tv` was not cancelled but still queued: Task
+15's #1380 merged after two cancelled attempts with a third re-run waiting;
+that run later ended without a runner (it shows as failed after 15 minutes on
+#1380).
 
 Earlier owner items listed at the end of the stage 3 ledger are out of
 this stage's scope.
