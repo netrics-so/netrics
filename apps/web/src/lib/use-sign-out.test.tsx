@@ -67,6 +67,18 @@ describe("useSignOut", () => {
     expect(window.sessionStorage.getItem(KEPT)).toBeNull();
   });
 
+  it("stay: signs out in place, ends the notices, goes nowhere", async () => {
+    signOut.mockResolvedValue({ data: { success: true }, error: null });
+    let outcome: string | null = null;
+    await act(async () => {
+      outcome = await state.signOut({ stay: true });
+    });
+    expect(outcome).toBe("signed-out");
+    expect(endNoticeSession).toHaveBeenCalledOnce();
+    expect(push).not.toHaveBeenCalled();
+    expect(state.pending).toBe(false);
+  });
+
   it("keeps the notices when signing out failed", async () => {
     signOut.mockRejectedValue(new Error("offline"));
     await act(() => state.signOut());

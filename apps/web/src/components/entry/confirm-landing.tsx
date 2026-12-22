@@ -148,7 +148,7 @@ function AddressConfirmed({
             {out.failed ? (
               <>
                 <br />
-                {entry("signOutFailed")}
+                <span role="alert">{entry("signOutFailed")}</span>
               </>
             ) : null}
           </>
