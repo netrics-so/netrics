@@ -2,7 +2,7 @@
 
 import type { Project } from "@netrics/contracts";
 import type { DataTableHandle } from "@netrics/ui/components/data-table";
-import { useRef, type ReactNode, type RefObject } from "react";
+import { useMemo, useRef, type ReactNode, type RefObject } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
@@ -85,8 +85,17 @@ export function useProjectActions({
   const projectSwitch = useProjectSwitch(workspaceId, activeProjectId);
   const busy = useRef(false);
 
-  const active = projects.filter((project) => project.archivedAt === null);
-  const archived = projects.filter((project) => project.archivedAt !== null);
+  // Stable while the list is: a re-render between an answer and the
+  // refresh must not cancel the focus move after Archive or Unarchive
+  // (useRowFocusAfterRemoval drops it when the array still holds the row).
+  const active = useMemo(
+    () => projects.filter((project) => project.archivedAt === null),
+    [projects],
+  );
+  const archived = useMemo(
+    () => projects.filter((project) => project.archivedAt !== null),
+    [projects],
+  );
   const afterArchive = useRowFocusAfterRemoval({
     table,
     items: active,

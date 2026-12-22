@@ -87,7 +87,8 @@ function ProjectPanel({
   const changed = name.trim() !== initial;
   const flyout = useFormFlyout({
     open,
-    dirty: !settled && name !== initial,
+    // The same test as Save's: spaces at the ends change nothing.
+    dirty: !settled && changed,
     busy: pending,
     onClose: () => onOpenChange(false),
     discard: { title: t("flyout.discardTitle"), text: t("flyout.discardText") },

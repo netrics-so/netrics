@@ -253,6 +253,13 @@ describe("ProjectsList", () => {
     ]);
   });
 
+  it("an archived row has no menu of one item: its Unarchive is in the row", async () => {
+    await mount({ search: "?show=archived" });
+    expect(rowOf("Old brand")).toBeDefined();
+    expect(menuButton("Old brand")).toBeNull();
+    expect(unarchive("Old brand")).toBeDefined();
+  });
+
   it("no project: the empty state with New project, and without it for a viewer", async () => {
     await mount({ projects: [] });
     expect(document.body.textContent).toContain(t.emptyDescription);
