@@ -22,6 +22,9 @@ import {
   useSize,
   type Variant,
 } from "./variants.ts";
+import { mailSubject } from "../mail/fixtures.ts";
+import { waitForMail } from "../support/mail.ts";
+import { ORIGIN } from "../support/origin.ts";
 
 /**
  * The Admin area's pages, the entry pages and the pages outside the shell
@@ -474,6 +477,93 @@ test.describe("sign-up-terms-error", () => {
       expect(sent).toBe(false);
       await page.mouse.move(0, 0);
       await checkAdminPage(page, "sign-up-terms-error", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+/*
+ * Forgot password and new password (Task 13). The sent state is the same
+ * for every address (ENTRY_ADDRESS has no account here); the new-password
+ * form is opened from the mailed link, as a person opens it; the invalid
+ * state from the API's redirect for a refused link.
+ */
+test.describe("forgot-sent", () => {
+  entryVariants((v) => {
+    test(`forgot-sent ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(page, context, v, () => "/forgot-password", {
+        account: "none",
+      });
+      const form = page.getByTestId("forgot-password-form");
+      const submit = form.locator('button[type="submit"]');
+      await hydrated(submit);
+      await form.locator('input[name="email"]').fill(ENTRY_ADDRESS);
+      await submit.click();
+      await expect(page.getByTestId("forgot-password-sent")).toBeVisible();
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "forgot-sent", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+test.describe("reset-ready", () => {
+  entryVariants((v) => {
+    test(`reset-ready ${v.id}`, async ({ page, context }) => {
+      // An account without a workspace, signed in by the seed: it asks
+      // for the link through the API, then signs out, so the page is the
+      // signed-out one a person opens from the mail.
+      const seed = await openAdminPage(
+        page,
+        context,
+        v,
+        () => "/forgot-password",
+        { workspace: false },
+      );
+      const headers = { origin: ORIGIN };
+      const asked = await page.request.post(
+        "/api/auth/request-password-reset",
+        {
+          headers,
+          data: { email: seed.email, redirectTo: `${ORIGIN}/reset-password` },
+        },
+      );
+      expect(asked.status()).toBe(200);
+      const mail = await waitForMail(seed.email, {
+        subject: mailSubject(v.locale, "passwordReset"),
+      });
+      const out = await page.request.post("/api/auth/sign-out", { headers });
+      expect(out.status()).toBe(200);
+      await page.goto(mail.link);
+      await expect(page).toHaveURL(/\/reset-password\?token=[^&]+$/);
+      const form = page.getByTestId("reset-password-form");
+      await hydrated(form.locator('button[type="submit"]'));
+      await checkAdminPage(page, "reset-ready", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+test.describe("reset-invalid", () => {
+  entryVariants((v) => {
+    test(`reset-invalid ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(
+        page,
+        context,
+        v,
+        () => "/reset-password?error=INVALID_TOKEN",
+        { account: "none" },
+      );
+      const state = page.getByTestId("reset-password-invalid");
+      await expect(state).toBeVisible();
+      await hydrated(state.getByRole("link").first());
+      await checkAdminPage(page, "reset-invalid", v, {
         viewport: true,
         target: page.locator(ENTRY_TARGET),
       });

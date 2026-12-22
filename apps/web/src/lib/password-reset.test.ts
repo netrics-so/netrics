@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   isInvalidTokenError,
   newPasswordProblem,
@@ -47,33 +48,41 @@ describe("readResetLink", () => {
 });
 
 describe("newPasswordProblem", () => {
-  const ok = "x".repeat(PASSWORD_MIN_LENGTH);
-
-  it("accepts a long enough, confirmed password", () => {
-    expect(newPasswordProblem(ok, ok, "en")).toBeNull();
+  it("accepts a password from 8 to 128 characters, typed once", () => {
+    expect(
+      newPasswordProblem("x".repeat(PASSWORD_MIN_LENGTH), "en"),
+    ).toBeNull();
+    expect(
+      newPasswordProblem("x".repeat(PASSWORD_MAX_LENGTH), "en"),
+    ).toBeNull();
   });
 
-  it("rejects a short one", () => {
-    const short = "x".repeat(PASSWORD_MIN_LENGTH - 1);
-    expect(newPasswordProblem(short, short, "en")).toMatch(/at least 8/);
+  it("rejects a too short one, the empty one included", () => {
+    expect(newPasswordProblem("x".repeat(PASSWORD_MIN_LENGTH - 1), "en")).toBe(
+      "Use at least 8 characters.",
+    );
+    expect(newPasswordProblem("", "en")).toBe("Use at least 8 characters.");
   });
 
   it("rejects a too long one", () => {
-    const long = "x".repeat(129);
-    expect(newPasswordProblem(long, long, "en")).toMatch(/at most 128/);
+    expect(newPasswordProblem("x".repeat(PASSWORD_MAX_LENGTH + 1), "en")).toBe(
+      "Use at most 128 characters.",
+    );
+  });
+
+  it("counts as the API does (String.length), spaces included", () => {
+    expect(newPasswordProblem("        ", "en")).toBeNull();
+    // Four emoji are eight UTF-16 units, as better-auth counts them.
+    expect(newPasswordProblem("😀😀😀😀", "en")).toBeNull();
   });
 
   it("words problems in German", () => {
-    expect(newPasswordProblem("kurz", "kurz", "de")).toBe(
+    expect(newPasswordProblem("kurz", "de")).toBe(
       "Verwende mindestens 8 Zeichen.",
     );
-    expect(newPasswordProblem(ok, `${ok}y`, "de")).toBe(
-      "Die Passwörter stimmen nicht überein.",
+    expect(newPasswordProblem("x".repeat(129), "de")).toBe(
+      "Verwende höchstens 128 Zeichen.",
     );
-  });
-
-  it("rejects a mismatch", () => {
-    expect(newPasswordProblem(ok, `${ok}y`, "en")).toMatch(/do not match/);
   });
 });
 

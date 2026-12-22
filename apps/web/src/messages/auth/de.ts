@@ -131,30 +131,27 @@ export const authDe: Catalog<typeof authEn> = {
   },
   passwordReset: {
     forgotTitle: "Passwort zurücksetzen",
-    forgotSubtitle:
-      "Wir schicken dir per E-Mail einen Link, mit dem du ein neues Passwort wählst",
+    forgotSubtitle: "Wir schicken dir einen Link, mit dem du ein neues wählst.",
     send: "Link senden",
     sending: "Wird gesendet…",
+    sentTitle: "Schau in dein Postfach",
     sent: "Falls es ein Konto mit dieser Adresse gibt, haben wir einen Link zum Zurücksetzen des Passworts geschickt. Er ist {hours, plural, one {# Stunde} other {# Stunden}} gültig.",
-    tooManyRequests:
-      "Zu viele Anfragen. Warte ein paar Minuten und versuch es dann noch einmal.",
-    sendFailed:
-      "Wir konnten die E-Mail nicht senden. Versuch es später noch einmal.",
+    anotherAddress: "Andere Adresse verwenden",
+    requestFailed:
+      "Deine Anfrage konnte nicht abgeschlossen werden. Versuch es später noch einmal.",
     remembered: "Doch wieder eingefallen? {link}",
     signIn: "Anmelden",
     resetTitle: "Neues Passwort wählen",
-    resetSubtitle: "Lege das Passwort für dein netrics-Konto fest",
+    invalidTitle: "Dieser Link funktioniert nicht mehr",
     invalidLink: "Dieser Link zum Zurücksetzen ist ungültig oder abgelaufen.",
     missingLink: "Diese Seite braucht den Link aus der E-Mail.",
     requestNew: "Neuen Link anfordern",
     backToSignIn: "Zurück zur Anmeldung",
     newPassword: "Neues Passwort",
-    confirmPassword: "Neues Passwort bestätigen",
-    minLengthHint: "Mindestens {count} Zeichen.",
     submit: "Neues Passwort festlegen",
     saving: "Wird gespeichert…",
-    done: "Passwort geändert. Andere Sitzungen wurden abgemeldet. {link} mit dem neuen Passwort.",
-    mismatch: "Die Passwörter stimmen nicht überein.",
+    doneTitle: "Passwort geändert",
+    doneText: "Andere Sitzungen wurden abgemeldet.",
   },
   invite: {
     notFoundTitle: "Einladung nicht gefunden",

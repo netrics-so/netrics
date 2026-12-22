@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import type { FastifyInstance } from "fastify";
 import pino from "pino";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createDatabase, type Database } from "@netrics/database";
 
@@ -83,11 +83,21 @@ describe("production auth configuration", () => {
         redirectTo: "https://netrics.example.com/reset",
       },
     });
-    // better-auth answers uniformly (no account enumeration); what matters is
-    // that the refusing mailer ran and the link never reached the logs.
-    expect(response.statusCode).toBeLessThan(500);
+    // The same answer as for an address without an account (no account
+    // enumeration): the send runs after it (auth/index.ts
+    // sendResetPassword), so its failure cannot change the answer. What
+    // matters is that the refusing mailer ran and the link never reached
+    // the logs.
+    expect(response.statusCode).toBe(200);
+    await vi.waitFor(() =>
+      expect(logLines.join("\n")).toContain("password reset email not sent"),
+    );
     const logs = logLines.join("\n");
     expect(logs).toContain("SMTP not configured");
+    const failure = logLines.find((line) =>
+      line.includes("password reset email not sent"),
+    )!;
+    expect(failure).not.toContain("prod-user@example.com");
     expect(logs).not.toMatch(/reset-password\/[A-Za-z0-9]/);
     expect(logs).not.toMatch(/token=/);
   });

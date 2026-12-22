@@ -2,9 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Locale } from "@netrics/domain";
 
-import { ForgotPasswordForm } from "./forgot-password/forgot-password-form";
 import { InvitationActions } from "./invite/[token]/invitation-actions";
-import { ResetPasswordForm } from "./reset-password/reset-password-form";
 import { SetupForm } from "./setup/setup-form";
 import { renderI18n } from "@/lib/i18n/test-render";
 
@@ -16,8 +14,6 @@ function forms(locale: Locale) {
   return renderI18n(
     <>
       <SetupForm initialToken="" />
-      <ForgotPasswordForm />
-      <ResetPasswordForm token="t" />
     </>,
     locale,
   );
@@ -37,14 +33,7 @@ function invitation(locale: Locale, signedInEmail: string | null) {
 describe("auth forms", () => {
   it("render in English", () => {
     const html = forms("en");
-    for (const text of [
-      "Setup token",
-      "Create owner account",
-      "Send reset link",
-      "Confirm new password",
-      "At least 8 characters.",
-      "Password",
-    ]) {
+    for (const text of ["Setup token", "Create owner account", "Password"]) {
       expect(html).toContain(text);
     }
   });
@@ -54,9 +43,6 @@ describe("auth forms", () => {
     for (const text of [
       "Einrichtungs-Token",
       "Inhaber-Konto erstellen",
-      "Link senden",
-      "Neues Passwort bestätigen",
-      "Mindestens 8 Zeichen.",
       "Passwort",
       "E-Mail",
     ]) {
