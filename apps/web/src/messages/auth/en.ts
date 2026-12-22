@@ -230,8 +230,10 @@ export const authEn = {
     doneSignedOut: "{confirmed} is confirmed. Sign in to go on.",
     doneOther: "{confirmed} is now confirmed.",
     signedInHere: "This browser is signed in as {signedIn}.",
-    continueAs: "Continue as {signedIn}",
-    switchAccount: "Sign out and sign in as {confirmed}",
+    /** "Signed in as someone else": go on with the account signed in here. */
+    stay: "Continue with this account",
+    /** Signs this browser out and opens sign-in, for the confirmed address. */
+    switchAccount: "Switch account",
     signIn: "Sign in",
     invalidTitle: "This link no longer works",
     invalidText: "Sign in and send a new one.",

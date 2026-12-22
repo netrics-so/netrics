@@ -465,6 +465,30 @@ describe("DataTable", () => {
     ).toEqual(["Billing", "Core"]);
   });
 
+  it("DataTableName's verbatim second line is never hyphenated", async () => {
+    await mount(
+      <Table
+        columns={[
+          {
+            ...COLUMNS[0]!,
+            cell: () => (
+              <DataTableName
+                title="Dana"
+                description="dana-m.mueller@example.org"
+                verbatim
+              />
+            ),
+          },
+        ]}
+      />,
+    );
+    const name = bodyRows()[0]!.querySelector('[data-slot="data-table-name"]')!;
+    const lines = name.querySelectorAll('[data-slot="truncate"]');
+    const value = lines[lines.length - 1]!;
+    expect(value.textContent).toBe("dana-m.mueller@example.org");
+    expect(value.className).toContain("hyphens-none");
+  });
+
   it("DataTableName shows badges right after the name, on its line, before the second line", async () => {
     await mount(
       <Table

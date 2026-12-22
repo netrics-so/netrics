@@ -124,9 +124,9 @@ describe("ConfirmLanding", () => {
     });
     await open({ signedIn: CONFIRMED });
     await press();
-    expect(replace).toHaveBeenCalledWith("/");
+    // Only to `/`: never first to the page without its token.
+    expect(replace.mock.calls).toEqual([["/"]]);
     expect(push).not.toHaveBeenCalled();
-    expect(window.location.search).toBe("");
   });
 
   it('none shows "Sign in to go on" and the confirmed address', async () => {
@@ -140,11 +140,13 @@ describe("ConfirmLanding", () => {
     expect(text()).toContain(`${CONFIRMED} is confirmed. Sign in to go on.`);
     expect(links()).toEqual([{ name: t.signIn, href: "/login" }]);
     expect(document.activeElement?.textContent).toBe(t.signIn);
-    expect(replace).not.toHaveBeenCalled();
-    // The used token left the address bar and the document.
-    expect(window.location.pathname).toBe("/confirm-email");
-    expect(window.location.search).toBe("");
+    // The entry is written anew without the token, by the router.
+    expect(replace.mock.calls).toEqual([["/confirm-email"]]);
     expect(html()).not.toContain(TOKEN);
+    // The address is a Verbatim: never hyphenated.
+    expect(document.querySelector('[data-slot="verbatim"]')?.textContent).toBe(
+      CONFIRMED,
+    );
   });
 
   it("other shows both addresses, two actions, and never navigates", async () => {
@@ -155,18 +157,30 @@ describe("ConfirmLanding", () => {
     await open({ signedIn: SIGNED_IN });
     await press();
     expect(h1()).toBe(t.doneTitle);
-    expect(text()).toContain(
-      `${CONFIRMED} is now confirmed. This browser is signed in as ${SIGNED_IN}.`,
+    // Each address whole, on a line of its own that says what it is.
+    const description = document.querySelector("h1 + p")!;
+    expect(description.innerHTML.split("<br>").length).toBe(2);
+    expect(description.textContent).toBe(
+      `${CONFIRMED} is now confirmed.This browser is signed in as ${SIGNED_IN}.`,
     );
-    expect(links()).toEqual([{ name: `Continue as ${SIGNED_IN}`, href: "/" }]);
+    expect(
+      [...description.querySelectorAll('[data-slot="verbatim"]')].map(
+        (v) => v.textContent,
+      ),
+    ).toEqual([CONFIRMED, SIGNED_IN]);
+    // The actions say what they do; no address in a button to be cut.
+    expect(links()).toEqual([{ name: t.stay, href: "/" }]);
     const switchAccount = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === `Sign out and sign in as ${CONFIRMED}`,
+      (button) => button.textContent === t.switchAccount,
     );
     expect(switchAccount).toBeDefined();
+    for (const action of document.querySelectorAll("a, button"))
+      expect(action.textContent).not.toContain("@");
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(replace).not.toHaveBeenCalled();
+    // Only the token's entry is rewritten: it stays on this page.
+    expect(replace.mock.calls).toEqual([["/confirm-email"]]);
     expect(push).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
     await act(async () => switchAccount!.click());
@@ -184,7 +198,7 @@ describe("ConfirmLanding", () => {
     expect(afterPress.text).toContain(t.invalidText);
     expect(afterPress.text).not.toContain("@");
     expect(afterPress.links).toEqual([{ name: t.signIn, href: "/login" }]);
-    expect(window.location.search).toBe("");
+    expect(replace.mock.calls).toEqual([["/confirm-email"]]);
     await unmount?.();
     unmount = null;
     document.body.innerHTML = "";
@@ -210,6 +224,7 @@ describe("ConfirmLanding", () => {
       document.querySelector('[data-testid="entry-banner"]')?.textContent,
     ).toBe(authEn.authErrors.network);
     // The link may still work: it stays in the address bar.
+    expect(replace).not.toHaveBeenCalled();
     expect(window.location.search).toBe(`?token=${TOKEN}`);
     expect(html()).not.toContain(TOKEN);
   });
@@ -224,11 +239,16 @@ describe("ConfirmLanding", () => {
     expect(text()).toContain(authDe.confirmAddress.landingText);
     await press();
     expect(h1()).toBe(authDe.confirmAddress.doneTitle);
-    expect(text()).toContain(
-      `${CONFIRMED} ist jetzt bestätigt. Dieser Browser ist als ${SIGNED_IN} angemeldet.`,
+    expect(document.querySelector("h1 + p")?.textContent).toBe(
+      `${CONFIRMED} ist jetzt bestätigt.Dieser Browser ist als ${SIGNED_IN} angemeldet.`,
     );
     expect(links()).toEqual([
-      { name: `Als ${SIGNED_IN} weitermachen`, href: "/" },
+      { name: "Mit diesem Konto weitermachen", href: "/" },
     ]);
+    expect(
+      [...document.querySelectorAll("button")].some(
+        (b) => b.textContent === "Konto wechseln",
+      ),
+    ).toBe(true);
   });
 });

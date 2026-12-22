@@ -18,6 +18,11 @@ import { confirmInDatabase, mailCount, waitForMail } from "../support/mail.ts";
 import { ORIGIN } from "../support/origin.ts";
 import { ownerUrl } from "../support/owner-db.ts";
 import { gotoReady } from "../support/ready.ts";
+import {
+  expectNoA11yViolations,
+  expectNoHorizontalOverflow,
+} from "../visual/variants.ts";
+import { THEME_COOKIE } from "../../apps/web/src/lib/preference-cookies.ts";
 import { expect, localeOf, mailSubject, newContext, test } from "./fixtures.ts";
 
 // Confirm your address (stage 4 of milestone 18, Task 12; spec "Confirm
@@ -118,6 +123,22 @@ async function invalidPage(page: Page, locale: Locale) {
     }),
   ).toBeVisible();
   return state.innerText();
+}
+
+/**
+ * The current history entry holds no trace of the link's token: neither
+ * its URL nor its state (Next keeps the rendered URL in `history.state`).
+ */
+async function expectNoTokenInHistory(page: Page, link: string) {
+  const token = new URL(link, ORIGIN).searchParams.get("token") ?? "";
+  expect(token).not.toBe("");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => `${window.location.href} ${JSON.stringify(window.history.state)}`,
+      ),
+    )
+    .not.toContain(token.slice(0, 24));
 }
 
 /** Sets the account's flag back to unconfirmed (a stale tab's world). */
@@ -241,8 +262,10 @@ test('the link in a second, signed-out context says "Sign in to go on" and that 
       t.doneSignedOut.replace("{confirmed}", email),
     );
     await expect(done.getByRole("link", { name: t.signIn })).toBeFocused();
-    // The token left the address bar; the link signed nobody in.
+    // The token left the address bar and the entry's state; the link
+    // signed nobody in.
     await expect(other).toHaveURL(`${ORIGIN}/confirm-email`);
+    await expectNoTokenInHistory(other, link);
     expect((await other.request.get("/v1/me")).status()).toBe(401);
     expect(
       (await context.cookies()).filter((c) => c.name.includes("session")),
@@ -258,7 +281,7 @@ test('the link in a second, signed-out context says "Sign in to go on" and that 
   ).toBeVisible();
 });
 
-test("A's link in B's browser confirms A, names both addresses, stays on the page, and after \"Continue as B\" B's own step is still there", async ({
+test("A's link in B's browser confirms A, names both addresses, stays on the page, and after \"Continue with this account\" B's own step is still there", async ({
   page,
   browser,
 }, testInfo) => {
@@ -273,18 +296,16 @@ test("A's link in B's browser confirms A, names both addresses, stays on the pag
     await openLink(b, locale, link);
     expect(await press(b, locale)).toBe(200);
     const done = b.getByTestId("confirm-done");
-    const continueAs = done.getByRole("link", {
-      name: t.continueAs.replace("{signedIn}", accountB.email.toLowerCase()),
-    });
+    const continueAs = done.getByRole("link", { name: t.stay, exact: true });
+    // Each address whole, on its own line saying what it is.
     await expect(done).toContainText(
-      `${t.doneOther.replace("{confirmed}", a.email.toLowerCase())} ${t.signedInHere.replace("{signedIn}", accountB.email.toLowerCase())}`,
+      `${t.doneOther.replace("{confirmed}", a.email.toLowerCase())}${t.signedInHere.replace("{signedIn}", accountB.email.toLowerCase())}`,
     );
     await expect(continueAs).toBeFocused();
     await expect(
-      done.getByRole("button", {
-        name: t.switchAccount.replace("{confirmed}", a.email.toLowerCase()),
-      }),
+      done.getByRole("button", { name: t.switchAccount, exact: true }),
     ).toBeVisible();
+    await expectNoTokenInHistory(b, link);
     // It stays: no navigation by itself, the token out of the address bar.
     await expect(b).toHaveURL(`${ORIGIN}/confirm-email`);
     await b.waitForLoadState("networkidle");
@@ -316,6 +337,7 @@ test("a used link and a made-up token show the same page", async ({
   await openLink(page, locale, link);
   expect(await press(page, locale)).toBe(400);
   const used = await invalidPage(page, locale);
+  await expectNoTokenInHistory(page, link);
   await expect(page).toHaveURL(`${ORIGIN}/confirm-email`);
   await openLink(page, locale, "/confirm-email?token=made-up-token");
   expect(await press(page, locale)).toBe(400);
@@ -527,4 +549,133 @@ test("the shell's New workspace flyout meets 403 and goes to /?new=1, where the 
   await flyout.getByRole("button", { name: form.create }).click();
   await expect(page).toHaveURL(`${ORIGIN}/?new=1`);
   await expect(stepTitle(page, locale)).toBeVisible();
+});
+
+/** No text in `scope` is cut with an ellipsis (a button's label). */
+async function expectNothingCut(page: Page, scope: string) {
+  await expect
+    .poll(() =>
+      page.evaluate((selector) => {
+        const cut: string[] = [];
+        for (const element of document.querySelectorAll(`${selector} *`)) {
+          const style = getComputedStyle(element);
+          if (
+            style.textOverflow === "ellipsis" &&
+            element.scrollWidth > element.clientWidth + 1
+          )
+            cut.push(element.textContent ?? "");
+        }
+        return cut;
+      }, scope),
+    )
+    .toEqual([]);
+}
+
+// The states without a baseline (plan "Global Constraints"): "signed in
+// as someone else", the invalid link signed in and signed out, and the
+// step's errors (not yet, too many mails, the field's error), each
+// checked by axe in the light and the dark theme, and at 320 px with no
+// sideways scrolling and no cut text. In German, the entry pages' longest
+// words, whatever the project's language.
+test("axe: signed in as someone else, the invalid link and the step's errors, light and dark, at 320 px", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const locale: Locale = "de";
+  const t = confirmText(locale);
+  const block = '[data-testid="entry-frame"]';
+  await withContext(browser, locale, async (a, contextA) => {
+    await withContext(browser, locale, async (b) => {
+      await a.emulateMedia({ reducedMotion: "reduce" });
+      await b.emulateMedia({ reducedMotion: "reduce" });
+      // Ordinary-length addresses with a hyphen and dots, as people have.
+      const id = newAccount(locale).email.slice(10, 18);
+      const accountA = {
+        ...newAccount(locale),
+        email: `anna-lena.${id}@beispiel-firma.example`,
+      };
+      const accountB = {
+        ...newAccount(locale),
+        email: `bo.${id}@example.org`,
+      };
+      await signUpToStep(a, locale, accountA);
+      await signUpToStep(b, locale, accountB);
+      const mailA = await confirmationMail(accountA.email, locale);
+
+      /** `show` brings the state up; then axe, 320 px, in both themes. */
+      const check = async (page: Page, show: (page: Page) => Promise<void>) => {
+        for (const theme of ["light", "dark"] as const) {
+          await page
+            .context()
+            .addCookies([{ name: THEME_COOKIE, value: theme, url: ORIGIN }]);
+          await page.setViewportSize({ width: 1280, height: 800 });
+          await page.reload();
+          await expect(page.locator("html")).toHaveAttribute(
+            "data-theme",
+            theme,
+          );
+          await show(page);
+          await expectNoA11yViolations(page, [], [block]);
+          await page.setViewportSize({ width: 320, height: 700 });
+          await expectNoHorizontalOverflow(page);
+          await expectNothingCut(page, block);
+        }
+      };
+      // The step: not yet (B), and the field's error.
+      await check(b, async (page) => {
+        await hydrated(stepButton(page, locale, "check"));
+        await stepButton(page, locale, "check").click();
+        await expect(page.getByText(t.notYet)).toBeVisible();
+        await page.getByText(t.wrongAddress, { exact: true }).click();
+        await page
+          .getByLabel(authText(locale).authFields.email, { exact: true })
+          .fill("kein-adresse");
+        await stepButton(page, locale, "change").click();
+        await expect(page.getByText(t.unusable, { exact: true })).toBeVisible();
+      });
+
+      // Too many mails (A: the sign-up's and four more, then the page's).
+      for (let send = 2; send <= 5; send += 1)
+        expect(await resendStatus(a)).toBe(204);
+      await check(a, async (page) => {
+        await hydrated(stepButton(page, locale, "resend"));
+        await stepButton(page, locale, "resend").click();
+        await expect(page.getByTestId("entry-banner")).toHaveText(t.tooMany);
+      });
+
+      // A's link in B's browser: "signed in as someone else". After the
+      // press the entry is /confirm-email: a reload shows the invalid
+      // page, so the press is made once and checked in both themes by
+      // switching the attribute the theme cookie sets.
+      await b.setViewportSize({ width: 1280, height: 800 });
+      await openLink(b, locale, mailA.link);
+      expect(await press(b, locale)).toBe(200);
+      const done = b.getByTestId("confirm-done");
+      await expect(
+        done.getByRole("link", { name: t.stay, exact: true }),
+      ).toBeVisible();
+      for (const theme of ["light", "dark"] as const) {
+        await b.evaluate((value) => {
+          document.documentElement.dataset.theme = value;
+        }, theme);
+        await b.setViewportSize({ width: 1280, height: 800 });
+        await expectNoA11yViolations(b, [], [block]);
+        await b.setViewportSize({ width: 320, height: 700 });
+        await expectNoHorizontalOverflow(b);
+        await expectNothingCut(b, block);
+        // Both addresses whole and readable.
+        for (const email of [accountA.email, accountB.email])
+          await expect(done.getByText(email, { exact: true })).toBeVisible();
+      }
+
+      // The invalid page, signed in (B) and signed out.
+      const invalid = async (page: Page) => {
+        await page.goto("/confirm-email");
+        await expect(page.getByTestId("confirm-invalid")).toBeVisible();
+      };
+      await check(b, invalid);
+      await contextA.clearCookies();
+      await check(a, invalid);
+    });
+  });
 });

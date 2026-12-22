@@ -10,9 +10,11 @@ import {
   confirmEmail,
   resendConfirmation,
 } from "@/lib/api";
+import { confirmEmailHref } from "@/lib/entry-links";
 import { useT } from "@/lib/i18n/client";
-import { replacePageState } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
+
+import type { EntryFailure } from "./use-entry-form";
 
 /*
  * Confirm your address (spec "Confirm your address"): the state of the
@@ -46,14 +48,21 @@ export type AddressConfirmation = {
   resending: boolean;
   /** Seconds until "Send the link again" may be pressed; 0: now. */
   cooldown: number;
-  /** Changes the address and sends a link to it; true when it was changed. */
-  change(email: string): Promise<boolean>;
+  /**
+   * Changes the address and sends a link to it. The outcome is for the
+   * form's lifecycle (useEntryForm): "changed"; "busy" (another change
+   * runs: nothing sent); "leaving" (the step is over or the session gone:
+   * the page is being read again); or the failure to show, on the field
+   * ("email") or the form's Banner.
+   */
+  change(email: string): Promise<ChangeOutcome>;
   changing: boolean;
-  /** The address field's error: unusable, or the changes of a day used up. */
-  changeError: string | null;
-  /** Too many mails, or the mail could not be sent (the step's Banner). */
+  /** A failed resend: too many mails, the mail not sent (the Banner). */
   error: string | null;
 };
+
+export type ChangeOutcome =
+  "changed" | "busy" | "leaving" | EntryFailure<"email">;
 
 function code(cause: unknown): string | null {
   return cause instanceof ApiError ? cause.code : null;
@@ -75,7 +84,9 @@ function code(cause: unknown): string | null {
  *   254 characters are the field's error without a request. The answer's
  *   address becomes `email` (and the page is refreshed, so the footer
  *   names it too); `email_unusable` (taken, or no address: one sentence)
- *   and `email_change_limit` are the field's error.
+ *   and `email_change_limit` are the field's error, too many mails and a
+ *   mail not sent the form's. The step's form takes its lifecycle from
+ *   useEntryForm, as every entry form does.
  * - A 403 that says the step is over (confirmed meanwhile, or the
  *   installation stopped sending mail) and a 401 refresh the page, which
  *   then shows what is true.
@@ -93,7 +104,6 @@ export function useAddressConfirmation(input: {
   const [notYet, setNotYet] = useState(false);
   const [resending, setResending] = useState(false);
   const [changing, setChanging] = useState(false);
-  const [changeError, setChangeError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
   const [cooldown, setCooldown] = useState(0);
@@ -146,17 +156,14 @@ export function useAddressConfirmation(input: {
     setCooldown(RESEND_COOLDOWN_SECONDS);
   }
 
-  /** A failure both requests share; true when it was told here. */
-  function common(cause: unknown): boolean {
+  /**
+   * A failure both requests share: its words, "leaving" when the page is
+   * read again instead (the step is over, or the session), or null.
+   */
+  function common(cause: unknown): string | "leaving" | null {
     const failure = code(cause);
-    if (failure === "email_send_limit") {
-      setError(t("tooMany"));
-      return true;
-    }
-    if (failure === "email_delivery_failed") {
-      setError(t("sendFailed"));
-      return true;
-    }
+    if (failure === "email_send_limit") return t("tooMany");
+    if (failure === "email_delivery_failed") return t("sendFailed");
     if (
       failure === "email_already_confirmed" ||
       failure === "email_confirmation_off" ||
@@ -164,9 +171,9 @@ export function useAddressConfirmation(input: {
     ) {
       // The step is over (or the session): the page tells what is true.
       router.refresh();
-      return true;
+      return "leaving";
     }
-    return false;
+    return null;
   }
 
   function generalFailure(cause: unknown): string {
@@ -198,7 +205,8 @@ export function useAddressConfirmation(input: {
         startCooldown();
         notify({ kind: "success", title: t("resent", { email }) });
       } catch (cause) {
-        if (!common(cause)) setError(generalFailure(cause));
+        const told = common(cause);
+        if (told !== "leaving") setError(told ?? generalFailure(cause));
       } finally {
         sending.current = false;
         setResending(false);
@@ -207,18 +215,13 @@ export function useAddressConfirmation(input: {
     resending,
     cooldown,
     async change(typed) {
-      if (moving.current) return false;
+      if (moving.current) return "busy";
       const wanted = typed.trim();
       setError(null);
-      setChangeError(null);
-      if (wanted === "") {
-        setChangeError(errors("emailMissing"));
-        return false;
-      }
-      if (wanted.length > MAX_EMAIL_LENGTH) {
-        setChangeError(t("unusable"));
-        return false;
-      }
+      if (wanted === "")
+        return { field: "email", message: errors("emailMissing") };
+      if (wanted.length > MAX_EMAIL_LENGTH)
+        return { field: "email", message: t("unusable") };
       moving.current = true;
       setChanging(true);
       try {
@@ -227,25 +230,27 @@ export function useAddressConfirmation(input: {
         startCooldown();
         // The footer ("Signed in as …") reads the server's address.
         router.refresh();
-        return true;
+        return "changed";
       } catch (cause) {
         const failure = code(cause);
-        if (failure === "email_unusable") setChangeError(t("unusable"));
-        else if (failure === "email_change_limit")
-          setChangeError(t("changeLimit"));
-        else if (failure === "email_delivery_failed") {
+        if (failure === "email_unusable")
+          return { field: "email", message: t("unusable") };
+        if (failure === "email_change_limit")
+          return { field: "email", message: t("changeLimit") };
+        if (failure === "email_delivery_failed") {
           // Changed, but not mailed: the refresh brings the new address.
-          setError(t("sendFailed"));
           router.refresh();
-        } else if (!common(cause)) setError(generalFailure(cause));
-        return false;
+          return { message: t("sendFailed") };
+        }
+        const told = common(cause);
+        if (told === "leaving") return "leaving";
+        return { message: told ?? generalFailure(cause) };
       } finally {
         moving.current = false;
         setChanging(false);
       }
     },
     changing,
-    changeError,
     error,
   };
 }
@@ -275,13 +280,17 @@ export type ConfirmLink = {
  * success says whose address it was and whether this browser's session
  * is that account (`same`), another (`other`) or none (`none`).
  *
- * Once the press is answered, the token is taken out of the address bar
- * (the history entry is replaced by `/confirm-email`): it is used, and
- * nothing of it stays in the history. The token is never put in a link,
- * a `next`, storage, an attribute or an error.
+ * Once the press is answered, the history entry is replaced through the
+ * router (`router.replace`): by `/` for `same` (the page does that), by
+ * `/confirm-email` otherwise. A router navigation writes the entry anew,
+ * so neither the URL nor Next's own state of the entry (which a raw
+ * `history.replaceState` would carry over, `?token=` included) holds the
+ * token afterwards. The token is never put in a link, a `next`, storage,
+ * an attribute or an error.
  */
 export function useConfirmLink(token: string | null): ConfirmLink {
   const errors = useT("authErrors");
+  const router = useRouter();
   const [state, setState] = useState<ConfirmLinkState>(
     token ? "ready" : "invalid",
   );
@@ -289,11 +298,9 @@ export function useConfirmLink(token: string | null): ConfirmLink {
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
 
+  /** The entry without the token, written anew by the router. */
   function forgetToken() {
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has("token")) return;
-    url.searchParams.delete("token");
-    replacePageState(`${url.pathname}${url.search}`);
+    router.replace(confirmEmailHref());
   }
 
   async function press(sent: string) {
@@ -301,7 +308,8 @@ export function useConfirmLink(token: string | null): ConfirmLink {
     setError(null);
     try {
       const answer = await confirmEmail(sent);
-      forgetToken();
+      // `same`: the page replaces the entry by `/` itself.
+      if (answer.session !== "same") forgetToken();
       setConfirmedEmail(answer.confirmedEmail);
       setState(answer.session);
     } catch (cause) {

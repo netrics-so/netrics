@@ -16,8 +16,11 @@ export type PageStateProps = {
   kind: PageStateKind;
   /** What happened, in one line: the page's heading. */
   title: string;
-  /** Why, and what can be done (for no-access: who can grant it). */
-  description?: string;
+  /**
+   * Why, and what can be done (for no-access: who can grant it). Text;
+   * a value in it that must read exactly (an address) is a `Verbatim`.
+   */
+  description?: ReactNode;
   /** error: "Try again"; no-access and not-found: the way back. */
   action?: ReactNode;
   /** A second, quieter way on, after `action`. */

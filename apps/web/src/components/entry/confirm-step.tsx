@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@netrics/ui/components/button";
 import { Disclosure } from "@netrics/ui/components/disclosure";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
+import { Verbatim } from "@netrics/ui/components/verbatim";
 
 import { useT } from "@/lib/i18n/client";
 
 import { EntryBanner, EntryBlock } from "./entry-block";
 import { useAddressConfirmation } from "./use-address-confirmation";
+import { useEntryForm } from "./use-entry-form";
 
 /*
  * "Confirm your address" (spec "Confirm your address"): the block `/`
@@ -36,17 +38,30 @@ export function ConfirmStep({ email: serverEmail }: { email: string }) {
   const fields = useT("authFields");
   const step = useAddressConfirmation({ email: serverEmail });
   const [open, setOpen] = useState(false);
-  const banner = useRef<HTMLDivElement>(null);
+  // Which of the two told its failure last: the block has one Banner.
+  const [last, setLast] = useState<"resend" | "change">("change");
   const address = useRef<HTMLInputElement>(null);
+  const form = useEntryForm<"email">({
+    submit: async (data) => {
+      setLast("change");
+      const outcome = await step.change(String(data.get("email") ?? ""));
+      if (outcome === "changed") {
+        setOpen(false);
+        return "done";
+      }
+      if (outcome === "busy") return "done";
+      if (outcome === "leaving") return null;
+      return outcome;
+    },
+  });
 
-  // A told failure takes the focus: the Banner, or the address field.
-  const { error, changeError } = step;
+  // A failed resend takes the focus as the form's failures do (the
+  // field's error and the form's Banner: useEntryForm).
+  const { error } = step;
+  const { bannerRef } = form;
   useEffect(() => {
-    if (error !== null) banner.current?.focus();
-  }, [error]);
-  useEffect(() => {
-    if (changeError !== null) address.current?.focus();
-  }, [changeError]);
+    if (error !== null) bannerRef.current?.focus();
+  }, [error, bannerRef]);
 
   // Opened: the current address, selected, to type over.
   useEffect(() => {
@@ -55,18 +70,25 @@ export function ConfirmStep({ email: serverEmail }: { email: string }) {
     address.current?.select();
   }, [open]);
 
-  async function change(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const typed = String(new FormData(event.currentTarget).get("email") ?? "");
-    if (await step.change(typed)) setOpen(false);
+  function resend() {
+    setLast("resend");
+    void step.resend();
   }
 
+  const message =
+    last === "resend" ? (error ?? form.formError) : (form.formError ?? error);
   const waiting = step.cooldown > 0;
   return (
     <EntryBlock
       title={t("title")}
-      description={t("description", { email: step.email })}
-      banner={error ? <EntryBanner message={error} bannerRef={banner} /> : null}
+      description={t.rich("description", {
+        email: <Verbatim key="email">{step.email}</Verbatim>,
+      })}
+      banner={
+        message ? (
+          <EntryBanner message={message} bannerRef={form.bannerRef} />
+        ) : null
+      }
       links={t("help")}
     >
       <div data-testid="confirm-step" className="flex flex-col gap-5">
@@ -98,7 +120,7 @@ export function ConfirmStep({ email: serverEmail }: { email: string }) {
             disabledReason={
               waiting ? t("cooldown", { seconds: step.cooldown }) : undefined
             }
-            onClick={() => void step.resend()}
+            onClick={resend}
           >
             {t("resend")}
           </Button>
@@ -110,13 +132,12 @@ export function ConfirmStep({ email: serverEmail }: { email: string }) {
           data-testid="confirm-wrong-address"
         >
           <form
+            {...form.formProps}
             method="post"
-            noValidate
-            aria-busy={step.changing}
-            onSubmit={(event) => void change(event)}
+            data-testid="confirm-change-form"
             className="flex flex-col gap-3"
           >
-            <Field label={fields("email")} error={changeError ?? undefined}>
+            <Field label={fields("email")} error={form.fieldError("email")}>
               <Input
                 key={step.email}
                 ref={address}
@@ -125,14 +146,14 @@ export function ConfirmStep({ email: serverEmail }: { email: string }) {
                 autoComplete="email"
                 defaultValue={step.email}
                 required
-                disabled={step.changing}
+                disabled={form.pending}
               />
             </Field>
             <Button
               type="submit"
               variant="secondary"
               size="form"
-              loading={step.changing}
+              loading={form.pending}
             >
               {t("change")}
             </Button>

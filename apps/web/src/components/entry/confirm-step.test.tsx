@@ -74,6 +74,10 @@ describe("ConfirmStep", () => {
     expect(text()).toContain(
       `We sent a link to ${EMAIL}. Open it to go on. It works for 24 hours.`,
     );
+    // The address in the sentence is a Verbatim: never hyphenated.
+    expect(
+      document.querySelector('h1 + p [data-slot="verbatim"]')?.textContent,
+    ).toBe(EMAIL);
     expect(button(t.check)).toBeDefined();
     expect(button(t.resend)).toBeDefined();
     expect(document.querySelector("summary")?.textContent).toBe(t.wrongAddress);

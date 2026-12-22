@@ -118,6 +118,17 @@ canvas do not use this package.
   `--truncate-contain: inline-size` it takes no width of its own (it
   fills the width it is given); a `StatusChip`
   wraps at a word, balanced (a stacked DataTable row does, #1160).
+- A value inside a sentence that must read and copy exactly (an email
+  address, a URL, a code) is a `Verbatim` (`<Verbatim>{email}</Verbatim>`,
+  through the catalog's rich text): it is never hyphenated, breaks after
+  `@`, `.`, `/` or `_` first, never right after a `-` (that line end
+  would look hyphenated), and anywhere without a mark only where a part
+  is longer than the line. The prose around it keeps `hyphens: auto`.
+  `EntryBlock`'s sentence and `PageState`'s `description` take it. A
+  `Truncate` that stays one line never breaks, so it needs none;
+  `DataTableName`'s `verbatim` second line (wrapped in a stacked row) is
+  `hyphens: none` instead (a `<wbr>` in a one-line cell would only shift
+  WebKit's kerning).
 - Motion uses `duration-fast|base|slow` and `ease-standard`, or
   `animate-rise-in`, `animate-pop-in` and `animate-bump`, which run on the
   same durations. With `prefers-reduced-motion` the durations are 0, so

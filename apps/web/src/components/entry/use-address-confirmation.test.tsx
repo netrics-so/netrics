@@ -10,6 +10,7 @@ import {
   RESEND_COOLDOWN_SECONDS,
   useAddressConfirmation,
   type AddressConfirmation,
+  type ChangeOutcome,
 } from "./use-address-confirmation";
 
 /*
@@ -151,18 +152,21 @@ describe("useAddressConfirmation: resend", () => {
 });
 
 describe("useAddressConfirmation: change", () => {
+  async function change(typed: string) {
+    let outcome!: ChangeOutcome;
+    await act(async () => {
+      outcome = await step.change(typed);
+    });
+    return outcome;
+  }
+
   it("change shows the address of the answer, not the typed one", async () => {
     // The server holds the address trimmed and in lower case.
     changeUnconfirmedEmail.mockResolvedValue(me("new@example.org"));
     await mount();
-    let changed = false;
-    await act(async () => {
-      changed = await step.change("  New@Example.org ");
-    });
-    expect(changed).toBe(true);
+    expect(await change("  New@Example.org ")).toBe("changed");
     expect(changeUnconfirmedEmail).toHaveBeenCalledWith("New@Example.org");
     expect(step.email).toBe("new@example.org");
-    expect(step.changeError).toBeNull();
     // A mail went to it: the same wait as after a resend.
     expect(step.cooldown).toBe(RESEND_COOLDOWN_SECONDS);
     expect(refresh).toHaveBeenCalledOnce();
@@ -172,7 +176,7 @@ describe("useAddressConfirmation: change", () => {
     const answer = held<ReturnType<typeof me>>();
     changeUnconfirmedEmail.mockReturnValue(answer.promise);
     await mount();
-    let results: boolean[] = [];
+    let results: ChangeOutcome[] = [];
     await act(async () => {
       const both = Promise.all([
         step.change("a@example.org"),
@@ -183,59 +187,59 @@ describe("useAddressConfirmation: change", () => {
     });
     expect(changeUnconfirmedEmail).toHaveBeenCalledOnce();
     expect(changeUnconfirmedEmail).toHaveBeenCalledWith("a@example.org");
-    expect(results).toEqual([true, false]);
+    expect(results).toEqual(["changed", "busy"]);
   });
 
-  it("email_unusable is changeError with the one sentence for a taken and for a malformed address", async () => {
+  it("email_unusable is the field's one sentence for a taken and for a malformed address", async () => {
     changeUnconfirmedEmail.mockRejectedValue(
       new ApiError(400, "email_unusable"),
     );
     await mount();
     for (const typed of ["taken@example.org", "not an address"]) {
-      let changed = true;
-      await act(async () => {
-        changed = await step.change(typed);
+      expect(await change(typed)).toEqual({
+        field: "email",
+        message: t.unusable,
       });
-      expect(changed).toBe(false);
-      expect(step.changeError).toBe(t.unusable);
       expect(step.email).toBe(EMAIL);
       expect(step.error).toBeNull();
     }
     // Longer than an address can be: the same sentence, nothing sent.
     changeUnconfirmedEmail.mockClear();
-    await act(async () => {
-      await step.change(`${"a".repeat(250)}@example.org`);
+    expect(await change(`${"a".repeat(250)}@example.org`)).toEqual({
+      field: "email",
+      message: t.unusable,
     });
-    expect(step.changeError).toBe(t.unusable);
     expect(changeUnconfirmedEmail).not.toHaveBeenCalled();
   });
 
   it("an empty address is the field's error and sends nothing", async () => {
     await mount();
-    await act(async () => {
-      await step.change("   ");
+    expect(await change("   ")).toEqual({
+      field: "email",
+      message: authEn.authErrors.emailMissing,
     });
-    expect(step.changeError).toBe(authEn.authErrors.emailMissing);
     expect(changeUnconfirmedEmail).not.toHaveBeenCalled();
   });
 
-  it("email_change_limit is the field's error; email_send_limit the step's", async () => {
+  it("email_change_limit is the field's error; email_send_limit and 502 the form's", async () => {
     await mount();
     changeUnconfirmedEmail.mockRejectedValueOnce(
       new ApiError(429, "email_change_limit"),
     );
-    await act(async () => {
-      await step.change("a@example.org");
+    expect(await change("a@example.org")).toEqual({
+      field: "email",
+      message: t.changeLimit,
     });
-    expect(step.changeError).toBe(t.changeLimit);
     changeUnconfirmedEmail.mockRejectedValueOnce(
       new ApiError(429, "email_send_limit"),
     );
-    await act(async () => {
-      await step.change("a@example.org");
-    });
-    expect(step.changeError).toBeNull();
-    expect(step.error).toBe(t.tooMany);
+    expect(await change("a@example.org")).toEqual({ message: t.tooMany });
+    changeUnconfirmedEmail.mockRejectedValueOnce(
+      new ApiError(502, "email_delivery_failed"),
+    );
+    expect(await change("a@example.org")).toEqual({ message: t.sendFailed });
+    // Changed but not mailed: the page is read again for the address.
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("confirmed meanwhile: the page is read again", async () => {
@@ -243,12 +247,9 @@ describe("useAddressConfirmation: change", () => {
       new ApiError(403, "email_already_confirmed"),
     );
     await mount();
-    await act(async () => {
-      await step.change("a@example.org");
-    });
+    expect(await change("a@example.org")).toBe("leaving");
     expect(refresh).toHaveBeenCalledOnce();
     expect(step.error).toBeNull();
-    expect(step.changeError).toBeNull();
   });
 });
 

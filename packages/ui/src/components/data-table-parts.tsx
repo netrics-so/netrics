@@ -708,6 +708,13 @@ export type DataTableNameProps = NativeAttributes & {
    * an observation's breakdown).
    */
   wrapDescription?: boolean;
+  /**
+   * The second line is a value read exactly (an email address): never
+   * hyphenated where a stacked row wraps it (`hyphens: none`; it breaks
+   * at its own characters only). Not a `Verbatim`: the line is one line
+   * in columns, and a `<wbr>` there would only change WebKit's kerning.
+   */
+  verbatim?: boolean;
 };
 
 /**
@@ -730,6 +737,7 @@ export function DataTableName({
   badges,
   description,
   wrapDescription = false,
+  verbatim = false,
   ...native
 }: DataTableNameProps) {
   // No zero width (w-0): a name that comes first sizes its column by
@@ -802,7 +810,12 @@ export function DataTableName({
               {description}
             </span>
           ) : (
-            <Truncate className="text-[13px] leading-4 text-ink-muted">
+            <Truncate
+              className={cn(
+                "text-[13px] leading-4 text-ink-muted",
+                verbatim && "hyphens-none",
+              )}
+            >
               {description}
             </Truncate>
           )

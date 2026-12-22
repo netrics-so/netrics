@@ -6,6 +6,7 @@ import { useEffect, useRef, type FormEvent } from "react";
 
 import { Button } from "@netrics/ui/components/button";
 import { PageState } from "@netrics/ui/components/page-state";
+import { Verbatim } from "@netrics/ui/components/verbatim";
 
 import { homeHref, loginHref } from "@/lib/entry-links";
 import { useT } from "@/lib/i18n/client";
@@ -26,9 +27,11 @@ import { useConfirmLink } from "./use-address-confirmation";
  * - `none` (signed out here): "Address confirmed", "{confirmed} is
  *   confirmed. Sign in to go on." and "Sign in". Nobody is signed in by
  *   the link.
- * - `other` (signed in here as someone else): both addresses, "Continue
- *   as {signedIn}" (`/`) and "Sign out and sign in as {confirmed}"
- *   (through the leave check, then sign in). Never on by itself.
+ * - `other` (signed in here as someone else): both addresses whole, each
+ *   on its own line saying what it is ("{confirmed} is now confirmed.",
+ *   "This browser is signed in as {signedIn}."), then "Continue with
+ *   this account" (`/`) and "Switch account" (signs out through the leave
+ *   check, then sign in). Never on by itself.
  * - `invalid` (wrong, used or expired, confirmed already, or no token):
  *   one page that names nobody, "Sign in" (signed in: "Send a new link",
  *   to the step).
@@ -112,6 +115,7 @@ function AddressConfirmed({
   const entry = useT("entryFrame");
   const out = useSignOut();
   const first = useRef<HTMLAnchorElement>(null);
+  const value = (text: string) => <Verbatim key="value">{text}</Verbatim>;
 
   // The state took the form's place: its first way on takes the focus.
   useEffect(() => {
@@ -135,15 +139,24 @@ function AddressConfirmed({
         kind="success"
         headingLevel={1}
         title={t("doneTitle")}
-        description={[
-          t("doneOther", { confirmed }),
-          t("signedInHere", { signedIn }),
-          ...(out.failed ? [entry("signOutFailed")] : []),
-        ].join(" ")}
+        description={
+          // Each address whole, on a line of its own that says what it is.
+          <>
+            {t.rich("doneOther", { confirmed: value(confirmed) })}
+            <br />
+            {t.rich("signedInHere", { signedIn: value(signedIn) })}
+            {out.failed ? (
+              <>
+                <br />
+                {entry("signOutFailed")}
+              </>
+            ) : null}
+          </>
+        }
         action={
           <Button asChild>
             <Link ref={first} href={homeHref()}>
-              {t("continueAs", { signedIn })}
+              {t("stay")}
             </Link>
           </Button>
         }
@@ -153,7 +166,7 @@ function AddressConfirmed({
             loading={out.pending}
             onClick={() => void out.signOut()}
           >
-            {t("switchAccount", { confirmed })}
+            {t("switchAccount")}
           </Button>
         }
         data-testid="confirm-done"
@@ -167,8 +180,8 @@ function AddressConfirmed({
       title={t("doneTitle")}
       description={
         state === "other"
-          ? t("doneOther", { confirmed })
-          : t("doneSignedOut", { confirmed })
+          ? t.rich("doneOther", { confirmed: value(confirmed) })
+          : t.rich("doneSignedOut", { confirmed: value(confirmed) })
       }
       action={
         <Button asChild>
