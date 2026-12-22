@@ -232,14 +232,18 @@ function ScreenPanel({
     }
   }
 
+  // A save that found the screen revoked elsewhere: the line says so at
+  // once; the list behind is read again once the flyout has closed
+  // (useRouteRefresh).
+  const state = form.revoked ? "revoked" : row.state;
   const status =
-    row.state === "away"
+    state === "away"
       ? row.lastSeenAt === null
         ? t("status.neverOpened")
         : t("status.lastOpened", {
             time: relativeTime(row.lastSeenAt, locale),
           })
-      : t(`status.${row.state}`);
+      : t(`status.${state}`);
 
   return (
     <>

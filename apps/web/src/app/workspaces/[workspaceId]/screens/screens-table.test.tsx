@@ -632,6 +632,8 @@ describe("ScreensTable", () => {
     // The list is read again once the flyout has closed (#1378), not
     // while `?screen=` stays open.
     expect(refresh).not.toHaveBeenCalled();
+    // The flyout's line says Revoked at once.
+    expect(flyout()!.textContent).toContain(t.status.revoked);
     // Not revoked here: no notice, nothing sent to revoke.
     expect(notify).not.toHaveBeenCalled();
     expect(revokeDevice).not.toHaveBeenCalled();
