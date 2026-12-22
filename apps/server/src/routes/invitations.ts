@@ -213,7 +213,14 @@ export function registerInvitationRoutes(
                 return "not_replaceable" as const;
               }
               for (const open of replaced) {
-                await revokeInvitation(tx, access.workspaceId, open.id);
+                // Revoked meanwhile by another request (a DELETE): that
+                // one audits it, not this.
+                const revoked = await revokeInvitation(
+                  tx,
+                  access.workspaceId,
+                  open.id,
+                );
+                if (!revoked) continue;
                 await insertAuditEvent(tx, {
                   workspaceId: access.workspaceId,
                   actorUserId: access.callerId,
@@ -361,7 +368,15 @@ export function registerInvitationRoutes(
               if (!mayRevokeInvitation(access.role, role)) {
                 return "forbidden" as const;
               }
-              await revokeInvitation(tx, access.workspaceId, target.id);
+              // Revoked or replaced meanwhile by another request: nothing
+              // was revoked here, so nothing is audited, and the answer is
+              // the one for an invitation that is no longer open.
+              const revoked = await revokeInvitation(
+                tx,
+                access.workspaceId,
+                target.id,
+              );
+              if (!revoked) return "not_found" as const;
               await insertAuditEvent(tx, {
                 workspaceId: access.workspaceId,
                 actorUserId: access.callerId,

@@ -32,6 +32,7 @@ interface Instance {
   app: FastifyInstance;
   db: Database;
   admin: Sql;
+  adminUrl: string;
   sent: InvitationEmail[];
 }
 
@@ -71,6 +72,7 @@ async function createInstance(opts: {
     app,
     db,
     admin: createRawSqlClient(testDb.adminUrl, { max: 1 }),
+    adminUrl: testDb.adminUrl,
     sent,
   };
   instances.push(instance);
@@ -573,6 +575,50 @@ describe("replacing an open invitation", () => {
       "replaces",
     );
   });
+
+  it("a DELETE that finds the invitation revoked meanwhile answers 404 and audits nothing", async () => {
+    const email = "revoked-meanwhile@example.com";
+    const first = invitationResponseSchema.parse(
+      (await invite(inst.app, owner, workspaceId, email, "editor")).json(),
+    ).invitation;
+    // Another request holds the row (as a replacement does) while this
+    // DELETE reads the open list and waits on it; it then revokes it.
+    const watcher = createRawSqlClient(inst.adminUrl, { max: 1 });
+    let pending: Promise<InjectResponse> | null = null;
+    try {
+      await inst.admin.begin(async (other) => {
+        await other`select id from invitations where id = ${first.id} for update`;
+        // Started now (an inject runs once something waits on it).
+        pending = Promise.resolve(
+          call(
+            inst.app,
+            "DELETE",
+            `/v1/workspaces/${workspaceId}/invitations/${first.id}`,
+            owner,
+          ),
+        );
+        // Until the DELETE waits on the row.
+        for (let i = 0; i < 300; i++) {
+          const [waiting] = await watcher<{ n: number }[]>`
+            select count(*)::int as n from pg_locks where not granted`;
+          if (waiting!.n > 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        await other`update invitations set revoked_at = now() where id = ${first.id}`;
+      });
+      // Committed: the DELETE goes on and finds nothing to revoke.
+    } finally {
+      await watcher.end({ timeout: 5 }).catch(() => undefined);
+    }
+    const answer = await pending!;
+    expect(answer.statusCode).toBe(404);
+    expect(answer.json()).toEqual({ error: "invitation_not_found" });
+    expect(
+      (await auditOf(first.id)).filter(
+        (e) => e.action === "invitation.revoked",
+      ),
+    ).toHaveLength(0);
+  }, 20_000);
 
   it("two replacements at once leave one open invitation, each replaced one audited once", async () => {
     const email = "race@example.com";
