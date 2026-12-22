@@ -2,21 +2,26 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import type { Terms, WorkspaceRole } from "@netrics/contracts";
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
-import { Field } from "@netrics/ui/components/field";
-import { Input } from "@netrics/ui/components/input";
 import { PageState } from "@netrics/ui/components/page-state";
-import { PasswordInput } from "@netrics/ui/components/password-input";
 import { TextLink } from "@netrics/ui/components/text-link";
 import { Verbatim } from "@netrics/ui/components/verbatim";
 
-import { authFailure } from "@/components/entry/auth-failure";
+import {
+  AccountBlock,
+  type AccountSender,
+} from "@/components/entry/account-block";
 import { EntryBanner, EntryBlock } from "@/components/entry/entry-block";
-import { TermsField, termsHeaders } from "@/components/entry/terms-field";
 import { useEntryForm } from "@/components/entry/use-entry-form";
 import { overviewHref } from "@/lib/admin-links";
 import { acceptInvitation, ApiError, apiErrorMessage } from "@/lib/api";
@@ -24,7 +29,6 @@ import { signOut, signUp } from "@/lib/auth";
 import { homeHref, inviteHref, loginHref } from "@/lib/entry-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { endNoticeSession } from "@/lib/notify/notify-provider";
-import { PASSWORD_MIN_LENGTH } from "@/lib/password-reset";
 
 // Must match INVITATION_TOKEN_HEADER in apps/server/src/auth/index.ts.
 const INVITATION_TOKEN_HEADER = "x-netrics-invitation-token";
@@ -204,8 +208,6 @@ function InvitationIntro({ invitation }: { invitation: InvitationPreview }) {
   );
 }
 
-type SignUpField = "name" | "email" | "password" | "terms";
-
 function SignUpBlock({
   title,
   intro,
@@ -229,75 +231,22 @@ function SignUpBlock({
   /** The account was made and the accept failed with `message`. */
   onJoined: (message: string) => void;
 }) {
-  const locale = useLocale();
   const t = useT("invite");
-  const signup = useT("signup");
-  const fields = useT("authFields");
-  const errors = useT("authErrors");
-  const entry = useT("entryFrame");
-  const router = useRouter();
-  const name = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focusName) name.current?.focus();
-  }, [focusName]);
-
-  const form = useEntryForm<SignUpField>({
-    clearOnFormError: "password",
-    submit: async (data) => {
-      const typedName = String(data.get("name") ?? "").trim();
-      const password = String(data.get("password") ?? "");
-      if (!typedName) return { field: "name", message: errors("nameMissing") };
-      if (password.length < PASSWORD_MIN_LENGTH)
-        return {
-          field: "password",
-          message: errors("passwordTooShort", { count: PASSWORD_MIN_LENGTH }),
-        };
-      if (terms && data.get("terms") === null)
-        return { field: "terms", message: signup("termsMissing") };
-      let result: Awaited<ReturnType<typeof signUp.email>>;
-      try {
-        result = await signUp.email(
-          // The invited address, never what the page's field holds.
-          { name: typedName, email: invitation.email, password },
-          {
-            headers: {
-              ...termsHeaders(terms),
-              [INVITATION_TOKEN_HEADER]: token,
-            },
-          },
-        );
-      } catch {
-        return { message: errors("network") };
-      }
-      if (result.error) {
-        const { field, message } = authFailure(result.error, locale, "signUp");
-        if (field === "terms") {
-          // Load the addresses the server holds now.
-          router.refresh();
-          return terms ? { field, message } : { message };
-        }
-        return field === "email" || field === "password"
-          ? { field, message }
-          : { message };
-      }
-      // The account exists and is signed in here: join.
-      const failure = await accept();
-      if (failure === null) return null;
-      if ("closed" in failure) onClosed(failure.closed);
-      else onJoined(failure.message);
-      return "done";
+  // The sign-up with the invitation's token in its header (and the
+  // terms header AccountBlock hands over), nowhere else.
+  const send = useCallback<AccountSender>(
+    async (account, headers) => {
+      const result = await signUp.email(account, {
+        headers: { ...headers, [INVITATION_TOKEN_HEADER]: token },
+      });
+      return { error: result.error ?? null };
     },
-  });
-
+    [token],
+  );
   return (
-    <EntryBlock
+    <AccountBlock
       title={title}
       description={intro}
-      banner={
-        form.formError ? (
-          <EntryBanner message={form.formError} bannerRef={form.bannerRef} />
-        ) : null
-      }
       links={t.rich("haveAccount", {
         email: <Verbatim key="email">{invitation.email}</Verbatim>,
         link: (
@@ -308,63 +257,22 @@ function SignUpBlock({
           </TextLink>
         ),
       })}
-    >
-      <form
-        {...form.formProps}
-        method="post"
-        data-testid="invite-signup-form"
-        className="flex flex-col gap-5"
-      >
-        <Field
-          label={fields("email")}
-          description={t("emailDescription")}
-          error={form.fieldError("email")}
-        >
-          <Input
-            name="email"
-            type="email"
-            autoComplete="email"
-            value={invitation.email}
-            readOnly
-          />
-        </Field>
-        <Field label={fields("name")} error={form.fieldError("name")}>
-          <Input
-            ref={name}
-            name="name"
-            autoComplete="name"
-            required
-            disabled={form.pending}
-          />
-        </Field>
-        <Field
-          label={fields("password")}
-          description={fields("passwordRule", { count: PASSWORD_MIN_LENGTH })}
-          error={form.fieldError("password")}
-        >
-          <PasswordInput
-            name="password"
-            autoComplete="new-password"
-            revealLabel={entry("showPassword")}
-            required
-            minLength={PASSWORD_MIN_LENGTH}
-            disabled={form.pending}
-          />
-        </Field>
-        {terms ? (
-          <TermsField
-            terms={terms}
-            disabled={form.pending}
-            {...(form.fieldError("terms")
-              ? { error: form.fieldError("terms")! }
-              : {})}
-          />
-        ) : null}
-        <Button type="submit" size="form" loading={form.pending}>
-          {form.pending ? t("creating") : t("createAndJoin")}
-        </Button>
-      </form>
-    </EntryBlock>
+      email={{ value: invitation.email, description: t("emailDescription") }}
+      terms={terms}
+      send={send}
+      onCreated={async () => {
+        // The account exists and is signed in here: join.
+        const failure = await accept();
+        if (failure === null) return null;
+        if ("closed" in failure) onClosed(failure.closed);
+        else onJoined(failure.message);
+        return "done";
+      }}
+      submitLabel={t("createAndJoin")}
+      pendingLabel={t("creating")}
+      focusName={focusName}
+      testId="invite-signup-form"
+    />
   );
 }
 
