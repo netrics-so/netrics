@@ -747,19 +747,26 @@ export function DataTableName({
       ) : null}
       <span className="flex min-w-0 flex-1 flex-col">
         {badges ? (
+          // In columns (--dt-name-line: flex) the name is cut before the
+          // badges, which keep their width. Stacked (block, contained as
+          // a lone name's Truncate is, so the least width is the same),
+          // the name is inline text that wraps at its words and the
+          // badges follow it as one inline unit: on the next line when
+          // they do not fit after the last word, never squeezing it.
           <span
             data-slot="data-table-name-title"
-            className="flex min-w-0 items-center gap-2"
+            className="min-w-0 items-center [contain:var(--truncate-contain,none)] [display:var(--dt-name-line,flex)]"
           >
-            {/* Sized by its text, so the chips follow the name; it
-                takes no contained width (a stacked row's cut texts
-                otherwise do), and an unbroken name may still wrap. */}
-            <Truncate className="leading-5 font-medium text-ink [overflow-wrap:anywhere] [contain:none]">
+            <Truncate className="leading-5 font-medium text-ink [display:var(--dt-name-text,block)]!">
               {title}
             </Truncate>
+            {/* Stacked, a space (dropped where the line wraps) parts
+                them; in columns the margin (the space is no flex item).
+                -my-0.5: the chip (24 px) takes no more height than the
+                name's 20 px line, so the row keeps its height. */}{" "}
             <span
               data-slot="data-table-name-badges"
-              className="flex shrink-0 items-center gap-1"
+              className="-my-0.5 ms-[var(--dt-name-gap,0.5rem)] inline-flex shrink-0 items-center gap-1 align-middle"
             >
               {badges}
             </span>
