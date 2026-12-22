@@ -4,10 +4,8 @@ import type { Locale } from "@netrics/domain";
 
 import { ForgotPasswordForm } from "./forgot-password/forgot-password-form";
 import { InvitationActions } from "./invite/[token]/invitation-actions";
-import { LoginForm } from "./login/login-form";
 import { ResetPasswordForm } from "./reset-password/reset-password-form";
 import { SetupForm } from "./setup/setup-form";
-import { SignupForm } from "./signup/signup-form";
 import { renderI18n } from "@/lib/i18n/test-render";
 
 vi.mock("next/navigation", () => ({
@@ -17,8 +15,6 @@ vi.mock("next/navigation", () => ({
 function forms(locale: Locale) {
   return renderI18n(
     <>
-      <LoginForm next="/" />
-      <SignupForm />
       <SetupForm initialToken="" />
       <ForgotPasswordForm />
       <ResetPasswordForm token="t" />
@@ -42,8 +38,6 @@ describe("auth forms", () => {
   it("render in English", () => {
     const html = forms("en");
     for (const text of [
-      "Sign in",
-      "Create account",
       "Setup token",
       "Create owner account",
       "Send reset link",
@@ -58,8 +52,6 @@ describe("auth forms", () => {
   it("render in German", () => {
     const html = forms("de");
     for (const text of [
-      "Anmelden",
-      "Konto erstellen",
       "Einrichtungs-Token",
       "Inhaber-Konto erstellen",
       "Link senden",

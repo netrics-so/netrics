@@ -27,8 +27,8 @@ describe("entry-links", () => {
     expect(loginHref({ next: "/workspaces/w1/team" })).toBe(
       "/login?next=%2Fworkspaces%2Fw1%2Fteam",
     );
-    expect(loginHref({ next: "/invite/a b?x=1" })).toBe(
-      "/login?next=%2Finvite%2Fa+b%3Fx%3D1",
+    expect(loginHref({ next: "/invite/a%20b?x=1" })).toBe(
+      "/login?next=%2Finvite%2Fa%2520b%3Fx%3D1",
     );
   });
 
@@ -38,6 +38,9 @@ describe("entry-links", () => {
     "https://example.org",
     "example.org",
     "",
+    "/\t/example.org",
+    "/%09/example.org",
+    "/invite/a b",
   ])("loginHref: next %j is dropped (Review Focus 5)", (next) => {
     expect(loginHref({ next })).toBe("/login");
   });

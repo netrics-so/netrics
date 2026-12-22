@@ -539,7 +539,7 @@ Layout:
     other content, no link, nothing to tab to; the pane is
     `aria-hidden` and its sentence is not the page's description.
 - **Tablet (720 to 1,019 px).** One column on `surface`. A 64 px band with
-  the logo at the start. The page's block, 26 rem wide, centred, starting
+  the logo at the start of the block's column. The page's block, 26 rem wide, centred, starting
   96 px below the band. The footer at the bottom of the window (or after
   the block when the window is short). The brand pane is not drawn.
 - **Phone (below 720 px, to 320 px).** As the tablet with 16 px side
@@ -2513,3 +2513,10 @@ above, where its statement lives; this list says what changed.
 - The invitation page renders one of five blocks, not six.
 - TV mode: one journey of Task 19 opens a `…/tv` URL as a non-member.
 - The new-workspace flyout sends a gated account to `/?new=1`.
+
+### While building
+
+- Tablet: the logo at the start of the block's column (Task 3's review),
+  not at the start of the band.
+- Dark theme: a hairline in `--line` on the form pane's end edge (Task
+  3's re-review).

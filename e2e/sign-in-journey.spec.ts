@@ -49,7 +49,9 @@ test("a wrong password and an unknown address show the same message", async ({
   await hydrated(submit);
   const email = page.getByLabel(t.authFields.email, { exact: true });
   const password = page.getByLabel(t.authFields.password, { exact: true });
-  const message = page.getByText(t.authErrors.invalidCredentials);
+  // The whole error region, whatever it says: one alert in the page's
+  // main (Next.js's route announcer is another alert, outside it).
+  const alert = page.getByRole("main").getByRole("alert");
   const attempt = async (address: string, secret: string) => {
     await email.fill(address);
     await password.fill(secret);
@@ -58,8 +60,10 @@ test("a wrong password and an unknown address show the same message", async ({
     );
     await submit.click();
     expect((await answered).status()).toBeGreaterThanOrEqual(400);
-    await expect(message).toBeVisible();
-    return (await message.textContent())?.trim();
+    await expect(alert).toHaveCount(1);
+    await expect(alert).toBeVisible();
+    await expect(submit).toBeEnabled();
+    return (await alert.innerText()).trim();
   };
 
   const wrongPassword = await attempt(account.email, "not-the-password");
@@ -72,6 +76,61 @@ test("a wrong password and an unknown address show the same message", async ({
   // Nothing typed is echoed.
   await expect(page.getByText(account.email)).toHaveCount(0);
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test("Enter in the email field submits", async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = authText(locale);
+  const account = newAccount(locale);
+  await createAccount(page, locale, account);
+  await page.goto("/login");
+  const submit = page.getByRole("button", { name: t.login.submit });
+  await hydrated(submit);
+  await page
+    .getByLabel(t.authFields.password, { exact: true })
+    .fill(account.password);
+  const email = page.getByLabel(t.authFields.email, { exact: true });
+  await email.fill(account.email);
+  await email.press("Enter");
+  await expect(page).toHaveURL(`${ORIGIN}/`);
+});
+
+test("the error takes the focus", async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = authText(locale);
+  await page.goto("/login");
+  const submit = page.getByRole("button", { name: t.login.submit });
+  await hydrated(submit);
+  await page
+    .getByLabel(t.authFields.email, { exact: true })
+    .fill(newAccount(locale).email);
+  const password = page.getByLabel(t.authFields.password, { exact: true });
+  await password.fill("not-the-password");
+  await password.press("Enter");
+  const alert = page.getByRole("main").getByRole("alert");
+  await expect(alert).toHaveText(t.authErrors.invalidCredentials);
+  await expect(alert).toBeFocused();
+  // The password is emptied, the address kept.
+  await expect(password).toHaveValue("");
+  await expect(
+    page.getByLabel(t.authFields.email, { exact: true }),
+  ).not.toHaveValue("");
+});
+
+test("at 375 px the button is in view with the password focused", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = authText(locale);
+  // A phone with the on-screen keyboard open leaves about this much.
+  await page.setViewportSize({ width: 375, height: 420 });
+  await page.goto("/login");
+  const submit = page.getByRole("button", { name: t.login.submit });
+  await hydrated(submit);
+  const password = page.getByLabel(t.authFields.password, { exact: true });
+  await password.focus();
+  await expect(password).toBeInViewport();
+  await expect(submit).toBeInViewport();
 });
 
 test("?next= to a workspace page is followed", async ({ page }, testInfo) => {
@@ -97,6 +156,20 @@ test("?next=//example.org and ?next=https://example.org land on /", async ({
     await expect(page).toHaveURL(`${ORIGIN}/`);
     await page.context().clearCookies();
   }
+});
+
+test("a next with a control character stays on this origin", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const account = newAccount(locale);
+  await createAccount(page, locale, account);
+  const hostile = "/\t/example.org";
+  // After signing in through the form, and signed in on a second visit.
+  await signInThroughPage(page, locale, account, hostile);
+  await expect(page).toHaveURL(`${ORIGIN}/`);
+  await page.goto(`/login?next=${encodeURIComponent(hostile)}`);
+  await expect(page).toHaveURL(`${ORIGIN}/`);
 });
 
 test("Back after sign-in does not return to /login", async ({

@@ -21,6 +21,7 @@ export const authEn = {
     name: "Name",
     email: "Email",
     password: "Password",
+    passwordRule: "At least {count} characters.",
   },
   /** First-run onboarding (#308): the step rail and steps 2 and 3. */
   onboarding: {
@@ -89,7 +90,7 @@ export const authEn = {
   login: {
     title: "Sign in",
     heading: "Welcome back",
-    subtitle: "Your screens are running. Sign in to change what they show.",
+    subtitle: "Sign in to change what your screens show.",
     submit: "Sign in",
     pending: "Signing in…",
     forgot: "Forgot password?",
@@ -98,7 +99,8 @@ export const authEn = {
   },
   signup: {
     title: "Create account",
-    subtitle: "Register for netrics",
+    heading: "Create your account",
+    subtitle: "Then name your workspace and connect a first source.",
     submit: "Create account",
     pending: "Creating account…",
     haveAccount: "Already have an account? {link}",
@@ -106,6 +108,17 @@ export const authEn = {
     closedTitle: "Sign-up is closed",
     closedText:
       "Accounts on this installation are created by invitation. Ask an administrator to invite you.",
+    /** The box on an installation with terms; {terms} and {privacy} are links. */
+    terms: "I agree to the {terms} and the {privacy}.",
+    termsLink: "Terms",
+    privacyLink: "Privacy Policy",
+    termsMissing: "Tick the box to create your account.",
+  },
+  /** What an entry page says when it cannot reach the API while it renders. */
+  entryUnavailable: {
+    title: "netrics cannot be reached right now",
+    description:
+      "The page could not load what it needs. Try again in a moment.",
   },
   setup: {
     title: "Set up netrics",
@@ -166,6 +179,10 @@ export const authEn = {
     invalidCredentials: "That email and password do not match an account.",
     wrongPassword: "The current password is not correct.",
     invalidEmail: "Enter a valid email address.",
+    emailMissing: "Enter your email address.",
+    passwordMissing: "Enter your password.",
+    nameMissing: "Enter your name.",
+    network: "Could not reach netrics. Check your connection and try again.",
     userExists: "An account with this email already exists. Sign in instead.",
     passwordTooShort: "Use at least {count} characters.",
     passwordTooLong: "Use at most {count} characters.",

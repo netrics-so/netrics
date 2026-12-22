@@ -1,11 +1,12 @@
 "use client";
 
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type MouseEvent, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
+import { FIELD_ERROR, FieldErrorText } from "./field-message";
 import { Icon } from "./icon";
 import type { CheckedProps } from "./switch";
 
@@ -13,7 +14,8 @@ import type { CheckedProps } from "./switch";
  * Registry item (shadcn base-nova "checkbox", Base UI), restyled: a 20 px
  * box with the small radius, its border in --ink-faint (3:1), filled with
  * the accent and an on-accent tick when checked. The row is a <label>
- * at least 44 px tall, so clicking the text toggles; the box is named by
+ * at least 44 px tall, so clicking the label's text toggles (not its
+ * description or error line, which only describe it); the box is named by
  * the label and described by the optional description. Disabled fades
  * the row; read-only keeps it fully legible and its border at 3:1 (an
  * unticked box on a muted fill, a ticked one in the muted ink instead of
@@ -33,15 +35,39 @@ import type { CheckedProps } from "./switch";
  * disabled, so its text must stay at 4.5:1. Without a reason a disabled
  * box leaves the tab order; a reason without `disabled` is ignored.
  *
+ * `error` says what is wrong and how to fix it (a box that must be
+ * ticked to go on: "Tick the box to create your account."): the row's
+ * last line in Field's error look, inside the label like the reason, and
+ * it describes the box, which is marked `aria-invalid`. `required` marks
+ * the box as one that must be ticked (`aria-required`, and the hidden
+ * input's own `required`); a form with `noValidate` checks it itself.
+ * `label` may hold links (the names of the terms that a box accepts): a
+ * click on a link follows it and does not tick the box, and the box's
+ * name is the label's whole text.
+ *
  * `badges` are status chips at the row's end (a screen's "Online"): part
  * of the label, so a tap on them ticks the row as its text does, read
  * after the description (`aria-describedby`), never focusable. Not for
  * controls: a row's own actions do not belong in a label.
  */
 
+/**
+ * A click on the description or the error line reads it, it does not
+ * tick the box: the label's activation is cancelled there. Both stay
+ * linked to the box through aria-describedby.
+ */
+function notTheBox(event: MouseEvent<HTMLElement>) {
+  event.preventDefault();
+}
+
 export type CheckboxProps = CheckedProps & {
-  label: string;
+  /** The row's text; it names the box. Inline links are allowed. */
+  label: ReactNode;
   description?: string;
+  /** What is wrong and how to fix it, the row's last line (aria-invalid). */
+  error?: string;
+  /** Must be ticked (aria-required); a form with noValidate checks it. */
+  required?: boolean;
   /** StatusChips at the row's end, read with the description; not interactive. */
   badges?: ReactNode;
   disabled?: boolean;
@@ -59,6 +85,8 @@ export function Checkbox({
   onCheckedChange,
   label,
   description,
+  error,
+  required,
   badges,
   disabled,
   disabledReason,
@@ -75,6 +103,7 @@ export function Checkbox({
   const reason = disabled && disabledReason ? disabledReason : undefined;
   const reasonId = reason ? `${base}reason` : undefined;
   const badgesId = badges ? `${base}badges` : undefined;
+  const errorId = error ? `${base}error` : undefined;
   // With a reason the box is held at its state: the caller's, or the
   // first one of an uncontrolled box.
   const [held] = useState(() => Boolean(checked ?? defaultChecked));
@@ -105,13 +134,15 @@ export function Checkbox({
               name,
               disabled,
               readOnly,
+              required,
               checked,
               defaultChecked,
               onCheckedChange: (next: boolean) => onCheckedChange?.(next),
             })}
         aria-labelledby={labelId}
+        aria-invalid={errorId ? true : rest["aria-invalid"]}
         aria-describedby={
-          [ownDescribedBy, descriptionId, reasonId, badgesId]
+          [ownDescribedBy, descriptionId, reasonId, errorId, badgesId]
             .filter(Boolean)
             .join(" ") || undefined
         }
@@ -137,7 +168,8 @@ export function Checkbox({
         <span
           id={labelId}
           className={cn(
-            "text-sm leading-5 break-words hyphens-auto",
+            // A link's words are never split (a term's name).
+            "text-sm leading-5 break-words hyphens-auto [&_a]:hyphens-manual",
             reason ? "text-ink-muted" : "text-ink",
           )}
         >
@@ -146,7 +178,8 @@ export function Checkbox({
         {description ? (
           <span
             id={descriptionId}
-            className="text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted"
+            onClick={notTheBox}
+            className="cursor-default text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted"
           >
             {description}
           </span>
@@ -159,6 +192,16 @@ export function Checkbox({
           >
             <Icon name="lock" size={14} className="mt-0.5 shrink-0" />
             <span className="min-w-0">{reason}</span>
+          </span>
+        ) : null}
+        {error ? (
+          <span
+            id={errorId}
+            data-slot="checkbox-error"
+            onClick={notTheBox}
+            className={cn(FIELD_ERROR, "mt-1 cursor-default")}
+          >
+            <FieldErrorText error={error} />
           </span>
         ) : null}
       </span>

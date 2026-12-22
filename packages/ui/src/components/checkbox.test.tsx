@@ -274,4 +274,95 @@ describe("Checkbox", () => {
       expect(onCheckedChange).toHaveBeenCalledWith(true);
     });
   });
+
+  describe("error and required (a box that must be ticked)", () => {
+    it("is invalid, required and described by its error, the last line inside the label", () => {
+      const html = renderToStaticMarkup(
+        <Checkbox
+          defaultChecked={false}
+          name="terms"
+          required
+          label="I agree"
+          description="Read them first"
+          error="Tick the box to go on."
+        />,
+      );
+      const box = control(html);
+      expect(box).toContain('aria-invalid="true"');
+      expect(box).toContain('aria-required="true"');
+      const described = box.match(/aria-describedby="([^"]*)"/)![1]!.split(" ");
+      expect(described).toHaveLength(2);
+      // The description first, then the error.
+      expect(html).toMatch(
+        new RegExp(`id="${described[0]}"[^>]*>Read them first<`),
+      );
+      expect(html).toMatch(
+        new RegExp(
+          `id="${described[1]}" data-slot="checkbox-error"[^>]*>.*Tick the box to go on.</span></span>`,
+        ),
+      );
+      expect(html).toMatch(/<\/label>$/);
+      const input = html.match(/<input[^>]*name="terms"[^>]*>/)![0];
+      expect(input).toContain('required=""');
+    });
+
+    it("without an error: not invalid, no error line", () => {
+      const html = renderToStaticMarkup(
+        <Checkbox defaultChecked={false} label="I agree" />,
+      );
+      expect(control(html)).not.toContain("aria-invalid");
+      expect(control(html)).not.toContain("aria-required");
+      expect(html).not.toContain("checkbox-error");
+    });
+
+    it("a link in the label is followed, not a tick; the text ticks; the name is the whole label", async () => {
+      await mount(
+        <Checkbox
+          defaultChecked={false}
+          label={
+            <>
+              I agree to the <a href="#terms">Terms</a>.
+            </>
+          }
+        />,
+      );
+      const box = document.querySelector<HTMLElement>('[role="checkbox"]')!;
+      const labelledBy = box.getAttribute("aria-labelledby")!;
+      expect(document.getElementById(labelledBy)!.textContent).toBe(
+        "I agree to the Terms.",
+      );
+      await click(document.querySelector("a")!);
+      expect(box.getAttribute("aria-checked")).toBe("false");
+      await click(document.getElementById(labelledBy)!);
+      expect(box.getAttribute("aria-checked")).toBe("true");
+    });
+
+    it("a click on the description or the error line does not tick the box; the label text does", async () => {
+      const onCheckedChange = vi.fn();
+      await mount(
+        <Checkbox
+          checked={false}
+          onCheckedChange={onCheckedChange}
+          label="I agree"
+          description="Read them first"
+          error="Tick the box to go on."
+        />,
+      );
+      const box = document.querySelector<HTMLElement>('[role="checkbox"]')!;
+      const [labelId, ...described] = [
+        box.getAttribute("aria-labelledby")!,
+        ...box.getAttribute("aria-describedby")!.split(" "),
+      ];
+      for (const id of described) {
+        await click(document.getElementById(id)!);
+        await click(
+          document.getElementById(id)!.querySelector("span") ??
+            document.getElementById(id)!,
+        );
+      }
+      expect(onCheckedChange).not.toHaveBeenCalled();
+      await click(document.getElementById(labelId!)!);
+      expect(onCheckedChange).toHaveBeenCalledWith(true);
+    });
+  });
 });

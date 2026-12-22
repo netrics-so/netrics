@@ -366,3 +366,117 @@ test.describe("new-workspace-flyout", () => {
     });
   });
 });
+
+/*
+ * Task 11: sign in and create account, signed out (account "none"). The
+ * `admin` suite's stack names terms (e2e/support/stack.ts), so the
+ * sign-up form carries the box. The fields hold fixed, invented values;
+ * the pointer rests outside the form.
+ *
+ * - sign-in: the empty form.
+ * - sign-in-error: a wrong password for an address without an account,
+ *   submitted: the one Banner (the same as for a wrong password), focused,
+ *   the password emptied and the address kept.
+ * - sign-up: the empty form with the box unticked.
+ * - sign-up-terms-error: filled in and submitted without the box: the
+ *   box's error, the box focused, nothing sent.
+ */
+const ENTRY_ADDRESS = "dana.entry@example.org";
+
+async function signInForm(page: Page) {
+  const form = page.getByTestId("login-form");
+  await hydrated(form.locator('button[type="submit"]'));
+  return form;
+}
+
+test.describe("sign-in", () => {
+  entryVariants((v) => {
+    test(`sign-in ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(page, context, v, () => "/login", {
+        account: "none",
+      });
+      await signInForm(page);
+      await checkAdminPage(page, "sign-in", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+test.describe("sign-in-error", () => {
+  entryVariants((v) => {
+    test(`sign-in-error ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(page, context, v, () => "/login", {
+        account: "none",
+      });
+      const form = await signInForm(page);
+      const inputs = form.locator("input");
+      await inputs.nth(0).fill(ENTRY_ADDRESS);
+      await inputs.nth(1).fill("not-the-password");
+      await form.locator('button[type="submit"]').click();
+      const alert = page.getByRole("main").getByRole("alert");
+      await expect(alert).toBeFocused();
+      await expect(inputs.nth(1)).toHaveValue("");
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "sign-in-error", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+async function signUpForm(page: Page) {
+  const form = page.getByTestId("signup-form");
+  await hydrated(form.locator('button[type="submit"]'));
+  await expect(form.getByRole("checkbox")).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  return form;
+}
+
+test.describe("sign-up", () => {
+  entryVariants((v) => {
+    test(`sign-up ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(page, context, v, () => "/signup", {
+        account: "none",
+      });
+      await signUpForm(page);
+      await checkAdminPage(page, "sign-up", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+test.describe("sign-up-terms-error", () => {
+  entryVariants((v) => {
+    test(`sign-up-terms-error ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(page, context, v, () => "/signup", {
+        account: "none",
+      });
+      const form = await signUpForm(page);
+      let sent = false;
+      page.on("request", (request) => {
+        if (request.url().includes("/api/auth/sign-up")) sent = true;
+      });
+      const inputs = form.locator('input:not([type="checkbox"])');
+      await inputs.nth(0).fill("Dana Müller");
+      await inputs.nth(1).fill(ENTRY_ADDRESS);
+      await inputs.nth(2).fill("an-invented-password");
+      await form.locator('button[type="submit"]').click();
+      const box = form.getByRole("checkbox");
+      await expect(box).toBeFocused();
+      await expect(box).toHaveAttribute("aria-invalid", "true");
+      expect(sent).toBe(false);
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "sign-up-terms-error", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});

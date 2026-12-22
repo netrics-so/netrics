@@ -16,7 +16,9 @@ import { ORIGIN } from "./origin.ts";
  * The entry pages' own forms, filled by their labels (stage 4 of
  * milestone 18): sign up, sign in, sign out and name a workspace as a
  * person does, so the journeys that use them hold through the pages'
- * rebuild. The labels come from the `auth` catalog. Each helper waits
+ * rebuild. The labels come from the `auth` catalog (Task 11 rebuilt
+ * sign in and create account on them unchanged; sign-up ticks the terms
+ * box where there is one). Each helper waits
  * for the form's submit button to be hydrated before it types.
  */
 
@@ -98,8 +100,24 @@ export async function signUpThroughPage(
   await page
     .getByLabel(t.authFields.password, { exact: true })
     .fill(account.password);
+  // On a stack that names terms, the box a person ticks.
+  const terms = termsBox(page, locale);
+  if (await terms.count()) await terms.check();
   await submit.click();
   await expect(page).toHaveURL(`${ORIGIN}/`);
+}
+
+/**
+ * The terms box of a form that creates an account (only on a stack that
+ * names terms, e2e/support/stack.ts), by its accessible name: the whole
+ * sentence with the two links' words in it.
+ */
+export function termsBox(page: Page, locale: Locale) {
+  const t = authText(locale).signup;
+  const name = t.terms
+    .replace("{terms}", t.termsLink)
+    .replace("{privacy}", t.privacyLink);
+  return page.getByRole("checkbox", { name, exact: true });
 }
 
 /**

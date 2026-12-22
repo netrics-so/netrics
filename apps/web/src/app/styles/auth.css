@@ -81,21 +81,6 @@
   line-height: 1.45;
 }
 
-/* A label with a link at its end ("Password … Forgot password?"). */
-.auth-label-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.auth-label-row a {
-  font-size: var(--size-12);
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.auth-label-row a:hover,
 .auth-links a:hover {
   text-decoration: underline;
 }

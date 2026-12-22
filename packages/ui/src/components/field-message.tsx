@@ -39,6 +39,34 @@ export function OptionalMarker({ label }: { label?: string | undefined }) {
   ) : null;
 }
 
+/**
+ * The error line's look (Field's, a Checkbox's): 12 px, the bad colour,
+ * an error icon first so it does not rely on colour (FieldErrorText).
+ * No automatic hyphenation: a line a person must act on breaks between
+ * words ("erstellen", not "erstel-len"); only a word longer than the
+ * line breaks inside.
+ */
+export const FIELD_ERROR =
+  "m-0 flex items-start gap-1.5 text-xs leading-4 font-[540] break-words text-bad";
+
+/** The error line's content: the icon, then the text (in `lang` when given). */
+export function FieldErrorText({
+  error,
+  errorLang,
+}: {
+  error: string;
+  errorLang?: string | undefined;
+}) {
+  return (
+    <>
+      <Icon name="error" size={14} className="mt-px shrink-0" />
+      <span className="min-w-0" {...(errorLang ? { lang: errorLang } : {})}>
+        {error}
+      </span>
+    </>
+  );
+}
+
 export type FieldMessageProps = {
   /** One line saying what the value is for. */
   description?: string;
@@ -88,18 +116,10 @@ export function useFieldMessages(
         id={errorId}
         data-slot="field-error"
         aria-live="polite"
-        className="m-0 flex items-start gap-1.5 text-xs leading-4 font-[540] break-words hyphens-auto text-bad empty:absolute"
+        className={`${FIELD_ERROR} empty:absolute`}
       >
-        {invalid ? (
-          <>
-            <Icon name="error" size={14} className="mt-px shrink-0" />
-            <span
-              className="min-w-0"
-              {...(errorLang ? { lang: errorLang } : {})}
-            >
-              {error}
-            </span>
-          </>
+        {invalid && error ? (
+          <FieldErrorText error={error} errorLang={errorLang} />
         ) : null}
       </p>
     </>

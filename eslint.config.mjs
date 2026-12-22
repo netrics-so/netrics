@@ -348,14 +348,10 @@ export const LEGACY_WEB = [
     "invite/\\[token\\]/invitation-actions.tsx", // stage 4
     "invite/\\[token\\]/page.tsx", // stage 4
     "layout.tsx", // stage 4
-    "login/login-form.tsx", // stage 4
-    "login/page.tsx", // stage 4
     "reset-password/page.tsx", // stage 4
     "reset-password/reset-password-form.tsx", // stage 4
     "setup/page.tsx", // stage 4
     "setup/setup-form.tsx", // stage 4
-    "signup/page.tsx", // stage 4
-    "signup/signup-form.tsx", // stage 4
   ].map((path) => `apps/web/src/app/(auth)/${path}`),
   // The first run's welcome page (stage 4; `/` moved to `(entry)`).
   "apps/web/src/app/(onboarding)/workspaces/\\[workspaceId\\]/welcome/page.tsx", // stage 4

@@ -1,4 +1,5 @@
 import { Button } from "@netrics/ui/components/button";
+import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Field } from "@netrics/ui/components/field";
 import { Logo } from "@netrics/ui/components/logo";
 import { PasswordInput } from "@netrics/ui/components/password-input";
@@ -28,7 +29,9 @@ const FAKE_PASSWORD = "correct-horse-0000";
  * sizes and with its flip (still under reduced motion and in the
  * snapshots, which take the end of the flip); PasswordInput empty,
  * filled, shown, with an error, disabled, with the field's own link
- * after it in the tab order ("Forgot password?") and at 320 px. The
+ * after it in the tab order ("Forgot password?") and at 320 px; the
+ * terms box (a required Checkbox with links in its label), unticked and
+ * with its error. The
  * "shown" example is pressed by the visual check before its snapshot.
  */
 export async function EntrySection() {
@@ -40,6 +43,15 @@ export async function EntrySection() {
     board: t("variants.board"),
   };
   const reveal = auth("showPassword");
+  const termsLink = (key: string, text: string) => (
+    <TextLink key={key} href={`#${key}`}>
+      {text}
+    </TextLink>
+  );
+  const termsLabel = t.rich("terms", {
+    terms: termsLink("terms", t("termsLink")),
+    privacy: termsLink("privacy", t("privacyLink")),
+  });
   const name = auth("logoLabel");
   return (
     <GallerySection name="entry" heading={t("heading")}>
@@ -177,6 +189,23 @@ export async function EntrySection() {
                 <Button type="button" size="form" loading>
                   {t("signingIn")}
                 </Button>
+              </div>
+            </GalleryState>
+            <GalleryState caption={t("termsBox")}>
+              <div className="flex w-full flex-col">
+                <Checkbox
+                  name="gallery-terms"
+                  required
+                  defaultChecked={false}
+                  label={termsLabel}
+                />
+                <Checkbox
+                  name="gallery-terms-error"
+                  required
+                  defaultChecked={false}
+                  label={termsLabel}
+                  error={t("termsError")}
+                />
               </div>
             </GalleryState>
           </EntryColumn>
