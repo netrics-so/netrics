@@ -27,9 +27,11 @@ import { CardBanner, useCardBanner } from "./card-banner";
  *   every session of the account is deleted and a new one is set for
  *   this browser in the same answer), so the success notice says so.
  * - A wrong current password is that field's error and takes the focus;
- *   a new password the rule refuses (here or by the API) is the new
- *   field's. 429, an ended session (401), the network and anything else
- *   are the card's error line (card-banner.tsx), which takes the focus.
+ *   that field is emptied and the new one kept. A new password the rule
+ *   refuses (here or by the API) is the new field's; both are kept.
+ *   429, an ended session (401), the network and anything else are the
+ *   card's error line (card-banner.tsx), which takes the focus; both
+ *   fields are emptied (the entry forms' rule).
  * - Success empties both fields and says it in the notice bar.
  * - Typed text is unsaved work: leaving asks first (useLeaveGuard), and
  *   so does signing out (useSignOut).
@@ -84,13 +86,33 @@ export function PasswordCard() {
   }
 
   function readDirty() {
-    const element = form.current;
-    if (!element) return;
-    const data = new FormData(element);
-    setDirty(
-      String(data.get("currentPassword") ?? "") !== "" ||
-        String(data.get("newPassword") ?? "") !== "",
-    );
+    // The inputs' values, not FormData: a disabled input (while a request
+    // runs) is left out of FormData but still holds what was typed.
+    const typed = (field: PasswordField) => {
+      const control = form.current?.elements.namedItem(field);
+      return control instanceof HTMLInputElement && control.value !== "";
+    };
+    setDirty(typed("currentPassword") || typed("newPassword"));
+  }
+
+  /**
+   * Empties the named fields (the entry forms' rule: a failure that
+   * belongs to no field empties the passwords; a wrong current password
+   * empties that one) and counts the unsaved work again, so the leave
+   * guard stops asking for a form that is empty.
+   */
+  function empty(...fields: PasswordField[]) {
+    for (const field of fields) {
+      const control = form.current?.elements.namedItem(field);
+      if (control instanceof HTMLInputElement) control.value = "";
+    }
+    readDirty();
+  }
+
+  /** A failure that belongs to no field: both emptied, the card's line. */
+  function failCard(message: string) {
+    empty("currentPassword", "newPassword");
+    banner.show(message);
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -127,16 +149,18 @@ export function PasswordCard() {
     running.current = false;
     setPending(false);
     if (result === null) {
-      banner.show(errors("network"));
+      failCard(errors("network"));
       return;
     }
     const error = result.error;
     if (error) {
       if (error.status === 429) {
-        banner.show(authErrorMessage(error, locale, "changePassword"));
+        failCard(authErrorMessage(error, locale, "changePassword"));
       } else if (error.status === 401) {
-        banner.show(errors("sessionExpired"));
+        failCard(errors("sessionExpired"));
       } else if (error.code === "INVALID_PASSWORD") {
+        // It must be typed again anyway; the new one is kept.
+        empty("currentPassword");
         failField(
           "currentPassword",
           authErrorMessage(error, locale, "changePassword"),
@@ -150,7 +174,7 @@ export function PasswordCard() {
           authErrorMessage(error, locale, "changePassword"),
         );
       } else {
-        banner.show(authErrorMessage(error, locale, "changePassword"));
+        failCard(authErrorMessage(error, locale, "changePassword"));
       }
       return;
     }

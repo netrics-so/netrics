@@ -253,6 +253,11 @@ test("axe: the password's errors and the session's error line, light and dark", 
       .fill(`${account.password}-new`);
     await change.click();
     await expect(current).toHaveAttribute("aria-invalid", "true");
+    // The wrong one is emptied; the new one is kept.
+    await expect(current).toHaveValue("");
+    await expect(
+      page.getByLabel(t.newPassword, { exact: true }),
+    ).not.toHaveValue("");
     await check();
 
     // 429: the card's error line (the answer fulfilled in the browser,
@@ -264,16 +269,20 @@ test("axe: the password's errors and the session's error line, light and dark", 
         body: JSON.stringify({ message: "Too many requests" }),
       }),
     );
+    await current.fill(account.password);
     await change.click();
     const line = page.getByTestId("password-error");
     await expect(line).toHaveText(auth(locale).authErrors.tooManyAttempts);
     await expect(line).toBeFocused();
+    // A failure that belongs to no field empties both passwords.
+    await expect(current).toHaveValue("");
+    await expect(page.getByLabel(t.newPassword, { exact: true })).toHaveValue(
+      "",
+    );
     await check();
     await page.unroute("**/api/auth/change-password");
 
     // Nothing typed left, so signing out does not ask; it fails once.
-    await current.fill("");
-    await page.getByLabel(t.newPassword, { exact: true }).fill("");
     await page.route("**/api/auth/sign-out", (route) => route.abort());
     await page.getByRole("button", { name: t.signOut, exact: true }).click();
     await expect(page.getByTestId("sign-out-error")).toHaveText(
@@ -284,4 +293,25 @@ test("axe: the password's errors and the session's error line, light and dark", 
     await check();
     await page.unroute("**/api/auth/sign-out");
   }
+});
+
+test("signed out: a real 307 to /login without next, also with a session cookie that no longer works", async ({
+  page,
+}) => {
+  const visit = () =>
+    page.request.get("/settings/account", { maxRedirects: 0 });
+  const answer = await visit();
+  expect(answer.status()).toBe(307);
+  expect(answer.headers()["location"]).toBe("/login");
+
+  await page.context().addCookies([
+    {
+      name: "better-auth.session_token",
+      value: "not-a-session",
+      url: ORIGIN,
+    },
+  ]);
+  const stale = await visit();
+  expect(stale.status()).toBe(307);
+  expect(stale.headers()["location"]).toBe("/login");
 });

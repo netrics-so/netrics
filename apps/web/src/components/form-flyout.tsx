@@ -154,16 +154,20 @@ export function useUnchangedReason(changed: boolean): string | null {
  * same words again), so it is read at once and not missed under the
  * fields. `failure` is null while there is none; `attempt` tells a new
  * failure with the same words apart (the form's own count of tries).
+ * Also the error line of a card on a page that is not a flyout (the
+ * Account page's cards), with a test id of its own.
  */
 export function FormFailure({
   title,
   children,
   attempt,
+  "data-testid": testId = "form-failure",
 }: {
   /** The failure's title (its message when it has no other text). */
   title: string | null;
   children?: ReactNode;
   attempt?: number;
+  "data-testid"?: string;
 }) {
   const banner = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -178,7 +182,7 @@ export function FormFailure({
       tabIndex={-1}
       title={title}
       className="outline-none focus-visible:focus-ring"
-      data-testid="form-failure"
+      data-testid={testId}
     >
       {children}
     </Banner>

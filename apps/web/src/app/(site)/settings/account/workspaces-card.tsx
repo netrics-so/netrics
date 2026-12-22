@@ -6,7 +6,6 @@ import { useMemo } from "react";
 import type { MeResponse } from "@netrics/contracts";
 import { Card } from "@netrics/ui/components/card";
 import {
-  chipLeastWidth,
   DataTable,
   DataTableName,
   type DataTableColumn,
@@ -18,7 +17,10 @@ import { useLocale, useT } from "@/lib/i18n/client";
 
 /*
  * The Workspaces card (spec "Account"): the person's memberships as a
- * compact DataTable, Workspace (the row's link to its Overview) and Role.
+ * compact DataTable, Workspace (the row's link to its Overview) and Role
+ * (plain text, sized as text). No sorting: the API's order is kept, and a
+ * table of a few rows gains nothing from a sort control (an extra tab
+ * stop).
  * No leave action here: leaving is on Team, with the workspace's name
  * and members in sight. Declared here, beside the server page, because
  * columns hold functions.
@@ -37,16 +39,10 @@ export function WorkspacesCard({ memberships }: { memberships: Membership[] }) {
         label: t("workspace"),
         role: "primary",
         cell: (row) => <DataTableName title={row.workspaceName} />,
-        sortValue: (row) => row.workspaceName,
       },
       {
         id: "role",
         label: t("role"),
-        minWidth: chipLeastWidth(
-          (["owner", "admin", "editor", "viewer"] as const).map((role) =>
-            roles(role),
-          ),
-        ),
         cell: (row) => roles(row.role),
       },
     ],

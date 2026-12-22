@@ -18,8 +18,10 @@ import { pageVariants } from "./variants.ts";
  *   included (the logo, "Back to the app" from 720 px, the account menu's
  *   avatar), so the bar is snapped, checked by axe in both themes and at
  *   320 px with the page. No value the server stamps with the time is
- *   shown, so nothing is masked. "Automatic (English)": the visual
- *   browser asks for English.
+ *   shown, so nothing is masked. The Language select shows the language
+ *   the seed stored with the account ("English", "Deutsch"), not
+ *   "Automatic (…)": that label is covered by the unit test
+ *   (account-cards.test.tsx), not by a picture.
  *
  * 10 baselines: Chromium in six English and two German variants (phone
  * light and dark, tablet light, laptop light and dark, wide light; phone

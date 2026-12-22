@@ -6,6 +6,7 @@ import type { MeResponse, SetupStatusResponse } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
 import { ApiError } from "@/lib/api";
+import { dirtyChecks } from "@/lib/leave-check";
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import { accountDe } from "@/messages/account/de";
 import { accountEn } from "@/messages/account/en";
@@ -64,6 +65,7 @@ vi.mock("@/lib/notify/notify-provider", async (original) => ({
 }));
 
 const { default: AccountPage } = await import("./page");
+const { default: AccountLayout } = await import("./layout");
 
 const CURRENT = "current-secret-marker-5e1f";
 const NEXT = "next-secret-marker-77ab";
@@ -137,6 +139,20 @@ function profileOf(html: string): string {
 }
 
 describe("the Account page", () => {
+  it("the segment's layout sends a signed-out visitor to /login without next, above the loading boundary", async () => {
+    session.mockResolvedValue({ state: "signed-out", me: null });
+    await expect(AccountLayout({ children: "page" })).rejects.toThrow(
+      "redirect /login",
+    );
+  });
+
+  it("the layout lets an unknown session through: the page shows its error state", async () => {
+    session.mockResolvedValue({ state: "unknown", me: null });
+    expect(await AccountLayout({ children: "page" })).toBe("page");
+    session.mockResolvedValue({ state: "signed-in", me: me() });
+    expect(await AccountLayout({ children: "page" })).toBe("page");
+  });
+
   it("the profile card has no control", async () => {
     const html = await page(me());
     const profile = profileOf(html);
@@ -313,6 +329,42 @@ describe("PasswordCard", () => {
     expect(document.body.textContent).toContain(
       accountEn.account.currentPasswordMissing,
     );
+  });
+
+  it("a card-line failure empties both fields, and the leave guard stops asking", async () => {
+    changePassword.mockResolvedValue({
+      data: null,
+      error: { status: 429, code: "TOO_MANY_REQUESTS" },
+    });
+    await open(<PasswordCard />);
+    await typeInto(current(), CURRENT);
+    expect(dirtyChecks()).toHaveLength(1);
+    await submitPassword();
+    expect(cardError()).not.toBeNull();
+    expect(current().value).toBe("");
+    expect(fresh().value).toBe("");
+    expect(dirtyChecks()).toHaveLength(0);
+  });
+
+  it("a wrong current password empties that field and keeps the new one", async () => {
+    changePassword.mockResolvedValue({
+      data: null,
+      error: { status: 400, code: "INVALID_PASSWORD" },
+    });
+    await open(<PasswordCard />);
+    await submitPassword();
+    expect(current().value).toBe("");
+    expect(fresh().value).toBe(NEXT);
+    expect(document.activeElement).toBe(current());
+    // The new one is still unsaved work.
+    expect(dirtyChecks()).toHaveLength(1);
+  });
+
+  it("a refused new password keeps both fields", async () => {
+    await open(<PasswordCard />);
+    await submitPassword(CURRENT, "short");
+    expect(current().value).toBe(CURRENT);
+    expect(fresh().value).toBe("short");
   });
 
   it("429 is the card's error line", async () => {
