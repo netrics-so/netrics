@@ -131,4 +131,34 @@ describe("OutsideShellNotices", () => {
       expect(container.innerHTML).toBe("");
     },
   );
+
+  it("dismissed by keyboard, the bar gives the focus back to where it was, not to the page's body", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () =>
+      root!.render(
+        <I18nProvider locale="en" messages={WEB_CATALOGS.en}>
+          <NotifyProvider>
+            <button type="button" data-testid="page-button">
+              Send again
+            </button>
+            <Probe />
+            <OutsideShellNotices />
+          </NotifyProvider>
+        </I18nProvider>,
+      ),
+    );
+    const pageButton = container.querySelector<HTMLElement>(
+      '[data-testid="page-button"]',
+    )!;
+    pageButton.focus();
+    await act(async () => void notify({ kind: "info", title: "Sent again" }));
+    const dismiss = container.querySelector<HTMLElement>(
+      '[data-slot="notice-control"]',
+    )!;
+    await act(async () => dismiss.focus());
+    await act(async () => dismiss.click());
+    expect(document.activeElement).toBe(pageButton);
+  });
 });

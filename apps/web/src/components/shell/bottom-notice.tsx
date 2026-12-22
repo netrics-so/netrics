@@ -58,6 +58,28 @@ export function BottomNotice({
   const runAction = useNoticeAction();
 
   const root = useRef<HTMLDivElement>(null);
+  // Where the focus was before it came to the bar: outside the shell
+  // there is no search pill to give it back to.
+  const before = useRef<HTMLElement | null>(null);
+  const giveFocusBack = () => {
+    if (opener.current) {
+      focusSearch(opener);
+      return;
+    }
+    const back = before.current;
+    if (back?.isConnected && !root.current?.contains(back)) {
+      back.focus({ preventScroll: true });
+      return;
+    }
+    // Failing that, the page's content, for once (as the skip link does).
+    const main = document.getElementById("main");
+    if (!main) return;
+    main.tabIndex = -1;
+    main.addEventListener("blur", () => main.removeAttribute("tabindex"), {
+      once: true,
+    });
+    main.focus({ preventScroll: true });
+  };
   useEffect(() => {
     if (showing) return;
     const active = document.activeElement;
@@ -65,19 +87,24 @@ export function BottomNotice({
       active?.closest('[data-slot="notice-control"]') &&
       root.current?.contains(active)
     ) {
-      focusSearch(opener);
+      giveFocusBack();
     }
   }, [showing]);
 
   const close = () => {
     if (!entry) return;
-    focusSearch(opener);
+    giveFocusBack();
     dismiss(entry.id);
   };
 
   return (
     <div
       ref={root}
+      onFocusCapture={(event) => {
+        const from = event.relatedTarget;
+        if (from instanceof HTMLElement && !root.current?.contains(from))
+          before.current = from;
+      }}
       data-testid="bottom-notice"
       className={cn(
         "pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-(--z-notice) font-sans text-sm",
