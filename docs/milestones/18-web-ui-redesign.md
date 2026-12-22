@@ -1093,6 +1093,11 @@ Outside the task list: CI runs `netrics-tv` only when the tvOS app or
 what it reads changes (#1381 in #1382; on pull requests it is skipped
 otherwise, which counts as passed).
 
+A push to the integration branch `redesign/web-ui`, which is how every
+squash merge arrives there, runs only the `check` job (every other job is
+skipped), so two green pull requests that fail together are caught right
+after the merge. Task branches get no push run; their pull request runs CI.
+
 ## Stage 4 close-out
 
 Stage 4 ends with the Admin area and everything before the shell rebuilt

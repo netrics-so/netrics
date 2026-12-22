@@ -37,6 +37,8 @@ container). It reuses a running `pnpm dev`, or starts the built API and
 web app (`pnpm build`) itself. CI runs them in one job per language and
 shard, each on its own database (`pnpm e2e --project=de --shard=2/3`
 runs one locally); the required check `e2e` passes when all of them do.
+CI runs on pull requests and on pushes to `main` (every job); a push to the
+integration branch `redesign/web-ui` (a squash merge) runs only `check`.
 `pnpm e2e:mail` runs the journeys with mail (`e2e/mail/`, in CI the job
 `e2e (mail)`, also under `e2e`) on a stack of their own whose API mails
 to an in-memory sink on 127.0.0.1 (`e2e/support/mail-sink.ts`), so the
