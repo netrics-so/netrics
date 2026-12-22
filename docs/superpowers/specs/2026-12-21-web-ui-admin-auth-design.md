@@ -2529,3 +2529,11 @@ above, where its statement lives; this list says what changed.
 - The first run ends once a dashboard in scope is shown on a paired
   screen: from then on "Get started" never shows, whatever happens to
   the sources (Task 17's review, owner's ruling).
+- `app/not-found.tsx` answers TV mode, Studio and `/kiosk/…` addresses
+  with a chrome-free "404" and one line in the request's language (no
+  frame, link, button or notice), chosen by the request path; on any
+  other address it is the site frame's page described above. Task 19's
+  journey asserts that on a non-member's `…/tv` (Task 19's review). A
+  render error at a TV-mode address shows one line the same way
+  (`[dashboardId]/error.tsx`, `lib/screen-surface.ts`); the Studio keeps
+  its Retry and its way back (Task 19's fix round 1).

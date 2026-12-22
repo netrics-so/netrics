@@ -162,6 +162,8 @@ describe("not-found", () => {
       "/workspaces/w1/dashboards/d1/tv",
       "/workspaces/w1/dashboards/d1/studio",
       "/kiosk/nope",
+      // No address could be read: fail towards no chrome.
+      "",
     ]) {
       for (const session of [SIGNED_IN, VISITOR]) {
         state.pathname = path;

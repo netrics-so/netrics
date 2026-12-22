@@ -190,6 +190,9 @@ export const shellDe: Catalog<typeof shellEn> = {
       code: "404",
       text: "Diese Seite wurde nicht gefunden.",
     },
+    surfaceError: {
+      title: "Dieser Bildschirm konnte nicht geladen werden.",
+    },
     globalError: {
       title: "netrics konnte diese Seite nicht laden",
       description:

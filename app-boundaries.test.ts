@@ -47,7 +47,64 @@ function nearest(folder: string, kind: string): string | null {
   }
 }
 
+/** The boundary files a screen surface may arrive under: the named ones. */
+const ALLOWED_ON_SURFACE_PATHS = new Set([
+  "not-found.tsx",
+  join(relative(APP, DASHBOARD), "loading.tsx"),
+  join(relative(APP, DASHBOARD), "error.tsx"),
+]);
+
+/** Every folder from `app/` down to `folder`, both included. */
+function chain(folder: string): string[] {
+  const folders: string[] = [];
+  for (let at = folder; ; at = dirname(at)) {
+    folders.unshift(at);
+    if (at === APP) return folders;
+  }
+}
+
+/** Every folder under `folder`, itself included. */
+function subtree(folder: string): string[] {
+  return [
+    folder,
+    ...readdirSync(folder).flatMap((name) => {
+      const path = join(folder, name);
+      return statSync(path).isDirectory() ? subtree(path) : [];
+    }),
+  ];
+}
+
 describe("the app's boundary files", () => {
+  // The one owner of the whole path (stage 3's route-boundaries.test.ts
+  // checks its own folders): every folder from app/ down to TV mode, the
+  // Studio and the kiosk, and every folder below them, holds no loading,
+  // error or not-found file but the named ones. Walking each ancestor,
+  // instead of listing folders, also covers `app/workspaces/` and a route
+  // group inserted on the path later.
+  it.each([
+    ["TV mode", join(DASHBOARD, "tv")],
+    ["the Studio", join(DASHBOARD, "studio")],
+    ["the kiosk", join(APP, "(screen)", "kiosk")],
+  ])("on the path to %s, no boundary file but the named ones", (_, surface) => {
+    const found = [...chain(dirname(surface)), ...subtree(surface)].flatMap(
+      (folder) =>
+        KINDS.map((kind) => join(folder, kind))
+          .filter((path) => existsSync(path))
+          .map((path) => relative(APP, path)),
+    );
+    expect(found.filter((path) => !ALLOWED_ON_SURFACE_PATHS.has(path))).toEqual(
+      [],
+    );
+    // The named ones are there (so the walk did reach them).
+    expect(found.sort()).toEqual(
+      [...ALLOWED_ON_SURFACE_PATHS]
+        .filter((path) =>
+          surface.includes("(screen)") ? path === "not-found.tsx" : true,
+        )
+        .sort(),
+    );
+  });
+
   it("are at app/ only not-found.tsx and global-error.tsx", () => {
     expect(existsSync(join(APP, "not-found.tsx"))).toBe(true);
     expect(existsSync(join(APP, "global-error.tsx"))).toBe(true);

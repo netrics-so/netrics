@@ -249,6 +249,13 @@ export const shellEn = {
       text: "This page could not be found.",
     },
     /**
+     * A render error in TV mode (a wall screen): one line, no action
+     * (`[dashboardId]/error.tsx`, lib/screen-surface).
+     */
+    surfaceError: {
+      title: "This screen could not load.",
+    },
+    /**
      * The global error page (app/global-error.tsx): it replaces the root
      * layout, so it has no catalog provider and imports these from both
      * catalogs.
