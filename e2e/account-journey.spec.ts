@@ -31,6 +31,10 @@ const auth = (locale: Locale) => (locale === "de" ? authDe : authEn);
 const site = (locale: Locale) =>
   (locale === "de" ? workspaceDe : workspaceEn).site;
 
+/** The title of the notice shown in the bar at the bottom. */
+const noticeTitle = (page: Page) =>
+  page.getByTestId("bottom-notice").getByTestId("notice-title");
+
 /** The account's page, hydrated, as a signed-in person opens it. */
 async function openAccount(page: Page, locale: Locale) {
   await page.goto("/settings/account");
@@ -60,9 +64,7 @@ test("the language changes", async ({ page }, testInfo) => {
   await choose(language, other === "de" ? "Deutsch" : "English");
   await expect(page.locator("html")).toHaveAttribute("lang", other);
   // Said in the notice bar, in the new language.
-  await expect(
-    page.getByTestId("bottom-notice").getByText(text(other).language.saved),
-  ).toBeVisible();
+  await expect(noticeTitle(page)).toHaveText(text(other).language.saved);
   await expect(
     page.getByRole("heading", { name: text(other).title, exact: true }),
   ).toBeVisible();
@@ -102,7 +104,8 @@ test("a changed password signs a second context out", async ({
       .getByLabel(t.newPassword, { exact: true })
       .fill(`${account.password}-new`);
     await change.click();
-    await expect(page.getByText(t.passwordChanged)).toBeVisible();
+    // Said in the notice bar (its title; the live region says it too).
+    await expect(noticeTitle(page)).toHaveText(t.passwordChanged);
 
     // The other session is gone; this one stays.
     await other.goto(`/workspaces/${workspaceId}`);
