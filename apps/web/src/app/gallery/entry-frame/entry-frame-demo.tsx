@@ -6,6 +6,7 @@ import { Input } from "@netrics/ui/components/input";
 import { PasswordInput } from "@netrics/ui/components/password-input";
 import { TextLink } from "@netrics/ui/components/text-link";
 
+import { SetupBlock, type SetupSender } from "@/app/(entry)/setup/setup-block";
 import { EntryBanner, EntryBlock } from "@/components/entry/entry-block";
 import { useEntryForm } from "@/components/entry/use-entry-form";
 import { useT } from "@/lib/i18n/client";
@@ -194,4 +195,24 @@ function LongForm() {
 
 export function EntryFrameDemo({ state }: { state: "short" | "long" }) {
   return state === "long" ? <LongForm /> : <ShortForm />;
+}
+
+/**
+ * The first setup's sender on this page: it sends nothing, waits as a
+ * request would and answers as the API does for a token it refuses, so
+ * the real block shows its pending state and the token field's error and
+ * never navigates.
+ */
+const pretendSetup: SetupSender = async () => {
+  await pretend();
+  return { error: { status: 403, code: "SIGNUP_DISABLED" } };
+};
+
+/**
+ * `?example=setup`: the app's own first-setup block (SetupBlock, the one
+ * `/setup` renders) on the pretend sender, its token field empty as with
+ * NETRICS_SETUP_TOKEN set. Inert: no request leaves the page.
+ */
+export function SetupExample() {
+  return <SetupBlock initialToken="" send={pretendSetup} />;
 }

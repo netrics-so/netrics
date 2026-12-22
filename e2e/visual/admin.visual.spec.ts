@@ -632,9 +632,10 @@ test.describe("projects", () => {
 
 /*
  * First setup (Task 14). Every stack here runs with open sign-up, where
- * `/setup` redirects to `/login`: the state is the app's real SetupForm
- * on the entry frame's gallery page (`?example=setup`), as an operator
- * sees it with NETRICS_SETUP_TOKEN set (the field empty).
+ * `/setup` redirects to `/login`: the state is the app's own SetupBlock
+ * on the entry frame's gallery page (`?example=setup`, on a pretend
+ * sender), as an operator sees it with NETRICS_SETUP_TOKEN set (the
+ * field empty).
  */
 test.describe("setup", () => {
   entryVariants((v) => {
