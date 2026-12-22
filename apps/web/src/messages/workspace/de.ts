@@ -306,6 +306,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         "netrics ist nicht erreichbar. Prüfe deine Verbindung und versuch es noch einmal.",
       failed:
         "Der Workspace konnte nicht erstellt werden. Versuch es noch einmal.",
+      adopted:
+        "„{name}“ war schon erstellt, als die Verbindung abbrach. Er wurde geöffnet, statt einen zweiten Workspace zu erstellen.",
     },
   },
   devices: {

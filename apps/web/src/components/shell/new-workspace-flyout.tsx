@@ -7,6 +7,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -14,6 +15,7 @@ import {
 
 import { Button } from "@netrics/ui/components/button";
 import { Icon } from "@netrics/ui/components/icon";
+import { useRouter } from "next/navigation";
 
 import {
   FormFailure,
@@ -26,6 +28,7 @@ import { useNewWorkspace } from "@/components/workspace/use-new-workspace";
 import { overviewHref } from "@/lib/admin-links";
 import { homeHref } from "@/lib/entry-links";
 import { useT } from "@/lib/i18n/client";
+import { useNotify } from "@/lib/notify/notify-provider";
 
 /*
  * The shell's New workspace flyout (spec "New workspace"): the workspace
@@ -93,10 +96,15 @@ function NewWorkspacePanel({ open, onOpenChange }: FlyoutProps) {
   const common = useT("common");
   const formId = `${useId()}new-workspace`;
   // Where the page goes once the form is clean: the new Overview, or the
-  // confirm step.
-  const [leaving, setLeaving] = useState<string | null>(null);
+  // confirm step; with `adopted`, the workspace a lost request had made.
+  const [leaving, setLeaving] = useState<{
+    href: string;
+    adopted?: string;
+  } | null>(null);
+  const router = useRouter();
+  const notify = useNotify();
   const workspace = useNewWorkspace({
-    onGate: () => setLeaving(homeHref({ new: true })),
+    onGate: () => setLeaving({ href: homeHref({ new: true }) }),
   });
 
   const flyout = useFormFlyout({
@@ -108,14 +116,31 @@ function NewWorkspacePanel({ open, onOpenChange }: FlyoutProps) {
   });
 
   // After the guard has seen the form clean (its effect runs first).
+  // An adopted workspace is told in a notice, which a full load would
+  // drop: that one rare case goes there inside the app.
+  const left = useRef(false);
   useEffect(() => {
-    if (leaving !== null) window.location.assign(leaving);
-  }, [leaving]);
+    if (leaving === null || left.current) return;
+    left.current = true;
+    if (leaving.adopted === undefined) {
+      window.location.assign(leaving.href);
+      return;
+    }
+    notify({
+      kind: "info",
+      title: form("adopted", { name: leaving.adopted }),
+    });
+    router.push(leaving.href);
+  }, [leaving, notify, form, router]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const created = await workspace.submit();
-    if (created) setLeaving(overviewHref(created.workspaceId));
+    if (created)
+      setLeaving({
+        href: overviewHref(created.workspaceId),
+        ...(created.adopted ? { adopted: created.adopted } : {}),
+      });
   }
 
   const busy = workspace.pending || leaving !== null;

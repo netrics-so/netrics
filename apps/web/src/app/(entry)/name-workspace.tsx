@@ -12,6 +12,7 @@ import { NewWorkspaceForm } from "@/components/workspace/new-workspace-form";
 import { useNewWorkspace } from "@/components/workspace/use-new-workspace";
 import { overviewHref } from "@/lib/admin-links";
 import { useT } from "@/lib/i18n/client";
+import { useNotify } from "@/lib/notify/notify-provider";
 
 /**
  * "Name your workspace" in the entry frame (spec "Name your workspace"):
@@ -34,6 +35,7 @@ export function NameWorkspace({
   const t = useT("home");
   const fields = useT("workspace.newWorkspace");
   const router = useRouter();
+  const notify = useNotify();
   const form = useNewWorkspace();
   const [leaving, setLeaving] = useState(false);
   const banner = useRef<HTMLDivElement>(null);
@@ -49,6 +51,12 @@ export function NameWorkspace({
     const created = await form.submit();
     if (!created) return;
     setLeaving(true);
+    // A retry found the workspace an earlier, lost request had made.
+    if (created.adopted)
+      notify({
+        kind: "info",
+        title: fields("adopted", { name: created.adopted }),
+      });
     router.replace(overviewHref(created.workspaceId));
   }
 

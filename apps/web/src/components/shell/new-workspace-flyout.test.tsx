@@ -19,17 +19,25 @@ import {
  * success and the address gate as full loads (Review Focus 2).
  */
 
+const push = vi.fn();
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }),
+}));
+
+const notify = vi.fn();
+vi.mock("@/lib/notify/notify-provider", async (original) => ({
+  ...(await original<typeof import("@/lib/notify/notify-provider")>()),
+  useNotify: () => notify,
 }));
 
 const createWorkspace = vi.fn();
+const listWorkspacesInBrowser = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   createWorkspace: (...args: unknown[]) => createWorkspace(...args) as unknown,
-  listWorkspacesInBrowser: () => Promise.resolve({ workspaces: [] }) as unknown,
+  listWorkspacesInBrowser: () => listWorkspacesInBrowser() as unknown,
 }));
 
 const { ApiError } = await import("@/lib/api");
@@ -91,6 +99,10 @@ beforeEach(() => {
     demoDashboardId: null,
   });
   assign.mockReset();
+  push.mockReset();
+  notify.mockReset();
+  listWorkspacesInBrowser.mockReset();
+  listWorkspacesInBrowser.mockResolvedValue({ workspaces: [] });
   Object.defineProperty(window, "location", {
     configurable: true,
     value: { ...realLocation, assign, pathname: "/workspaces/w1", search: "" },
@@ -194,6 +206,31 @@ describe("NewWorkspaceFlyout", () => {
     expect(createWorkspace).toHaveBeenCalledWith("Acme", true);
     expect(assign).toHaveBeenCalledExactlyOnceWith(`/workspaces/${ID}`);
     // Clean by then: nothing asks on the way out.
+    expect(question()).toBeNull();
+  });
+
+  it("a retry with another name adopts the workspace a lost request made: a notice names it", async () => {
+    const MADE = { id: ID, name: "Acme", role: "owner", activeProjectId: null };
+    createWorkspace.mockRejectedValueOnce(new ApiError(502, "api_unreachable"));
+    listWorkspacesInBrowser
+      .mockResolvedValueOnce({ workspaces: [] })
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ workspaces: [MADE] });
+    await mount();
+    await open();
+    await typeInto(nameInput(), "Acme");
+    await submit();
+    expect(assign).not.toHaveBeenCalled();
+    await typeInto(nameInput(), "Beta");
+    await submit();
+    expect(createWorkspace).toHaveBeenCalledTimes(1);
+    // Inside the app, so the notice is seen on the Overview.
+    expect(push).toHaveBeenCalledExactlyOnceWith(`/workspaces/${ID}`);
+    expect(assign).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledExactlyOnceWith({
+      kind: "info",
+      title: form.adopted.replace("{name}", "Acme"),
+    });
     expect(question()).toBeNull();
   });
 

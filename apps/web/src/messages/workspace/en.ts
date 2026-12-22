@@ -301,6 +301,12 @@ export const workspaceEn = {
       unreachable:
         "netrics could not be reached. Check your connection and try again.",
       failed: "The workspace could not be created. Try again.",
+      /**
+       * A retry with other values found the workspace an earlier request
+       * had made (its answer was lost): that one is opened.
+       */
+      adopted:
+        "“{name}” was already created when the connection broke off, so it was opened instead of a second workspace.",
     },
   },
   devices: {

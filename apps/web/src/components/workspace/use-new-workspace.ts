@@ -35,12 +35,16 @@ import { useLocale, useT } from "@/lib/i18n/client";
  * - a refusal the server answered (the session gone, too many requests,
  *   the server failing) is `error`, worded for the person; the name and
  *   the box are kept;
- * - an answer that never arrived or could not be read (the network, an
- *   answer of another shape) may hide a workspace the server made. The
- *   person's workspaces are read before the first request; after such a
- *   failure, and before any retry, they are read again, and a new one
- *   with the name sent is taken as the result instead of making a second
- *   one. While that cannot be told, nothing is sent again.
+ * - an answer that never arrived, could not be read or came from a
+ *   server that failed (the network, the web app's proxy answering
+ *   `502 api_unreachable`, a gateway's 5xx page, an answer of another
+ *   shape) may hide a workspace the server made. The person's workspaces
+ *   are read before the first request; after such a failure, and before
+ *   any retry, they are read again, and a new one they own with the name
+ *   sent is taken as the result instead of making a second one. While
+ *   that cannot be told, nothing is sent again. A retry with another
+ *   name or box goes on to the workspace made first and says so
+ *   (`adopted`); when none was made, it sends the new values.
  */
 
 /** The name's limit (the contract's nameSchema). */
@@ -58,18 +62,32 @@ export type NewWorkspace = {
   error: string | null;
   /** How many failures were told: the view focuses the newest. */
   told: number;
-  /** The new workspace's id, or null when nothing was created. */
-  submit(): Promise<{ workspaceId: string } | null>;
+  /**
+   * The new workspace's id, or null when nothing was created. `adopted`:
+   * the name of a workspace an earlier, unanswered request made, gone on
+   * to instead of the values sent now (they differed): the caller says so.
+   */
+  submit(): Promise<{ workspaceId: string; adopted?: string } | null>;
 };
 
-/** A failure whose answer never arrived or could not be read. */
-function unanswered(cause: unknown): boolean {
-  return !(cause instanceof ApiError);
+/**
+ * A failure that leaves the outcome unknown: no answer, an unreadable
+ * one, or a server error (5xx), which may come after the workspace was
+ * stored (the proxy's `api_unreachable`, a gateway's page).
+ */
+function outcomeUnknown(cause: unknown): boolean {
+  return !(cause instanceof ApiError) || cause.status >= 500;
 }
 
-/** fetch's own failure: the request did not get an answer at all. */
+/**
+ * netrics could not be reached: fetch's own failure (the browser to the
+ * web app), or the web app's proxy that could not reach the API.
+ */
 function offline(cause: unknown): boolean {
-  return cause instanceof TypeError;
+  return (
+    cause instanceof TypeError ||
+    (cause instanceof ApiError && cause.code === "api_unreachable")
+  );
 }
 
 export function useNewWorkspace(
@@ -87,8 +105,8 @@ export function useNewWorkspace(
   const busy = useRef(false);
   // The person's workspaces before this form's first request.
   const known = useRef<ReadonlySet<string> | null>(null);
-  // The name of a request whose outcome is not known yet.
-  const unsure = useRef<string | null>(null);
+  // What a request whose outcome is not known yet sent.
+  const unsure = useRef<{ name: string; demo: boolean } | null>(null);
 
   function tell(field: "name" | null, message: string) {
     if (field) setNameError(message);
@@ -106,19 +124,26 @@ export function useNewWorkspace(
   }
 
   /**
-   * After an unanswered request named `sent`: the workspace it made, if
-   * the server made one (a workspace that was not there before, with
-   * that name); null when there is none. Throws when it cannot be told.
+   * After a request named `sent` whose outcome is unknown: the workspace
+   * it made, if the server made one (one the person owns, not there
+   * before, with that name: an invitation accepted elsewhere is never
+   * taken for it); null when there is none. Throws when it cannot be
+   * told.
    */
   async function madeMeanwhile(sent: string): Promise<string | null> {
     const { workspaces } = await listWorkspacesInBrowser();
     const before = known.current ?? new Set<string>();
     return (
-      workspaces.find((w) => !before.has(w.id) && w.name === sent)?.id ?? null
+      workspaces.find(
+        (w) => !before.has(w.id) && w.role === "owner" && w.name === sent,
+      )?.id ?? null
     );
   }
 
-  async function submit(): Promise<{ workspaceId: string } | null> {
+  async function submit(): Promise<{
+    workspaceId: string;
+    adopted?: string;
+  } | null> {
     if (busy.current) return null;
     // A new submit: the last failure goes, whatever comes next.
     setError(null);
@@ -147,9 +172,15 @@ export function useNewWorkspace(
         known.current = new Set(workspaces.map((w) => w.id));
       }
       // An earlier request may have made it: never a second one.
-      if (unsure.current !== null) {
-        const made = await madeMeanwhile(unsure.current);
-        if (made) return { workspaceId: made };
+      const earlier = unsure.current;
+      if (earlier !== null) {
+        const made = await madeMeanwhile(earlier.name);
+        if (made) {
+          const changed = earlier.name !== trimmed || earlier.demo !== demo;
+          return changed
+            ? { workspaceId: made, adopted: earlier.name }
+            : { workspaceId: made };
+        }
         unsure.current = null;
       }
     } catch (cause) {
@@ -166,8 +197,8 @@ export function useNewWorkspace(
         (options.onGate ?? (() => router.refresh()))();
         return null;
       }
-      if (unanswered(cause)) {
-        unsure.current = trimmed;
+      if (outcomeUnknown(cause)) {
+        unsure.current = { name: trimmed, demo };
         try {
           const made = await madeMeanwhile(trimmed);
           if (made) return { workspaceId: made };
