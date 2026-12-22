@@ -14,8 +14,8 @@ import type { CheckedProps } from "./switch";
  * Registry item (shadcn base-nova "checkbox", Base UI), restyled: a 20 px
  * box with the small radius, its border in --ink-faint (3:1), filled with
  * the accent and an on-accent tick when checked. The row is a <label>
- * at least 44 px tall, so clicking the label's text toggles (not its
- * description or error line, which only describe it); the box is named by
+ * at least 44 px tall, so clicking the label's text or its description
+ * toggles (not the error line, which only says what is wrong); the box is named by
  * the label and described by the optional description. Disabled fades
  * the row; read-only keeps it fully legible and its border at 3:1 (an
  * unticked box on a muted fill, a ticked one in the muted ink instead of
@@ -52,9 +52,10 @@ import type { CheckedProps } from "./switch";
  */
 
 /**
- * A click on the description or the error line reads it, it does not
- * tick the box: the label's activation is cancelled there. Both stay
- * linked to the box through aria-describedby.
+ * A click on the error line reads it, it does not tick the box (no
+ * consent by accident): the label's activation is cancelled there. It
+ * stays linked to the box through aria-describedby. The description is
+ * part of the row's target, as its text and badges are.
  */
 function notTheBox(event: MouseEvent<HTMLElement>) {
   event.preventDefault();
@@ -178,8 +179,7 @@ export function Checkbox({
         {description ? (
           <span
             id={descriptionId}
-            onClick={notTheBox}
-            className="cursor-default text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted"
+            className="text-[13px] leading-[18px] break-words hyphens-auto text-ink-muted"
           >
             {description}
           </span>
