@@ -1033,6 +1033,11 @@ test.describe("settings", () => {
       ).toBeDisabled();
       await page.mouse.move(0, 0);
       await checkAdminPage(page, "settings-delete-question", v, { layer });
+    });
+  });
+});
+
+/*
  * Task 19: the status page and the app's not-found page, both in the site
  * frame. The target is the whole frame, its bar included (the logo, "Sign
  * in" or "Back to the app" from 720 px, the account menu's avatar), so
