@@ -4,12 +4,14 @@ import {
   cloneElement,
   useEffect,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactElement,
   type ReactNode,
+  type Ref,
 } from "react";
 
 import { flushSync } from "react-dom";
@@ -183,6 +185,22 @@ export type DataTableActionColumn<Row> = {
   rowAction: (row: Row) => PageActionProps | null;
 };
 
+/**
+ * What a page asks of a table it shows (`handle`): the rows' keys in the
+ * order shown, and the control of a row by its key. A page that moves the
+ * focus after a row left the table (deleted, archived, revoked) finds the
+ * row that follows and its control here, never by the table's markup.
+ */
+export type DataTableHandle = {
+  /** The shown rows' keys (`rowKey`), in the order shown; [] while loading. */
+  rowKeys(): string[];
+  /**
+   * The row's link ("link", the default) or its row action ("action");
+   * null when the row is not shown or has no such control.
+   */
+  rowControl(key: string, part?: "link" | "action"): HTMLElement | null;
+};
+
 /** A row menu needs its button's name: both or neither. */
 type RowMenuProps<Row> =
   | {
@@ -252,6 +270,8 @@ export type DataTableProps<Row> = RowMenuProps<Row> & {
    * which scrolls sideways; the header stays at the top of that box.
    */
   overflow?: TableOverflow;
+  /** The table's handle (DataTableHandle): its rows' keys and controls. */
+  handle?: Ref<DataTableHandle>;
 } & NativeAttributes;
 
 /** The anchor of the row link: stretched over the row, ringed on focus. */
@@ -281,8 +301,31 @@ export function DataTable<Row>({
   empty,
   footer,
   overflow = "cut",
+  handle,
   ...native
 }: DataTableProps<Row>): ReactElement {
+  const tableRef = useRef<HTMLTableElement>(null);
+  useImperativeHandle(handle, () => {
+    const rows = () => [
+      ...(tableRef.current?.querySelectorAll<HTMLElement>(
+        "tbody > tr[data-row-key]",
+      ) ?? []),
+    ];
+    return {
+      rowKeys: () => rows().map((row) => row.dataset.rowKey ?? ""),
+      rowControl: (key, part = "link") => {
+        const row = rows().find(
+          (candidate) => candidate.dataset.rowKey === key,
+        );
+        if (!row) return null;
+        return row.querySelector<HTMLElement>(
+          part === "link"
+            ? '[data-slot="data-table-link"]:not([aria-hidden="true"])'
+            : "[data-row-action]",
+        );
+      },
+    };
+  }, []);
   const columns = all.filter(
     (column): column is DataTableColumn<Row> => column.kind !== "action",
   );
@@ -425,6 +468,7 @@ export function DataTable<Row>({
         ) : null}
         <table
           {...native}
+          ref={tableRef}
           role="table"
           aria-busy={loading || undefined}
           style={columnTemplates(columns, overflow, menu, !!actionColumn)}
@@ -504,6 +548,7 @@ export function DataTable<Row>({
               : ordered.map((row, index) => (
                   <DataRow
                     key={rowKey(row)}
+                    rowId={rowKey(row)}
                     row={row}
                     columns={columns}
                     rowLink={rowLink}
@@ -606,6 +651,7 @@ function ScrollRegion({
 const LINE = "min-w-0 text-[13px] leading-5 break-words text-ink-muted";
 
 function DataRow<Row>({
+  rowId,
   row,
   columns,
   rowLink,
@@ -619,6 +665,8 @@ function DataRow<Row>({
   corner,
   overflow,
 }: {
+  /** The row's key, on the row for the table's handle. */
+  rowId: string;
   row: Row;
   columns: DataTableColumn<Row>[];
   rowLink?: (row: Row, content: ReactNode) => ReactElement;
@@ -682,6 +730,7 @@ function DataRow<Row>({
       ref={rowRef}
       role="row"
       data-slot="data-table-row"
+      data-row-key={rowId}
       aria-describedby={detailed && !linked ? detailId : undefined}
       onPointerEnter={wakeNow}
       onFocus={wake}

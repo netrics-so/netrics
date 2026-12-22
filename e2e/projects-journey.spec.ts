@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { SemanticModelDefinition } from "@netrics/domain";
 
+import { THEME_COOKIE } from "../apps/web/src/lib/preference-cookies.ts";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { salesEu } from "./fixtures/journey.ts";
@@ -17,6 +18,10 @@ import {
   workspaceSwitcher,
 } from "./support/switcher.ts";
 import { becomeViewer } from "./support/viewer.ts";
+import {
+  expectNoA11yViolations,
+  expectNoHorizontalOverflow,
+} from "./visual/variants.ts";
 
 // The Projects page (stage 4 of milestone 18, spec "Projects"): a table
 // with the Active and Archived tiles, the project flyout (`?project=`),
@@ -425,6 +430,76 @@ test("a viewer sees no actions", async ({ page }, testInfo) => {
   await openProjects(page, locale, workspaceId, "?project=new");
   await expect(page.getByText(t.createReason).first()).toBeVisible();
   await expect(projectFlyout(page)).toHaveCount(0);
+});
+
+// The states without a baseline (plan "Global Constraints"): the empty
+// page, the project flyout and the archive question, each checked by axe
+// in the light and the dark theme, and at 320 px.
+test("axe: the empty page, the project flyout and the archive question, light and dark", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = projectLabels(locale).page;
+  const { workspaceId } = await startWorkspace(page, locale);
+  // The page rises in as it opens: contrast is measured on what stands.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const content = '[data-testid="content"]';
+  const useTheme = async (theme: "light" | "dark") => {
+    await page
+      .context()
+      .addCookies([{ name: THEME_COOKIE, value: theme, url: ORIGIN }]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  };
+
+  // No project yet: the empty state with New project.
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(theme);
+    await gotoReady(page, projectsUrl(workspaceId));
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.getByText(t.emptyDescription)).toBeVisible();
+    await expectNoA11yViolations(page, [], [content]);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expectNoHorizontalOverflow(page);
+  }
+
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(theme);
+    // The project flyout, with the field's error showing.
+    await gotoReady(page, projectsUrl(workspaceId, "?project=new"));
+    const flyout = projectFlyout(page);
+    await expect(flyout).toBeVisible();
+    const name = flyout.getByLabel(t.flyout.name, { exact: true });
+    await hydrated(name);
+    await name.fill("   ");
+    await flyout
+      .getByRole("button", { name: t.flyout.create, exact: true })
+      .click();
+    await expect(flyout.getByText(t.flyout.nameEmpty)).toBeVisible();
+    await expectNoA11yViolations(page, [], ['[data-testid="project-flyout"]']);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expectNoHorizontalOverflow(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // The archive question, on a project with something in it.
+    const name2 = `Launch ${theme}`;
+    const id = await newProject(page, workspaceId, name2);
+    await post(page, `/v1/workspaces/${workspaceId}/dashboards`, {
+      name: "Wall",
+      projectId: id,
+    });
+    await openProjects(page, locale, workspaceId);
+    const menu = await openRowMenu(page, locale, name2);
+    await menu.getByRole("menuitem", { name: t.archive, exact: true }).click();
+    const question = archiveQuestion(page, locale, name2);
+    await expect(question).toBeVisible();
+    await expectNoA11yViolations(page, [], ['[role="dialog"]']);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expectNoHorizontalOverflow(page);
+    await question
+      .getByRole("button", { name: common(locale).cancel, exact: true })
+      .click();
+    await expect(question).toHaveCount(0);
+  }
 });
 
 /**

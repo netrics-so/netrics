@@ -124,6 +124,9 @@ export const settingsEn = {
         "It leaves the project switcher and the pickers. You can unarchive it at any time.",
       archiveTextUnknown:
         "Its dashboards and sources leave the lists and pickers. Screens keep showing its dashboards. You can unarchive it at any time.",
+      /** After the text, when the member shows only this project. */
+      archiveShownNow:
+        "You show only this project now: you go back to All projects, and unarchiving it does not switch back.",
       archiveConfirm: "Archive project",
     },
     done: {

@@ -123,6 +123,8 @@ export const settingsDe: Catalog<typeof settingsEn> = {
         "Es verschwindet aus dem Projektwechsler und den Auswahlen. Du kannst es jederzeit aus dem Archiv holen.",
       archiveTextUnknown:
         "Seine Dashboards und Quellen werden in Listen und Auswahlen ausgeblendet. Bildschirme zeigen seine Dashboards weiter. Du kannst es jederzeit aus dem Archiv holen.",
+      archiveShownNow:
+        "Du siehst gerade nur dieses Projekt: Danach siehst du Alle Projekte, auch wenn du es wieder aus dem Archiv holst.",
       archiveConfirm: "Projekt archivieren",
     },
     done: {

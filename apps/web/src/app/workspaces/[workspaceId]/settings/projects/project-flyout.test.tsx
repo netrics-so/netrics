@@ -185,4 +185,15 @@ describe("ProjectFlyout", () => {
     expect(flyout().textContent).toContain("Mobile apps umbenennen");
     expect(button(de.flyout.rename)).toBeDefined();
   });
+  it("no answer (network) keeps the Banner and reads the list behind it again", async () => {
+    createProject.mockRejectedValue(new TypeError("Failed to fetch"));
+    await open("new");
+    await typeInto(field(), "Mobile apps");
+    await submit();
+    expect(
+      flyout().querySelector('[data-testid="form-failure"]'),
+    ).not.toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(field().value).toBe("Mobile apps");
+  });
 });

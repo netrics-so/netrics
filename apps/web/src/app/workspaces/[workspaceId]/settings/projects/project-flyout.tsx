@@ -146,6 +146,9 @@ function ProjectPanel({
       } else {
         const message = apiErrorMessage(cause, locale);
         setFailure((last) => ({ message, attempt: (last?.attempt ?? 0) + 1 }));
+        // No answer (the connection dropped): the change may have landed,
+        // so the list behind the flyout is read again.
+        if (!(cause instanceof ApiError)) router.refresh();
       }
     } finally {
       sending.current = false;

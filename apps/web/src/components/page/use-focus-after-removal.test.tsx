@@ -3,7 +3,12 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useFocusAfterRemoval } from "./use-focus-after-removal";
+import type { DataTableHandle } from "@netrics/ui/components/data-table";
+
+import {
+  useFocusAfterRemoval,
+  useRowFocusAfterRemoval,
+} from "./use-focus-after-removal";
 
 /*
  * The layers' signal, under the test's control: while a layer "holds" the
@@ -195,5 +200,66 @@ describe("useFocusAfterRemoval", () => {
     await act(async () => layers.giveBack(null));
     await render([A, B]);
     expect(document.activeElement).toBe(linkOf("a"));
+  });
+});
+
+describe("useRowFocusAfterRemoval", () => {
+  /** A table's handle over the List's links (data-id) and menus. */
+  const handle: { current: DataTableHandle } = {
+    current: {
+      rowKeys: () =>
+        [...document.querySelectorAll<HTMLElement>("[data-id]")].map(
+          (link) => link.dataset.id!,
+        ),
+      rowControl: (key, part = "link") =>
+        document.querySelector<HTMLElement>(
+          part === "link" ? `[data-id="${key}"]` : `[data-menu="${key}"]`,
+        ),
+    },
+  };
+  let row: ReturnType<typeof useRowFocusAfterRemoval<Item>> | null = null;
+  function Rows({ items, part }: { items: Item[]; part?: "link" | "action" }) {
+    row = useRowFocusAfterRemoval({
+      table: handle,
+      items,
+      idOf: (item) => item.id,
+      ...(part ? { part } : {}),
+      fallback: () => document.querySelector('[data-testid="new"]'),
+    });
+    return <List items={items} />;
+  }
+  async function show(items: Item[], part?: "link" | "action") {
+    if (!root) {
+      const container = document.createElement("div");
+      document.body.append(container);
+      root = createRoot(container);
+    }
+    await act(async () => root!.render(<Rows items={items} part={part} />));
+  }
+
+  it("names the row after, else the one before, else none", async () => {
+    await show([A, B, C]);
+    expect(row!.neighbourOf("b")).toBe("c");
+    expect(row!.neighbourOf("c")).toBe("b");
+    expect(row!.neighbourOf("gone")).toBeNull();
+    await show([A]);
+    expect(row!.neighbourOf("a")).toBeNull();
+  });
+
+  it("moves the focus to the next row's control once the row has left", async () => {
+    await show([A, B, C], "action");
+    menuOf("b").focus();
+    const next = row!.neighbourOf("b");
+    row!.moveFocusAfter("b", next);
+    await show([A, C], "action");
+    expect(document.activeElement).toBe(menuOf("c"));
+  });
+
+  it("falls back when no row is left", async () => {
+    await show([A]);
+    linkOf("a").focus();
+    row!.moveFocusAfter("a", row!.neighbourOf("a"));
+    await show([]);
+    expect(document.activeElement).toBe(el('[data-testid="new"]'));
   });
 });

@@ -7,6 +7,7 @@ import {
   DataTableName,
   type DataTableActionColumn,
   type DataTableColumn,
+  type DataTableHandle,
 } from "@netrics/ui/components/data-table";
 import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
 import { EmptyState } from "@netrics/ui/components/empty-state";
@@ -16,8 +17,6 @@ import { StatTile, StatTileGroup } from "@netrics/ui/components/stat-tile";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { useSearchParams } from "next/navigation";
 import {
-  useCallback,
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -30,7 +29,10 @@ import {
   RelativeTime,
 } from "@/components/page/relative-time";
 import { ShallowLink } from "@/components/page/shallow-link";
-import { useFlyoutParam } from "@/components/page/use-flyout-param";
+import {
+  useCloseWhenGone,
+  useFlyoutParam,
+} from "@/components/page/use-flyout-param";
 import { useListQuery } from "@/components/page/use-list-query";
 import { projectsHref } from "@/lib/admin-links";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -42,11 +44,7 @@ import {
   projectsQueryParams,
   type ProjectsShow,
 } from "./projects-query";
-import {
-  PROJECTS_TABLE,
-  unarchiveId,
-  useProjectActions,
-} from "./use-project-actions";
+import { PROJECTS_TABLE, useProjectActions } from "./use-project-actions";
 
 /*
  * The Projects page's client part (spec "Projects"): the header with
@@ -181,8 +179,14 @@ export function ProjectsList({
     }),
     projectsQueryParams,
   );
-  const active = projects.filter((project) => project.archivedAt === null);
-  const archived = projects.filter((project) => project.archivedAt !== null);
+  const active = useMemo(
+    () => projects.filter((project) => project.archivedAt === null),
+    [projects],
+  );
+  const archived = useMemo(
+    () => projects.filter((project) => project.archivedAt !== null),
+    [projects],
+  );
   // Archived only while one exists; else the default.
   const show: ProjectsShow =
     query.show === "archived" && archived.length > 0 ? "archived" : "active";
@@ -209,20 +213,12 @@ export function ProjectsList({
         ? ("new" as const)
         : (projects.find((project) => project.id === flyout.value) ?? null);
   // A project gone from the list read again while its flyout was open:
-  // its parameter goes too, once per opening (Back is asynchronous).
-  const { value: openId, close } = flyout;
-  const closedFor = useRef<string | null>(null);
-  if (openId === null) closedFor.current = null;
-  const closeOnce = useCallback(() => {
-    if (openId === null || closedFor.current === openId) return;
-    closedFor.current = openId;
-    close();
-  }, [openId, close]);
-  useEffect(() => {
-    if (openId !== null && open === null) closeOnce();
-  }, [openId, open, closeOnce]);
+  // its parameter goes too.
+  const closeOnce = useCloseWhenGone(flyout, open);
+  const table = useRef<DataTableHandle>(null);
 
   const actions = useProjectActions({
+    table,
     workspaceId,
     projects,
     activeProjectId,
@@ -260,7 +256,6 @@ export function ProjectsList({
             label: t("columns.action"),
             rowAction: ({ project }) => ({
               label: t("unarchive"),
-              id: unarchiveId(project.id),
               onClick: () => void actions.unarchive(project),
             }),
           },
@@ -309,6 +304,7 @@ export function ProjectsList({
                   void actions.archive(
                     project,
                     contents.get(project.id) ?? null,
+                    shownNow,
                   )
                 }
               >
@@ -363,6 +359,7 @@ export function ProjectsList({
           <DataTable<ProjectRow>
             label={t("tableLabel")}
             data-testid={PROJECTS_TABLE}
+            handle={table}
             columns={allColumns}
             rows={rows}
             rowKey={(row) => row.project.id}

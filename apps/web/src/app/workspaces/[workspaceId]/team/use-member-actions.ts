@@ -1,11 +1,12 @@
 "use client";
 
 import type { Member, WorkspaceRole } from "@netrics/contracts";
+import type { DataTableHandle } from "@netrics/ui/components/data-table";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 
 import { useConfirmation, type Question } from "@/components/confirm-dialog";
-import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
+import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import {
   ApiError,
   apiErrorMessage,
@@ -39,50 +40,8 @@ export type RoleChangeOutcome =
   /** Told by the caller: 409 last_owner, or any other failure. */
   | { kind: "failed"; message: string };
 
-/** The table's test id: the focus after a removal looks for its links. */
+/** The members table's test id. */
 export const MEMBERS_TABLE = "members-table";
-
-/** The row links' member ids, in the order shown. */
-function shownMemberIds(): string[] {
-  const table = document.querySelector(`[data-testid="${MEMBERS_TABLE}"]`);
-  const ids: string[] = [];
-  for (const link of table?.querySelectorAll<HTMLAnchorElement>(
-    'a[href]:not([aria-hidden="true"])',
-  ) ?? []) {
-    const id = new URL(link.href, window.location.href).searchParams.get(
-      "member",
-    );
-    if (id && !ids.includes(id)) ids.push(id);
-  }
-  return ids;
-}
-
-/** The row after `id`, or the one before it when it is the last. */
-function neighbourOf(id: string): string | null {
-  const ids = shownMemberIds();
-  const at = ids.indexOf(id);
-  return at === -1 ? null : (ids[at + 1] ?? ids[at - 1] ?? null);
-}
-
-/** The row link of `next`, else the table's first one. */
-function focusTarget(next: string | null): HTMLElement | null {
-  const table = document.querySelector(`[data-testid="${MEMBERS_TABLE}"]`);
-  const links = [
-    ...(table?.querySelectorAll<HTMLAnchorElement>(
-      'a[href]:not([aria-hidden="true"])',
-    ) ?? []),
-  ];
-  return (
-    links.find(
-      (anchor) =>
-        new URL(anchor.href, window.location.href).searchParams.get(
-          "member",
-        ) === next,
-    ) ??
-    links[0] ??
-    null
-  );
-}
 
 export function useMemberActions({
   workspaceId,
@@ -90,6 +49,7 @@ export function useMemberActions({
   selfId,
   members,
   onGone,
+  table,
 }: {
   workspaceId: string;
   workspaceName: string;
@@ -98,6 +58,8 @@ export function useMemberActions({
   members: readonly Member[];
   /** A member removed here or found gone: their flyout may still close. */
   onGone: (userId: string) => void;
+  /** The members table's handle: the focus after a removal. */
+  table: RefObject<DataTableHandle | null>;
 }) {
   const t = useT("workspace.team");
   const common = useT("common");
@@ -110,11 +72,19 @@ export function useMemberActions({
   const busy = useRef(false);
   // The member whose request runs (its flyout's button is busy).
   const [pending, setPending] = useState<string | null>(null);
-  const moveFocusAfter = useFocusAfterRemoval(
-    members,
-    (member) => member.userId,
-    focusTarget,
-  );
+  // After a removal: the next row's link, else the one before, else the
+  // table's first link.
+  const { neighbourOf, moveFocusAfter } = useRowFocusAfterRemoval({
+    table,
+    items: members,
+    idOf: (member) => member.userId,
+    fallback: () => {
+      const first = table.current?.rowKeys()[0];
+      return first === undefined
+        ? null
+        : (table.current?.rowControl(first) ?? null);
+    },
+  });
 
   const roleName = (role: WorkspaceRole) => t(`roleNames.${role}`);
 

@@ -431,4 +431,40 @@ describe("ProjectsList", () => {
     expect(link.tagName).toBe("A");
     expect(link.textContent).toBe("Website");
   });
+  it("archiving the project shown now says the member goes back to All projects", async () => {
+    await mount({ active: apps.id });
+    await press(
+      (await openMenu("Mobile apps")).find((i) => i.textContent === t.archive)!,
+    );
+    expect(dialog()?.textContent).toContain(t.questions.archiveShownNow);
+    await press(dialogButton(commonEn.common.cancel)!);
+    await press(
+      (await openMenu("Website")).find((i) => i.textContent === t.archive)!,
+    );
+    expect(dialog()?.textContent).not.toContain(t.questions.archiveShownNow);
+  });
+
+  it("an Unarchive without an answer (network) is told and reads the list again", async () => {
+    unarchiveProject.mockRejectedValue(new TypeError("Failed to fetch"));
+    await mount({ search: "?show=archived" });
+    await press(unarchive("Old brand"));
+    expect(notify.mock.calls[0]![0]).toMatchObject({ kind: "error" });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("after archiving the last active project the focus goes to the Archived tile", async () => {
+    archiveProject.mockResolvedValue({});
+    await mount({ projects: [apps, old] });
+    await press(
+      (await openMenu("Mobile apps")).find((i) => i.textContent === t.archive)!,
+    );
+    await press(dialogButton(t.questions.archiveConfirm)!);
+    await act(async () =>
+      setProjects([{ ...apps, archivedAt: "2026-12-20T10:00:00.000Z" }, old]),
+    );
+    await settle(60);
+    const tile = document.activeElement as HTMLElement;
+    expect(tile.getAttribute("aria-pressed")).toBe("false");
+    expect(tile.textContent).toContain(t.tiles.archived);
+  });
 });

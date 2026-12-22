@@ -1,11 +1,12 @@
 "use client";
 
 import type { Project } from "@netrics/contracts";
+import type { DataTableHandle } from "@netrics/ui/components/data-table";
 import { useRouter } from "next/navigation";
-import { useRef } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
-import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
+import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useProjectSwitch } from "@/components/shell/use-project-switch";
 import {
   ApiError,
@@ -42,63 +43,22 @@ import type { ProjectContents } from "@/lib/projects";
  * last archived project).
  */
 
-/** The table's test id: the focus after a change looks for its controls. */
+/** The projects table's test id. */
 export const PROJECTS_TABLE = "projects-table";
 
-/** The id of a row's Unarchive button. */
-export const unarchiveId = (projectId: string) => `unarchive-${projectId}`;
-
-/** The ids of the controls of the shown rows, in order. */
-function shownIds(kind: "link" | "unarchive"): string[] {
-  const table = document.querySelector(`[data-testid="${PROJECTS_TABLE}"]`);
-  if (!table) return [];
-  if (kind === "unarchive")
-    return [...table.querySelectorAll<HTMLElement>('[id^="unarchive-"]')].map(
-      (button) => button.id.slice("unarchive-".length),
-    );
-  const ids: string[] = [];
-  for (const link of table.querySelectorAll<HTMLAnchorElement>(
-    'a[href]:not([aria-hidden="true"])',
-  )) {
-    const id = new URL(link.href, window.location.href).searchParams.get(
-      "project",
-    );
-    if (id && !ids.includes(id)) ids.push(id);
-  }
-  return ids;
-}
-
-/** The row after `id`, or the one before it when it is the last. */
-function neighbourOf(id: string, kind: "link" | "unarchive"): string | null {
-  const ids = shownIds(kind);
-  const at = ids.indexOf(id);
-  return at === -1 ? null : (ids[at + 1] ?? ids[at - 1] ?? null);
-}
-
-function rowLink(id: string): HTMLElement | null {
-  const table = document.querySelector(`[data-testid="${PROJECTS_TABLE}"]`);
-  return (
-    [
-      ...(table?.querySelectorAll<HTMLAnchorElement>(
-        'a[href]:not([aria-hidden="true"])',
-      ) ?? []),
-    ].find(
-      (anchor) =>
-        new URL(anchor.href, window.location.href).searchParams.get(
-          "project",
-        ) === id,
-    ) ?? null
-  );
-}
-
 export type ProjectActions = {
-  archive(project: Project, contents: ProjectContents): Promise<void>;
+  /** `shownNow`: the member shows only this project (the question says what happens to that). */
+  archive(
+    project: Project,
+    contents: ProjectContents,
+    shownNow: boolean,
+  ): Promise<void>;
   unarchive(project: Project): Promise<void>;
   showOnly(project: Project): Promise<void>;
   /** The active project as the switch knows it (null: All projects). */
   activeId: string | null;
   /** The question's dialog: render it beside the table. */
-  dialog: React.ReactNode;
+  dialog: ReactNode;
 };
 
 export function useProjectActions({
@@ -106,10 +66,13 @@ export function useProjectActions({
   projects,
   activeProjectId,
   tileIds,
+  table,
 }: {
   workspaceId: string;
   projects: readonly Project[];
   activeProjectId: string | null;
+  /** The projects table's handle: the focus after a row left its tile. */
+  table: RefObject<DataTableHandle | null>;
   /** The filter tiles' element ids (the focus's last places). */
   tileIds: { active: string; archived: string };
 }): ProjectActions {
@@ -124,20 +87,19 @@ export function useProjectActions({
 
   const active = projects.filter((project) => project.archivedAt === null);
   const archived = projects.filter((project) => project.archivedAt !== null);
-  const afterArchive = useFocusAfterRemoval(
-    active,
-    (project) => project.id,
-    (next) =>
-      (next ? rowLink(next) : null) ??
-      document.getElementById(tileIds.archived),
-  );
-  const afterUnarchive = useFocusAfterRemoval(
-    archived,
-    (project) => project.id,
-    (next) =>
-      (next ? document.getElementById(unarchiveId(next)) : null) ??
-      document.getElementById(tileIds.active),
-  );
+  const afterArchive = useRowFocusAfterRemoval({
+    table,
+    items: active,
+    idOf: (project) => project.id,
+    fallback: () => document.getElementById(tileIds.archived),
+  });
+  const afterUnarchive = useRowFocusAfterRemoval({
+    table,
+    items: archived,
+    idOf: (project) => project.id,
+    part: "action",
+    fallback: () => document.getElementById(tileIds.active),
+  });
 
   /** A refusal, told; the list read again when the world changed. */
   function refused(cause: unknown, project: Project) {
@@ -155,6 +117,9 @@ export function useProjectActions({
       return;
     }
     notify({ kind: "error", title: apiErrorMessage(cause, locale) });
+    // No answer (the connection dropped): the change may have landed, so
+    // the list is read again rather than left as it may no longer be.
+    if (!(cause instanceof ApiError)) router.refresh();
   }
 
   /** Unarchives at once; `moveFocus` when it was the row's own button. */
@@ -162,9 +127,9 @@ export function useProjectActions({
     if (busy.current) return;
     busy.current = true;
     try {
-      const next = moveFocus ? neighbourOf(project.id, "unarchive") : null;
+      const next = moveFocus ? afterUnarchive.neighbourOf(project.id) : null;
       await unarchiveProject(workspaceId, project.id);
-      if (moveFocus) afterUnarchive(project.id, next);
+      if (moveFocus) afterUnarchive.moveFocusAfter(project.id, next);
       notify({
         kind: "success",
         title: t("done.unarchived", { name: project.name }),
@@ -177,7 +142,11 @@ export function useProjectActions({
     }
   }
 
-  async function archive(project: Project, contents: ProjectContents) {
+  async function archive(
+    project: Project,
+    contents: ProjectContents,
+    shownNow: boolean,
+  ) {
     if (busy.current) return;
     busy.current = true;
     try {
@@ -189,15 +158,17 @@ export function useProjectActions({
             : t("questions.archiveText", contents);
       const sure = await confirm.ask({
         title: t("questions.archiveTitle", { name: project.name }),
-        text,
+        // The server clears the choice of everyone looking through it,
+        // and unarchiving does not restore it (setProjectArchived, #641).
+        text: shownNow ? `${text} ${t("questions.archiveShownNow")}` : text,
         confirm: t("questions.archiveConfirm"),
         cancel: common("cancel"),
         // It can be undone: the question opens on its answer, not Cancel.
       });
       if (!sure) return;
-      const next = neighbourOf(project.id, "link");
+      const next = afterArchive.neighbourOf(project.id);
       await archiveProject(workspaceId, project.id);
-      afterArchive(project.id, next);
+      afterArchive.moveFocusAfter(project.id, next);
       notify({
         kind: "success",
         title: t("done.archived", { name: project.name }),

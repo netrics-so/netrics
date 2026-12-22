@@ -597,7 +597,9 @@ test.describe("projects", () => {
       { projects: true },
     );
     const table = page.getByRole("table");
-    await expect(table.locator("tbody tr")).toHaveCount(rowCount);
+    await expect(
+      table.getByRole("rowgroup").last().getByRole("row"),
+    ).toHaveCount(rowCount);
     await hydrated(table);
     await clientRendered(table);
   };
