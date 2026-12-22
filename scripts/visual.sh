@@ -90,12 +90,23 @@ export NETRICS_VISUAL_WS_ENDPOINT="ws://127.0.0.1:$port/"
 # The first filter argument (not an option, nor an option's value).
 filter=""
 expects_value=""
+expects_mode=""
 for argument in "$@"; do
   if [[ -n "$expects_value" ]]; then
     expects_value=""
     continue
   fi
+  # --update-snapshots takes an optional mode (`--update-snapshots all`).
+  if [[ -n "$expects_mode" ]]; then
+    expects_mode=""
+    case "$argument" in
+      all | changed | missing | none) continue ;;
+    esac
+  fi
   case "$argument" in
+    -u | --update-snapshots)
+      expects_mode=1
+      ;;
     -g | --grep | --grep-invert | --project | --shard | -j | --workers | \
       --repeat-each | --retries | --timeout | --max-failures | --reporter | \
       -c | --config | --output | --trace)
