@@ -263,10 +263,11 @@ describe("the Overview's header line: the project and the role as text", () => {
     for (const [locale, role, line, all] of [
       [
         "en",
-        // English roles are lower case in running text, as on Settings.
-        "editor",
-        "Mobile apps · Your role: editor",
-        "All projects · Your role: editor",
+        // A role as a name of its own, capitalised, as in Team's and
+        // Settings' header lines (#1398).
+        "Editor",
+        "Mobile apps · Your role: Editor",
+        "All projects · Your role: Editor",
       ],
       [
         "de",
@@ -276,7 +277,9 @@ describe("the Overview's header line: the project and the role as text", () => {
       ],
     ] as const) {
       const t = webTranslator(locale, "workspace.home");
-      expect(webTranslator(locale, "common.roles")("editor")).toBe(role);
+      expect(webTranslator(locale, "workspace.team.roleNames")("editor")).toBe(
+        role,
+      );
       expect(t("description", { project: "Mobile apps", role })).toBe(line);
       expect(t("descriptionAll", { role })).toBe(all);
     }
