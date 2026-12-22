@@ -11,8 +11,10 @@ import { Verbatim } from "@netrics/ui/components/verbatim";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useNewWorkspaceFlyout } from "@/components/shell/new-workspace-flyout";
 import { ApiError, apiErrorMessage, deleteWorkspace } from "@/lib/api";
+import { keepDeletedWorkspace } from "@/lib/deleted-workspace";
 import { homeHref } from "@/lib/entry-links";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { announceLeave } from "@/lib/leave-check";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { DELETE_CARD_ID } from "./settings-draft";
@@ -29,14 +31,18 @@ import { DELETE_CARD_ID } from "./settings-draft";
  *
  * Success is a full load of `/`: nothing of the deleted workspace stays
  * in the client's caches, and `/` opens another workspace of the person's
- * (the server never deletes their only one, #855). The server's
+ * (the server never deletes their only one, #855), where a notice says
+ * which workspace was deleted (lib/deleted-workspace). Unsaved changes
+ * in the form are dropped without a question: the page's leave guards
+ * are told the page is left before the load. The server's
  * refusals are said as the card's error line and as a notice:
  *
  * - 409 `workspace_busy`: nothing was deleted, try again;
  * - 409 `workspace_last` (the person left their other workspace
  *   meanwhile), 403 (no longer an owner), 400 `workspace_name_mismatch`
  *   (renamed meanwhile), 404 (deleted by another owner): the page is
- *   read again, which shows what is true now;
+ *   read again, which shows what is true now (the form takes the
+ *   server's name, so the next question asks for it);
  * - 429: the message, nothing changed; no answer at all: reload to see
  *   whether it was deleted (the request may have arrived).
  *
@@ -47,10 +53,14 @@ export function DeleteWorkspaceCard({
   workspaceId,
   name,
   onlyWorkspace,
+  userId,
 }: {
   workspaceId: string;
+  /** The workspace's name as the server holds it now. */
   name: string;
   onlyWorkspace: boolean;
+  /** The person deleting: whose next page says it was deleted. */
+  userId: string;
 }) {
   const t = useT("workspaceSettings.deletion");
   const settings = useT("workspaceSettings");
@@ -90,6 +100,12 @@ export function DeleteWorkspaceCard({
       setPending(true);
       await deleteWorkspace(workspaceId, name);
       done = true;
+      // The landing page says it once (lib/deleted-workspace).
+      keepDeletedWorkspace(name, userId);
+      // Unsaved changes in the form above are moot now: the page's leave
+      // guards hear that the page is left (off their history entry), so
+      // neither they nor the browser ask on the way out.
+      await announceLeave();
       // A full load: nothing of the deleted workspace stays in the client.
       window.location.assign(homeHref());
     } catch (cause) {

@@ -251,3 +251,59 @@ test("the only workspace cannot be deleted and offers New workspace", async ({
     }),
   ).toBeVisible();
 });
+
+test("with unsaved changes, a delete asks nothing more, and the next page says once which workspace went", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = projectLabels(locale).settings;
+  const name = "Journey " + locale;
+  const native: string[] = [];
+  page.on("dialog", (dialog) => {
+    native.push(`${dialog.type()}: ${dialog.message()}`);
+    void dialog.dismiss();
+  });
+  const { workspaceId } = await startWorkspace(page, locale);
+  const created = await page.request.post("/v1/workspaces", {
+    headers: { origin: ORIGIN },
+    data: { name: "Second " + locale },
+  });
+  expect(created.status()).toBe(200);
+  const otherId = ((await created.json()) as { workspace: { id: string } })
+    .workspace.id;
+
+  await openSettings(page, locale, workspaceId);
+  // Unsaved: the leave guard holds a change of the name.
+  await page.getByLabel(t.general.name, exact).fill("Not saved");
+  await deleteButton(page, locale).click();
+  const question = page.getByRole("alertdialog", {
+    name: fill(t.deletion.confirmTitle, { workspace: name }),
+  });
+  await question
+    .getByLabel(fill(t.deletion.typeLabel, { workspace: name }), exact)
+    .fill(name);
+  await question
+    .getByRole("button", { name: t.deletion.confirm, ...exact })
+    .click();
+
+  // No question on the way out (neither the app's nor the browser's).
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${otherId}`);
+  expect(native).toEqual([]);
+  const said = fill(t.deletion.deleted, { workspace: name });
+  const announcer = page.getByTestId("notice-announcer-polite");
+  await expect(announcer).toContainText(said);
+  expect(
+    await (await page.request.get(`/v1/workspaces/${workspaceId}`)).status(),
+  ).toBe(404);
+
+  // Said once: a reload does not say it again.
+  await page.reload();
+  await hydrated(page.getByTestId("content").locator("h1").first());
+  await expect(page.getByTestId("workspace-switcher")).toBeVisible();
+  await expect(announcer).not.toContainText(said);
+  expect(
+    await page.evaluate(() =>
+      window.sessionStorage.getItem("netrics.deletedWorkspace"),
+    ),
+  ).toBeNull();
+});

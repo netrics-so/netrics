@@ -18,12 +18,18 @@ export function SettingsView({
   workspace,
   roleName,
   automaticLanguage,
+  ratesEnabled,
 }: {
   workspace: Workspace;
   /** The reader's role, in their language ("Viewer"). */
   roleName: string;
   /** The installation's default language's name: what "Automatic" means. */
   automaticLanguage: string;
+  /**
+   * Whether the installation fetches exchange rates: without them the
+   * stored currency is not used, and amounts show per currency.
+   */
+  ratesEnabled: boolean;
 }) {
   const t = useT("workspaceSettings");
   return (
@@ -67,11 +73,19 @@ export function SettingsView({
                 {
                   id: "currency",
                   term: t("currency.label"),
-                  value: workspace.displayCurrency
-                    ? t("currency.convertedTo", {
-                        currency: workspace.displayCurrency,
-                      })
-                    : t("currency.perCurrency"),
+                  ...(ratesEnabled
+                    ? {
+                        value: workspace.displayCurrency
+                          ? t("currency.convertedTo", {
+                              currency: workspace.displayCurrency,
+                            })
+                          : t("currency.perCurrency"),
+                      }
+                    : {
+                        // What dashboards do, in the form's words.
+                        value: t("currency.perCurrency"),
+                        description: t("currency.off"),
+                      }),
                 },
               ]}
             />

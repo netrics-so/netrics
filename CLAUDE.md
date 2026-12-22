@@ -94,7 +94,9 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
   baseline. Delete those images and run it again to take them.
 - Like `pnpm e2e`, it uses `DATABASE_URL` and moves its ports with
   `NETRICS_E2E_WEB_PORT`, `NETRICS_E2E_API_PORT` and
-  `NETRICS_VISUAL_PORT`; `NETRICS_VISUAL_WORKERS` sets the parallel
+  `NETRICS_VISUAL_PORT`; its API runs with `NETRICS_EXCHANGE_RATES=off`,
+  as CI's does (`playwright.visual.config.ts`; set `ecb` to override);
+  `NETRICS_VISUAL_WORKERS` sets the parallel
   workers (default 4). Tests run fully parallel (one test per
   variant), so workers and shards split the gallery too. CI runs
   the gallery spec in its own jobs (WebKit in four shards, Chromium and

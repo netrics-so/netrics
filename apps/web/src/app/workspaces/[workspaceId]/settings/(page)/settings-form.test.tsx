@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState, type ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -22,6 +22,8 @@ import {
   hasText,
   queryByRole,
 } from "@/test/roles";
+
+import { takeDeletedWorkspace } from "@/lib/deleted-workspace";
 
 import { SettingsForm } from "./settings-form";
 
@@ -78,25 +80,33 @@ afterEach(async () => {
 async function mount(
   options: {
     conversion?: CurrencyConversionOptionsResponse;
-    deletion?: { onlyWorkspace: boolean } | null;
+    deletion?: { onlyWorkspace: boolean; userId: string } | null;
     locale?: Locale;
   } = {},
 ) {
   window.history.replaceState(null, "", `/workspaces/${ID}/settings`);
   ({ unmount } = await mountI18n(
-    <SettingsForm
+    <Harness
       workspace={workspace}
       roleName="Owner"
       automaticLanguage="English"
       conversion={options.conversion ?? RATES}
       deletion={
         options.deletion === undefined
-          ? { onlyWorkspace: false }
+          ? { onlyWorkspace: false, userId: "u1" }
           : options.deletion
       }
     />,
     options.locale ?? "en",
   ));
+}
+
+/** The form, with the server's workspace to change (a router refresh). */
+let serve: (workspace: Workspace) => void = () => {};
+function Harness(props: ComponentProps<typeof SettingsForm>) {
+  const [served, setServed] = useState(props.workspace);
+  serve = setServed;
+  return <SettingsForm {...props} workspace={served} />;
 }
 
 /** The danger card (a section named by its heading). */
@@ -255,7 +265,7 @@ describe("SettingsForm", () => {
   });
 
   it("the delete button is disabled with its reason for the only workspace", async () => {
-    await mount({ deletion: { onlyWorkspace: true } });
+    await mount({ deletion: { onlyWorkspace: true, userId: "u1" } });
     const card = dangerCard();
     expect(card.id).toBe("delete-workspace");
     const button = byRole("button", t.deletion.button, card);
@@ -331,12 +341,81 @@ describe("the delete question", () => {
       await act(async () => answer());
       await settle();
       expect(assign).toHaveBeenCalledWith("/");
+      // The landing page says which workspace went, once.
+      expect(takeDeletedWorkspace("u1")).toBe("Acme");
     } finally {
       Object.defineProperty(window, "location", {
         configurable: true,
         value: location,
       });
     }
+  });
+
+  it("with unsaved changes in the form, a delete leaves without any question", async () => {
+    deleteWorkspace.mockResolvedValue(undefined);
+    const assign = vi.fn();
+    const location = window.location;
+    await mount();
+    await typeInto(byLabel(t.general.name), "Unsaved");
+    // Dirty: leaving now would ask (the browser's question).
+    const before = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(before);
+    expect(before.defaultPrevented).toBe(true);
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...location, assign, pathname: location.pathname, search: "" },
+    });
+    try {
+      await click(byRole("button", t.deletion.button, dangerCard()));
+      await typeInto(typeName(), "Acme");
+      await click(confirm());
+      await settle(100);
+      expect(assign).toHaveBeenCalledWith("/");
+      // The guards heard the page is left: the browser asks nothing.
+      const after = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(after);
+      expect(after.defaultPrevented).toBe(false);
+      expect(queryByRole("alertdialog")).toBeNull();
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: location,
+      });
+    }
+  });
+
+  it("after a rename elsewhere (400 workspace_name_mismatch) the page read again asks for the server's name, and keeps other unsaved edits", async () => {
+    deleteWorkspace.mockRejectedValueOnce(
+      new ApiError(400, "workspace_name_mismatch"),
+    );
+    await mount();
+    await choose(byLabel(t.general.timeZone), /^America\/New_York/);
+    await click(byRole("button", t.deletion.button, dangerCard()));
+    await typeInto(typeName(), "Acme");
+    await click(confirm());
+    await settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // The refresh brings the server's workspace, renamed meanwhile.
+    await act(async () => serve({ ...workspace, name: "Acme Corp" }));
+    await settle();
+    expect(hasText("Acme Corp. Your role: Owner.")).toBe(true);
+    expect((byLabel(t.general.name) as HTMLInputElement).value).toBe(
+      "Acme Corp",
+    );
+    // The person's other change stays, and is still unsaved.
+    expect(byLabel(t.general.timeZone).textContent).toContain(
+      "America/New_York",
+    );
+    expect(save().getAttribute("aria-disabled")).not.toBe("true");
+    // The next question asks for the name the server holds.
+    await click(byRole("button", t.deletion.button, dangerCard()));
+    expect(byRole("alertdialog", "Delete Acme Corp?")).toBeTruthy();
+    const field = byLabel(
+      t.deletion.typeLabel.replace("{workspace}", "Acme Corp"),
+      byRole("alertdialog"),
+    );
+    await typeInto(field, "Acme");
+    expect(confirm().hasAttribute("disabled")).toBe(true);
   });
 
   it("Cancel deletes nothing", async () => {

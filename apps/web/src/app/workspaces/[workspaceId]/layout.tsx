@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { can } from "@netrics/domain";
 
 import { AppShell } from "@/components/shell/app-shell";
+import { DeletedWorkspaceNotice } from "@/components/workspace/deleted-workspace-notice";
 import { listConnections, listProjects } from "@/lib/api";
 import { failingSources } from "@/lib/app-nav";
 import { getCurrentMe } from "@/lib/current-user";
@@ -63,6 +64,8 @@ export default async function WorkspaceLayout({
       activeProjectId={membership.activeProjectId}
       initialMenu={parseMenu(cookieStore.get(MENU_COOKIE)?.value)}
     >
+      {/* After deleting a workspace: its notice, once (Settings). */}
+      <DeletedWorkspaceNotice userId={user.id} />
       {children}
     </AppShell>
   );

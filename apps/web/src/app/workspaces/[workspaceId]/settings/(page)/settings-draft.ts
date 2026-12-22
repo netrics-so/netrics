@@ -50,6 +50,41 @@ export function settingsPatch(
   return Object.keys(patch).length > 0 ? patch : null;
 }
 
+/** Whether two sets of settings are the same. */
+export function sameSettings(a: SettingsDraft, b: SettingsDraft): boolean {
+  return (
+    a.name === b.name &&
+    a.timeZone === b.timeZone &&
+    a.screenLocale === b.screenLocale &&
+    a.displayCurrency === b.displayCurrency
+  );
+}
+
+/**
+ * The draft on a new baseline (the server's values read again): a field
+ * the person left as it was stored takes the new value; one they changed
+ * keeps their change. So a rename by someone else reaches a clean Name
+ * (and the danger card's question) without dropping typed edits
+ * elsewhere.
+ */
+export function settingsRebase(
+  before: SettingsDraft,
+  after: SettingsDraft,
+  draft: SettingsDraft,
+): SettingsDraft {
+  const changed = settingsPatch(before, draft) ?? {};
+  return {
+    name: "name" in changed ? draft.name : after.name,
+    timeZone: "timeZone" in changed ? draft.timeZone : after.timeZone,
+    screenLocale:
+      "screenLocale" in changed ? draft.screenLocale : after.screenLocale,
+    displayCurrency:
+      "displayCurrency" in changed
+        ? draft.displayCurrency
+        : after.displayCurrency,
+  };
+}
+
 /**
  * The codes a refused field comes back with: the server's two currency
  * refusals, and the two the form finds itself before it sends (the

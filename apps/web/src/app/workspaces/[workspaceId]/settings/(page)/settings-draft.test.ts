@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { Workspace } from "@netrics/contracts";
 
 import {
+  sameSettings,
   settingsDraft,
   settingsFieldOfError,
   settingsPatch,
+  settingsRebase,
   timeZoneOptions,
   type SettingsDraft,
 } from "./settings-draft";
@@ -134,5 +136,31 @@ describe("timeZoneOptions", () => {
       label: "Not/AZone",
       description: "",
     });
+  });
+});
+
+describe("settingsRebase", () => {
+  it("takes the server's new values where the person changed nothing", () => {
+    const after = { ...stored, name: "Acme Corp" };
+    expect(settingsRebase(stored, after, { ...stored })).toEqual(after);
+  });
+
+  it("keeps the person's changes and takes the rest", () => {
+    const after = { ...stored, name: "Acme Corp", timeZone: "UTC" };
+    const draft = { ...stored, timeZone: "America/New_York" };
+    expect(settingsRebase(stored, after, draft)).toEqual({
+      ...stored,
+      name: "Acme Corp",
+      timeZone: "America/New_York",
+    });
+    // A changed name stays the person's.
+    expect(
+      settingsRebase(stored, after, { ...stored, name: "Mine" }).name,
+    ).toBe("Mine");
+  });
+
+  it("sameSettings compares the four values", () => {
+    expect(sameSettings(stored, { ...stored })).toBe(true);
+    expect(sameSettings(stored, { ...stored, screenLocale: "de" })).toBe(false);
   });
 });

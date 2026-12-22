@@ -89,12 +89,13 @@ function settingsHtml(locale: Locale) {
           latestRateDate: null,
           source: { name: "ECB reference rate", url: "https://ecb.example/" },
         }}
-        deletion={{ onlyWorkspace: false }}
+        deletion={{ onlyWorkspace: false, userId: "u1" }}
       />
       <SettingsView
         workspace={workspace}
         roleName={locale === "de" ? "Betrachter" : "Viewer"}
         automaticLanguage="English"
+        ratesEnabled
       />
     </>,
     locale,

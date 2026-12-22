@@ -110,25 +110,34 @@ export default defineConfig({
     },
   ],
   // The API and the web app; not the custom API fixture, which no visual
-  // check reads. The `admin` suite adds the sink and the API's mail and
-  // terms settings.
+  // check reads. The API runs without exchange rates. The `admin` suite
+  // adds the sink and the API's mail and terms settings.
   webServer: [
     ...(mailStack ? [mailSinkServer()] : []),
     ...servers
       .filter((server) => !server.command.includes("custom-api-fixture"))
-      .map((server) => ({
-        ...server,
-        reuseExistingServer: false,
-        ...(mailStack && server.command.includes("apps/server/dist")
-          ? {
-              env: {
-                ...server.env,
-                ...MAIL_ENV,
-                ...TERMS_ENV,
-                BETTER_AUTH_URL: ORIGIN,
-              },
-            }
-          : {}),
-      })),
+      .map((server) => {
+        const api = server.command.includes("apps/server/dist");
+        return {
+          ...server,
+          reuseExistingServer: false,
+          ...(api
+            ? {
+                env: {
+                  ...server.env,
+                  // No exchange rates, as in CI (ci.yml): a local run
+                  // fetches nothing from the ECB and pictures what CI
+                  // pictures (Settings' Currency is its one line). A run
+                  // that wants them sets NETRICS_EXCHANGE_RATES=ecb.
+                  NETRICS_EXCHANGE_RATES:
+                    process.env.NETRICS_EXCHANGE_RATES ?? "off",
+                  ...(mailStack
+                    ? { ...MAIL_ENV, ...TERMS_ENV, BETTER_AUTH_URL: ORIGIN }
+                    : {}),
+                },
+              }
+            : {}),
+        };
+      }),
   ],
 });

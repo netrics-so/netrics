@@ -56,6 +56,7 @@ export const settingsDe: Catalog<typeof settingsEn> = {
       onlyWorkspace:
         "Das ist dein einziger Workspace. Lege zuerst einen weiteren an.",
       newWorkspace: "Neuer Workspace",
+      deleted: "{workspace} wurde gelöscht.",
     },
   },
   projectsPage: {

@@ -38,6 +38,7 @@ describe("SettingsView", () => {
         workspace={workspace}
         roleName="Viewer"
         automaticLanguage="English"
+        ratesEnabled
       />,
     ));
     expect(byRole("heading", t.title).tagName).toBe("H1");
@@ -74,6 +75,7 @@ describe("SettingsView", () => {
         workspace={{ ...workspace, screenLocale: "de", displayCurrency: null }}
         roleName="Bearbeiter"
         automaticLanguage="English"
+        ratesEnabled
       />,
       "de",
     ));
@@ -82,5 +84,22 @@ describe("SettingsView", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain(`${t.general.screenLanguage}Deutsch`);
     expect(text).toContain(`${t.currency.label}${t.currency.perCurrency}`);
+  });
+
+  it("says amounts show per currency when the installation fetches no rates, whatever is stored", async () => {
+    const t = settingsEn.workspaceSettings;
+    ({ unmount } = await mountI18n(
+      <SettingsView
+        workspace={workspace}
+        roleName="Viewer"
+        automaticLanguage="English"
+        ratesEnabled={false}
+      />,
+    ));
+    const text = document.body.textContent ?? "";
+    // The stored USD is not used: dashboards show amounts per currency.
+    expect(text).toContain(`${t.currency.label}${t.currency.perCurrency}`);
+    expect(text).toContain(t.currency.off);
+    expect(text).not.toContain("Converted to USD");
   });
 });

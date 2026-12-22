@@ -61,6 +61,8 @@ export const settingsEn = {
       confirm: "Delete workspace",
       onlyWorkspace: "This is your only workspace. Create another one first.",
       newWorkspace: "New workspace",
+      /** The notice on the page the deletion lands on. */
+      deleted: "{workspace} was deleted.",
     },
   },
   /** The Projects page (spec "Projects"): table, tiles, flyout, archive. */

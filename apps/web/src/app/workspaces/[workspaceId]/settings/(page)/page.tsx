@@ -42,13 +42,14 @@ interface SettingsPageProps {
  */
 export default async function SettingsPage({ params }: SettingsPageProps) {
   const { workspaceId } = await params;
-  const { forwarded, workspaces, membership } =
+  const { forwarded, user, workspaces, membership } =
     await requireMembership(workspaceId);
   const role = membership.role;
   const canEdit = can(role, "workspace:rename");
   const [found, conversion, roles] = await Promise.all([
     getWorkspace(forwarded, workspaceId),
-    canEdit ? getCurrencyConversion(forwarded, workspaceId) : null,
+    // Every role: the read-only view says what dashboards do with amounts.
+    getCurrencyConversion(forwarded, workspaceId),
     // A role as a name of its own, as in Team's header line.
     getT("workspace.team.roleNames"),
   ]);
@@ -65,7 +66,7 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
         }}
       />
       <HashFocus ids={[DELETE_CARD_ID]} />
-      {conversion ? (
+      {canEdit ? (
         <SettingsForm
           workspace={workspace}
           roleName={roles(role)}
@@ -73,7 +74,7 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
           conversion={conversion}
           deletion={
             can(role, "workspace:delete")
-              ? { onlyWorkspace: workspaces.length < 2 }
+              ? { onlyWorkspace: workspaces.length < 2, userId: user.id }
               : null
           }
         />
@@ -82,6 +83,7 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
           workspace={workspace}
           roleName={roles(role)}
           automaticLanguage={automaticLanguage}
+          ratesEnabled={conversion.enabled}
         />
       )}
     </Page>

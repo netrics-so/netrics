@@ -25,9 +25,11 @@ import { useNotify } from "@/lib/notify/notify-provider";
 
 import { DeleteWorkspaceCard } from "./delete-workspace-card";
 import {
+  sameSettings,
   settingsDraft,
   settingsFieldOfError,
   settingsPatch,
+  settingsRebase,
   timeZoneOptions,
   type SettingsDraft,
 } from "./settings-draft";
@@ -71,7 +73,7 @@ export function SettingsForm({
   automaticLanguage: string;
   conversion: CurrencyConversionOptionsResponse;
   /** The danger card's facts for an owner; null: no danger card. */
-  deletion: { onlyWorkspace: boolean } | null;
+  deletion: { onlyWorkspace: boolean; userId: string } | null;
 }) {
   const t = useT("workspaceSettings");
   const common = useT("common");
@@ -83,6 +85,17 @@ export function SettingsForm({
 
   const [stored, setStored] = useState(() => settingsDraft(workspace));
   const [draft, setDraft] = useState(stored);
+  // The server's values after a refresh (a save here, someone else's
+  // rename read again after a refusal): the new baseline. Each field the
+  // person left as it was takes the new value; one they changed keeps
+  // their change (settingsRebase).
+  const incoming = settingsDraft(workspace);
+  const [seen, setSeen] = useState(incoming);
+  if (!sameSettings(seen, incoming)) {
+    setSeen(incoming);
+    setStored(incoming);
+    setDraft((current) => settingsRebase(stored, incoming, current));
+  }
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -295,6 +308,7 @@ export function SettingsForm({
               workspaceId={workspace.id}
               name={stored.name}
               onlyWorkspace={deletion.onlyWorkspace}
+              userId={deletion.userId}
             />
           ) : null}
         </div>
