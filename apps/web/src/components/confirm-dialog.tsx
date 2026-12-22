@@ -4,6 +4,7 @@ import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { Modal } from "@netrics/ui/components/modal";
+import { isComposing } from "@netrics/ui/lib/composing";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** What a confirmation asks: a title, the question, and its two answers. */
@@ -227,8 +228,10 @@ function ConfirmModal({
             spellCheck={false}
             onChange={(event) => setTyped(event.target.value)}
             onKeyDown={(event) => {
-              // No <form> here: the dialog may sit inside one.
-              if (event.key !== "Enter") return;
+              // No <form> here: the dialog may sit inside one. An Enter
+              // that ends an input method's composition is not a confirm.
+              if (event.key !== "Enter" || isComposing(event.nativeEvent))
+                return;
               event.preventDefault();
               if (allowed) onConfirm();
             }}

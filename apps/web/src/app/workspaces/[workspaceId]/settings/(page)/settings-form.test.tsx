@@ -171,6 +171,30 @@ describe("SettingsForm", () => {
     expect(hasText("Acme GmbH. Your role: Owner.")).toBe(true);
   });
 
+  it("the Enter that ends an input method's composition does not save; the next Enter does", async () => {
+    updateWorkspace.mockReturnValue(saved({ name: "Acme 株式会社" }));
+    await mount();
+    const name = byLabel(t.general.name) as HTMLInputElement;
+    await typeInto(name, "Acme 株式会社");
+    const enter = (init: KeyboardEventInit) =>
+      act(async () => {
+        name.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true,
+            ...init,
+          }),
+        );
+      });
+    await enter({ isComposing: true });
+    await enter({ keyCode: 229 });
+    await settle();
+    expect(updateWorkspace).not.toHaveBeenCalled();
+    await enter({});
+    await settle();
+    expect(updateWorkspace).toHaveBeenCalledTimes(1);
+  });
+
   it("a refused field shows its error, keeps the form dirty and the other typed values", async () => {
     updateWorkspace.mockRejectedValue(
       new ApiError(400, "currency_not_covered"),
