@@ -948,8 +948,8 @@ test.describe("invite-link-once", () => {
 /*
  * Task 23: the workspace's Settings. `settings`: the owner's form on the
  * seed (Acme, its only workspace, the time zone UTC as the seed's API
- * call leaves it; Currency with this stack's rates, "Per currency,
- * exact"), clean: Save disabled, and the danger card with its
+ * call leaves it; CI fetches no exchange rates, NETRICS_EXCHANGE_RATES
+ * "off", so Currency is its one line), clean: Save disabled, and the danger card with its
  * button disabled and New workspace. `settings-delete-question`: the
  * same owner with a second workspace (Globex), the question opened from
  * the danger card, the name not typed (the modal is the layer; the top
