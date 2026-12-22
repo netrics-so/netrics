@@ -96,6 +96,10 @@ const removed = [
   // The old invitation link's field, replaced by the invite flyout's
   // CodeBlock (stage 4, Task 21).
   "copy-link",
+  // The old Settings page's hand-written header, the last that read them
+  // (stage 4, Task 23).
+  "page-header",
+  "page-meta",
 ];
 
 // Read by the dashboard surfaces, the Studio and the stage 4 pages.
@@ -111,7 +115,6 @@ const kept = [
   "group-by-choice",
   "studio-update-note",
   "role-badge",
-  "page-header",
   // Built from a template in a className, not written whole: the Studio
   // inspector's accent hint is `help contrast-${level}` (pass, warn, fail).
   "contrast-warn",

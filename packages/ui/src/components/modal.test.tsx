@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, click, mount, press, settle, waitFor } from "../test/dom";
 
 import { Modal, type ModalProps } from "./modal";
+import { Verbatim } from "./verbatim";
 
 afterEach(cleanup);
 
@@ -45,6 +46,27 @@ describe("Modal", () => {
       dialog.getAttribute("aria-describedby")!,
     );
     expect(description?.textContent).toBe("4 dashboards use this source.");
+  });
+
+  it("takes a title with a Verbatim: the name is never hyphenated, and still names the dialog", async () => {
+    await mount(
+      <Modal
+        {...props({
+          title: (
+            <>
+              Delete <Verbatim>Marketing-Analytics</Verbatim>?
+            </>
+          ),
+        })}
+      />,
+    );
+    const title = document.getElementById(
+      popup()!.getAttribute("aria-labelledby")!,
+    )!;
+    expect(title.textContent).toBe("Delete Marketing-Analytics?");
+    expect(title.querySelector(".hyphens-none")?.textContent).toBe(
+      "Marketing-Analytics",
+    );
   });
 
   it("holds a description with block content in a div, still describing the dialog", async () => {

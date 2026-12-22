@@ -38,7 +38,11 @@ export type ModalTone = "default" | "danger";
 export type ModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title: string;
+  /**
+   * The question. Text, or text with a `Verbatim` (a name the reader must
+   * read or type exactly: "Delete <Verbatim>Acme</Verbatim>?").
+   */
+  title: ReactNode;
   /** What will be affected, under the title; describes the dialog. */
   description?: ReactNode;
   /**

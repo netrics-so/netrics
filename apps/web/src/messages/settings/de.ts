@@ -5,61 +5,58 @@ import type { settingsEn } from "./en";
 /** Settings and administration in German; glossary in ../de.ts. */
 export const settingsDe: Catalog<typeof settingsEn> = {
   workspaceSettings: {
-    title: "{workspace} – Einstellungen",
+    title: "Einstellungen",
     metaTitle: "Einstellungen · netrics",
-    yourRole: "Deine Rolle: {role}",
-    readOnly:
-      "Nur Inhaber und Admins können die Einstellungen dieses Workspaces ändern.",
-    team: {
-      title: "Team",
-      hint: "Mitglieder, ihre Rollen und Einladungen haben jetzt eine eigene Seite.",
-      manage: "Team öffnen",
-    },
-    workspace: {
-      title: "Workspace",
-      nameLabel: "Name des Workspaces",
-      rename: "Umbenennen",
+    description: "{workspace}. Deine Rolle: {role}.",
+    save: "Änderungen speichern",
+    saving: "Wird gespeichert…",
+    saved: "Einstellungen gespeichert.",
+    readOnly: "Inhaber und Admins ändern diese Einstellungen.",
+    loading: "Einstellungen werden geladen…",
+    offline:
+      "Die Einstellungen konnten nicht gespeichert werden: Der Server hat nicht geantwortet. Prüfe deine Verbindung und versuche es noch einmal.",
+    tooMany:
+      "Zu viele Änderungen in kurzer Zeit. Warte einen Moment und speichere dann noch einmal.",
+    general: {
+      title: "Allgemein",
+      name: "Name",
+      nameEmpty: "Gib einen Namen für den Workspace ein.",
       timeZone: "Zeitzone",
-      timeZoneHint:
-        "Dashboards zählen „heute“, Tageswerte und Ziele in dieser Zeitzone. Uhren auf Bildschirmen zeigen die Ortszeit des Geräts oder Browsers.",
+      timeZoneDescription:
+        "„Heute“ und Tageswerte auf Dashboards richten sich nach dieser Zone.",
+      timeZoneSearch: "Zeitzonen durchsuchen",
+      timeZoneEmpty: "Keine Zeitzone passt.",
+      timeZoneUnknown: "Wähle eine Zeitzone aus der Liste.",
+      screenLanguage: "Sprache der Bildschirme",
+      automatic: "Automatisch ({language})",
+      screenLanguageDescription:
+        "Kiosks und Apple TVs dieses Workspaces zeigen Beschriftungen in dieser Sprache. Jedes Mitglied wählt seine eigene Sprache unter Konto.",
     },
     currency: {
       title: "Währung",
-      label: "Beträge",
-      perCurrency: "Pro Währung (exakt)",
-      convertedTo: "Umgerechnet in {currency} (≈)",
-      off: "Beträge in mehreren Währungen werden pro Währung angezeigt. Diese Instanz ruft keine Wechselkurse ab, daher können sie nicht umgerechnet werden.",
+      label: "Beträge in mehreren Währungen",
+      perCurrency: "Pro Währung, exakt",
+      convertedTo: "Umgerechnet in {currency}",
+      off: "Beträge in mehreren Währungen werden pro Währung angezeigt. Diese Installation ruft keine Wechselkurse ab, daher können sie nicht umgerechnet werden.",
       hint: "Umgerechnete Beträge sind Näherungswerte: jeder Tag zum {source} dieses Tages (an Wochenenden und Feiertagen der zuletzt veröffentlichte Kurs). Apples eigene Berichte verwenden andere Kurse. Währungen, die die EZB nicht veröffentlicht, bleiben unumgerechnet und werden getrennt angezeigt. Eine Kachel kann das überschreiben.",
-    },
-    projects: {
-      title: "Projekte",
-      hint: "Projekte fassen Verbindungen, Daten und Dashboards zusammen, zum Beispiel pro App oder Kunde. Wähle eins in der Seitenleiste, um nur seine Inhalte zu sehen.",
-      manage: "Projekte verwalten",
-    },
-    themes: {
-      title: "Designs",
-      hint: "Farben und Textgröße von Dashboards auf TVs: fünf eingebaute Designs und deine eigenen.",
-      manage: "Designs verwalten",
     },
     deletion: {
       title: "Workspace löschen",
-      hint: "Löscht diesen Workspace für alle Mitglieder, mit seinen Verbindungen und deren Daten, Datasets, Dashboards, Bildern, Bildschirmen und Einladungen. Der Zugriff auf verbundene Konten wird entzogen, soweit ihn kein anderer Workspace nutzt. Das lässt sich nicht rückgängig machen.",
-      button: "Workspace löschen…",
+      description:
+        "Löscht diesen Workspace für alle Mitglieder mit allem, was darin ist, auch seine Projekte, offenen Einladungen und API-Schlüssel; seine Bildschirme zeigen keine Dashboards mehr.",
+      button: "Workspace löschen",
       deleting: "Wird gelöscht…",
-      confirmTitle: "„{workspace}“ löschen?",
+      offline:
+        "Der Server hat nicht geantwortet. Lade die Seite neu, um zu sehen, ob der Workspace gelöscht wurde.",
+      confirmTitle: "{workspace} löschen?",
       confirmText:
-        "Der Workspace wird mit allem, was darin ist, für alle Mitglieder gelöscht, und seine Bildschirme zeigen keine Dashboards mehr. Das lässt sich nicht rückgängig machen.",
-      typeLabel:
-        "Gib zur Bestätigung den Namen des Workspaces „{workspace}“ ein",
+        "Seine Dashboards, Quellen und deren Daten, Bildschirme, Ziele, Designs und Mitgliedschaften werden gelöscht. Das lässt sich nicht rückgängig machen.",
+      typeLabel: "Gib {workspace} zur Bestätigung ein",
       confirm: "Workspace löschen",
       onlyWorkspace:
-        "Das ist dein einziger Workspace, deshalb kannst du ihn nicht löschen. Lege zuerst einen weiteren Workspace an; danach kannst du diesen löschen.",
-      createAnother: "Weiteren Workspace anlegen",
-    },
-    screenLanguage: {
-      label: "Bildschirmsprache",
-      automatic: "Vorgabe der Installation ({language})",
-      hint: "Kiosks und Apple TVs dieses Workspaces zeigen Beschriftungen in dieser Sprache. Jedes Mitglied wählt seine eigene Sprache unter Konto.",
+        "Das ist dein einziger Workspace. Lege zuerst einen weiteren an.",
+      newWorkspace: "Neuer Workspace",
+      deleted: "{workspace} wurde gelöscht.",
     },
   },
   projectsPage: {

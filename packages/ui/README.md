@@ -124,7 +124,10 @@ canvas do not use this package.
   `@`, `.`, `/` or `_` first, never right after a `-` (that line end
   would look hyphenated), and anywhere without a mark only where a part
   is longer than the line. The prose around it keeps `hyphens: auto`.
-  `EntryBlock`'s sentence and `PageState`'s `description` take it. A
+  `EntryBlock`'s sentence and `PageState`'s `description` take it, and
+  so do `Modal`'s `title` and `Field`'s `label` (a question or a label
+  that names what must be typed exactly: "Delete
+  <Verbatim>Acme</Verbatim>?"). A
   `Truncate` that stays one line never breaks, so it needs none;
   `DataTableName`'s `verbatim` second line (wrapped in a stacked row) is
   `hyphens: none` instead (a `<wbr>` in a one-line cell would only shift
@@ -863,6 +866,24 @@ them in the patterns below; the next stages reuse them as they are.
   search pill. The frame asks for the person only and shows no
   workspace data. A dashboard surface is never in it: the kiosk lives in
   `app/(screen)`, whose layout renders its children only.
+- **Settings page.** One form for a thing's own settings, saved in
+  place (the workspace's Settings): `<Page>` of default width, a
+  `PageHeader` whose primary action is the one Save ("Save changes",
+  `disabledReason` "No changes to save." while nothing differs from what
+  is stored; it pins with the compact header), then `Card`s of `Field`s
+  in a column of at most 720 px (`max-w-180`), each card titled at
+  heading level 2, and last a `Card tone="danger"` for what cannot be
+  undone, whose action asks through the app's `useConfirmation` (with
+  `typeToConfirm` for a deletion). One request sends only the fields
+  that changed. A field the server refuses is that field's `error` and
+  takes the focus; anything else is the app's `FormFailure` at the top
+  of the column (the page's one `Banner`), which takes the focus; the
+  typed values stay. A save says so in a notice. The form registers
+  `useLeaveGuard(dirty, …, { history: true })` while it differs. A role
+  that may not change the settings gets the same cards as
+  `KeyValueList`s, one line that says who can, and no control or Save.
+  In the app: `ws/settings/(page)/` (`settings-form.tsx`,
+  `settings-view.tsx`, `settings-draft.ts`).
 - **Flyout as URL state.** A flyout that creates or edits a named thing
   from a list is opened by a query parameter of the list page
   (`?goal=new`, `?goal=<id>`, `?screen=`, `?pair=1`, `?onscreens=`,

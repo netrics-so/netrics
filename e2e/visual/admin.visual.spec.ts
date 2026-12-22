@@ -30,6 +30,8 @@ import {
 import { mailSubject } from "../mail/fixtures.ts";
 import { waitForMail } from "../support/mail.ts";
 import { ORIGIN } from "../support/origin.ts";
+import { settingsDe } from "../../apps/web/src/messages/settings/de.ts";
+import { settingsEn } from "../../apps/web/src/messages/settings/en.ts";
 
 /**
  * The Admin area's pages, the entry pages and the pages outside the shell
@@ -941,4 +943,96 @@ test.describe("invite-link-once", () => {
       });
     },
   );
+});
+
+/*
+ * Task 23: the workspace's Settings. `settings`: the owner's form on the
+ * seed (Acme, its only workspace, the time zone UTC as the seed's API
+ * call leaves it; CI fetches no exchange rates, NETRICS_EXCHANGE_RATES
+ * "off", so Currency is its one line), clean: Save disabled, and the danger card with its
+ * button disabled and New workspace. `settings-delete-question`: the
+ * same owner with a second workspace (Globex), the question opened from
+ * the danger card, the name not typed (the modal is the layer; the top
+ * bar with the logo lies behind its scrim). Both in English at every
+ * size, wide in light only, and on the German phone (the long German
+ * labels and the question's title), light.
+ */
+test.describe("settings", () => {
+  const settingsText = (locale: Variant["locale"]) =>
+    (locale === "de" ? settingsDe : settingsEn)
+      .workspaceSettings as typeof settingsEn.workspaceSettings;
+
+  const VARIANTS = [
+    "phone-en-light",
+    "phone-en-dark",
+    "tablet-en-light",
+    "tablet-en-dark",
+    "laptop-en-light",
+    "laptop-en-dark",
+    "wide-en-light",
+    "phone-de-light",
+  ];
+
+  /** Settings of the seed's Acme, hydrated. */
+  async function open(
+    page: Page,
+    context: BrowserContext,
+    v: Variant,
+    second: boolean,
+  ) {
+    const seed = await openAdminPage(
+      page,
+      context,
+      v,
+      (s) => `/workspaces/${s.workspaceId}/settings`,
+    );
+    if (second) {
+      const created = await page.request.post("/v1/workspaces", {
+        headers: { origin: ORIGIN },
+        data: { name: "Globex" },
+      });
+      expect(created.status(), await created.text()).toBe(200);
+      await page.reload();
+    }
+    const t = settingsText(v.locale);
+    await hydrated(page.getByLabel(t.general.name, { exact: true }));
+    return { seed, t };
+  }
+
+  pageVariants(VARIANTS, (v) => {
+    test(`settings ${v.id}`, async ({ page, context }) => {
+      const { t } = await open(page, context, v, false);
+      await expect(
+        page.locator("#delete-workspace").getByRole("button", {
+          name: t.deletion.newWorkspace,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "settings", v);
+    });
+  });
+
+  pageVariants(VARIANTS, (v) => {
+    test(`settings-delete-question ${v.id}`, async ({ page, context }) => {
+      const { seed, t } = await open(page, context, v, true);
+      await page
+        .locator("#delete-workspace")
+        .getByRole("button", { name: t.deletion.button, exact: true })
+        .click();
+      const layer = page.getByRole("alertdialog", {
+        name: t.deletion.confirmTitle.replace(
+          "{workspace}",
+          seed.names.workspace!,
+        ),
+      });
+      await expect(layer).toBeVisible();
+      await expect(layer).not.toHaveAttribute("data-starting-style");
+      await expect(
+        layer.getByRole("button", { name: t.deletion.confirm, exact: true }),
+      ).toBeDisabled();
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "settings-delete-question", v, { layer });
+    });
+  });
 });

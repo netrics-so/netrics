@@ -4,60 +4,65 @@
  * (the aggregate catalog test checks).
  */
 export const settingsEn = {
+  /**
+   * The workspace's Settings (spec "Settings"): one form with one Save,
+   * the read-only view, and the danger zone.
+   */
   workspaceSettings: {
-    title: "{workspace} — settings",
+    title: "Settings",
     metaTitle: "Settings · netrics",
-    yourRole: "Your role: {role}",
-    readOnly: "Only owners and admins can change this workspace’s settings.",
-    team: {
-      title: "Team",
-      hint: "Members, their roles and invitations now have their own page.",
-      manage: "Open team",
-    },
-    workspace: {
-      title: "Workspace",
-      nameLabel: "Workspace name",
-      rename: "Rename",
+    /** The header's line: the workspace and the reader's role. */
+    description: "{workspace}. Your role: {role}.",
+    save: "Save changes",
+    saving: "Saving…",
+    saved: "Settings saved.",
+    readOnly: "Owners and admins change these settings.",
+    loading: "Loading settings…",
+    /** A save that failed without an answer from the server. */
+    offline:
+      "The settings could not be saved: the server did not answer. Check your connection and try again.",
+    tooMany:
+      "Too many changes in a short time. Wait a moment, then save again.",
+    general: {
+      title: "General",
+      name: "Name",
+      nameEmpty: "Enter a name for the workspace.",
       timeZone: "Time zone",
-      timeZoneHint:
-        "Dashboards count “today”, daily numbers and goals in this time zone. Clocks on screens show the local time of the device or browser.",
+      timeZoneDescription:
+        "“Today” and daily numbers on dashboards follow this zone.",
+      timeZoneSearch: "Search time zones",
+      timeZoneEmpty: "No time zone matches.",
+      timeZoneUnknown: "Choose a time zone from the list.",
+      screenLanguage: "Screens’ language",
+      automatic: "Automatic ({language})",
+      screenLanguageDescription:
+        "Kiosks and Apple TVs of this workspace show labels in this language. Each member picks their own language under Account.",
     },
     currency: {
       title: "Currency",
-      label: "Amounts",
-      perCurrency: "Per currency (exact)",
-      convertedTo: "Converted to {currency} (≈)",
-      off: "Amounts in several currencies are shown per currency. This instance does not fetch exchange rates, so they cannot be converted.",
+      label: "Amounts in several currencies",
+      perCurrency: "Per currency, exact",
+      convertedTo: "Converted to {currency}",
+      off: "Amounts in several currencies are shown per currency. This installation does not fetch exchange rates, so they cannot be converted.",
       hint: "Converted amounts are approximate: each day at the {source} of that day (the last published rate on weekends and holidays). Apple’s own reports use different rates. Currencies the ECB does not publish stay unconverted and are shown apart. A tile can override this.",
-    },
-    projects: {
-      title: "Projects",
-      hint: "Projects group connections, data and dashboards, for example per app or client. Pick one in the sidebar to see only its items.",
-      manage: "Manage projects",
-    },
-    themes: {
-      title: "Themes",
-      hint: "Colours and text size of dashboards on TVs: five built-in themes and your own.",
-      manage: "Manage themes",
     },
     deletion: {
       title: "Delete workspace",
-      hint: "Deletes this workspace for every member, with its connections and their data, datasets, dashboards, images, screens and invitations. Access granted to connected accounts is withdrawn where no other workspace uses it. This cannot be undone.",
-      button: "Delete workspace…",
+      description:
+        "Deletes this workspace for every member with everything in it, also its projects, open invitations and API keys; its screens stop showing dashboards.",
+      button: "Delete workspace",
       deleting: "Deleting…",
-      confirmTitle: "Delete “{workspace}”?",
+      offline:
+        "The server did not answer. Reload the page to see whether the workspace was deleted.",
+      confirmTitle: "Delete {workspace}?",
       confirmText:
-        "The workspace and everything in it is deleted for all members, and its screens stop showing dashboards. This cannot be undone.",
-      typeLabel: "Type the workspace name “{workspace}” to confirm",
+        "Its dashboards, sources and their data, screens, goals, themes and memberships are deleted. This cannot be undone.",
+      typeLabel: "Type {workspace} to confirm",
       confirm: "Delete workspace",
-      onlyWorkspace:
-        "This is your only workspace, so you cannot delete it. Create another workspace first; then you can delete this one.",
-      createAnother: "Create another workspace",
-    },
-    screenLanguage: {
-      label: "Screen language",
-      automatic: "Installation default ({language})",
-      hint: "Kiosks and Apple TVs of this workspace show labels in this language. Each member picks their own language under Account.",
+      onlyWorkspace: "This is your only workspace. Create another one first.",
+      newWorkspace: "New workspace",
+      /** The notice on the page the deletion lands on. */
+      deleted: "{workspace} was deleted.",
     },
   },
   /** The Projects page (spec "Projects"): table, tiles, flyout, archive. */

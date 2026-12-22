@@ -14,8 +14,8 @@ type ControlProps = {
 };
 
 export type FieldLabelProps = {
-  /** The label's text. */
-  label: string;
+  /** The label's text (it may hold a `Verbatim`). */
+  label: ReactNode;
   /** A quiet marker after the label, e.g. "optional". */
   optionalLabel?: string | undefined;
   /** The control it labels (a <label for>); without it, a plain text. */
@@ -91,8 +91,12 @@ export function FieldLabel({
 }
 
 export type FieldProps = {
-  /** The visible label; it names the control. */
-  label: string;
+  /**
+   * The visible label; it names the control. Text, or text with a
+   * `Verbatim` for a value that must read exactly ("Type
+   * <Verbatim>Acme</Verbatim> to confirm").
+   */
+  label: ReactNode;
   /**
    * The label is not shown but still names the control (visually
    * hidden): a control in a table row whose column already says what it

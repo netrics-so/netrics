@@ -504,7 +504,7 @@ test("axe: the empty page, the project flyout and the archive question, light an
 
 /**
  * The rest of the app leads here and says where things went (#640):
- * Settings and the switcher link to the page, moving a model into a
+ * Settings' old `#projects` anchor and the switcher lead to the page, moving a model into a
  * project says so, and the Dashboards page counts an archived project and
  * says what it hides.
  */
@@ -545,9 +545,10 @@ test("projects are easy to find and assignments confirm", async ({
   });
   const projectId = await newProject(page, workspaceId, "Marketing");
 
-  // 1. Settings lead to the projects page.
-  await page.goto(`/workspaces/${workspaceId}/settings`);
-  await page.getByRole("link", { name: t.settings.projects.manage }).click();
+  // 1. Settings' old anchor leads to the projects page (the link card
+  // went with the Settings rebuild: the menu has Projects).
+  await page.goto(`/workspaces/${workspaceId}/settings#projects`);
+  await expect(page).toHaveURL(`${ORIGIN}${projectsUrl(workspaceId)}`);
   await expect(
     page.getByRole("heading", { name: t.page.title, level: 1 }),
   ).toBeVisible();
