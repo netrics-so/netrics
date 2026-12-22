@@ -1041,7 +1041,8 @@ test.describe("settings", () => {
  *
  * - "status": signed out (the seed signs nobody in), the API up. "Checked
  *   at" and the two versions are masked: the server stamps the first with
- *   the real time, and the versions are the run's own build.
+ *   the real time (its text is set to one fixed instant first, so the
+ *   mask has one width), and the versions are the run's own build.
  * - "not-found": the seed's signed-in owner on an unknown URL (Someone
  *   else's workspace shows the same page: outside-shell-journey). Nothing
  *   stamped, nothing masked.
@@ -1086,11 +1087,20 @@ test.describe("status", () => {
       await hydrated(
         page.getByRole("button", { name: t.checkAgain, exact: true }),
       );
+      // "Checked at" is the server's real time, and its width with it:
+      // one fixed instant's words, then masked as well.
+      const checkedAt = page.getByTestId("status-checked-at");
+      await checkedAt.evaluate(
+        (element, text) => {
+          element.textContent = text;
+        },
+        t.checkedAt.replace("{time}", "1 Jan 2026, 00:00:00"),
+      );
       await page.mouse.move(0, 0);
       await checkAdminPage(page, "status", v, {
         target: frame,
         mask: [
-          page.getByTestId("status-checked-at"),
+          checkedAt,
           page.getByTestId("status-versions").getByRole("definition"),
         ],
       });

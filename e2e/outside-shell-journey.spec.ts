@@ -158,15 +158,20 @@ test("a workspace of someone else and an unknown URL show the same not-found pag
   await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]+/);
 
   // TV mode of their dashboard (the one `…/tv` this stage opens, as a
-  // non-member, spec "Boundaries"): the same page, nothing of theirs.
+  // non-member, spec "Boundaries"): the app's not-found answers there
+  // too, as a screen surface's chrome-free 404 (no frame, no link: a wall
+  // shows no admin chrome, dashboard-page-journey), nothing of theirs.
   const tv = await page.goto(
     `/workspaces/${foreign}/dashboards/${dashboard}/tv`,
   );
   expect(tv?.status()).toBe(404);
+  await expect(page.getByTestId("surface-not-found")).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 1, name: t.title, exact: true }),
+    page.getByRole("heading", { level: 1, name: "404", exact: true }),
   ).toBeVisible();
-  expect(await page.getByRole("main").innerText()).toEqual(unknown);
+  await expect(page.getByTestId("site-frame")).toHaveCount(0);
+  await expect(page.getByRole("link")).toHaveCount(0);
+  await expect(page.getByRole("button")).toHaveCount(0);
   await expect(page.getByText("Their wall")).toHaveCount(0);
 
   // A visitor gets the same words with "Sign in".

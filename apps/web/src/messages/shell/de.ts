@@ -186,6 +186,10 @@ export const shellDe: Catalog<typeof shellEn> = {
       description:
         "Der Link ist vielleicht alt, oder er führt zu einem Workspace, in dem du kein Mitglied bist.",
     },
+    surfaceNotFound: {
+      code: "404",
+      text: "Diese Seite wurde nicht gefunden.",
+    },
     globalError: {
       title: "netrics konnte diese Seite nicht laden",
       description:

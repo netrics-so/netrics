@@ -128,6 +128,12 @@ describe("the dashboard surfaces' boundaries", () => {
     },
   );
 
+  it("not-found answers a screen surface's address without the site frame", () => {
+    const source = readFileSync(join(APP, "not-found.tsx"), "utf8");
+    expect(source).toContain("<NotFoundByPath");
+    expect(source).toContain("surface={<SurfaceNotFound />}");
+  });
+
   it("global-error draws no frame, notice bar or watcher of the app", () => {
     const source = readFileSync(join(APP, "global-error.tsx"), "utf8");
     for (const part of [

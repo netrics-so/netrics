@@ -241,6 +241,14 @@ export const shellEn = {
         "The link may be old, or it leads to a workspace you are not a member of.",
     },
     /**
+     * Not found on a screen surface's address (TV mode, the Studio, a
+     * kiosk address): what Next's own 404 said, no frame and no action.
+     */
+    surfaceNotFound: {
+      code: "404",
+      text: "This page could not be found.",
+    },
+    /**
      * The global error page (app/global-error.tsx): it replaces the root
      * layout, so it has no catalog provider and imports these from both
      * catalogs.

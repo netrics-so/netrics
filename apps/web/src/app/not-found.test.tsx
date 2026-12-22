@@ -24,6 +24,16 @@ const state = vi.hoisted(() => ({
   locale: "en" as "en" | "de",
   session: null as CurrentSession | null,
   frame: [] as { me: unknown; signedOut: unknown }[],
+  pathname: "/no-such-page",
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => state.pathname,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+// The surface's own markup is a server component; here: that it is chosen.
+vi.mock("@/components/site/surface-not-found", () => ({
+  SurfaceNotFound: () => <div data-testid="surface-not-found">404</div>,
 }));
 
 vi.mock("@/lib/i18n/server", async () => {
@@ -70,13 +80,16 @@ afterEach(async () => {
   document.body.innerHTML = "";
   state.frame = [];
   state.locale = "en";
+  state.pathname = "/no-such-page";
 });
 
 async function mount(session: CurrentSession, locale: "en" | "de" = "en") {
   state.session = session;
   state.locale = locale;
   ({ unmount } = await mountI18n(await NotFound(), locale));
-  const main = document.querySelector('[data-testid="not-found"]')!;
+  const main =
+    document.querySelector('[data-testid="not-found"]') ??
+    document.createElement("div");
   const result = {
     // The words without the action: title and description.
     text: main.querySelector('[data-slot="page-state-message"]')?.textContent,
@@ -86,6 +99,10 @@ async function mount(session: CurrentSession, locale: "en" | "de" = "en") {
     ]),
     headings: [...document.querySelectorAll("h1")].map((h) => h.textContent),
     frame: state.frame.at(-1)!,
+    surface:
+      document.querySelector('[data-testid="surface-not-found"]') !== null,
+    siteFrame: document.querySelector('[data-testid="site-frame"]') !== null,
+    anyLink: document.querySelectorAll("a, button").length,
   };
   await unmount!();
   unmount = null;
@@ -138,5 +155,36 @@ describe("not-found", () => {
       me: ME,
       signedOut: false,
     });
+  });
+
+  it("on a screen surface's address: the chrome-free 404, no frame, no link, no button", async () => {
+    for (const path of [
+      "/workspaces/w1/dashboards/d1/tv",
+      "/workspaces/w1/dashboards/d1/studio",
+      "/kiosk/nope",
+    ]) {
+      for (const session of [SIGNED_IN, VISITOR]) {
+        state.pathname = path;
+        const result = await mount(session);
+        expect(result.surface, path).toBe(true);
+        expect(result.siteFrame, path).toBe(false);
+        expect(result.anyLink, path).toBe(0);
+      }
+    }
+  });
+
+  it("elsewhere the site frame's page, also under a workspace", async () => {
+    for (const path of [
+      "/no-such-page",
+      "/workspaces/w1",
+      "/workspaces/w1/no-such-thing",
+      "/workspaces/w1/dashboards/d1",
+      "/kiosk",
+    ]) {
+      state.pathname = path;
+      const result = await mount(SIGNED_IN);
+      expect(result.surface, path).toBe(false);
+      expect(result.siteFrame, path).toBe(true);
+    }
   });
 });
