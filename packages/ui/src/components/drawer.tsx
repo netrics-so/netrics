@@ -7,6 +7,7 @@ import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 import { containEvents } from "#lib/contain-events";
 import { useFinalFocus } from "#lib/final-focus";
+import { useInertOutsideRef } from "#lib/inert-outside";
 import { useLayer } from "#lib/layer-stack";
 
 /*
@@ -57,6 +58,8 @@ export function Drawer({
 }: DrawerProps) {
   const ignores = useLayer(open);
   const popup = useRef<HTMLDivElement>(null);
+  // Everything behind it is inert while it is open (#1399).
+  const popupRef = useInertOutsideRef(open, popup);
   const finalFocus = useFinalFocus(popup, open, returnFocusTo);
   return (
     <Dialog.Root
@@ -77,7 +80,7 @@ export function Drawer({
         <Dialog.Popup
           {...native}
           data-slot="drawer"
-          ref={popup}
+          ref={popupRef}
           // The panel takes the focus, not its first button. In WebKit the
           // close button took it and showed its tooltip, and that tooltip
           // used up the first Escape, so the drawer did not close.

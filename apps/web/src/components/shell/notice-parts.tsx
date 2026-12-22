@@ -166,6 +166,9 @@ export function NoticeAnnouncer({
       <div
         data-testid="notice-announcer-polite"
         role="status"
+        // Explicit, so an open layer leaves it heard and usable: Base UI's
+        // aria-hidden and the package's inert keep [aria-live] regions.
+        aria-live="polite"
         className="sr-only"
       >
         {error ? null : said}
@@ -173,6 +176,7 @@ export function NoticeAnnouncer({
       <div
         data-testid="notice-announcer-assertive"
         role="alert"
+        aria-live="assertive"
         className="sr-only"
       >
         {error ? said : null}

@@ -69,6 +69,15 @@ canvas do not use this package.
   <Flyout open={editing} returnFocusTo={more} …>
   ```
 
+- Behind an open Modal, Flyout, Drawer or command palette everything is
+  `inert` (`lib/inert-outside.ts`): no control behind it can take the
+  focus, whatever the timing of the layer's focus guards (#1399). What
+  stays usable: the layer's own portal with the portals nested in it (a
+  Select, menu or Combobox opened from inside, a question over it), a
+  portal opened later, and every `[aria-live]` region (give a notice
+  region `aria-live`, not only a role). Each element counts the layers
+  that made it inert; it is released when the last one closes, in any
+  order, and on unmount.
 - After the layers close: `afterFocusReturn(then)` (`lib/final-focus.ts`)
   calls `then` once every Modal, Flyout and Drawer open or closing at
   the call has closed and given the focus back (at once when none is),

@@ -8,6 +8,7 @@ import type { NativeAttributes } from "#lib/native";
 import { containEvents } from "#lib/contain-events";
 import { FOCUSABLE, FOOTER_TOUCH_TARGETS } from "#lib/focusable";
 import { useFinalFocus } from "#lib/final-focus";
+import { useInertOutsideRef } from "#lib/inert-outside";
 import { useLayer } from "#lib/layer-stack";
 
 import { IconButton } from "./icon-button";
@@ -100,6 +101,8 @@ export function Flyout({
   const ignores = useLayer(open);
   const body = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
+  // Everything behind it is inert while it is open (#1399).
+  const popupRef = useInertOutsideRef(open, popup);
   const finalFocus = useFinalFocus(popup, open, returnFocusTo);
   const requestClose = () => {
     if (dirty && onDiscardRequest) onDiscardRequest();
@@ -131,7 +134,7 @@ export function Flyout({
         <Dialog.Popup
           {...native}
           data-slot="flyout"
-          ref={popup}
+          ref={popupRef}
           finalFocus={finalFocus}
           // The first field of the body; on touch Base UI's default, so
           // the on-screen keyboard does not cover a field as it opens. With

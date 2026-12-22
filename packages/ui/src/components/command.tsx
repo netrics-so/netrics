@@ -13,6 +13,7 @@ import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 import { containEvents } from "#lib/contain-events";
 import { finalFocus } from "#lib/final-focus";
+import { useInertOutsideRef } from "#lib/inert-outside";
 import { useLayer } from "#lib/layer-stack";
 
 import { Icon, type IconName } from "./icon";
@@ -74,6 +75,8 @@ export function CommandDialog({
 }: CommandDialogProps) {
   const ignores = useLayer(open);
   const popup = useRef<HTMLDivElement>(null);
+  // Everything behind it is inert while it is open (#1399).
+  const popupRef = useInertOutsideRef(open, popup);
   return (
     <Dialog.Root
       open={open}
@@ -103,7 +106,7 @@ export function CommandDialog({
           <Dialog.Popup
             {...native}
             data-slot="command-dialog"
-            ref={popup}
+            ref={popupRef}
             // The field, however it was opened (a tap too: it is a search).
             initialFocus={
               initialFocus ??

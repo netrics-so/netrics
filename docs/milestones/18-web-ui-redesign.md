@@ -1199,14 +1199,24 @@ its drawing, which the probe does not read), the order follows the page
 it, the primary button, the quiet links, the footer; in the shell the skip
 link first), and the table rows show their focus on the row. In that German
 pass focus left all three flyouts it opened (member, invite, project) after
-their last control. A dedicated check afterwards, on a quiet stack, found
-focus contained in every case: the member, invite, project and new-workspace
-flyouts, English and German, at 1,280 and 375 px, two full cycles of Tab and
-of Shift+Tab each (22 to 42 presses per flyout), plus a replay of the first
-pass's timing; focus never left a flyout. The first pass read focus
-immediately after each press, while the full journey suite ran on the same
-servers at a load average near 100; the escape is taken to be an artefact of
-that run, its cause not proven. The first run once per language at 375 px
+their last control: Tab put it on the flyout's focus guard, then on the page
+(`body`), then on the shell's skip link behind the flyout, where it rested
+for two presses before it came back to "Close" (#1399). The pass ran while
+the full journey suite used the same servers. A dedicated check afterwards,
+on a quiet stack, found focus contained in every case (the member, invite,
+project and new-workspace flyouts, English and German, at 1,280 and 375 px,
+two full cycles of Tab and of Shift+Tab each), but with time between the
+presses it could not show the cause. The cause is the library's: Base UI
+(1.9) moves the focus from a guard at the layer's edge to the first or last
+control in the next animation frame, and it marked the page behind only
+`aria-hidden`, not `inert`; a second Tab inside that frame, which a busy
+machine or key repeat makes likely, reached the first control of the page
+behind. Fixed in the stage's fix wave: while a Flyout, Modal, Drawer or the
+command palette is open, everything behind it is `inert`
+(`packages/ui/src/lib/inert-outside.ts`), so the browser never puts the
+focus there, whatever the timing; a journey presses Tab twice inside one
+held frame at both edges of a flyout and never lands behind it
+(`e2e/shell-layers-trap.spec.ts`). The first run once per language at 375 px
 through the pages (create account, name your workspace, the Overview): no
 overflow. On the `mail` stack, once per language at 1,280 and 375 px (52
 screenshots): sign-up with the terms box (refused unticked, with the box's
@@ -1250,7 +1260,7 @@ error strip with "Try again" and "Back to your workspaces", #1396).
 | Not found and errors outside the shell; the global error                   | Met; as a member the TV, Studio and kiosk 404s and the TV error line are bare; the Studio's error is the old strip; the global error is English on a failed first load | #1393, #1390, #1396 |
 | Notices outside the shell and the deployment notice                        | Met in the `mail` walk (resend notice in the bottom bar); the deployment notice by its baselines and journeys                                                          | –                   |
 | No horizontal scrolling at 320 px                                          | Met on every walked page, both themes and languages                                                                                                                    | –                   |
-| Keyboard only                                                              | Met                                                                                                                                                                    | –                   |
+| Keyboard only                                                              | Met; the flyouts' focus trap held only with time between presses until the fix wave made the page behind an open layer inert                                           | #1399               |
 | TV, kiosk and Studio canvas baselines unchanged                            | Met: byte-identical to the stage's start                                                                                                                               | –                   |
 
 Not done, for the owner (a headless browser cannot):
