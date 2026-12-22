@@ -850,6 +850,12 @@ export const galleryDe: Catalog<typeof galleryEn> = {
         "Ein kleiner Link (13 px), wie in einer Label-Zeile oder Fußzeile",
       status: "Status",
       long: "Passwort für die Installation von netrics im Büro",
+      termsBox:
+        "Ein Kästchen, das angehakt werden muss (Checkbox required, Links im Text), dann mit seinem Fehler",
+      terms: "Ich stimme den {terms} und der {privacy} zu.",
+      termsLink: "Nutzungsbedingungen",
+      privacyLink: "Datenschutzerklärung",
+      termsError: "Setze den Haken, um dein Konto zu erstellen.",
     },
     /** /gallery/entry-frame: the entry frame with the app's shell. */
     entryFrame: {

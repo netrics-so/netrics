@@ -18,6 +18,7 @@ export const authDe: Catalog<typeof authEn> = {
     name: "Name",
     email: "E-Mail",
     password: "Passwort",
+    passwordRule: "Mindestens {count} Zeichen.",
   },
   onboarding: {
     pageTitle: "Los geht’s",
@@ -87,8 +88,7 @@ export const authDe: Catalog<typeof authEn> = {
   login: {
     title: "Anmelden",
     heading: "Willkommen zurück",
-    subtitle:
-      "Deine Bildschirme laufen. Melde dich an, um zu ändern, was sie zeigen.",
+    subtitle: "Melde dich an, um zu ändern, was deine Bildschirme zeigen.",
     submit: "Anmelden",
     pending: "Wird angemeldet…",
     forgot: "Passwort vergessen?",
@@ -97,7 +97,9 @@ export const authDe: Catalog<typeof authEn> = {
   },
   signup: {
     title: "Konto erstellen",
-    subtitle: "Registriere dich bei netrics",
+    heading: "Erstelle dein Konto",
+    subtitle:
+      "Danach benennst du deinen Workspace und verbindest eine erste Quelle.",
     submit: "Konto erstellen",
     pending: "Konto wird erstellt…",
     haveAccount: "Du hast schon ein Konto? {link}",
@@ -105,6 +107,15 @@ export const authDe: Catalog<typeof authEn> = {
     closedTitle: "Registrierung geschlossen",
     closedText:
       "Konten auf dieser Installation werden per Einladung erstellt. Bitte einen Admin, dich einzuladen.",
+    terms: "Ich stimme den {terms} und der {privacy} zu.",
+    termsLink: "Nutzungsbedingungen",
+    privacyLink: "Datenschutzerklärung",
+    termsMissing: "Setze den Haken, um dein Konto zu erstellen.",
+  },
+  entryUnavailable: {
+    title: "netrics ist gerade nicht erreichbar",
+    description:
+      "Die Seite konnte nicht laden, was sie braucht. Versuch es gleich noch einmal.",
   },
   setup: {
     title: "netrics einrichten",
@@ -168,6 +179,11 @@ export const authDe: Catalog<typeof authEn> = {
     invalidCredentials: "E-Mail und Passwort passen zu keinem Konto.",
     wrongPassword: "Das aktuelle Passwort ist nicht richtig.",
     invalidEmail: "Gib eine gültige E-Mail-Adresse ein.",
+    emailMissing: "Gib deine E-Mail-Adresse ein.",
+    passwordMissing: "Gib dein Passwort ein.",
+    nameMissing: "Gib deinen Namen ein.",
+    network:
+      "netrics ist nicht erreichbar. Prüf deine Verbindung und versuch es noch einmal.",
     userExists:
       "Mit dieser E-Mail gibt es schon ein Konto. Melde dich stattdessen an.",
     passwordTooShort: "Verwende mindestens {count} Zeichen.",

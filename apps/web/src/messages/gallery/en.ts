@@ -830,6 +830,12 @@ export const galleryEn = {
       smallLink: "A small link (13 px), as in a label row or a footer",
       status: "Status",
       long: "Password for the installation of netrics in the office",
+      termsBox:
+        "A box that must be ticked (Checkbox required, links in its label), then with its error",
+      terms: "I agree to the {terms} and the {privacy}.",
+      termsLink: "Terms",
+      privacyLink: "Privacy Policy",
+      termsError: "Tick the box to create your account.",
     },
     /** /gallery/entry-frame: the entry frame with the app's shell. */
     entryFrame: {
