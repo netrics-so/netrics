@@ -1591,6 +1591,11 @@ protection and no ruleset today). As a ruleset on the default branch
   `e2e` and `visual` are the aggregating jobs (green only when every
   shard and engine is); `docker` reports one check per architecture, so
   both are named.
+- Require branches to be up to date before merging: two pull requests
+  green against an older `main` can otherwise combine into a red `main`,
+  and a `main` push deploys (it happened once on the integration branch,
+  where no run follows a merge). `main` merges are rare, so the extra run
+  a behind pull request needs costs little there.
 - `netrics-tv`: proposed as required. On a pull request that changes
   none of its four paths (`apps/netrics-tv`, `packages/domain/test-vectors`,
   `apps/server/src/devices/fixtures/compare-legacy-payloads.json`,
