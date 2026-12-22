@@ -1,6 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import postgres from "postgres";
 
+import {
+  GET_STARTED_COOKIE,
+  THEME_COOKIE,
+} from "../apps/web/src/lib/preference-cookies.ts";
+import { screensDe } from "../apps/web/src/messages/screens/de.ts";
+import { screensEn } from "../apps/web/src/messages/screens/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import {
@@ -16,15 +22,22 @@ import { hydrated } from "./support/hydrated.ts";
 import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { ownerUrl } from "./support/owner-db.ts";
-import { pairInWorkspace, pendingPairing } from "./support/pairing.ts";
+import {
+  pairInWorkspace,
+  pairingLabels,
+  pendingPairing,
+} from "./support/pairing.ts";
 import { gotoReady } from "./support/ready.ts";
+import { becomeViewer } from "./support/viewer.ts";
+import {
+  expectNoA11yViolations,
+  expectNoHorizontalOverflow,
+} from "./visual/variants.ts";
 
 // The first run, as one path (stage 4 of milestone 18, spec "The first
-// run, as one path" and "Testing"): sign up, name the workspace, and the
-// Overview's "Get started" leads through a source, a dashboard and a
-// screen. "Name your workspace" (`/`, Task 16) is active; the cases of
-// "Get started" are `test.fixme` with the task that turns them on in
-// their title (Task 17); Task 24 fails on any left.
+// run, as one path" and "Testing"): sign up, name the workspace (`/`,
+// Task 16), and the Overview's "Get started" (Task 17) leads through a
+// source, a dashboard and a screen; the old `…/welcome` redirects.
 
 const getStarted = (locale: Locale) =>
   (locale === "de" ? workspaceDe : workspaceEn).workspace.home.getStarted;
@@ -32,6 +45,10 @@ const getStarted = (locale: Locale) =>
 /** The "Get started" card on the Overview. */
 const card = (page: Page, locale: Locale) =>
   page.getByRole("region", { name: getStarted(locale).title });
+
+/** One step of the card, by its title (a link while the role may take it). */
+const step = (start: Locator, title: string) =>
+  start.getByRole("link", { name: new RegExp(title) });
 
 /** A source that is not the demo connector, as a row (a fixture source). */
 async function addFixtureSource(workspaceId: string, name: string) {
@@ -215,44 +232,113 @@ test("an OAuth outcome without a workspace is the Banner; with one it is carried
   );
 });
 
-test.fixme("(Task 17) sign up, name the workspace, and finish the three steps of Get started", async ({
+test('the Overview shows "Get started" first, with "Connect a source" as the next step', async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = getStarted(locale);
+  await signUpThroughPage(page, locale, newAccount(locale));
+  // With the demo data (the box's default): a sample dashboard at once.
+  const { workspaceId } = await nameWorkspace(page, locale, "First run", {
+    demo: true,
+  });
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
+  const start = card(page, locale);
+  const source = step(start, t.steps.source.title);
+  await hydrated(source);
+  await expect(start.getByText(t.description)).toBeVisible();
+  // First on the page: above the link cards.
+  const cardTop = (await start.boundingBox())!.y;
+  const cardsTop = (await page
+    .getByTestId("overview-dashboards")
+    .boundingBox())!.y;
+  expect(cardTop).toBeLessThan(cardsTop);
+  // Demo data does not finish step 1: it leads, and says the demo is in.
+  await expect(source).toContainText(t.next);
+  await expect(source).toContainText(t.demo);
+  await expect(source).toHaveAttribute(
+    "href",
+    `/workspaces/${workspaceId}/connections/new`,
+  );
+  // The sample dashboard finishes step 2; step 3 waits.
+  await expect(step(start, t.steps.dashboard.title)).toContainText(t.done);
+  const screen = step(start, t.steps.screen.title);
+  await expect(screen).not.toContainText(t.done);
+  await expect(screen).not.toContainText(t.next);
+  await expect(start.getByText(t.next, { exact: true })).toHaveCount(1);
+  // The demo is in: no "Explore with demo data".
+  await expect(start.getByRole("button", { name: t.explore })).toHaveCount(0);
+  // Keyboard: the first step is reached with Tab and opens Add source.
+  await source.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(
+    `${ORIGIN}/workspaces/${workspaceId}/connections/new`,
+  );
+});
+
+test("a source, a dashboard and a paired kiosk (the pairing helper) turn all three done", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = getStarted(locale);
   await signUpThroughPage(page, locale, newAccount(locale));
   const { workspaceId } = await nameWorkspace(page, locale, "First run");
-  // Straight to the Overview, "Get started" first, nothing done.
+  // Straight to the Overview, "Get started" alone, nothing done.
   await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
-  await expect(card(page, locale)).toBeVisible();
-  await expect(card(page, locale).getByText(t.done)).toHaveCount(0);
-  await expect(card(page, locale).getByText(t.next)).toBeVisible();
+  const start = card(page, locale);
+  await hydrated(step(start, t.steps.source.title));
+  await expect(start.getByText(t.done, { exact: true })).toHaveCount(0);
+  await expect(step(start, t.steps.source.title)).toContainText(t.next);
 
-  // 1. Add a source: the step opens Add source.
-  await card(page, locale)
-    .getByRole("link", { name: new RegExp(t.steps.source.title) })
-    .click();
-  await expect(page).toHaveURL(new RegExp(`/connections/new`));
+  // 1. Connect a source: the step opens Add source.
+  await step(start, t.steps.source.title).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/connections/new$`),
+  );
   await addFixtureSource(workspaceId, "Uptime");
 
-  // 2. Create a dashboard: the step opens the new dashboard flyout.
-  await gotoReady(page, `/workspaces/${workspaceId}`);
-  await card(page, locale)
-    .getByRole("link", { name: new RegExp(t.steps.dashboard.title) })
-    .click();
-  await expect(page).toHaveURL(/\/dashboards\?new=/);
+  // 2. Create a dashboard: with a real source, "One slide per connected
+  //    source" in the New dashboard flyout.
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}`,
+    step(start, t.steps.dashboard.title),
+  );
+  await expect(step(start, t.steps.source.title)).toContainText(t.done);
+  await expect(step(start, t.steps.dashboard.title)).toContainText(t.next);
+  await step(start, t.steps.dashboard.title).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/dashboards\\?new=overview$`),
+  );
   const created = await page.request.post(
     `/v1/workspaces/${workspaceId}/dashboards`,
     { headers: { origin: ORIGIN }, data: { name: "First", projectId: null } },
   );
   expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
 
-  // 3. Pair a screen: the step opens the pair flyout.
-  await gotoReady(page, `/workspaces/${workspaceId}`);
-  await card(page, locale)
-    .getByRole("link", { name: new RegExp(t.steps.screen.title) })
-    .click();
-  await expect(page).toHaveURL(/\/screens\?pair=1/);
+  // 3. Pair a screen: above the cards now, the pair flyout with the new
+  //    dashboard chosen.
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}`,
+    step(start, t.steps.screen.title),
+  );
+  await expect(start.getByText(t.done, { exact: true })).toHaveCount(2);
+  const screen = step(start, t.steps.screen.title);
+  await expect(screen).toContainText(t.next);
+  await expect(screen).toHaveAttribute(
+    "href",
+    `/workspaces/${workspaceId}/screens?pair=1&dashboard=${dashboardId}`,
+  );
+  await screen.click();
+  await expect(page).toHaveURL(
+    new RegExp(`/screens\\?pair=1&dashboard=${dashboardId}$`),
+  );
+  await expect(
+    page.getByRole("dialog", { name: pairingLabels(locale).flyoutTitle }),
+  ).toBeVisible();
   const pending = await pendingPairing(page);
   try {
     await pairInWorkspace(page, locale, {
@@ -264,54 +350,277 @@ test.fixme("(Task 17) sign up, name the workspace, and finish the three steps of
     await pending.release();
   }
 
-  // All three done. Task 17 settles whether the card then shows its three
-  // "Done" steps or is gone (it shows "while one of its three steps is
-  // open"), and asserts that one.
-  await gotoReady(page, `/workspaces/${workspaceId}`);
-  await expect(
-    card(page, locale).getByText(t.done, { exact: true }),
-  ).toHaveCount(3);
-});
-
-test.fixme("(Task 17) …/welcome redirects", async ({ page }, testInfo) => {
-  const locale = testInfo.project.name as Locale;
-  const account = newAccount(locale);
-  const { workspaceId } = await createAccount(page, locale, account, {
-    workspace: "Welcome",
-  });
-  await signInThroughPage(page, locale, account);
-  // To the Overview; with ?step=screen and devices:manage to the pair flyout.
-  await page.goto(`/workspaces/${workspaceId}/welcome`);
-  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
-  await page.goto(`/workspaces/${workspaceId}/welcome?step=screen`);
-  await expect(page).toHaveURL(
-    `${ORIGIN}/workspaces/${workspaceId}/screens?pair=1`,
+  // All three done: the card shows "while one of its steps is open", so
+  // it is gone, and the Overview shows what was made.
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}`,
+    page.getByTestId("new-dashboard").first(),
   );
+  await expect(page.getByTestId("overview-screens")).toBeVisible();
+  await expect(page.getByTestId("dashboard-card")).toHaveCount(1);
+  await expect(card(page, locale)).toHaveCount(0);
 });
 
-test.fixme("(Task 17) Explore with demo data on a workspace made without it", async ({
+test("…/welcome redirects to the Overview and …/welcome?step=screen opens the pair flyout", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const account = newAccount(locale);
   const { workspaceId } = await createAccount(page, locale, account, {
+    workspace: "Welcome",
+  });
+  // Signed out: to sign in, nothing of the old page.
+  await page.goto(`/workspaces/${workspaceId}/welcome?step=screen`);
+  await expect(page).toHaveURL(`${ORIGIN}/login`);
+
+  await signInThroughPage(page, locale, account);
+  await page.goto(`/workspaces/${workspaceId}/welcome`);
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
+  await expect(card(page, locale)).toBeVisible();
+  await page.goto(`/workspaces/${workspaceId}/welcome?step=screen`);
+  await expect(page).toHaveURL(
+    `${ORIGIN}/workspaces/${workspaceId}/screens?pair=1`,
+  );
+  await expect(
+    page.getByRole("dialog", { name: pairingLabels(locale).flyoutTitle }),
+  ).toBeVisible();
+  // A temporary redirect (it depends on the role); nothing of the query
+  // is carried on.
+  for (const [query, location] of [
+    ["", `/workspaces/${workspaceId}`],
+    [
+      "?step=screen&next=//evil.example",
+      `/workspaces/${workspaceId}/screens?pair=1`,
+    ],
+    ["?step=nope", `/workspaces/${workspaceId}`],
+    ["?step=screen&step=screen", `/workspaces/${workspaceId}`],
+  ] as const) {
+    const response = await page.request.get(
+      `/workspaces/${workspaceId}/welcome${query}`,
+      { maxRedirects: 0 },
+    );
+    expect(response.status(), query).toBe(307);
+    expect(response.headers()["location"], query).toBe(location);
+  }
+  // A role that may not pair: the Overview.
+  await becomeViewer(workspaceId!);
+  await page.goto(`/workspaces/${workspaceId}/welcome?step=screen`);
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
+});
+
+test('"Explore with demo data" on a workspace made without it opens the sample dashboard', async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = getStarted(locale);
+  const account = newAccount(locale);
+  const { workspaceId } = await createAccount(page, locale, account, {
     workspace: "No demo",
   });
   await signInThroughPage(page, locale, account);
-  await gotoReady(page, `/workspaces/${workspaceId}`);
-  // Task 17: the card's quiet action "Explore with demo data" (its
-  // catalog key) adds the demo source and opens the sample dashboard;
-  // step 1 stays open with "Demo data added".
-  await card(page, locale)
-    .getByRole("button", { name: /Explore with demo data|Demodaten/ })
-    .click();
-  await expect(page).toHaveURL(
-    new RegExp(`/workspaces/${workspaceId}/dashboards/[0-9a-f-]{36}`),
-  );
-  await gotoReady(page, `/workspaces/${workspaceId}`);
-  await expect(
-    card(page, locale).getByRole("button", {
-      name: /Explore with demo data|Demodaten/,
+  const explore = card(page, locale).getByRole("button", { name: t.explore });
+  await gotoReady(page, `/workspaces/${workspaceId}`, explore);
+
+  // A failure: a notice with its sentence, and the page stays.
+  await page.route(`**/v1/workspaces/${workspaceId}/demo`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ demoDashboardId: null }),
     }),
-  ).toHaveCount(0);
+  );
+  await explore.click();
+  await expect(page.getByTestId("notice-announcer-assertive")).toHaveText(
+    t.demoFailed,
+  );
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
+  await page.unroute(`**/v1/workspaces/${workspaceId}/demo`);
+
+  // By the keyboard, pressed twice while the first request runs: one
+  // request, one copy of the demo; its dashboard opens.
+  const posts: string[] = [];
+  await page.route(`**/v1/workspaces/${workspaceId}/demo`, async (route) => {
+    posts.push(route.request().method());
+    // Slow enough for the second press to land while the first runs.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  await explore.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(
+    new RegExp(`/workspaces/${workspaceId}/dashboards/[0-9a-f-]{36}$`),
+  );
+  expect(posts).toEqual(["POST"]);
+  const { connections } = (await (
+    await page.request.get(`/v1/workspaces/${workspaceId}/connections`)
+  ).json()) as { connections: { connectorId: string }[] };
+  expect(connections.filter((c) => c.connectorId === "demo")).toHaveLength(1);
+  // Back on the Overview: step 1 stays open with "Demo data added", the
+  // sample dashboard finishes step 2, and the action is gone.
+  const start = card(page, locale);
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}`,
+    step(start, t.steps.source.title),
+  );
+  await expect(step(start, t.steps.source.title)).toContainText(t.demo);
+  await expect(step(start, t.steps.dashboard.title)).toContainText(t.done);
+  await expect(start.getByRole("button", { name: t.explore })).toHaveCount(0);
+});
+
+test('"Hide" removes the card and a reload keeps it hidden', async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = getStarted(locale);
+  await signUpThroughPage(page, locale, newAccount(locale));
+  const { workspaceId } = await nameWorkspace(page, locale, "Phones only", {
+    demo: true,
+  });
+  const menu = card(page, locale).getByRole("button", { name: t.menuLabel });
+  await hydrated(menu);
+  // By the keyboard: open the card's menu, choose Hide.
+  await menu.focus();
+  await page.keyboard.press("Enter");
+  const hide = page.getByRole("menuitem", { name: t.hide });
+  await expect(hide).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(hide).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(card(page, locale)).toHaveCount(0);
+  // The focus is where the card was: on the first link card, which moved
+  // up; a polite notice says the card is hidden.
+  await expect(page.getByTestId("overview-dashboards")).toBeFocused();
+  await expect(page.getByTestId("notice-announcer-polite")).toHaveText(
+    t.hidden,
+  );
+  await page.reload();
+  await expect(page.getByTestId("overview-dashboards")).toBeVisible();
+  await expect(card(page, locale)).toHaveCount(0);
+  // Only in this browser and for this workspace: the cookie names it.
+  const cookies = await page.context().cookies();
+  expect(cookies.find((c) => c.name === GET_STARTED_COOKIE)?.value).toBe(
+    workspaceId,
+  );
+});
+
+test("an invited viewer sees the steps dimmed with their reasons", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = getStarted(locale);
+  const account = newAccount(locale);
+  const { workspaceId } = await createAccount(page, locale, account, {
+    workspace: "Shared",
+  });
+  await becomeViewer(workspaceId!);
+  await signInThroughPage(page, locale, account);
+  const start = card(page, locale);
+  await gotoReady(page, `/workspaces/${workspaceId}`, start);
+  const ws = (locale === "de" ? workspaceDe : workspaceEn).workspace;
+  const s = (locale === "de" ? screensDe : screensEn)
+    .screens as typeof screensEn.screens;
+  // Each step says why, inside its card; none leads, nothing to explore.
+  await expect(start.getByText(ws.viewerHint.text)).toHaveCount(2);
+  await expect(start.getByText(s.cannotManage)).toHaveCount(1);
+  await expect(start.getByText(t.next, { exact: true })).toHaveCount(0);
+  await expect(start.getByRole("button", { name: t.explore })).toHaveCount(0);
+  // Dimmed: no link to follow, each card with its reason.
+  for (const [title, reason] of [
+    [t.steps.source.title, ws.viewerHint.text],
+    [t.steps.dashboard.title, ws.viewerHint.text],
+    [t.steps.screen.title, s.cannotManage],
+  ] as const) {
+    const one = step(start, title);
+    await expect(one).toHaveAttribute("aria-disabled", "true");
+    await expect(one).not.toHaveAttribute("href");
+    await expect(one).toContainText(reason);
+  }
+});
+
+// The states without a baseline (plan "Global Constraints"): the failure
+// notice of "Explore with demo data", the card's open menu and a viewer's
+// dimmed card, each checked by axe in the light and the dark theme, and
+// at 320 px.
+test("axe: the failure notice, the open menu and a viewer's card, light and dark", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = getStarted(locale);
+  const account = newAccount(locale);
+  const { workspaceId } = await createAccount(page, locale, account, {
+    workspace: "Checked",
+  });
+  await signInThroughPage(page, locale, account);
+  // The page rises in as it opens: contrast is measured on what stands.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const overview = `/workspaces/${workspaceId}`;
+  const useTheme = async (theme: "light" | "dark") => {
+    await page
+      .context()
+      .addCookies([{ name: THEME_COOKIE, value: theme, url: ORIGIN }]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  };
+  const at320 = async () => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expectNoHorizontalOverflow(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  };
+
+  // The failure notice (the card alone: no dashboard yet).
+  await page.route(`**/v1/workspaces/${workspaceId}/demo`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ demoDashboardId: null }),
+    }),
+  );
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(theme);
+    const explore = card(page, locale).getByRole("button", {
+      name: t.explore,
+    });
+    await gotoReady(page, overview, explore);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await explore.click();
+    await expect(page.getByTestId("notice-announcer-assertive")).toHaveText(
+      t.demoFailed,
+    );
+    await expectNoA11yViolations(page);
+    await at320();
+  }
+  await page.unroute(`**/v1/workspaces/${workspaceId}/demo`);
+
+  // The card's open menu (above a dashboard).
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    { headers: { origin: ORIGIN }, data: { name: "Wall", projectId: null } },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(theme);
+    const menu = card(page, locale).getByRole("button", { name: t.menuLabel });
+    await gotoReady(page, overview, menu);
+    await menu.click();
+    await expect(page.getByRole("menuitem", { name: t.hide })).toBeVisible();
+    await expectNoA11yViolations(page);
+    await at320();
+    await page.keyboard.press("Escape");
+  }
+
+  // A viewer's card: every step dimmed with its reason.
+  await becomeViewer(workspaceId!);
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(theme);
+    const start = card(page, locale);
+    await gotoReady(page, overview, start);
+    await expect(step(start, t.steps.source.title)).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await expectNoA11yViolations(page);
+    await at320();
+  }
 });

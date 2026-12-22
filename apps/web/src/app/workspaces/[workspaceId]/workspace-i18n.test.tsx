@@ -131,15 +131,35 @@ function render(locale: Locale) {
       />
       <SignedKeyFields strategy={ASC} values={{}} onChange={() => {}} />
       <GetStarted
+        workspaceId="w"
         projectName="Mobile apps"
+        exploreDemo
+        hideable={false}
+        focusAfterHide="overview-summary-first"
         steps={[
-          { id: "source", done: true, href: "/s", disabledReason: null },
-          { id: "dashboard", done: false, href: "/d", disabledReason: null },
+          {
+            id: "source",
+            done: false,
+            next: false,
+            href: "/s",
+            disabledReason: null,
+            chip: "demo",
+          },
+          {
+            id: "dashboard",
+            done: true,
+            next: false,
+            href: "/d",
+            disabledReason: null,
+            chip: null,
+          },
           {
             id: "screen",
             done: false,
+            next: true,
             href: "/p",
-            disabledReason: "Only owners and admins pair screens.",
+            disabledReason: null,
+            chip: null,
           },
         ]}
       />
@@ -180,7 +200,12 @@ describe("workspace, connections and devices", () => {
     expect(html).toContain("Private key");
     // The Overview's Get started and its screens.
     expect(html).toContain("Get started");
-    expect(html).toContain("Mobile apps has no dashboard yet.");
+    expect(html).toContain(
+      "Mobile apps has no dashboard yet. Three steps to your first number on a screen.",
+    );
+    expect(html).toContain("Connect a source");
+    expect(html).toContain("Demo data added");
+    expect(html).toContain("Explore with demo data");
     expect(html).toContain("Create a dashboard");
     expect(html).toContain("Next step");
     expect(html).toContain("Screens and what they show");
@@ -209,13 +234,20 @@ describe("workspace, connections and devices", () => {
     // in config-fields.test.tsx.
     expect(html).toContain("Privater Schlüssel");
     expect(html).toContain("Erste Schritte");
-    expect(html).toContain("Mobile apps hat noch kein Dashboard.");
+    expect(html).toContain(
+      "Mobile apps hat noch kein Dashboard. Drei Schritte bis zu deiner ersten Zahl auf einem Bildschirm.",
+    );
+    expect(html).toContain("Quelle verbinden");
+    expect(html).toContain("Demodaten hinzugefügt");
+    expect(html).toContain("Mit Demodaten ausprobieren");
     expect(html).toContain("Dashboard erstellen");
     expect(html).toContain("Nächster Schritt");
     expect(html).toContain("Bildschirme und was sie zeigen");
     for (const english of [
       "Get started",
       "Next step",
+      "Demo data added",
+      "Explore with demo data",
       "Sync now",
       "Choose source",
       "Search connectors",

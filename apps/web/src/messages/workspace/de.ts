@@ -138,14 +138,22 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
       getStarted: {
         title: "Erste Schritte",
         description:
-          "Drei Schritte von deinen Zahlen zum Bildschirm an der Wand.",
+          "Drei Schritte bis zu deiner ersten Zahl auf einem Bildschirm.",
         descriptionInProject:
-          "{project} hat noch kein Dashboard. Drei Schritte von deinen Zahlen zum Bildschirm an der Wand.",
+          "{project} hat noch kein Dashboard. Drei Schritte bis zu deiner ersten Zahl auf einem Bildschirm.",
         done: "Erledigt",
         next: "Nächster Schritt",
+        demo: "Demodaten hinzugefügt",
+        explore: "Mit Demodaten ausprobieren",
+        exploring: "Demodaten werden hinzugefügt…",
+        demoFailed:
+          "Die Demodaten konnten nicht hinzugefügt werden. Versuch es noch einmal oder verbinde stattdessen eine Quelle.",
+        menuLabel: "Mehr zu „Erste Schritte“",
+        hide: "Ausblenden",
+        hidden: "„Erste Schritte“ ist in diesem Browser ausgeblendet.",
         steps: {
           source: {
-            title: "Quelle hinzufügen",
+            title: "Quelle verbinden",
             description: "Verbinde den Dienst, aus dem deine Zahlen kommen.",
           },
           dashboard: {

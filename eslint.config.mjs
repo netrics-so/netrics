@@ -347,8 +347,6 @@ export const LEGACY_WEB = [
     "invite/\\[token\\]/page.tsx", // stage 4
     "layout.tsx", // stage 4
   ].map((path) => `apps/web/src/app/(auth)/${path}`),
-  // The first run's welcome page (stage 4; `/` moved to `(entry)`).
-  "apps/web/src/app/(onboarding)/workspaces/\\[workspaceId\\]/welcome/page.tsx", // stage 4
   // The pages outside the workspace, file by file: the account settings
   // and the status page go with stage 4 (the pairing page was rebuilt in
   // stage 3; the site frame in stage 4's Task 10).
@@ -394,11 +392,6 @@ export const LEGACY_WEB = [
   // The goal form the Studio's gauge picker opens (stage 5); the Goals
   // page gets its own flyout.
   "apps/web/src/components/goals/goal-form.tsx", // stage 5
-  ...[
-    "onboarding-frame.tsx", // stage 4
-    "screen-step.tsx", // stage 4
-    "source-step.tsx", // stage 4
-  ].map((file) => `apps/web/src/components/onboarding/${file}`),
   // The Studio's measure fields' connector icon (stage 5).
   "apps/web/src/components/sources/connector-icon.tsx", // stage 5
   "apps/web/src/components/project-select.tsx", // stage 5

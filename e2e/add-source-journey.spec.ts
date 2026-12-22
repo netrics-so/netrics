@@ -191,10 +191,15 @@ test("choose → connect → pick → done with a token connector, then Open sou
   );
   await expect(tokenField(page, locale)).toHaveCount(0);
 
-  // Three ways on: build a dashboard, add another, open the source.
+  // Three ways on: build a dashboard (step 2 of the Overview's "Get
+  // started": one slide per connected source, now that a real source
+  // exists), add another, open the source.
   await expect(
     page.getByRole("link", { name: t.buildDashboard }),
-  ).toBeVisible();
+  ).toHaveAttribute(
+    "href",
+    `/workspaces/${workspaceId}/dashboards?new=overview`,
+  );
   await expect(page.getByRole("link", { name: t.addAnother })).toBeVisible();
   await page.getByRole("link", { name: t.openSource }).click();
   await expect(page).toHaveURL(

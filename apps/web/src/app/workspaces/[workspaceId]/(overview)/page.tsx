@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -40,12 +41,19 @@ import { getLocale, getT } from "@/lib/i18n/server";
 import { requireMembership } from "@/lib/membership";
 import { parseOAuthOutcome } from "@/lib/oauth-connection";
 import {
+  canExploreDemo,
   getStartedSteps,
+  hasDemoSource,
   overviewScreens,
   projectScreens,
+  realSourceCount,
+  showGetStarted,
+  startHrefs,
 } from "@/lib/overview";
+import { GET_STARTED_COOKIE, parseGetStartedHidden } from "@/lib/preferences";
 import {
   activeProjectName,
+  inPickerScope,
   navigationQuery,
   projectScope,
 } from "@/lib/project-scope";
@@ -79,6 +87,12 @@ interface OverviewPageProps {
 
 /** Query keys of the old all-in-one page that belong to Sources now. */
 const SOURCES_QUERY = ["disconnected", "revoked", "keyRemoved"];
+
+/**
+ * The first link card's id: where the focus goes when "Get started" is
+ * hidden (the card above it leaves).
+ */
+const SUMMARY_FIRST = "overview-summary-first";
 
 /** How many dashboards "Recently changed" shows. */
 const RECENT_DASHBOARDS = 6;
@@ -165,6 +179,7 @@ export default async function OverviewPage({
     installs,
     devicesRead,
     connectionsRead,
+    workspaceSourcesRead,
   ] = await Promise.all([
     getLocale(),
     getT("workspace.home"),
@@ -183,6 +198,13 @@ export default async function OverviewPage({
     loadTemplateInstalls(forwarded, workspaceId),
     may.viewScreens ? settle(listDevices(forwarded, workspaceId)) : null,
     settle(listConnections(forwarded, workspaceId, listed)),
+    // "Get started" only: the sources the project's dashboards can read
+    // (its own and the unassigned ones) and whether the workspace has
+    // demo data (the server adds it unassigned). Under "All projects"
+    // the list above is the workspace's already.
+    listed.project === "all"
+      ? null
+      : settle(listConnections(forwarded, workspaceId, { project: "all" })),
   ]);
   const scope = projectScope(membership.activeProjectId, projects);
   const project = activeProjectName(scope, projects);
@@ -343,6 +365,7 @@ export default async function OverviewPage({
             />
           }
           className="h-full"
+          id={SUMMARY_FIRST}
           data-testid="overview-dashboards"
         />
       ) : (
@@ -435,34 +458,93 @@ export default async function OverviewPage({
     </li>,
   ].filter((card) => card !== null);
 
-  const steps =
-    dashboards && dashboards.all === 0
-      ? getStartedSteps({
-          sources: sources?.length ?? 0,
-          dashboards: 0,
-          screens: screenTally?.all ?? 0,
+  // "Get started" (spec "The first run, as one path"): its steps from
+  // what the project has, so every member and every browser sees the
+  // same; only Hide is this browser's (a cookie, read here so a hidden
+  // card never flashes). Without the dashboards' list there is no card;
+  // above a project that has dashboards, only once the sources and the
+  // screens are known too (a list that failed is not an open step).
+  // Step 1 counts the sources the project's dashboards can read: its own
+  // and the unassigned ones, as the pickers offer them (pickerQuery).
+  const workspaceSources = workspaceSourcesRead
+    ? workspaceSourcesRead.ok
+      ? workspaceSourcesRead.value.connections
+      : null
+    : sources;
+  const reachable =
+    workspaceSources?.filter((source) =>
+      inPickerScope(source.projectId, scope),
+    ) ?? null;
+  const realSources = reachable ? realSourceCount(reachable) : 0;
+  const demoSource = reachable ? hasDemoSource(reachable) : false;
+  // The newest: the dashboard changed last, as "Recently changed" leads.
+  const newestDashboardId = recent[0]?.id ?? null;
+  const steps = dashboards
+    ? getStartedSteps({
+        realSources,
+        demoSource,
+        dashboards: dashboards.all,
+        screens: screenTally?.all ?? 0,
+        can: {
+          addSource: may.addSource,
+          createDashboard: may.createDashboard,
+          pair: may.pair,
+        },
+        hrefs: startHrefs(workspaceId, {
+          realSources,
+          newestDashboardId,
+        }),
+        reasons: {
+          source: viewerHint("text"),
+          dashboard: viewerHint("text"),
+          screen: screensT("cannotManage"),
+        },
+      })
+    : null;
+  const known =
+    reachable !== null && (!may.viewScreens || screenTally !== null);
+  const getStarted =
+    steps && dashboards
+      ? dashboards.all === 0 || known
+        ? showGetStarted({
+            steps,
+            dashboards: dashboards.all,
+            hidden: parseGetStartedHidden(
+              (await cookies()).get(GET_STARTED_COOKIE)?.value,
+            ).has(workspaceId),
+            onScreens: dashboards.onscreens,
+          })
+        : "none"
+      : "none";
+  const getStartedCard = steps ? (
+    <GetStarted
+      workspaceId={workspaceId}
+      steps={steps}
+      projectName={getStarted === "alone" ? project : null}
+      // The old welcome page's "Skip, use demo data", which it offered on
+      // its source step only: while step 1 is open (no real source in
+      // reach). And only while the workspace has no demo data anywhere:
+      // one copy is enough.
+      exploreDemo={
+        realSources === 0 &&
+        canExploreDemo({
+          demoSource:
+            workspaceSources === null || hasDemoSource(workspaceSources),
           can: {
             addSource: may.addSource,
             createDashboard: may.createDashboard,
-            pair: may.pair,
-          },
-          hrefs: {
-            source: addSourceHref(workspaceId),
-            dashboard: newDashboardHref(workspaceId),
-            screen: pairHref(workspaceId),
-          },
-          reasons: {
-            source: viewerHint("text"),
-            dashboard: viewerHint("text"),
-            screen: screensT("cannotManage"),
           },
         })
-      : null;
+      }
+      hideable={getStarted === "above"}
+      focusAfterHide={SUMMARY_FIRST}
+    />
+  ) : null;
 
   // A brand-new workspace (nothing yet, everything read): no row of
   // zeros, the page leads to Get started alone.
   const brandNew =
-    steps !== null &&
+    getStarted === "alone" &&
     sources?.length === 0 &&
     (screenTally === null ? !may.viewScreens : screenTally.all === 0);
 
@@ -516,6 +598,7 @@ export default async function OverviewPage({
         />
       )}
       {banner}
+      {getStarted === "above" ? getStartedCard : null}
       {brandNew ? null : (
         <ul
           aria-label={t("summaryLabel")}
@@ -534,8 +617,8 @@ export default async function OverviewPage({
           data-testid="overview-sources-failed"
         />
       ) : null}
-      {steps ? (
-        <GetStarted steps={steps} projectName={project} />
+      {getStarted === "alone" ? (
+        getStartedCard
       ) : (
         // Screens first: what the screens show and whether one is down is
         // the page's first question; the recent dashboards beside them

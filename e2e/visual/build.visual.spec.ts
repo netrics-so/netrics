@@ -1390,13 +1390,14 @@ test.describe("save-conflict-goal", () => {
 //   one first and their dashboards' first slides; the six newest
 //   dashboards;
 // - "overview-healthy": the same project with every screen online,
-//   nothing failing, no update;
+//   nothing failing, no update (its dashboards are on screens: the first
+//   run is over, no "Get started");
 // - "overview-get-started": an active project without dashboards in a
 //   workspace that has some, with one source (needing attention): the
-//   banner, the cards and "Get started" with Add a source done and
+//   banner, the cards and "Get started" with Connect a source done and
 //   Create a dashboard the next step;
 // - "overview-new": a brand-new workspace (nothing yet: no row of zeros,
-//   Get started alone, Add a source the next step).
+//   Get started alone, Connect a source the next step).
 test.describe("overview", () => {
   /** A source of the project whose sign-in failed (needs attention). */
   const failingSource = (seed: BuildWorkspace) =>

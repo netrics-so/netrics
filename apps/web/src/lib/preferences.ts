@@ -6,9 +6,14 @@
 
 import { clampRatio } from "@netrics/ui/lib/split-ratio";
 
-import { MENU_COOKIE, SPLIT_COOKIE, THEME_COOKIE } from "./preference-cookies";
+import {
+  GET_STARTED_COOKIE,
+  MENU_COOKIE,
+  SPLIT_COOKIE,
+  THEME_COOKIE,
+} from "./preference-cookies";
 
-export { MENU_COOKIE, SPLIT_COOKIE, THEME_COOKIE };
+export { GET_STARTED_COOKIE, MENU_COOKIE, SPLIT_COOKIE, THEME_COOKIE };
 
 export type ThemePreference = "system" | "light" | "dark";
 export type MenuPreference = "full" | "minimized";
@@ -107,4 +112,44 @@ export function serializeSplit(split: Record<SplitKey, number>): string {
  */
 export function splitCookie(split: Record<SplitKey, number>): string {
   return `${SPLIT_COOKIE}=${serializeSplit(split)}; Path=/; Max-Age=${PREFERENCE_MAX_AGE_S}; SameSite=Lax`;
+}
+
+/** A workspace id as the API writes it (a UUID, lowercase). */
+const WORKSPACE_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** How many workspaces this browser remembers "Get started" hidden for. */
+export const GET_STARTED_HIDDEN_MAX = 20;
+
+/**
+ * The workspaces whose "Get started" this browser hid (the Overview's
+ * card, spec "The first run, as one path"), oldest first, from a cookie
+ * value written by getStartedHiddenCookie (`<id>.<id>`). Anything
+ * malformed (an id that is not one, more than the cookie holds) is read
+ * as nothing hidden: the card shows again, which is the safe side.
+ */
+export function parseGetStartedHidden(
+  value: string | undefined,
+): ReadonlySet<string> {
+  if (!value) return new Set();
+  const ids = value.split(".");
+  if (
+    ids.length > GET_STARTED_HIDDEN_MAX ||
+    !ids.every((id) => WORKSPACE_ID.test(id))
+  )
+    return new Set();
+  return new Set(ids);
+}
+
+/**
+ * The `document.cookie` assignment that stores the workspaces with
+ * "Get started" hidden, in the order given (the newest last): at most
+ * GET_STARTED_HIDDEN_MAX, the newest kept. The server reads it back
+ * (parseGetStartedHidden), so a hidden card never flashes.
+ */
+export function getStartedHiddenCookie(hidden: ReadonlySet<string>): string {
+  const ids = [...hidden]
+    .filter((id) => WORKSPACE_ID.test(id))
+    .slice(-GET_STARTED_HIDDEN_MAX);
+  return `${GET_STARTED_COOKIE}=${ids.join(".")}; Path=/; Max-Age=${PREFERENCE_MAX_AGE_S}; SameSite=Lax`;
 }

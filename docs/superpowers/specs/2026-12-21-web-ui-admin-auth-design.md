@@ -2522,3 +2522,10 @@ above, where its statement lives; this list says what changed.
   not at the start of the band.
 - Dark theme: a hairline in `--line` on the form pane's end edge (Task
   3's re-review).
+- "Get started" step 1 counts the sources the project's dashboards can
+  read: its own and the unassigned ones (on "All projects", the
+  workspace's); "Explore with demo data" asks whether the workspace has
+  demo data anywhere (Task 17's review, owner's ruling).
+- The first run ends once a dashboard in scope is shown on a paired
+  screen: from then on "Get started" never shows, whatever happens to
+  the sources (Task 17's review, owner's ruling).

@@ -56,6 +56,7 @@ export function ConnectBody({
                 workspaceId={workspaceId}
                 connectionId={connected.id}
                 count={1}
+                realSource
               />
             </Actions>
           </>

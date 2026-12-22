@@ -9,6 +9,7 @@ import { KeyValueList } from "@netrics/ui/components/key-value-list";
 
 import { displayHealth } from "@/lib/connection-health";
 import { useT } from "@/lib/i18n/client";
+import { startHrefs } from "@/lib/overview";
 
 /** The source syncs as planned (it is not failing). */
 function healthy(connection: ConnectionDetail): boolean {
@@ -105,17 +106,23 @@ export function StepDone({
 
 /**
  * Done's three next actions: open the source (primary; the Connected
- * list when several were created), add another, build a dashboard.
+ * list when several were created), add another, build a dashboard. The
+ * last is step 2 of the Overview's "Get started" (startHrefs): the New
+ * dashboard flyout on "One slide per connected source" once the
+ * workspace has a real source, blank with demo data only.
  */
 export function DoneActions({
   workspaceId,
   connectionId,
   count,
+  realSource,
   onFollow,
 }: {
   workspaceId: string;
   connectionId: string;
   count: number;
+  /** The workspace has a source that is not demo data (this one or another). */
+  realSource: boolean;
   /** One of them was followed: done is left, its run is over. */
   onFollow?: () => void;
 }) {
@@ -124,7 +131,15 @@ export function DoneActions({
   return (
     <>
       <Button variant="secondary" asChild>
-        <Link href={`${base}/dashboards`} onClick={onFollow}>
+        <Link
+          href={
+            startHrefs(workspaceId, {
+              realSources: realSource ? 1 : 0,
+              newestDashboardId: null,
+            }).dashboard
+          }
+          onClick={onFollow}
+        >
           {t("buildDashboard")}
         </Link>
       </Button>
