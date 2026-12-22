@@ -1628,7 +1628,8 @@ telling that an address has an account.
   minute would let one unconfirmed account send about 7,200 mails a day
   to strangers from the product's sending domain). Both draw on one
   budget: **5 sends in 15 minutes, counted per account and per client
-  address**, the sign-up's own mail counted as the first; and **at most
+  address**, the sign-up's own mail counted as the first (recorded, never
+  refused: sign-ups are bounded by the sign-up rate limit); and **at most
   3 address changes per account in 24 hours**. Past either: 429
   (`email_send_limit`, `email_change_limit`). The reason is the sender's
   reputation: every one of these mails goes to an address nobody has
@@ -2607,3 +2608,6 @@ above, where its statement lives; this list says what changed.
 - The only workspace's disabled "Delete workspace" also says its reason
   as a line in the danger card at rest, not only as the button's tooltip
   and description (admin review M13).
+- Sign-up's own confirmation mail counts against the budget but is never
+  refused by it; how many sign-ups one client address makes is bounded
+  only by the sign-up rate limit (server review M3).

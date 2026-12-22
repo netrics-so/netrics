@@ -645,7 +645,9 @@ one more (#1205) the API's behaviour:
   address (403 `email_confirmation_off` without mail, 403
   `email_already_confirmed`, one 400 `email_unusable`). Both draw on one
   budget in `email_confirmation_sends`: 5 mails in 15 minutes per account
-  and per client address, sign-up's own mail counted as the first (429
+  and per client address, sign-up's own mail counted as the first but never
+  refused (sign-ups themselves are bounded only by the sign-up rate limit,
+  20 in 10 minutes per client address) (429
   `email_send_limit`), and at most 3 changes per account in 24 hours, an
   attempt refused as taken included (429 `email_change_limit`); a mail
   that is not delivered answers 502 `email_delivery_failed`. The library's
