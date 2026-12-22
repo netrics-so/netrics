@@ -292,8 +292,9 @@ Recorded from the code so that no task trades one away. Each has a test in
   database (`apps/server/src/auth/rate-limit.ts`): sign-in 10 a minute,
   sign-up 20 in 10 minutes, reset request 5 in 15 minutes, reset 10 in 15
   minutes, change password 5 a minute, everything else 100 a minute. The
-  pages only word the 429 (`authErrors.tooManyAttempts`,
-  `passwordReset.tooManyRequests`). No page retries by itself.
+  pages only word the 429 (`authErrors.tooManyAttempts`, which the reset
+  request uses too since Task 13; the confirm step's mail budget is
+  `confirmAddress.tooMany`). No page retries by itself.
 - **`next`** is read on `/login` only, through `safeNextPath`
   (`web/lib/next-path.ts`: a path that starts with one `/`, no `//`, no
   backslash). Sign-in replaces the history entry, so Back does not return
@@ -495,7 +496,7 @@ into the existing catalogs (`messages/auth`, `account`, `settings`,
 `workspace`, `shell`); keys no page reads any more are deleted in the
 page's task.
 
-### The entry frame (`EntryFrame`, used by `app/(auth)/layout.tsx` and `/`)
+### The entry frame (`EntryFrame`, used by `app/(entry)/layout.tsx`, which also holds `/`)
 
 Purpose: the first thing a new person sees. It has to look like the
 product they are about to use (its type, its radii, its ink buttons, its
@@ -798,8 +799,10 @@ nobody read.
   confirmed", and two plain sentences: "{confirmed} is now confirmed."
   and "This browser is signed in as {signedIn}." / "{confirmed} ist jetzt
   bestätigt." "Dieser Browser ist als {signedIn} angemeldet." Two
-  actions: "Continue as {signedIn}" (to `/`) and "Sign out and sign in as
-  {confirmed}" (signs out through the leave check, then `/login`). The
+  actions without addresses (both are named in full in the sentences
+  above): "Continue with this account" / "Mit diesem Konto weitermachen"
+  (to `/`) and "Switch account" / "Konto wechseln" (signs out through the
+  leave check, then `/login`). The
   confirmed address is named only after a successful press, to someone
   who held the link from that mailbox.
 - Wrong, used or expired link, or no token: `PageState kind="error"`,
@@ -884,13 +887,17 @@ What changes in "Get started" (`web/lib/overview.ts`, `getStartedSteps`):
 
 - **When it shows.** Today: instead of the two sections, while the project
   has no dashboard. New: also above the link cards while one of its three
-  steps is open and the person has not hidden it. A project with nothing
-  still shows it alone (stage 3's rule, kept).
+  steps is open, the person has not hidden it, and no dashboard in scope
+  is yet shown by a paired screen. That last condition is read on every
+  visit: unpairing the last such screen can bring the card back while a
+  step is open. A project with nothing still shows it alone (stage 3's
+  rule, kept).
 - **Demo data does not finish step 1.** A source counts when it is not the
   demo connector (`hasRealSource`, moved from `lib/onboarding.ts`). With
   only demo data the step stays open and carries the chip "Demo data
   added"; the sample dashboard does count for step 2.
-- **"Explore with demo data"** is the card's quiet action while the
+- **"Explore with demo data"** is the card's quiet action while step 1
+  is open (no real source in reach of the project), the
   workspace has no demo connection and the role may add sources and
   dashboards (`connections:create`, `dashboards:create`): it calls the
   existing `POST …/demo` with a progress notice and opens the sample
@@ -1034,7 +1041,9 @@ table with that row and, for a role that may invite, an `EmptyState` in
 the Invitations section ("Invite the people who should see or build your
 dashboards.", "Invite member").
 
-Phone: two-line rows (name and menu; then email and role); the flyouts are
+Phone: three-line rows (the name with its "You" chip and the menu; then
+the email; then the role, labelled, as the package shows any further
+column in a stacked row); the flyouts are
 bottom sheets; the roles are four full-width options.
 
 Keyboard: header action, search, each row's link then its menu, the
@@ -1127,7 +1136,10 @@ Layout: the settings page pattern.
   memberships are deleted. This cannot be undone.", the field "Type
   {workspace} to confirm", the button "Delete workspace". The person's
   only workspace: the button is disabled with "This is your only
-  workspace. Create another one first." and the card offers "New
+  workspace. Create another one first." as its reason (the package's
+  `disabledReason`: a tooltip on hover and keyboard focus, shown when the
+  button is pressed, and its accessible description; no line in the card
+  at rest) and the card offers "New
   workspace" (the shell's flyout, below). 409 `workspace_busy` and
   `workspace_last` are said in the card as its error line and as a notice.
 
@@ -1390,8 +1402,9 @@ card.
   form over one hook: `web/components/entry/use-entry-form.ts` (pending,
   the field and form errors, focus) and the request functions that exist
   (`web/lib/auth.ts` stays the only file that touches better-auth).
-  `web/lib/auth-errors.ts`, `next-path.ts` and `password-reset.ts` are not
-  changed in meaning; `newPasswordProblem` loses its second argument.
+  `web/lib/auth-errors.ts` and `password-reset.ts` are not changed in
+  meaning; `newPasswordProblem` loses its second argument. (`next-path.ts`
+  was hardened after all: see "While building".)
 - **Team** logic moves out of `members-manager.tsx` into
   `web/lib/team.ts`: `rolesGrantableBy`, `roleOptionsForTarget`, "is the
   only owner", the role sentences' keys, and the question's text for a
@@ -1695,13 +1708,14 @@ email_verified = false`, forward-only, with the 5 s `lock_timeout` of
   been consumed for this account, never to the presence of the
   setup-token header: such a header sent to an installation with open
   sign-up exempts nothing.
-- **What is stored.** On the domain user (`users`), written when the
-  account is provisioned: `terms_accepted_at` (time), `terms_url`,
+- **What is stored.** On the login record (`auth."user"`), in the same
+  insert that creates it, and copied to the domain user (`users`) when
+  the account is provisioned: `terms_accepted_at` (time), `terms_url`,
   `privacy_url` (the two addresses as accepted). All three nullable and
   null for accounts made before, by setup, or on an installation without
-  terms. Migration `0114`: three nullable columns, no backfill, no lock
-  beyond the column add. An installation audit event `terms.accepted`
-  records the same.
+  terms. Migration `0114`: the three nullable columns on both tables, no
+  backfill, no lock beyond the column add. An installation audit event
+  `terms.accepted` records the same.
 - **Contract:** the setup status field above; the error code in the web
   app's auth error table. `/v1/me` does not expose the acceptance (no page
   shows it).
@@ -2348,7 +2362,9 @@ overruled.
   guided wizard: a `WizardFrame` at `…/welcome` that links into the same
   three flows; about two tasks.
 - **"Get started" shows until its three steps are done or it is hidden,
-  and demo data does not count as a source.** Reason: with demo data
+  and demo data does not count as a source** (and, ruled while building,
+  not while a dashboard in scope is shown by a paired screen: see "While
+  building"). Reason: with demo data
   ticked, a new workspace has a dashboard at once and stage 3's rule would
   never show the card. Overruled toward stage 3's rule alone: one
   condition; then a new workspace with demo data has no guide.
@@ -2526,13 +2542,39 @@ above, where its statement lives; this list says what changed.
   read: its own and the unassigned ones (on "All projects", the
   workspace's); "Explore with demo data" asks whether the workspace has
   demo data anywhere (Task 17's review, owner's ruling).
-- The first run ends once a dashboard in scope is shown on a paired
-  screen: from then on "Get started" never shows, whatever happens to
-  the sources (Task 17's review, owner's ruling).
+- "Get started" does not show above the link cards while a dashboard in
+  scope is shown by a paired screen, whatever the sources (Task 17's
+  review, owner's ruling). It is read on every visit, not stored: if the
+  last such screen is unpaired, the card can come back while a step is
+  open and it is not hidden (Task 17's re-review).
+- "Explore with demo data" is offered only while step 1 is open and the
+  workspace has no demo data (Task 17's fix round; with a real source in
+  reach the action is gone).
+- Team on phones: three-line rows (name with the "You" chip and the
+  menu; the email; the role), not two (Task 20's fix round, the
+  package's stacked row).
+- Confirm link, "signed in as someone else": both addresses in full in
+  the sentences, the two buttons short and without addresses ("Continue
+  with this account", "Switch account"; Task 12's review).
+- Terms: the acceptance is written on the login record in the insert
+  that creates it and copied to `users`; `0114` adds the three columns to
+  both tables (Task 6's review).
+- The reset request answers before the mail is sent (Task 13's fix
+  round): the page's "could not send" sentence is gone and a failed send
+  is only logged; the 429 uses `authErrors.tooManyAttempts`.
+- API fixes made inside page tasks, although "Named so that nobody adds
+  them quietly" asks for their own issue: the reset mail no longer awaited
+  (Task 13); re-inviting an address replaces its open invitation only if
+  the caller may revoke it (403 `invitation_not_replaceable`), audited
+  (Task 21). Both are in the milestone's merge note.
+- `next-path.ts` changed in meaning after all (Task 11's review):
+  `safeNextPath` is hardened against control characters and other
+  values that would leave the origin, and refuses `/api` paths.
 - `app/not-found.tsx` answers TV mode, Studio and `/kiosk/…` addresses
   with a chrome-free "404" and one line in the request's language (no
   frame, link, button or notice), chosen by the request path; on any
-  other address it is the site frame's page described above. Task 19's
+  other address it is the site frame's page described above; an address
+  that cannot be read counts as a wall screen. Task 19's
   journey asserts that on a non-member's `…/tv` (Task 19's review). A
   render error at a TV-mode address shows one line the same way
   (`[dashboardId]/error.tsx`, `lib/screen-surface.ts`); the Studio keeps
