@@ -102,4 +102,19 @@ describe("SettingsView", () => {
     expect(text).toContain(t.currency.off);
     expect(text).not.toContain("Converted to USD");
   });
+
+  it("when the rates could not be read: the stored choice, without the line about rates", async () => {
+    const t = settingsEn.workspaceSettings;
+    ({ unmount } = await mountI18n(
+      <SettingsView
+        workspace={workspace}
+        roleName="Viewer"
+        automaticLanguage="English"
+        ratesEnabled={null}
+      />,
+    ));
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Converted to USD");
+    expect(text).not.toContain(t.currency.off);
+  });
 });
