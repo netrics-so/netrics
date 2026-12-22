@@ -1291,10 +1291,13 @@ New:
   nothing by itself.
 - Inside the shell nothing changes: the search pill, and the bottom bar
   below 900 px.
-- Outside the shell (entry frame, site frame, and TV mode opened in a
-  browser) one component, `OutsideShellNotices`, draws the shell's bottom
-  bar at every width, only while a notice exists. The shell tells the
-  provider it is mounted, so the two never both draw.
+- Outside the shell (entry frame, site frame) one component,
+  `OutsideShellNotices`, draws the shell's bottom bar at every width, only
+  while a notice exists. The shell tells the provider it is mounted, so
+  the two never both draw. A wall screen (TV mode, also opened in a
+  browser, and the kiosk: `lib/screen-surface.ts`) never shows a notice:
+  there it draws nothing, whatever is queued. The Studio is an editing
+  tool inside the shell and keeps the shell's notices.
 - The notice API gains one kind and one flag in the app (`kind: "info"`,
   `sticky: true`: it stays until replaced or dismissed).
 - `DeployWatcher` keeps every rule of `web/lib/deploy-skew.ts` and says
@@ -1302,7 +1305,7 @@ New:
   …" (progress, for the 2.5 s before the reload) and "A new version is
   ready. It loads with your next page." (info, sticky, with the action
   "Reload now", which reloads through the leave guard's question). On a
-  kiosk it still reloads without a word.
+  wall screen (TV mode, the kiosk) it reloads without a word.
   The two notices are built by a pure function (`deployNotices()` in
   `web/lib/deploy-notices.ts`), so they can be shown without a deployment:
   the watcher does nothing in a build without a real commit, which is
@@ -2592,3 +2595,12 @@ above, where its statement lives; this list says what changed.
   address does not outlive it (server review I1).
 - `/login` gets the token pages' two headers too: its `next` can carry an
   invitation's link (entry review I1).
+- Notices never draw on a wall screen: `OutsideShellNotices` draws
+  nothing in TV mode (also opened in a browser) or on the kiosk, and the
+  deployment watcher reloads TV mode without a word as it does the kiosk;
+  "{workspace} was deleted." waits for the next workspace page that is
+  not TV mode. One rule decides what is a wall screen
+  (`lib/screen-surface.ts`), also for the shell's variant; the Studio is
+  an editing tool and keeps the shell's notices (UI review I2, admin
+  review M11). This replaces "TV mode opened in a browser" in "Notices
+  outside the shell".

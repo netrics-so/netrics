@@ -1,24 +1,32 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactElement } from "react";
 
 import { useNoticeHost } from "@/lib/notify/notify-provider";
+import { isWallScreen } from "@/lib/screen-surface";
 
 import { BottomNotice } from "./bottom-notice";
 import { NoticeAnnouncer } from "./notice-parts";
 
 /**
  * The notices of every page without the workspace shell (spec "Notices
- * outside the shell"): the entry pages, the site pages and TV mode opened
- * in a browser. Rendered once by the root layout, after the page. It is
- * the shell's bottom bar at every width and its announcer, and only while
- * a notice exists: without one it renders nothing, no wrapper either, so
- * TV mode and the kiosk get no element. While a shell is mounted
+ * outside the shell"): the entry pages and the site pages. Rendered once
+ * by the root layout, after the page. It is the shell's bottom bar at
+ * every width and its announcer, and only while a notice exists: without
+ * one it renders nothing, no wrapper either. While a shell is mounted
  * (useShellNotices) the shell's own views draw and this draws nothing.
+ *
+ * A wall screen (TV mode, the kiosk: lib/screen-surface.ts) never shows a
+ * notice: on one this draws nothing, whatever is queued, so a notice
+ * raised on an admin page just before the person opened TV mode in the
+ * same tab does not reach the wall. The queue is left alone; the notice
+ * runs out there unseen.
  */
 export function OutsideShellNotices(): ReactElement | null {
   const { shell, active } = useNoticeHost();
-  if (shell || !active) return null;
+  const wall = isWallScreen(usePathname());
+  if (shell || !active || wall) return null;
   return <Drawn />;
 }
 

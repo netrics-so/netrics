@@ -9,13 +9,13 @@ import {
   healthCommit,
   isBuildAssetUrl,
   isChunkLoadError,
-  isKioskPath,
   isRealCommit,
 } from "@/lib/deploy-skew";
 import { deployNotices } from "@/lib/deploy-notices";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useT } from "@/lib/i18n/client";
 import { confirmLeave } from "@/lib/leave-check";
+import { isWallScreen } from "@/lib/screen-surface";
 import type { Notice } from "@/lib/notify/notice-queue";
 import { useNotify, type NoticeHandle } from "@/lib/notify/notify-provider";
 
@@ -112,7 +112,8 @@ export function sayDeployNotice(
  * lib/deploy-skew has the rules. Mounted once in the root layout; it draws
  * nothing and says its two states as notices (lib/deploy-notices): in the
  * shell's views inside the shell, in OutsideShellNotices everywhere else.
- * On a kiosk it reloads without a word.
+ * On a wall screen (TV mode, the kiosk: lib/screen-surface.ts) it reloads
+ * without a word.
  */
 export function DeployWatcher(): null {
   const t = useT("shell");
@@ -142,10 +143,11 @@ export function DeployWatcher(): null {
     let reloadTimer: ReturnType<typeof setTimeout> | undefined;
     let navigationArmed = false;
 
-    // Never on a kiosk: nobody reads it there.
+    // Never on a wall screen: nobody reads it there, and nothing but the
+    // dashboard may draw on it.
     const sayState = sayDeployNotice(() => say.current);
     const show = (state: DeployNoticeState) => {
-      if (!isKioskPath(window.location.pathname)) sayState(state);
+      if (!isWallScreen(window.location.pathname)) sayState(state);
     };
 
     // The next same-origin link becomes a full page load (onto the new
@@ -190,11 +192,11 @@ export function DeployWatcher(): null {
       fetchServerCommit,
       storage: sessionStore(),
       now: () => Date.now(),
-      isKiosk: () => isKioskPath(window.location.pathname),
+      isWallScreen: () => isWallScreen(window.location.pathname),
       isEditing,
       reload: () => window.location.reload(),
       reloadWithNotice: () => {
-        if (isKioskPath(window.location.pathname)) {
+        if (isWallScreen(window.location.pathname)) {
           window.location.reload();
           return;
         }

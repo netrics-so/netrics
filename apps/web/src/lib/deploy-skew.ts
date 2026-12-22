@@ -93,7 +93,7 @@ export function parseReloadGuard(raw: string | null): ReloadGuard | null {
 export type SkewDecision =
   /** Nothing to do: same build, unknown deployment, or already tried. */
   | { action: "none" }
-  /** Reload now (the kiosk) or after a short notice (the app). */
+  /** Reload now (a wall screen) or after a short notice (the app). */
   | { action: "reload"; commit: string; notice: boolean }
   /** Someone is typing: reload on the next navigation instead. */
   | { action: "defer"; commit: string };
@@ -105,8 +105,11 @@ export interface SkewInput {
   serverCommit: string | null;
   guard: ReloadGuard | null;
   now: number;
-  /** A long-running screen (/kiosk): nobody types, reload right away. */
-  kiosk: boolean;
+  /**
+   * A wall screen (TV mode, the kiosk; lib/screen-surface.ts): nobody
+   * types or reads a notice there, reload right away.
+   */
+  wall: boolean;
   /** A form holds input that a reload would lose. */
   editing: boolean;
 }
@@ -128,17 +131,13 @@ export function decideSkew(input: SkewInput): SkewDecision {
   ) {
     return { action: "none" };
   }
-  if (input.kiosk) {
+  if (input.wall) {
     return { action: "reload", commit, notice: false };
   }
   if (input.editing) {
     return { action: "defer", commit };
   }
   return { action: "reload", commit, notice: true };
-}
-
-export function isKioskPath(pathname: string): boolean {
-  return pathname === "/kiosk" || pathname.startsWith("/kiosk/");
 }
 
 export interface GuardStorage {
@@ -152,7 +151,7 @@ export interface DeployWatcherOptions {
   fetchServerCommit: () => Promise<string | null>;
   storage: GuardStorage | null;
   now: () => number;
-  isKiosk: () => boolean;
+  isWallScreen: () => boolean;
   isEditing: () => boolean;
   /** Reload the page now. */
   reload: () => void;
@@ -216,7 +215,7 @@ export function createDeployWatcher(
       serverCommit,
       guard: readGuard(),
       now: options.now(),
-      kiosk: options.isKiosk(),
+      wall: options.isWallScreen(),
       editing: options.isEditing(),
     });
     if (decision.action === "reload") {

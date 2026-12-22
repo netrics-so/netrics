@@ -9,7 +9,6 @@ import {
   healthCommit,
   isBuildAssetUrl,
   isChunkLoadError,
-  isKioskPath,
   parseReloadGuard,
   type DeployWatcherOptions,
   type SkewInput,
@@ -24,7 +23,7 @@ const base: SkewInput = {
   serverCommit: NEW,
   guard: null,
   now: T0,
-  kiosk: false,
+  wall: false,
   editing: false,
 };
 
@@ -64,8 +63,8 @@ describe("decideSkew", () => {
     });
   });
 
-  it("reloads the kiosk at once, without a notice, even with focus", () => {
-    expect(decideSkew({ ...base, kiosk: true, editing: true })).toEqual({
+  it("reloads a wall screen at once, without a notice, even with focus", () => {
+    expect(decideSkew({ ...base, wall: true, editing: true })).toEqual({
       action: "reload",
       commit: NEW,
       notice: false,
@@ -82,7 +81,7 @@ describe("decideSkew", () => {
   it("does not reload twice towards the same commit (no loop)", () => {
     const guard = { commit: NEW, at: T0 - 1000 };
     expect(decideSkew({ ...base, guard })).toEqual({ action: "none" });
-    expect(decideSkew({ ...base, guard, kiosk: true })).toEqual({
+    expect(decideSkew({ ...base, guard, wall: true })).toEqual({
       action: "none",
     });
   });
@@ -144,13 +143,6 @@ describe("helpers", () => {
     expect(isChunkLoadError(undefined)).toBe(false);
   });
 
-  it("tells the kiosk from the app", () => {
-    expect(isKioskPath("/kiosk")).toBe(true);
-    expect(isKioskPath("/kiosk/x")).toBe(true);
-    expect(isKioskPath("/kiosks")).toBe(false);
-    expect(isKioskPath("/workspaces/1")).toBe(false);
-  });
-
   it("parses only well-formed guards", () => {
     expect(parseReloadGuard(JSON.stringify({ commit: NEW, at: T0 }))).toEqual({
       commit: NEW,
@@ -174,7 +166,7 @@ function setup(overrides: Partial<DeployWatcherOptions> = {}) {
       setItem: (key: string, value: string) => void data.set(key, value),
     },
     now: () => now,
-    isKiosk: () => false,
+    isWallScreen: () => false,
     isEditing: () => false,
     reload: vi.fn(),
     reloadWithNotice: vi.fn(),
@@ -231,8 +223,8 @@ describe("createDeployWatcher", () => {
     expect(second.options.reloadWithNotice).not.toHaveBeenCalled();
   });
 
-  it("reloads the kiosk directly", async () => {
-    const { watcher, options, deploy } = setup({ isKiosk: () => true });
+  it("reloads a wall screen directly", async () => {
+    const { watcher, options, deploy } = setup({ isWallScreen: () => true });
     deploy(NEW);
     await watcher.check();
     expect(options.reload).toHaveBeenCalledTimes(1);

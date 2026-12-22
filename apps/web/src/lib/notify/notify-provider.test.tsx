@@ -26,6 +26,10 @@ import {
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+// An entry or site page: OutsideShellNotices draws nothing on a wall
+// screen (lib/screen-surface.ts).
+vi.mock("next/navigation", () => ({ usePathname: () => "/status" }));
+
 let notify: (notice: Notice) => NoticeHandle;
 let view: NoticeView;
 

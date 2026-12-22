@@ -206,6 +206,32 @@ test('Duplicate tells "Duplicated" with Open and the grid has one more card', as
   );
 });
 
+test("a notice raised just before TV mode opens in the same tab does not show there", async ({
+  page,
+}, testInfo) => {
+  // A wall screen never shows a notice (lib/screen-surface.ts): the
+  // queue still holds "Duplicated" when TV mode opens by a client
+  // navigation, and nothing draws it there.
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await seed(page, workspaceId);
+  await openList(page, workspaceId);
+  const $ = list(page, locale);
+  await $.menu("Sales board").click();
+  await page.getByRole("menuitem", { name: t.menu.duplicate }).click();
+  const duplicated = fill(t.duplicated, { name: "Sales board" });
+  await expect(
+    page.getByTestId("notice").filter({ hasText: duplicated }).first(),
+  ).toBeVisible();
+  await $.menu("Sales board").click();
+  await page.getByRole("menuitem", { name: t.menu.tv }).click();
+  await expect(page).toHaveURL(/\/dashboards\/[0-9a-f-]{36}\/tv$/);
+  await expect(page.locator(".studio-header")).toBeVisible();
+  await expect(page.getByText(duplicated)).toHaveCount(0);
+  await expect(page.getByTestId("notice")).toHaveCount(0);
+});
+
 test("an active project without dashboards names the project and offers New dashboard, while All projects lists the others", async ({
   page,
 }, testInfo) => {
