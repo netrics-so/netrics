@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  GET_STARTED_COOKIE,
+  getStartedHiddenCookie,
+  parseGetStartedHidden,
   SPLIT_COOKIE,
   menuCookie,
   parseMenu,
@@ -166,5 +169,54 @@ describe("splitCookie", () => {
       `${SPLIT_COOKIE}=preparation:0.5|model:0.6|reference:0.5|theme:0.5; Path=/; Max-Age=31536000; SameSite=Lax`,
     );
     expect(SPLIT_COOKIE).toBe("netrics_split");
+  });
+});
+
+describe("Get started hidden", () => {
+  /** A workspace id, the nth (lowercase UUIDs, as the API writes them). */
+  const id = (n: number) =>
+    `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  /** The value a cookie assignment stores. */
+  const value = (cookie: string) =>
+    cookie.split(";")[0]!.slice(GET_STARTED_COOKIE.length + 1);
+
+  it("stores the hidden workspaces for the whole site, for a year", () => {
+    expect(getStartedHiddenCookie(new Set([id(1)]))).toBe(
+      `${GET_STARTED_COOKIE}=${id(1)}; Path=/; Max-Age=31536000; SameSite=Lax`,
+    );
+  });
+
+  it("round trip: is read back as written, in order", () => {
+    const hidden = new Set([id(3), id(1), id(2)]);
+    expect([
+      ...parseGetStartedHidden(value(getStartedHiddenCookie(hidden))),
+    ]).toEqual([id(3), id(1), id(2)]);
+    expect(
+      parseGetStartedHidden(value(getStartedHiddenCookie(new Set()))),
+    ).toEqual(new Set());
+  });
+
+  it("21 ids keep the newest 20", () => {
+    const hidden = new Set(Array.from({ length: 21 }, (_, i) => id(i)));
+    const read = [
+      ...parseGetStartedHidden(value(getStartedHiddenCookie(hidden))),
+    ];
+    expect(read).toHaveLength(20);
+    expect(read[0]).toBe(id(1));
+    expect(read.at(-1)).toBe(id(20));
+    expect(read).not.toContain(id(0));
+  });
+
+  it.each([
+    undefined,
+    "",
+    "nonsense",
+    `${id(1)}.nonsense`,
+    `${id(1)}..${id(2)}`,
+    "AAAAAAAA-0000-4000-8000-000000000001",
+    `${id(1)};${id(2)}`,
+    Array.from({ length: 21 }, (_, i) => id(i)).join("."),
+  ])("garbage parses empty: %j", (raw) => {
+    expect(parseGetStartedHidden(raw)).toEqual(new Set());
   });
 });

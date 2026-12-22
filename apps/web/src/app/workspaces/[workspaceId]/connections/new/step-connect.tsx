@@ -20,6 +20,7 @@ import {
   type ErrorDetail,
 } from "@/components/page/load-error-banner";
 import { parseConfigSchema } from "@/lib/config-schema";
+import { DEMO_CONNECTOR_ID } from "@/lib/overview";
 import { useT } from "@/lib/i18n/client";
 import { oauthProviderOf, providerName } from "@/lib/oauth-connection";
 import {
@@ -110,7 +111,8 @@ export function StepConnect({
             {t("oauthDescription", {
               provider: providerName(provider),
               connector: connector.name,
-            })}
+            })}{" "}
+            {t("accessOAuth", { provider: providerName(provider) })}
           </p>
           <ConnectOAuthButton
             workspaceId={workspaceId}
@@ -127,7 +129,12 @@ export function StepConnect({
     return (
       <div className="flex min-w-0 flex-col gap-4">
         {/* The whole description the card in choose cut to two lines. */}
-        <p className={INTRO}>{connector.description}</p>
+        <p className={INTRO}>
+          {connector.description}{" "}
+          {t("accessKey", {
+            name: keyStrategy.providerName ?? connector.name,
+          })}
+        </p>
         <AppleAdsSetup
           key={connector.id}
           workspaceId={workspaceId}
@@ -155,6 +162,15 @@ export function StepConnect({
       : settings
         ? "connectNeedsSettings"
         : "connectNeedsNothing";
+  // What netrics may do with it (the old welcome page's explainer).
+  const access =
+    connector.id === DEMO_CONNECTOR_ID
+      ? "accessDemo"
+      : wantsToken
+        ? "accessToken"
+        : keyStrategy
+          ? "accessKey"
+          : "accessNone";
 
   return (
     <Card
@@ -163,7 +179,8 @@ export function StepConnect({
       headingLevel={2}
     >
       <p className={INTRO}>
-        {appStore ? wizardT("appStoreIntro") : t(intro, { name })}
+        {appStore ? wizardT("appStoreIntro") : t(intro, { name })}{" "}
+        {t(access, { name })}
       </p>
       {appStore ? (
         <p className="m-0 text-[13px] leading-5">

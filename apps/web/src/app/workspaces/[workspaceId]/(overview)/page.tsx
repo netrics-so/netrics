@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -40,10 +41,16 @@ import { getLocale, getT } from "@/lib/i18n/server";
 import { requireMembership } from "@/lib/membership";
 import { parseOAuthOutcome } from "@/lib/oauth-connection";
 import {
+  canExploreDemo,
+  DEMO_CONNECTOR_ID,
   getStartedSteps,
+  hasDemoSource,
   overviewScreens,
   projectScreens,
+  showGetStarted,
+  startHrefs,
 } from "@/lib/overview";
+import { GET_STARTED_COOKIE, parseGetStartedHidden } from "@/lib/preferences";
 import {
   activeProjectName,
   navigationQuery,
@@ -435,34 +442,73 @@ export default async function OverviewPage({
     </li>,
   ].filter((card) => card !== null);
 
-  const steps =
-    dashboards && dashboards.all === 0
-      ? getStartedSteps({
-          sources: sources?.length ?? 0,
-          dashboards: 0,
-          screens: screenTally?.all ?? 0,
-          can: {
-            addSource: may.addSource,
-            createDashboard: may.createDashboard,
-            pair: may.pair,
-          },
-          hrefs: {
-            source: addSourceHref(workspaceId),
-            dashboard: newDashboardHref(workspaceId),
-            screen: pairHref(workspaceId),
-          },
-          reasons: {
-            source: viewerHint("text"),
-            dashboard: viewerHint("text"),
-            screen: screensT("cannotManage"),
-          },
-        })
-      : null;
+  // "Get started" (spec "The first run, as one path"): its steps from
+  // what the project has, so every member and every browser sees the
+  // same; only Hide is this browser's (a cookie, read here so a hidden
+  // card never flashes). Without the dashboards' list there is no card;
+  // above a project that has dashboards, only once the sources and the
+  // screens are known too (a list that failed is not an open step).
+  const realSources =
+    sources?.filter((source) => source.connectorId !== DEMO_CONNECTOR_ID)
+      .length ?? 0;
+  const demoSource = sources ? hasDemoSource(sources) : false;
+  // The newest: the dashboard changed last, as "Recently changed" leads.
+  const newestDashboardId = recent[0]?.id ?? null;
+  const steps = dashboards
+    ? getStartedSteps({
+        realSources,
+        demoSource,
+        dashboards: dashboards.all,
+        screens: screenTally?.all ?? 0,
+        can: {
+          addSource: may.addSource,
+          createDashboard: may.createDashboard,
+          pair: may.pair,
+        },
+        hrefs: startHrefs(workspaceId, {
+          realSources,
+          newestDashboardId,
+        }),
+        reasons: {
+          source: viewerHint("text"),
+          dashboard: viewerHint("text"),
+          screen: screensT("cannotManage"),
+        },
+      })
+    : null;
+  const known = sources !== null && (!may.viewScreens || screenTally !== null);
+  const getStarted =
+    steps && dashboards
+      ? dashboards.all === 0 || known
+        ? showGetStarted({
+            steps,
+            dashboards: dashboards.all,
+            hidden: parseGetStartedHidden(
+              (await cookies()).get(GET_STARTED_COOKIE)?.value,
+            ).has(workspaceId),
+          })
+        : "none"
+      : "none";
+  const getStartedCard = steps ? (
+    <GetStarted
+      workspaceId={workspaceId}
+      steps={steps}
+      projectName={getStarted === "alone" ? project : null}
+      exploreDemo={canExploreDemo({
+        demoSource: sources === null || demoSource,
+        can: {
+          addSource: may.addSource,
+          createDashboard: may.createDashboard,
+        },
+      })}
+      hideable={getStarted === "above"}
+    />
+  ) : null;
 
   // A brand-new workspace (nothing yet, everything read): no row of
   // zeros, the page leads to Get started alone.
   const brandNew =
-    steps !== null &&
+    getStarted === "alone" &&
     sources?.length === 0 &&
     (screenTally === null ? !may.viewScreens : screenTally.all === 0);
 
@@ -516,6 +562,7 @@ export default async function OverviewPage({
         />
       )}
       {banner}
+      {getStarted === "above" ? getStartedCard : null}
       {brandNew ? null : (
         <ul
           aria-label={t("summaryLabel")}
@@ -534,8 +581,8 @@ export default async function OverviewPage({
           data-testid="overview-sources-failed"
         />
       ) : null}
-      {steps ? (
-        <GetStarted steps={steps} projectName={project} />
+      {getStarted === "alone" ? (
+        getStartedCard
       ) : (
         // Screens first: what the screens show and whether one is down is
         // the page's first question; the recent dashboards beside them

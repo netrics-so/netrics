@@ -1,12 +1,30 @@
 "use client";
 
+import { Button } from "@netrics/ui/components/button";
 import { Card, CardLink } from "@netrics/ui/components/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@netrics/ui/components/dropdown-menu";
 import { Icon, type IconName } from "@netrics/ui/components/icon";
+import { IconButton } from "@netrics/ui/components/icon-button";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 
+import { addDemoContent } from "@/lib/api";
+import { dashboardHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
+import { useNotify } from "@/lib/notify/notify-provider";
 import type { StartStep } from "@/lib/overview";
+import {
+  GET_STARTED_COOKIE,
+  getStartedHiddenCookie,
+  parseGetStartedHidden,
+} from "@/lib/preferences";
 
 const ICONS: Record<StartStep["id"], IconName> = {
   source: "plug",
@@ -14,26 +32,120 @@ const ICONS: Record<StartStep["id"], IconName> = {
   screen: "screen",
 };
 
+/** This browser's cookie value for the hidden cards, as the server read it. */
+function hiddenNow(): ReadonlySet<string> {
+  const prefix = `${GET_STARTED_COOKIE}=`;
+  const part = document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith(prefix));
+  return parseGetStartedHidden(part?.slice(prefix.length));
+}
+
 /**
- * "Get started" (spec "Overview"), in place of the recent dashboards and
- * the screens while the project has no dashboard: three link cards in
- * reading order (Add a source, Create a dashboard, Pair a screen), each
- * opening the real thing (Add source's first step, the create flyout,
- * the pair flyout). A step the project has done says "Done"; the first
- * one left that the role may take says "Next step", so one card leads;
- * a step the role may not take is a dimmed card with the reason inside
- * (getStartedSteps).
+ * "Get started" (spec "The first run, as one path"): three link cards in
+ * reading order (Connect a source, Create a dashboard, Pair a screen),
+ * each opening the real thing (Add source's first step, the New dashboard
+ * flyout, the pair flyout), and the Overview is where the person comes
+ * back to. A step the project has done says "Done"; the first one left
+ * that the role may take says "Next step", so one card leads; a step the
+ * role may not take is a dimmed card with the reason inside; step 1 with
+ * demo data alone says "Demo data added" (getStartedSteps).
+ *
+ * Its quiet action, "Explore with demo data" (`exploreDemo`, while
+ * canExploreDemo), adds the demo source and the sample dashboard with a
+ * progress notice and opens the dashboard; a failure is an error notice.
+ * Its menu (`hideable`, once the project has a dashboard) hides the card
+ * for this workspace in this browser: a preference cookie the server
+ * reads, so a hidden card never flashes.
  */
 export function GetStarted({
+  workspaceId,
   steps,
   projectName,
+  exploreDemo,
+  hideable,
 }: {
+  workspaceId: string;
   steps: StartStep[];
-  /** The active project; null under "All projects". */
+  /** The active project while it has no dashboard; else null. */
   projectName: string | null;
+  /** Offer "Explore with demo data". */
+  exploreDemo: boolean;
+  /** Offer "Hide" in the card's menu. */
+  hideable: boolean;
 }) {
   const t = useT("workspace.home.getStarted");
-  const next = steps.find((step) => !step.done && step.disabledReason === null);
+  const router = useRouter();
+  const notify = useNotify();
+  const [exploring, setExploring] = useState(false);
+  const busy = useRef(false);
+
+  async function explore() {
+    if (busy.current) return;
+    busy.current = true;
+    setExploring(true);
+    const notice = notify({ kind: "progress", title: t("exploring") });
+    // null: the server could not add it (or the request failed).
+    const dashboardId = await addDemoContent(workspaceId).then(
+      ({ demoDashboardId }) => demoDashboardId,
+      () => null,
+    );
+    if (dashboardId === null) {
+      notice.update({ kind: "error", title: t("demoFailed") });
+      busy.current = false;
+      setExploring(false);
+      return;
+    }
+    notice.update({ kind: "success", title: t("demo") });
+    // Busy until the page leaves.
+    router.push(dashboardHref(workspaceId, dashboardId));
+  }
+
+  function hide() {
+    const hidden = new Set(hiddenNow());
+    // The newest last: the cookie keeps the newest.
+    hidden.delete(workspaceId);
+    hidden.add(workspaceId);
+    document.cookie = getStartedHiddenCookie(hidden);
+    router.refresh();
+  }
+
+  const actions =
+    exploreDemo || hideable ? (
+      <>
+        {exploreDemo ? (
+          <Button
+            variant="ghost"
+            size="small"
+            disabled={exploring}
+            onClick={() => void explore()}
+            data-testid="get-started-explore"
+          >
+            {t("explore")}
+          </Button>
+        ) : null}
+        {hideable ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <IconButton
+                  icon="more"
+                  variant="ghost"
+                  label={t("menuLabel")}
+                  data-testid="get-started-menu"
+                />
+              }
+            />
+            <DropdownMenuContent>
+              <DropdownMenuItem icon="hide" onClick={hide}>
+                {t("hide")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </>
+    ) : null;
+
   return (
     <Card
       title={t("title")}
@@ -43,6 +155,7 @@ export function GetStarted({
           ? t("description")
           : t("descriptionInProject", { project: projectName })
       }
+      actions={actions}
       data-testid="get-started"
     >
       <ol className="m-0 grid list-none gap-3 p-0 compact:grid-cols-3">
@@ -53,10 +166,17 @@ export function GetStarted({
               title={t(`steps.${step.id}.title`)}
               description={t(`steps.${step.id}.description`)}
               badges={
-                step.done ? (
-                  <StatusChip tone="ok">{t("done")}</StatusChip>
-                ) : step === next ? (
-                  <StatusChip tone="neutral">{t("next")}</StatusChip>
+                step.done || step.next || step.chip ? (
+                  <>
+                    {step.done ? (
+                      <StatusChip tone="ok">{t("done")}</StatusChip>
+                    ) : step.next ? (
+                      <StatusChip tone="neutral">{t("next")}</StatusChip>
+                    ) : null}
+                    {step.chip === "demo" ? (
+                      <StatusChip tone="neutral">{t("demo")}</StatusChip>
+                    ) : null}
+                  </>
                 ) : null
               }
               render={<Link href={step.href} />}

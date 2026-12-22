@@ -66,6 +66,7 @@ import {
   useLeaveGuard,
 } from "@/lib/leave-guard";
 import { oauthOutcomeMessage, parseOAuthOutcome } from "@/lib/oauth-connection";
+import { DEMO_CONNECTOR_ID } from "@/lib/overview";
 import { inProject } from "@/lib/project-scope";
 import {
   APP_STORE_CONNECT_PROVIDER,
@@ -762,6 +763,14 @@ export function NewConnectionWizard({
         workspaceId={workspaceId}
         connectionId={active.connection.id}
         count={count}
+        realSource={
+          active.connection.connectorId !== DEMO_CONNECTOR_ID ||
+          // The workspace's sources when the page loaded.
+          Object.entries(standings).some(
+            ([id, standing]) =>
+              id !== DEMO_CONNECTOR_ID && standing.connections > 0,
+          )
+        }
         onFollow={() => setJustCreated(null)}
       />
     );

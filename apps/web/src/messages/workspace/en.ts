@@ -133,14 +133,24 @@ export const workspaceEn = {
       },
       getStarted: {
         title: "Get started",
-        description: "Three steps from your numbers to a screen on the wall.",
+        description: "Three steps to your first number on a screen.",
         descriptionInProject:
-          "{project} has no dashboard yet. Three steps from your numbers to a screen on the wall.",
+          "{project} has no dashboard yet. Three steps to your first number on a screen.",
         done: "Done",
         next: "Next step",
+        /** Step 1's chip while the workspace has demo data only. */
+        demo: "Demo data added",
+        /** The card's quiet action (`POST …/demo`), then the sample dashboard. */
+        explore: "Explore with demo data",
+        exploring: "Adding demo data…",
+        demoFailed:
+          "The demo data could not be added. Try again, or connect a source instead.",
+        /** The card's menu, once the project has a dashboard. */
+        menuLabel: "More for Get started",
+        hide: "Hide",
         steps: {
           source: {
-            title: "Add a source",
+            title: "Connect a source",
             description: "Connect the service your numbers come from.",
           },
           dashboard: {

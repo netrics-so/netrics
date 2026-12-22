@@ -24,6 +24,16 @@ vi.mock("next/navigation", () => ({
   usePathname: () => `/workspaces/${W}`,
   useSearchParams: () => new URLSearchParams(),
 }));
+const jar = vi.hoisted(() => ({ getStarted: undefined as string | undefined }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) =>
+      name === "netrics_get_started" && jar.getStarted !== undefined
+        ? { name, value: jar.getStarted }
+        : undefined,
+  }),
+}));
+
 vi.mock("@/lib/i18n/server", async () => {
   const { webTranslator } = await import("@/lib/i18n/catalogs");
   return {
@@ -116,6 +126,7 @@ beforeEach(() => {
   state.role = "owner";
   state.activeProjectId = P;
   state.devicesFail = false;
+  jar.getStarted = undefined;
   api.listProjects.mockResolvedValue({
     projects: [{ id: P, name: "Mobile apps", archivedAt: null }],
   });
@@ -253,6 +264,91 @@ describe("the Overview page", () => {
     expect(html).not.toContain("Recently changed");
     expect(html).toContain(`href="/workspaces/${W}/dashboards?new=blank"`);
     expect(html).toContain(`href="/workspaces/${W}/screens?pair=1"`);
+    // No demo data yet: the card offers it; nothing to hide.
+    expect(html).toContain("Explore with demo data");
+    expect(html).not.toContain("More for Get started");
+  });
+
+  it("without dashboards the card shows even when this browser hid it", async () => {
+    api.listDashboards.mockResolvedValue({ dashboards: [] });
+    jar.getStarted = W;
+    const html = await render();
+    expect(html).toContain('data-testid="get-started"');
+  });
+
+  /** A source of the project that syncs. */
+  const real = {
+    id: "c-2",
+    name: "Uptime",
+    connectorId: "http-check",
+    setupPending: false,
+    state: { health: "ok", failedSyncs: 0 },
+  };
+  const demo = { ...real, id: "c-3", name: "Demo data", connectorId: "demo" };
+
+  it("dashboards but only demo data: Get started above the cards, step 1 open with its chip", async () => {
+    api.listConnections.mockResolvedValue({ connections: [demo] });
+    // Sales changed last: the pair link takes it.
+    api.listDashboards.mockResolvedValue({
+      dashboards: [
+        dashboard("d-1", "Lobby", 120),
+        dashboard("d-2", "Sales", 5),
+      ],
+    });
+    const html = await render();
+    expect(html).toContain('data-testid="get-started"');
+    expect(html.indexOf('data-testid="get-started"')).toBeLessThan(
+      html.indexOf('data-testid="overview-dashboards"'),
+    );
+    // The sections stay below it.
+    expect(html).toContain("Recently changed");
+    expect(html).toContain("Demo data added");
+    // Three steps to …, not "has no dashboard yet": the project has some.
+    expect(html).not.toContain("Mobile apps has no dashboard yet.");
+    expect(html).toContain("Three steps to your first number on a screen.");
+    // The demo is in: no action for it; the menu can hide the card.
+    expect(html).not.toContain("Explore with demo data");
+    expect(html).toContain("More for Get started");
+    // Step 2 before a real source: blank; step 3 with the dashboard
+    // changed last.
+    expect(html).toContain(`href="/workspaces/${W}/dashboards?new=blank"`);
+    expect(html).toContain(
+      `href="/workspaces/${W}/screens?pair=1&amp;dashboard=d-2"`,
+    );
+  });
+
+  it("a real source: step 2 opens one slide per connected source", async () => {
+    api.listDashboards.mockResolvedValue({ dashboards: [] });
+    api.listConnections.mockResolvedValue({ connections: [real] });
+    const html = await render();
+    expect(html).toContain(`href="/workspaces/${W}/dashboards?new=overview"`);
+  });
+
+  it("hidden in this browser: no card while the project has dashboards", async () => {
+    api.listConnections.mockResolvedValue({ connections: [demo] });
+    jar.getStarted = W;
+    const html = await render();
+    expect(html).not.toContain('data-testid="get-started"');
+    expect(html).toContain("Recently changed");
+  });
+
+  it("another workspace hidden: the card still shows here", async () => {
+    api.listConnections.mockResolvedValue({ connections: [demo] });
+    jar.getStarted = "33333333-3333-4333-8333-333333333333";
+    const html = await render();
+    expect(html).toContain('data-testid="get-started"');
+  });
+
+  it("every step done: no card, the page as before", async () => {
+    api.listConnections.mockResolvedValue({ connections: [real] });
+    const html = await render();
+    expect(html).not.toContain('data-testid="get-started"');
+  });
+
+  it("the sources could not be read: no card above the dashboards", async () => {
+    api.listConnections.mockRejectedValue(new Error("upstream down"));
+    const html = await render();
+    expect(html).not.toContain('data-testid="get-started"');
   });
 
   it("the old ?disconnected= links still end on Sources", async () => {

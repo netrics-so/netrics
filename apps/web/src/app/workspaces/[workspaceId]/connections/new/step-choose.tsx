@@ -107,7 +107,7 @@ export function StepChoose({
           onClearFilters={() => change("", "all")}
         />
       </div>
-      <Section title={customApiT("name")}>
+      <Section title={customApiT("name")} description={customApiT("access")}>
         <CustomApiCards
           workspaceId={workspaceId}
           definitionCount={customApiDefinitionCount}

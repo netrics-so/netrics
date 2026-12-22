@@ -7,3 +7,4 @@
 export const THEME_COOKIE = "netrics_theme";
 export const MENU_COOKIE = "netrics_menu";
 export const SPLIT_COOKIE = "netrics_split";
+export const GET_STARTED_COOKIE = "netrics_get_started";

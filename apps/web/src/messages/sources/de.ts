@@ -21,6 +21,8 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       connectExistingName: "Vorhandene eigene API verbinden",
       connectExistingDescription:
         "{count, plural, one {Der Workspace hat # eigene API.} other {Der Workspace hat # eigene APIs.}}",
+      access:
+        "netrics liest nur von der API, die du in den nächsten Schritten beschreibst, und ändert dort nichts. Anmeldedaten werden verschlüsselt gespeichert; wenn du die Quelle löschst, werden sie entfernt.",
     },
     addSource: {
       pageTitle: "Quelle hinzufügen · netrics",
@@ -77,6 +79,15 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
         "Gib der Quelle einen Namen. netrics prüft die Verbindung, bevor etwas gespeichert wird.",
       oauthDescription:
         "Du meldest dich bei {provider} an und erlaubst netrics lesenden Zugriff auf deine {connector}-Daten. netrics sieht dein {provider}-Passwort nie. Danach wählst du, was diese Quelle liest.",
+      accessOAuth:
+        "Du kannst den Zugriff jederzeit widerrufen: Trenne die Quelle in netrics oder entferne netrics in deinem Konto bei {provider}.",
+      accessToken: "Wenn du die Quelle löschst, entfernt netrics das Token.",
+      accessKey:
+        "netrics liest nur Kennzahlen von {name}. Wenn du die Quelle löschst, entfernt netrics den Schlüssel.",
+      accessNone:
+        "netrics liest nur Kennzahlen von {name} und ändert dort nichts. Du kannst die Quelle jederzeit löschen.",
+      accessDemo:
+        "Demodaten erzeugt netrics selbst: kein Konto und kein Zugriff auf deine Daten. Du kannst sie jederzeit unter Quellen entfernen.",
       nameLabel: "Name",
       nameDescription: "Wie die Quelle in netrics heißt.",
       checkAndContinue: "Prüfen und weiter",

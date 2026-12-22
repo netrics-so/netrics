@@ -1,4 +1,8 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import postgres from "postgres";
+import { workspaceDe } from "../../apps/web/src/messages/workspace/de.ts";
+import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
+import { ownerUrl } from "../support/owner-db.ts";
 
 import { commonDe } from "../../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../../apps/web/src/messages/common/en.ts";
@@ -747,6 +751,55 @@ test.describe("confirm-done", () => {
       await checkAdminPage(page, "confirm-done", v, {
         viewport: true,
         target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+/*
+ * Task 17: the first run on the Overview.
+ *
+ * - "overview-get-started": a workspace made with the demo data (the
+ *   name page's default), its owner on the Overview: "Get started" first,
+ *   above the link cards, with Connect a source the next step and its
+ *   "Demo data added" chip, Create a dashboard done (the sample
+ *   dashboard), Pair a screen open, and the card's menu; below, the cards,
+ *   the empty screens and the sample dashboard under "Recently changed".
+ *   The sample dashboard's change time is set to an hour before the
+ *   paused clock (the server stamps it with the real time), so nothing
+ *   is masked.
+ */
+test.describe("overview-get-started", () => {
+  forEachPageVariant((v) => {
+    test(`overview-get-started ${v.id}`, async ({ page, context }) => {
+      const seed = await openAdminPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}`,
+        { demo: true },
+      );
+      const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+      try {
+        await sql`
+          update dashboards
+          set updated_at = ${new Date(seed.clock.getTime() - 60 * 60_000)}
+          where workspace_id = ${seed.workspaceId}`;
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+      await page.reload();
+      const t = (v.locale === "de" ? workspaceDe : workspaceEn).workspace.home
+        .getStarted as typeof workspaceEn.workspace.home.getStarted;
+      const card = page.getByRole("region", { name: t.title });
+      await expect(card).toBeVisible();
+      await expect(card.getByText(t.demo)).toBeVisible();
+      await expect(page.getByTestId("dashboard-card")).toHaveCount(1);
+      await hydrated(card.getByRole("button", { name: t.menuLabel }));
+      // The change time in the browser's (the paused) clock.
+      await clientRendered(page.getByTestId("dashboard-card"));
+      await checkAdminPage(page, "overview-get-started", v, {
+        unpinned: true,
       });
     });
   });

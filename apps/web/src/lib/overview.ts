@@ -1,5 +1,7 @@
 import type { Device } from "@netrics/contracts";
 
+import { overviewHref } from "./admin-links";
+import { addSourceHref, newDashboardHref, pairHref } from "./build-links";
 import type { ScreenState } from "./screens";
 
 /*
@@ -62,12 +64,33 @@ export function overviewScreens<
     .slice(0, OVERVIEW_SCREENS);
 }
 
-/** One step of "Get started", for a project without dashboards. */
+/** The connector that generates demo data (apps/server onboarding.ts). */
+export const DEMO_CONNECTOR_ID = "demo";
+
+/** A source that is not the demo connector's. */
+export function hasRealSource(
+  connections: readonly { connectorId: string }[],
+): boolean {
+  return connections.some((c) => c.connectorId !== DEMO_CONNECTOR_ID);
+}
+
+/** The demo connector's source (demo data) is among them. */
+export function hasDemoSource(
+  connections: readonly { connectorId: string }[],
+): boolean {
+  return connections.some((c) => c.connectorId === DEMO_CONNECTOR_ID);
+}
+
+/** One step of "Get started" (spec "The first run, as one path"). */
 export type StartStep = {
   id: "source" | "dashboard" | "screen";
   done: boolean;
+  /** The first step that is not done and that the role may take. */
+  next: boolean;
   href: string;
   disabledReason: string | null;
+  /** "demo": step 1 is open, but the workspace has demo data. */
+  chip: "demo" | null;
 };
 
 const PERMISSION = {
@@ -77,13 +100,18 @@ const PERMISSION = {
 } as const satisfies Record<StartStep["id"], string>;
 
 /**
- * Add a source, create a dashboard, pair a screen: each done once the
- * project has one (the counts the page has), each with the reason for a
- * role that may not take it (shown inside its card, which then is no
- * link).
+ * Connect a source, create a dashboard, pair a screen: each done once the
+ * project has one, from the counts the page has (nothing about progress
+ * is stored, so every member and every browser sees the same). Demo data
+ * does not finish step 1: only a real source does; with demo data alone
+ * the step stays open and carries the chip "demo". The sample dashboard
+ * does count for step 2. Each step has the reason for a role that may
+ * not take it (shown inside its card, which then is no link); `next`
+ * marks the first step left that the role may take, so one card leads.
  */
 export function getStartedSteps(input: {
-  sources: number;
+  realSources: number;
+  demoSource: boolean;
   dashboards: number;
   screens: number;
   can: { addSource: boolean; createDashboard: boolean; pair: boolean };
@@ -91,14 +119,92 @@ export function getStartedSteps(input: {
   reasons: Record<StartStep["id"], string>;
 }): StartStep[] {
   const counts: Record<StartStep["id"], number> = {
-    source: input.sources,
+    source: input.realSources,
     dashboard: input.dashboards,
     screen: input.screens,
   };
-  return (["source", "dashboard", "screen"] as const).map((id) => ({
-    id,
-    done: counts[id] > 0,
-    href: input.hrefs[id],
-    disabledReason: input.can[PERMISSION[id]] ? null : input.reasons[id],
-  }));
+  let led = false;
+  return (["source", "dashboard", "screen"] as const).map((id) => {
+    const done = counts[id] > 0;
+    const disabledReason = input.can[PERMISSION[id]] ? null : input.reasons[id];
+    const next = !led && !done && disabledReason === null;
+    if (next) led = true;
+    return {
+      id,
+      done,
+      next,
+      href: input.hrefs[id],
+      disabledReason,
+      chip: id === "source" && !done && input.demoSource ? "demo" : null,
+    };
+  });
+}
+
+/**
+ * Where each step leads: Add source; the New dashboard flyout on "One
+ * slide per connected source" once a real source exists (the shortest
+ * way to a dashboard with numbers), blank before; the pair flyout with
+ * the newest dashboard chosen.
+ */
+export function startHrefs(
+  workspaceId: string,
+  input: { realSources: number; newestDashboardId: string | null },
+): Record<StartStep["id"], string> {
+  return {
+    source: addSourceHref(workspaceId),
+    dashboard: newDashboardHref(
+      workspaceId,
+      input.realSources > 0 ? "overview" : "blank",
+    ),
+    screen: pairHref(
+      workspaceId,
+      input.newestDashboardId === null
+        ? {}
+        : { dashboardId: input.newestDashboardId },
+    ),
+  };
+}
+
+/**
+ * Where "Get started" goes on the Overview: "alone" in place of the
+ * recent dashboards and the screens while the project has no dashboard
+ * (stage 3's rule; Hide does not apply, there is nothing else to show);
+ * "above" the link cards while one of its steps is open and this browser
+ * has not hidden it for the workspace; else nowhere.
+ */
+export function showGetStarted(input: {
+  steps: readonly StartStep[];
+  dashboards: number;
+  hidden: boolean;
+}): "alone" | "above" | "none" {
+  if (input.dashboards === 0) return "alone";
+  if (!input.hidden && input.steps.some((step) => !step.done)) return "above";
+  return "none";
+}
+
+/**
+ * "Explore with demo data" (the old welcome page's "Skip, use demo
+ * data"): while the workspace has no demo data and the role may add
+ * sources and create dashboards, as `POST …/demo` asks.
+ */
+export function canExploreDemo(input: {
+  demoSource: boolean;
+  can: { addSource: boolean; createDashboard: boolean };
+}): boolean {
+  return !input.demoSource && input.can.addSource && input.can.createDashboard;
+}
+
+/**
+ * Where an old `…/welcome` link lands (it keeps answering): the pair
+ * flyout for `?step=screen` when the role may pair screens, the Overview
+ * for everything else.
+ */
+export function welcomeRedirect(input: {
+  workspaceId: string;
+  step: string | string[] | undefined;
+  canPair: boolean;
+}): string {
+  return input.step === "screen" && input.canPair
+    ? pairHref(input.workspaceId)
+    : overviewHref(input.workspaceId);
 }
