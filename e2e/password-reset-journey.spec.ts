@@ -56,7 +56,7 @@ test("a known and an unknown address get the same answer", async ({
   expect(unknown).toBe(known);
   // The "sent" state, whole: its title and its sentence, not an error.
   expect(known).toBe(`${t.passwordReset.sentTitle}${sentSentence(locale)}`);
-  await expect(page.getByText(t.passwordReset.sendFailed)).toHaveCount(0);
+  await expect(page.getByText(t.passwordReset.requestFailed)).toHaveCount(0);
 
   // "Use another address": the form again, empty.
   await page

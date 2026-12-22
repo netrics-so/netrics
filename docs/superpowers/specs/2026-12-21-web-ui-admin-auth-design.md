@@ -665,8 +665,10 @@ After sending, whatever the address: `PageState kind="success"` in the
 block, title "Check your inbox", description today's sentence ("If an
 account exists for that address, we sent a link to reset the password. It
 is valid for 1 hour."), actions "Back to sign in" and, quieter, "Use
-another address" (the form again, empty). 429 and a failed send are the
-Banner with the form kept.
+another address" (the form again, empty). 429 and a request that fails
+itself (a server error) are the Banner with the form kept. The API sends
+the mail after its answer, so a mail that cannot be sent reaches no page
+and the answer comes as fast for every address (Task 13's fix round).
 
 **New password.** Reached with `?token=` from the emailed link (the API
 checked it and redirected) or with `?error=`.

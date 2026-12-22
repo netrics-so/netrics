@@ -137,8 +137,8 @@ export const authDe: Catalog<typeof authEn> = {
     sentTitle: "Schau in dein Postfach",
     sent: "Falls es ein Konto mit dieser Adresse gibt, haben wir einen Link zum Zurücksetzen des Passworts geschickt. Er ist {hours, plural, one {# Stunde} other {# Stunden}} gültig.",
     anotherAddress: "Andere Adresse verwenden",
-    sendFailed:
-      "Wir konnten die E-Mail nicht senden. Versuch es später noch einmal.",
+    requestFailed:
+      "Deine Anfrage konnte nicht abgeschlossen werden. Versuch es später noch einmal.",
     remembered: "Doch wieder eingefallen? {link}",
     signIn: "Anmelden",
     resetTitle: "Neues Passwort wählen",

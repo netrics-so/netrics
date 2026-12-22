@@ -139,7 +139,8 @@ export const authEn = {
     sentTitle: "Check your inbox",
     sent: "If an account exists for that address, we sent a link to reset the password. It is valid for {hours, plural, one {# hour} other {# hours}}.",
     anotherAddress: "Use another address",
-    sendFailed: "We could not send the email. Try again later.",
+    /** The request itself failed (a server error); never a failed mail: the mail is sent after the answer. */
+    requestFailed: "Your request could not be completed. Try again later.",
     remembered: "Remembered it? {link}",
     signIn: "Sign in",
     resetTitle: "Choose a new password",

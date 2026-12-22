@@ -32,8 +32,10 @@ import {
  * - "Use another address" brings the form back, empty, with the focus in
  *   Email (a new form: nothing of the last address is kept).
  * - 429 (the reset request's limit, worded without saying which), a
- *   failed send and the network are the Banner; the form and the typed
- *   address are kept. An address the API cannot read is the Email field's
+ *   request that fails itself (a server error) and the network are the
+ *   Banner; the form and the typed address are kept. A mail that cannot
+ *   be sent does not reach the page: the API sends it after its answer,
+ *   so the answer is the same and as fast for every address. An address the API cannot read is the Email field's
  *   error. Empty: the field's error, no request.
  *
  * `method="post"`: a submit before hydration posts to this page instead
@@ -128,7 +130,7 @@ function RequestForm({
         // The body's one value the person typed: the address.
         if (failure.status === 400 && failure.code === "VALIDATION_ERROR")
           return { field: "email", message: errors("invalidEmail") };
-        return { message: t("sendFailed") };
+        return { message: t("requestFailed") };
       }
       onSent();
       return null;

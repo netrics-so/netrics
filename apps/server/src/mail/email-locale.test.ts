@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import pino from "pino";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   createDatabase,
@@ -118,7 +118,16 @@ function lastSent(world: World, kind: Sent["kind"], to: string) {
   return found!.email;
 }
 
+/**
+ * Asks for a reset link and waits for its mail: the send runs after the
+ * answer (auth/index.ts sendResetPassword).
+ */
 async function requestReset(world: World, email: string) {
+  const count = () =>
+    world.sent.filter(
+      (s) => s.kind === "password-reset" && s.email.to === email,
+    ).length;
+  const before = count();
   const response = await world.app.inject({
     method: "POST",
     url: "/api/auth/request-password-reset",
@@ -126,6 +135,7 @@ async function requestReset(world: World, email: string) {
     payload: { email, redirectTo: "http://localhost:3000/reset-password" },
   });
   expect(response.statusCode).toBe(200);
+  await vi.waitFor(() => expect(count()).toBeGreaterThan(before));
   return lastSent(world, "password-reset", email);
 }
 

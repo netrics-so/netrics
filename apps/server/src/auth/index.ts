@@ -224,11 +224,26 @@ export function createAuthService(
       minPasswordLength: 8,
       resetPasswordTokenExpiresIn: PASSWORD_RESET_TTL_SECONDS,
       revokeSessionsOnPasswordReset: true,
+      // The request's answer must not wait for the mail: an address with
+      // an account would otherwise answer later than one without (the
+      // SMTP round trip), and the timing would tell which addresses have
+      // accounts. The send runs after the answer; a failure is logged
+      // here without the address, the link or its token (the mailer logs
+      // its own failure without the mail's body). Only this hook: the
+      // library's global backgroundTasks handler would also run the rate
+      // limiter's counter writes unawaited.
       sendResetPassword: async ({ user, url }) => {
-        await mailer.sendPasswordResetEmail({
-          to: user.email,
-          url,
-          locale: await emailLocaleFor(user.id),
+        void (async () => {
+          await mailer.sendPasswordResetEmail({
+            to: user.email,
+            url,
+            locale: await emailLocaleFor(user.id),
+          });
+        })().catch((error: unknown) => {
+          logger.error(
+            { errorName: error instanceof Error ? error.name : typeof error },
+            "password reset email not sent",
+          );
         });
       },
     },

@@ -13,7 +13,7 @@ import { ForgotPasswordForm } from "./forgot-password-form";
 /*
  * Forgot password (spec "Forgot password and new password", "Protections
  * that exist and are kept"): the same answer for every address, the way
- * back to an empty form, 429 and a failed send as the Banner with the
+ * back to an empty form, 429 and a failed request as the Banner with the
  * typed address kept, and nothing typed or of the library in an error.
  */
 
@@ -166,7 +166,7 @@ describe("ForgotPasswordForm", () => {
     expect(document.activeElement).toBe(banner());
   });
 
-  it("a failed send keeps the form and the typed address", async () => {
+  it("a request the server fails (5xx) keeps the form and the typed address", async () => {
     request.mockResolvedValue({
       data: null,
       error: { status: 500, message: `${LIBRARY} ${ADDRESS}` },
@@ -174,7 +174,7 @@ describe("ForgotPasswordForm", () => {
     await open();
     await submit();
     expect(email()!.value).toBe(ADDRESS);
-    expect(banner()?.textContent).toBe(authEn.passwordReset.sendFailed);
+    expect(banner()?.textContent).toBe(authEn.passwordReset.requestFailed);
   });
 
   it("a failed network is the Banner, not a throw", async () => {

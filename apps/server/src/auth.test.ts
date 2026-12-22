@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import pino from "pino";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { errorResponseSchema, meResponseSchema } from "@netrics/contracts";
 import {
@@ -30,16 +30,46 @@ const sentEmails: CapturedEmail[] = [];
 
 type InjectResponse = Awaited<ReturnType<FastifyInstance["inject"]>>;
 
+/**
+ * How the reset mail's send ends: delivered (captured), never (a mail
+ * server that hangs), or refused with an error that names the address and
+ * the link (as an SMTP error may).
+ */
+let resetSend: "capture" | "hang" | "reject" = "capture";
+const resetAttempts: CapturedEmail[] = [];
+
 const capturingMailer: Mailer = {
   delivers: true,
   async sendVerificationEmail({ to, url }) {
     sentEmails.push({ kind: "verification", to, url });
   },
   async sendPasswordResetEmail({ to, url }) {
+    resetAttempts.push({ kind: "password-reset", to, url });
+    if (resetSend === "hang") return new Promise<void>(() => {});
+    if (resetSend === "reject")
+      throw new Error(`550 mailbox ${to} refused the mail with ${url}`);
     sentEmails.push({ kind: "password-reset", to, url });
   },
   async sendInvitationEmail() {},
 };
+
+/** Every log line the API wrote (info and up). */
+const logLines: string[] = [];
+
+/**
+ * The reset mail to `to` sent after `before` earlier ones: the send runs
+ * after the request's answer (auth/index.ts sendResetPassword), so it is
+ * waited for, never assumed.
+ */
+async function resetMailTo(to: string, before = 0): Promise<CapturedEmail> {
+  return vi.waitFor(() => {
+    const mails = sentEmails.filter(
+      (m) => m.kind === "password-reset" && m.to === to,
+    );
+    expect(mails.length).toBeGreaterThan(before);
+    return mails.at(-1)!;
+  });
+}
 
 let testDb: TestDatabase;
 let config: Config;
@@ -92,7 +122,10 @@ beforeAll(async () => {
   });
   db = createDatabase(testDb.appUrl);
   const authService = createAuthService(config, db, {
-    logger: pino({ level: "silent" }),
+    logger: pino(
+      { level: "info" },
+      { write: (line: string) => logLines.push(line) },
+    ),
     mailer: capturingMailer,
   });
   app = await buildApp(config, {
@@ -229,10 +262,8 @@ describe("auth emails (dev mailer)", () => {
       payload: { email: "frank@example.com" },
     });
     expect(response.statusCode).toBe(200);
-    const mail = sentEmails.find(
-      (m) => m.kind === "password-reset" && m.to === "frank@example.com",
-    );
-    expect(mail?.url).toContain("http://localhost:3001");
+    const mail = await resetMailTo("frank@example.com");
+    expect(mail.url).toContain("http://localhost:3001");
   });
 });
 
@@ -265,13 +296,10 @@ describe("password reset", () => {
 
     const requested = await requestReset("grace@example.com");
     expect(requested.statusCode).toBe(200);
-    const mail = sentEmails.findLast(
-      (m) => m.kind === "password-reset" && m.to === "grace@example.com",
-    );
-    expect(mail).toBeDefined();
+    const mail = await resetMailTo("grace@example.com");
 
     // The link points at BETTER_AUTH_URL and carries the web page as callback.
-    const link = new URL(mail!.url);
+    const link = new URL(mail.url);
     expect(link.origin).toBe("http://localhost:3001");
     expect(link.pathname).toMatch(/^\/api\/auth\/reset-password\/[^/]+$/);
     expect(link.searchParams.get("callbackURL")).toBe(
@@ -330,10 +358,8 @@ describe("password reset", () => {
     expect((await session(other!)).json()).not.toBeNull();
 
     expect((await requestReset("judy@example.com")).statusCode).toBe(200);
-    const mail = sentEmails.findLast(
-      (m) => m.kind === "password-reset" && m.to === "judy@example.com",
-    );
-    const token = new URL(mail!.url).pathname.split("/").pop()!;
+    const mail = await resetMailTo("judy@example.com");
+    const token = new URL(mail.url).pathname.split("/").pop()!;
     const reset = await resetPassword(token, "new-password-2");
     expect(reset.statusCode).toBe(200);
 
@@ -385,15 +411,69 @@ describe("password reset", () => {
   it("rejects a new password shorter than 8 characters", async () => {
     await signUp("ivan@example.com", "password-12345", "Ivan");
     await requestReset("ivan@example.com");
-    const mail = sentEmails.findLast(
-      (m) => m.kind === "password-reset" && m.to === "ivan@example.com",
-    );
-    const token = new URL(mail!.url).pathname.split("/").pop()!;
+    const mail = await resetMailTo("ivan@example.com");
+    const token = new URL(mail.url).pathname.split("/").pop()!;
     const reset = await resetPassword(token, "short");
     expect(reset.statusCode).toBe(400);
     expect(reset.json()).toMatchObject({ code: "PASSWORD_TOO_SHORT" });
     expect(
       (await signIn("ivan@example.com", "password-12345")).statusCode,
     ).toBe(200);
+  });
+});
+
+describe("password reset mail, sent after the answer", () => {
+  const webOrigin = "http://localhost:3000";
+  const requestReset = (email: string) =>
+    app.inject({
+      method: "POST",
+      url: "/api/auth/request-password-reset",
+      headers: { origin: webOrigin },
+      payload: { email, redirectTo: `${webOrigin}/reset-password` },
+    });
+
+  it("answers promptly while the mail server hangs, as for an address without an account", async () => {
+    await signUp("kim@example.com", "password-12345", "Kim");
+    resetSend = "hang";
+    try {
+      const attempts = resetAttempts.length;
+      const started = Date.now();
+      const known = await requestReset("kim@example.com");
+      const knownMs = Date.now() - started;
+      expect(known.statusCode).toBe(200);
+      // The send was started and is still waiting on the mail server.
+      await vi.waitFor(() => expect(resetAttempts.length).toBe(attempts + 1));
+      const unknown = await requestReset("nobody-kim@example.com");
+      expect(unknown.statusCode).toBe(200);
+      expect(unknown.body).toBe(known.body);
+      // Without the fix the answer never came (the send never ends).
+      expect(knownMs).toBeLessThan(5_000);
+    } finally {
+      resetSend = "capture";
+    }
+  });
+
+  it("a failed send still answers 200 and is logged without the address, the link or its token", async () => {
+    await signUp("leo@example.com", "password-12345", "Leo");
+    resetSend = "reject";
+    try {
+      const attempts = resetAttempts.length;
+      const response = await requestReset("leo@example.com");
+      expect(response.statusCode).toBe(200);
+      await vi.waitFor(() =>
+        expect(logLines.join("\n")).toContain("password reset email not sent"),
+      );
+      const attempt = resetAttempts[attempts]!;
+      expect(attempt.to).toBe("leo@example.com");
+      const token = new URL(attempt.url).pathname.split("/").pop()!;
+      expect(token.length).toBeGreaterThan(10);
+      const logs = logLines.join("\n");
+      expect(logs).not.toContain("leo@example.com");
+      expect(logs).not.toContain(token);
+      expect(logs).not.toContain("/api/auth/reset-password/");
+      expect(logs).not.toContain("550 mailbox");
+    } finally {
+      resetSend = "capture";
+    }
   });
 });
