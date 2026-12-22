@@ -107,6 +107,8 @@ export {
   acceptInvitationConfirming,
   createInvitation,
   listOpenInvitations,
+  listOpenInvitationsFor,
+  lockInvitationAddress,
   previewInvitation,
   revokeInvitation,
 } from "./invitations.js";

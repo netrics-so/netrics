@@ -1,6 +1,6 @@
 "use client";
 
-import type { WorkspaceRole } from "@netrics/contracts";
+import type { Invitation, WorkspaceRole } from "@netrics/contracts";
 import { Button } from "@netrics/ui/components/button";
 import { CardOption, CardOptionGroup } from "@netrics/ui/components/card";
 import { CodeBlock } from "@netrics/ui/components/code-block";
@@ -44,6 +44,12 @@ export type InviteFlyoutProps = {
   workspaceName: string;
   /** The reader's role: the roles offered are the ones it may give. */
   actorRole: WorkspaceRole;
+  /**
+   * The open invitations as the page last read them: inviting one of
+   * their addresses again replaces it (asked, or refused where the reader
+   * may not revoke it).
+   */
+  openInvitations: readonly Invitation[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
@@ -84,6 +90,7 @@ function InvitePanel({
   actorRole,
   open,
   onOpenChange,
+  openInvitations,
   onChanged,
 }: InviteFlyoutProps & { onChanged: () => void }) {
   const t = useT("workspace.team");
@@ -91,7 +98,11 @@ function InvitePanel({
   const common = useT("common");
   const sentences = useT("common.roleSentences");
   const formId = `${useId()}invite`;
-  const invite = useInvite(workspaceId, onChanged);
+  const invite = useInvite(workspaceId, {
+    actorRole,
+    open: openInvitations,
+    onChanged,
+  });
   const roles = rolesGrantableBy(actorRole);
   // Sent: nothing is unsaved, the flyout closes.
   const [settled, setSettled] = useState(false);
@@ -209,6 +220,7 @@ function InvitePanel({
         )}
       </GuardedFlyout>
       {flyout.dialog}
+      {invite.dialog}
     </>
   );
 }

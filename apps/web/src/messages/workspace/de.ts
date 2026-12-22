@@ -329,6 +329,12 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         emailInvalid:
           "Gib eine gültige E-Mail-Adresse ein, etwa dana@example.org.",
         memberExists: "{email} ist schon Mitglied.",
+        notReplaceable:
+          "Für {email} gibt es schon eine offene Einladung als Inhaber. Nur ein Inhaber kann sie ersetzen.",
+        replaceTitle: "Einladung für {email} ersetzen?",
+        replaceText:
+          "Für {email} gibt es schon eine offene Einladung als {role}. Der frühere Link funktioniert sofort nicht mehr.",
+        replaceConfirm: "Einladung ersetzen",
         deliveryFailed:
           "Die Einladung wurde angelegt, aber die E-Mail konnte nicht gesendet werden. Lade noch einmal ein, um einen neuen Link zu senden.",
         forbidden:

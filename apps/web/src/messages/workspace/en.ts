@@ -333,6 +333,18 @@ export const workspaceEn = {
         emailEmpty: "Enter the address of the person you invite.",
         emailInvalid: "Enter a valid email address, such as dana@example.org.",
         memberExists: "{email} is already a member.",
+        /**
+         * An open invitation the reader may not revoke (by the domain's
+         * rule, an owner invitation for an admin): inviting again would
+         * replace it.
+         */
+        notReplaceable:
+          "{email} already has an open owner invitation. Only an owner can replace it.",
+        /** Inviting an address again replaces its open invitation. */
+        replaceTitle: "Replace the invitation for {email}?",
+        replaceText:
+          "{email} already has an open invitation as {role}. The earlier link stops working at once.",
+        replaceConfirm: "Replace invitation",
         deliveryFailed:
           "The invitation was created, but the email could not be sent. Invite again to send a new link.",
         forbidden:

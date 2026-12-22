@@ -54,6 +54,7 @@ function Harness({ role }: { role: WorkspaceRole }) {
       workspaceId={WORKSPACE}
       workspaceName="Acme"
       actorRole={role}
+      openInvitations={[]}
       open={open}
       onOpenChange={set}
     />

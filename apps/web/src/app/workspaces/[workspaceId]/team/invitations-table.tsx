@@ -300,6 +300,7 @@ export function TeamInvitations({
         workspaceId={workspaceId}
         workspaceName={workspaceName}
         actorRole={role}
+        openInvitations={list}
         open={flyout.value !== null}
         onOpenChange={(next) => {
           if (!next) closeOnce();

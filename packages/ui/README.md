@@ -883,7 +883,11 @@ them in the patterns below; the next stages reuse them as they are.
   stops working; the button repeats the verb ("Revoke invitation"). A
   control that changes access on `change` (a select in a row) is not
   built. After it the focus goes to the next row (the app's
-  `useRowFocusAfterRemoval`, through the table's `ref`).
+  `useRowFocusAfterRemoval`, through the table's `ref`). An action that
+  takes access away on the side asks too: inviting an address that has
+  an open invitation replaces it (its link stops working), so the invite
+  flyout asks before it ("Replace the invitation for …?") and refuses an
+  address whose invitation the reader may not withdraw.
 - **Shown once.** A value the server gives a single time (an invitation
   link, a key) is shown in a `CodeBlock` with Copy inside the flyout that
   made it, under a sentence that says it is shown once; the flyout turns

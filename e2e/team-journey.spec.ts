@@ -536,6 +536,9 @@ test("at 375 px a row reads name and menu, then email and role, and the flyout i
   const words = teamWords(locale);
   const { account, workspaceId, people, emails } = await team(page, locale);
   await page.setViewportSize({ width: 375, height: 812 });
+  // The page rises in as it opens: the boxes are measured on what stands
+  // (they were read at different moments of the rise, 0.4 px apart).
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await gotoReady(page, `/workspaces/${workspaceId}/team`);
   const box = async (locator: Locator) => {
     const found = await locator.boundingBox();
@@ -652,7 +655,7 @@ async function invite(
   page: Page,
   workspaceId: string,
   email: string,
-  role: "admin" | "editor" | "viewer" = "viewer",
+  role: "owner" | "admin" | "editor" | "viewer" = "viewer",
 ) {
   const response = await page.request.post(
     `/v1/workspaces/${workspaceId}/invitations`,
@@ -880,6 +883,157 @@ test("closing the shown link before Copy asks; Back to the link keeps it", async
     .click();
   await expect(flyout).toHaveCount(0);
   await expect(invitationRow(page, locale, invitee)).toBeVisible();
+});
+
+/** Counts the invitation POSTs `page` sends from now on. */
+function countInvites(page: Page, workspaceId: string) {
+  const sent = { count: 0 };
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith(`/v1/workspaces/${workspaceId}/invitations`)
+    )
+      sent.count += 1;
+  });
+  return sent;
+}
+
+test("inviting an address with an open invitation asks; Cancel keeps it; confirming replaces it", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const words = teamWords(locale);
+  const t = words.inviteFlyout;
+  const { workspaceId } = await team(page, locale);
+  const invitee = newAccount(locale).email;
+  await invite(page, workspaceId, invitee, "editor");
+  const before = (await (
+    await page.request.get(`/v1/workspaces/${workspaceId}/invitations`)
+  ).json()) as { invitations: { id: string; email: string }[] };
+  const earlier = before.invitations.find((i) => i.email === invitee)!;
+  const sent = countInvites(page, workspaceId);
+
+  const flyout = await openInviteFlyout(page, locale, workspaceId);
+  await flyout.getByLabel(t.email, { exact: true }).fill(invitee);
+  const submit = flyout.getByRole("button", {
+    name: words.invite,
+    exact: true,
+  });
+  await submit.click();
+  const question = page.getByRole("alertdialog", {
+    name: fill(t.replaceTitle, { email: invitee }),
+  });
+  await expect(question).toContainText(
+    fill(t.replaceText, { email: invitee, role: words.roleNames.editor }),
+  );
+  await question
+    .getByRole("button", { name: common(locale).cancel, exact: true })
+    .click();
+  await expect(question).toHaveCount(0);
+  await expect(flyout).toBeVisible();
+  expect(sent.count).toBe(0);
+
+  await submit.click();
+  await page
+    .getByRole("alertdialog", {
+      name: fill(t.replaceTitle, { email: invitee }),
+    })
+    .getByRole("button", { name: t.replaceConfirm, exact: true })
+    .click();
+  await expect(shownLink(page, locale)).toBeVisible();
+  expect(sent.count).toBe(1);
+  const after = (await (
+    await page.request.get(`/v1/workspaces/${workspaceId}/invitations`)
+  ).json()) as { invitations: { id: string; email: string; role: string }[] };
+  const now = after.invitations.filter((i) => i.email === invitee);
+  expect(now).toHaveLength(1);
+  expect(now[0]!.id).not.toBe(earlier.id);
+  expect(now[0]!.role).toBe("viewer");
+});
+
+test("an admin cannot replace an owner invitation: the field says why, nothing is sent; a newer one the page did not know is refused by the server", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const words = teamWords(locale);
+  const t = words.inviteFlyout;
+  const { workspaceId } = await team(page, locale);
+  const ownerInvitee = newAccount(locale).email;
+  const response = await page.request.post(
+    `/v1/workspaces/${workspaceId}/invitations`,
+    {
+      headers: { origin: ORIGIN },
+      data: { email: ownerInvitee, role: "owner" },
+    },
+  );
+  expect(response.status()).toBe(200);
+  await becomeRole(workspaceId, "admin");
+  const sent = countInvites(page, workspaceId);
+
+  // The owner invitation's row offers no Revoke to an admin.
+  await gotoReady(page, `/workspaces/${workspaceId}/team`);
+  await membersReady(page, locale);
+  await expect(invitationRow(page, locale, ownerInvitee)).toBeVisible();
+  await expect(revokeButton(page, locale, ownerInvitee)).toHaveCount(0);
+  // Known to the page: refused before sending.
+  const flyout = await openInviteFlyout(page, locale, workspaceId);
+  const email = flyout.getByLabel(t.email, { exact: true });
+  await email.fill(ownerInvitee);
+  const submit = flyout.getByRole("button", {
+    name: words.invite,
+    exact: true,
+  });
+  await submit.click();
+  await expect(email).toHaveAccessibleDescription(
+    fill(t.notReplaceable, { email: ownerInvitee }),
+  );
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(sent.count).toBe(0);
+
+  // Made elsewhere after the page read its list: the server refuses.
+  const later = newAccount(locale).email;
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    await sql`
+      insert into invitations
+        (workspace_id, email, role, token_hash, delivery, expires_at)
+      values (${workspaceId}, ${later}, 'owner',
+        ${`journey-${later}`}, 'manual', now() + interval '7 days')`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  await email.fill(later);
+  const refused = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      r.url().endsWith(`/v1/workspaces/${workspaceId}/invitations`),
+  );
+  await submit.click();
+  const answer = await refused;
+  expect(answer.status()).toBe(403);
+  expect(await answer.json()).toEqual({ error: "invitation_not_replaceable" });
+  await expect(email).toHaveAccessibleDescription(
+    fill(t.notReplaceable, { email: later }),
+  );
+  // Closed: the list is read again, and shows the newer invitation.
+  await flyout
+    .getByRole("button", { name: common(locale).cancel, exact: true })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: common(locale).discard, exact: true })
+    .click();
+  await expect(flyout).toHaveCount(0);
+  await expect(invitationRow(page, locale, later)).toBeVisible();
+  const { invitations } = (await (
+    await page.request.get(`/v1/workspaces/${workspaceId}/invitations`)
+  ).json()) as { invitations: { email: string; role: string }[] };
+  expect(
+    invitations.filter((i) => i.email === ownerInvitee || i.email === later),
+  ).toEqual([
+    expect.objectContaining({ email: later, role: "owner" }),
+    expect.objectContaining({ email: ownerInvitee, role: "owner" }),
+  ]);
 });
 
 // The states without a baseline (plan "Global Constraints"), each checked

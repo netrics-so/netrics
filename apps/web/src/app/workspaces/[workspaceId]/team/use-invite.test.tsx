@@ -2,10 +2,15 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { InvitationResponse } from "@netrics/contracts";
+import type {
+  Invitation,
+  InvitationResponse,
+  WorkspaceRole,
+} from "@netrics/contracts";
 
 import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { commonEn } from "@/messages/common/en";
 import { workspaceEn } from "@/messages/workspace/en";
 
 import { useInvite, type Invite } from "./use-invite";
@@ -34,7 +39,7 @@ const WORKSPACE = "00000000-0000-4000-8000-000000000001";
 const LINK = "https://app.example.org/invite/secret-token-for-the-test-0042";
 const TOKEN = "secret-token-for-the-test-0042";
 
-function answer(inviteUrl: string | null): InvitationResponse {
+function created(inviteUrl: string | null): InvitationResponse {
   return {
     invitation: {
       id: "00000000-0000-4000-8000-000000000003",
@@ -50,13 +55,48 @@ function answer(inviteUrl: string | null): InvitationResponse {
 }
 
 let hook: Invite;
+/** What the page passes: the reader's role and the open invitations. */
+let actorRole: WorkspaceRole = "owner";
+let open: Invitation[] = [];
 function Harness() {
-  hook = useInvite(WORKSPACE, refresh);
-  return null;
+  const invite = useInvite(WORKSPACE, { actorRole, open, onChanged: refresh });
+  hook = invite;
+  return <>{invite.dialog}</>;
 }
+
+/** An open invitation for `email` as `role`. */
+function openInvitation(email: string, role: WorkspaceRole): Invitation {
+  return {
+    id: "00000000-0000-4000-8000-000000000009",
+    email,
+    role,
+    delivery: "manual",
+    invitedByName: "Robin",
+    createdAt: "2026-12-01T10:00:00.000Z",
+    expiresAt: "2026-12-08T10:00:00.000Z",
+  };
+}
+
+async function remount(role: WorkspaceRole, invitations: Invitation[]) {
+  await unmount?.();
+  actorRole = role;
+  open = invitations;
+  ({ unmount } = await mountI18n(<Harness />));
+}
+
+const question = () =>
+  document.querySelector<HTMLElement>('[role="alertdialog"]');
+const answer = async (text: string) => {
+  const button = [
+    ...(question()?.querySelectorAll<HTMLElement>("button") ?? []),
+  ].find((candidate) => candidate.textContent === text)!;
+  await act(async () => button.click());
+};
 
 let unmount: (() => Promise<void>) | null = null;
 beforeEach(async () => {
+  actorRole = "owner";
+  open = [];
   createInvitation.mockReset();
   refresh.mockReset();
   notify.mockReset();
@@ -67,6 +107,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await unmount?.();
   unmount = null;
+  document.body.innerHTML = "";
   sessionStorage.clear();
   localStorage.clear();
 });
@@ -98,7 +139,7 @@ describe("useInvite", () => {
     const consoleCalls = (
       ["log", "info", "warn", "error", "debug"] as const
     ).map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
-    createInvitation.mockResolvedValue(answer(LINK));
+    createInvitation.mockResolvedValue(created(LINK));
     await type("Sam@example.org");
 
     expect(await submit()).toBe("link");
@@ -126,7 +167,7 @@ describe("useInvite", () => {
   });
 
   it("with mail: a notice naming the address, no link", async () => {
-    createInvitation.mockResolvedValue(answer(null));
+    createInvitation.mockResolvedValue(created(null));
     await type("sam@example.org");
     expect(await submit()).toBe("sent");
     expect(hook.link).toBeNull();
@@ -137,7 +178,7 @@ describe("useInvite", () => {
   });
 
   it("reset drops it", async () => {
-    createInvitation.mockResolvedValue(answer(LINK));
+    createInvitation.mockResolvedValue(created(LINK));
     await type("sam@example.org");
     await submit();
     await act(async () => hook.markCopied());
@@ -215,9 +256,74 @@ describe("useInvite", () => {
     });
     expect(await second).toBeNull();
     await act(async () => {
-      resolve(answer(null));
+      resolve(created(null));
       await first;
     });
     expect(createInvitation).toHaveBeenCalledTimes(1);
+  });
+
+  it("an open invitation the reader may not revoke is the field's error and sends nothing", async () => {
+    await remount("admin", [openInvitation("olive@example.org", "owner")]);
+    await type("Olive@example.org");
+    expect(await submit()).toBeNull();
+    expect(hook.emailError).toBe(
+      t.notReplaceable.replace("{email}", "Olive@example.org"),
+    );
+    expect(question()).toBeNull();
+    expect(createInvitation).not.toHaveBeenCalled();
+  });
+
+  it("an open invitation the reader may revoke: asks; Cancel sends nothing; confirming replaces it", async () => {
+    await remount("admin", [openInvitation("eli@example.org", "editor")]);
+    createInvitation.mockResolvedValue(created(LINK));
+    await type("eli@example.org");
+    let outcome: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      outcome = hook.submit();
+    });
+    expect(question()!.textContent).toContain(
+      t.replaceTitle.replace("{email}", "eli@example.org"),
+    );
+    expect(question()!.textContent).toContain(
+      t.replaceText
+        .replace("{email}", "eli@example.org")
+        .replace("{role}", workspaceEn.workspace.team.roleNames.editor),
+    );
+    await answer(commonEn.common.cancel);
+    expect(await outcome).toBeNull();
+    expect(createInvitation).not.toHaveBeenCalled();
+    expect(hook.link).toBeNull();
+
+    await act(async () => {
+      outcome = hook.submit();
+    });
+    await answer(t.replaceConfirm);
+    expect(await outcome).toBe("link");
+    expect(createInvitation).toHaveBeenCalledTimes(1);
+  });
+
+  it("an owner is asked before replacing an owner invitation, too", async () => {
+    await remount("owner", [openInvitation("olive@example.org", "owner")]);
+    await type("olive@example.org");
+    let outcome: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      outcome = hook.submit();
+    });
+    expect(question()).not.toBeNull();
+    await answer(commonEn.common.cancel);
+    expect(await outcome).toBeNull();
+  });
+
+  it("403 invitation_not_replaceable (the list was older) is the field's error and the list is read again", async () => {
+    await type("olive@example.org");
+    createInvitation.mockRejectedValueOnce(
+      new ApiError(403, "invitation_not_replaceable"),
+    );
+    expect(await submit()).toBeNull();
+    expect(hook.emailError).toBe(
+      t.notReplaceable.replace("{email}", "olive@example.org"),
+    );
+    expect(hook.error).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

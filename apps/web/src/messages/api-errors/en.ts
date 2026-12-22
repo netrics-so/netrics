@@ -125,6 +125,8 @@ export const apiErrorsEn = {
     email_confirmation_off:
       "This installation sends no mail, so addresses are not confirmed here.",
     invitation_not_found: "This invitation link is not valid.",
+    invitation_not_replaceable:
+      "That address has an open invitation only an owner can replace.",
     invitation_revoked: "This invitation was withdrawn. Ask for a new one.",
     invitation_used: "This invitation has already been used.",
     invitation_expired: "This invitation has expired. Ask for a new one.",

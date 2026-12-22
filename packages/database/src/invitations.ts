@@ -54,9 +54,58 @@ export class AcceptInvitationFailure extends Error {
 }
 
 /**
- * Creates an invitation in the current workspace context, revoking any open
- * invitation for the same address first (inviting again = resend with a
- * fresh token). Must run inside withWorkspace().
+ * Holds the address's invitations of the workspace until the transaction
+ * ends: a second invitation for the same address (two admins at once)
+ * waits, then sees the first one's result, so the open invitations a
+ * caller checks are the ones its createInvitation replaces. Must run
+ * inside withWorkspace().
+ */
+export async function lockInvitationAddress(
+  tx: Transaction,
+  workspaceId: string,
+  email: string,
+): Promise<void> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`invitation:${workspaceId}:${email.toLowerCase()}`}, 0))`,
+  );
+}
+
+/**
+ * The open (not accepted, revoked or expired) invitations of one address
+ * in a workspace, newest first. Must run inside withWorkspace(), after
+ * lockInvitationAddress() when the caller goes on to replace them.
+ */
+export async function listOpenInvitationsFor(
+  tx: Transaction,
+  workspaceId: string,
+  email: string,
+): Promise<Invitation[]> {
+  const rows = await tx
+    .select({ invitation: invitations, invitedByName: users.displayName })
+    .from(invitations)
+    .leftJoin(users, eq(users.id, invitations.invitedByUserId))
+    .where(
+      and(
+        eq(invitations.workspaceId, workspaceId),
+        eq(invitations.email, email.toLowerCase()),
+        isNull(invitations.acceptedAt),
+        isNull(invitations.revokedAt),
+        gt(invitations.expiresAt, sql`now()`),
+      ),
+    )
+    .orderBy(desc(invitations.createdAt));
+  return rows.map(({ invitation, invitedByName }) => ({
+    ...toInvitation(invitation),
+    invitedByName,
+  }));
+}
+
+/**
+ * Creates an invitation in the current workspace context. Any invitation
+ * for the same address still unaccepted and unrevoked is revoked first:
+ * the caller has revoked (and audited) the open ones already, after
+ * checking it may (the route); what is left here has expired. Must run
+ * inside withWorkspace().
  */
 export async function createInvitation(
   tx: Transaction,

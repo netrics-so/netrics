@@ -19,6 +19,8 @@ import {
   insertAuditEvent,
   listMembers,
   listOpenInvitations,
+  listOpenInvitationsFor,
+  lockInvitationAddress,
   previewInvitation,
   revokeInvitation,
   withWorkspace,
@@ -26,7 +28,7 @@ import {
   type Invitation,
   rethrowWorkspaceGone,
 } from "@netrics/database";
-import { can, canManageMember } from "@netrics/domain";
+import { can, canManageMember, type WorkspaceRole } from "@netrics/domain";
 
 import type { AuthService } from "../auth/index.js";
 import { INVITATION_TTL_MS } from "../link-lifetimes.js";
@@ -48,6 +50,19 @@ export interface InvitationRouteDeps {
 }
 
 const invitationParamsSchema = z.object({ invitationId: z.uuid() });
+
+/**
+ * Who may revoke an open invitation: one who may grant its role (only
+ * owners manage invitations that grant the owner role). The one rule for
+ * DELETE and for an invitation that replaces an open one (inviting the
+ * same address again revokes the earlier link).
+ */
+function mayRevokeInvitation(
+  actor: WorkspaceRole,
+  invitationRole: WorkspaceRole,
+): boolean {
+  return canManageMember(actor, invitationRole, "add");
+}
 // Tokens are 43-char base64url strings; bound the input before hashing.
 const tokenParamsSchema = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
@@ -136,6 +151,13 @@ export function registerInvitationRoutes(
             body: createInvitationRequestSchema,
             response: invitationResponseSchema,
             errors: [403, 404, 409, 502],
+            errorDescriptions: {
+              403:
+                "Forbidden: forbidden (the caller may not invite, or not " +
+                "with this role), or invitation_not_replaceable (the " +
+                "address has an open invitation the caller may not revoke; " +
+                "inviting an address again replaces its open invitation)",
+            },
           }),
         },
         async (request, reply) => {
@@ -165,7 +187,44 @@ export function registerInvitationRoutes(
               // nothing about other workspaces or the installation.
               const members = await listMembers(tx, access.workspaceId);
               if (members.some((m) => m.email.toLowerCase() === email)) {
-                return null;
+                return "member" as const;
+              }
+              // Inviting an address again replaces its open invitation (the
+              // earlier link stops working): a revoke, so only by one who
+              // may revoke it (DELETE's rule), and audited as one. Held per
+              // address, so two replacements at once see each other.
+              await lockInvitationAddress(tx, access.workspaceId, email);
+              const replaced = await listOpenInvitationsFor(
+                tx,
+                access.workspaceId,
+                email,
+              );
+              // The caller may list them (members:add): naming the refusal
+              // tells nothing it could not read.
+              if (
+                replaced.some(
+                  (open) =>
+                    !mayRevokeInvitation(
+                      access.role,
+                      workspaceRoleSchema.parse(open.role),
+                    ),
+                )
+              ) {
+                return "not_replaceable" as const;
+              }
+              for (const open of replaced) {
+                await revokeInvitation(tx, access.workspaceId, open.id);
+                await insertAuditEvent(tx, {
+                  workspaceId: access.workspaceId,
+                  actorUserId: access.callerId,
+                  action: "invitation.revoked",
+                  target: open.id,
+                  metadata: {
+                    email: open.email,
+                    role: open.role,
+                    reason: "replaced",
+                  },
+                });
               }
               const invitation = await createInvitation(tx, {
                 workspaceId: access.workspaceId,
@@ -181,14 +240,24 @@ export function registerInvitationRoutes(
                 actorUserId: access.callerId,
                 action: "invitation.created",
                 target: invitation.id,
-                metadata: { email, role: body.role, delivery },
+                metadata: {
+                  email,
+                  role: body.role,
+                  delivery,
+                  ...(replaced.length > 0
+                    ? { replaces: replaced.map((open) => open.id) }
+                    : {}),
+                },
               });
               const workspace = await findWorkspace(tx, access.workspaceId);
               return { invitation, workspaceName: workspace!.name };
             },
           );
-          if (!created) {
+          if (created === "member") {
             return sendError(reply, 409, "membership_exists");
+          }
+          if (created === "not_replaceable") {
+            return sendError(reply, 403, "invitation_not_replaceable");
           }
 
           const inviteUrl = new URL(
@@ -289,7 +358,7 @@ export function registerInvitationRoutes(
               }
               // Only owners may manage invitations that grant the owner role.
               const role = workspaceRoleSchema.parse(target.role);
-              if (!canManageMember(access.role, role, "add")) {
+              if (!mayRevokeInvitation(access.role, role)) {
                 return "forbidden" as const;
               }
               await revokeInvitation(tx, access.workspaceId, target.id);

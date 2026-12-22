@@ -2,10 +2,13 @@
 
 import {
   createInvitationRequestSchema,
+  type Invitation,
   type WorkspaceRole,
 } from "@netrics/contracts";
-import { useRef, useState } from "react";
+import { canManageMember } from "@netrics/domain";
+import { useRef, useState, type ReactNode } from "react";
 
+import { useConfirmation } from "@/components/confirm-dialog";
 import { ApiError, apiErrorMessage, createInvitation } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
@@ -22,6 +25,14 @@ import { useNotify } from "@/lib/notify/notify-provider";
  *   in the URL or the history's state, not in a notice, a storage, a log
  *   or an attribute) and dropped by reset() and with the component that
  *   holds the hook (the flyout's panel, which leaves with the flyout).
+ *
+ * An address with an open invitation: inviting it again replaces that
+ * invitation (the server revokes it, and its link stops working). Where
+ * the reader may not revoke it (an owner invitation, for an admin) the
+ * field says so and nothing is sent; where it may, the flyout asks first
+ * and Cancel keeps the earlier one. The server checks again: 403
+ * invitation_not_replaceable is the same field error (the page's list
+ * was older), and the list is read again.
  *
  * Refusals: 409 membership_exists is the email field's error; 502
  * email_delivery_failed (the invitation was made, its mail not sent) and
@@ -66,15 +77,26 @@ export type Invite = {
 const ROLE_FIRST: WorkspaceRole = "viewer";
 const emailSchema = createInvitationRequestSchema.shape.email;
 
-export function useInvite(
-  workspaceId: string,
+export type InviteOptions = {
+  /** The reader's role: which open invitations it may replace. */
+  actorRole?: WorkspaceRole;
+  /** The workspace's open invitations as the page last read them. */
+  open?: readonly Invitation[];
   /**
    * The workspace's invitations (or the reader's role) may have changed:
    * the caller reads the list again once the flyout has closed.
    */
-  onChanged: () => void = () => {},
-): Invite {
+  onChanged?: () => void;
+};
+
+export function useInvite(
+  workspaceId: string,
+  { actorRole = "viewer", open = [], onChanged = () => {} }: InviteOptions = {},
+): Invite & { dialog: ReactNode } {
   const t = useT("workspace.team.inviteFlyout");
+  const team = useT("workspace.team");
+  const common = useT("common");
+  const confirm = useConfirmation();
   const locale = useLocale();
   const notify = useNotify();
   const [email, setEmailValue] = useState("");
@@ -106,8 +128,35 @@ export function useInvite(
       return null;
     }
     sending.current = true;
-    setPending(true);
     setEmailError(null);
+    // An open invitation for the address is replaced by this one (the
+    // server revokes it): refused where the reader may not revoke it,
+    // asked where it may. The server decides again (403
+    // invitation_not_replaceable, below).
+    const lower = address.toLowerCase();
+    const earlier = open.find((each) => each.email.toLowerCase() === lower);
+    if (earlier) {
+      if (!canManageMember(actorRole, earlier.role, "add")) {
+        setEmailError(t("notReplaceable", { email: address }));
+        sending.current = false;
+        return null;
+      }
+      const sure = await confirm.ask({
+        title: t("replaceTitle", { email: address }),
+        text: t("replaceText", {
+          email: address,
+          role: team(`roleNames.${earlier.role}`),
+        }),
+        confirm: t("replaceConfirm"),
+        cancel: common("cancel"),
+        destructive: true,
+      });
+      if (!sure) {
+        sending.current = false;
+        return null;
+      }
+    }
+    setPending(true);
     setFailure(null);
     try {
       const { invitation, inviteUrl } = await createInvitation(
@@ -136,6 +185,16 @@ export function useInvite(
         if (cause.status === 502 && cause.code === "email_delivery_failed") {
           // Made, not mailed: its row is in the list read again.
           fail(t("deliveryFailed"));
+          onChanged();
+          return null;
+        }
+        if (
+          cause.status === 403 &&
+          cause.code === "invitation_not_replaceable"
+        ) {
+          // The list was older than the server's: its open invitation is
+          // one the reader may not revoke.
+          setEmailError(t("notReplaceable", { email: address }));
           onChanged();
           return null;
         }
@@ -185,5 +244,7 @@ export function useInvite(
     markCopied: () => setCopied(true),
     submit,
     reset,
+    /** The replace question: render it beside the flyout. */
+    dialog: confirm.dialog,
   };
 }

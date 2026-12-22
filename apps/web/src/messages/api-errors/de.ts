@@ -133,6 +133,8 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
     email_confirmation_off:
       "Diese Installation sendet keine Mails, deshalb werden Adressen hier nicht bestätigt.",
     invitation_not_found: "Dieser Einladungslink ist ungültig.",
+    invitation_not_replaceable:
+      "Für diese Adresse gibt es eine offene Einladung, die nur ein Inhaber ersetzen kann.",
     invitation_revoked:
       "Diese Einladung wurde zurückgezogen. Bitte um eine neue.",
     invitation_used: "Diese Einladung wurde schon verwendet.",

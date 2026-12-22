@@ -12322,7 +12322,7 @@
             }
           },
           "403": {
-            "description": "Role does not allow this action",
+            "description": "Forbidden: forbidden (the caller may not invite, or not with this role), or invitation_not_replaceable (the address has an open invitation the caller may not revoke; inviting an address again replaces its open invitation)",
             "content": {
               "application/json": {
                 "schema": {
@@ -12337,7 +12337,7 @@
                     "error"
                   ],
                   "additionalProperties": false,
-                  "description": "Role does not allow this action"
+                  "description": "Forbidden: forbidden (the caller may not invite, or not with this role), or invitation_not_replaceable (the address has an open invitation the caller may not revoke; inviting an address again replaces its open invitation)"
                 }
               }
             }

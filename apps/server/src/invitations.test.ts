@@ -399,6 +399,209 @@ describe("invitation lifecycle (manual delivery)", () => {
   });
 });
 
+/*
+ * Inviting an address again replaces its open invitation (the earlier link
+ * stops working): a revoke, so only by one who may revoke that invitation
+ * (DELETE's rule: only owners manage owner invitations), refused with 403
+ * invitation_not_replaceable otherwise, and audited as a revocation and a
+ * creation in one transaction.
+ */
+describe("replacing an open invitation", () => {
+  let inst: Instance;
+  let owner: string;
+  let admin: string;
+  let workspaceId: string;
+
+  beforeAll(async () => {
+    inst = await createInstance({ signup: "open", delivers: false });
+    owner = (await signUp(inst.app, "owner@example.com")).cookie!;
+    await call(inst.app, "POST", "/v1/bootstrap", owner, {
+      workspaceName: "Acme",
+    });
+    workspaceId = await firstWorkspaceId(inst.app, owner);
+    const token = tokenOf(
+      await invite(inst.app, owner, workspaceId, "ada@example.com", "admin"),
+    );
+    admin = (await signUp(inst.app, "ada@example.com")).cookie!;
+    await call(inst.app, "POST", `/v1/invitations/${token}/accept`, admin);
+  }, 60_000);
+
+  async function openFor(email: string) {
+    const list = await call(
+      inst.app,
+      "GET",
+      `/v1/workspaces/${workspaceId}/invitations`,
+      owner,
+    );
+    return invitationListResponseSchema
+      .parse(list.json())
+      .invitations.filter((i) => i.email === email);
+  }
+
+  async function auditOf(target: string) {
+    return inst.admin<{ action: string; metadata: Record<string, unknown> }[]>`
+      select action, metadata from audit_events
+      where workspace_id = ${workspaceId} and target = ${target}
+      order by created_at, action`;
+  }
+
+  it("an admin may not replace an owner invitation: 403, nothing changes", async () => {
+    const first = await invite(
+      inst.app,
+      owner,
+      workspaceId,
+      "olive@example.com",
+      "owner",
+    );
+    const { invitation } = invitationResponseSchema.parse(first.json());
+    for (const role of ["viewer", "editor", "admin"] as const) {
+      const again = await invite(
+        inst.app,
+        admin,
+        workspaceId,
+        "Olive@Example.com",
+        role,
+      );
+      expect(again.statusCode).toBe(403);
+      expect(again.json()).toEqual({ error: "invitation_not_replaceable" });
+    }
+    // The same refusal as DELETE of it.
+    expect(
+      (
+        await call(
+          inst.app,
+          "DELETE",
+          `/v1/workspaces/${workspaceId}/invitations/${invitation.id}`,
+          admin,
+        )
+      ).statusCode,
+    ).toBe(403);
+    expect((await openFor("olive@example.com")).map((i) => i.id)).toEqual([
+      invitation.id,
+    ]);
+    expect((await auditOf(invitation.id)).map((e) => e.action)).toEqual([
+      "invitation.created",
+    ]);
+    const olive = (await signUp(inst.app, "olive@example.com")).cookie!;
+    expect(
+      (
+        await call(
+          inst.app,
+          "POST",
+          `/v1/invitations/${tokenOf(first)}/accept`,
+          olive,
+        )
+      ).statusCode,
+    ).toBe(200);
+  });
+
+  it("an owner replaces any invitation, an owner one too", async () => {
+    for (const [from, to] of [
+      ["owner", "viewer"],
+      ["viewer", "owner"],
+      ["admin", "admin"],
+    ] as const) {
+      const email = `own-${from}-${to}@example.com`;
+      const first = await invite(inst.app, owner, workspaceId, email, from);
+      const old = invitationResponseSchema.parse(first.json()).invitation;
+      const second = await invite(inst.app, owner, workspaceId, email, to);
+      expect(second.statusCode).toBe(200);
+      const fresh = invitationResponseSchema.parse(second.json()).invitation;
+      expect((await openFor(email)).map((i) => [i.id, i.role])).toEqual([
+        [fresh.id, to],
+      ]);
+      expect(
+        (
+          await call(inst.app, "GET", `/v1/invitations/${tokenOf(first)}`)
+        ).json(),
+      ).toMatchObject({ status: "revoked" });
+      expect(old.id).not.toBe(fresh.id);
+    }
+  });
+
+  it("an admin replaces a viewer, editor or admin invitation, as DELETE allows", async () => {
+    for (const role of ["viewer", "editor", "admin"] as const) {
+      const email = `adm-${role}@example.com`;
+      const first = await invite(inst.app, owner, workspaceId, email, role);
+      expect(first.statusCode).toBe(200);
+      const second = await invite(
+        inst.app,
+        admin,
+        workspaceId,
+        email,
+        "viewer",
+      );
+      expect(second.statusCode).toBe(200);
+      expect((await openFor(email)).map((i) => i.role)).toEqual(["viewer"]);
+    }
+  });
+
+  it("a replacement is audited as the old one's revocation and the new one's creation", async () => {
+    const email = "audit@example.com";
+    const first = invitationResponseSchema.parse(
+      (await invite(inst.app, owner, workspaceId, email, "editor")).json(),
+    ).invitation;
+    const second = invitationResponseSchema.parse(
+      (await invite(inst.app, admin, workspaceId, email, "viewer")).json(),
+    ).invitation;
+    expect(await auditOf(first.id)).toEqual([
+      {
+        action: "invitation.created",
+        metadata: { email, role: "editor", delivery: "manual" },
+      },
+      {
+        action: "invitation.revoked",
+        metadata: { email, role: "editor", reason: "replaced" },
+      },
+    ]);
+    expect(await auditOf(second.id)).toEqual([
+      {
+        action: "invitation.created",
+        metadata: {
+          email,
+          role: "viewer",
+          delivery: "manual",
+          replaces: [first.id],
+        },
+      },
+    ]);
+    // A plain invitation names nothing it replaces.
+    const plain = invitationResponseSchema.parse(
+      (await invite(inst.app, owner, workspaceId, "plain@example.com")).json(),
+    ).invitation;
+    expect((await auditOf(plain.id))[0]!.metadata).not.toHaveProperty(
+      "replaces",
+    );
+  });
+
+  it("two replacements at once leave one open invitation, each replaced one audited once", async () => {
+    const email = "race@example.com";
+    const first = invitationResponseSchema.parse(
+      (await invite(inst.app, owner, workspaceId, email, "editor")).json(),
+    ).invitation;
+    const answers = await Promise.all([
+      invite(inst.app, owner, workspaceId, email, "viewer"),
+      invite(inst.app, admin, workspaceId, email, "editor"),
+      invite(inst.app, owner, workspaceId, email, "admin"),
+    ]);
+    expect(answers.map((a) => a.statusCode)).toEqual([200, 200, 200]);
+    const ids = answers.map(
+      (a) => invitationResponseSchema.parse(a.json()).invitation.id,
+    );
+    const open = await openFor(email);
+    expect(open).toHaveLength(1);
+    expect(ids).toContain(open[0]!.id);
+    // Every invitation but the last is revoked exactly once.
+    const revoked = await inst.admin<{ target: string }[]>`
+      select target from audit_events
+      where workspace_id = ${workspaceId} and action = 'invitation.revoked'
+        and metadata->>'email' = ${email}`;
+    expect(revoked.map((r) => r.target).sort()).toEqual(
+      [first.id, ...ids].filter((id) => id !== open[0]!.id).sort(),
+    );
+  });
+});
+
 describe("email delivery", () => {
   it("emails the link and never returns it to the admin", async () => {
     const inst = await createInstance({ signup: "open", delivers: true });
