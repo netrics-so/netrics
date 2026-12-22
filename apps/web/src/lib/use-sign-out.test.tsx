@@ -22,6 +22,7 @@ vi.mock("./notify/notify-provider", () => ({
 }));
 
 let state: SignOut;
+const KEPT = "netrics.deletedWorkspace";
 function Probe() {
   state = useSignOut();
   return null;
@@ -54,6 +55,16 @@ describe("useSignOut", () => {
     push.mockImplementation(() => order.push("push"));
     await act(() => state.signOut());
     expect(order).toEqual(["notices", "push"]);
+  });
+
+  it("drops a deleted workspace's kept name, not when signing out failed", async () => {
+    window.sessionStorage.setItem(KEPT, '{"name":"Acme","userId":"u","at":1}');
+    signOut.mockRejectedValue(new Error("offline"));
+    await act(() => state.signOut());
+    expect(window.sessionStorage.getItem(KEPT)).not.toBeNull();
+    signOut.mockResolvedValue({ data: { success: true }, error: null });
+    await act(() => state.signOut());
+    expect(window.sessionStorage.getItem(KEPT)).toBeNull();
   });
 
   it("keeps the notices when signing out failed", async () => {

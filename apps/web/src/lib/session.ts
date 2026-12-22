@@ -4,6 +4,7 @@ import { cache } from "react";
 import { z } from "zod";
 
 import { apiFetch, forwardedHeaders } from "./api-fetch";
+import { loginHref } from "./entry-links";
 
 const getSessionResponseSchema = z
   .object({
@@ -59,7 +60,7 @@ export const requireSession = cache(async function requireSession(): Promise<{
   const forwarded = forwardedHeaders(await headers());
   const user = await getSessionUser(forwarded);
   if (!user) {
-    redirect("/login");
+    redirect(loginHref());
   }
   return { forwarded, user };
 });

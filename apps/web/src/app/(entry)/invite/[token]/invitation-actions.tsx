@@ -26,6 +26,7 @@ import { useEntryForm } from "@/components/entry/use-entry-form";
 import { overviewHref } from "@/lib/admin-links";
 import { acceptInvitation, ApiError, apiErrorMessage } from "@/lib/api";
 import { signOut, signUp } from "@/lib/auth";
+import { forgetDeletedWorkspace } from "@/lib/deleted-workspace";
 import { homeHref, inviteHref, loginHref } from "@/lib/entry-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { endNoticeSession } from "@/lib/notify/notify-provider";
@@ -368,9 +369,11 @@ function OtherAccountBlock({
       setFailed(true);
       return;
     }
-    // The session's notices go with it (as useSignOut does), and the
-    // signed-out block takes this one's place: no page to wait for.
+    // The session's notices go with it (as useSignOut does), so does a
+    // deleted workspace's kept name, and the signed-out block takes this
+    // one's place: no page to wait for.
     endNoticeSession();
+    forgetDeletedWorkspace();
     onSignedOut();
   }
 

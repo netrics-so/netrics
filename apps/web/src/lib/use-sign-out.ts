@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { signOut } from "./auth";
+import { forgetDeletedWorkspace } from "./deleted-workspace";
+import { loginHref } from "./entry-links";
 import { confirmLeave } from "./leave-check";
 import { endNoticeSession } from "./notify/notify-provider";
 
@@ -46,8 +48,10 @@ export function useSignOut(): SignOut {
       }
       // The session's notices go with it: none of them is shown or read
       // out on the signed-out page, and their late updates show nothing.
+      // So does a deleted workspace's name kept for its notice.
       endNoticeSession();
-      router.push("/login");
+      forgetDeletedWorkspace();
+      router.push(loginHref());
       router.refresh();
       return "signed-out";
     },
