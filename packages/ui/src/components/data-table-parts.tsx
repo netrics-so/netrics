@@ -762,11 +762,13 @@ export function DataTableName({
             </Truncate>
             {/* Stacked, a space (dropped where the line wraps) parts
                 them; in columns the margin (the space is no flex item).
-                -my-0.5: the chip (24 px) takes no more height than the
-                name's 20 px line, so the row keeps its height. */}{" "}
+                -my-0.5 and align-top: the chip (24 px) takes exactly the
+                name's 20 px line, so the row keeps its height and the
+                line box stays a whole number of pixels (align-middle
+                would offset it by a fraction of the x-height). */}{" "}
             <span
               data-slot="data-table-name-badges"
-              className="-my-0.5 ms-[var(--dt-name-gap,0.5rem)] inline-flex shrink-0 items-center gap-1 align-middle"
+              className="-my-0.5 ms-[var(--dt-name-gap,0.5rem)] inline-flex shrink-0 items-center gap-1 align-top"
             >
               {badges}
             </span>
