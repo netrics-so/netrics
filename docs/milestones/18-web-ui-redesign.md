@@ -183,7 +183,7 @@ stage that owns it. "Studio" is the separate Studio editor project.
 - #1273 (before the merge): on iOS the on-screen keyboard does not
   shrink `dvh`, so a bottom sheet with a focused field may sit under it;
   not checked on a real iPhone in stages 2 and 3.
-- Stage 4: tokens apply only under `<html data-theme>`, so pages outside the root layout (the global error page) get none.
+- Stage 4 (closed by Task 19): tokens apply only under `<html data-theme>`, so a page outside the root layout got none. The one such page, `app/global-error.tsx`, now renders its own `<html lang data-theme="system">` with the admin stylesheet and the fonts' classes; its words come from both catalogs by the document's language (`global-error.test.tsx`).
 - Stage 4: the account page's sign-out error is tested through its hook only, not rendered.
 - Studio: the Studio page keeps the old tokens through `tv.css`; its stage padding is 14 px, so the canvas is 12 px narrower between 900 and 1279 px.
 - Studio: leaving during a save that is still running asks to discard although the save lands a moment later.

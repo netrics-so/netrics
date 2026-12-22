@@ -159,5 +159,39 @@ export const shellDe: Catalog<typeof shellEn> = {
     },
     attention:
       "{count, plural, one {# Quelle braucht Aufmerksamkeit} other {# Quellen brauchen Aufmerksamkeit}}",
+    status: {
+      title: "Status",
+      checkedAt: "Geprüft um {time}",
+      checkAgain: "Erneut prüfen",
+      unreachableTitle: "Die API ist nicht erreichbar",
+      unreachableReason: "Grund: {error}",
+      service: "Dienst",
+      api: "API",
+      ready: "Bereit",
+      database: "Datenbank",
+      versions: "Versionen",
+      web: "Web",
+      chips: {
+        live: "Läuft",
+        unreachable: "Nicht erreichbar",
+        ready: "Bereit",
+        notReady: "Nicht bereit",
+        up: "Erreichbar",
+        down: "Nicht erreichbar",
+        unknown: "Unbekannt",
+      },
+    },
+    notFound: {
+      title: "Diese Seite gibt es nicht",
+      description:
+        "Der Link ist vielleicht alt, oder er führt zu einem Workspace, in dem du kein Mitglied bist.",
+    },
+    globalError: {
+      title: "netrics konnte diese Seite nicht laden",
+      description:
+        "Bei uns ist etwas schiefgegangen. Lade die Seite neu; wenn es weiter fehlschlägt, hilft uns die Referenz, die Ursache zu finden.",
+      reload: "Neu laden",
+      reference: "Referenz",
+    },
   },
 };

@@ -202,5 +202,55 @@ export const shellEn = {
     /** The badge on Sync health, for screen readers. */
     attention:
       "{count, plural, one {# source needs attention} other {# sources need attention}}",
+    /**
+     * The public status page (`/status`, stage 4 Task 19): is the
+     * service up, and which version runs.
+     */
+    status: {
+      title: "Status",
+      /** The header's line: when the server checked, in the viewer's zone. */
+      checkedAt: "Checked at {time}",
+      checkAgain: "Check again",
+      /** The Banner when the API cannot be reached; the reason as today. */
+      unreachableTitle: "The API cannot be reached",
+      unreachableReason: "Reason: {error}",
+      service: "Service",
+      api: "API",
+      ready: "Ready",
+      database: "Database",
+      versions: "Versions",
+      web: "Web",
+      chips: {
+        live: "Live",
+        unreachable: "Unreachable",
+        ready: "Ready",
+        notReady: "Not ready",
+        up: "Up",
+        down: "Down",
+        unknown: "Unknown",
+      },
+    },
+    /**
+     * The app's not-found page (app/not-found.tsx): one page for an
+     * unknown URL and for a workspace the person is not a member of. Its
+     * action is the site frame's "Back to the app" or "Sign in".
+     */
+    notFound: {
+      title: "This page does not exist",
+      description:
+        "The link may be old, or it leads to a workspace you are not a member of.",
+    },
+    /**
+     * The global error page (app/global-error.tsx): it replaces the root
+     * layout, so it has no catalog provider and imports these from both
+     * catalogs.
+     */
+    globalError: {
+      title: "netrics could not load this page",
+      description:
+        "Something went wrong on our side. Reload the page; if it keeps failing, the reference helps us find out why.",
+      reload: "Reload",
+      reference: "Reference",
+    },
   },
 } as const;

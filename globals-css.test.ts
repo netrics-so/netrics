@@ -100,6 +100,10 @@ const removed = [
   // (stage 4, Task 23).
   "page-header",
   "page-meta",
+  // The old status page's coloured dots and its "Checked at" line,
+  // replaced by StatusChips and the page header (stage 4, Task 19).
+  "dot",
+  "meta",
 ];
 
 // Read by the dashboard surfaces, the Studio and the stage 4 pages.

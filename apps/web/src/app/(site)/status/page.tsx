@@ -1,114 +1,134 @@
 import type { Metadata } from "next";
 
-import { fetchApiHealth } from "@/lib/api";
+import { Banner } from "@netrics/ui/components/banner";
+import { Card } from "@netrics/ui/components/card";
+import { KeyValueList } from "@netrics/ui/components/key-value-list";
+import { Page } from "@netrics/ui/components/page";
+import { PageHeader } from "@netrics/ui/components/page-header";
+import {
+  StatusChip,
+  type StatusTone,
+} from "@netrics/ui/components/status-chip";
+
+import { fetchApiHealth, type ApiHealth } from "@/lib/api";
 import { buildInfo } from "@/lib/build-info";
 import { getT } from "@/lib/i18n/server";
 
+import { CheckAgain } from "./check-again";
 import { RenderedAt } from "./rendered-at";
 
+// Health is read on every request: never a cached page, never stale.
 export const dynamic = "force-dynamic";
 
-function StatusValue({
-  state,
-  text,
-}: {
-  state: "up" | "down" | "unknown";
-  text: string;
-}) {
-  return (
-    <span className="value">
-      <span className={`dot ${state}`} />
-      {text}
-    </span>
-  );
-}
-
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getT("statusPage");
+  const t = await getT("shell.status");
   return { title: `${t("title")} · netrics` };
 }
 
+/** The words of the Service card's chips (`shell.status.chips`). */
+type Chip =
+  "live" | "unreachable" | "ready" | "notReady" | "up" | "down" | "unknown";
+
+/** A row's state: the chip's tone and word. */
+type RowState = { tone: StatusTone; chip: Chip };
+
+const UNKNOWN: RowState = { tone: "neutral", chip: "unknown" };
+
+/** The three rows of the Service card, from what the API answered. */
+function serviceStates(health: ApiHealth): {
+  api: RowState;
+  ready: RowState;
+  database: RowState;
+} {
+  return {
+    api: health.live
+      ? { tone: "ok", chip: "live" }
+      : { tone: "error", chip: "unreachable" },
+    ready: health.ready
+      ? health.ready.status === "ready"
+        ? { tone: "ok", chip: "ready" }
+        : { tone: "error", chip: "notReady" }
+      : UNKNOWN,
+    database: health.ready
+      ? health.ready.database === "up"
+        ? { tone: "ok", chip: "up" }
+        : { tone: "error", chip: "down" }
+      : UNKNOWN,
+  };
+}
+
+/**
+ * The public status page (spec "Status", owner decision 6: unchanged in
+ * what it says): is the service up, and which version runs, for anyone,
+ * signed in or not. It is what people open when something is down, so it
+ * renders whatever the API answers, or without an answer at all.
+ *
+ * - `PageHeader` "Status", "Checked at {time}" in the viewer's zone
+ *   (RenderedAt), "Check again" (CheckAgain: `router.refresh()`).
+ * - One `Banner` when the API cannot be reached, with the reason.
+ * - `Card` "Service": API, Ready, Database as StatusChips.
+ * - `Card` "Versions": the web app's and the API's version and commit,
+ *   the commit in the mono face.
+ */
 export default async function StatusPage() {
-  const [health, t] = await Promise.all([fetchApiHealth(), getT("statusPage")]);
-
-  const liveState = health.live ? "up" : "down";
-  const readyState = health.ready
-    ? health.ready.status === "ready"
-      ? "up"
-      : "down"
-    : "unknown";
-  const databaseState = health.ready
-    ? health.ready.database === "up"
-      ? "up"
-      : "down"
-    : "unknown";
-
-  const { version: webVersion, commit: webCommit } = buildInfo();
-  const apiVersion = health.live ? health.live.version : t("unknown");
-  const apiCommit = health.live ? health.live.commit : t("unknown");
+  const [health, t] = await Promise.all([
+    fetchApiHealth(),
+    getT("shell.status"),
+  ]);
+  const states = serviceStates(health);
+  const chip = ({ tone, chip }: RowState) => (
+    <StatusChip tone={tone}>{t(`chips.${chip}`)}</StatusChip>
+  );
+  const version = (value: { version: string; commit: string } | null) =>
+    value ? (
+      <>
+        {value.version} (<code className="font-mono">{value.commit}</code>)
+      </>
+    ) : (
+      t("chips.unknown")
+    );
 
   return (
-    // The old 720 px column inside the site frame, until this page is
-    // rebuilt (stage 4).
-    <div className="max-w-180">
-      <h1>{t("title")}</h1>
-      <p className="subtitle">{t("subtitle")}</p>
-
-      <div className="card">
-        <div className="row">
-          <span className="label">{t("webVersion")}</span>
-          <span className="value">
-            {webVersion} ({webCommit})
-          </span>
-        </div>
-        <div className="row">
-          <span className="label">{t("apiVersion")}</span>
-          <span className="value">
-            {apiVersion} ({apiCommit})
-          </span>
-        </div>
-        <div className="row">
-          <span className="label">{t("apiLive")}</span>
-          <StatusValue
-            state={liveState}
-            text={health.live ? t("live") : t("unreachable")}
-          />
-        </div>
-        <div className="row">
-          <span className="label">{t("apiReady")}</span>
-          <StatusValue
-            state={readyState}
-            text={
-              health.ready
-                ? health.ready.status === "ready"
-                  ? t("ready")
-                  : t("notReady")
-                : t("unknown")
-            }
-          />
-        </div>
-        <div className="row">
-          <span className="label">{t("database")}</span>
-          <StatusValue
-            state={databaseState}
-            text={
-              health.ready
-                ? health.ready.database === "up"
-                  ? t("up")
-                  : t("down")
-                : t("unknown")
-            }
-          />
+    <Page>
+      <PageHeader
+        title={t("title")}
+        description={<RenderedAt at={new Date().toISOString()} />}
+        primaryAction={<CheckAgain />}
+      />
+      {/* Page sizes its children; the 720 px column of facts outside a
+          workspace is the one inside. */}
+      <div>
+        <div className="flex max-w-180 min-w-0 flex-col gap-6">
+          {health.error ? (
+            <Banner tone="error" title={t("unreachableTitle")}>
+              {t("unreachableReason", { error: health.error })}
+            </Banner>
+          ) : null}
+          <Card title={t("service")} headingLevel={2}>
+            <KeyValueList
+              data-testid="status-service"
+              items={[
+                { id: "api", term: t("api"), value: chip(states.api) },
+                { id: "ready", term: t("ready"), value: chip(states.ready) },
+                {
+                  id: "database",
+                  term: t("database"),
+                  value: chip(states.database),
+                },
+              ]}
+            />
+          </Card>
+          <Card title={t("versions")} headingLevel={2}>
+            <KeyValueList
+              data-testid="status-versions"
+              items={[
+                { id: "web", term: t("web"), value: version(buildInfo()) },
+                { id: "api", term: t("api"), value: version(health.live) },
+              ]}
+            />
+          </Card>
         </div>
       </div>
-
-      {health.error ? (
-        <div className="error">
-          {t("apiUnreachable", { error: health.error })}
-        </div>
-      ) : null}
-
-      <RenderedAt at={new Date().toISOString()} />
-    </div>
+    </Page>
   );
 }
