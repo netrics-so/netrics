@@ -271,6 +271,10 @@ describe("SettingsForm", () => {
     const button = byRole("button", t.deletion.button, card);
     expect(button.getAttribute("aria-disabled")).toBe("true");
     expect(accessibleDescription(button)).toBe(t.deletion.onlyWorkspace);
+    // And visible at rest, in the card: not only a tooltip.
+    expect([...card.querySelectorAll("p")].map((p) => p.textContent)).toContain(
+      t.deletion.onlyWorkspace,
+    );
     await click(button);
     expect(queryByRole("alertdialog")).toBeNull();
     await click(byRole("button", t.deletion.newWorkspace, card));

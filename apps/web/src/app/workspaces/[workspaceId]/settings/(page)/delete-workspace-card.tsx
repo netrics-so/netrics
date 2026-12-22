@@ -148,6 +148,13 @@ export function DeleteWorkspaceCard({
             {error}
           </p>
         ) : null}
+        {onlyWorkspace ? (
+          // Why the button is disabled, visible at rest (not only as its
+          // tooltip and its description for assistive technology).
+          <p className="m-0 text-sm leading-5 text-ink-muted">
+            {t("onlyWorkspace")}
+          </p>
+        ) : null}
         <Actions>
           {onlyWorkspace ? (
             <>

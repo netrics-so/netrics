@@ -1140,8 +1140,8 @@ Layout: the settings page pattern.
   only workspace: the button is disabled with "This is your only
   workspace. Create another one first." as its reason (the package's
   `disabledReason`: a tooltip on hover and keyboard focus, shown when the
-  button is pressed, and its accessible description; no line in the card
-  at rest) and the card offers "New
+  button is pressed, and its accessible description), the same sentence
+  is a line in the card at rest, above the buttons, and the card offers "New
   workspace" (the shell's flyout, below). 409 `workspace_busy` and
   `workspace_last` are said in the card as its error line and as a notice.
 
@@ -2604,3 +2604,6 @@ above, where its statement lives; this list says what changed.
   an editing tool and keeps the shell's notices (UI review I2, admin
   review M11). This replaces "TV mode opened in a browser" in "Notices
   outside the shell".
+- The only workspace's disabled "Delete workspace" also says its reason
+  as a line in the danger card at rest, not only as the button's tooltip
+  and description (admin review M13).
