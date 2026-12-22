@@ -2,14 +2,16 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { LEGACY_WEB } from "./eslint.config.mjs";
+
 // The old CSS of the admin shrinks stage by stage (milestone 18). After
-// stage 3 (the Build area) globals.css keeps only what TV mode, the kiosk,
-// the Studio and the stage 4 pages still read. The lists follow the stage 3
-// spec, "How the legacy CSS shrinks".
-const css = readFileSync("apps/web/src/app/globals.css", "utf8").replace(
-  /\/\*[\s\S]*?\*\//g,
-  "",
-);
+// stage 4 (the Admin area, sign-in and the first run) globals.css keeps
+// only the Signal tokens and what TV mode, the kiosk, the Studio and its
+// editors (the goal form, the expression builder, the format editor) still
+// read. The lists follow the stage 3 and stage 4 specs, "How the legacy CSS
+// shrinks".
+const source = readFileSync("apps/web/src/app/globals.css", "utf8");
+const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** The selectors of every rule, comments removed. */
 const selectors = [...css.matchAll(/([^{}]+)\{/g)].map((match) =>
@@ -114,20 +116,54 @@ const removed = [
   // The old account page's role chip, its last reader, gone with Task 18
   // (found while rebasing Task 19).
   "role-badge",
+  // Read by nothing at the stage 4 close-out (Task 24): the old pages'
+  // column, their two form layouts, the workspace-creation checkbox, the
+  // attention notice and the old tables.
+  "container",
+  "stack",
+  "inline",
+  "checkbox",
+  "table",
 ];
 
-// Read by the dashboard surfaces, the Studio and the stage 4 pages.
+// Read by the dashboard surfaces, the Studio and its editors (stage 5):
+// one class per section of the file, and the shared bare classes they
+// still name.
 const kept = [
-  "theme-preview",
-  "tp-",
+  // Dashboards: TV mode's and the Studio's loading.tsx, and the tiles.
+  "tile-grid",
+  "tile-skeleton",
   "tile",
   "sparkline",
+  // Themes: the theme preview.
+  "theme-preview",
+  "tp-",
+  // Studio slides.
+  "studio-slide-enter",
+  "slide-tabs",
+  // Display modes and scroll view.
+  "format-switcher",
   "device-screen",
+  // Studio inspector.
+  "inspector-section",
   "studio-dialog",
   "assign-list",
   "measure-fields",
   "group-by-choice",
   "studio-update-note",
+  // Shared bare classes the Studio, the goal form, the expression builder
+  // and the format editor still name.
+  "field",
+  "help",
+  "label",
+  "notice",
+  "error",
+  "muted",
+  "actions",
+  "primary",
+  "danger",
+  "link-button",
+  "visually-hidden",
   // Built from a template in a className, not written whole: the Studio
   // inspector's accent hint is `help contrast-${level}` (pass, warn, fail).
   "contrast-warn",
@@ -183,7 +219,7 @@ function named(names: ClassNames, name: string): boolean {
   );
 }
 
-describe("globals.css after the Build area", () => {
+describe("globals.css after the Admin area", () => {
   it("defines no class that no code names", () => {
     const names = classNames();
     const classes = new Set(
@@ -215,6 +251,14 @@ describe("globals.css after the Build area", () => {
       expect(selectors).toContain(`.studio .help.contrast-${level}`);
   });
 
+  it("defines no attention notice and no replace-key form rules", () => {
+    // `.notice` stays for the Studio's "unsaved" line; its `.warning`
+    // variant and the old key card's form rules have no reader.
+    expect(
+      selectors.filter((s) => /\.notice\.warning|#replace-key/.test(s)),
+    ).toEqual([]);
+  });
+
   it.each(removed)("defines no .%s any more", (name) => {
     expect(defines(name)).toBe(false);
   });
@@ -227,5 +271,54 @@ describe("globals.css after the Build area", () => {
         ).test(selector),
       ),
     ).toBe(true);
+  });
+});
+
+describe("the Signal tokens", () => {
+  it("keeps their :root block", () => {
+    const root = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    for (const token of [
+      "--paper",
+      "--surface",
+      "--text",
+      "--muted",
+      "--accent",
+      "--danger",
+      "--radius-control",
+      "--font-admin",
+      "--font-tv",
+    ])
+      expect(root).toContain(`${token}:`);
+    expect(source).toContain("Signal tokens");
+  });
+});
+
+describe("LEGACY_WEB after stage 4", () => {
+  // The legacy list in eslint.config.mjs, from its declaration to its end.
+  const config = readFileSync("eslint.config.mjs", "utf8");
+  const block = /export const LEGACY_WEB = \[([\s\S]*?)\n\];/.exec(config)?.[1];
+
+  it("LEGACY_WEB holds no entry marked stage 4", () => {
+    expect(block).toBeDefined();
+    expect(block).not.toMatch(/stage 4/i);
+  });
+
+  it("holds stage 5's entries only", () => {
+    // The Studio's page and the two boundaries beside it, the six data
+    // editor files, the goal form, the connector icon, the project select.
+    expect(LEGACY_WEB).toEqual([
+      "apps/web/src/app/workspaces/\\[workspaceId\\]/dashboards/\\[dashboardId\\]/error.tsx",
+      "apps/web/src/app/workspaces/\\[workspaceId\\]/dashboards/\\[dashboardId\\]/loading.tsx",
+      "apps/web/src/app/workspaces/\\[workspaceId\\]/dashboards/\\[dashboardId\\]/studio/page.tsx",
+      "apps/web/src/components/data/calculation-builder.tsx",
+      "apps/web/src/components/data/condition-builder.tsx",
+      "apps/web/src/components/data/expression-editor.tsx",
+      "apps/web/src/components/data/format-editor.tsx",
+      "apps/web/src/components/data/formula-input.tsx",
+      "apps/web/src/components/data/literal-field.tsx",
+      "apps/web/src/components/goals/goal-form.tsx",
+      "apps/web/src/components/sources/connector-icon.tsx",
+      "apps/web/src/components/project-select.tsx",
+    ]);
   });
 });

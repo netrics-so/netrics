@@ -820,9 +820,16 @@ list, detail, wizard and editor page is built from: `DataTable`,
 `StatTile`s and `LinkTabs`. Stage 3 (the Build area) added
 `CardGrid`, `MediaCard`, `SlideThumbnail`, `ProgressBar`, `ColorField`,
 `RatioGlyph`, `SecretInput` and `SecretTextarea`, and a Combobox that
-searches elsewhere (`search`, `more`, `loadError`, `createOption`). Each
-is described in its section below. The Data and Build areas' pages use
-them in the patterns below; the next stages reuse them as they are.
+searches elsewhere (`search`, `more`, `loadError`, `createOption`). Stage
+4 (the Admin area, sign-in and the first run) added `EntryFrame` and
+`BrandSurface`, the brand's `Logo`, `PasswordInput` (sharing its reveal
+toggle with `SecretInput`), `TextLink`, `Verbatim`, `Button size="form"`,
+a `DataTable` `ref` (`DataTableHandle`) and a row action column,
+`DataTableName`'s `badges` and `verbatim`, `Checkbox`'s `error`,
+`required` and links in its label, and a `ReactNode` for `PageState`'s
+description, `Modal`'s title and `Field`'s label. Each is described in its
+section below. The Data, Build and Admin areas' pages use them in the
+patterns below; the next stage reuses them as they are.
 
 - **List page.** `<Page width="full">` with a `PageHeader` (title,
   one-line description, primary action), an optional `StatTileGroup`

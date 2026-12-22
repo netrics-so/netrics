@@ -57,16 +57,15 @@ const capturingMailer: Mailer = {
 const logLines: string[] = [];
 
 /**
- * The reset mail to `to` sent after `before` earlier ones: the send runs
- * after the request's answer (auth/index.ts sendResetPassword), so it is
- * waited for, never assumed.
+ * The latest reset mail to `to`: the send runs after the request's answer
+ * (auth/index.ts sendResetPassword), so it is waited for, never assumed.
  */
-async function resetMailTo(to: string, before = 0): Promise<CapturedEmail> {
+async function resetMailTo(to: string): Promise<CapturedEmail> {
   return vi.waitFor(() => {
     const mails = sentEmails.filter(
       (m) => m.kind === "password-reset" && m.to === to,
     );
-    expect(mails.length).toBeGreaterThan(before);
+    expect(mails.length).toBeGreaterThan(0);
     return mails.at(-1)!;
   });
 }

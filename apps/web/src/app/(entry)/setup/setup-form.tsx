@@ -13,12 +13,7 @@ const SETUP_TOKEN_HEADER = "x-netrics-setup-token";
  * no terms header: the server exempts the account the token was used up
  * for).
  */
-export const sendSetup: SetupSender = async ({
-  name,
-  email,
-  password,
-  token,
-}) => {
+const sendSetup: SetupSender = async ({ name, email, password, token }) => {
   const result = await signUp.email(
     { name, email, password },
     { headers: { [SETUP_TOKEN_HEADER]: token } },

@@ -486,7 +486,6 @@ describe("tokens only, outside the legacy parts", () => {
         "app/admin.css",
         "app/gallery/gallery.css",
         "app/globals.css",
-        "app/styles/auth.css",
         "app/styles/studio.css",
         "app/tv.css",
       ].sort(),

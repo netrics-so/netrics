@@ -15,7 +15,7 @@ import { homeHref, loginHref } from "@/lib/entry-links";
 import { useT } from "@/lib/i18n/client";
 
 /** The sign-up's request: the account and the terms header, nothing else. */
-export const sendSignUp: AccountSender = async (account, headers) => {
+const sendSignUp: AccountSender = async (account, headers) => {
   const result = await signUp.email(account, { headers });
   return { error: result.error ?? null };
 };

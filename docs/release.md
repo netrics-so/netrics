@@ -345,4 +345,8 @@ usable during normal rollback windows.
   references at run time. Replacement instructions are in the 1Password item
   "GitHub Actions Service Account Token, Public Repo".
 - **Branch protection on `main`.** Require the `ci` workflow checks to pass
-  before merging so the release workflow only runs on green commits.
+  before merging so the release workflow only runs on green commits. The
+  rule as prepared for the redesign's merge (pull requests only, no force
+  push, the required check names) is in
+  [milestone 18](milestones/18-web-ui-redesign.md), "Branch protection for
+  `main`"; the owner sets it in GitHub (not set as of 2026-12-22).
