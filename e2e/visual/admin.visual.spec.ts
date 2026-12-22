@@ -12,8 +12,16 @@ import {
   type AdminSeedOptions,
   type AdminWorkspace,
 } from "./admin-seed.ts";
-import { checkAdminPage, openAdminPage } from "./admin-page.ts";
-import { forEachPageVariant, useSize, type Variant } from "./variants.ts";
+import { shellEn } from "../../apps/web/src/messages/shell/en.ts";
+import { shellDe } from "../../apps/web/src/messages/shell/de.ts";
+import { newWorkspaceText } from "../support/entry.ts";
+import { ENTRY_TARGET, checkAdminPage, openAdminPage } from "./admin-page.ts";
+import {
+  entryVariants,
+  forEachPageVariant,
+  useSize,
+  type Variant,
+} from "./variants.ts";
 
 /**
  * The Admin area's pages, the entry pages and the pages outside the shell
@@ -284,6 +292,76 @@ test.describe("team", () => {
       await checkAdminPage(page, "member-flyout", v, {
         layer,
         axeExclude: [LEGACY_INVITATIONS],
+      });
+    });
+  });
+});
+
+/*
+ * Task 16: "Name your workspace" (`/`) and the shell's New workspace
+ * flyout.
+ *
+ * - "name-workspace": a confirmed account without a workspace on `/`,
+ *   in the entry frame: the title, the sentence, the name with the focus
+ *   (its placeholder shown), the demo box ticked, Create workspace, the
+ *   line on what comes next, and the footer's "Signed in as" with the
+ *   seed's address (fixed per test title) and Sign out. Snapped as the
+ *   window shows it; its checks run in German.
+ * - "new-workspace-flyout": Acme's owner on the Dashboards list (a Build
+ *   page that no later task of this stage rebuilds), the flyout opened
+ *   from the palette's "Create workspace", nothing typed. The flyout is
+ *   the layer.
+ */
+test.describe("name-workspace", () => {
+  entryVariants((v) => {
+    test(`name-workspace ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(page, context, v, () => "/", {
+        account: "confirmed",
+        workspace: false,
+      });
+      const form = newWorkspaceText(v.locale);
+      const name = page.getByLabel(form.name, { exact: true });
+      await hydrated(page.getByRole("button", { name: form.create }));
+      await expect(name).toBeFocused();
+      await expect(page.getByTestId("entry-account")).toBeVisible();
+      await checkAdminPage(page, "name-workspace", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});
+
+test.describe("new-workspace-flyout", () => {
+  forEachPageVariant((v) => {
+    test(`new-workspace-flyout ${v.id}`, async ({ page, context }) => {
+      const seed = await openAdminPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/dashboards`,
+      );
+      const shell = (v.locale === "de" ? shellDe : shellEn)
+        .shell as typeof shellEn.shell;
+      const search = page.getByTestId("search-open");
+      await hydrated(search);
+      await search.click();
+      const palette = page.getByTestId("command-palette");
+      await palette
+        .getByRole("combobox")
+        .fill(`>${shell.palette.actions.createWorkspace}`);
+      await palette
+        .getByRole("option", { name: shell.palette.actions.createWorkspace })
+        .click();
+      const flyout = page.getByTestId("new-workspace-flyout");
+      await expect(flyout).toBeVisible();
+      const form = newWorkspaceText(v.locale);
+      await expect(flyout.getByLabel(form.name, { exact: true })).toBeFocused();
+      await expect(page).toHaveURL(
+        new RegExp(`/workspaces/${seed.workspaceId}/dashboards$`),
+      );
+      await checkAdminPage(page, "new-workspace-flyout", v, {
+        layer: flyout,
       });
     });
   });

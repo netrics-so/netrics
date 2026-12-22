@@ -38,6 +38,11 @@ vi.mock("@/lib/api", async (original) => ({
   setActiveProject: (...args: unknown[]) => setActiveProject(...args),
 }));
 
+const openNewWorkspace = vi.fn();
+vi.mock("./new-workspace-flyout", () => ({
+  useNewWorkspaceFlyout: () => ({ open: openNewWorkspace }),
+}));
+
 const { ApiError } = await import("@/lib/api");
 
 const W = "w1";
@@ -56,6 +61,7 @@ let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => {
   refresh.mockReset();
   setActiveProject.mockReset();
+  openNewWorkspace.mockReset();
 });
 afterEach(async () => {
   await unmount?.();
@@ -207,12 +213,25 @@ describe("WorkspaceSwitcher", () => {
     expect(row("Acme Studio").getAttribute("aria-current")).toBe("true");
     expect(row("Acme Studio").getAttribute("href")).toBe("/workspaces/w1");
     expect(row("beta lab").hasAttribute("aria-current")).toBe(false);
-    expect(row("New workspace").getAttribute("href")).toBe("/?new=1");
+    // The shell's flyout, not a link to /?new=1.
+    expect(row("New workspace").tagName).toBe("BUTTON");
+    expect(row("New workspace").hasAttribute("href")).toBe(false);
     expect(row("All projects").getAttribute("aria-current")).toBe("true");
     expect(row("Marketing").tagName).toBe("BUTTON");
     expect(row("Manage projects").getAttribute("href")).toBe(
       "/workspaces/w1/settings/projects",
     );
+  });
+
+  it('"New workspace" closes the popover and opens the flyout', async () => {
+    const leave = vi.fn();
+    await open({ onNewWorkspace: leave });
+    await act(async () => row("New workspace").click());
+    await settle();
+    expect(openNewWorkspace).toHaveBeenCalledOnce();
+    // The phone drawer closes (AppShell passes its close).
+    expect(leave).toHaveBeenCalledOnce();
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
   });
 
   it("without projects, offers only the way to them", async () => {

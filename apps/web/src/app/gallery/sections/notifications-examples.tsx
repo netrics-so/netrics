@@ -100,12 +100,15 @@ function GalleryPalette() {
         labels,
         actions: {
           navigate: nothing,
+          newWorkspace: nothing,
           setTheme: nothing,
           setLanguage: nothing,
           toggleMenu: nothing,
           signOut: nothing,
         },
-      }),
+        // The shell's flyout has no sample here: the gallery's images of
+        // the palette stay as they were before "Create workspace".
+      }).filter((command) => command.id !== "action:create-workspace"),
       ...samples,
     ].map((command) => ({
       ...command,

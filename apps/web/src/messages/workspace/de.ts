@@ -290,6 +290,23 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
           "Deine Rolle hat sich inzwischen geändert und erlaubt das nicht mehr. Die Liste ist wieder aktuell.",
       },
     },
+    newWorkspace: {
+      name: "Name des Workspaces",
+      namePlaceholder: "z. B. Acme",
+      demo: "Demodaten und ein Beispiel-Dashboard hinzufügen",
+      demoDescription:
+        "Erzeugte Zahlen zum Ausprobieren. Du kannst sie jederzeit unter Quellen löschen.",
+      create: "Workspace erstellen",
+      creating: "Workspace wird erstellt…",
+      nameRequired: "Gib einen Namen für den Workspace ein.",
+      nameTooLong: "Höchstens {count} Zeichen.",
+      tooMany:
+        "Zu viele Versuche. Warte ein paar Minuten und versuch es dann noch einmal.",
+      unreachable:
+        "netrics ist nicht erreichbar. Prüfe deine Verbindung und versuch es noch einmal.",
+      failed:
+        "Der Workspace konnte nicht erstellt werden. Versuch es noch einmal.",
+    },
   },
   devices: {
     rotations: {

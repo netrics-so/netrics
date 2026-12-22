@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { authDe } from "../apps/web/src/messages/auth/de.ts";
-import { authEn } from "../apps/web/src/messages/auth/en.ts";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { newWorkspaceText } from "./support/entry.ts";
+import { hydrated } from "./support/hydrated.ts";
 import { fill, projectLabels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
@@ -23,7 +23,7 @@ test("an owner deletes a workspace by typing its name", async ({
   const locale = testInfo.project.name as Locale;
   const de = locale === "de";
   const common = (de ? commonDe : commonEn).common as typeof commonEn.common;
-  const home = (de ? authDe : authEn).home as typeof authEn.home;
+  const home = newWorkspaceText(locale);
   const text = projectLabels(locale).settings.deletion;
   const exact = { exact: true } as const;
   const name = "Journey " + locale;
@@ -76,8 +76,10 @@ test("an owner deletes a workspace by typing its name", async ({
   expect(await stored()).toBe(200);
   await page.getByRole("link", { name: text.createAnother, ...exact }).click();
   await expect(page).toHaveURL("/?new=1");
-  await page.getByLabel(home.workspaceName, exact).fill("Second " + locale);
-  await page.getByLabel(home.withDemo).uncheck();
+  // The form is controlled: typed only once it is hydrated.
+  await hydrated(page.getByRole("button", { name: home.create, ...exact }));
+  await page.getByLabel(home.name, exact).fill("Second " + locale);
+  await page.getByRole("checkbox", { name: home.demo }).uncheck();
   await page.getByRole("button", { name: home.create, ...exact }).click();
   await expect(page).toHaveURL(/\/workspaces\/(?!new)[0-9a-f-]{36}/);
   const otherId = /\/workspaces\/([0-9a-f-]{36})/.exec(page.url())![1]!;

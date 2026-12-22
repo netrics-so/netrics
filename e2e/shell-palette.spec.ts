@@ -11,6 +11,7 @@ import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { newWorkspaceText } from "./support/entry.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { pairingLabels } from "./support/pairing.ts";
@@ -480,6 +481,27 @@ test("Create dashboard opens the flyout", async ({ page }, testInfo) => {
   await expect(
     page.getByRole("dialog", { name: dashboards.newDashboard }),
   ).toBeVisible();
+});
+
+test('"Create workspace" opens the same flyout', async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const form = newWorkspaceText(locale);
+  const workspaceId = await start(page, locale);
+  await openByKey(page);
+  await field(page).fill(`>${t.palette.actions.createWorkspace}`);
+  await option(page, t.palette.actions.createWorkspace).click();
+  await expect(palette(page)).toHaveCount(0);
+  // The shell's own flyout, not URL state.
+  const flyout = page.getByTestId("new-workspace-flyout");
+  await expect(flyout).toBeVisible();
+  await expect(flyout).toHaveAccessibleName(t.newWorkspace.title);
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
+  await expect(flyout.getByLabel(form.name, { exact: true })).toBeFocused();
+  // Escape with nothing typed closes it, and the page stays.
+  await page.keyboard.press("Escape");
+  await expect(flyout).toHaveCount(0);
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
 });
 
 test("Templates opens the Templates index, marked in the menu", async ({

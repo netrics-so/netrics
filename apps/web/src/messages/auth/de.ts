@@ -5,18 +5,14 @@ import type { authEn } from "./en";
 /** Auth and onboarding in German; glossary in ../de.ts. */
 export const authDe: Catalog<typeof authEn> = {
   home: {
-    title: "Willkommen, {name}",
-    pageTitle: "Willkommen",
-    noWorkspace:
-      "Du bist noch in keinem Workspace Mitglied – erstelle den ersten.",
-    workspaceName: "Name des Workspaces",
-    withDemo: "Demodaten und ein Beispiel-Dashboard hinzufügen",
-    withDemoHint:
-      "– erzeugte Zahlen zum Ausprobieren; du kannst sie jederzeit löschen.",
-    create: "Workspace erstellen",
+    title: "Benenne deinen Workspace",
     newTitle: "Neuer Workspace",
-    newSubtitle:
+    description:
       "Ein Workspace hat eigene Dashboards, Quellen, Bildschirme und ein eigenes Team.",
+    next: "Danach: Quelle verbinden, Dashboard erstellen, Bildschirm koppeln.",
+    backTo: "Zurück zu {workspace}",
+    oauthFailed:
+      "Die Quelle konnte nicht verbunden werden. Erstelle zuerst einen Workspace und verbinde die Quelle dann von dort.",
   },
   authFields: {
     name: "Name",

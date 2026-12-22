@@ -42,6 +42,7 @@ import { confirmLeave } from "@/lib/leave-check";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { useSignOut } from "@/lib/use-sign-out";
 
+import { useNewWorkspaceFlyout } from "./new-workspace-flyout";
 import { usePalette } from "./palette";
 import { applyTheme, useShownTheme } from "./theme-setting";
 import { saveLanguage } from "./language-setting";
@@ -304,6 +305,7 @@ export function ShellPalette({
   const menuShortcut = useShortcutLabel("B");
   const navigate = useNavigate();
   const labels = useBuiltInLabels();
+  const newWorkspace = useNewWorkspaceFlyout();
 
   // The named things: read again on every opening, the previous lists
   // shown meanwhile (use-named-things.ts).
@@ -315,6 +317,7 @@ export function ShellPalette({
 
   const actions: BuiltInActions = {
     navigate,
+    newWorkspace: () => newWorkspace.open(),
     setTheme: applyTheme,
     async setLanguage(next) {
       // The same saving and error text as the account menu's setting.
