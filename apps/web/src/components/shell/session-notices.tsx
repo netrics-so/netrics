@@ -12,7 +12,11 @@ import {
 } from "@/lib/entry-links";
 import { endNoticeSession } from "@/lib/notify/notify-provider";
 
-/** The entry pages of a person who is signed out. */
+/**
+ * The entry pages of a person who is signed out. Not `/confirm-email`:
+ * the link is opened signed in too, often in the browser that shows the
+ * step, whose notices ("Sent again to …") belong to the session.
+ */
 const SIGNED_OUT_PATHS: readonly string[] = [
   loginHref(),
   signupHref(),

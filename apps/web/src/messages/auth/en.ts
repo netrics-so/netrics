@@ -202,4 +202,39 @@ export const authEn = {
     changePasswordFailed: "Could not change the password. Try again.",
     generic: "Something went wrong. Try again.",
   },
+  /**
+   * Confirm your address (spec "Confirm your address"): the step on `/`
+   * while the address is not confirmed, and the mailed link's page
+   * (`/confirm-email`).
+   */
+  confirmAddress: {
+    title: "Confirm your address",
+    description:
+      "We sent a link to {email}. Open it to go on. It works for 24 hours.",
+    check: "I have confirmed",
+    notYet: "Not confirmed yet. Open the link in the mail first.",
+    resend: "Send the link again",
+    resent: "Sent again to {email}.",
+    cooldown: "You can send it again in {seconds} s.",
+    tooMany: "Too many mails for now. Try again in a few minutes.",
+    sendFailed: "The email could not be sent.",
+    wrongAddress: "Wrong address?",
+    change: "Change address and send",
+    unusable: "This address cannot be used. Try another one.",
+    changeLimit:
+      "You changed the address three times today. Try again tomorrow, or sign up again.",
+    help: "Nothing arrived? Check the spam folder, or send the link again.",
+    landingText: "One more press and your address is confirmed.",
+    confirm: "Confirm address",
+    doneTitle: "Address confirmed",
+    doneSignedOut: "{confirmed} is confirmed. Sign in to go on.",
+    doneOther: "{confirmed} is now confirmed.",
+    signedInHere: "This browser is signed in as {signedIn}.",
+    continueAs: "Continue as {signedIn}",
+    switchAccount: "Sign out and sign in as {confirmed}",
+    signIn: "Sign in",
+    invalidTitle: "This link no longer works",
+    invalidText: "Sign in and send a new one.",
+    sendNew: "Send a new link",
+  },
 } as const;

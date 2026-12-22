@@ -86,7 +86,15 @@ describe("SessionNotices", () => {
       "/reset-password",
     ])
       expect(isSignedOutPath(path)).toBe(true);
-    for (const path of ["/", "/workspaces/w1", "/settings/account", "/loginx"])
+    // `/confirm-email` is opened signed in as well (the step's own
+    // browser): arriving there keeps the session's notices.
+    for (const path of [
+      "/",
+      "/workspaces/w1",
+      "/settings/account",
+      "/loginx",
+      "/confirm-email",
+    ])
       expect(isSignedOutPath(path)).toBe(false);
   });
 });
