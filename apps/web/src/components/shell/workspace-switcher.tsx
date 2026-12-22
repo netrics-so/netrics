@@ -22,6 +22,7 @@ import { workspacePath } from "@/lib/app-nav";
 import { useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 
+import { useNewWorkspaceFlyout } from "./new-workspace-flyout";
 import { useMenuContext } from "./side-nav";
 import type { ProjectSwitch } from "./use-project-switch";
 
@@ -33,7 +34,8 @@ import type { ProjectSwitch } from "./use-project-switch";
  * minimized initial, show the full name in a tooltip.
  *
  * It opens a popover upward: the workspaces (the current one marked) and
- * New workspace; the current workspace's projects with All projects (the
+ * New workspace, which opens the shell's New workspace flyout
+ * (new-workspace-flyout.tsx; the phone drawer closes first); the current workspace's projects with All projects (the
  * active one marked), and Manage projects. Choosing a project stores it
  * (#573) and refreshes the page; a refused choice keeps the popover open
  * with the reason. A refusal that arrives after the popover closed is
@@ -52,6 +54,8 @@ export interface WorkspaceSwitcherProps {
   /** The active project and its switch: AppShell's one instance. */
   project: ProjectSwitch;
   minimized: boolean;
+  /** New workspace was chosen: the phone drawer closes (the flyout opens). */
+  onNewWorkspace?: () => void;
 }
 
 function initialOf(name: string): string {
@@ -92,8 +96,10 @@ export function WorkspaceSwitcher({
   projects,
   project,
   minimized,
+  onNewWorkspace,
 }: WorkspaceSwitcherProps) {
   const t = useT("shell");
+  const newWorkspace = useNewWorkspaceFlyout();
   const { placement } = useMenuContext();
   const [open, setOpen] = useState(false);
   const name = workspaces.find((w) => w.id === currentId)?.name ?? "";
@@ -241,8 +247,11 @@ export function WorkspaceSwitcher({
           ))}
           <PopoverItem
             icon="plus"
-            render={<Link href="/?new=1" />}
-            onClick={close}
+            onClick={() => {
+              close();
+              onNewWorkspace?.();
+              newWorkspace.open();
+            }}
           >
             {t("switcher.newWorkspace")}
           </PopoverItem>

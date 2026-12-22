@@ -22,6 +22,13 @@ export const shellDe: Catalog<typeof shellEn> = {
       newWorkspace: "Neuer Workspace",
       projects: "Projekte",
     },
+    newWorkspace: {
+      title: "Neuer Workspace",
+      description:
+        "Ein Workspace hat eigene Dashboards, Quellen, Bildschirme und ein eigenes Team.",
+      discardTitle: "Neuen Workspace verwerfen?",
+      discardText: "Deine Eingaben gehen verloren.",
+    },
     manageProjects: "Projekte verwalten",
     allProjects: "Alle Projekte",
     projectSwitchFailed:
@@ -64,6 +71,7 @@ export const shellDe: Catalog<typeof shellEn> = {
         createDashboard: "Dashboard erstellen",
         pairScreen: "Bildschirm koppeln",
         invite: "Teammitglied einladen",
+        createWorkspace: "Workspace erstellen",
         themeSystem: "Darstellung des Systems verwenden",
         themeLight: "Zur hellen Darstellung wechseln",
         themeDark: "Zur dunklen Darstellung wechseln",

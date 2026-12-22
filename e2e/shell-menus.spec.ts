@@ -7,6 +7,9 @@ import { shellEn } from "../apps/web/src/messages/shell/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { THEME_COOKIE } from "../apps/web/src/lib/preference-cookies.ts";
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { newWorkspaceText } from "./support/entry.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
@@ -157,9 +160,13 @@ test("the switcher changes the workspace", async ({ page }, testInfo) => {
   ).toHaveAttribute("aria-current", "true");
   const other = popover.getByRole("link", { name: "Second studio" });
   await expect(other).not.toHaveAttribute("aria-current");
+  // New workspace opens the shell's flyout: a button, no link.
+  await expect(
+    popover.getByRole("button", { name: t.switcher.newWorkspace }),
+  ).toBeVisible();
   await expect(
     popover.getByRole("link", { name: t.switcher.newWorkspace }),
-  ).toHaveAttribute("href", "/?new=1");
+  ).toHaveCount(0);
   // No projects yet: no project list, only the way to them.
   await expect(
     popover.getByRole("button", { name: t.allProjects }),
@@ -174,6 +181,124 @@ test("the switcher changes the workspace", async ({ page }, testInfo) => {
   await expect(page.getByTestId("workspace-switcher")).toContainText(
     "Second studio",
   );
+});
+
+test('"New workspace" in the switcher opens the flyout; creating lands on the new workspace\'s Overview', async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const form = newWorkspaceText(locale);
+  const common = (locale === "de" ? commonDe : commonEn)
+    .common as typeof commonEn.common;
+  const { workspaceId } = await startWorkspace(page, locale);
+  await gotoReady(page, `/workspaces/${workspaceId}/dashboards`);
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/v1/workspaces"))
+      requests.push(request.url());
+  });
+
+  // The switcher's New workspace: the flyout, the focus in its name.
+  let popover = await openSwitcher(page);
+  await popover.getByRole("button", { name: t.switcher.newWorkspace }).click();
+  await expect(popover).toHaveCount(0);
+  const flyout = page.getByTestId("new-workspace-flyout");
+  await expect(flyout).toBeVisible();
+  await expect(
+    flyout.getByRole("heading", { name: t.newWorkspace.title }),
+  ).toBeVisible();
+  // Not URL state: the page's URL is as it was.
+  await expect(page).toHaveURL(
+    `${ORIGIN}/workspaces/${workspaceId}/dashboards`,
+  );
+  const name = flyout.getByLabel(form.name, { exact: true });
+  await expect(name).toBeFocused();
+  await expect(flyout.getByRole("checkbox", { name: form.demo })).toBeChecked();
+  await expect(name).toHaveAttribute("autocomplete", "organization");
+
+  // A name of spaces is the field's error and sends nothing.
+  await name.fill("   ");
+  await page.keyboard.press("Enter");
+  await expect(flyout.getByText(form.nameRequired)).toBeVisible();
+  await expect(name).toBeFocused();
+
+  // Cancel with a typed name asks; Keep editing keeps it, Discard closes.
+  await name.fill("Third studio");
+  await flyout
+    .getByRole("button", { name: common.cancel, exact: true })
+    .click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: common.keepEditing }).click();
+  await expect(flyout).toBeVisible();
+  await expect(name).toHaveValue("Third studio");
+  await flyout
+    .getByRole("button", { name: common.cancel, exact: true })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: common.discard })
+    .click();
+  await expect(flyout).toHaveCount(0);
+
+  // Each opening is a new form; Enter creates it, once.
+  popover = await openSwitcher(page);
+  await popover.getByRole("button", { name: t.switcher.newWorkspace }).click();
+  await expect(name).toHaveValue("");
+  await name.fill("Third studio");
+  await flyout.getByRole("checkbox", { name: form.demo }).uncheck();
+  // Enter in the name field submits.
+  await name.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}$/);
+  const created = /\/workspaces\/([0-9a-f-]{36})$/.exec(page.url())![1]!;
+  expect(created).not.toBe(workspaceId);
+  await expect(page.getByTestId("workspace-switcher")).toContainText(
+    "Third studio",
+  );
+  expect(requests).toHaveLength(1);
+});
+
+test("a refused creation in the flyout says why at the top and keeps the name", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const form = newWorkspaceText(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  await gotoReady(page, `/workspaces/${workspaceId}`);
+  let calls = 0;
+  await page.route("**/v1/workspaces", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    calls += 1;
+    await route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "too_many_requests" }),
+    });
+  });
+  const popover = await openSwitcher(page);
+  await popover.getByRole("button", { name: t.switcher.newWorkspace }).click();
+  const flyout = page.getByTestId("new-workspace-flyout");
+  await flyout.getByLabel(form.name, { exact: true }).fill("Refused");
+  await flyout.getByRole("button", { name: form.create }).click();
+  const failure = flyout.getByTestId("form-failure");
+  await expect(failure).toHaveText(form.tooMany);
+  await expect(failure).toBeFocused();
+  await expect(flyout.getByLabel(form.name, { exact: true })).toHaveValue(
+    "Refused",
+  );
+  // The network gone: its own words, the name still kept.
+  await page.unroute("**/v1/workspaces");
+  await page.route("**/v1/workspaces", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
+  await flyout.getByRole("button", { name: form.create }).click();
+  await expect(failure).toHaveText(form.unreachable);
+  await expect(failure).toBeFocused();
+  expect(calls).toBe(1);
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
 });
 
 test("the switcher changes the project and back to all projects", async ({

@@ -854,6 +854,15 @@ export function createWorkspace(
 }
 
 /**
+ * The signed-in person's workspaces, from the browser: the new workspace's
+ * form reads them to tell whether a creation whose answer was lost went
+ * through (components/workspace/use-new-workspace.ts).
+ */
+export function listWorkspacesInBrowser(): Promise<WorkspaceListResponse> {
+  return browserSend(workspaceListResponseSchema, "GET", "/v1/workspaces");
+}
+
+/**
  * The demo connection and a sample dashboard for an existing workspace
  * (onboarding's "Skip, use demo data", #308). `demoDashboardId` is null
  * when they could not be added.

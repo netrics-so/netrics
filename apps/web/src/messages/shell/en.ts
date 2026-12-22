@@ -29,6 +29,14 @@ export const shellEn = {
       newWorkspace: "New workspace",
       projects: "Projects",
     },
+    /** The shell's New workspace flyout (new-workspace-flyout.tsx). */
+    newWorkspace: {
+      title: "New workspace",
+      description:
+        "A workspace has its own dashboards, sources, screens and team.",
+      discardTitle: "Discard the new workspace?",
+      discardText: "What you entered is not kept.",
+    },
     allProjects: "All projects",
     manageProjects: "Manage projects",
     projectSwitchFailed: "Could not switch the project. Try again.",
@@ -89,6 +97,7 @@ export const shellEn = {
         createDashboard: "Create dashboard",
         pairScreen: "Pair a screen",
         invite: "Invite a teammate",
+        createWorkspace: "Create workspace",
         themeSystem: "Use the system theme",
         themeLight: "Switch to the light theme",
         themeDark: "Switch to the dark theme",

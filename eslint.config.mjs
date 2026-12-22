@@ -357,12 +357,8 @@ export const LEGACY_WEB = [
     "signup/page.tsx", // stage 4
     "signup/signup-form.tsx", // stage 4
   ].map((path) => `apps/web/src/app/(auth)/${path}`),
-  // The first run's pages, file by file (stage 4).
-  ...[
-    "create-workspace-form.tsx", // stage 4
-    "page.tsx", // stage 4
-    "workspaces/\\[workspaceId\\]/welcome/page.tsx", // stage 4
-  ].map((path) => `apps/web/src/app/(onboarding)/${path}`),
+  // The first run's welcome page (stage 4; `/` moved to `(entry)`).
+  "apps/web/src/app/(onboarding)/workspaces/\\[workspaceId\\]/welcome/page.tsx", // stage 4
   // The pages outside the workspace, file by file: the account settings
   // and the status page go with stage 4 (the pairing page was rebuilt in
   // stage 3; the site frame in stage 4's Task 10).

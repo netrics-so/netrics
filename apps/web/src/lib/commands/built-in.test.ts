@@ -22,6 +22,7 @@ function context(
 ) {
   const actions = {
     navigate: vi.fn<(href: string) => void>(),
+    newWorkspace: vi.fn(),
     setTheme: vi.fn(),
     setLanguage: vi.fn(),
     toggleMenu: vi.fn(),
@@ -104,6 +105,7 @@ describe("builtInCommands: actions", () => {
       "action:create-dashboard",
       "action:pair-screen",
       "action:invite",
+      "action:create-workspace",
       "action:theme-light",
       "action:theme-dark",
       "action:language-en",
@@ -134,6 +136,7 @@ describe("builtInCommands: actions", () => {
         .filter((c) => c.group === "actions")
         .map((c) => c.id),
     ).toEqual([
+      "action:create-workspace",
       "action:theme-light",
       "action:theme-dark",
       "action:language-en",
@@ -141,6 +144,19 @@ describe("builtInCommands: actions", () => {
       "action:menu",
       "action:sign-out",
     ]);
+  });
+
+  it('"Create workspace" is offered and opens the flyout', () => {
+    for (const permissions of [OWNER, VIEWER]) {
+      const ctx = context(permissions);
+      const create = byId(ctx, "action:create-workspace")!;
+      expect(create.label).toBe("action createWorkspace");
+      expect(create.icon).toBe("plus");
+      create.run();
+      expect(ctx.actions.newWorkspace).toHaveBeenCalledTimes(1);
+      // The shell's own state, not a page: nothing navigates.
+      expect(ctx.actions.navigate).not.toHaveBeenCalled();
+    }
   });
 
   it("opens where each action happens", () => {

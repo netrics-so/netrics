@@ -16,7 +16,8 @@ import type { Command } from "./registry";
 /*
  * The palette's pages and actions (spec "Command palette"): every menu
  * item of every area the member sees, and the actions add source, create
- * dashboard, pair a screen, invite a teammate, switch theme, switch
+ * dashboard, pair a screen, invite a teammate, create a workspace (the
+ * shell's New workspace flyout; anyone may), switch theme, switch
  * language, minimize or expand the menu and sign out. Permission rules
  * apply: what the member may not do is not listed. Pure: the texts and
  * what running does come in through `labels` and `actions`.
@@ -27,6 +28,7 @@ export type ActionKey =
   | "createDashboard"
   | "pairScreen"
   | "invite"
+  | "createWorkspace"
   | "themeSystem"
   | "themeLight"
   | "themeDark"
@@ -46,6 +48,8 @@ export interface BuiltInLabels {
 
 export interface BuiltInActions {
   navigate(href: string): void;
+  /** Opens the shell's New workspace flyout (useNewWorkspaceFlyout). */
+  newWorkspace(): void;
   setTheme(theme: ThemePreference): void;
   setLanguage(locale: Locale | null): void | Promise<void>;
   toggleMenu(): void;
@@ -127,6 +131,9 @@ export function builtInCommands(ctx: BuiltInContext): Command[] {
       action("pair-screen", "pairScreen", "screen", go(pairHref(workspaceId))),
     permissions.addMembers === true &&
       action("invite", "invite", "team", go(`${at("team")}${INVITE_HASH}`)),
+    action("create-workspace", "createWorkspace", "plus", () =>
+      actions.newWorkspace(),
+    ),
     ...THEMES.filter(({ theme }) => theme !== ctx.theme).map(({ theme, key }) =>
       action(`theme-${theme}`, key, `theme-${theme}`, () =>
         actions.setTheme(theme),

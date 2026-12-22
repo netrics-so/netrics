@@ -5,18 +5,17 @@
  * test checks).
  */
 export const authEn = {
+  /** `/`: name the first workspace, or one more with `?new` (spec "Name your workspace"). */
   home: {
-    title: "Welcome, {name}",
-    pageTitle: "Welcome",
-    noWorkspace:
-      "You are not a member of any workspace yet — create the first one.",
-    workspaceName: "Workspace name",
-    withDemo: "Add demo data and a sample dashboard",
-    withDemoHint: "— generated numbers to explore with; delete them any time.",
-    create: "Create workspace",
+    title: "Name your workspace",
     newTitle: "New workspace",
-    newSubtitle:
+    description:
       "A workspace has its own dashboards, sources, screens and team.",
+    next: "Next: connect a source, create a dashboard, pair a screen.",
+    backTo: "Back to {workspace}",
+    /** An OAuth flow that came back here without a workspace (`?oauth=`). */
+    oauthFailed:
+      "The source could not be connected. Create a workspace first, then connect the source from it.",
   },
   authFields: {
     name: "Name",

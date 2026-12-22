@@ -27,6 +27,7 @@ import { BottomNotice } from "./bottom-notice";
 import { ShellPalette } from "./command-palette";
 import { MenuEdgeToggle } from "./menu-edge-toggle";
 import { MobileDrawer } from "./mobile-drawer";
+import { NewWorkspaceFlyoutProvider } from "./new-workspace-flyout";
 import { NoticeAnnouncer } from "./notice-parts";
 import { PaletteProvider } from "./palette";
 import { SearchPill } from "./search-pill";
@@ -132,7 +133,7 @@ export function AppShell({
   const area = areas.find((entry) => entry.key === active?.area) ?? areas[0]!;
   const menuLabel = t("menuNav", { area: t(`areas.${area.key}`) });
 
-  const workspaceSlot = (placement: MenuPlacement) => (
+  const workspaceSlot = (placement: MenuPlacement, onNavigate?: () => void) => (
     <WorkspaceSwitcher
       key={workspaceId}
       workspaces={workspaces}
@@ -140,6 +141,7 @@ export function AppShell({
       projects={projects}
       project={projectSwitch}
       minimized={placement === "rail" && minimized}
+      onNewWorkspace={onNavigate}
     />
   );
   const menu = (placement: MenuPlacement, onNavigate?: () => void) => (
@@ -150,7 +152,7 @@ export function AppShell({
       minimized={placement === "rail" && minimized}
       placement={placement}
       attention={failing.length}
-      workspaceSlot={workspaceSlot(placement)}
+      workspaceSlot={workspaceSlot(placement, onNavigate)}
       onNavigate={onNavigate}
     />
   );
@@ -158,93 +160,95 @@ export function AppShell({
   return (
     <CommandRegistryProvider>
       <PaletteProvider>
-        <div
-          data-testid="shell"
-          data-menu={minimized ? "minimized" : "full"}
-          className={cn(
-            "grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-background font-sans text-sm text-ink antialiased",
-            // The menu's width, read by the top bar's first column, the body's
-            // first column and the edge toggle, which all move together.
-            minimized ? "[--menu-width:68px]" : "[--menu-width:232px]",
-          )}
-        >
-          {/* The first tab stop: past the top bar and the menu to the
-                page, shown only while it has the keyboard focus. */}
-          <a
-            href="#main"
-            data-testid="skip-link"
-            onClick={(event) => {
-              event.preventDefault();
-              focusContent(content.current);
-            }}
-            className={cn(
-              "fixed top-2 left-2 z-(--z-layer) -translate-y-16 rounded-full bg-ink px-4 py-2.5 font-medium text-on-ink no-underline opacity-0",
-              "outline-none focus-visible:translate-y-0 focus-visible:opacity-100 focus-visible:focus-ring",
-            )}
-          >
-            {t("skipToContent")}
-          </a>
-          <TopBar
-            minimized={minimized}
-            onToggleMenu={variant === "full" ? toggle : undefined}
-            menuId={MENU_ID}
-            menuButton={
-              <MobileDrawer label={menuLabel} pathname={pathname}>
-                {(close) => menu("drawer", close)}
-              </MobileDrawer>
-            }
-            areaSwitcher={<AreaSwitcher areas={areas} active={area.key} />}
-            searchSlot={<SearchPill />}
-            bellSlot={<Bell failing={failing} workspaceId={workspaceId} />}
-            accountSlot={
-              <AccountMenu userName={userName} language={language} />
-            }
-          />
+        <NewWorkspaceFlyoutProvider>
           <div
+            data-testid="shell"
+            data-menu={minimized ? "minimized" : "full"}
             className={cn(
-              "relative grid min-h-0 grid-cols-[var(--menu-width)_minmax(0,1fr)]",
-              "transition-[grid-template-columns] duration-slow ease-standard",
-              "max-phone:grid-cols-[minmax(0,1fr)]",
+              "grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-background font-sans text-sm text-ink antialiased",
+              // The menu's width, read by the top bar's first column, the body's
+              // first column and the edge toggle, which all move together.
+              minimized ? "[--menu-width:68px]" : "[--menu-width:232px]",
             )}
           >
-            <aside
-              id={MENU_ID}
-              className="flex min-h-0 min-w-0 flex-col overflow-hidden px-3 pt-2 pb-4 max-phone:hidden"
+            {/* The first tab stop: past the top bar and the menu to the
+                page, shown only while it has the keyboard focus. */}
+            <a
+              href="#main"
+              data-testid="skip-link"
+              onClick={(event) => {
+                event.preventDefault();
+                focusContent(content.current);
+              }}
+              className={cn(
+                "fixed top-2 left-2 z-(--z-layer) -translate-y-16 rounded-full bg-ink px-4 py-2.5 font-medium text-on-ink no-underline opacity-0",
+                "outline-none focus-visible:translate-y-0 focus-visible:opacity-100 focus-visible:focus-ring",
+              )}
             >
-              {menu("rail")}
-            </aside>
-            <ShellContent
-              ref={content}
-              // The page padding and the pinned bar's room (Page); none
-              // in the Studio, which fills the container.
-              className={variant === "full" && PAGE_SCROLL_CONTAINER}
+              {t("skipToContent")}
+            </a>
+            <TopBar
+              minimized={minimized}
+              onToggleMenu={variant === "full" ? toggle : undefined}
+              menuId={MENU_ID}
+              menuButton={
+                <MobileDrawer label={menuLabel} pathname={pathname}>
+                  {(close) => menu("drawer", close)}
+                </MobileDrawer>
+              }
+              areaSwitcher={<AreaSwitcher areas={areas} active={area.key} />}
+              searchSlot={<SearchPill />}
+              bellSlot={<Bell failing={failing} workspaceId={workspaceId} />}
+              accountSlot={
+                <AccountMenu userName={userName} language={language} />
+              }
+            />
+            <div
+              className={cn(
+                "relative grid min-h-0 grid-cols-[var(--menu-width)_minmax(0,1fr)]",
+                "transition-[grid-template-columns] duration-slow ease-standard",
+                "max-phone:grid-cols-[minmax(0,1fr)]",
+              )}
             >
-              {children}
-            </ShellContent>
-            {variant === "full" ? (
-              <MenuEdgeToggle
-                minimized={minimized}
-                onToggle={toggle}
-                controls={MENU_ID}
-              />
-            ) : null}
+              <aside
+                id={MENU_ID}
+                className="flex min-h-0 min-w-0 flex-col overflow-hidden px-3 pt-2 pb-4 max-phone:hidden"
+              >
+                {menu("rail")}
+              </aside>
+              <ShellContent
+                ref={content}
+                // The page padding and the pinned bar's room (Page); none
+                // in the Studio, which fills the container.
+                className={variant === "full" && PAGE_SCROLL_CONTAINER}
+              >
+                {children}
+              </ShellContent>
+              {variant === "full" ? (
+                <MenuEdgeToggle
+                  minimized={minimized}
+                  onToggle={toggle}
+                  controls={MENU_ID}
+                />
+              ) : null}
+            </div>
+            <ShellNoticeViews />
+            <ShellPalette
+              key={workspaceId}
+              workspaceId={workspaceId}
+              workspaces={workspaces}
+              projects={projects}
+              activeProjectId={activeProjectId}
+              projectSwitch={projectSwitch}
+              language={language}
+              permissions={permissions}
+              menu={
+                variant === "full" ? (minimized ? "minimized" : "full") : null
+              }
+              toggleMenu={toggle}
+            />
           </div>
-          <ShellNoticeViews />
-          <ShellPalette
-            key={workspaceId}
-            workspaceId={workspaceId}
-            workspaces={workspaces}
-            projects={projects}
-            activeProjectId={activeProjectId}
-            projectSwitch={projectSwitch}
-            language={language}
-            permissions={permissions}
-            menu={
-              variant === "full" ? (minimized ? "minimized" : "full") : null
-            }
-            toggleMenu={toggle}
-          />
-        </div>
+        </NewWorkspaceFlyoutProvider>
       </PaletteProvider>
     </CommandRegistryProvider>
   );

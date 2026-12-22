@@ -6,6 +6,8 @@ import { authDe } from "../../apps/web/src/messages/auth/de.ts";
 import { authEn } from "../../apps/web/src/messages/auth/en.ts";
 import { shellDe } from "../../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../../apps/web/src/messages/shell/en.ts";
+import { workspaceDe } from "../../apps/web/src/messages/workspace/de.ts";
+import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
 import { hydrated } from "./hydrated.ts";
 import type { Locale } from "./labels.ts";
 import { ORIGIN } from "./origin.ts";
@@ -71,6 +73,12 @@ export async function createAccount(
   }
   await page.context().clearCookies();
   return { workspaceId };
+}
+
+/** The new workspace's form (`/` and the shell's flyout) in `locale`. */
+export function newWorkspaceText(locale: Locale) {
+  return (locale === "de" ? workspaceDe : workspaceEn).workspace
+    .newWorkspace as typeof workspaceEn.workspace.newWorkspace;
 }
 
 /** Creates `account` on `/signup` and waits for `/`, signed in. */
@@ -142,8 +150,8 @@ export async function signOutThroughMenu(
 
 /**
  * Names the first (or a new) workspace on `/` (opened when the page is
- * elsewhere), with the demo data only when asked, and waits until the
- * browser is in it.
+ * elsewhere), with the demo data only when asked, and waits for the new
+ * workspace's Overview, where the form lands: its id is read from there.
  */
 export async function nameWorkspace(
   page: Page,
@@ -151,16 +159,16 @@ export async function nameWorkspace(
   name: string,
   options: { demo?: boolean } = {},
 ): Promise<{ workspaceId: string }> {
-  const t = authText(locale);
+  const t = newWorkspaceText(locale);
   if (new URL(page.url()).pathname !== "/") await page.goto("/");
-  const submit = page.getByRole("button", { name: t.home.create });
+  const submit = page.getByRole("button", { name: t.create });
   await hydrated(submit);
-  await page.getByLabel(t.home.workspaceName, { exact: true }).fill(name);
+  await page.getByLabel(t.name, { exact: true }).fill(name);
   await page
-    .getByRole("checkbox", { name: t.home.withDemo })
+    .getByRole("checkbox", { name: t.demo })
     .setChecked(options.demo ?? false);
   await submit.click();
-  await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}(\/|\?|$)/);
-  const workspaceId = /\/workspaces\/([0-9a-f-]{36})/.exec(page.url())![1]!;
+  await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}$/);
+  const workspaceId = /\/workspaces\/([0-9a-f-]{36})$/.exec(page.url())![1]!;
   return { workspaceId };
 }

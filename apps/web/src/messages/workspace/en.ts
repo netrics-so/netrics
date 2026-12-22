@@ -283,6 +283,31 @@ export const workspaceEn = {
           "Your role changed meanwhile and no longer allows this. The list is up to date again.",
       },
     },
+    /**
+     * The new workspace's form: `/` and the shell's New workspace flyout
+     * (components/workspace/new-workspace-form.tsx).
+     */
+    newWorkspace: {
+      name: "Workspace name",
+      namePlaceholder: "e.g. Acme",
+      demo: "Add demo data and a sample dashboard",
+      demoDescription:
+        "Generated numbers to explore with. Delete them any time under Sources.",
+      create: "Create workspace",
+      creating: "Creating workspace…",
+      nameRequired: "Enter a name for the workspace.",
+      nameTooLong: "Use at most {count} characters.",
+      tooMany: "Too many attempts. Wait a few minutes and try again.",
+      unreachable:
+        "netrics could not be reached. Check your connection and try again.",
+      failed: "The workspace could not be created. Try again.",
+      /**
+       * A retry with other values found the workspace an earlier request
+       * had made (its answer was lost): that one is opened.
+       */
+      adopted:
+        "“{name}” was already created when the connection broke off, so it was opened instead of a second workspace.",
+    },
   },
   devices: {
     rotations: {
