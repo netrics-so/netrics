@@ -398,8 +398,15 @@ jobs:
   # macos-26 image only carries Xcode 26; Xcode 27 is on the `xcode-27`
   # image (actions/runner-images#14404, preview, macOS 27 based since
   # 2026-09-16). DEVELOPER_DIR pins the Xcode version instead of the image
-  # default.
+  # default. The preview image often gets no runner for 15 minutes and the
+  # job is cancelled, so on pull requests it runs only when they change
+  # what it builds or reads (netrics-tv-changes below); otherwise it is
+  # skipped, which counts as passed. On pushes to main it always runs.
   netrics-tv:
+    needs: netrics-tv-changes
+    # Fails open: runs unless the decision says "false", also when the
+    # decision job failed (`!cancelled()` keeps a cancelled run cancelled).
+    if: ${{ !cancelled() && needs.netrics-tv-changes.outputs.run != 'false' }}
     runs-on: xcode-27
     permissions:
       contents: read
@@ -431,6 +438,47 @@ jobs:
           -scheme NetricsTVTouch -configuration Debug
           -destination 'generic/platform=iOS Simulator'
           build CODE_SIGNING_ALLOWED=NO
+
+  # Whether a pull request touches what netrics-tv builds or reads: the
+  # apps and their Swift packages (apps/netrics-tv), the vectors the Swift
+  # tests read from packages/domain, the server fixture
+  # LegacyServerPayloadTests reads, and this workflow. Computed from the
+  # checked-out merge commit against its first parent (the base branch),
+  # the tree netrics-tv itself would build, with git pathspecs (no file
+  # name parsing). Anything other than a clean "no change" (a push, a
+  # commit that is not a merge, a git error) answers run=true.
+  netrics-tv-changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Decide
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          paths=(
+            apps/netrics-tv
+            packages/domain/test-vectors
+            apps/server/src/devices/fixtures/compare-legacy-payloads.json
+            .github/workflows/ci.yml
+          )
+          run=true
+          if [ "$EVENT" = pull_request ] && [ "$(git rev-list --parents -n 1 HEAD | wc -w)" -eq 3 ]; then
+            echo "Changed among the paths:"
+            git diff --no-renames --name-only HEAD^1 HEAD -- "${paths[@]}" || true
+            # Exit 0: none changed; 1: some did; anything else: an error.
+            if git diff --no-renames --quiet HEAD^1 HEAD -- "${paths[@]}"; then run=false; fi
+          fi
+          echo "event=$EVENT run=$run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
   migrations:
     runs-on: ubuntu-24.04
