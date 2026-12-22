@@ -80,6 +80,7 @@ export function NameWorkspace({
       }
     >
       <form
+        method="post"
         onSubmit={(event) => void submit(event)}
         noValidate
         aria-busy={busy}

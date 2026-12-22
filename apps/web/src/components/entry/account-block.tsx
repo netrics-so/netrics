@@ -11,7 +11,7 @@ import { PasswordInput } from "@netrics/ui/components/password-input";
 
 import type { AuthErrorLike } from "@/lib/auth-errors";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { PASSWORD_MIN_LENGTH } from "@/lib/password-reset";
+import { PASSWORD_MIN_LENGTH, newPasswordProblem } from "@/lib/password-reset";
 
 import { authFailure } from "./auth-failure";
 import { EntryBanner, EntryBlock } from "./entry-block";
@@ -122,11 +122,9 @@ export function AccountBlock({
       const password = String(data.get("password") ?? "");
       if (!typedName) return { field: "name", message: errors("nameMissing") };
       if (!address) return { field: "email", message: errors("emailMissing") };
-      if (password.length < PASSWORD_MIN_LENGTH)
-        return {
-          field: "password",
-          message: errors("passwordTooShort", { count: PASSWORD_MIN_LENGTH }),
-        };
+      // The one rule for a new password (setup and reset use it too).
+      const problem = newPasswordProblem(password, locale);
+      if (problem) return { field: "password", message: problem };
       if (terms && data.get("terms") === null)
         return { field: "terms", message: signup("termsMissing") };
       let result: Awaited<ReturnType<AccountSender>>;
