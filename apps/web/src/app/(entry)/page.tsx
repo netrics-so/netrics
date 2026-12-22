@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { ConfirmStep } from "@/components/entry/confirm-step";
 import { getSetupStatus, listWorkspaces } from "@/lib/api";
+import { forwardedHeaders } from "@/lib/api-fetch";
 import { getCurrentSession } from "@/lib/current-user";
 import { loginHref } from "@/lib/entry-links";
 import { homeStep } from "@/lib/home-step";
 import { getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
 
 import { NameWorkspace } from "./name-workspace";
 
@@ -16,9 +17,28 @@ export const dynamic = "force-dynamic";
 
 type Query = Record<string, string | string[] | undefined>;
 
+/**
+ * Who is asking, read once for the title and the page, through the one
+ * reader that knows three states (`getCurrentSession`, `/v1/me`):
+ *
+ * - signed out: sign in;
+ * - unknown (the API could not be asked): the page fails into the entry
+ *   frame's error state on this same URL, with "Try again". It never
+ *   counts as signed out, so nothing moves to `/login`, the query
+ *   (`?new`, `?oauth`) stays, and the person's notices stay;
+ * - signed in: the person, and the headers to forward.
+ */
+const signedIn = cache(async () => {
+  const session = await getCurrentSession();
+  if (session.state === "signed-out") redirect(loginHref());
+  if (session.state === "unknown")
+    throw new Error("The session could not be read.");
+  return { me: session.me, forwarded: forwardedHeaders(await headers()) };
+});
+
 /** The person's workspaces, read once for the title and the page. */
 const ownWorkspaces = cache(async () => {
-  const { forwarded } = await requireSession();
+  const { forwarded } = await signedIn();
   return (await listWorkspaces(forwarded)).workspaces;
 });
 
@@ -29,17 +49,10 @@ const ownWorkspaces = cache(async () => {
  * cannot be asked fails the page, as the workspaces' read does.
  */
 const confirmation = cache(async () => {
-  await requireSession();
-  const [session, setup] = await Promise.all([
-    getCurrentSession(),
-    getSetupStatus(),
-  ]);
-  if (session.state === "signed-out") redirect(loginHref());
-  if (session.state === "unknown")
-    throw new Error("The account could not be read.");
+  const [{ me }, setup] = await Promise.all([signedIn(), getSetupStatus()]);
   return {
-    email: session.me.user.email,
-    emailConfirmed: session.me.user.emailConfirmed,
+    email: me.user.email,
+    emailConfirmed: me.user.emailConfirmed,
     emailConfirmation: setup.emailConfirmation,
   };
 });
@@ -73,7 +86,8 @@ export async function generateMetadata({
  * `?new`, or without a workspace, it is the entry frame's "Name your
  * workspace" (lib/home-step.ts decides). An account that must confirm its
  * address first sees "Confirm your address" in its place, also with
- * `?new`. Signed out: sign in.
+ * `?new`. Signed out: sign in. An API that cannot be asked: the entry
+ * frame's error state on this URL (signedIn above).
  */
 export default async function Home({
   searchParams,
