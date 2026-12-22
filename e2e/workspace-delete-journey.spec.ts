@@ -172,6 +172,12 @@ test("the question's button stays disabled until the name is typed; a wrong name
   // answer as an unknown page (404), with nothing of it.
   const back = await page.goBack();
   expect(back?.status()).toBe(404);
+  // The app's not-found page in the site frame (Task 19), not Next's bare
+  // default.
+  await expect(page.getByTestId("site-frame")).toBeVisible();
+  await expect(
+    page.getByTestId("not-found").getByRole("heading", { level: 1 }),
+  ).toBeVisible();
   await expect(
     page.getByLabel(projectLabels(locale).settings.general.name),
   ).toHaveCount(0);

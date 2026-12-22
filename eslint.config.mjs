@@ -340,13 +340,6 @@ const noNavigatorClipboard = {
  * with it empty. Never add a folder to it for new code.
  */
 export const LEGACY_WEB = [
-  // The pages outside the workspace, file by file: the status page goes
-  // with stage 4 (the pairing page was rebuilt in stage 3; the site frame
-  // in stage 4's Task 10, the account page in its Task 18).
-  ...[
-    "status/page.tsx", // stage 4
-    "status/rendered-at.tsx", // stage 4
-  ].map((path) => `apps/web/src/app/(site)/${path}`),
   // The legacy parts of a workspace, so that its layout, its Overview and
   // every new folder under it are covered. A glob reads `[workspaceId]` as
   // a character class unless the brackets are escaped.

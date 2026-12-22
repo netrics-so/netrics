@@ -1036,3 +1036,102 @@ test.describe("settings", () => {
     });
   });
 });
+
+/*
+ * Task 19: the status page and the app's not-found page, both in the site
+ * frame. The target is the whole frame, its bar included (the logo, "Sign
+ * in" or "Back to the app" from 720 px, the account menu's avatar), so
+ * the site frame's own bar is snapped, checked by axe in both themes and
+ * at 320 px with each page.
+ *
+ * - "status": signed out (the seed signs nobody in), the API up. "Checked
+ *   at" and the two versions are masked: the server stamps the first with
+ *   the real time (its text is set to one fixed instant first, so the
+ *   mask has one width), and the versions are the run's own build.
+ * - "not-found": the seed's signed-in owner on an unknown URL (Someone
+ *   else's workspace shows the same page: outside-shell-journey). Nothing
+ *   stamped, nothing masked.
+ *
+ * 20 baselines: per state, Chromium in six English and two German
+ * variants and laptop-en-light in WebKit and Firefox (pageVariants); a
+ * signed-out page is in the browser's language, so its German variants
+ * ask for German.
+ */
+const SITE_STATE_VARIANTS = [
+  "phone-en-light",
+  "phone-en-dark",
+  "tablet-en-light",
+  "laptop-en-light",
+  "laptop-en-dark",
+  "wide-en-light",
+  "phone-de-light",
+  "laptop-de-dark",
+] as const;
+
+test.describe("status", () => {
+  pageVariants(SITE_STATE_VARIANTS, (v) => {
+    if (v.locale === "de") test.use({ locale: "de-DE" });
+    test(`status ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(page, context, v, () => "/status", {
+        account: "none",
+      });
+      const t = (v.locale === "de" ? shellDe : shellEn).shell
+        .status as typeof shellEn.shell.status;
+      const site = (v.locale === "de" ? workspaceDe : workspaceEn)
+        .site as typeof workspaceEn.site;
+      const frame = page.getByTestId("site-frame");
+      await expect(
+        page.getByRole("heading", { level: 1, name: t.title }),
+      ).toBeVisible();
+      await expect(page.getByTestId("status-service")).toContainText(
+        t.chips.up,
+      );
+      await expect(
+        frame.getByRole("link", { name: site.signIn, exact: true }),
+      ).toBeVisible();
+      await hydrated(
+        page.getByRole("button", { name: t.checkAgain, exact: true }),
+      );
+      // "Checked at" is the server's real time, and its width with it:
+      // one fixed instant's words, then masked as well.
+      const checkedAt = page.getByTestId("status-checked-at");
+      await checkedAt.evaluate(
+        (element, text) => {
+          element.textContent = text;
+        },
+        t.checkedAt.replace("{time}", "1 Jan 2026, 00:00:00"),
+      );
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "status", v, {
+        target: frame,
+        mask: [
+          checkedAt,
+          page.getByTestId("status-versions").getByRole("definition"),
+        ],
+      });
+    });
+  });
+});
+
+test.describe("not-found", () => {
+  pageVariants(SITE_STATE_VARIANTS, (v) => {
+    test(`not-found ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(page, context, v, () => "/no-such-page-at-all");
+      const t = (v.locale === "de" ? shellDe : shellEn).shell
+        .notFound as typeof shellEn.shell.notFound;
+      const site = (v.locale === "de" ? workspaceDe : workspaceEn)
+        .site as typeof workspaceEn.site;
+      const state = page.getByTestId("not-found");
+      await expect(
+        state.getByRole("heading", { level: 1, name: t.title }),
+      ).toBeVisible();
+      await hydrated(
+        state.getByRole("link", { name: site.backToApp, exact: true }),
+      );
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "not-found", v, {
+        target: page.getByTestId("site-frame"),
+      });
+    });
+  });
+});

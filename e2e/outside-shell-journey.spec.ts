@@ -1,9 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { settingsDe } from "../apps/web/src/messages/settings/de.ts";
 import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
-import { settingsEn } from "../apps/web/src/messages/settings/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import {
@@ -21,33 +19,66 @@ import { ORIGIN } from "./support/origin.ts";
 // kept green through their rebuild (Tasks 10 and 19).
 
 const statusText = (locale: Locale) =>
-  (locale === "de" ? settingsDe : settingsEn).statusPage;
+  (locale === "de" ? shellDe : shellEn).shell
+    .status as typeof shellEn.shell.status;
+const notFoundText = (locale: Locale) =>
+  (locale === "de" ? shellDe : shellEn).shell
+    .notFound as typeof shellEn.shell.notFound;
 /** The site frame's words (the `workspace` catalog's `site`). */
 const siteText = (locale: Locale) =>
   (locale === "de" ? workspaceDe : workspaceEn).site as typeof workspaceEn.site;
 
-/** The status page's own content: its title and the versions it names. */
+/** The status page's own content: its title, the rows and the versions. */
 async function expectStatus(page: Page, locale: Locale) {
   const t = statusText(locale);
   await expect(page).toHaveURL(`${ORIGIN}/status`);
   await expect(
-    page.getByRole("heading", { name: t.title, exact: true }),
+    page.getByRole("heading", { level: 1, name: t.title, exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(t.webVersion, { exact: true })).toBeVisible();
-  await expect(page.getByText(t.apiVersion, { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: t.service, exact: true }),
+  ).toBeVisible();
+  const versions = page.getByTestId("status-versions");
+  await expect(versions.getByText(t.web, { exact: true })).toBeVisible();
+  await expect(versions.getByText(t.api, { exact: true })).toBeVisible();
+  // The API answers in this stack: live, ready, the database up, no Banner.
+  const service = page.getByTestId("status-service");
+  await expect(service).toContainText(t.chips.live);
+  await expect(service).toContainText(t.chips.up);
+  await expect(page.getByText(t.unreachableTitle)).toHaveCount(0);
 }
 
-test("/status signed out and signed in", async ({ page }, testInfo) => {
+test('/status signed out shows Sign in, signed in the account menu; "Check again" changes "Checked at"', async ({
+  page,
+}, testInfo) => {
   const locale = testInfo.project.name as Locale;
+  const t = statusText(locale);
   const signIn = page.getByRole("link", {
     name: siteText(locale).signIn,
     exact: true,
   });
 
   // Public: a visitor sees it and is offered to sign in.
-  await page.goto("/status");
+  const response = await page.goto("/status");
+  expect(response?.status()).toBe(200);
+  // Never kept by a cache: health is read on every request.
+  expect(response?.headers()["cache-control"]).toContain("no-store");
   await expectStatus(page, locale);
   await expect(signIn).toBeVisible();
+  await expect(page.getByTestId("account-menu")).toHaveCount(0);
+
+  // "Check again" asks the server anew: "Checked at" moves (to the next
+  // second at least), without a navigation.
+  const checkedAt = page.getByTestId("status-checked-at");
+  const first = await checkedAt.innerText();
+  expect(first.startsWith(t.checkedAt.split("{time}")[0]!)).toBe(true);
+  const again = page.getByRole("button", { name: t.checkAgain, exact: true });
+  await hydrated(again);
+  await expect(async () => {
+    await again.click();
+    await expect(checkedAt).not.toHaveText(first, { timeout: 1_000 });
+  }).toPass();
+  await expect(page).toHaveURL(`${ORIGIN}/status`);
 
   const account = newAccount(locale);
   await createAccount(page, locale, account, { workspace: "Status journey" });
@@ -55,22 +86,46 @@ test("/status signed out and signed in", async ({ page }, testInfo) => {
   await page.goto("/status");
   await expectStatus(page, locale);
   await expect(signIn).toHaveCount(0);
+  await expect(page.getByTestId("account-menu")).toBeVisible();
 });
+
+/** Signs `account` in through the API, for a request context's setup. */
+async function signInByApi(
+  page: Page,
+  account: { email: string; password: string },
+) {
+  const response = await page.request.post("/api/auth/sign-in/email", {
+    headers: { origin: ORIGIN },
+    data: { email: account.email, password: account.password },
+  });
+  expect(response.status(), await response.text()).toBe(200);
+}
 
 test("a workspace of someone else and an unknown URL show the same not-found page", async ({
   page,
   browser,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  // Someone else's workspace, made in another browser.
+  const t = notFoundText(locale);
+  // Someone else's workspace and dashboard, made in another browser.
   const context = await browser.newContext({ baseURL: ORIGIN });
   let foreign: string;
+  let dashboard: string;
   try {
     const other = await context.newPage();
-    const created = await createAccount(other, locale, newAccount(locale), {
+    const owner = newAccount(locale);
+    const created = await createAccount(other, locale, owner, {
       workspace: "Not yours",
     });
     foreign = created.workspaceId!;
+    await signInByApi(other, owner);
+    const response = await other.request.post(
+      `/v1/workspaces/${foreign}/dashboards`,
+      { headers: { origin: ORIGIN }, data: { name: "Their wall" } },
+    );
+    expect(response.status(), await response.text()).toBe(200);
+    dashboard = ((await response.json()) as { dashboard: { id: string } })
+      .dashboard.id;
   } finally {
     await context.close();
   }
@@ -78,16 +133,55 @@ test("a workspace of someone else and an unknown URL show the same not-found pag
   await createAccount(page, locale, account, { workspace: "Mine" });
   await signInThroughPage(page, locale, account);
 
+  /** The page's own words: its `main`, the site frame's content. */
   const notFound = async (path: string) => {
     const response = await page.goto(path);
     expect(response?.status(), path).toBe(404);
-    return page.getByRole("heading").allTextContents();
+    await expect(
+      page.getByRole("heading", { level: 1, name: t.title, exact: true }),
+    ).toBeVisible();
+    await expect(page.getByTestId("site-frame")).toBeVisible();
+    return page.getByRole("main").innerText();
   };
   const unknown = await notFound("/no-such-page-at-all");
   const theirs = await notFound(`/workspaces/${foreign}`);
-  expect(unknown.length).toBeGreaterThan(0);
+  expect(unknown).toContain(t.description);
   expect(theirs).toEqual(unknown);
   await expect(page.getByText("Not yours")).toHaveCount(0);
+  // "Back to the app" (the page's own way back) opens the person's own.
+  const back = page
+    .getByTestId("not-found")
+    .getByRole("link", { name: siteText(locale).backToApp, exact: true });
+  await hydrated(back);
+  await back.click();
+  await expect(page).not.toHaveURL(new RegExp(foreign));
+  await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]+/);
+
+  // TV mode of their dashboard (the one `…/tv` this stage opens, as a
+  // non-member, spec "Boundaries"): the app's not-found answers there
+  // too, as a screen surface's chrome-free 404 (no frame, no link: a wall
+  // shows no admin chrome, dashboard-page-journey), nothing of theirs.
+  const tv = await page.goto(
+    `/workspaces/${foreign}/dashboards/${dashboard}/tv`,
+  );
+  expect(tv?.status()).toBe(404);
+  await expect(page.getByTestId("surface-not-found")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "404", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByTestId("site-frame")).toHaveCount(0);
+  await expect(page.getByRole("link")).toHaveCount(0);
+  await expect(page.getByRole("button")).toHaveCount(0);
+  await expect(page.getByText("Their wall")).toHaveCount(0);
+
+  // A visitor gets the same words with "Sign in".
+  await page.context().clearCookies();
+  await page.goto("/no-such-page-at-all");
+  const visitor = page.getByTestId("not-found");
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveText(t.title);
+  await expect(
+    visitor.getByRole("link", { name: siteText(locale).signIn, exact: true }),
+  ).toBeVisible();
 });
 
 test('"Back to the app" on /settings/account opens the person\'s workspace; a visitor gets Sign in', async ({

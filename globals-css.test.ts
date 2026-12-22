@@ -100,6 +100,20 @@ const removed = [
   // (stage 4, Task 23).
   "page-header",
   "page-meta",
+  // The old status page's coloured dots and its "Checked at" line,
+  // replaced by StatusChips and the page header (stage 4, Task 19).
+  "dot",
+  "meta",
+  // The old account and status pages' cards and rows, gone with both
+  // (stage 4, Tasks 18 and 19). `.label` stays: the expression editor and
+  // the Studio's data builder still name it.
+  "subtitle",
+  "card",
+  "row",
+  "value",
+  // The old account page's role chip, its last reader, gone with Task 18
+  // (found while rebasing Task 19).
+  "role-badge",
 ];
 
 // Read by the dashboard surfaces, the Studio and the stage 4 pages.
@@ -114,7 +128,6 @@ const kept = [
   "measure-fields",
   "group-by-choice",
   "studio-update-note",
-  "role-badge",
   // Built from a template in a className, not written whole: the Studio
   // inspector's accent hint is `help contrast-${level}` (pass, warn, fail).
   "contrast-warn",

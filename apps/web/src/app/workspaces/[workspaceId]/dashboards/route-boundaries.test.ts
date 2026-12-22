@@ -12,6 +12,10 @@ import { describe, expect, it } from "vitest";
  * `(list)`; the template pages (the two install wizards, an installed App
  * Portfolio, the products page and the updates) each have a neutral
  * boundary of their own, beside `[dashboardId]`.
+ *
+ * This file checks its own folders. The whole path from `app/` down to TV
+ * mode, the Studio and the kiosk (`app/workspaces/` included) is owned by
+ * the root's `app-boundaries.test.ts`, which walks every ancestor.
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url));
