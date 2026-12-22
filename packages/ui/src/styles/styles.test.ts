@@ -210,5 +210,12 @@ describe("styles.css", () => {
     expect(row).toContain(
       "--dt-stack-line: var(--dt-stack) inline-size; --truncate-contain: var(--dt-stack-line, none); --dt-stack-cap: var(--dt-stack) calc(100cqi - 14.75rem); --dt-name-cap: var(--dt-stack-cap, none);",
     );
+    // A name with badges (DataTableName): a line in columns (the name
+    // cut, the badges whole); stacked, the name as text that wraps at
+    // its words and the badges after it, on the next line when they do
+    // not fit, so the name never breaks to make room for them.
+    expect(row).toContain(
+      "--dt-stack-name-line: var(--dt-stack) block; --dt-name-line: var(--dt-stack-name-line, flex); --dt-stack-name-text: var(--dt-stack) inline; --dt-name-text: var(--dt-stack-name-text, block); --dt-stack-name-gap: var(--dt-stack) 0px; --dt-name-gap: var(--dt-stack-name-gap, 0.5rem);",
+    );
   });
 });

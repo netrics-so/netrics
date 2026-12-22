@@ -39,10 +39,14 @@ import type { AreaSeed } from "./area-page.ts";
  *   makes the owner's address the workspace's owner (a users row).
  * - `members`: the other three roles as rows (`users` and `memberships`,
  *   through owner-db.ts, as e2e/support/viewer.ts does): no invitation, so
- *   the seed is the same whether the stack sends mail or not.
+ *   the seed is the same whether the stack sends mail or not. Every
+ *   membership's `created_at` (Joined) is set to a fixed number of days
+ *   before the clock (JOINED_DAYS), the signed-in account's too.
  * - `invitations`: one open invitation for the `invited` address (editor),
  *   made through the API route and never accepted (on a stack with mail
- *   it is mailed to the sink, and nobody reads it).
+ *   it is mailed to the sink, and nobody reads it); invited by the owner,
+ *   also in a viewer seed. Its expiry is the real time plus 7 days: mask
+ *   it.
  * - `projects`: two active projects and one archived.
  * - `salt`: a second seed inside one test.
  */
@@ -89,6 +93,15 @@ export type AdminWorkspace = AreaSeed & {
 export const ADMIN_SEED_PASSWORD = "admin-seed-password";
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+/** How many days before the clock each person joined. */
+const JOINED_DAYS: Record<Role, number> = {
+  owner: 30,
+  admin: 21,
+  editor: 9,
+  viewer: 2,
+};
 
 /** The people of the seed: a first name for the address, a display name. */
 const PEOPLE: Record<Person, { local: string; name: string }> = {
@@ -276,6 +289,31 @@ export async function seedAdminWorkspace(
         role === "viewer" ? self!.id : await insert("viewer", "viewer");
       seeded.members = { owner, admin, editor, viewer };
     }
+    // Joined: every membership at a fixed time before the clock (the
+    // database stamps the real time, after it), so "Joined" reads the
+    // same in every run.
+    const people: [string, Role][] = [
+      [owner, "owner"],
+      ...(seeded.members
+        ? ([
+            [seeded.members.admin, "admin"],
+            [seeded.members.editor, "editor"],
+            [seeded.members.viewer, "viewer"],
+          ] as [string, Role][])
+        : []),
+    ];
+    if (role === "viewer" && !seeded.members) people.push([self!.id, "viewer"]);
+    for (const [userId, person] of people)
+      await sql`
+        update memberships
+        set created_at = ${new Date(clock.getTime() - JOINED_DAYS[person] * DAY)}
+        where workspace_id = ${workspaceId} and user_id = ${userId}`;
+    // The invitation is the owner's, as it would be: in a viewer seed the
+    // signed-in account made it before it was made a viewer.
+    if (role === "viewer" && seeded.invitations)
+      await sql`
+        update invitations set invited_by_user_id = ${owner}
+        where id = ${seeded.invitations.open}`;
     return seeded;
   } finally {
     await sql.end({ timeout: 5 });

@@ -64,7 +64,6 @@ export const workspaceEn = {
     pages: {
       dashboards: "Dashboards",
       screens: "Screens",
-      team: "Team",
     },
     home: {
       metaTitle: "Overview · netrics",
@@ -194,6 +193,95 @@ export const workspaceEn = {
     newProject: {
       label: "New project",
       create: "Create project",
+    },
+    /** The Team page (spec "Team"): members, their roles, leaving. */
+    team: {
+      title: "Team",
+      metaTitle: "Team · netrics",
+      /** The header's line; invitations only for a role that may invite. */
+      description:
+        "{members, plural, one {# member} other {# members}}, {invitations, plural, =0 {no invitations open} one {# invitation open} other {# invitations open}}. Your role: {role}.",
+      descriptionNoInvitations:
+        "{members, plural, one {# member} other {# members}}. Your role: {role}.",
+      /** A role as a name of its own (a cell, the header's line). */
+      roleNames: {
+        owner: "Owner",
+        admin: "Admin",
+        editor: "Editor",
+        viewer: "Viewer",
+      },
+      invite: "Invite member",
+      inviteReason: "Only owners and admins invite members.",
+      membersTitle: "Members",
+      tableLabel: "Members",
+      columns: { member: "Member", role: "Role", joined: "Joined" },
+      sortBy: {
+        label: "Sort by",
+        ascending: "ascending",
+        descending: "descending",
+      },
+      you: "You",
+      toolbarLabel: "Search members",
+      searchLabel: "Search by name or email",
+      searchPlaceholder: "Name or email",
+      clearSearch: "Clear search",
+      count: "{count, plural, one {# member} other {# members}}",
+      countOf: "{shown} of {total} members",
+      filteredTitle: "No member matches",
+      filteredDescription: "Search for another name or email.",
+      clearFilters: "Clear search",
+      loading: "Loading the team",
+      menuLabel: "Actions for {name}",
+      changeRole: "Change role",
+      remove: "Remove from workspace",
+      leave: "Leave workspace",
+      onlyOwner: "You are the only owner. Make someone else an owner first.",
+      /** ?member= of nobody in the workspace (any more). */
+      memberGone: "This person is not a member of the workspace any more.",
+      flyout: {
+        roleLabel: "Role",
+        joined: "Joined",
+        role: "Role",
+        /** A reader who may not change the member, and why. */
+        readOnly: "Owners and admins change roles.",
+        readOnlyOwner: "Only an owner changes another owner's role.",
+        readOnlySelf: "Another owner or admin changes your role.",
+        save: "Change role",
+        discardTitle: "Discard the role change?",
+        discardText: "The member keeps their role.",
+      },
+      questions: {
+        raiseTitle:
+          "Make {name} {role, select, admin {an admin} other {an editor}}?",
+        raiseConfirm: "{role, select, admin {Make admin} other {Make editor}}",
+        lowerTitle: "Change {name} to {role}?",
+        lowerConfirm: "Change to {role}",
+        lowerLoses: "They lose what the role does not include at once.",
+        now: "Now: {role}.",
+        ownerTitle: "Make {name} an owner?",
+        ownerUndo: "Only an owner can undo this.",
+        ownerConfirm: "Make owner",
+        removeTitle: "Remove {name} from {workspace}?",
+        removeText:
+          "{email} loses access at once. What they built stays in the workspace.",
+        removeConfirm: "Remove member",
+        leaveTitle: "Leave {workspace}?",
+        leaveText:
+          "You lose access at once. An owner or admin has to invite you again.",
+        leaveConfirm: "Leave workspace",
+      },
+      done: {
+        roleChanged:
+          "{name} is now {role, select, owner {an owner} admin {an admin} editor {an editor} other {a viewer}}.",
+        removed: "Removed {name}.",
+      },
+      failed: {
+        lastOwner:
+          "A workspace needs an owner. Make someone else an owner first.",
+        gone: "{name} is no longer a member. The list is up to date again.",
+        forbidden:
+          "Your role changed meanwhile and no longer allows this. The list is up to date again.",
+      },
     },
   },
   devices: {

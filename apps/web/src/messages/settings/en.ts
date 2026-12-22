@@ -61,11 +61,6 @@ export const settingsEn = {
     },
   },
   members: {
-    title: "Members",
-    you: "(you)",
-    remove: "Remove",
-    confirmRemove: "Remove {name} ({email}) from this workspace?",
-    roleOf: "Role of {name}",
     pendingInvitations: "Pending invitations",
     invitedAs: "invited as {role}, expires {date}",
     invitedAsBy: "invited as {role} by {inviter}, expires {date}",

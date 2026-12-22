@@ -1,38 +1,15 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { canManageMember } from "@netrics/domain";
-import type { Invitation, Member, WorkspaceRole } from "@netrics/contracts";
+import type { Invitation, WorkspaceRole } from "@netrics/contracts";
 
-import { useConfirmation } from "@/components/confirm-dialog";
-import {
-  apiErrorMessage,
-  createInvitation,
-  removeMember,
-  revokeInvitation,
-  updateMemberRole,
-} from "@/lib/api";
+import { apiErrorMessage, createInvitation, revokeInvitation } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { rolesGrantableBy } from "@/lib/team";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
-
-const ALL_ROLES: WorkspaceRole[] = ["owner", "admin", "editor", "viewer"];
-
-function rolesGrantableBy(actorRole: WorkspaceRole): WorkspaceRole[] {
-  return ALL_ROLES.filter((role) => canManageMember(actorRole, role, "add"));
-}
-
-function roleOptionsForTarget(
-  actorRole: WorkspaceRole,
-  target: Member,
-): WorkspaceRole[] {
-  return ALL_ROLES.filter(
-    (role) =>
-      role === target.role ||
-      canManageMember(actorRole, target.role, "change-role", role),
-  );
-}
 
 export function InviteMemberForm({
   workspaceId,
@@ -52,6 +29,15 @@ export function InviteMemberForm({
   } | null>(null);
   const [pending, setPending] = useState(false);
   const grantable = rolesGrantableBy(actorRole);
+  // The header's "Invite member" links to ?invite=1, the invite flyout of
+  // Task 21; until then it brings the reader to this form.
+  const inviteAsked = useSearchParams().get("invite") === "1";
+  const email = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!inviteAsked) return;
+    email.current?.scrollIntoView({ block: "center" });
+    email.current?.focus();
+  }, [inviteAsked]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,6 +68,7 @@ export function InviteMemberForm({
         <div className="field">
           <label htmlFor="invite-email">{t("inviteEmail")}</label>
           <input
+            ref={email}
             id="invite-email"
             name="email"
             type="email"
@@ -192,154 +179,35 @@ function InvitationRow({
   );
 }
 
-function MemberRow({
-  workspaceId,
-  member,
-  actorRole,
-  currentUserId,
-}: {
-  workspaceId: string;
-  member: Member;
-  actorRole: WorkspaceRole;
-  currentUserId: string;
-}) {
-  const locale = useLocale();
-  const t = useT("members");
-  const roles = useT("common.roles");
-  const common = useT("common");
-  const confirmation = useConfirmation();
-  const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
-  const isSelf = member.userId === currentUserId;
-  const mayChangeRole =
-    !isSelf && canManageMember(actorRole, member.role, "change-role");
-  const mayRemove = canManageMember(actorRole, member.role, "remove");
-
-  async function run(action: () => Promise<unknown>) {
-    setError(null);
-    setPending(true);
-    try {
-      await action();
-      router.refresh();
-    } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <div className="row">
-      <span>
-        {member.displayName}{" "}
-        <span className="muted">
-          {member.email}
-          {isSelf ? ` ${t("you")}` : ""}
-        </span>
-      </span>
-      <span className="value">
-        {mayChangeRole ? (
-          <select
-            aria-label={t("roleOf", { name: member.displayName })}
-            value={member.role}
-            disabled={pending}
-            onChange={(event) =>
-              run(() =>
-                updateMemberRole(
-                  workspaceId,
-                  member.userId,
-                  event.target.value as WorkspaceRole,
-                ),
-              )
-            }
-          >
-            {roleOptionsForTarget(actorRole, member).map((role) => (
-              <option key={role} value={role}>
-                {roles(role)}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="role-badge">{roles(member.role)}</span>
-        )}
-        {mayRemove ? (
-          <button
-            type="button"
-            className="danger"
-            disabled={pending}
-            onClick={async () => {
-              const confirmed = await confirmation.ask({
-                title: t("confirmRemove", {
-                  name: member.displayName,
-                  email: member.email,
-                }),
-                confirm: common("remove"),
-                cancel: common("cancel"),
-                destructive: true,
-              });
-              if (confirmed) {
-                void run(() => removeMember(workspaceId, member.userId));
-              }
-            }}
-          >
-            {t("remove")}
-          </button>
-        ) : null}
-      </span>
-      {error ? <div className="error">{error}</div> : null}
-      {confirmation.dialog}
-    </div>
-  );
-}
-
+/**
+ * The open invitations and the invite form, under the members table
+ * until Task 21 rebuilds them as the Invitations table and the invite
+ * flyout (shown only to a role that may invite).
+ */
 export function MembersManager({
   workspaceId,
-  members,
   actorRole,
-  currentUserId,
-  canAdd,
   invitations,
 }: {
   workspaceId: string;
-  members: Member[];
   actorRole: WorkspaceRole;
-  currentUserId: string;
-  canAdd: boolean;
   invitations: Invitation[];
 }) {
   const t = useT("members");
   return (
-    <div className="card">
-      <h2>{t("title")}</h2>
-      {members.map((member) => (
-        <MemberRow
-          key={member.id}
+    // TASK 21 DELETES this test id with the card (and the visual states'
+    // axe exclusion of it, e2e/visual/admin.visual.spec.ts).
+    <div className="card" data-testid="team-invitations-legacy">
+      <h2>{t("pendingInvitations")}</h2>
+      {invitations.map((invitation) => (
+        <InvitationRow
+          key={invitation.id}
           workspaceId={workspaceId}
-          member={member}
+          invitation={invitation}
           actorRole={actorRole}
-          currentUserId={currentUserId}
         />
       ))}
-      {canAdd ? (
-        <>
-          {invitations.length > 0 ? (
-            <>
-              <h3>{t("pendingInvitations")}</h3>
-              {invitations.map((invitation) => (
-                <InvitationRow
-                  key={invitation.id}
-                  workspaceId={workspaceId}
-                  invitation={invitation}
-                  actorRole={actorRole}
-                />
-              ))}
-            </>
-          ) : null}
-          <InviteMemberForm workspaceId={workspaceId} actorRole={actorRole} />
-        </>
-      ) : null}
+      <InviteMemberForm workspaceId={workspaceId} actorRole={actorRole} />
     </div>
   );
 }

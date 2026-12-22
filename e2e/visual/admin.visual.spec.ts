@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { commonDe } from "../../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../../apps/web/src/messages/common/en.ts";
+import { clientRendered } from "../support/client-rendered.ts";
 import { hydrated } from "../support/hydrated.ts";
+import { teamText, teamWords } from "../support/team.ts";
 
 import {
   seedAdminWorkspace,
@@ -8,8 +12,8 @@ import {
   type AdminSeedOptions,
   type AdminWorkspace,
 } from "./admin-seed.ts";
-import { checkAdminPage } from "./admin-page.ts";
-import { forEachPageVariant, useSize } from "./variants.ts";
+import { checkAdminPage, openAdminPage } from "./admin-page.ts";
+import { forEachPageVariant, useSize, type Variant } from "./variants.ts";
 
 /**
  * The Admin area's pages, the entry pages and the pages outside the shell
@@ -191,6 +195,95 @@ test.describe("deploy-notice", () => {
       await checkAdminPage(page, "deploy-notice", v, {
         layer: bar,
         target: bar,
+      });
+    });
+  });
+});
+
+/*
+ * Task 20: the Team page's members. `team`: the owner's page on the seed
+ * (four members, one open invitation). Joined is fixed by the seed
+ * (JOINED_DAYS, days before the clock), so it is not masked; until Task
+ * 21 the open invitation is still the old row under the table, and its
+ * expiry (the real time plus 7 days) is masked, and axe leaves the old
+ * card out (its legacy colours fail contrast in the dark theme). `member-flyout`: the
+ * editor's flyout, opened by the owner (the layer; behind its scrim the
+ * old row's expiry is hidden rather than masked, since a mask would be
+ * drawn over the flyout).
+ */
+test.describe("team", () => {
+  /**
+   * The old invitations card (legacy CSS, below AA in the dark theme),
+   * left out of axe until Task 21 rebuilds it.
+   * TASK 21 DELETES: this constant, both `axeExclude: [LEGACY_INVITATIONS]`
+   * below, and `data-testid="team-invitations-legacy"` in
+   * ws/team/members-manager.tsx.
+   */
+  const LEGACY_INVITATIONS = '[data-testid="team-invitations-legacy"]';
+
+  /**
+   * The old invitation row's line with its expiry date.
+   * TASK 21 DELETES: this function, `mask: [expiry(page, v)]` in `team`
+   * and the `expiry(page, v).evaluate(…visibility = "hidden")` step in
+   * `member-flyout` (the new Invitations table's Expires is relative to
+   * the paused clock; mask it there only if it reads the real time).
+   */
+  function expiry(page: Page, v: Variant) {
+    const line = teamText(v.locale).invitedAsBy;
+    const pattern = line
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\\\{\w+\\\}/g, ".+");
+    return page.getByText(new RegExp(pattern));
+  }
+
+  forEachPageVariant((v) => {
+    test(`team ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/team`,
+        { members: true, invitations: true },
+      );
+      const table = page.getByRole("table", {
+        name: teamWords(v.locale).tableLabel,
+        exact: true,
+      });
+      await expect(table.locator("tbody tr")).toHaveCount(4);
+      await hydrated(table);
+      // Joined in the browser's (the paused) clock.
+      await clientRendered(table);
+      await checkAdminPage(page, "team", v, {
+        mask: [expiry(page, v)],
+        axeExclude: [LEGACY_INVITATIONS],
+      });
+    });
+
+    test(`member-flyout ${v.id}`, async ({ page, context }) => {
+      const seed = await openAdminPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/team?member=${s.members!.editor}`,
+        { members: true, invitations: true },
+      );
+      const layer = page.getByRole("dialog", {
+        name: seed.names.editor,
+        exact: true,
+      });
+      await expect(layer).toBeVisible();
+      await expect(layer).not.toHaveAttribute("data-starting-style");
+      await hydrated(layer.getByRole("radio").first());
+      const roles = (v.locale === "de" ? commonDe : commonEn).common;
+      await expect(layer).toContainText(roles.roleSentences.owner);
+      // Under the scrim a mask would be drawn over the flyout: the date
+      // is hidden instead (the old row only, until Task 21).
+      await expiry(page, v).evaluate((line) => {
+        (line as HTMLElement).style.visibility = "hidden";
+      });
+      await checkAdminPage(page, "member-flyout", v, {
+        layer,
+        axeExclude: [LEGACY_INVITATIONS],
       });
     });
   });

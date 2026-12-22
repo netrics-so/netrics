@@ -63,11 +63,6 @@ export const settingsDe: Catalog<typeof settingsEn> = {
     },
   },
   members: {
-    title: "Mitglieder",
-    you: "(du)",
-    remove: "Entfernen",
-    confirmRemove: "{name} ({email}) aus diesem Workspace entfernen?",
-    roleOf: "Rolle von {name}",
     pendingInvitations: "Offene Einladungen",
     invitedAs: "eingeladen als {role}, läuft am {date} ab",
     invitedAsBy: "von {inviter} eingeladen als {role}, läuft am {date} ab",

@@ -694,6 +694,12 @@ export type DataTableNameProps = NativeAttributes & {
   icon?: ReactNode;
   /** The row's name, its first line. */
   title: string;
+  /**
+   * StatusChips right after the name, on its line ("You" on one's own
+   * row): they keep their width, the name is cut (or wraps, stacked)
+   * before them. Not interactive: they sit inside the row link.
+   */
+  badges?: ReactNode;
   /** A muted second line (the kind of thing, where it lives). */
   description?: string;
   /**
@@ -721,6 +727,7 @@ export type DataTableNameProps = NativeAttributes & {
 export function DataTableName({
   icon,
   title,
+  badges,
   description,
   wrapDescription = false,
   ...native
@@ -739,7 +746,38 @@ export function DataTableName({
         </span>
       ) : null}
       <span className="flex min-w-0 flex-1 flex-col">
-        <Truncate className="leading-5 font-medium text-ink">{title}</Truncate>
+        {badges ? (
+          // In columns (--dt-name-line: flex) the name is cut before the
+          // badges, which keep their width. Stacked (block, contained as
+          // a lone name's Truncate is, so the least width is the same),
+          // the name is inline text that wraps at its words and the
+          // badges follow it as one inline unit: on the next line when
+          // they do not fit after the last word, never squeezing it.
+          <span
+            data-slot="data-table-name-title"
+            className="min-w-0 items-center [contain:var(--truncate-contain,none)] [display:var(--dt-name-line,flex)]"
+          >
+            <Truncate className="leading-5 font-medium text-ink [display:var(--dt-name-text,block)]!">
+              {title}
+            </Truncate>
+            {/* Stacked, a space (dropped where the line wraps) parts
+                them; in columns the margin (the space is no flex item).
+                -my-0.5 and align-top: the chip (24 px) takes exactly the
+                name's 20 px line, so the row keeps its height and the
+                line box stays a whole number of pixels (align-middle
+                would offset it by a fraction of the x-height). */}{" "}
+            <span
+              data-slot="data-table-name-badges"
+              className="-my-0.5 ms-[var(--dt-name-gap,0.5rem)] inline-flex shrink-0 items-center gap-1 align-top"
+            >
+              {badges}
+            </span>
+          </span>
+        ) : (
+          <Truncate className="leading-5 font-medium text-ink">
+            {title}
+          </Truncate>
+        )}
         {/* The name's least width in a stacked row: its first line, at
             most --dt-name-cap. Generated text (not in the DOM twice);
             in columns as wide as the name, as before. */}

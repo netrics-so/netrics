@@ -1620,6 +1620,17 @@
     --truncate-contain: var(--dt-stack-line, none);
     --dt-stack-cap: var(--dt-stack) calc(100cqi - 14.75rem);
     --dt-name-cap: var(--dt-stack-cap, none);
+    /* A name with badges (DataTableName): in columns a line of the name
+       (cut) and the badges (whole); stacked, the name flows as text and
+       the badges follow it as one unit after a space (no margin, so on
+       the next line they start at its edge), there when they do not
+       fit, so the name wraps at its words as without badges. */
+    --dt-stack-name-line: var(--dt-stack) block;
+    --dt-name-line: var(--dt-stack-name-line, flex);
+    --dt-stack-name-text: var(--dt-stack) inline;
+    --dt-name-text: var(--dt-stack-name-text, block);
+    --dt-stack-name-gap: var(--dt-stack) 0px;
+    --dt-name-gap: var(--dt-stack-name-gap, 0.5rem);
     --dt-stack-pad: var(--dt-stack) 0.75rem 1rem;
     padding: var(--dt-stack-pad, 0);
     --dt-stack-height: var(--dt-stack) auto;

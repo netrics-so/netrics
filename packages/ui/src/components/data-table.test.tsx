@@ -464,6 +464,76 @@ describe("DataTable", () => {
     ).toEqual(["Billing", "Core"]);
   });
 
+  it("DataTableName shows badges right after the name, on its line, before the second line", async () => {
+    await mount(
+      <Table
+        columns={[
+          {
+            ...COLUMNS[0]!,
+            cell: (row) => (
+              <DataTableName
+                title={row.name}
+                badges={
+                  row.name === "Billing" ? (
+                    <span data-testid="badge">You</span>
+                  ) : undefined
+                }
+                description={row.project}
+              />
+            ),
+          },
+        ]}
+      />,
+    );
+    const name = bodyRows()[0]!.querySelector('[data-slot="data-table-name"]')!;
+    const line = name.querySelector('[data-slot="data-table-name-title"]')!;
+    // The name, then its badges, together on the first line.
+    expect([...line.children].map((child) => child.textContent)).toEqual([
+      "Billing",
+      "You",
+    ]);
+    // Parted by a space (stacked, dropped where the line wraps) and the
+    // margin in columns.
+    expect(line.textContent).toBe("Billing You");
+    expect(line.querySelector('[data-testid="badge"]')).not.toBeNull();
+    // Inside the row link, ahead of the second line.
+    expect(line.closest("a")).not.toBeNull();
+    const description = [...name.querySelectorAll('[data-slot="truncate"]')].at(
+      -1,
+    )!;
+    expect(description.textContent).toBe("Core");
+    expect(line.compareDocumentPosition(description)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    // The least-width rule: a name with badges has the same least width
+    // as without them. Its sizer (the stacked row's least width) is the
+    // name alone, as for a row without badges; the line itself is
+    // contained as a lone name's Truncate is (no width of its own when
+    // stacked) and switches between the cut line in columns and text
+    // that wraps at its words when stacked (styles.css); nothing lets
+    // the name break inside a word to make room for the badges.
+    const sizer = (root: Element) =>
+      root.querySelector('[data-slot="data-table-name-size"]')!;
+    const plain = bodyRows()[1]!.querySelector(
+      '[data-slot="data-table-name"]',
+    )!;
+    expect(sizer(name).getAttribute("data-line")).toBe("Billing");
+    expect(sizer(name).className).toBe(sizer(plain).className);
+    expect(line.className).toContain("[contain:var(--truncate-contain,none)]");
+    expect(line.className).toContain("[display:var(--dt-name-line,flex)]");
+    const text = line.querySelector('[data-slot="truncate"]')!;
+    expect(text.className).toContain("[display:var(--dt-name-text,block)]!");
+    expect(text.className).not.toContain("anywhere");
+    expect(text.className).not.toContain("[contain:none]");
+    // A row without badges keeps the plain first line.
+    const other = bodyRows()[1]!.querySelector(
+      '[data-slot="data-table-name"]',
+    )!;
+    expect(
+      other.querySelector('[data-slot="data-table-name-title"]'),
+    ).toBeNull();
+  });
+
   it("mounts a row's menu on first use: focus on its button keeps the focus on the real one", async () => {
     await mount(<Table />);
     const button = () =>

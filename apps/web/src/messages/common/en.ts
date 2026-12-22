@@ -41,6 +41,16 @@ export const commonEn = {
       editor: "editor",
       viewer: "viewer",
     },
+    /** What each role may do (spec "Team"; checked by lib/team.test.ts). */
+    roleSentences: {
+      owner:
+        "Everything, including deleting the workspace and managing other owners.",
+      admin:
+        "Everything except deleting the workspace: members, sources, screens, data, dashboards.",
+      editor:
+        "Builds dashboards, adds sources, edits and publishes data. Sees screens, cannot change them or the team.",
+      viewer: "Sees dashboards, sources and data. Changes nothing.",
+    },
   },
   errors: {
     generic: "Something went wrong. Try again.",

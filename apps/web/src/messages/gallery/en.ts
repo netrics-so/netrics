@@ -679,6 +679,8 @@ export const galleryEn = {
         uptime: "Server uptime",
         reviews: "App reviews",
       },
+      /** A badge after a source's name (DataTableName `badges`). */
+      previewBadge: "Preview",
       kinds: {
         payments: "Payments API",
         analytics: "Product analytics",
