@@ -442,11 +442,35 @@ describe("tokens only, outside the legacy parts", () => {
   it.each([
     "apps/web/src/app/workspaces/[workspaceId]/settings/page.tsx",
     "apps/web/src/components/sources/connector-icon.tsx",
-    "apps/web/src/app/workspaces/[workspaceId]/create-project-form.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/settings/time-zone-form.tsx",
     "apps/web/src/components/studio/x.ts",
     "apps/web/src/messages/settings/en.ts",
   ])("leaves the legacy, dashboard and catalog file %s alone", async (file) => {
     expect(await tokenErrors(file, 'export const a = "#fff";\n')).toEqual([]);
+  });
+
+  it("no page reads DataTable's markup: it asks the table's ref", () => {
+    // The row link's slot, its hidden copies, the row action and the row
+    // key are the package's; a page uses DataTableHandle (rowKeys,
+    // rowControl) and the app's useRowFocusAfterRemoval instead.
+    const internal =
+      /data-slot="data-table-|data-row-action|data-row-key|:not\(\[aria-hidden="true"\]\)/;
+    // Still reading it, to be moved to the ref (the Data area's list
+    // return and item flyout, built in stage 2): nothing may join them.
+    const known = [
+      "components/data/use-list-return.ts",
+      "components/data/model/use-item-flyout.tsx",
+    ];
+    const readers = (
+      readdirSync("apps/web/src", { recursive: true }) as string[]
+    )
+      .map((file) => file.split(sep).join("/"))
+      .filter((file) => /\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file))
+      .filter((file) =>
+        internal.test(readFileSync(`apps/web/src/${file}`, "utf8")),
+      )
+      .sort();
+    expect(readers).toEqual([...known].sort());
   });
 
   it("knows every stylesheet in apps/web: no new page CSS", () => {

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, useSyncExternalStore } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
@@ -9,7 +10,11 @@ import {
   subscribePageState,
 } from "@/lib/leave-guard";
 
-import { useFlyoutParam, type FlyoutParam } from "./use-flyout-param";
+import {
+  useCloseWhenGone,
+  useFlyoutParam,
+  type FlyoutParam,
+} from "./use-flyout-param";
 
 // The router as Next.js has it: the search parameters follow the
 // history's pushState, replaceState and traversals.
@@ -203,5 +208,54 @@ describe("useFlyoutParam", () => {
     window.history.back();
     await still();
     expect(path()).toBe("/start");
+  });
+});
+
+describe("useCloseWhenGone", () => {
+  const close = vi.fn();
+  let closeOnce: () => void = () => {};
+  function Gone({ value, shown }: { value: string | null; shown: unknown }) {
+    const param: FlyoutParam = {
+      value,
+      open: () => {},
+      close,
+      href: () => "",
+    };
+    closeOnce = useCloseWhenGone(param, shown);
+    return null;
+  }
+  let root: Root | null = null;
+  const show = (value: string | null, shown: unknown) =>
+    act(async () => {
+      root ??= createRoot(document.createElement("div"));
+      root.render(<Gone value={value} shown={shown} />);
+    });
+
+  afterEach(async () => {
+    close.mockReset();
+    await act(async () => root?.unmount());
+    root = null;
+  });
+
+  it("closes once by itself when the shown thing left the list", async () => {
+    await show("p1", { id: "p1" });
+    expect(close).not.toHaveBeenCalled();
+    await show("p1", null);
+    await show("p1", null);
+    expect(close).toHaveBeenCalledTimes(1);
+    // The flyout's own close for the same opening steps back no more.
+    act(() => closeOnce());
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes once per opening", async () => {
+    await show("p1", { id: "p1" });
+    act(() => closeOnce());
+    act(() => closeOnce());
+    expect(close).toHaveBeenCalledTimes(1);
+    await show(null, null);
+    await show("p1", { id: "p1" });
+    act(() => closeOnce());
+    expect(close).toHaveBeenCalledTimes(2);
   });
 });

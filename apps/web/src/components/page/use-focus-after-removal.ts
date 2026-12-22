@@ -1,7 +1,8 @@
 "use client";
 
+import type { DataTableHandle } from "@netrics/ui/components/data-table";
 import { afterFocusReturn } from "@netrics/ui/lib/final-focus";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 /*
  * Where the focus goes after an item left a list (deleted, revoked): the
@@ -104,4 +105,49 @@ export function useFocusAfterRemoval<T>(
   useEffect(() => drop, [drop]);
 
   return moveFocusAfter;
+}
+
+/**
+ * useFocusAfterRemoval for a DataTable, through its `ref` (never its
+ * markup): `neighbourOf(id)` is the row shown after `id`, else the one
+ * before, else null (ask before the request: the row is still shown);
+ * `moveFocusAfter(removed, next)` puts the focus on `next`'s control
+ * (`part`: its link, or its row action) once the row has left and the
+ * layers gave the focus back, else on `fallback()` (the page's primary
+ * action, a tile, the first row's link).
+ */
+export function useRowFocusAfterRemoval<T>({
+  table,
+  items,
+  idOf,
+  part = "link",
+  fallback,
+}: {
+  table: RefObject<DataTableHandle | null>;
+  /** The list's current items (a new array when it is read again). */
+  items: readonly T[];
+  /** An item's id: the table's `rowKey` of its row. */
+  idOf: (item: T) => string;
+  part?: "link" | "action";
+  fallback: () => HTMLElement | null;
+}): {
+  neighbourOf: (id: string) => string | null;
+  moveFocusAfter: (removed: string, next: string | null) => void;
+} {
+  const moveFocusAfter = useFocusAfterRemoval(
+    items,
+    idOf,
+    (next) =>
+      (next === null ? null : table.current?.rowControl(next, part)) ??
+      fallback(),
+  );
+  const neighbourOf = useCallback(
+    (id: string) => {
+      const keys = table.current?.rowKeys() ?? [];
+      const at = keys.indexOf(id);
+      return at === -1 ? null : (keys[at + 1] ?? keys[at - 1] ?? null);
+    },
+    [table],
+  );
+  return { neighbourOf, moveFocusAfter };
 }

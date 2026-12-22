@@ -190,10 +190,6 @@ export const workspaceEn = {
         },
       },
     },
-    newProject: {
-      label: "New project",
-      create: "Create project",
-    },
     /** The Team page (spec "Team"): members, their roles, leaving. */
     team: {
       title: "Team",

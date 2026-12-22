@@ -1,0 +1,228 @@
+"use client";
+
+import type { Project } from "@netrics/contracts";
+import { Button } from "@netrics/ui/components/button";
+import { Field } from "@netrics/ui/components/field";
+import { Icon } from "@netrics/ui/components/icon";
+import { Input } from "@netrics/ui/components/input";
+import { useRouter } from "next/navigation";
+import { useId, useRef, useState, type FormEvent } from "react";
+
+import {
+  FormFailure,
+  useFormFlyout,
+  useOpenings,
+  useUnchangedReason,
+} from "@/components/form-flyout";
+import { GuardedFlyout } from "@/components/guarded-flyout";
+import {
+  ApiError,
+  apiErrorMessage,
+  createProject,
+  renameProject,
+} from "@/lib/api";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { useNotify } from "@/lib/notify/notify-provider";
+import { PROJECT_NAME_MAX, projectName } from "@/lib/projects";
+
+/*
+ * The project flyout of the Projects page (spec "Projects",
+ * `?project=new|<id>`): one field, "Name". Create makes the project,
+ * Rename renames it (disabled with "No changes to save." while the name
+ * is the project's). URL state of the list (the page's useFlyoutParam);
+ * each opening is a new form (components/form-flyout), and the last
+ * project stays in sight while it closes. A name of spaces only, or one
+ * over 100 characters, is the field's error and sends nothing. The result
+ * is a notice and the list read again; a project gone meanwhile (404) or
+ * a role that may no longer (403) is told by a notice and closes the
+ * flyout; any other failure is the form's Banner, with the name kept.
+ */
+
+/** What the flyout shows: a new project, or the one renamed. */
+export type ProjectFlyoutTarget = "new" | Project;
+
+export type ProjectFlyoutProps = {
+  workspaceId: string;
+  /** null while closed. */
+  target: ProjectFlyoutTarget | null;
+  onOpenChange: (open: boolean) => void;
+};
+
+export function ProjectFlyout(props: ProjectFlyoutProps) {
+  const open = props.target !== null;
+  const [shown, setShown] = useState<ProjectFlyoutTarget | null>(props.target);
+  if (props.target !== null && props.target !== shown) setShown(props.target);
+  const opening = useOpenings(open);
+  const current = props.target ?? shown;
+  if (opening === 0 || current === null) return null;
+  return (
+    <ProjectPanel key={opening} {...props} open={open} current={current} />
+  );
+}
+
+function ProjectPanel({
+  workspaceId,
+  onOpenChange,
+  open,
+  current,
+}: ProjectFlyoutProps & { open: boolean; current: ProjectFlyoutTarget }) {
+  const t = useT("projectsPage");
+  const common = useT("common");
+  const locale = useLocale();
+  const router = useRouter();
+  const notify = useNotify();
+  const formId = `${useId()}project`;
+  const project = current === "new" ? null : current;
+  const initial = project?.name ?? "";
+  const [name, setName] = useState(initial);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{
+    message: string;
+    attempt: number;
+  } | null>(null);
+  const [pending, setPending] = useState(false);
+  // Saved, or found changed elsewhere: nothing is unsaved.
+  const [settled, setSettled] = useState(false);
+  const sending = useRef(false);
+  const changed = name.trim() !== initial;
+  const flyout = useFormFlyout({
+    open,
+    dirty: !settled && name !== initial,
+    busy: pending,
+    onClose: () => onOpenChange(false),
+    discard: { title: t("flyout.discardTitle"), text: t("flyout.discardText") },
+  });
+  const unchanged = useUnchangedReason(project === null || changed);
+
+  function done() {
+    setSettled(true);
+    flyout.closeWhenClean();
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending.current || unchanged !== null) return;
+    const checked = projectName(name);
+    if ("error" in checked) {
+      setNameError(
+        checked.error === "empty"
+          ? t("flyout.nameEmpty")
+          : t("flyout.nameTooLong"),
+      );
+      return;
+    }
+    sending.current = true;
+    setPending(true);
+    setNameError(null);
+    setFailure(null);
+    try {
+      if (project === null) {
+        await createProject(workspaceId, checked.name);
+        notify({
+          kind: "success",
+          title: t("done.created", { name: checked.name }),
+        });
+      } else {
+        await renameProject(workspaceId, project.id, checked.name);
+        notify({
+          kind: "success",
+          title: t("done.renamed", { name: checked.name }),
+        });
+      }
+      router.refresh();
+      done();
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404 && project) {
+        notify({
+          kind: "error",
+          title: t("failed.gone", { name: project.name }),
+        });
+        router.refresh();
+        done();
+      } else if (cause instanceof ApiError && cause.status === 403) {
+        notify({ kind: "error", title: t("failed.forbidden") });
+        router.refresh();
+        done();
+      } else {
+        const message = apiErrorMessage(cause, locale);
+        setFailure((last) => ({ message, attempt: (last?.attempt ?? 0) + 1 }));
+        // No answer (the connection dropped): the change may have landed,
+        // so the list behind the flyout is read again.
+        if (!(cause instanceof ApiError)) router.refresh();
+      }
+    } finally {
+      sending.current = false;
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <GuardedFlyout
+        {...flyout.flyoutProps}
+        title={
+          project === null
+            ? t("flyout.newTitle")
+            : t("flyout.renameTitle", { name: project.name })
+        }
+        description={
+          project === null
+            ? t("flyout.newDescription")
+            : t("flyout.renameDescription")
+        }
+        icon={<Icon name={project === null ? "folder" : "pencil"} size={18} />}
+        closeLabel={common("close")}
+        data-testid="project-flyout"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={pending}
+              onClick={flyout.requestClose}
+            >
+              {common("cancel")}
+            </Button>
+            <Button
+              type="submit"
+              form={formId}
+              loading={pending}
+              disabled={unchanged !== null}
+              {...(unchanged !== null ? { disabledReason: unchanged } : {})}
+            >
+              {project === null ? t("flyout.create") : t("flyout.rename")}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          className="flex min-w-0 flex-col gap-5"
+          onSubmit={(event) => void submit(event)}
+          noValidate
+        >
+          <FormFailure
+            title={failure?.message ?? null}
+            attempt={failure?.attempt ?? 0}
+          />
+          <Field
+            label={t("flyout.name")}
+            {...(nameError ? { error: nameError } : {})}
+          >
+            <Input
+              name="name"
+              autoComplete="off"
+              maxLength={PROJECT_NAME_MAX}
+              value={name}
+              disabled={pending}
+              onChange={(event) => {
+                setName(event.target.value);
+                setNameError(null);
+              }}
+            />
+          </Field>
+        </form>
+      </GuardedFlyout>
+      {flyout.dialog}
+    </>
+  );
+}

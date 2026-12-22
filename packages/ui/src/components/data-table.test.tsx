@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from "react";
+import { act, createRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readFileSync } from "node:fs";
@@ -21,6 +21,7 @@ import {
   DataTableName,
   type DataTableActionColumn,
   type DataTableColumn,
+  type DataTableHandle,
   type DataTableProps,
   type SortState,
 } from "./data-table";
@@ -1775,5 +1776,73 @@ describe("DataTable row-action column (#1307)", () => {
     expect(table().style.getPropertyValue("--data-table-columns")).toContain(
       "max-content 3.5rem",
     );
+  });
+});
+
+describe("DataTable ref (DataTableHandle)", () => {
+  it("lists the shown rows' keys in the order shown, and a row's link or action by its key", async () => {
+    const handle = createRef<DataTableHandle>();
+    const action: DataTableActionColumn<Source> = {
+      kind: "action",
+      id: "revoke",
+      label: "Revoke",
+      rowAction: (row) => (row.id === "a" ? null : { label: "Revoke" }),
+    };
+    await mount(
+      <Table
+        ref={handle}
+        columns={[...COLUMNS, action]}
+        defaultSort={{ columnId: "name", direction: "asc" }}
+      />,
+    );
+    // Sorted by name: Analytics (a), Billing (b), Crashes (c).
+    expect(handle.current!.rowKeys()).toEqual(["a", "b", "c"]);
+    const link = handle.current!.rowControl("b");
+    expect(link?.tagName).toBe("A");
+    expect(link?.getAttribute("href")).toBe("/sources/b");
+    expect(link?.getAttribute("aria-hidden")).toBeNull();
+    expect(handle.current!.rowControl("c", "action")?.textContent).toBe(
+      "Revoke",
+    );
+    // A row without such a control, and a key that is not shown.
+    expect(handle.current!.rowControl("a", "action")).toBeNull();
+    expect(handle.current!.rowControl("gone")).toBeNull();
+  });
+
+  it("has no keys while loading, and no link in rows without a rowLink", async () => {
+    const handle = createRef<DataTableHandle>();
+    await mount(<Table ref={handle} loading />);
+    expect(handle.current!.rowKeys()).toEqual([]);
+    await cleanup();
+    await mount(<Table ref={handle} rowLink={undefined} />);
+    expect(handle.current!.rowKeys()).toEqual(["b", "a", "c"]);
+    expect(handle.current!.rowControl("b")).toBeNull();
+  });
+  it("answers for its own rows only, not for a table nested in a row", async () => {
+    const handle = createRef<DataTableHandle>();
+    const inner: DataTableColumn<Source>[] = [
+      { id: "name", label: "Name", role: "primary", cell: (row) => row.name },
+    ];
+    await mount(
+      <Table
+        ref={handle}
+        rows={[SOURCES[0]!]}
+        rowLink={undefined}
+        rowDetail={() => (
+          <DataTable<Source>
+            label="Nested"
+            columns={inner}
+            rows={[SOURCES[1]!]}
+            rowKey={(row) => row.id}
+            rowLink={(row, content) => <a href={`/in/${row.id}`}>{content}</a>}
+            empty={null}
+          />
+        )}
+      />,
+    );
+    expect(handle.current!.rowKeys()).toEqual(["b"]);
+    // The nested row's link is not the outer row's.
+    expect(handle.current!.rowControl("b")).toBeNull();
+    expect(handle.current!.rowControl("a")).toBeNull();
   });
 });

@@ -86,6 +86,10 @@ const removed = [
   "nav",
   "nav-brand",
   "nav-links",
+  // The old Projects list and its archived heading, replaced by the
+  // Projects table (stage 4, Task 22).
+  "projects-",
+  "section-label",
 ];
 
 // Read by the dashboard surfaces, the Studio and the stage 4 pages.
@@ -101,7 +105,6 @@ const kept = [
   "group-by-choice",
   "studio-update-note",
   "role-badge",
-  "section-label",
   "page-header",
   // Built from a template in a className, not written whole: the Studio
   // inspector's accent hint is `help contrast-${level}` (pass, warn, fail).

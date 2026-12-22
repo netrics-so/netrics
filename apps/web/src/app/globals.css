@@ -79,16 +79,6 @@
   padding: 24px;
 }
 
-/* Section labels: small caps above a group. */
-.section-label {
-  margin: 0 0 8px;
-  font-size: var(--size-12);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
 .subtitle {
   color: var(--muted);
   font-size: var(--size-13);
@@ -1353,40 +1343,6 @@ button.danger:hover:not(:disabled) {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-/* Projects (#640): settings/projects and the save line under selects. */
-.projects-list {
-  display: grid;
-  gap: 6px;
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-}
-
-.projects-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-
-.projects-row-name {
-  flex: 1;
-  font-weight: 600;
-}
-
-.projects-row-actions {
-  display: inline-flex;
-  gap: 12px;
-}
-
-.projects-list--archived .projects-row {
-  border-style: dashed;
-  color: var(--muted);
 }
 
 /* Area pages: title, one-line meta, actions on the right. */

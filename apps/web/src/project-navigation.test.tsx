@@ -31,6 +31,7 @@ import {
   projectScope,
   type ProjectScope,
 } from "@/lib/project-scope";
+import { projectContents } from "@/lib/projects";
 import { pickableModels } from "@/lib/use-published-models";
 
 vi.mock("next/navigation", () => ({
@@ -295,12 +296,27 @@ describe("project navigation checks: lists (#573)", () => {
     const query = navigationQuery(projectScope(null, projects));
     await listDashboards(new Headers({ cookie: "cookie" }), W, query);
     await listConnections(new Headers({ cookie: "cookie" }), W, query);
-    // No query: the full list, e.g. names of what screens show.
+    // No query: the full list, e.g. names of what screens show, and the
+    // Projects page's Contents (every project's items, archived ones too).
     await listDashboards(new Headers({ cookie: "cookie" }), W);
+    await listConnections(new Headers({ cookie: "cookie" }), W);
     expect(paths(fetch).map((url) => url.slice(url.indexOf("/v1/")))).toEqual([
       `/v1/workspaces/${W}/dashboards?project=all`,
       `/v1/workspaces/${W}/connections?project=all`,
       `/v1/workspaces/${W}/dashboards`,
+      `/v1/workspaces/${W}/connections`,
     ]);
+  });
+
+  it("the Projects page counts an archived project's items from the full lists", () => {
+    // B is archived: navigation hides its items, its Contents still count them.
+    const full = ITEMS.map(({ projectId }) => ({ projectId }));
+    const contents = projectContents(
+      projects.map((project) => project.id),
+      full,
+      full,
+    );
+    expect(contents.get(B)).toEqual({ dashboards: 1, sources: 1 });
+    expect(contents.get(A)).toEqual({ dashboards: 1, sources: 1 });
   });
 });

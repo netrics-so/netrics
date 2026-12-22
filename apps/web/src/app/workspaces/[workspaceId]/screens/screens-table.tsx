@@ -6,6 +6,7 @@ import {
   DataTable,
   DataTableName,
   type DataTableColumn,
+  type DataTableHandle,
   type SortState,
 } from "@netrics/ui/components/data-table";
 import {
@@ -226,14 +227,11 @@ function PairScreen({
   );
 }
 
-/** The link of row `next`, else Pair screen. */
-function focusTargetAfterRevoke(next: string | null): HTMLElement | null {
-  if (next)
-    return document.querySelector<HTMLElement>(
-      `a[data-screen-id="${CSS.escape(next)}"]:not([aria-hidden="true"])`,
-    );
-  // Pair screen is in the header and in its pinned bar: the one in reach
-  // (the other is inert).
+/**
+ * Pair screen is in the header and in its pinned bar: the one in reach
+ * (the other is inert).
+ */
+function reachablePairScreen(): HTMLElement | null {
   return (
     [
       ...document.querySelectorAll<HTMLElement>('[data-testid="pair-screen"]'),
@@ -357,10 +355,13 @@ export function ScreensTable({
   // After a revoke: once the revoked row has left the list and the layers
   // (the question, the flyout) have given the focus back, the next row's
   // link, the one before, or Pair screen.
+  const table = useRef<DataTableHandle>(null);
   const moveFocusAfter = useFocusAfterRemoval(
     sorted,
     (row) => row.id,
-    focusTargetAfterRevoke,
+    // The link of row `next`, else Pair screen.
+    (next) =>
+      next ? (table.current?.rowControl(next) ?? null) : reachablePairScreen(),
   );
   // After pairing: the new screen's row link takes the focus once the
   // page's data has it and the flyout is closed, unless the person has
@@ -377,11 +378,7 @@ export function ScreensTable({
       active !== document.body &&
       !active.closest('[data-testid="pair-screen"], [role="dialog"]');
     if (movedOn) return;
-    document
-      .querySelector<HTMLElement>(
-        `a[data-screen-id="${CSS.escape(pairedHere)}"]:not([aria-hidden="true"])`,
-      )
-      ?.focus();
+    table.current?.rowControl(pairedHere)?.focus();
   }, [pairedHere, pairing, given]);
 
   /**
@@ -534,6 +531,7 @@ export function ScreensTable({
         </>
       ) : null}
       <DataTable<ScreenRow>
+        ref={table}
         label={t("tableLabel")}
         sortByLabels={sortLabels}
         columns={columns}

@@ -9,6 +9,7 @@ import {
   DataTable,
   DataTableName,
   type DataTableColumn,
+  type DataTableHandle,
 } from "@netrics/ui/components/data-table";
 import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
 import { EmptyState } from "@netrics/ui/components/empty-state";
@@ -17,20 +18,17 @@ import { Section } from "@netrics/ui/components/section";
 import { Spinner } from "@netrics/ui/components/spinner";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { Toolbar } from "@netrics/ui/components/toolbar";
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { useDeferredValue, useMemo, useRef } from "react";
 
 import {
   RELATIVE_TIME_LEAST_WIDTH,
   RelativeTime,
 } from "@/components/page/relative-time";
 import { ShallowLink } from "@/components/page/shallow-link";
-import { useFlyoutParam } from "@/components/page/use-flyout-param";
+import {
+  useCloseWhenGone,
+  useFlyoutParam,
+} from "@/components/page/use-flyout-param";
 import { useListQuery } from "@/components/page/use-list-query";
 import { teamHref } from "@/lib/admin-links";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -193,12 +191,14 @@ export function TeamMembers({
     valid: (value) => ids.has(value) || goneHere.current.has(value),
     invalidNotice: t("memberGone"),
   });
+  const table = useRef<DataTableHandle>(null);
   const actions = useMemberActions({
     workspaceId,
     workspaceName,
     selfId: actor.userId,
     members,
     onGone: (userId) => goneHere.current.add(userId),
+    table,
   });
   const open =
     flyout.value === null
@@ -206,19 +206,7 @@ export function TeamMembers({
       : (members.find((member) => member.userId === flyout.value) ?? null);
   // A member gone from the list read again (removed here, or found gone
   // by a request) while their flyout was open: its parameter goes too.
-  // Closed once per opening (Back is asynchronous: the flyout's own close
-  // and this one must not step back twice).
-  const { value: openId, close } = flyout;
-  const closedFor = useRef<string | null>(null);
-  if (openId === null) closedFor.current = null;
-  const closeOnce = useCallback(() => {
-    if (openId === null || closedFor.current === openId) return;
-    closedFor.current = openId;
-    close();
-  }, [openId, close]);
-  useEffect(() => {
-    if (openId !== null && open === null) closeOnce();
-  }, [openId, open, closeOnce]);
+  const closeOnce = useCloseWhenGone(flyout, open);
 
   const rows = useMemo(
     () =>
@@ -287,6 +275,7 @@ export function TeamMembers({
         <DataTable<MemberRow>
           label={t("tableLabel")}
           data-testid={MEMBERS_TABLE}
+          ref={table}
           sortByLabels={{
             label: t("sortBy.label"),
             ascending: t("sortBy.ascending"),

@@ -108,3 +108,29 @@ export function useFlyoutParam(
     [value, open, close, href],
   );
 }
+
+/**
+ * A flyout's close for a list page, once per opening (Back is
+ * asynchronous: the flyout's own close and this one must not step back
+ * twice), and by itself when the thing it shows has left the list read
+ * again (`shown` null while the parameter is set: removed here, or found
+ * gone by a request). Give it to the flyout's onOpenChange(false).
+ */
+export function useCloseWhenGone(
+  flyout: FlyoutParam,
+  shown: unknown,
+): () => void {
+  const { value, close } = flyout;
+  const closedFor = useRef<string | null>(null);
+  if (value === null) closedFor.current = null;
+  const closeOnce = useCallback(() => {
+    if (value === null || closedFor.current === value) return;
+    closedFor.current = value;
+    close();
+  }, [value, close]);
+  const gone = value !== null && (shown === null || shown === undefined);
+  useEffect(() => {
+    if (gone) closeOnce();
+  }, [gone, closeOnce]);
+  return closeOnce;
+}

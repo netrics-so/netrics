@@ -1104,6 +1104,15 @@ PageActionProps | null }` (`DataTableActionColumn`; declare the
   layout widths; it is never sortable and never gives way. At most one
   per table: a second throws in development. The Templates index may
   take it later (stage 3 used a Banner there); not in this stage.
+- `ref` (`Ref<DataTableHandle>`, as EditableGrid's): what a page may
+  ask of the table it shows, never its markup. `rowKeys()` gives the
+  shown rows' keys (`rowKey`) in the order shown ([] while loading);
+  `rowControl(key, part)` gives a shown row's link (`"link"`, the
+  default) or its row action (`"action"`), or null; both answer for the
+  table's own rows only. A page moves the focus after a row left the
+  table (deleted, archived, revoked) with them: the key after the
+  removed one, then that row's control (the app's
+  `useRowFocusAfterRemoval`).
 - Sorting: a column with `sortValue` gets a sort button in its header
   (`aria-sort` on the `th`). Without `sort` the table sorts by itself
   (`sortRows` from `lib/sort-rows`: stable, numbers numerically, strings
