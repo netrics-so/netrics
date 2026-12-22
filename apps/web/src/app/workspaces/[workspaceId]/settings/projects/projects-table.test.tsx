@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@netrics/contracts";
 import type { Locale } from "@netrics/domain";
 
+import { ShellProjectSwitch } from "@/components/shell/use-project-switch";
 import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { settle } from "@/test/interact";
@@ -377,6 +378,41 @@ describe("ProjectsList", () => {
       title: "Showing only Mobile apps.",
     });
     expect(rowOf("Mobile apps").textContent).toContain(t.shownNow);
+  });
+
+  it("inside the shell, Show only uses the shell's one switch (its lock and pending row)", async () => {
+    const choose = vi.fn(async () => "switched" as const);
+    const shell = {
+      activeId: null,
+      pending: null,
+      failed: null,
+      choose,
+      dismiss: () => {},
+    };
+    window.history.replaceState(
+      null,
+      "",
+      `/workspaces/${WORKSPACE}/settings/projects`,
+    );
+    ({ unmount } = await mountI18n(
+      <ShellProjectSwitch value={shell}>
+        <Harness
+          workspaceId={WORKSPACE}
+          projects={[apps, web, old]}
+          dashboards={[]}
+          connections={[]}
+          activeProjectId={null}
+          can={OWNER}
+        />
+      </ShellProjectSwitch>,
+    ));
+    await press(
+      (await openMenu("Mobile apps")).find(
+        (i) => i.textContent === t.showOnly,
+      )!,
+    );
+    expect(choose).toHaveBeenCalledWith(apps.id);
+    expect(setActiveProject).not.toHaveBeenCalled();
   });
 
   it("the Unarchive button is named by its label and the project, in German too", async () => {

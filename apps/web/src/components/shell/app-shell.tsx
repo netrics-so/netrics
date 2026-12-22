@@ -36,7 +36,7 @@ import { SideNav, type MenuPlacement } from "./side-nav";
 import { TopBar } from "./top-bar";
 import { useContentScroll } from "./use-content-scroll";
 import { useMenuShortcut, useMenuState } from "./use-menu-state";
-import { useProjectSwitch } from "./use-project-switch";
+import { ShellProjectSwitch, useProjectSwitch } from "./use-project-switch";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
 export interface AppShellProps {
@@ -125,7 +125,9 @@ export function AppShell({
   useContentScroll(content);
 
   if (variant === "none") {
-    return <>{children}</>;
+    return (
+      <ShellProjectSwitch value={projectSwitch}>{children}</ShellProjectSwitch>
+    );
   }
 
   const areas = workspaceAreas(workspaceId, permissions);
@@ -222,7 +224,9 @@ export function AppShell({
                 // in the Studio, which fills the container.
                 className={variant === "full" && PAGE_SCROLL_CONTAINER}
               >
-                {children}
+                <ShellProjectSwitch value={projectSwitch}>
+                  {children}
+                </ShellProjectSwitch>
               </ShellContent>
               {variant === "full" ? (
                 <MenuEdgeToggle

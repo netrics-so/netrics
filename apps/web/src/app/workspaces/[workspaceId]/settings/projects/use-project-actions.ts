@@ -7,7 +7,10 @@ import { useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
-import { useProjectSwitch } from "@/components/shell/use-project-switch";
+import {
+  useProjectSwitch,
+  useShellProjectSwitch,
+} from "@/components/shell/use-project-switch";
 import {
   ApiError,
   apiErrorMessage,
@@ -82,7 +85,10 @@ export function useProjectActions({
   const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const confirm = useConfirmation();
-  const projectSwitch = useProjectSwitch(workspaceId, activeProjectId);
+  // The shell's one switch (its lock and pending row); a page outside the
+  // shell (tests) has its own.
+  const own = useProjectSwitch(workspaceId, activeProjectId);
+  const projectSwitch = useShellProjectSwitch() ?? own;
   const busy = useRef(false);
 
   // Stable while the list is: a re-render between an answer and the
