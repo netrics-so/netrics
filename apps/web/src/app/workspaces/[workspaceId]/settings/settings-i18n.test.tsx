@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { WorkspaceTheme } from "@netrics/contracts";
+import type { Workspace, WorkspaceTheme } from "@netrics/contracts";
 import { BUILTIN_THEMES, type Locale } from "@netrics/domain";
 
-import { DisplayCurrencyForm } from "./display-currency-form";
-import { RenameWorkspaceForm } from "./rename-workspace-form";
+import { SettingsForm } from "./(page)/settings-form";
+import { SettingsView } from "./(page)/settings-view";
 import { ThemeEditor } from "./themes/[themeId]/theme-editor";
 import { renderI18n } from "@/lib/i18n/test-render";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, refresh: () => {} }),
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 
 const ID = (n: number) =>
@@ -64,36 +66,78 @@ describe("theme editor", () => {
   });
 });
 
-describe("workspace forms", () => {
-  it("render in both languages", () => {
-    const forms = (locale: Locale) =>
-      renderI18n(
-        <>
-          <RenameWorkspaceForm workspaceId={ID(9)} currentName="Acme" />
-          <DisplayCurrencyForm
-            workspaceId={ID(9)}
-            currentDisplayCurrency="EUR"
-            options={{
-              enabled: true,
-              currencies: ["EUR", "USD"],
-              latestRateDate: null,
-              source: {
-                name: "ECB reference rate",
-                url: "https://ecb.example/",
-              },
-            }}
-          />
-        </>,
-        locale,
-      );
-    const en = forms("en");
-    expect(en).toContain("Workspace name");
-    expect(en).toContain("Converted to EUR (≈)");
-    const de = forms("de");
-    expect(de).toContain("Name des Workspaces");
-    expect(de).toContain("Umbenennen");
-    expect(de).toContain("Pro Währung (exakt)");
-    expect(de).toContain("Umgerechnet in USD (≈)");
-    expect(de).toContain("ECB reference rate</a> dieses Tages");
+const workspace: Workspace = {
+  id: ID(9),
+  name: "Acme",
+  timeZone: "Europe/Berlin",
+  displayCurrency: "EUR",
+  screenLocale: null,
+  createdAt: "2026-10-01T00:00:00.000Z",
+};
+
+/** The Settings page as an owner (the form) and as a viewer (the values). */
+function settingsHtml(locale: Locale) {
+  return renderI18n(
+    <>
+      <SettingsForm
+        workspace={workspace}
+        roleName={locale === "de" ? "Inhaber" : "Owner"}
+        automaticLanguage="English"
+        conversion={{
+          enabled: true,
+          currencies: ["EUR", "USD"],
+          latestRateDate: null,
+          source: { name: "ECB reference rate", url: "https://ecb.example/" },
+        }}
+        deletion={{ onlyWorkspace: false }}
+      />
+      <SettingsView
+        workspace={workspace}
+        roleName={locale === "de" ? "Betrachter" : "Viewer"}
+        automaticLanguage="English"
+      />
+    </>,
+    locale,
+  );
+}
+
+describe("the Settings page", () => {
+  it("names its fields, cards, roles and the danger zone in English", () => {
+    const html = settingsHtml("en");
+    for (const text of [
+      "Acme. Your role: Owner.",
+      "Acme. Your role: Viewer.",
+      "Save changes",
+      "General",
+      "Time zone",
+      "Screens’ language",
+      "Automatic (English)",
+      "Amounts in several currencies",
+      "Converted to EUR",
+      "ECB reference rate</a> of that day",
+      "Delete workspace",
+      "Owners and admins change these settings.",
+    ])
+      expect(html).toContain(text);
+  });
+
+  it("names them in German", () => {
+    const html = settingsHtml("de");
+    for (const text of [
+      "Acme. Deine Rolle: Inhaber.",
+      "Acme. Deine Rolle: Betrachter.",
+      "Änderungen speichern",
+      "Allgemein",
+      "Zeitzone",
+      "Sprache der Bildschirme",
+      "Automatisch (English)",
+      "Beträge in mehreren Währungen",
+      "Umgerechnet in EUR",
+      "ECB reference rate</a> dieses Tages",
+      "Workspace löschen",
+      "Inhaber und Admins ändern diese Einstellungen.",
+    ])
+      expect(html).toContain(text);
+    expect(html).not.toContain("Save changes");
   });
 });

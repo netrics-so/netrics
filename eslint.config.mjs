@@ -360,13 +360,6 @@ export const LEGACY_WEB = [
     "dashboards/\\[dashboardId\\]/error.tsx", // with tv/ and studio/
     "dashboards/\\[dashboardId\\]/loading.tsx", // with tv/ and studio/
     "dashboards/\\[dashboardId\\]/studio/page.tsx", // stage 5
-    // The workspace's settings (stage 4).
-    "settings/delete-workspace.tsx", // stage 4
-    "settings/display-currency-form.tsx", // stage 4
-    "settings/page.tsx", // stage 4
-    "settings/rename-workspace-form.tsx", // stage 4
-    "settings/screen-language-form.tsx", // stage 4
-    "settings/time-zone-form.tsx", // stage 4
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
   // The Data area's editors are rebuilt (stage 2). Still legacy, file by
   // file, for their callers outside it (Finding 8 of the stage 2 plan):

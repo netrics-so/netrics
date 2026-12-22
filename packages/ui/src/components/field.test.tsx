@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { Field, FieldLabel } from "./field";
 import { Input } from "./input";
 import { Select } from "./select";
+import { Verbatim } from "./verbatim";
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(node);
 
@@ -33,6 +34,24 @@ describe("Field", () => {
     expect(id).toBeTruthy();
     expect(attr(html, "label", "for")).toBe(id);
     expect(html).toMatch(/<label[^>]*>Name/);
+  });
+
+  it("takes a label with a Verbatim, which still names the control", () => {
+    const html = render(
+      <Field
+        label={
+          <>
+            Type <Verbatim>Acme-Labs</Verbatim> to confirm
+          </>
+        }
+      >
+        <Input />
+      </Field>,
+    );
+    const label = html.match(/<label[^>]*>(.*?)<\/label>/s)?.[1] ?? "";
+    expect(label.replace(/<[^>]*>/g, "")).toBe("Type Acme-Labs to confirm");
+    expect(label).toContain("hyphens-none");
+    expect(attr(html, "label", "for")).toBe(attr(html, "input", "id"));
   });
 
   it("with an error, marks the control invalid and links the message", () => {

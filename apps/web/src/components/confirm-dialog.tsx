@@ -8,7 +8,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** What a confirmation asks: a title, the question, and its two answers. */
 export interface Question {
-  title: string;
+  /** Text, or text with a `Verbatim` for a name to read exactly. */
+  title: ReactNode;
   /**
    * More about what happens, under the title: text, or a sentence with a
    * value read exactly in it (an address as a `Verbatim`).
@@ -26,7 +27,7 @@ export interface Question {
    * Confirm stays disabled until the user typed `expected` (a name, for
    * something that cannot be brought back). `label` says what to type.
    */
-  typeToConfirm?: { expected: string; label: string };
+  typeToConfirm?: { expected: string; label: ReactNode };
   /**
    * What the answer is about, shown under the text (the exact request a
    * read-only confirmation sends). Read-only content: no control in it

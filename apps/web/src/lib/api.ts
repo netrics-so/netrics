@@ -881,19 +881,6 @@ export function addDemoContent(
   );
 }
 
-/** null: the screens follow the instance default (ADR 0016). */
-export function setWorkspaceScreenLocale(
-  workspaceId: string,
-  screenLocale: Locale | null,
-): Promise<WorkspaceResponse> {
-  return browserSend(
-    workspaceResponseSchema,
-    "PATCH",
-    `/v1/workspaces/${workspaceId}`,
-    renameWorkspaceRequestSchema.parse({ screenLocale }),
-  );
-}
-
 /** The signed-in user's language; null follows the instance and browser. */
 export function setMyLocale(locale: Locale | null): Promise<MeResponse> {
   return browserSend(
@@ -957,40 +944,28 @@ export function confirmEmail(token: string): Promise<ConfirmEmailResponse> {
   );
 }
 
-export function setWorkspaceTimeZone(
+/**
+ * Saves the workspace's settings with one request (spec "Settings"): only
+ * the fields in `patch` (name, time zone, screens' language, display
+ * currency; null for the last two goes back to the default). 400
+ * `currency_not_covered` or `currency_conversion_off` for the currency,
+ * `invalid_request` for a name or zone the server refuses, 403, 404 as
+ * ApiError. No version is sent: the last save wins (#1207).
+ */
+export function updateWorkspace(
   workspaceId: string,
-  timeZone: string,
+  patch: Partial<{
+    name: string;
+    timeZone: string;
+    screenLocale: Locale | null;
+    displayCurrency: string | null;
+  }>,
 ): Promise<WorkspaceResponse> {
   return browserSend(
     workspaceResponseSchema,
     "PATCH",
     `/v1/workspaces/${workspaceId}`,
-    renameWorkspaceRequestSchema.parse({ timeZone }),
-  );
-}
-
-/** null: amounts per currency, exact (#191). */
-export function setWorkspaceDisplayCurrency(
-  workspaceId: string,
-  displayCurrency: string | null,
-): Promise<WorkspaceResponse> {
-  return browserSend(
-    workspaceResponseSchema,
-    "PATCH",
-    `/v1/workspaces/${workspaceId}`,
-    renameWorkspaceRequestSchema.parse({ displayCurrency }),
-  );
-}
-
-export function renameWorkspace(
-  workspaceId: string,
-  name: string,
-): Promise<WorkspaceResponse> {
-  return browserSend(
-    workspaceResponseSchema,
-    "PATCH",
-    `/v1/workspaces/${workspaceId}`,
-    renameWorkspaceRequestSchema.parse({ name }),
+    renameWorkspaceRequestSchema.parse(patch),
   );
 }
 
