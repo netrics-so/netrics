@@ -79,16 +79,6 @@
   padding: 24px;
 }
 
-/* Section labels: small caps above a group. */
-.section-label {
-  margin: 0 0 8px;
-  font-size: var(--size-12);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
 .subtitle {
   color: var(--muted);
   font-size: var(--size-13);
