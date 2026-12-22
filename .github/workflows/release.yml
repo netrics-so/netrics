@@ -23,7 +23,7 @@ env:
 
 jobs:
   verify:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     services:
@@ -74,7 +74,7 @@ jobs:
       - run: pnpm build
 
   migrations:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     services:
@@ -192,7 +192,7 @@ jobs:
   # (index and platform manifests) and attests an SPDX SBOM per platform.
   publish:
     needs: [verify, build]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       packages: write
@@ -291,7 +291,7 @@ jobs:
 
   dispatch:
     needs: publish
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
