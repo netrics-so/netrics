@@ -442,7 +442,7 @@ describe("tokens only, outside the legacy parts", () => {
   it.each([
     "apps/web/src/app/workspaces/[workspaceId]/settings/page.tsx",
     "apps/web/src/components/sources/connector-icon.tsx",
-    "apps/web/src/app/workspaces/[workspaceId]/create-project-form.tsx",
+    "apps/web/src/app/workspaces/[workspaceId]/settings/time-zone-form.tsx",
     "apps/web/src/components/studio/x.ts",
     "apps/web/src/messages/settings/en.ts",
   ])("leaves the legacy, dashboard and catalog file %s alone", async (file) => {

@@ -197,10 +197,6 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         },
       },
     },
-    newProject: {
-      label: "Neues Projekt",
-      create: "Projekt erstellen",
-    },
     /** The Team page (spec "Team"): members, their roles, leaving. */
     team: {
       title: "Team",

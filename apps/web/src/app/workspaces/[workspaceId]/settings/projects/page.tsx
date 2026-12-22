@@ -1,85 +1,75 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
 
 import { can } from "@netrics/domain";
+import { Page } from "@netrics/ui/components/page";
 
-import { CreateProjectForm } from "../../create-project-form";
-import { ProjectList } from "./project-list";
-import { listProjects, listWorkspaces } from "@/lib/api";
+import { listConnections, listDashboards, listProjects } from "@/lib/api";
+import { workspacePath } from "@/lib/app-nav";
 import { getT } from "@/lib/i18n/server";
-import { requireSession } from "@/lib/session";
+import { requireRouteAccess } from "@/lib/route-access";
+
+import { ProjectsList } from "./projects-table";
 
 export const dynamic = "force-dynamic";
-
-interface ProjectsPageProps {
-  params: Promise<{ workspaceId: string }>;
-}
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT("projectsPage");
   return { title: t("metaTitle") };
 }
 
+interface ProjectsPageProps {
+  params: Promise<{ workspaceId: string }>;
+}
+
+/** Only the project ids of a list: what the Contents column counts. */
+const projectIds = (items: readonly { projectId: string | null }[]) =>
+  items.map(({ projectId }) => ({ projectId }));
+
 /**
- * The workspace's projects in one place (#640): create, rename, archive
- * and unarchive. Linked from Settings, the sidebar's project switcher and
- * the Dashboards page.
+ * The Projects page (spec "Projects", #640): group a workspace's
+ * dashboards and sources, and put a finished group away. Every member may
+ * open it (`projects:view`); what each may do is the client's
+ * (ProjectsList), and the server decides again on every request.
+ *
+ * Contents come from the dashboards and the connections without a
+ * project filter (every project's items, archived ones too): a list that
+ * cannot be read makes the column say "–", and nothing else fails.
  */
 export default async function ProjectsPage({ params }: ProjectsPageProps) {
   const { workspaceId } = await params;
-  const { forwarded } = await requireSession();
-  const { workspaces } = await listWorkspaces(forwarded);
-  const membership = workspaces.find((w) => w.id === workspaceId);
-  if (!membership) {
-    notFound();
-  }
+  const access = await requireRouteAccess(
+    workspaceId,
+    "projects:view",
+    workspacePath(workspaceId),
+  );
+  if (!access.allowed) return access.noAccess;
+  const { forwarded, membership } = access;
   const role = membership.role;
-  const [{ projects }, t] = await Promise.all([
+  const [{ projects }, dashboards, connections] = await Promise.all([
     listProjects(forwarded, workspaceId),
-    getT("projectsPage"),
+    listDashboards(forwarded, workspaceId).then(
+      (list) => projectIds(list.dashboards),
+      () => null,
+    ),
+    listConnections(forwarded, workspaceId).then(
+      (list) => projectIds(list.connections),
+      () => null,
+    ),
   ]);
-  const canEdit = can(role, "projects:rename");
 
   return (
-    <div className="area-page projects-page">
-      <header className="page-header">
-        <div>
-          <h1>{t("title")}</h1>
-          <p className="page-meta">
-            {t("meta", {
-              active: projects.filter((p) => p.archivedAt === null).length,
-              archived: projects.filter((p) => p.archivedAt !== null).length,
-            })}
-          </p>
-        </div>
-      </header>
-      <p className="muted">
-        <Link href={`/workspaces/${workspaceId}/settings`}>
-          {t("backToSettings")}
-        </Link>
-      </p>
-      <div className="card">
-        <p className="muted">{t("hint")}</p>
-        <ProjectList
-          workspaceId={workspaceId}
-          projects={projects.map(({ id, name, archivedAt }) => ({
-            id,
-            name,
-            archivedAt,
-          }))}
-          canEdit={canEdit}
-        />
-        {canEdit ? <p className="muted">{t("archiveHint")}</p> : null}
-      </div>
-      <div className="card">
-        <h2>{t("create")}</h2>
-        {can(role, "projects:create") ? (
-          <CreateProjectForm workspaceId={workspaceId} />
-        ) : (
-          <p className="muted">{t("cannotCreate")}</p>
-        )}
-      </div>
-    </div>
+    <Page width="full">
+      <ProjectsList
+        workspaceId={workspaceId}
+        projects={projects}
+        dashboards={dashboards}
+        connections={connections}
+        activeProjectId={membership.activeProjectId}
+        can={{
+          create: can(role, "projects:create"),
+          rename: can(role, "projects:rename"),
+        }}
+      />
+    </Page>
   );
 }

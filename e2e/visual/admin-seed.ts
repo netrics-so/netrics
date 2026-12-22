@@ -47,7 +47,9 @@ import type { AreaSeed } from "./area-page.ts";
  *   it is mailed to the sink, and nobody reads it); invited by the owner,
  *   also in a viewer seed. Its expiry is the real time plus 7 days: mask
  *   it.
- * - `projects`: two active projects and one archived.
+ * - `projects`: two active projects and one archived, each created a
+ *   fixed number of days before the clock (PROJECT_DAYS), so "Created"
+ *   reads the same in every run.
  * - `salt`: a second seed inside one test.
  */
 
@@ -102,6 +104,9 @@ const JOINED_DAYS: Record<Role, number> = {
   editor: 9,
   viewer: 2,
 };
+
+/** How many days before the clock each project was created. */
+const PROJECT_DAYS = { apps: 60, web: 14, archived: 120 } as const;
 
 /** The people of the seed: a first name for the address, a display name. */
 const PEOPLE: Record<Person, { local: string; name: string }> = {
@@ -250,6 +255,17 @@ export async function seedAdminWorkspace(
       const archived = await project(names.projectArchived);
       await send(page, "POST", `${ws}/projects/${archived}/archive`);
       seeded.projects = { active: [apps, web], archived };
+      // Created: at a fixed time before the clock (the database stamps
+      // the real time, after it).
+      for (const [id, days] of [
+        [apps, PROJECT_DAYS.apps],
+        [web, PROJECT_DAYS.web],
+        [archived, PROJECT_DAYS.archived],
+      ] as const)
+        await sql`
+          update projects
+          set created_at = ${new Date(clock.getTime() - days * DAY)}
+          where id = ${id}`;
     }
 
     if (options.invitations) {

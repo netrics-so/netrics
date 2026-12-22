@@ -1,23 +1,14 @@
 import { expect, test } from "@playwright/test";
 
+import { hydrated } from "../support/hydrated.ts";
 import { startWorkspace } from "../support/session.ts";
 import { watchDevErrors } from "./dev-check.ts";
 
 /*
- * The Admin area in `next dev` (#1241): Team, Projects (a list with a
- * form), a new project, the workspace's settings, and Back.
- *
- * LEGACY SELECTORS. Today's Admin pages are the old ones (no PageHeader,
- * no element handed from a server to a client component on this path),
- * so this journey proves only that the area's server components render
- * in development and nothing logs an error. Its selectors are the old
- * pages' English names and positions (the first textbox, "Create
- * project", "Rename Dev mode"). Stage 4 of the redesign (Admin area,
- * docs/superpowers/specs/2026-12-06-web-ui-redesign-design.md,
- * "Stages"; no plan yet) rebuilds Team, Projects and Settings and is
- * expected to break them. A failure here right after that is not a
- * regression: rewrite the steps with the new pages' roles and catalog
- * names (and add one header action and one flyout).
+ * The Admin area in `next dev` (#1241): Team, Projects (a table with a
+ * flyout), a new project through it, the workspace's settings, and Back.
+ * It proves that the area's server components render in development and
+ * that nothing logs an error; the pages' own journeys prove the rest.
  */
 test("Admin: Team, Projects, a new project, Settings, Back", async ({
   page,
@@ -33,10 +24,24 @@ test("Admin: Team, Projects, a new project, Settings, Back", async ({
   await page.goto(`${base}/settings/projects`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await check.healthy("Projects");
-  await page.getByRole("textbox").first().fill("Dev mode");
-  await page.getByRole("button", { name: "Create project" }).click();
+  // The header's (the empty state offers it too).
+  const create = page
+    .getByRole("link", { name: "New project", exact: true })
+    .first();
+  await hydrated(create);
+  await create.click();
+  const flyout = page.getByTestId("project-flyout");
+  await expect(flyout).toBeVisible();
+  const name = flyout.getByLabel("Name", { exact: true });
+  await hydrated(name);
+  await name.fill("Dev mode");
+  await flyout
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
   await expect(
-    page.getByRole("button", { name: "Rename Dev mode" }),
+    page
+      .getByRole("table", { name: "Projects", exact: true })
+      .getByRole("link", { name: /^Dev mode/ }),
   ).toBeVisible();
   await check.healthy("a new project");
 

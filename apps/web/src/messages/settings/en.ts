@@ -75,33 +75,87 @@ export const settingsEn = {
     inviteLink: "Invitation link",
     sent: "Invitation sent to {email}.",
   },
+  /** The Projects page (spec "Projects"): table, tiles, flyout, archive. */
   projectsPage: {
     title: "Projects",
     metaTitle: "Projects · netrics",
-    meta: "{active, plural, =0 {No active projects} one {# active project} other {# active projects}}{archived, plural, =0 {} other { · # archived}}",
-    backToSettings: "Back to settings",
-    hint: "Projects group connections, data and dashboards, for example per app or client. Pick one in the sidebar to see only its items.",
-    active: "Active projects",
-    noneActive: "No active projects.",
-    archived: "Archived",
-    archiveHint:
-      "Archived projects and their items are hidden from lists and pickers. Screens keep showing their dashboards.",
+    /** The header's line: "3 active, 1 archived". */
+    description:
+      "{active, plural, =0 {No active projects} other {# active}}{archived, plural, =0 {} other {, # archived}}",
+    newProject: "New project",
+    createReason: "Your role cannot create projects.",
+    tilesLabel: "Projects by state",
+    tiles: { active: "Active", archived: "Archived" },
+    tileDescriptions: {
+      active: "In lists and pickers",
+      archived: "Hidden from lists and pickers",
+    },
+    tableLabel: "Projects",
+    columns: {
+      project: "Project",
+      contents: "Contents",
+      created: "Created",
+      action: "Action",
+    },
+    contents:
+      "{dashboards, plural, one {# dashboard} other {# dashboards}}, {sources, plural, one {# source} other {# sources}}",
+    /** Contents while a list could not be read, and its spoken form. */
+    contentsUnknown: "–",
+    contentsUnknownLabel: "Not available",
+    shownNow: "Shown now",
+    menuLabel: "Actions for {name}",
     rename: "Rename",
-    renameNamed: "Rename {name}",
-    renameLabel: "New name for {name}",
-    save: "Save",
-    cancel: "Cancel",
+    showOnly: "Show only this project",
     archive: "Archive",
     unarchive: "Unarchive",
-    archiveNamed: "Archive {name}",
-    unarchiveNamed: "Unarchive {name}",
-    renamedDone: "Renamed to {name}.",
-    archivedDone: "{name} is archived.",
-    unarchivedDone: "{name} is back.",
-    nameRequired: "Enter a name for the project.",
-    createdDone: "{name} is created.",
-    create: "New project",
-    cannotCreate: "Your role cannot create projects in this workspace.",
+    hint: "A project groups dashboards and sources, for a product or a client. Archiving one hides its things from lists and pickers; screens keep showing its dashboards.",
+    emptyTitle: "No projects yet",
+    emptyDescription:
+      "Projects group dashboards and sources, for a product or a client.",
+    noneActiveTitle: "No active projects",
+    noneActiveDescription:
+      "Every project is archived. Unarchive one under Archived, or make a new one.",
+    loading: "Loading projects",
+    questions: {
+      archiveTitle: "Archive {name}?",
+      archiveText:
+        "Its {dashboards, plural, one {# dashboard} other {# dashboards}} and {sources, plural, one {# source} other {# sources}} leave the lists and pickers. Screens keep showing its dashboards. You can unarchive it at any time.",
+      archiveTextEmpty:
+        "It leaves the project switcher and the pickers. You can unarchive it at any time.",
+      archiveTextUnknown:
+        "Its dashboards and sources leave the lists and pickers. Screens keep showing its dashboards. You can unarchive it at any time.",
+      archiveConfirm: "Archive project",
+    },
+    done: {
+      created: "Created {name}.",
+      renamed: "Renamed to {name}.",
+      archived: "Archived {name}.",
+      unarchived: "Unarchived {name}.",
+      shown: "Showing only {name}.",
+    },
+    undo: "Undo",
+    failed: {
+      gone: "{name} is no longer in this workspace.",
+      forbidden: "Your role can no longer change projects here.",
+      switchArchived: "{name} is archived. Unarchive it first.",
+      switch: "{name} could not be shown. Try again.",
+    },
+    /** `?project=` of an id that is no project here, or not allowed. */
+    projectGone: "This project is no longer in this workspace.",
+    cannotRename: "Your role cannot rename projects.",
+    flyout: {
+      newTitle: "New project",
+      newDescription: "A name for a product, a client or a team.",
+      renameTitle: "Rename {name}",
+      renameDescription: "Its dashboards and sources stay in it.",
+      name: "Name",
+      create: "Create project",
+      rename: "Rename project",
+      nameEmpty: "Enter a name for the project.",
+      nameTooLong: "Use at most 100 characters.",
+      discardTitle: "Discard this name?",
+      discardText: "What you typed is not saved.",
+    },
   },
   themes: {
     title: "Themes",

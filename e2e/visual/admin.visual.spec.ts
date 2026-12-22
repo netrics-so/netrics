@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { commonDe } from "../../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../../apps/web/src/messages/common/en.ts";
@@ -19,6 +19,7 @@ import { ENTRY_TARGET, checkAdminPage, openAdminPage } from "./admin-page.ts";
 import {
   entryVariants,
   forEachPageVariant,
+  pageVariants,
   useSize,
   type Variant,
 } from "./variants.ts";
@@ -567,6 +568,62 @@ test.describe("reset-invalid", () => {
         viewport: true,
         target: page.locator(ENTRY_TARGET),
       });
+    });
+  });
+});
+
+/*
+ * Task 22: the Projects page. `projects`: the owner's page on the seed
+ * (two active projects and one archived), the Active tile, in English;
+ * Created is fixed by the seed (PROJECT_DAYS), so it is not masked. The
+ * wide dark picture is left out for `projects-archived`: the Archived
+ * tile on the German phone, light only, where the long action
+ * "Aus dem Archiv holen" takes its own line under the row (its checks,
+ * axe and 320 px, run in German).
+ */
+test.describe("projects", () => {
+  const open = async (
+    page: Page,
+    context: BrowserContext,
+    v: Variant,
+    query: string,
+    rowCount: number,
+  ) => {
+    await openAdminPage(
+      page,
+      context,
+      v,
+      (s) => `/workspaces/${s.workspaceId}/settings/projects${query}`,
+      { projects: true },
+    );
+    const table = page.getByRole("table");
+    await expect(table.locator("tbody tr")).toHaveCount(rowCount);
+    await hydrated(table);
+    await clientRendered(table);
+  };
+
+  pageVariants(
+    [
+      "phone-en-light",
+      "phone-en-dark",
+      "tablet-en-light",
+      "tablet-en-dark",
+      "laptop-en-light",
+      "laptop-en-dark",
+      "wide-en-light",
+    ],
+    (v) => {
+      test(`projects ${v.id}`, async ({ page, context }) => {
+        await open(page, context, v, "", 2);
+        await checkAdminPage(page, "projects", v);
+      });
+    },
+  );
+
+  pageVariants(["phone-de-light"], (v) => {
+    test(`projects-archived ${v.id}`, async ({ page, context }) => {
+      await open(page, context, v, "?show=archived", 1);
+      await checkAdminPage(page, "projects-archived", v);
     });
   });
 });
