@@ -128,6 +128,9 @@ export const authDe: Catalog<typeof authEn> = {
     pending: "Wird eingerichtet…",
     invalidToken:
       "Das Einrichtungs-Token ist ungültig oder wurde schon verwendet.",
+    tokenMissing: "Gib das Einrichtungs-Token ein.",
+    /** The token field's show/hide toggle. */
+    showToken: "Token anzeigen",
   },
   passwordReset: {
     forgotTitle: "Passwort zurücksetzen",
