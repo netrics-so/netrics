@@ -1779,7 +1779,7 @@ describe("DataTable row-action column (#1307)", () => {
   });
 });
 
-describe("DataTable handle", () => {
+describe("DataTable ref (DataTableHandle)", () => {
   it("lists the shown rows' keys in the order shown, and a row's link or action by its key", async () => {
     const handle = createRef<DataTableHandle>();
     const action: DataTableActionColumn<Source> = {
@@ -1790,7 +1790,7 @@ describe("DataTable handle", () => {
     };
     await mount(
       <Table
-        handle={handle}
+        ref={handle}
         columns={[...COLUMNS, action]}
         defaultSort={{ columnId: "name", direction: "asc" }}
       />,
@@ -1811,11 +1811,38 @@ describe("DataTable handle", () => {
 
   it("has no keys while loading, and no link in rows without a rowLink", async () => {
     const handle = createRef<DataTableHandle>();
-    await mount(<Table handle={handle} loading />);
+    await mount(<Table ref={handle} loading />);
     expect(handle.current!.rowKeys()).toEqual([]);
     await cleanup();
-    await mount(<Table handle={handle} rowLink={undefined} />);
+    await mount(<Table ref={handle} rowLink={undefined} />);
     expect(handle.current!.rowKeys()).toEqual(["b", "a", "c"]);
     expect(handle.current!.rowControl("b")).toBeNull();
+  });
+  it("answers for its own rows only, not for a table nested in a row", async () => {
+    const handle = createRef<DataTableHandle>();
+    const inner: DataTableColumn<Source>[] = [
+      { id: "name", label: "Name", role: "primary", cell: (row) => row.name },
+    ];
+    await mount(
+      <Table
+        ref={handle}
+        rows={[SOURCES[0]!]}
+        rowLink={undefined}
+        rowDetail={() => (
+          <DataTable<Source>
+            label="Nested"
+            columns={inner}
+            rows={[SOURCES[1]!]}
+            rowKey={(row) => row.id}
+            rowLink={(row, content) => <a href={`/in/${row.id}`}>{content}</a>}
+            empty={null}
+          />
+        )}
+      />,
+    );
+    expect(handle.current!.rowKeys()).toEqual(["b"]);
+    // The nested row's link is not the outer row's.
+    expect(handle.current!.rowControl("b")).toBeNull();
+    expect(handle.current!.rowControl("a")).toBeNull();
   });
 });

@@ -14,6 +14,7 @@ import {
   DataTable,
   DataTableName,
   type DataTableColumn,
+  type DataTableHandle,
 } from "@netrics/ui/components/data-table";
 import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
 import { EmptyState } from "@netrics/ui/components/empty-state";
@@ -36,7 +37,7 @@ import { useDeferredValue, useMemo, useRef, type ReactNode } from "react";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
-import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
+import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
 import type { StudioCurrency } from "@/components/studio-editor/widget-panel";
 import { apiErrorMessage, deleteGoal } from "@/lib/api";
@@ -340,50 +341,17 @@ function useColumns(): DataTableColumn<GoalRow>[] {
 
 const GOALS_TABLE = "goals-table";
 
-/** The goal ids of the table's row links, in the order shown. */
-function shownGoalIds(): string[] {
-  const table = document.querySelector(`[data-testid="${GOALS_TABLE}"]`);
-  const ids: string[] = [];
-  for (const link of table?.querySelectorAll<HTMLAnchorElement>(
-    'a[href]:not([aria-hidden="true"])',
-  ) ?? []) {
-    const id = new URL(link.href, window.location.href).searchParams.get(
-      "goal",
-    );
-    if (id && !ids.includes(id)) ids.push(id);
-  }
-  return ids;
-}
-
-/** The row after `id`, or the one before it when it is the last. */
-function neighbourOf(id: string): string | null {
-  const ids = shownGoalIds();
-  const at = ids.indexOf(id);
-  return at === -1 ? null : (ids[at + 1] ?? ids[at - 1] ?? null);
-}
-
-/** The row link of `next`, else the header's New goal. */
-function focusTargetAfterDelete(next: string | null): HTMLElement | null {
-  const table = document.querySelector(`[data-testid="${GOALS_TABLE}"]`);
-  const link = next
-    ? [
-        ...(table?.querySelectorAll<HTMLAnchorElement>(
-          'a[href]:not([aria-hidden="true"])',
-        ) ?? []),
-      ].find(
-        (anchor) =>
-          new URL(anchor.href, window.location.href).searchParams.get(
-            "goal",
-          ) === next,
-      )
-    : undefined;
-  // The page's New goal: the copy that can be reached now (the header's,
-  // or the pinned bar's while the header is scrolled away; the other one
-  // is inert).
-  const fallback = [
-    ...document.querySelectorAll<HTMLElement>("[data-goals-new]"),
-  ].find((button) => !button.closest("[inert]"));
-  return link ?? fallback ?? null;
+/**
+ * The page's New goal: the copy that can be reached now (the header's,
+ * or the pinned bar's while the header is scrolled away; the other one
+ * is inert).
+ */
+function reachableNewGoal(): HTMLElement | null {
+  return (
+    [...document.querySelectorAll<HTMLElement>("[data-goals-new]")].find(
+      (button) => !button.closest("[inert]"),
+    ) ?? null
+  );
 }
 
 /** "6 goals, 2 reached" for the header. */
@@ -483,11 +451,13 @@ export function GoalsList({
   // Once the deleted row is gone and the layers (the question, the
   // flyout) have given the focus back: the next row, the one before, or
   // New goal (I2).
-  const moveFocusAfter = useFocusAfterRemoval(
-    goals,
-    (goal) => goal.id,
-    focusTargetAfterDelete,
-  );
+  const table = useRef<DataTableHandle>(null);
+  const { neighbourOf, moveFocusAfter } = useRowFocusAfterRemoval({
+    table,
+    items: goals,
+    idOf: (goal) => goal.id,
+    fallback: reachableNewGoal,
+  });
 
   const busy = useRef(false);
   /**
@@ -652,6 +622,7 @@ export function GoalsList({
       <DataTable<GoalRow>
         label={t("tableLabel")}
         data-testid={GOALS_TABLE}
+        ref={table}
         sortByLabels={{
           label: t("sortBy.label"),
           ascending: t("sortBy.ascending"),

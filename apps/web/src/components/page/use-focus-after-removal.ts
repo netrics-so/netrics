@@ -108,7 +108,7 @@ export function useFocusAfterRemoval<T>(
 }
 
 /**
- * useFocusAfterRemoval for a DataTable, through its `handle` (never its
+ * useFocusAfterRemoval for a DataTable, through its `ref` (never its
  * markup): `neighbourOf(id)` is the row shown after `id`, else the one
  * before, else null (ask before the request: the row is still shown);
  * `moveFocusAfter(removed, next)` puts the focus on `next`'s control

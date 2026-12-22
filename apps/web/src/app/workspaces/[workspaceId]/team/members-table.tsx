@@ -275,7 +275,7 @@ export function TeamMembers({
         <DataTable<MemberRow>
           label={t("tableLabel")}
           data-testid={MEMBERS_TABLE}
-          handle={table}
+          ref={table}
           sortByLabels={{
             label: t("sortBy.label"),
             ascending: t("sortBy.ascending"),

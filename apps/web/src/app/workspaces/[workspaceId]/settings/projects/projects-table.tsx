@@ -359,7 +359,7 @@ export function ProjectsList({
           <DataTable<ProjectRow>
             label={t("tableLabel")}
             data-testid={PROJECTS_TABLE}
-            handle={table}
+            ref={table}
             columns={allColumns}
             rows={rows}
             rowKey={(row) => row.project.id}

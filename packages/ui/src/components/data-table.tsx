@@ -186,7 +186,7 @@ export type DataTableActionColumn<Row> = {
 };
 
 /**
- * What a page asks of a table it shows (`handle`): the rows' keys in the
+ * What a page asks of a table it shows (its `ref`): the rows' keys in the
  * order shown, and the control of a row by its key. A page that moves the
  * focus after a row left the table (deleted, archived, revoked) finds the
  * row that follows and its control here, never by the table's markup.
@@ -271,7 +271,7 @@ export type DataTableProps<Row> = RowMenuProps<Row> & {
    */
   overflow?: TableOverflow;
   /** The table's handle (DataTableHandle): its rows' keys and controls. */
-  handle?: Ref<DataTableHandle>;
+  ref?: Ref<DataTableHandle>;
 } & NativeAttributes;
 
 /** The anchor of the row link: stretched over the row, ringed on focus. */
@@ -301,14 +301,16 @@ export function DataTable<Row>({
   empty,
   footer,
   overflow = "cut",
-  handle,
+  ref,
   ...native
 }: DataTableProps<Row>): ReactElement {
   const tableRef = useRef<HTMLTableElement>(null);
-  useImperativeHandle(handle, () => {
+  useImperativeHandle(ref, () => {
+    // The table's own rows and their own controls: never those of a
+    // table nested in a row (a row detail could hold one).
     const rows = () => [
       ...(tableRef.current?.querySelectorAll<HTMLElement>(
-        "tbody > tr[data-row-key]",
+        ":scope > tbody > tr[data-row-key]",
       ) ?? []),
     ];
     return {
@@ -318,10 +320,14 @@ export function DataTable<Row>({
           (candidate) => candidate.dataset.rowKey === key,
         );
         if (!row) return null;
-        return row.querySelector<HTMLElement>(
+        const selector =
           part === "link"
             ? '[data-slot="data-table-link"]:not([aria-hidden="true"])'
-            : "[data-row-action]",
+            : "[data-row-action]";
+        return (
+          [...row.querySelectorAll<HTMLElement>(selector)].find(
+            (control) => control.closest("tr") === row,
+          ) ?? null
         );
       },
     };
