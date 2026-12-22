@@ -1,3 +1,5 @@
+import { format } from "node:util";
+
 import type { FastifyInstance, InjectOptions } from "fastify";
 import pino from "pino";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -70,7 +72,10 @@ async function createInstance(opts: { delivers: boolean }): Promise<Instance> {
     delivers: opts.delivers,
     async sendVerificationEmail({ to, url }) {
       if (failing.verification) {
-        throw new Error("SMTP unreachable");
+        // As a transport's error is: it names the recipient.
+        throw Object.assign(new Error(`SMTP refused ${to}`), {
+          rejected: [to],
+        });
       }
       mails.push({ kind: "verification", to, url });
     },
@@ -104,7 +109,8 @@ const consoleMethods = ["log", "info", "warn", "error", "debug"] as const;
 beforeAll(() => {
   for (const method of consoleMethods) {
     vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-      logs.push(args.map((arg) => String(arg)).join(" "));
+      // As the console prints them: an error with its whole cause chain.
+      logs.push(format(...args));
     });
   }
 });
@@ -796,6 +802,32 @@ describe("PATCH /v1/me/email", () => {
       (await resend(mail, account.cookie, nextClientAddress())).statusCode,
     ).toBe(204);
     expect(verificationMails(mail, to)).toHaveLength(1);
+  });
+});
+
+describe("a sign-up whose confirmation mail fails", () => {
+  it("logs no line that names the recipient", async () => {
+    const email = nextEmail("signup-fails");
+    const before = logs.length;
+    mail.failing.verification = true;
+    try {
+      const response = await call(mail, "POST", "/api/auth/sign-up/email", {
+        remoteAddress: nextClientAddress(),
+        payload: { name: "signup", email, password: PASSWORD },
+      });
+      expect(response.statusCode).toBeLessThan(500);
+      // The library runs the hook in the background: wait for its line.
+      await vi.waitFor(() => {
+        expect(
+          logs
+            .slice(before)
+            .some((line) => line.includes("EmailDeliveryError")),
+        ).toBe(true);
+      });
+    } finally {
+      mail.failing.verification = false;
+    }
+    for (const line of logs.slice(before)) expect(line).not.toContain(email);
   });
 });
 
