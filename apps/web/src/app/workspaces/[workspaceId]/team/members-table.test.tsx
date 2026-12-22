@@ -203,6 +203,44 @@ describe("members table", () => {
     expect(reason).toContain(t.onlyOwner);
   });
 
+  it("Leave after being removed elsewhere (404) is done: the full load of /, no notice", async () => {
+    removeMember.mockReset();
+    removeMember.mockRejectedValue(new ApiError(404, "member_not_found"));
+    notify.mockReset();
+    const assign = vi.fn();
+    const location = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: {
+        ...location,
+        assign,
+        pathname: location.pathname,
+        search: location.search,
+      },
+    });
+    try {
+      await mount(robin, [...TEAM, member(5, "Sam Owner", "owner")]);
+      const items = await openMenu("Robin Schmidt");
+      await act(async () => items[0]!.click());
+      await settle();
+      const confirm = [
+        ...document
+          .querySelector('[role="alertdialog"]')!
+          .querySelectorAll<HTMLElement>("button"),
+      ].find((button) => button.textContent === t.questions.leaveConfirm)!;
+      await act(async () => confirm.click());
+      await settle();
+      expect(removeMember).toHaveBeenCalledOnce();
+      expect(assign).toHaveBeenCalledWith("/");
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: location,
+      });
+    }
+  });
+
   it("an admin has no menu on an owner's row", async () => {
     await mount(kim);
     expect(menuButton("Robin Schmidt")).toBeNull();

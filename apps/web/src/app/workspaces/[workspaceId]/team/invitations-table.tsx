@@ -150,6 +150,7 @@ function useRevoke({
   async function revoke(invitation: Invitation) {
     if (busy.current) return;
     busy.current = true;
+    let next: string | null = null;
     try {
       const sure = await confirm.ask({
         title: i("questions.revokeTitle", { email: invitation.email }),
@@ -159,7 +160,7 @@ function useRevoke({
         destructive: true,
       });
       if (!sure) return;
-      const next = neighbourOf(invitation.id);
+      next = neighbourOf(invitation.id);
       await revokeInvitation(workspaceId, invitation.id);
       moveFocusAfter(invitation.id, next);
       notify({ kind: "success", title: i("done.revoked") });
@@ -177,7 +178,10 @@ function useRevoke({
         notify({ kind: "error", title: apiErrorMessage(cause, locale) });
         if (cause instanceof ApiError) return;
       }
-      // Changed elsewhere, or no answer: the list is read again.
+      // Changed elsewhere, or no answer: the list is read again. Should
+      // the row leave with it, the focus moves on as after a revoke here
+      // (dropped by itself if the row stays).
+      moveFocusAfter(invitation.id, next);
       refreshRoute();
     } finally {
       busy.current = false;

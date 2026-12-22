@@ -189,6 +189,11 @@ export function useMemberActions({
       window.location.assign(homeHref());
       return true;
     } catch (cause) {
+      // Removed elsewhere meanwhile: what Leave wanted is done.
+      if (cause instanceof ApiError && cause.status === 404) {
+        window.location.assign(homeHref());
+        return true;
+      }
       const self = members.find((member) => member.userId === selfId);
       const outcome = self
         ? refused(cause, self)
@@ -215,6 +220,7 @@ export function useMemberActions({
     if (member.userId === selfId) return leave();
     if (busy.current) return false;
     busy.current = true;
+    let next: string | null = null;
     try {
       const sure = await confirm.ask({
         title: t("questions.removeTitle", {
@@ -228,7 +234,7 @@ export function useMemberActions({
       });
       if (!sure) return false;
       setPending(member.userId);
-      const next = neighbourOf(member.userId);
+      next = neighbourOf(member.userId);
       await removeMember(workspaceId, member.userId);
       // Once the row is gone and the layers gave the focus back: the next
       // row, or the one before it.
@@ -247,7 +253,9 @@ export function useMemberActions({
         return false;
       }
       // 403 or 404: told, the list read again; a flyout open on the
-      // member has nothing left to do.
+      // member has nothing left to do. Should the row leave with it, the
+      // focus moves on as after a removal here (dropped if it stays).
+      moveFocusAfter(member.userId, next);
       return true;
     } finally {
       busy.current = false;

@@ -254,6 +254,7 @@ export const workspaceEn = {
         readOnly: "Owners and admins change roles.",
         readOnlyOwner: "Only an owner changes another owner's role.",
         readOnlySelf: "Another owner or admin changes your role.",
+        readOnlySelfOwner: "Another owner changes your role.",
         save: "Change role",
         discardTitle: "Discard the role change?",
         discardText: "The member keeps their role.",
@@ -288,7 +289,7 @@ export const workspaceEn = {
           "A workspace needs an owner. Make someone else an owner first.",
         gone: "{name} is no longer a member. The list is up to date again.",
         forbidden:
-          "Your role changed meanwhile and no longer allows this. The list is up to date again.",
+          "Your role, or theirs, changed meanwhile and no longer allows this. The list is up to date again.",
       },
       /** The section "Invitations" (only for a role that may invite). */
       invitations: {
@@ -348,7 +349,7 @@ export const workspaceEn = {
         deliveryFailed:
           "The invitation was created, but the email could not be sent. Invite again to send a new link.",
         forbidden:
-          "Your role does not allow this invitation. The page is up to date again.",
+          "Your role does not allow this invitation. The page updates when you close this.",
         sent: "Invitation sent to {email}.",
         linkSentence:
           "Send this link to {email}. It is shown only once and works for 7 days.",

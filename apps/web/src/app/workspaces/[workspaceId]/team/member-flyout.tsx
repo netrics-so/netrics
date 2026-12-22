@@ -118,9 +118,15 @@ function MemberPanel({
   }
 
   const removable = mayChange && menu.remove !== false;
+  // Who could change it: for an owner's own row only another owner, and
+  // for the only owner nobody until there is another.
   const readOnlyLine =
     member.userId === actor.userId
-      ? t("flyout.readOnlySelf")
+      ? actor.role !== "owner"
+        ? t("flyout.readOnlySelf")
+        : onlyOwner
+          ? t("onlyOwner")
+          : t("flyout.readOnlySelfOwner")
       : member.role === "owner" && actor.role === "admin"
         ? t("flyout.readOnlyOwner")
         : t("flyout.readOnly");

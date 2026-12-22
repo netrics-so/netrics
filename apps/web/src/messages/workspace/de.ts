@@ -256,6 +256,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         readOnlyOwner:
           "Nur ein Inhaber ändert die Rolle eines anderen Inhabers.",
         readOnlySelf: "Ein anderer Inhaber oder Admin ändert deine Rolle.",
+        readOnlySelfOwner: "Ein anderer Inhaber ändert deine Rolle.",
         save: "Rolle ändern",
         discardTitle: "Rollenänderung verwerfen?",
         discardText: "Das Mitglied behält seine Rolle.",
@@ -291,7 +292,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
           "Ein Workspace braucht einen Inhaber. Mach zuerst jemand anderen zum Inhaber.",
         gone: "{name} ist kein Mitglied mehr. Die Liste ist wieder aktuell.",
         forbidden:
-          "Deine Rolle hat sich inzwischen geändert und erlaubt das nicht mehr. Die Liste ist wieder aktuell.",
+          "Deine Rolle oder die der anderen Person hat sich inzwischen geändert und erlaubt das nicht mehr. Die Liste ist wieder aktuell.",
       },
       invitations: {
         title: "Einladungen",
@@ -338,7 +339,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         deliveryFailed:
           "Die Einladung wurde angelegt, aber die E-Mail konnte nicht gesendet werden. Lade noch einmal ein, um einen neuen Link zu senden.",
         forbidden:
-          "Deine Rolle erlaubt diese Einladung nicht. Die Seite ist wieder aktuell.",
+          "Deine Rolle erlaubt diese Einladung nicht. Die Seite wird aktualisiert, sobald du das hier schließt.",
         sent: "Einladung an {email} gesendet.",
         linkSentence:
           "Schick diesen Link an {email}. Er wird nur einmal angezeigt und gilt 7 Tage.",
