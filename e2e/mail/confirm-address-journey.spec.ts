@@ -16,6 +16,10 @@ import { hydrated } from "../support/hydrated.ts";
 import type { Locale } from "../support/labels.ts";
 import { confirmInDatabase, mailCount, waitForMail } from "../support/mail.ts";
 import { ORIGIN } from "../support/origin.ts";
+import {
+  expectNothingCut,
+  expectNotInHistory,
+} from "../support/entry-checks.ts";
 import { ownerUrl } from "../support/owner-db.ts";
 import { gotoReady } from "../support/ready.ts";
 import {
@@ -132,13 +136,7 @@ async function invalidPage(page: Page, locale: Locale) {
 async function expectNoTokenInHistory(page: Page, link: string) {
   const token = new URL(link, ORIGIN).searchParams.get("token") ?? "";
   expect(token).not.toBe("");
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => `${window.location.href} ${JSON.stringify(window.history.state)}`,
-      ),
-    )
-    .not.toContain(token.slice(0, 24));
+  await expectNotInHistory(page, token.slice(0, 24));
 }
 
 /** Sets the account's flag back to unconfirmed (a stale tab's world). */
@@ -550,26 +548,6 @@ test("the shell's New workspace flyout meets 403 and goes to /?new=1, where the 
   await expect(page).toHaveURL(`${ORIGIN}/?new=1`);
   await expect(stepTitle(page, locale)).toBeVisible();
 });
-
-/** No text in `scope` is cut with an ellipsis (a button's label). */
-async function expectNothingCut(page: Page, scope: string) {
-  await expect
-    .poll(() =>
-      page.evaluate((selector) => {
-        const cut: string[] = [];
-        for (const element of document.querySelectorAll(`${selector} *`)) {
-          const style = getComputedStyle(element);
-          if (
-            style.textOverflow === "ellipsis" &&
-            element.scrollWidth > element.clientWidth + 1
-          )
-            cut.push(element.textContent ?? "");
-        }
-        return cut;
-      }, scope),
-    )
-    .toEqual([]);
-}
 
 // The states without a baseline (plan "Global Constraints"): "signed in
 // as someone else", the invalid link signed in and signed out, and the

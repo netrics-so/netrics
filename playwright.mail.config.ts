@@ -5,7 +5,8 @@ import { defineConfig, devices } from "@playwright/test";
  * "Testing"): the default journeys' servers (playwright.config.ts) with
  * the API sending mail to the sink (e2e/support/mail-sink.ts) on the
  * loopback address, so the address confirmation's gate is on, invitations
- * are mailed and the reset link can be followed. One config of its own,
+ * are mailed and the reset link can be followed; and naming invented
+ * terms (TERMS_ENV), so every sign-up shows and needs the terms box. One config of its own,
  * as one config cannot start a different API per project.
  *
  * A client address per test, through the product's own proxy settings:
@@ -27,7 +28,8 @@ process.env.NETRICS_E2E_API_PORT ??= "3221";
 
 const { default: e2e } = await import("./playwright.config.ts");
 const { ORIGIN } = await import("./e2e/support/origin.ts");
-const { MAIL_ENV, mailSinkServer } = await import("./e2e/support/stack.ts");
+const { MAIL_ENV, TERMS_ENV, mailSinkServer } =
+  await import("./e2e/support/stack.ts");
 
 const servers = [e2e.webServer ?? []].flat();
 const isApi = (command: string) => command.includes("apps/server/dist");
@@ -64,6 +66,9 @@ export default defineConfig({
           ? {
               ...server.env,
               ...MAIL_ENV,
+              // Invented terms (never the hosted service's): every form
+              // that creates an account here shows and needs the box.
+              ...TERMS_ENV,
               // The mailed reset link goes through the web origin, as in
               // a real installation (deploy/compose sets it to the public
               // URL); the API's own address would not be the web app's.

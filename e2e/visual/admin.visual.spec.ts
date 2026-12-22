@@ -804,3 +804,41 @@ test.describe("overview-get-started", () => {
     });
   });
 });
+
+/*
+ * The invitation (Task 15). `invitation`: the mailed link of the seed's
+ * open invitation (Jo Fischer as editor, invited by the owner), opened
+ * signed out: the account form for the invited address, with the terms
+ * box (this stack names terms). The token is in the URL only, never in
+ * the picture. The other blocks (accept, another account, used, not
+ * found) have no baseline: invitation-journey's axe case checks them.
+ */
+test.describe("invitation", () => {
+  entryVariants((v) => {
+    test(`invitation ${v.id}`, async ({ page, context }) => {
+      const seed = await openAdminPage(page, context, v, () => "/", {
+        invitations: true,
+      });
+      const mail = await waitForMail(seed.addresses.invited);
+      const out = await page.request.post("/api/auth/sign-out", {
+        headers: { origin: ORIGIN },
+      });
+      expect(out.status()).toBe(200);
+      await page.goto(mail.link);
+      await expect(page).toHaveURL(/\/invite\/[^/?#]+$/);
+      const t = authText(v.locale).invite;
+      const submit = page.getByRole("button", {
+        name: t.createAndJoin,
+        exact: true,
+      });
+      await hydrated(submit);
+      await expect(page.getByTestId("entry-account")).toHaveCount(0);
+      await expect(page.getByTestId("terms-field")).toBeVisible();
+      await page.mouse.move(0, 0);
+      await checkAdminPage(page, "invitation", v, {
+        viewport: true,
+        target: page.locator(ENTRY_TARGET),
+      });
+    });
+  });
+});

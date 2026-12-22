@@ -40,7 +40,8 @@ runs one locally); the required check `e2e` passes when all of them do.
 `pnpm e2e:mail` runs the journeys with mail (`e2e/mail/`, in CI the job
 `e2e (mail)`, also under `e2e`) on a stack of their own whose API mails
 to an in-memory sink on 127.0.0.1 (`e2e/support/mail-sink.ts`), so the
-address confirmation's gate is on there and nowhere else.
+address confirmation's gate is on there and nowhere else, and which names
+invented terms, so every sign-up there shows and needs the terms box.
 
 ### Web UI
 
