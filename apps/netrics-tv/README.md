@@ -55,7 +55,13 @@ CoreImage and URLSession.
 
 Needs Xcode 27 (Swift 6.4 toolchain, the 27 SDKs); the apps target tvOS 26
 and iOS/iPadOS 27 and later, in the Swift 6 language mode. CI's `netrics-tv` job runs the
-commands below on GitHub's `xcode-27` runner image.
+commands below on GitHub's `xcode-27` runner image: on every push to `main`,
+and on a pull request only when it changes `apps/netrics-tv/`, the vectors in
+`packages/domain/test-vectors/`, the server fixture the Swift tests read
+(`apps/server/src/devices/fixtures/compare-legacy-payloads.json`) or
+`.github/workflows/ci.yml` (otherwise the check shows as skipped). A new file
+the Swift tests read from outside `apps/netrics-tv/` goes into the job
+`netrics-tv-changes` there too.
 
 ```sh
 cd apps/netrics-tv/NetricsKit && swift test
