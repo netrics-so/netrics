@@ -93,6 +93,9 @@ const removed = [
   // The old sign-in card's brand dot, gone with `(auth)/layout.tsx`
   // (stage 4, Task 15).
   "brand-dot",
+  // The old invitation link's field, replaced by the invite flyout's
+  // CodeBlock (stage 4, Task 21).
+  "copy-link",
 ];
 
 // Read by the dashboard surfaces, the Studio and the stage 4 pages.

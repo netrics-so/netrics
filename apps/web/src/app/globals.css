@@ -411,13 +411,6 @@ button.danger:hover:not(:disabled) {
   margin: 12px 0;
 }
 
-/* Copyable one-time links (invitations): show the whole URL. */
-.copy-link {
-  width: 100%;
-  font-family: var(--font-mono);
-  font-size: 13px;
-}
-
 /* ─── Dashboards (#50) ───────────────────────────────────────────────── */
 
 /* .tile-grid and .tile-skeleton: TV mode's and the Studio's loading.tsx

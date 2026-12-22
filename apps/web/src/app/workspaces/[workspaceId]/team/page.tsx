@@ -9,7 +9,7 @@ import { workspacePath } from "@/lib/app-nav";
 import { getT } from "@/lib/i18n/server";
 import { requireRouteAccess } from "@/lib/route-access";
 
-import { MembersManager } from "./members-manager";
+import { TeamInvitations } from "./invitations-table";
 import { TeamMembers } from "./members-table";
 
 export const dynamic = "force-dynamic";
@@ -27,9 +27,10 @@ interface TeamPageProps {
  * The Team page (spec "Team", #302): who has access with which role, and
  * the way to give, change and take it. Every member may open it
  * (`members:view`); what each may do is the client's (TeamMembers, from
- * lib/team), and the server decides again on every request. Until the
- * invitations are rebuilt (Task 21) the invite form and the open
- * invitations stay below the table (MembersManager).
+ * lib/team), and the server decides again on every request. Below the
+ * members, for a
+ * role that may invite, the open invitations (TeamInvitations), which
+ * also holds the invite flyout (`?invite=1`).
  */
 export default async function TeamPage({ params }: TeamPageProps) {
   const { workspaceId } = await params;
@@ -60,13 +61,13 @@ export default async function TeamPage({ params }: TeamPageProps) {
         invitations={canAdd ? invitations.length : null}
         actor={{ userId: me.user.id, role }}
       />
-      {canAdd ? (
-        <MembersManager
-          workspaceId={workspaceId}
-          actorRole={role}
-          invitations={invitations}
-        />
-      ) : null}
+      <TeamInvitations
+        workspaceId={workspaceId}
+        workspaceName={membership.name}
+        role={role}
+        invitations={canAdd ? invitations : null}
+        members={members.length}
+      />
     </Page>
   );
 }

@@ -436,9 +436,16 @@ test("a dirty flyout asks before the palette leaves the page", async ({
 test("Cmd/Ctrl+K inside a text field opens the palette", async ({
   page,
 }, testInfo) => {
-  const workspaceId = await start(page, testInfo.project.name as Locale);
-  await gotoReady(page, `/workspaces/${workspaceId}/team`);
-  const email = page.locator("#invite-email");
+  const locale = testInfo.project.name as Locale;
+  const workspaceId = await start(page, locale);
+  // The Team page's invite flyout, its Email field.
+  await gotoReady(page, `/workspaces/${workspaceId}/team?invite=1`);
+  const email = page.getByLabel(
+    (locale === "de" ? workspaceDe : workspaceEn).workspace.team.inviteFlyout
+      .email,
+    { exact: true },
+  );
+  await expect(email).toBeFocused();
   await email.fill("someone@example.com");
   await email.focus();
   await openByKey(page);
@@ -502,6 +509,25 @@ test('"Create workspace" opens the same flyout', async ({ page }, testInfo) => {
   await page.keyboard.press("Escape");
   await expect(flyout).toHaveCount(0);
   await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
+});
+
+test('"Invite a teammate" opens the flyout', async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const team = (locale === "de" ? workspaceDe : workspaceEn).workspace.team;
+  const workspaceId = await start(page, locale);
+  await openByKey(page);
+  await field(page).fill(`>${t.palette.actions.invite}`);
+  await option(page, t.palette.actions.invite).click();
+  await expect(palette(page)).toHaveCount(0);
+  await expect(page).toHaveURL(
+    `${ORIGIN}/workspaces/${workspaceId}/team?invite=1`,
+  );
+  const flyout = page.getByRole("dialog", { name: team.invite, exact: true });
+  await expect(flyout).toBeVisible();
+  await expect(
+    flyout.getByLabel(team.inviteFlyout.email, { exact: true }),
+  ).toBeFocused();
 });
 
 test("Templates opens the Templates index, marked in the menu", async ({

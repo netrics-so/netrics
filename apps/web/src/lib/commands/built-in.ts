@@ -8,6 +8,7 @@ import {
   type NavKey,
   type NavPermissions,
 } from "@/lib/app-nav";
+import { teamHref } from "@/lib/admin-links";
 import { newDashboardHref, pairHref } from "@/lib/build-links";
 import type { ThemePreference } from "@/lib/preferences";
 
@@ -73,9 +74,6 @@ export interface BuiltInContext {
   actions: BuiltInActions;
 }
 
-/** The team page's invitation field (members-manager.tsx). */
-const INVITE_HASH = "#invite-email";
-
 const THEMES: readonly { theme: ThemePreference; key: ActionKey }[] = [
   { theme: "system", key: "themeSystem" },
   { theme: "light", key: "themeLight" },
@@ -130,7 +128,12 @@ export function builtInCommands(ctx: BuiltInContext): Command[] {
       permissions.manageDevices === true &&
       action("pair-screen", "pairScreen", "screen", go(pairHref(workspaceId))),
     permissions.addMembers === true &&
-      action("invite", "invite", "team", go(`${at("team")}${INVITE_HASH}`)),
+      action(
+        "invite",
+        "invite",
+        "team",
+        go(teamHref(workspaceId, { invite: true })),
+      ),
     action("create-workspace", "createWorkspace", "plus", () =>
       actions.newWorkspace(),
     ),

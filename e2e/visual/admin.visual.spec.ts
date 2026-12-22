@@ -8,7 +8,7 @@ import { commonDe } from "../../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../../apps/web/src/messages/common/en.ts";
 import { clientRendered } from "../support/client-rendered.ts";
 import { hydrated } from "../support/hydrated.ts";
-import { teamText, teamWords } from "../support/team.ts";
+import { teamWords } from "../support/team.ts";
 
 import {
   seedAdminWorkspace,
@@ -217,41 +217,14 @@ test.describe("deploy-notice", () => {
 });
 
 /*
- * Task 20: the Team page's members. `team`: the owner's page on the seed
- * (four members, one open invitation). Joined is fixed by the seed
- * (JOINED_DAYS, days before the clock), so it is not masked; until Task
- * 21 the open invitation is still the old row under the table, and its
- * expiry (the real time plus 7 days) is masked, and axe leaves the old
- * card out (its legacy colours fail contrast in the dark theme). `member-flyout`: the
- * editor's flyout, opened by the owner (the layer; behind its scrim the
- * old row's expiry is hidden rather than masked, since a mask would be
- * drawn over the flyout).
+ * Task 20: the Team page's members; Task 21 its invitations. `team`: the
+ * owner's page on the seed (four members, one open invitation made
+ * without mail, so it carries the "Link, shown once" chip). Joined and
+ * Expires are fixed by the seed (JOINED_DAYS, INVITATION_DAYS: days
+ * before and after the clock), so nothing is masked. `member-flyout`:
+ * the editor's flyout, opened by the owner (the layer).
  */
 test.describe("team", () => {
-  /**
-   * The old invitations card (legacy CSS, below AA in the dark theme),
-   * left out of axe until Task 21 rebuilds it.
-   * TASK 21 DELETES: this constant, both `axeExclude: [LEGACY_INVITATIONS]`
-   * below, and `data-testid="team-invitations-legacy"` in
-   * ws/team/members-manager.tsx.
-   */
-  const LEGACY_INVITATIONS = '[data-testid="team-invitations-legacy"]';
-
-  /**
-   * The old invitation row's line with its expiry date.
-   * TASK 21 DELETES: this function, `mask: [expiry(page, v)]` in `team`
-   * and the `expiry(page, v).evaluate(…visibility = "hidden")` step in
-   * `member-flyout` (the new Invitations table's Expires is relative to
-   * the paused clock; mask it there only if it reads the real time).
-   */
-  function expiry(page: Page, v: Variant) {
-    const line = teamText(v.locale).invitedAsBy;
-    const pattern = line
-      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-      .replace(/\\\{\w+\\\}/g, ".+");
-    return page.getByText(new RegExp(pattern));
-  }
-
   forEachPageVariant((v) => {
     test(`team ${v.id}`, async ({ page, context }) => {
       await openAdminPage(
@@ -267,12 +240,15 @@ test.describe("team", () => {
       });
       await expect(table.locator("tbody tr")).toHaveCount(4);
       await hydrated(table);
-      // Joined in the browser's (the paused) clock.
-      await clientRendered(table);
-      await checkAdminPage(page, "team", v, {
-        mask: [expiry(page, v)],
-        axeExclude: [LEGACY_INVITATIONS],
+      const invitations = page.getByRole("table", {
+        name: teamWords(v.locale).invitations.tableLabel,
+        exact: true,
       });
+      await expect(invitations.locator("tbody tr")).toHaveCount(1);
+      // Joined and Expires in the browser's (the paused) clock.
+      await clientRendered(table);
+      await clientRendered(invitations);
+      await checkAdminPage(page, "team", v);
     });
 
     test(`member-flyout ${v.id}`, async ({ page, context }) => {
@@ -292,15 +268,8 @@ test.describe("team", () => {
       await hydrated(layer.getByRole("radio").first());
       const roles = (v.locale === "de" ? commonDe : commonEn).common;
       await expect(layer).toContainText(roles.roleSentences.owner);
-      // Under the scrim a mask would be drawn over the flyout: the date
-      // is hidden instead (the old row only, until Task 21).
-      await expiry(page, v).evaluate((line) => {
-        (line as HTMLElement).style.visibility = "hidden";
-      });
-      await checkAdminPage(page, "member-flyout", v, {
-        layer,
-        axeExclude: [LEGACY_INVITATIONS],
-      });
+      await clientRendered(page.getByTestId("content"));
+      await checkAdminPage(page, "member-flyout", v, { layer });
     });
   });
 });
@@ -841,4 +810,135 @@ test.describe("invitation", () => {
       });
     });
   });
+});
+
+/*
+ * Task 21: the Team page's invitations.
+ *
+ * - team-de: the owner's Team page in German on the phone (the members,
+ *   the invitations table with the chip, Revoke on its own line).
+ * - invite-flyout: the owner's invite flyout (`?invite=1`, the layer),
+ *   a fixed address typed, Viewer chosen. The page behind it reads only
+ *   the seed's fixed times, so nothing is masked.
+ * - invite-link-once: the flyout's done state. The `admin` stack sends
+ *   mail, so the one `POST …/invitations` is answered by the test with
+ *   the contract's answer of an installation without mail: a made-up
+ *   link with a fixed, invented token (never a live one).
+ */
+const INVITED = "sam.visual@example.org";
+const MADE_UP_LINK =
+  "https://app.example.org/invite/visual-made-up-token-0123456789abcdef";
+
+async function openInvite(page: Page, context: BrowserContext, v: Variant) {
+  await openAdminPage(
+    page,
+    context,
+    v,
+    (s) => `/workspaces/${s.workspaceId}/team?invite=1`,
+    { members: true, invitations: true },
+  );
+  const words = teamWords(v.locale);
+  const layer = page.getByRole("dialog", { name: words.invite, exact: true });
+  await expect(layer).toBeVisible();
+  await expect(layer).not.toHaveAttribute("data-starting-style");
+  const email = layer.getByLabel(words.inviteFlyout.email, { exact: true });
+  await hydrated(email);
+  await email.fill(INVITED);
+  await clientRendered(page.getByTestId("content"));
+  return layer;
+}
+
+test.describe("team-de", () => {
+  pageVariants(["phone-de-light"], (v) => {
+    test(`team-de ${v.id}`, async ({ page, context }) => {
+      await openAdminPage(
+        page,
+        context,
+        v,
+        (s) => `/workspaces/${s.workspaceId}/team`,
+        { members: true, invitations: true },
+      );
+      const invitations = page.getByRole("table", {
+        name: teamWords(v.locale).invitations.tableLabel,
+        exact: true,
+      });
+      await expect(invitations.locator("tbody tr")).toHaveCount(1);
+      await hydrated(invitations);
+      await clientRendered(page.getByTestId("content"));
+      await checkAdminPage(page, "team-de", v);
+    });
+  });
+});
+
+test.describe("invite-flyout", () => {
+  pageVariants(
+    [
+      "phone-en-light",
+      "phone-en-dark",
+      "tablet-en-light",
+      "laptop-en-light",
+      "laptop-en-dark",
+      "wide-en-light",
+      "laptop-de-light",
+    ],
+    (v) => {
+      test(`invite-flyout ${v.id}`, async ({ page, context }) => {
+        const layer = await openInvite(page, context, v);
+        await checkAdminPage(page, "invite-flyout", v, { layer });
+      });
+    },
+  );
+});
+
+test.describe("invite-link-once", () => {
+  pageVariants(
+    [
+      "phone-en-light",
+      "phone-en-dark",
+      "tablet-en-light",
+      "laptop-en-light",
+      "laptop-en-dark",
+      "wide-en-light",
+      "phone-de-light",
+      "laptop-de-dark",
+    ],
+    (v) => {
+      test(`invite-link-once ${v.id}`, async ({ page, context }) => {
+        const words = teamWords(v.locale);
+        await page.route("**/v1/workspaces/*/invitations", async (route) => {
+          if (route.request().method() !== "POST") return route.fallback();
+          const at = Date.parse("2026-01-01T00:00:00.000Z");
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              invitation: {
+                id: "00000000-0000-4000-8000-000000000021",
+                email: INVITED,
+                role: "viewer",
+                delivery: "manual",
+                invitedByName: "Robin Schmidt",
+                createdAt: new Date(at).toISOString(),
+                expiresAt: new Date(at + 7 * 86_400_000).toISOString(),
+              },
+              inviteUrl: MADE_UP_LINK,
+            }),
+          });
+        });
+        const layer = await openInvite(page, context, v);
+        await layer.getByRole("button", { name: words.invite }).click();
+        const link = layer.getByRole("region", {
+          name: words.inviteFlyout.linkLabel,
+          exact: true,
+        });
+        await expect(link).toHaveText(MADE_UP_LINK);
+        await expect(layer).toContainText(
+          words.inviteFlyout.linkSentence.replace("{email}", INVITED),
+        );
+        // The pointer rests outside the flyout (no hover on Copy).
+        await page.mouse.move(0, 0);
+        await checkAdminPage(page, "invite-link-once", v, { layer });
+      });
+    },
+  );
 });

@@ -84,8 +84,12 @@ export function useFormFlyout({
   busy: boolean;
   /** Closes the flyout (the page's `close()`). */
   onClose: () => void;
-  /** The discard question's title and text; the buttons are common. */
-  discard: { title: string; text: string };
+  /**
+   * The discard question's title and text; the buttons are common
+   * ("Discard", "Keep editing") unless it names its own (a value shown
+   * once is not discarded but left: "Close without copying").
+   */
+  discard: { title: string; text: string; confirm?: string; cancel?: string };
   /** The work was discarded (drop what goes with it, a conflict choice). */
   onDiscard?: () => void;
 }): FormFlyout {
@@ -110,8 +114,8 @@ export function useFormFlyout({
     const sure = await confirm.ask({
       title: discard.title,
       text: discard.text,
-      confirm: common("discard"),
-      cancel: common("keepEditing"),
+      confirm: discard.confirm ?? common("discard"),
+      cancel: discard.cancel ?? common("keepEditing"),
       destructive: true,
     });
     asking.current = false;

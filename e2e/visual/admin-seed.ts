@@ -45,8 +45,11 @@ import type { AreaSeed } from "./area-page.ts";
  * - `invitations`: one open invitation for the `invited` address (editor),
  *   made through the API route and never accepted (on a stack with mail
  *   it is mailed to the sink, and nobody reads it); invited by the owner,
- *   also in a viewer seed. Its expiry is the real time plus 7 days: mask
- *   it.
+ *   also in a viewer seed. Made two days before the clock and expiring
+ *   five days after it (INVITATION_DAYS), so "Expires" reads "in 5
+ *   days" in every run; its delivery is "manual" (the link was shown
+ *   once), whether the stack sends mail or not, so the page shows the
+ *   same chip on every stack.
  * - `projects`: two active projects and one archived, each created a
  *   fixed number of days before the clock (PROJECT_DAYS), so "Created"
  *   reads the same in every run.
@@ -104,6 +107,9 @@ const JOINED_DAYS: Record<Role, number> = {
   editor: 9,
   viewer: 2,
 };
+
+/** The invitation: made this many days before the clock, expiring after. */
+const INVITATION_DAYS = { created: 2, expires: 5 } as const;
 
 /** How many days before the clock each project was created. */
 const PROJECT_DAYS = { apps: 60, web: 14, archived: 120 } as const;
@@ -329,6 +335,15 @@ export async function seedAdminWorkspace(
     if (role === "viewer" && seeded.invitations)
       await sql`
         update invitations set invited_by_user_id = ${owner}
+        where id = ${seeded.invitations.open}`;
+    // Its times and delivery fixed (the server stamps the real time and
+    // the stack's way of delivery).
+    if (seeded.invitations)
+      await sql`
+        update invitations
+        set created_at = ${new Date(clock.getTime() - INVITATION_DAYS.created * DAY)},
+            expires_at = ${new Date(clock.getTime() + INVITATION_DAYS.expires * DAY)},
+            delivery = 'manual'
         where id = ${seeded.invitations.open}`;
     return seeded;
   } finally {

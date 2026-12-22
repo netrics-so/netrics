@@ -874,6 +874,27 @@ them in the patterns below; the next stages reuse them as they are.
   notice and drops the parameter; a value the reader may not use opens
   nothing. Every such flyout is a `GuardedFlyout` with `dirty` and its
   form keyed by the parameter, so Back from unsaved work asks first.
+- **A change of access asks.** Granting, changing or taking away a
+  role, removing a member, leaving, withdrawing an invitation, archiving
+  a project and deleting a workspace go through the app's
+  `useConfirmation`. The question's title names the person or thing and
+  the change ("Make Dana Müller an admin?", "Revoke the invitation for
+  sam@example.org?"); its text says what they can do afterwards or what
+  stops working; the button repeats the verb ("Revoke invitation"). A
+  control that changes access on `change` (a select in a row) is not
+  built. After it the focus goes to the next row (the app's
+  `useRowFocusAfterRemoval`, through the table's `ref`).
+- **Shown once.** A value the server gives a single time (an invitation
+  link, a key) is shown in a `CodeBlock` with Copy inside the flyout that
+  made it, under a sentence that says it is shown once; the flyout turns
+  into a done state with one button ("Done"); closing it before Copy put
+  the value on the clipboard asks ("Close without copying the link?").
+  The value is held in that flyout's state only, never in URL state or
+  the history's state, a notice, `sessionStorage`, `localStorage`, a log
+  or a `data-` attribute, and is dropped when the flyout closes (its
+  panel leaves after the slide out; the next opening is a new form). The
+  done state is no URL state: a reload shows the list. In the app: the
+  Team page's invite flyout (`ws/team/invite-flyout.tsx`).
 - **Detail page with link tabs.** `PageHeader` (back link, icon, name,
   StatusChip, primary action, overflow menu), at most one `Banner` for
   a problem with its fix, then `LinkTabs`: each tab is a URL

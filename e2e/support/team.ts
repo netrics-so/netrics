@@ -2,8 +2,6 @@ import { expect, type Page } from "@playwright/test";
 
 import { commonDe } from "../../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../../apps/web/src/messages/common/en.ts";
-import { settingsDe } from "../../apps/web/src/messages/settings/de.ts";
-import { settingsEn } from "../../apps/web/src/messages/settings/en.ts";
 import { workspaceDe } from "../../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
 import { hydrated } from "./hydrated.ts";
@@ -18,11 +16,17 @@ import { gotoReady } from "./ready.ts";
  */
 
 /**
- * The invite form's and the open invitations' strings in `locale`
- * (`settings.members`, until Task 21 rebuilds them).
+ * The invite flyout's strings in `locale` (`workspace.team.inviteFlyout`),
+ * with the link's label under the name the invitation journeys read
+ * (`inviteLink`) and the table's Revoke.
  */
 export function teamText(locale: Locale) {
-  return (locale === "de" ? settingsDe : settingsEn).members;
+  const words = teamWords(locale);
+  return {
+    ...words.inviteFlyout,
+    inviteLink: words.inviteFlyout.linkLabel,
+    revoke: words.invitations.revoke,
+  };
 }
 
 /** The Team page's own strings in `locale` (`workspace.team`). */
@@ -94,9 +98,75 @@ export async function openMemberMenu(page: Page, locale: Locale, name: string) {
   return menu;
 }
 
+/** The invite flyout (`?invite=1`), by its title. */
+export function inviteFlyout(page: Page, locale: Locale) {
+  return page.getByRole("dialog", {
+    name: teamWords(locale).invite,
+    exact: true,
+  });
+}
+
+/** The invitation link the flyout shows once (its CodeBlock's region). */
+export function shownLink(page: Page, locale: Locale) {
+  return page.getByRole("region", {
+    name: teamWords(locale).inviteFlyout.linkLabel,
+    exact: true,
+  });
+}
+
 /**
- * Invites `email` as `role` on the workspace's Team page and answers the
- * link the page shows once, or null when the invitation was mailed.
+ * Opens the invite flyout on the workspace's Team page from the header's
+ * "Invite member"; the flyout, its Email field focused and hydrated.
+ */
+export async function openInviteFlyout(
+  page: Page,
+  locale: Locale,
+  workspaceId: string,
+) {
+  const words = teamWords(locale);
+  await gotoReady(page, `/workspaces/${workspaceId}/team`);
+  await membersReady(page, locale);
+  const invite = page.getByRole("link", { name: words.invite, exact: true });
+  await hydrated(invite.first());
+  await invite.first().click();
+  const flyout = inviteFlyout(page, locale);
+  await expect(flyout).toBeVisible();
+  const email = flyout.getByLabel(words.inviteFlyout.email, { exact: true });
+  await expect(email).toBeFocused();
+  await hydrated(email);
+  return flyout;
+}
+
+/** The open invitations table. */
+export function invitationsTable(page: Page, locale: Locale) {
+  return page.getByRole("table", {
+    name: teamWords(locale).invitations.tableLabel,
+    exact: true,
+  });
+}
+
+/** An open invitation's row, by its address. */
+export function invitationRow(page: Page, locale: Locale, email: string) {
+  return invitationsTable(page, locale)
+    .getByRole("row")
+    .filter({ hasText: email });
+}
+
+/** An open invitation's Revoke ("Revoke the invitation for {email}"). */
+export function revokeButton(page: Page, locale: Locale, email: string) {
+  return page.getByRole("button", {
+    name: fill(teamWords(locale).invitations.revokeLabel, { email }),
+    exact: true,
+  });
+}
+
+/**
+ * Invites `email` as `role` from the Team page's invite flyout and
+ * answers the link it showed once, or null when the invitation was mailed
+ * (the flyout closed with "Invitation sent to …"). A shown link is read
+ * from the flyout, which is then closed with Done and "Close without
+ * copying" (nothing is on the clipboard), so the page is left as a person
+ * leaves it.
  */
 export async function inviteMember(
   page: Page,
@@ -107,14 +177,13 @@ export async function inviteMember(
     role: "admin" | "editor" | "viewer";
   },
 ): Promise<{ link: string | null }> {
-  const t = teamText(locale);
-  await gotoReady(page, `/workspaces/${input.workspaceId}/team`);
-  const submit = page.getByRole("button", { name: t.invite, exact: true });
-  await hydrated(submit);
-  await page.getByLabel(t.inviteEmail, { exact: true }).fill(input.email);
-  await page
-    .getByLabel(t.role, { exact: true })
-    .selectOption({ value: input.role });
+  const words = teamWords(locale);
+  const t = words.inviteFlyout;
+  const flyout = await openInviteFlyout(page, locale, input.workspaceId);
+  await flyout.getByLabel(t.email, { exact: true }).fill(input.email);
+  await flyout
+    .getByRole("radio", { name: words.roleNames[input.role], exact: true })
+    .check();
   const created = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
@@ -122,13 +191,23 @@ export async function inviteMember(
         .url()
         .endsWith(`/v1/workspaces/${input.workspaceId}/invitations`),
   );
-  await submit.click();
+  await flyout.getByRole("button", { name: words.invite, exact: true }).click();
   expect((await created).status()).toBe(200);
-  const link = page.getByLabel(t.inviteLink, { exact: true });
-  const sent = page.getByText(t.sent.replace("{email}", input.email));
+  const link = shownLink(page, locale);
+  const sent = page.getByText(fill(t.sent, { email: input.email })).first();
   await expect(link.or(sent)).toBeVisible();
-  if (await sent.isVisible()) return { link: null };
-  return { link: await link.inputValue() };
+  if (await sent.isVisible()) {
+    await expect(flyout).toHaveCount(0);
+    return { link: null };
+  }
+  const shown = ((await link.textContent()) ?? "").trim();
+  await flyout.getByRole("button", { name: t.done, exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: t.uncopiedTitle })
+    .getByRole("button", { name: t.uncopiedConfirm, exact: true })
+    .click();
+  await expect(flyout).toHaveCount(0);
+  return { link: shown };
 }
 
 const common = (locale: Locale) =>

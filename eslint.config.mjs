@@ -367,7 +367,6 @@ export const LEGACY_WEB = [
     "settings/rename-workspace-form.tsx", // stage 4
     "settings/screen-language-form.tsx", // stage 4
     "settings/time-zone-form.tsx", // stage 4
-    "team/members-manager.tsx", // stage 4
   ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
   // The Data area's editors are rebuilt (stage 2). Still legacy, file by
   // file, for their callers outside it (Finding 8 of the stage 2 plan):
