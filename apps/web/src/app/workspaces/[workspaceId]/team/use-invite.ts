@@ -6,7 +6,8 @@ import {
   type WorkspaceRole,
 } from "@netrics/contracts";
 import { canManageMember } from "@netrics/domain";
-import { useRef, useState, type ReactNode } from "react";
+import { Verbatim } from "@netrics/ui/components/verbatim";
+import { createElement, useRef, useState, type ReactNode } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { ApiError, apiErrorMessage, createInvitation } from "@/lib/api";
@@ -143,8 +144,8 @@ export function useInvite(
       }
       const sure = await confirm.ask({
         title: t("replaceTitle", { email: address }),
-        text: t("replaceText", {
-          email: address,
+        text: t.rich("replaceText", {
+          email: createElement(Verbatim, { key: "email", children: address }),
           role: team(`roleNames.${earlier.role}`),
         }),
         confirm: t("replaceConfirm"),

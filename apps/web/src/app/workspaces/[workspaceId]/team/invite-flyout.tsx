@@ -7,6 +7,7 @@ import { CodeBlock } from "@netrics/ui/components/code-block";
 import { Field } from "@netrics/ui/components/field";
 import { Icon } from "@netrics/ui/components/icon";
 import { Input } from "@netrics/ui/components/input";
+import { Verbatim } from "@netrics/ui/components/verbatim";
 import { afterFocusReturn } from "@netrics/ui/lib/final-focus";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -166,7 +167,9 @@ function InvitePanel({
         {done ? (
           <div className="flex min-w-0 flex-col gap-4">
             <p ref={sentence} tabIndex={-1} className="m-0 outline-none">
-              {f("linkSentence", { email: invite.email })}
+              {f.rich("linkSentence", {
+                email: <Verbatim key="email">{invite.email}</Verbatim>,
+              })}
             </p>
             <CodeBlock
               code={invite.link ?? ""}

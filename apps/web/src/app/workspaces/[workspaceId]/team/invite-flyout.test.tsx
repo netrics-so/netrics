@@ -163,6 +163,10 @@ describe("invite flyout", () => {
       t.linkSentence.replace("{email}", "sam@example.org"),
     );
     expect(text.split(LINK)).toHaveLength(2);
+    // The address in the sentence is a Verbatim: never hyphenated.
+    expect(
+      flyout()!.querySelector('p [data-slot="verbatim"]')?.textContent,
+    ).toBe("sam@example.org");
     expect(buttons()).toEqual(expect.arrayContaining([t.copy, t.done]));
     expect(buttons()).not.toContain(team.invite);
     expect(flyout()!.querySelector("form")).toBeNull();

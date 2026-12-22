@@ -289,6 +289,10 @@ describe("useInvite", () => {
         .replace("{email}", "eli@example.org")
         .replace("{role}", workspaceEn.workspace.team.roleNames.editor),
     );
+    // The address in the question's text is a Verbatim.
+    expect(
+      question()!.querySelector('[data-slot="verbatim"]')?.textContent,
+    ).toBe("eli@example.org");
     await answer(commonEn.common.cancel);
     expect(await outcome).toBeNull();
     expect(createInvitation).not.toHaveBeenCalled();
