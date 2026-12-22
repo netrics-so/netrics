@@ -1726,9 +1726,11 @@ email_verified = false`, forward-only, with the 5 s `lock_timeout` of
 ### One change to the web server's own headers
 
 `apps/web/next.config.ts`: `/reset-password`, `/setup`,
-`/invite/:path*` and `/confirm-email` get `Referrer-Policy: no-referrer`
-and `Cache-Control: no-store`, as `/oauth/:path*` has, because their URLs
-hold single-use tokens. It adds no build-time value and loosens nothing.
+`/invite/:path*`, `/confirm-email` and `/login` get `Referrer-Policy:
+no-referrer` and `Cache-Control: no-store`, as `/oauth/:path*` has,
+because their URLs hold single-use tokens (`/login` through `next`, which
+carries an invitation's link). It adds no build-time value and loosens
+nothing.
 
 ### What the rest of the stage uses, unchanged
 
@@ -2588,3 +2590,5 @@ above, where its statement lives; this list says what changed.
 - An address change also deletes the account's outstanding
   password-reset links, in the same transaction: a link mailed to the old
   address does not outlive it (server review I1).
+- `/login` gets the token pages' two headers too: its `next` can carry an
+  invitation's link (entry review I1).

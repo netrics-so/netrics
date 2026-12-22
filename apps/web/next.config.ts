@@ -38,12 +38,15 @@ const securityHeaders = [
 
 // The pages whose URLs carry a single-use token: no Referer may repeat the
 // URL and no cache may keep the page (next-config.test.ts, and the mail
-// journeys at the HTTP level).
+// journeys at the HTTP level). `/login` is one of them through `next`,
+// which can hold an invitation's link (`/login?next=/invite/<token>`)
+// or another page's query; it is the only entry page that reads `next`.
 const TOKEN_PAGE_SOURCES = [
   "/reset-password",
   "/setup",
   "/invite/:path*",
   "/confirm-email",
+  "/login",
 ] as const;
 
 const TOKEN_PAGE_HEADERS = [
@@ -75,8 +78,8 @@ const nextConfig: NextConfig = {
       },
       // The entry pages whose URLs hold single-use tokens (spec "One change
       // to the web server's own headers"): a reset link, the setup token,
-      // an invitation, an address confirmation. The same two headers as
-      // the OAuth callbacks, for the same reason.
+      // an invitation, an address confirmation, and sign-in's `next`. The
+      // same two headers as the OAuth callbacks, for the same reason.
       ...TOKEN_PAGE_SOURCES.map((source) => ({
         source,
         headers: TOKEN_PAGE_HEADERS,
