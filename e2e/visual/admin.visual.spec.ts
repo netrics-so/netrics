@@ -1016,6 +1016,33 @@ test.describe("settings", () => {
   pageVariants(VARIANTS, (v) => {
     test(`settings-delete-question ${v.id}`, async ({ page, context }) => {
       const { seed, t } = await open(page, context, v, true);
+      // The content above can still grow after the reload; the question
+      // freezes whatever offset the page has behind it. So: the danger
+      // card at the end of the view first, and the offset settled on two
+      // frames in a row, before the click opens the question.
+      await page
+        .locator("#delete-workspace")
+        .evaluate((card) =>
+          card.scrollIntoView({ block: "end", behavior: "instant" }),
+        );
+      await expect
+        .poll(() =>
+          page.getByTestId("content").evaluate(
+            (content) =>
+              new Promise<boolean>((resolve) => {
+                const at = [content.scrollTop, content.scrollHeight];
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => {
+                    resolve(
+                      at[0] === content.scrollTop &&
+                        at[1] === content.scrollHeight,
+                    );
+                  }),
+                );
+              }),
+          ),
+        )
+        .toBe(true);
       await page
         .locator("#delete-workspace")
         .getByRole("button", { name: t.deletion.button, exact: true })

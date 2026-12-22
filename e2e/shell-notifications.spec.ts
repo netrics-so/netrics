@@ -537,16 +537,29 @@ test.describe("in the real top bar", () => {
       .click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByTestId("bottom-notice")).toHaveCount(0);
+    // Watch the whole time, not one moment: no bar may appear at all.
+    await page.evaluate(() => {
+      const w = window as unknown as { noticeSeen: boolean };
+      w.noticeSeen = false;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="bottom-notice"]'))
+          w.noticeSeen = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     const answered = page.waitForResponse("**/v1/workspaces/*/active-project");
     late();
-    // The late answer arrives and is handled; it says nothing here.
+    // The late answer arrives and is handled (the same hold raised the
+    // notice above while signed in); for well past the handler it says
+    // nothing here.
     await answered;
     await page.evaluate(
-      () =>
-        new Promise((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(resolve)),
-        ),
+      () => new Promise((resolve) => setTimeout(resolve, 1000)),
     );
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { noticeSeen: boolean }).noticeSeen,
+      ),
+    ).toBe(false);
     await expect(page.getByTestId("bottom-notice")).toHaveCount(0);
     await expect(page.getByText("Marketing")).toHaveCount(0);
   });
