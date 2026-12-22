@@ -11,6 +11,7 @@ import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
 import { hydrated } from "./hydrated.ts";
 import type { Locale } from "./labels.ts";
 import { ORIGIN } from "./origin.ts";
+import { TERMS_HEADERS } from "./stack.ts";
 
 /**
  * The entry pages' own forms, filled by their labels (stage 4 of
@@ -49,7 +50,9 @@ const acceptLanguage = (locale: Locale) =>
 /**
  * `account` created through the API (with a workspace when asked), and
  * nobody signed in afterwards: the browser's cookies are cleared. For a
- * journey whose subject is not the sign-up itself.
+ * journey whose subject is not the sign-up itself. The sign-up accepts
+ * the invented terms (TERMS_HEADERS), as a person ticks the box on a
+ * stack that names them; a stack without terms ignores the header.
  */
 export async function createAccount(
   page: Page,
@@ -59,7 +62,7 @@ export async function createAccount(
 ): Promise<{ workspaceId: string | null }> {
   const headers = { origin: ORIGIN, "accept-language": acceptLanguage(locale) };
   const signUp = await page.request.post("/api/auth/sign-up/email", {
-    headers,
+    headers: { ...headers, ...TERMS_HEADERS },
     data: account,
   });
   expect(signUp.status(), await signUp.text()).toBe(200);

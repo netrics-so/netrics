@@ -7,6 +7,12 @@ import {
   signInThroughPage,
 } from "../support/entry.ts";
 import { hydrated } from "../support/hydrated.ts";
+import {
+  createAccountAndJoin,
+  expectInWorkspace,
+  invitationText,
+  openInvitation,
+} from "../support/invitation.ts";
 import type { Locale } from "../support/labels.ts";
 import { confirmInDatabase, mailCount, waitForMail } from "../support/mail.ts";
 import { ORIGIN } from "../support/origin.ts";
@@ -53,7 +59,6 @@ async function acceptMailedInvitation(
   locale: Locale,
   workspaceId: string,
 ) {
-  const t = authText(locale);
   const invitee = { ...newAccount(locale), name: `Mailed ${locale}` };
   const { link: shown } = await inviteMember(page, locale, {
     workspaceId,
@@ -72,23 +77,10 @@ async function acceptMailedInvitation(
 
   const context = await newContext(browser, locale);
   const other = await context.newPage();
-  await other.goto(mail.link);
-  const submit = other.getByRole("button", {
-    name: t.invite.createAndJoin,
-    exact: true,
-  });
-  await hydrated(submit);
-  await expect(
-    other.getByLabel(t.authFields.email, { exact: true }),
-  ).toHaveValue(invitee.email);
-  await other.getByLabel(t.authFields.name, { exact: true }).fill(invitee.name);
-  await other
-    .getByLabel(t.authFields.password, { exact: true })
-    .fill(invitee.password);
-  await submit.click();
-  await expect(other).toHaveURL(
-    new RegExp(`/workspaces/${workspaceId}(\\/|\\?|$)`),
-  );
+  await openInvitation(other, mail.link);
+  // This stack names terms: the invitation's form ticks the same box.
+  await createAccountAndJoin(other, locale, invitee);
+  await expectInWorkspace(other, workspaceId);
   return { context, other, invitee };
 }
 
@@ -144,6 +136,105 @@ test("the invited account is confirmed: GET /v1/me says emailConfirmed true and 
     expect(await mailCount(invitee.email)).toBe(1);
     await other.waitForTimeout(1_000);
     expect(await mailCount(invitee.email)).toBe(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the mailed link creates an account that never sees the confirm step: / is "Name your workspace" or the workspace, and no confirmation mail arrived', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const locale = localeOf(testInfo);
+  const { workspaceId } = await owner(page, locale);
+  const { context, other, invitee } = await acceptMailedInvitation(
+    page,
+    browser,
+    locale,
+    workspaceId,
+  );
+  try {
+    await other.goto("/");
+    // A member of one workspace: `/` is that workspace, never the step.
+    await expect(other).toHaveURL(
+      new RegExp(`/workspaces/${workspaceId}(\\/|\\?|$)`),
+    );
+    await expect(
+      other.getByRole("heading", {
+        level: 1,
+        name: authText(locale).confirmAddress.title,
+      }),
+    ).toHaveCount(0);
+    // A second workspace may be made at once: the gate is not shut.
+    const created = await other.request.post("/v1/workspaces", {
+      headers: { origin: ORIGIN },
+      data: { name: "Second" },
+    });
+    expect(created.status(), await created.text()).toBe(200);
+    expect(await mailCount(invitee.email)).toBe(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("an unconfirmed account signs in from the mailed link, accepts, and is confirmed by it", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const locale = localeOf(testInfo);
+  const t = invitationText(locale);
+  const { workspaceId } = await owner(page, locale);
+  const invitee = newAccount(locale);
+  const context = await newContext(browser, locale);
+  try {
+    const other = await context.newPage();
+    // An account of its own, never confirmed (its sign-up's mail unread).
+    await createAccount(other, locale, invitee);
+    await inviteMember(page, locale, {
+      workspaceId,
+      email: invitee.email,
+      role: "viewer",
+    });
+    const mail = await waitForMail(invitee.email, {
+      subject: mailSubject(locale, "invitation"),
+    });
+    await openInvitation(other, mail.link);
+    const signIn = other
+      .getByTestId("entry-block")
+      .getByRole("link", { name: t.signIn, exact: true });
+    await hydrated(signIn);
+    await signIn.click();
+    await expect(other).toHaveURL(/\/login\?next=/);
+    const auth = authText(locale);
+    const submit = other.getByRole("button", { name: auth.login.submit });
+    await hydrated(submit);
+    await other
+      .getByLabel(auth.authFields.email, { exact: true })
+      .fill(invitee.email);
+    await other
+      .getByLabel(auth.authFields.password, { exact: true })
+      .fill(invitee.password);
+    await submit.click();
+    await expect(other).toHaveURL(mail.link);
+    const accept = other.getByRole("button", { name: t.accept, exact: true });
+    await hydrated(accept);
+    const before = (await (await other.request.get("/v1/me")).json()) as {
+      user: { emailConfirmed: boolean };
+    };
+    expect(before.user.emailConfirmed).toBe(false);
+    await accept.click();
+    await expectInWorkspace(other, workspaceId);
+    const after = (await (await other.request.get("/v1/me")).json()) as {
+      user: { emailConfirmed: boolean };
+    };
+    expect(after.user.emailConfirmed).toBe(true);
+    await other.goto("/");
+    await expect(
+      other.getByRole("heading", {
+        level: 1,
+        name: authText(locale).confirmAddress.title,
+      }),
+    ).toHaveCount(0);
   } finally {
     await context.close();
   }

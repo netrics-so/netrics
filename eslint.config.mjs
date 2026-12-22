@@ -340,13 +340,6 @@ const noNavigatorClipboard = {
  * with it empty. Never add a folder to it for new code.
  */
 export const LEGACY_WEB = [
-  // The sign-in pages, file by file (stage 4). A glob reads `[token]` as
-  // a character class unless the brackets are escaped.
-  ...[
-    "invite/\\[token\\]/invitation-actions.tsx", // stage 4
-    "invite/\\[token\\]/page.tsx", // stage 4
-    "layout.tsx", // stage 4
-  ].map((path) => `apps/web/src/app/(auth)/${path}`),
   // The pages outside the workspace, file by file: the account settings
   // and the status page go with stage 4 (the pairing page was rebuilt in
   // stage 3; the site frame in stage 4's Task 10).
