@@ -21,6 +21,7 @@ import {
   DEFINITION_TABS,
 } from "@/app/workspaces/[workspaceId]/custom-apis/[definitionId]/definition-tabs";
 import { tabFromParam } from "@/components/page/tab-param";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { CustomApiRequestError } from "@/lib/custom-api";
 import {
   BUILDER_STEPS,
@@ -338,6 +339,7 @@ export function useBuilder({
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   // A saved draft of a new definition (#1188): its input and step, read
   // once (a draft in an unreadable shape starts the builder empty).
@@ -913,7 +915,7 @@ export function useBuilder({
       setError(null);
       notify({ kind: "success", title: data("saveConflict.loaded") });
       // The page (its header, the builder's document) on their version.
-      router.refresh();
+      refreshRoute();
     },
   });
 
@@ -971,7 +973,7 @@ export function useBuilder({
       );
     else {
       router.replace(listHref);
-      router.refresh();
+      refreshRoute();
     }
   }
 

@@ -5,7 +5,6 @@ import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Icon } from "@netrics/ui/components/icon";
 import { Input } from "@netrics/ui/components/input";
-import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import {
@@ -15,6 +14,7 @@ import {
   useUnchangedReason,
 } from "@/components/form-flyout";
 import { GuardedFlyout } from "@/components/guarded-flyout";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import {
   ApiError,
   apiErrorMessage,
@@ -69,7 +69,7 @@ function ProjectPanel({
   const t = useT("projectsPage");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const formId = `${useId()}project`;
   const project = current === "new" ? null : current;
@@ -129,7 +129,7 @@ function ProjectPanel({
           title: t("done.renamed", { name: checked.name }),
         });
       }
-      router.refresh();
+      refreshRoute();
       done();
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 404 && project) {
@@ -137,18 +137,19 @@ function ProjectPanel({
           kind: "error",
           title: t("failed.gone", { name: project.name }),
         });
-        router.refresh();
+        refreshRoute();
         done();
       } else if (cause instanceof ApiError && cause.status === 403) {
         notify({ kind: "error", title: t("failed.forbidden") });
-        router.refresh();
+        refreshRoute();
         done();
       } else {
         const message = apiErrorMessage(cause, locale);
         setFailure((last) => ({ message, attempt: (last?.attempt ?? 0) + 1 }));
         // No answer (the connection dropped): the change may have landed,
-        // so the list behind the flyout is read again.
-        if (!(cause instanceof ApiError)) router.refresh();
+        // so the list behind the flyout is read again once it has closed
+        // (useRouteRefresh, #1378).
+        if (!(cause instanceof ApiError)) refreshRoute();
       }
     } finally {
       sending.current = false;

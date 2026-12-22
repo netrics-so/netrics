@@ -2,11 +2,11 @@
 
 import type { Member, WorkspaceRole } from "@netrics/contracts";
 import type { DataTableHandle } from "@netrics/ui/components/data-table";
-import { useRouter } from "next/navigation";
 import { useRef, useState, type RefObject } from "react";
 
 import { useConfirmation, type Question } from "@/components/confirm-dialog";
 import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import {
   ApiError,
   apiErrorMessage,
@@ -66,7 +66,7 @@ export function useMemberActions({
   const roles = useT("common.roles");
   const sentences = useT("common.roleSentences");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const confirm = useConfirmation();
   const busy = useRef(false);
@@ -129,12 +129,12 @@ export function useMemberActions({
           kind: "error",
           title: t("failed.gone", { name: member.displayName }),
         });
-        router.refresh();
+        refreshRoute();
         return { kind: "stale" };
       }
       if (cause.status === 403) {
         notify({ kind: "error", title: t("failed.forbidden") });
-        router.refresh();
+        refreshRoute();
         return { kind: "stale" };
       }
     }
@@ -160,7 +160,7 @@ export function useMemberActions({
           role: to,
         }),
       });
-      router.refresh();
+      refreshRoute();
       return { kind: "changed" };
     } catch (cause) {
       return refused(cause, member);
@@ -238,7 +238,7 @@ export function useMemberActions({
         kind: "success",
         title: t("done.removed", { name: member.displayName }),
       });
-      router.refresh();
+      refreshRoute();
       return true;
     } catch (cause) {
       const outcome = refused(cause, member);

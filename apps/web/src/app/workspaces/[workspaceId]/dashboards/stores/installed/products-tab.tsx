@@ -11,6 +11,7 @@ import { Checkbox } from "@netrics/ui/components/checkbox";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Heading } from "@netrics/ui/components/heading";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { templatesHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
@@ -56,6 +57,7 @@ export function ProductsTab({
   const wizard = useT("storeInstall");
   const locale = useLocale();
   const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const form = useProductLinks({
     workspaceId,
@@ -127,7 +129,7 @@ export function ProductsTab({
       },
     });
     // The header offers the update the changed apps call for.
-    router.refresh();
+    refreshRoute();
   }
 
   const busy = form.saving || form.conflict.pending !== null;

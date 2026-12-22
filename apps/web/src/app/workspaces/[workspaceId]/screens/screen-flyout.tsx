@@ -13,7 +13,6 @@ import {
 import { Section } from "@netrics/ui/components/section";
 import { Select } from "@netrics/ui/components/select";
 import { SlideThumbnail } from "@netrics/ui/components/slide-thumbnail";
-import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 
 import {
@@ -34,6 +33,7 @@ import {
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import { RelativeTime } from "@/components/page/relative-time";
 import { TextWithTime } from "@/components/page/text-with-time";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { describeAppVersion, rotationKey } from "@/lib/device-heartbeat";
 import { hasRotationSetting, isHandheld } from "@/lib/device-platform";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -177,7 +177,7 @@ function ScreenPanel({
   const t = useT("screens");
   const common = useT("common");
   const locale = useLocale() as Locale;
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const formId = `${useId()}screen`;
   const form = useScreenForm(workspaceId, row, {
@@ -185,7 +185,7 @@ function ScreenPanel({
     // moves the focus on once the row has left (#1271).
     onRevoked: () => {
       onRevokedElsewhere(row.id);
-      router.refresh();
+      refreshRoute();
     },
   });
   const [revoking, setRevoking] = useState(false);
@@ -216,7 +216,7 @@ function ScreenPanel({
       kind: "success",
       title: t("flyout.saved", { name: form.draft.name.trim() }),
     });
-    router.refresh();
+    refreshRoute();
     flyout.closeWhenClean();
   }
 

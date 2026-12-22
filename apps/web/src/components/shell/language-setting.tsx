@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -11,6 +10,7 @@ import {
 } from "@netrics/domain";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { ApiError, apiErrorMessage, setMyLocale } from "@/lib/api";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -75,7 +75,7 @@ export function useLanguageChoice(
   choose(next: string): Promise<void>;
 } {
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const [value, setValue] = useState<string>(language ?? AUTO);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +92,7 @@ export function useLanguageChoice(
     setValue(next);
     setPending(true);
     setError(null);
-    const failure = await saveLanguage(chosen, () => router.refresh(), locale);
+    const failure = await saveLanguage(chosen, () => refreshRoute(), locale);
     if (failure !== null) {
       setValue(previous);
       setError(failure);

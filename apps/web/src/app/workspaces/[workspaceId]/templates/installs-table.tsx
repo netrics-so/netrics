@@ -15,9 +15,9 @@ import {
   type StatusTone,
 } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useTransition, type ReactNode } from "react";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import type { InstallRow, InstallStatus } from "./install-rows";
@@ -127,7 +127,7 @@ export function InstallsTable({ rows, unread, can }: InstallsTableProps) {
   const t = useT("templatesPage");
   const updatesT = useT("storeUpdate");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const [retrying, startRetry] = useTransition();
   const columns = useColumns();
   // The rows whose update the person can review or carry on.
@@ -255,7 +255,7 @@ export function InstallsTable({ rows, unread, can }: InstallsTableProps) {
               size="small"
               icon="refresh"
               loading={retrying}
-              onClick={() => startRetry(() => router.refresh())}
+              onClick={() => startRetry(() => refreshRoute())}
             >
               {t("retry")}
             </Button>

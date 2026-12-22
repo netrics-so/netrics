@@ -4,10 +4,10 @@ import type { IconName } from "@netrics/ui/components/icon";
 import { DropdownMenuItem } from "@netrics/ui/components/dropdown-menu";
 import type { PageActionProps } from "@netrics/ui/components/page-header";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useRef, type ReactNode } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { apiErrorMessage } from "@/lib/api";
 import { announceLeave, dirtyChecks } from "@/lib/leave-check";
 import {
@@ -149,7 +149,7 @@ export function useDefinitionActions(
   const t = useT("customApi.menu");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const { ask, dialog } = useConfirmation();
   const reasonsOf = useDefinitionReasons(access);
@@ -215,7 +215,7 @@ export function useDefinitionActions(
                         kind: "success",
                         title: t("draftDeleted", { name: definition.name }),
                       });
-                      router.refresh();
+                      refreshRoute();
                     }),
                 }
               : { disabledReason: reasonText("cannotCreate") }),
@@ -290,7 +290,7 @@ export function useDefinitionActions(
                           kind: "success",
                           title: t("restored", { name: definition.name }),
                         });
-                        router.refresh();
+                        refreshRoute();
                       }),
                   }),
             }
@@ -339,7 +339,7 @@ export function useDefinitionActions(
                           kind: "success",
                           title: t("archived", { name: definition.name }),
                         });
-                        router.refresh();
+                        refreshRoute();
                       }),
                   }),
             },
@@ -358,7 +358,7 @@ export function useDefinitionActions(
       notify,
       locale,
       ask,
-      router,
+      refreshRoute,
     ],
   );
 

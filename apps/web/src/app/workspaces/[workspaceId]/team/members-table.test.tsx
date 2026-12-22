@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from "react";
+import { act, useState, useSyncExternalStore } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Member, WorkspaceRole } from "@netrics/contracts";
@@ -7,6 +7,7 @@ import type { Locale } from "@netrics/domain";
 
 import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { subscribePageState } from "@/lib/leave-guard";
 import { settle } from "@/test/interact";
 import { workspaceDe } from "@/messages/workspace/de";
 import { workspaceEn } from "@/messages/workspace/en";
@@ -23,8 +24,21 @@ vi.mock("@/lib/api", async (original) => ({
 }));
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
-  usePathname: () => window.location.pathname,
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  // As Next has them: they follow the history's writes and traversals.
+  usePathname: () =>
+    useSyncExternalStore(
+      subscribePageState,
+      () => window.location.pathname,
+      () => "/",
+    ),
+  useSearchParams: () =>
+    new URLSearchParams(
+      useSyncExternalStore(
+        subscribePageState,
+        () => window.location.search,
+        () => "",
+      ),
+    ),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh }),
 }));
 const notify = vi.fn();

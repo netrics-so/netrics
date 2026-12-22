@@ -18,6 +18,7 @@ import {
 } from "@netrics/ui/components/command";
 import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { workspaceAreas, type NavPermissions } from "@/lib/app-nav";
 import {
   builtInCommands,
@@ -296,7 +297,7 @@ export function ShellPalette({
 }: ShellPaletteProps) {
   const t = useT("shell");
   const roles = useT("common.roles");
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const { open } = usePalette();
   const { signOut } = useSignOut();
@@ -321,7 +322,7 @@ export function ShellPalette({
     setTheme: applyTheme,
     async setLanguage(next) {
       // The same saving and error text as the account menu's setting.
-      const failure = await saveLanguage(next, () => router.refresh(), locale);
+      const failure = await saveLanguage(next, () => refreshRoute(), locale);
       if (failure !== null) {
         notify({
           kind: "error",

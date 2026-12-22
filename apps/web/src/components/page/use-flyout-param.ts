@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { backPageState, pageStateFrom } from "@/lib/leave-guard";
 import { useNotify } from "@/lib/notify/notify-provider";
 
+import { holdRouteRefresh } from "./use-route-refresh";
 import { useUrlState } from "./use-url-state";
 
 /*
@@ -17,7 +18,8 @@ import { useUrlState } from "./use-url-state";
  * link from elsewhere) writes the parameter away in place. A value the page cannot open (an id that no
  * longer exists, `?new=nope`) reads null, is written away in place and
  * told once. The flyout itself is a GuardedFlyout: Back from it with
- * unsaved work asks first (lib/leave-guard).
+ * unsaved work asks first (lib/leave-guard). While the parameter is set,
+ * a refresh of the route waits until it is gone (useRouteRefresh).
  */
 
 export type FlyoutParam = {
@@ -60,6 +62,11 @@ export function useFlyoutParam(
   const raw = url.get(name);
   const invalid = raw !== null && valid !== undefined && !valid(raw);
   const value = raw === null || invalid ? null : raw;
+
+  // While it is open, the route's refreshes wait for it to close
+  // (use-route-refresh.ts, #1378).
+  const isOpen = value !== null;
+  useEffect(() => (isOpen ? holdRouteRefresh() : undefined), [isOpen]);
 
   const closing = useMemo<Record<string, null>>(() => {
     const changes: Record<string, null> = { [name]: null };

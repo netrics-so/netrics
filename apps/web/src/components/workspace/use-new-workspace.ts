@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import {
   ApiError,
   apiErrorMessage,
@@ -95,7 +95,7 @@ export function useNewWorkspace(
 ): NewWorkspace {
   const t = useT("workspace.newWorkspace");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const [name, setNameState] = useState("");
   const [demo, setDemo] = useState(true);
   const [pending, setPending] = useState(false);
@@ -194,7 +194,7 @@ export function useNewWorkspace(
       if (cause instanceof ApiError && cause.code === "email_not_confirmed") {
         busy.current = false;
         setPending(false);
-        (options.onGate ?? (() => router.refresh()))();
+        (options.onGate ?? (() => refreshRoute()))();
         return null;
       }
       if (outcomeUnknown(cause)) {

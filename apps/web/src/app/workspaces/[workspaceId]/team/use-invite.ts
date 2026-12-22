@@ -40,11 +40,8 @@ import { useNotify } from "@/lib/notify/notify-provider";
  * 403 the form's Banner; anything else the Banner with the API's words.
  *
  * Whatever may have changed the list (a success, 502, 403, no answer) is
- * told to `onChanged`, and the caller reads the list again once the
- * flyout has closed, not while it stays open: a router.refresh() while
- * the flyout's entry stays and a later Back to the list left the page's
- * search parameters behind the URL in Next 16.4 (the member flyout's
- * `?member=` then opened nothing until a reload). The server decides who may invite whom:
+ * told to `onChanged`, and the caller reads the list again through
+ * useRouteRefresh, which waits until the flyout has closed (#1378). The server decides who may invite whom:
  * the flyout only offers the roles the reader may give.
  */
 

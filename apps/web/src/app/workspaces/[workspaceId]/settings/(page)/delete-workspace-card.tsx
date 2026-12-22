@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { Actions } from "@netrics/ui/components/actions";
@@ -9,6 +8,7 @@ import { Card } from "@netrics/ui/components/card";
 import { Verbatim } from "@netrics/ui/components/verbatim";
 
 import { useConfirmation } from "@/components/confirm-dialog";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { useNewWorkspaceFlyout } from "@/components/shell/new-workspace-flyout";
 import { ApiError, apiErrorMessage, deleteWorkspace } from "@/lib/api";
 import { keepDeletedWorkspace } from "@/lib/deleted-workspace";
@@ -66,7 +66,7 @@ export function DeleteWorkspaceCard({
   const settings = useT("workspaceSettings");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const newWorkspace = useNewWorkspaceFlyout();
   const confirmation = useConfirmation();
@@ -124,7 +124,7 @@ export function DeleteWorkspaceCard({
           cause.code === "workspace_last" ||
           cause.code === "workspace_name_mismatch")
       )
-        router.refresh();
+        refreshRoute();
     } finally {
       // After success the page is leaving: the button stays "Deleting…".
       if (!done) {

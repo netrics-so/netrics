@@ -8,12 +8,12 @@ import {
 } from "@netrics/ui/components/page-header";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 import { ShowOnScreensFlyout } from "@/components/build/show-on-screens-flyout";
 import { ShallowLink } from "@/components/page/shallow-link";
 import { TextWithTime } from "@/components/page/text-with-time";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { dashboardHref, dashboardsHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 
@@ -82,7 +82,7 @@ export function DashboardHeader({
   const screensT = useT("showOnScreens");
   const hint = useT("workspace.viewerHint");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const actions = useDashboardActions(workspaceId);
   const { archived } = dashboard;
   const href = dashboardHref(workspaceId, dashboard.id);
@@ -234,7 +234,7 @@ export function DashboardHeader({
             : null
         }
         onOpenChange={(open) => (open ? undefined : onScreens.close())}
-        onSaved={() => router.refresh()}
+        onSaved={() => refreshRoute()}
       />
       {actions.dialog}
     </>

@@ -15,7 +15,6 @@ import { EmptyState } from "@netrics/ui/components/empty-state";
 import { Section } from "@netrics/ui/components/section";
 import { Spinner } from "@netrics/ui/components/spinner";
 import { StatusChip } from "@netrics/ui/components/status-chip";
-import { useRouter } from "next/navigation";
 import { useMemo, useRef, type RefObject } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
@@ -30,6 +29,7 @@ import {
   useCloseWhenGone,
   useFlyoutParam,
 } from "@/components/page/use-flyout-param";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { teamHref } from "@/lib/admin-links";
 import { ApiError, apiErrorMessage, revokeInvitation } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -135,7 +135,7 @@ function useRevoke({
   const i = useT("workspace.team.invitations");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const confirm = useConfirmation();
   const busy = useRef(false);
@@ -163,7 +163,7 @@ function useRevoke({
       await revokeInvitation(workspaceId, invitation.id);
       moveFocusAfter(invitation.id, next);
       notify({ kind: "success", title: i("done.revoked") });
-      router.refresh();
+      refreshRoute();
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 404) {
         // Accepted, revoked or expired meanwhile.
@@ -178,7 +178,7 @@ function useRevoke({
         if (cause instanceof ApiError) return;
       }
       // Changed elsewhere, or no answer: the list is read again.
-      router.refresh();
+      refreshRoute();
     } finally {
       busy.current = false;
     }

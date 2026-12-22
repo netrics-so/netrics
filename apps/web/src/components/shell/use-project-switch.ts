@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { ApiError, setActiveProject } from "@/lib/api";
 
 /** How a project switch ended. */
@@ -63,7 +63,7 @@ export function useProjectSwitch(
   workspaceId: string,
   storedId: string | null,
 ): ProjectSwitch {
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const [activeId, setActiveId] = useState(storedId);
   const [pending, setPending] = useState<string | null>(null);
   const [failed, setFailed] = useState<ProjectSwitch["failed"]>(null);
@@ -90,7 +90,7 @@ export function useProjectSwitch(
       let outcome: ProjectSwitchOutcome;
       try {
         outcome = await switchProject(workspaceId, projectId, () =>
-          router.refresh(),
+          refreshRoute(),
         );
       } finally {
         running.current = false;

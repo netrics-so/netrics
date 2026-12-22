@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
 import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { ThemePreviewFrame } from "@/components/theme-preview-frame";
 import { apiErrorMessage, createTheme, deleteTheme } from "@/lib/api";
 import { themeHref } from "@/lib/build-links";
@@ -79,6 +80,7 @@ export function ThemesGrid({
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const confirm = useConfirmation();
   const canEdit = readOnlyReason === null;
@@ -151,7 +153,7 @@ export function ThemesGrid({
         return;
       }
       notify({ kind: "success", title: list("duplicated", { name }) });
-      router.refresh();
+      refreshRoute();
       busy.current = false;
     } catch (cause) {
       release();
@@ -183,7 +185,7 @@ export function ThemesGrid({
         kind: "success",
         title: list("deleted", { name: theme.name }),
       });
-      router.refresh();
+      refreshRoute();
     } catch (cause) {
       // In use (409 theme_in_use): told, with the dashboards named.
       const users = inUseBy(cause);

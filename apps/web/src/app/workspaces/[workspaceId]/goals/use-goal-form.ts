@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -18,6 +17,7 @@ import {
   useSaveConflict,
   type SaveConflict,
 } from "@/components/data/editor/use-save-conflict";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import {
   ApiError,
   apiErrorMessage,
@@ -303,7 +303,7 @@ export function useGoalForm(input: {
   const t = useT("goals.flyout.errors");
   const conflictText = useT("data");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const key = `${input.session ?? 0}|${goal?.id ?? "new"}`;
   const [draft, setDraft] = useState<Draft>(() =>
     draftOf(key, goal, metrics, locale),
@@ -391,8 +391,9 @@ export function useGoalForm(input: {
       if (signal.aborted) return;
       if (!found) throw new ApiError(404, "goal_not_found");
       setDraft(draftOf(key, found.goal, metrics, locale));
-      // The list behind the flyout shows their version too.
-      router.refresh();
+      // The list behind the flyout shows their version too, once the
+      // flyout has closed (useRouteRefresh, #1378).
+      refreshRoute();
     },
   });
 

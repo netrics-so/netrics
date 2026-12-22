@@ -5,6 +5,8 @@ import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
 import { axHeadings } from "./support/headings.ts";
 import { hydrated } from "./support/hydrated.ts";
@@ -166,6 +168,54 @@ test("Show on screens opens the flyout at ?onscreens=1 and the chip changes afte
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(path);
   await expect(header(page)).toContainText(plural(t.list.card.onScreens, 3));
+});
+
+test("the minute's refresh while Show on screens is open and dirty, then Back and Leave: ?onscreens opens again (#1378)", async ({
+  page,
+}, testInfo) => {
+  // The page reads itself again every minute (useServerRefresh). Were it
+  // read while the flyout's history entry is on top, Back would land on
+  // an entry with the tree from before, and opening the flyout by URL
+  // state would do nothing until a reload. useRouteRefresh skips the
+  // tick while the flyout is open.
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const common = (locale === "de" ? commonDe : commonEn).common;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const { dashboardId } = await seedScreens(page, workspaceId);
+  const path = `/workspaces/${workspaceId}/dashboards/${dashboardId}`;
+  await page.clock.install();
+  const show = header(page).getByRole("link", {
+    name: t.list.menu.screens,
+  });
+  await open(page, path, show);
+
+  await show.click();
+  await expect(page).toHaveURL(`${path}?onscreens=1`);
+  const dialog = page.getByRole("dialog", { name: t.screens.title });
+  const ipad = dialog.getByRole("checkbox", {
+    name: new RegExp(`^${SCREEN_NAMES.handheld}`),
+  });
+  await hydrated(ipad);
+  await ipad.click();
+  // A minute and more: the periodic refresh is due.
+  await page.clock.runFor(61_000);
+  await page.waitForLoadState("networkidle");
+
+  await page.goBack();
+  const leave = page.getByRole("alertdialog");
+  await expect(leave).toContainText(common.leaveUnsaved);
+  await leave.getByRole("button", { name: common.leave, exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(path);
+
+  // Opening by URL state works again, without a reload.
+  await show.click();
+  await expect(page).toHaveURL(`${path}?onscreens=1`);
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(path);
 });
 
 test("Delete asks, counts the screens that go dark and returns to Dashboards", async ({

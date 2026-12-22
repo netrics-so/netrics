@@ -5,9 +5,9 @@ import type {
   DeveloperProducts,
   StoreTemplateProducts,
 } from "@netrics/contracts";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import {
   ApiError,
   apiErrorMessage,
@@ -284,7 +284,7 @@ export function useProducts(input: {
   const t = useT("developerProducts");
   const locale = useLocale();
   const notify = useNotify();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
 
   const [read, setReadState] = useState(initial);
   const readRef = useRef(initial);
@@ -568,7 +568,7 @@ export function useProducts(input: {
         setRunning(false);
         // Ask once, for every install that is ready.
         setAsking(rowsRef.current.some(isReady));
-        router.refresh();
+        refreshRoute();
       }
     })();
   }
@@ -666,7 +666,7 @@ export function useProducts(input: {
       );
       busy.current = false;
       setRunning(false);
-      router.refresh();
+      refreshRoute();
     }
   }
 
