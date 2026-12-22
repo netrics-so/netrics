@@ -36,6 +36,7 @@ import { SideNav, type MenuPlacement } from "./side-nav";
 import { TopBar } from "./top-bar";
 import { useContentScroll } from "./use-content-scroll";
 import { useMenuShortcut, useMenuState } from "./use-menu-state";
+import { SkipLink } from "./skip-link";
 import { ShellProjectSwitch, useProjectSwitch } from "./use-project-switch";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -59,20 +60,6 @@ export interface AppShellProps {
 }
 
 const MENU_ID = "shell-menu";
-
-/**
- * Moves the focus to the content (the skip link). Focusable only for that
- * moment: a lasting tabindex would make every click in the page focus the
- * container instead of leaving the focus where the page puts it.
- */
-function focusContent(element: HTMLElement | null) {
-  if (!element) return;
-  element.tabIndex = -1;
-  element.addEventListener("blur", () => element.removeAttribute("tabindex"), {
-    once: true,
-  });
-  element.focus();
-}
 
 /**
  * The workspace app shell (spec "Shell", ADR 0033): the whole window, no
@@ -173,22 +160,7 @@ export function AppShell({
               minimized ? "[--menu-width:68px]" : "[--menu-width:232px]",
             )}
           >
-            {/* The first tab stop: past the top bar and the menu to the
-                page, shown only while it has the keyboard focus. */}
-            <a
-              href="#main"
-              data-testid="skip-link"
-              onClick={(event) => {
-                event.preventDefault();
-                focusContent(content.current);
-              }}
-              className={cn(
-                "fixed top-2 left-2 z-(--z-layer) -translate-y-16 rounded-full bg-ink px-4 py-2.5 font-medium text-on-ink no-underline opacity-0",
-                "outline-none focus-visible:translate-y-0 focus-visible:opacity-100 focus-visible:focus-ring",
-              )}
-            >
-              {t("skipToContent")}
-            </a>
+            <SkipLink label={t("skipToContent")} />
             <TopBar
               minimized={minimized}
               onToggleMenu={variant === "full" ? toggle : undefined}

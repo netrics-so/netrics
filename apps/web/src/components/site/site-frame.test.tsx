@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { MeResponse } from "@netrics/contracts";
@@ -96,6 +97,17 @@ describe("SiteFrame", () => {
       (link) => link.querySelector(`[aria-label="${brand}"]`) !== null,
     );
     expect(logo?.getAttribute("href")).toBe("/");
+  });
+
+  it("the first tab stop is the skip link to the content, as in the shell", async () => {
+    await mount({ me: ME });
+    const first = document.querySelector<HTMLAnchorElement>("a")!;
+    expect(first.dataset.testid).toBe("skip-link");
+    expect(first.textContent).toBe(
+      webTranslator("en", "shell")("skipToContent"),
+    );
+    await act(async () => first.click());
+    expect(document.activeElement).toBe(document.querySelector("main"));
   });
 
   it("back={false} hides the button", async () => {
