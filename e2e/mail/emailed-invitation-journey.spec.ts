@@ -78,10 +78,18 @@ async function acceptMailedInvitation(
   const context = await newContext(browser, locale);
   const other = await context.newPage();
   await openInvitation(other, mail.link);
+  const signedUp = other.waitForResponse((response) =>
+    response.url().includes("/api/auth/sign-up/email"),
+  );
   // This stack names terms: the invitation's form ticks the same box.
   await createAccountAndJoin(other, locale, invitee);
+  // The sign-up's answer: the library awaits the confirmation mail's
+  // send (if any) before it answers (no background task handler is set,
+  // apps/server/src/auth), so a confirmation mail would be in the sink
+  // by now.
+  const signUp = await signedUp;
   await expectInWorkspace(other, workspaceId);
-  return { context, other, invitee };
+  return { context, other, invitee, signUp };
 }
 
 test("with mail the admin sees no link after inviting; the mailed link creates the account and lands in the workspace", async ({
@@ -119,7 +127,7 @@ test("the invited account is confirmed: GET /v1/me says emailConfirmed true and 
 }, testInfo) => {
   const locale = localeOf(testInfo);
   const { workspaceId } = await owner(page, locale);
-  const { context, other, invitee } = await acceptMailedInvitation(
+  const { context, other, invitee, signUp } = await acceptMailedInvitation(
     page,
     browser,
     locale,
@@ -131,10 +139,9 @@ test("the invited account is confirmed: GET /v1/me says emailConfirmed true and 
     };
     expect(me.user.emailConfirmed).toBe(true);
     // Only the invitation: holding its link proved the mailbox. A
-    // confirmation mail would be sent while the sign-up answers, before
-    // the page moved on; a second look a moment later finds none either.
-    expect(await mailCount(invitee.email)).toBe(1);
-    await other.waitForTimeout(1_000);
+    // confirmation mail is sent before the sign-up answers (awaited, see
+    // acceptMailedInvitation), so after that answer it would be here.
+    expect(signUp.status()).toBe(200);
     expect(await mailCount(invitee.email)).toBe(1);
   } finally {
     await context.close();

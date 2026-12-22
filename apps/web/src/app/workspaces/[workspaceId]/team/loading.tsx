@@ -4,12 +4,13 @@ import { PageHeader } from "@netrics/ui/components/page-header";
 
 import { getT } from "@/lib/i18n/server";
 
+import { TeamInvitationsSkeleton } from "./invitations-table";
 import { TeamMembersSkeleton } from "./members-table";
 
 /**
  * The Team page while it loads: the header (Invite member in its place,
- * so nothing moves when the page arrives) and the members table's
- * skeleton rows.
+ * so nothing moves when the page arrives) and the skeleton rows of the
+ * members and the invitations tables.
  */
 export default async function TeamLoading() {
   const t = await getT("workspace.team");
@@ -24,6 +25,7 @@ export default async function TeamLoading() {
         }
       />
       <TeamMembersSkeleton />
+      <TeamInvitationsSkeleton />
     </Page>
   );
 }

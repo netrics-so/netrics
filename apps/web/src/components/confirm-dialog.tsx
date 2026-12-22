@@ -9,8 +9,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 /** What a confirmation asks: a title, the question, and its two answers. */
 export interface Question {
   title: string;
-  /** More about what happens, under the title. */
-  text?: string;
+  /**
+   * More about what happens, under the title: text, or a sentence with a
+   * value read exactly in it (an address as a `Verbatim`).
+   */
+  text?: ReactNode;
   confirm: string;
   cancel: string;
   /**

@@ -673,6 +673,22 @@ privacyUrl }`, default `null`). With both set, every account creation
   both images. Publish the legal texts under addresses that change with
   the text: the stored addresses are what tells the versions apart, and
   nobody is asked again when they change.
+- **Replacing an open invitation** (Task 21 in #1377, an authorisation
+  fix on the route the Team page builds on): inviting an address that has
+  an open invitation in the workspace replaces it, as before (its link
+  stops working), but now only when the caller may revoke that
+  invitation by `DELETE`'s own rule (only owners manage owner
+  invitations); otherwise `POST /v1/workspaces/:id/invitations` answers
+  403 `invitation_not_replaceable` and changes nothing. Every
+  replacement is audited in the same transaction as the creation:
+  `invitation.revoked` (metadata `reason: "replaced"`) for each replaced
+  invitation, and `replaces` on the new one's `invitation.created`.
+  Invitations for one address are serialised per workspace (a
+  transaction-scoped advisory lock), so two replacements at once leave
+  one open invitation. No migration; the contract's shapes are
+  unchanged (the 403's description in `openapi.json` names the code).
+  The previous web app has no handling for the new code and shows the
+  API's generic message.
 
 ## Stage 3 close-out
 

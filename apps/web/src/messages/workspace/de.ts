@@ -293,6 +293,69 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         forbidden:
           "Deine Rolle hat sich inzwischen geändert und erlaubt das nicht mehr. Die Liste ist wieder aktuell.",
       },
+      invitations: {
+        title: "Einladungen",
+        tableLabel: "Offene Einladungen",
+        columns: {
+          email: "E-Mail",
+          role: "Rolle",
+          invitedBy: "Eingeladen von",
+          expires: "Läuft ab",
+          action: "Aktion",
+        },
+        manual: "Link, nur einmal angezeigt",
+        unknownInviter: "–",
+        revoke: "Zurückziehen",
+        revokeLabel: "Einladung für {email} zurückziehen",
+        none: "Keine offenen Einladungen.",
+        emptyTitle: "Bisher nur du",
+        emptyDescription:
+          "Lade die Leute ein, die deine Dashboards sehen oder bauen sollen.",
+        loading: "Einladungen werden geladen",
+        questions: {
+          revokeTitle: "Einladung für {email} zurückziehen?",
+          revokeText: "Der Link funktioniert sofort nicht mehr.",
+          revokeConfirm: "Einladung zurückziehen",
+        },
+        done: { revoked: "Einladung zurückgezogen." },
+        failed: {
+          gone: "Die Einladung für {email} ist nicht mehr offen. Die Liste ist wieder aktuell.",
+        },
+      },
+      inviteFlyout: {
+        email: "E-Mail",
+        role: "Rolle",
+        emailEmpty: "Gib die Adresse der Person ein, die du einlädst.",
+        emailInvalid:
+          "Gib eine gültige E-Mail-Adresse ein, etwa dana@example.org.",
+        memberExists: "{email} ist schon Mitglied.",
+        notReplaceable:
+          "Für {email} gibt es schon eine offene Einladung als Inhaber. Nur ein Inhaber kann sie ersetzen.",
+        replaceTitle: "Einladung für {email} ersetzen?",
+        replaceText:
+          "Für {email} gibt es schon eine offene Einladung als {role}. Der frühere Link funktioniert sofort nicht mehr.",
+        replaceConfirm: "Einladung ersetzen",
+        deliveryFailed:
+          "Die Einladung wurde angelegt, aber die E-Mail konnte nicht gesendet werden. Lade noch einmal ein, um einen neuen Link zu senden.",
+        forbidden:
+          "Deine Rolle erlaubt diese Einladung nicht. Die Seite ist wieder aktuell.",
+        sent: "Einladung an {email} gesendet.",
+        linkSentence:
+          "Schick diesen Link an {email}. Er wird nur einmal angezeigt und gilt 7 Tage.",
+        linkLabel: "Einladungslink",
+        copy: "Link kopieren",
+        copied: "Kopiert",
+        copyFailed:
+          "Kopieren ging nicht. Der Link ist markiert: Kopier ihn mit der Tastatur.",
+        done: "Fertig",
+        discardTitle: "Einladung verwerfen?",
+        discardText: "Niemand wird eingeladen.",
+        uncopiedTitle: "Schließen, ohne den Link zu kopieren?",
+        uncopiedText:
+          "Er kann nicht noch einmal angezeigt werden. Zieh die Einladung zurück und lade noch einmal ein, um einen neuen zu bekommen.",
+        uncopiedConfirm: "Ohne Kopieren schließen",
+        uncopiedCancel: "Zurück zum Link",
+      },
     },
     newWorkspace: {
       name: "Name des Workspaces",

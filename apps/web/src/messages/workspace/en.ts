@@ -290,6 +290,82 @@ export const workspaceEn = {
         forbidden:
           "Your role changed meanwhile and no longer allows this. The list is up to date again.",
       },
+      /** The section "Invitations" (only for a role that may invite). */
+      invitations: {
+        title: "Invitations",
+        tableLabel: "Open invitations",
+        columns: {
+          email: "Email",
+          role: "Role",
+          invitedBy: "Invited by",
+          expires: "Expires",
+          action: "Action",
+        },
+        /** The chip of an invitation without mail: its link was shown once. */
+        manual: "Link, shown once",
+        /** An inviter whose account is gone. */
+        unknownInviter: "–",
+        revoke: "Revoke",
+        revokeLabel: "Revoke the invitation for {email}",
+        none: "No open invitations.",
+        /** A workspace with one member, for a role that may invite. */
+        emptyTitle: "Only you so far",
+        emptyDescription:
+          "Invite the people who should see or build your dashboards.",
+        loading: "Loading the invitations",
+        questions: {
+          revokeTitle: "Revoke the invitation for {email}?",
+          revokeText: "The link stops working at once.",
+          revokeConfirm: "Revoke invitation",
+        },
+        done: { revoked: "Invitation revoked." },
+        failed: {
+          gone: "The invitation for {email} is no longer open. The list is up to date again.",
+        },
+      },
+      /**
+       * The invite flyout (`?invite=1`). Without mail the answer carries
+       * the link: the flyout shows it once (spec "Shown once").
+       */
+      inviteFlyout: {
+        email: "Email",
+        role: "Role",
+        emailEmpty: "Enter the address of the person you invite.",
+        emailInvalid: "Enter a valid email address, such as dana@example.org.",
+        memberExists: "{email} is already a member.",
+        /**
+         * An open invitation the reader may not revoke (by the domain's
+         * rule, an owner invitation for an admin): inviting again would
+         * replace it.
+         */
+        notReplaceable:
+          "{email} already has an open owner invitation. Only an owner can replace it.",
+        /** Inviting an address again replaces its open invitation. */
+        replaceTitle: "Replace the invitation for {email}?",
+        replaceText:
+          "{email} already has an open invitation as {role}. The earlier link stops working at once.",
+        replaceConfirm: "Replace invitation",
+        deliveryFailed:
+          "The invitation was created, but the email could not be sent. Invite again to send a new link.",
+        forbidden:
+          "Your role does not allow this invitation. The page is up to date again.",
+        sent: "Invitation sent to {email}.",
+        linkSentence:
+          "Send this link to {email}. It is shown only once and works for 7 days.",
+        linkLabel: "Invitation link",
+        copy: "Copy link",
+        copied: "Copied",
+        copyFailed:
+          "Could not copy. The link is selected: copy it with your keyboard.",
+        done: "Done",
+        discardTitle: "Discard the invitation?",
+        discardText: "Nobody is invited.",
+        uncopiedTitle: "Close without copying the link?",
+        uncopiedText:
+          "It cannot be shown again. Revoke the invitation and invite again to get a new one.",
+        uncopiedConfirm: "Close without copying",
+        uncopiedCancel: "Back to the link",
+      },
     },
     /**
      * The new workspace's form: `/` and the shell's New workspace flyout

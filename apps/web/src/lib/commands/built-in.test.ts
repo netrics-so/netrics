@@ -174,7 +174,7 @@ describe("builtInCommands: actions", () => {
     // The Screens page with the pairing flyout open (plan Task 12).
     expect(run("action:pair-screen")).toBe(pairHref(W));
     expect(run("action:pair-screen")).toBe(`/workspaces/${W}/screens?pair=1`);
-    expect(run("action:invite")).toBe(`/workspaces/${W}/team#invite-email`);
+    expect(run("action:invite")).toBe(`/workspaces/${W}/team?invite=1`);
   });
 
   it("offers the other themes and languages, and runs them", () => {

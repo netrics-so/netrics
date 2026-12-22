@@ -62,21 +62,6 @@ export const settingsDe: Catalog<typeof settingsEn> = {
       hint: "Kiosks und Apple TVs dieses Workspaces zeigen Beschriftungen in dieser Sprache. Jedes Mitglied wählt seine eigene Sprache unter Konto.",
     },
   },
-  members: {
-    pendingInvitations: "Offene Einladungen",
-    invitedAs: "eingeladen als {role}, läuft am {date} ab",
-    invitedAsBy: "von {inviter} eingeladen als {role}, läuft am {date} ab",
-    revoke: "Zurückziehen",
-    revoking: "Wird zurückgezogen…",
-    inviteEmail: "Per E-Mail einladen",
-    role: "Rolle",
-    invite: "Einladen",
-    inviting: "Wird eingeladen…",
-    noEmail:
-      "Auf dieser Installation ist kein E-Mail-Versand eingerichtet. Schick diesen Link selbst an {email}. Er funktioniert einmal, nur für diese Adresse, und läuft in 7 Tagen ab.",
-    inviteLink: "Einladungslink",
-    sent: "Einladung an {email} gesendet.",
-  },
   projectsPage: {
     title: "Projekte",
     metaTitle: "Projekte · netrics",

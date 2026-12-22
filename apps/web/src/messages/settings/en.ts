@@ -60,21 +60,6 @@ export const settingsEn = {
       hint: "Kiosks and Apple TVs of this workspace show labels in this language. Each member picks their own language under Account.",
     },
   },
-  members: {
-    pendingInvitations: "Pending invitations",
-    invitedAs: "invited as {role}, expires {date}",
-    invitedAsBy: "invited as {role} by {inviter}, expires {date}",
-    revoke: "Revoke",
-    revoking: "Revoking…",
-    inviteEmail: "Invite by email",
-    role: "Role",
-    invite: "Invite",
-    inviting: "Inviting…",
-    noEmail:
-      "Email is not configured on this installation. Send this link to {email} yourself. It works once, only for that address, and expires in 7 days.",
-    inviteLink: "Invitation link",
-    sent: "Invitation sent to {email}.",
-  },
   /** The Projects page (spec "Projects"): table, tiles, flyout, archive. */
   projectsPage: {
     title: "Projects",
