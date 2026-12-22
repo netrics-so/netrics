@@ -13,7 +13,7 @@ import { IconButton } from "@netrics/ui/components/icon-button";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { addDemoContent } from "@/lib/api";
 import { dashboardHref } from "@/lib/build-links";
@@ -64,6 +64,7 @@ export function GetStarted({
   projectName,
   exploreDemo,
   hideable,
+  focusAfterHide,
 }: {
   workspaceId: string;
   steps: StartStep[];
@@ -73,12 +74,24 @@ export function GetStarted({
   exploreDemo: boolean;
   /** Offer "Hide" in the card's menu. */
   hideable: boolean;
+  /**
+   * The id of the element that takes the focus when the card is hidden:
+   * the first link card, which moves up into the card's place.
+   */
+  focusAfterHide: string;
 }) {
   const t = useT("workspace.home.getStarted");
   const router = useRouter();
   const notify = useNotify();
   const [exploring, setExploring] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const busy = useRef(false);
+
+  // Hidden: the card, its menu and the item that had the focus are gone;
+  // the focus goes to the link card now in its place, not to the body.
+  useEffect(() => {
+    if (hidden) document.getElementById(focusAfterHide)?.focus();
+  }, [hidden, focusAfterHide]);
 
   async function explore() {
     if (busy.current) return;
@@ -102,13 +115,18 @@ export function GetStarted({
   }
 
   function hide() {
-    const hidden = new Set(hiddenNow());
+    const ids = new Set(hiddenNow());
     // The newest last: the cookie keeps the newest.
-    hidden.delete(workspaceId);
-    hidden.add(workspaceId);
-    document.cookie = getStartedHiddenCookie(hidden);
+    ids.delete(workspaceId);
+    ids.add(workspaceId);
+    document.cookie = getStartedHiddenCookie(ids);
+    setHidden(true);
+    // Said politely: where it went, for a reader who did not see it go.
+    notify({ kind: "info", title: t("hidden") });
     router.refresh();
   }
+
+  if (hidden) return null;
 
   const actions =
     exploreDemo || hideable ? (

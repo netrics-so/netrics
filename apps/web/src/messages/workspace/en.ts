@@ -148,6 +148,8 @@ export const workspaceEn = {
         /** The card's menu, once the project has a dashboard. */
         menuLabel: "More for Get started",
         hide: "Hide",
+        /** The polite notice after Hide (the focus moves to the first card). */
+        hidden: "Get started is hidden in this browser.",
         steps: {
           source: {
             title: "Connect a source",

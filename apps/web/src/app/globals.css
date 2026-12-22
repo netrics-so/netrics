@@ -1335,7 +1335,7 @@ button.danger:hover:not(:disabled) {
   background: #0b0d10;
 }
 
-/* The brand dot of the sign-in and onboarding pages. */
+/* The brand dot of the sign-in pages. */
 .brand-dot {
   flex: none;
   width: 10px;

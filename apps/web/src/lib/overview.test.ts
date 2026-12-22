@@ -6,6 +6,7 @@ import {
   getStartedSteps,
   hasDemoSource,
   hasRealSource,
+  realSourceCount,
   OVERVIEW_SCREENS,
   overviewScreens,
   projectScreens,
@@ -99,6 +100,8 @@ describe("hasRealSource and hasDemoSource", () => {
     expect(hasRealSource([demo, railway])).toBe(true);
     expect(hasDemoSource([railway])).toBe(false);
     expect(hasDemoSource([railway, demo])).toBe(true);
+    expect(realSourceCount([demo, railway, railway])).toBe(2);
+    expect(realSourceCount([demo])).toBe(0);
   });
 });
 
@@ -212,33 +215,79 @@ describe("showGetStarted", () => {
   const done = open.map((step) => ({ ...step, done: true, next: false }));
 
   it("no dashboard: alone, even when hidden or all done", () => {
-    expect(showGetStarted({ steps: open, dashboards: 0, hidden: false })).toBe(
-      "alone",
-    );
-    expect(showGetStarted({ steps: open, dashboards: 0, hidden: true })).toBe(
-      "alone",
-    );
-    expect(showGetStarted({ steps: done, dashboards: 0, hidden: true })).toBe(
-      "alone",
-    );
+    expect(
+      showGetStarted({
+        steps: open,
+        dashboards: 0,
+        hidden: false,
+        onScreens: 0,
+      }),
+    ).toBe("alone");
+    expect(
+      showGetStarted({
+        steps: open,
+        dashboards: 0,
+        hidden: true,
+        onScreens: 0,
+      }),
+    ).toBe("alone");
+    expect(
+      showGetStarted({
+        steps: done,
+        dashboards: 0,
+        hidden: true,
+        onScreens: 0,
+      }),
+    ).toBe("alone");
   });
 
   it("a dashboard and an open step: above", () => {
-    expect(showGetStarted({ steps: open, dashboards: 1, hidden: false })).toBe(
-      "above",
-    );
+    expect(
+      showGetStarted({
+        steps: open,
+        dashboards: 1,
+        hidden: false,
+        onScreens: 0,
+      }),
+    ).toBe("above");
   });
 
   it("hidden: none", () => {
-    expect(showGetStarted({ steps: open, dashboards: 1, hidden: true })).toBe(
-      "none",
+    expect(
+      showGetStarted({
+        steps: open,
+        dashboards: 1,
+        hidden: true,
+        onScreens: 0,
+      }),
+    ).toBe("none");
+  });
+
+  it("the first run is over once a dashboard in scope is on a screen: none, even with steps open", () => {
+    // Dashboards on screens and no source counted (removed later, or a
+    // project of text slides): an established Overview stays as it was.
+    const noSource = open.map((step) =>
+      step.id === "source" ? { ...step, done: false } : step,
     );
+    expect(
+      showGetStarted({
+        steps: noSource,
+        dashboards: 4,
+        hidden: false,
+        onScreens: 3,
+      }),
+    ).toBe("none");
   });
 
   it("all done: none", () => {
-    expect(showGetStarted({ steps: done, dashboards: 3, hidden: false })).toBe(
-      "none",
-    );
+    expect(
+      showGetStarted({
+        steps: done,
+        dashboards: 3,
+        hidden: false,
+        onScreens: 0,
+      }),
+    ).toBe("none");
   });
 });
 

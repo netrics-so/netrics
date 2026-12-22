@@ -150,6 +150,7 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
           "Die Demodaten konnten nicht hinzugefügt werden. Versuch es noch einmal oder verbinde stattdessen eine Quelle.",
         menuLabel: "Mehr zu „Erste Schritte“",
         hide: "Ausblenden",
+        hidden: "„Erste Schritte“ ist in diesem Browser ausgeblendet.",
         steps: {
           source: {
             title: "Quelle verbinden",

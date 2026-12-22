@@ -135,6 +135,7 @@ function render(locale: Locale) {
         projectName="Mobile apps"
         exploreDemo
         hideable={false}
+        focusAfterHide="overview-summary-first"
         steps={[
           {
             id: "source",

@@ -42,17 +42,18 @@ import { requireMembership } from "@/lib/membership";
 import { parseOAuthOutcome } from "@/lib/oauth-connection";
 import {
   canExploreDemo,
-  DEMO_CONNECTOR_ID,
   getStartedSteps,
   hasDemoSource,
   overviewScreens,
   projectScreens,
+  realSourceCount,
   showGetStarted,
   startHrefs,
 } from "@/lib/overview";
 import { GET_STARTED_COOKIE, parseGetStartedHidden } from "@/lib/preferences";
 import {
   activeProjectName,
+  inPickerScope,
   navigationQuery,
   projectScope,
 } from "@/lib/project-scope";
@@ -86,6 +87,12 @@ interface OverviewPageProps {
 
 /** Query keys of the old all-in-one page that belong to Sources now. */
 const SOURCES_QUERY = ["disconnected", "revoked", "keyRemoved"];
+
+/**
+ * The first link card's id: where the focus goes when "Get started" is
+ * hidden (the card above it leaves).
+ */
+const SUMMARY_FIRST = "overview-summary-first";
 
 /** How many dashboards "Recently changed" shows. */
 const RECENT_DASHBOARDS = 6;
@@ -172,6 +179,7 @@ export default async function OverviewPage({
     installs,
     devicesRead,
     connectionsRead,
+    workspaceSourcesRead,
   ] = await Promise.all([
     getLocale(),
     getT("workspace.home"),
@@ -190,6 +198,13 @@ export default async function OverviewPage({
     loadTemplateInstalls(forwarded, workspaceId),
     may.viewScreens ? settle(listDevices(forwarded, workspaceId)) : null,
     settle(listConnections(forwarded, workspaceId, listed)),
+    // "Get started" only: the sources the project's dashboards can read
+    // (its own and the unassigned ones) and whether the workspace has
+    // demo data (the server adds it unassigned). Under "All projects"
+    // the list above is the workspace's already.
+    listed.project === "all"
+      ? null
+      : settle(listConnections(forwarded, workspaceId, { project: "all" })),
   ]);
   const scope = projectScope(membership.activeProjectId, projects);
   const project = activeProjectName(scope, projects);
@@ -350,6 +365,7 @@ export default async function OverviewPage({
             />
           }
           className="h-full"
+          id={SUMMARY_FIRST}
           data-testid="overview-dashboards"
         />
       ) : (
@@ -448,10 +464,19 @@ export default async function OverviewPage({
   // card never flashes). Without the dashboards' list there is no card;
   // above a project that has dashboards, only once the sources and the
   // screens are known too (a list that failed is not an open step).
-  const realSources =
-    sources?.filter((source) => source.connectorId !== DEMO_CONNECTOR_ID)
-      .length ?? 0;
-  const demoSource = sources ? hasDemoSource(sources) : false;
+  // Step 1 counts the sources the project's dashboards can read: its own
+  // and the unassigned ones, as the pickers offer them (pickerQuery).
+  const workspaceSources = workspaceSourcesRead
+    ? workspaceSourcesRead.ok
+      ? workspaceSourcesRead.value.connections
+      : null
+    : sources;
+  const reachable =
+    workspaceSources?.filter((source) =>
+      inPickerScope(source.projectId, scope),
+    ) ?? null;
+  const realSources = reachable ? realSourceCount(reachable) : 0;
+  const demoSource = reachable ? hasDemoSource(reachable) : false;
   // The newest: the dashboard changed last, as "Recently changed" leads.
   const newestDashboardId = recent[0]?.id ?? null;
   const steps = dashboards
@@ -476,7 +501,8 @@ export default async function OverviewPage({
         },
       })
     : null;
-  const known = sources !== null && (!may.viewScreens || screenTally !== null);
+  const known =
+    reachable !== null && (!may.viewScreens || screenTally !== null);
   const getStarted =
     steps && dashboards
       ? dashboards.all === 0 || known
@@ -486,6 +512,7 @@ export default async function OverviewPage({
             hidden: parseGetStartedHidden(
               (await cookies()).get(GET_STARTED_COOKIE)?.value,
             ).has(workspaceId),
+            onScreens: dashboards.onscreens,
           })
         : "none"
       : "none";
@@ -494,14 +521,23 @@ export default async function OverviewPage({
       workspaceId={workspaceId}
       steps={steps}
       projectName={getStarted === "alone" ? project : null}
-      exploreDemo={canExploreDemo({
-        demoSource: sources === null || demoSource,
-        can: {
-          addSource: may.addSource,
-          createDashboard: may.createDashboard,
-        },
-      })}
+      // The old welcome page's "Skip, use demo data", which it offered on
+      // its source step only: while step 1 is open (no real source in
+      // reach). And only while the workspace has no demo data anywhere:
+      // one copy is enough.
+      exploreDemo={
+        realSources === 0 &&
+        canExploreDemo({
+          demoSource:
+            workspaceSources === null || hasDemoSource(workspaceSources),
+          can: {
+            addSource: may.addSource,
+            createDashboard: may.createDashboard,
+          },
+        })
+      }
       hideable={getStarted === "above"}
+      focusAfterHide={SUMMARY_FIRST}
     />
   ) : null;
 

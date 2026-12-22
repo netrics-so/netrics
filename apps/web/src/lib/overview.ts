@@ -67,11 +67,22 @@ export function overviewScreens<
 /** The connector that generates demo data (apps/server onboarding.ts). */
 export const DEMO_CONNECTOR_ID = "demo";
 
+/**
+ * How many of them are real sources: every connector but the demo's
+ * (demo data does not finish "Get started"'s step 1). The one rule for
+ * "a real source"; hasRealSource is its yes or no.
+ */
+export function realSourceCount(
+  connections: readonly { connectorId: string }[],
+): number {
+  return connections.filter((c) => c.connectorId !== DEMO_CONNECTOR_ID).length;
+}
+
 /** A source that is not the demo connector's. */
 export function hasRealSource(
   connections: readonly { connectorId: string }[],
 ): boolean {
-  return connections.some((c) => c.connectorId !== DEMO_CONNECTOR_ID);
+  return realSourceCount(connections) > 0;
 }
 
 /** The demo connector's source (demo data) is among them. */
@@ -171,20 +182,29 @@ export function startHrefs(
  * (stage 3's rule; Hide does not apply, there is nothing else to show);
  * "above" the link cards while one of its steps is open and this browser
  * has not hidden it for the workspace; else nowhere.
+ *
+ * The first run has an end (owner's ruling, 2026-12-22): once a
+ * dashboard in scope is shown on a paired screen (`onScreens`, the
+ * dashboards on screens), the card never shows again, whatever happens
+ * to the sources afterwards. An established Overview stays as it was.
  */
 export function showGetStarted(input: {
   steps: readonly StartStep[];
   dashboards: number;
   hidden: boolean;
+  /** The dashboards in scope that a paired screen shows. */
+  onScreens: number;
 }): "alone" | "above" | "none" {
   if (input.dashboards === 0) return "alone";
+  if (input.onScreens > 0) return "none";
   if (!input.hidden && input.steps.some((step) => !step.done)) return "above";
   return "none";
 }
 
 /**
  * "Explore with demo data" (the old welcome page's "Skip, use demo
- * data"): while the workspace has no demo data and the role may add
+ * data"): while the workspace (not only the active project: the server
+ * adds the demo unassigned) has no demo data and the role may add
  * sources and create dashboards, as `POST …/demo` asks.
  */
 export function canExploreDemo(input: {

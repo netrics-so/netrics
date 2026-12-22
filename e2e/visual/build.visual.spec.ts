@@ -1390,9 +1390,8 @@ test.describe("save-conflict-goal", () => {
 //   one first and their dashboards' first slides; the six newest
 //   dashboards;
 // - "overview-healthy": the same project with every screen online,
-//   nothing failing, no update; it has no source, so "Get started" is
-//   above the cards (stage 4's rule) with Connect a source the next step
-//   and "Explore with demo data";
+//   nothing failing, no update (its dashboards are on screens: the first
+//   run is over, no "Get started");
 // - "overview-get-started": an active project without dashboards in a
 //   workspace that has some, with one source (needing attention): the
 //   banner, the cards and "Get started" with Connect a source done and

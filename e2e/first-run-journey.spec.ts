@@ -1,7 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import postgres from "postgres";
 
-import { GET_STARTED_COOKIE } from "../apps/web/src/lib/preference-cookies.ts";
+import {
+  GET_STARTED_COOKIE,
+  THEME_COOKIE,
+} from "../apps/web/src/lib/preference-cookies.ts";
 import { screensDe } from "../apps/web/src/messages/screens/de.ts";
 import { screensEn } from "../apps/web/src/messages/screens/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
@@ -26,6 +29,10 @@ import {
 } from "./support/pairing.ts";
 import { gotoReady } from "./support/ready.ts";
 import { becomeViewer } from "./support/viewer.ts";
+import {
+  expectNoA11yViolations,
+  expectNoHorizontalOverflow,
+} from "./visual/variants.ts";
 
 // The first run, as one path (stage 4 of milestone 18, spec "The first
 // run, as one path" and "Testing"): sign up, name the workspace (`/`,
@@ -430,12 +437,26 @@ test('"Explore with demo data" on a workspace made without it opens the sample d
   await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
   await page.unroute(`**/v1/workspaces/${workspaceId}/demo`);
 
-  // By the keyboard: the demo is added and its dashboard opens.
+  // By the keyboard, pressed twice while the first request runs: one
+  // request, one copy of the demo; its dashboard opens.
+  const posts: string[] = [];
+  await page.route(`**/v1/workspaces/${workspaceId}/demo`, async (route) => {
+    posts.push(route.request().method());
+    // Slow enough for the second press to land while the first runs.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
   await explore.focus();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${workspaceId}/dashboards/[0-9a-f-]{36}$`),
   );
+  expect(posts).toEqual(["POST"]);
+  const { connections } = (await (
+    await page.request.get(`/v1/workspaces/${workspaceId}/connections`)
+  ).json()) as { connections: { connectorId: string }[] };
+  expect(connections.filter((c) => c.connectorId === "demo")).toHaveLength(1);
   // Back on the Overview: step 1 stays open with "Demo data added", the
   // sample dashboard finishes step 2, and the action is gone.
   const start = card(page, locale);
@@ -469,6 +490,12 @@ test('"Hide" removes the card and a reload keeps it hidden', async ({
   await expect(hide).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(card(page, locale)).toHaveCount(0);
+  // The focus is where the card was: on the first link card, which moved
+  // up; a polite notice says the card is hidden.
+  await expect(page.getByTestId("overview-dashboards")).toBeFocused();
+  await expect(page.getByTestId("notice-announcer-polite")).toHaveText(
+    t.hidden,
+  );
   await page.reload();
   await expect(page.getByTestId("overview-dashboards")).toBeVisible();
   await expect(card(page, locale)).toHaveCount(0);
@@ -510,5 +537,90 @@ test("an invited viewer sees the steps dimmed with their reasons", async ({
     await expect(one).toHaveAttribute("aria-disabled", "true");
     await expect(one).not.toHaveAttribute("href");
     await expect(one).toContainText(reason);
+  }
+});
+
+// The states without a baseline (plan "Global Constraints"): the failure
+// notice of "Explore with demo data", the card's open menu and a viewer's
+// dimmed card, each checked by axe in the light and the dark theme, and
+// at 320 px.
+test("axe: the failure notice, the open menu and a viewer's card, light and dark", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = getStarted(locale);
+  const account = newAccount(locale);
+  const { workspaceId } = await createAccount(page, locale, account, {
+    workspace: "Checked",
+  });
+  await signInThroughPage(page, locale, account);
+  // The page rises in as it opens: contrast is measured on what stands.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const overview = `/workspaces/${workspaceId}`;
+  const useTheme = async (theme: "light" | "dark") => {
+    await page
+      .context()
+      .addCookies([{ name: THEME_COOKIE, value: theme, url: ORIGIN }]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  };
+  const at320 = async () => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expectNoHorizontalOverflow(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  };
+
+  // The failure notice (the card alone: no dashboard yet).
+  await page.route(`**/v1/workspaces/${workspaceId}/demo`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ demoDashboardId: null }),
+    }),
+  );
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(theme);
+    const explore = card(page, locale).getByRole("button", {
+      name: t.explore,
+    });
+    await gotoReady(page, overview, explore);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await explore.click();
+    await expect(page.getByTestId("notice-announcer-assertive")).toHaveText(
+      t.demoFailed,
+    );
+    await expectNoA11yViolations(page);
+    await at320();
+  }
+  await page.unroute(`**/v1/workspaces/${workspaceId}/demo`);
+
+  // The card's open menu (above a dashboard).
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    { headers: { origin: ORIGIN }, data: { name: "Wall", projectId: null } },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(theme);
+    const menu = card(page, locale).getByRole("button", { name: t.menuLabel });
+    await gotoReady(page, overview, menu);
+    await menu.click();
+    await expect(page.getByRole("menuitem", { name: t.hide })).toBeVisible();
+    await expectNoA11yViolations(page);
+    await at320();
+    await page.keyboard.press("Escape");
+  }
+
+  // A viewer's card: every step dimmed with its reason.
+  await becomeViewer(workspaceId!);
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(theme);
+    const start = card(page, locale);
+    await gotoReady(page, overview, start);
+    await expect(step(start, t.steps.source.title)).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await expectNoA11yViolations(page);
+    await at320();
   }
 });
