@@ -72,28 +72,8 @@
     Menlo, Consolas, monospace;
 }
 
-.container {
-  width: 100%;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 24px;
-}
-
 .label {
   color: var(--muted);
-}
-
-form.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-form.inline {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .field {
@@ -284,41 +264,9 @@ button.danger:hover:not(:disabled) {
   font-size: var(--size-13);
 }
 
-/* Attention (stale data, a step left to do). */
-.notice.warning {
-  border-color: var(--warning-border);
-  background: var(--warning-wash);
-  color: var(--warning-text);
-}
-
 .muted {
   color: var(--muted);
   font-size: var(--size-13);
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--size-13);
-}
-
-.table th {
-  text-align: left;
-  color: var(--muted);
-  font-size: var(--size-12);
-  font-weight: 700;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
-}
-
-.table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
-}
-
-.table tr:last-child td {
-  border-bottom: none;
 }
 
 .actions {
@@ -366,32 +314,9 @@ button.danger:hover:not(:disabled) {
   cursor: crosshair;
 }
 
-/* Inline checkbox with its label text (e.g. workspace creation). */
-.checkbox {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.checkbox input {
-  margin-top: 3px;
-}
-
 .notice a {
   color: inherit;
   text-decoration: underline;
-}
-
-/* The replace-key form inside the key card (ADR 0014). */
-#replace-key form h3 {
-  margin: 16px 0 0;
-  font-size: 15px;
-}
-
-#replace-key form > p.muted {
-  margin: 0;
 }
 
 /* ─── Themes (#216) ─────────────────────────────────────────────────── */

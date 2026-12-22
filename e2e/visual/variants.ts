@@ -254,9 +254,6 @@ export function entryVariants(body: (v: Variant) => void): void {
   }
 }
 
-/** Hides what must never be in a snapshot (see snap.css). */
-const SNAP_STYLE = new URL("./snap.css", import.meta.url).pathname;
-
 /**
  * A screenshot compared with its baseline, named `<name>-<variant>` plus the
  * browser (snapshotPathTemplate): `tokens-phone-en-light-webkit.png`. A
@@ -280,7 +277,6 @@ export async function snap(
   const options = {
     animations: "disabled" as const,
     caret: "hide" as const,
-    stylePath: SNAP_STYLE,
     mask,
   };
   const file = v ? `${name}-${v.id}.png` : `${name}.png`;
