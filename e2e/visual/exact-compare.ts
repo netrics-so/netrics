@@ -129,10 +129,41 @@ export interface ExactDifference {
 /** How many differing pixels `compareExact` lists. */
 export const MAX_LISTED = 1000;
 
+/** A rectangle of pixels, inclusive: what a mask covers, and its edge. */
+export interface PixelRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * The pixels to leave out for a masked element: its box in the image
+ * (relative to the image's top-left in CSS px, 1 px a pixel) with one
+ * pixel more on every side, where the mask's own edge blends. A mask hides
+ * what changes from run to run (the clock, whose width follows its digits),
+ * so its edge moves with it.
+ */
+export function maskRect(box: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}): PixelRect {
+  return {
+    left: Math.floor(box.x) - 1,
+    top: Math.floor(box.y) - 1,
+    right: Math.ceil(box.x + box.width),
+    bottom: Math.ceil(box.y + box.height),
+  };
+}
+
 export function compareExact(
   expected: Rgba,
   actual: Rgba,
   tolerance = 1,
+  /** Masked pixels, not compared (`maskRect`). */
+  ignore: readonly PixelRect[] = [],
 ): ExactDifference {
   if (expected.width !== actual.width || expected.height !== actual.height)
     return {
@@ -159,22 +190,30 @@ export function compareExact(
       const delta = Math.abs(expected.data[i + c]! - actual.data[i + c]!);
       if (delta > worst) worst = delta;
     }
-    if (worst > largest) largest = worst;
-    if (worst > tolerance) {
-      count += 1;
-      const pixel = i / 4;
-      const x = pixel % width;
-      const y = Math.floor(pixel / width);
-      if (pixels.length < MAX_LISTED) pixels.push([x, y, worst]);
-      box = box
-        ? {
-            left: Math.min(box.left, x),
-            top: Math.min(box.top, y),
-            right: Math.max(box.right, x),
-            bottom: Math.max(box.bottom, y),
-          }
-        : { left: x, top: y, right: x, bottom: y };
+    if (worst <= tolerance) {
+      if (worst > largest) largest = worst;
+      continue;
     }
+    const pixel = i / 4;
+    const x = pixel % width;
+    const y = Math.floor(pixel / width);
+    if (
+      ignore.some(
+        (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom,
+      )
+    )
+      continue;
+    if (worst > largest) largest = worst;
+    count += 1;
+    if (pixels.length < MAX_LISTED) pixels.push([x, y, worst]);
+    box = box
+      ? {
+          left: Math.min(box.left, x),
+          top: Math.min(box.top, y),
+          right: Math.max(box.right, x),
+          bottom: Math.max(box.bottom, y),
+        }
+      : { left: x, top: y, right: x, bottom: y };
   }
   return { sizes: null, count, largest, box, pixels };
 }

@@ -2,7 +2,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 import { test, type Locator, type Page } from "@playwright/test";
 
-import { compareExact, decodePng, exactMismatch } from "./exact-compare.ts";
+import {
+  compareExact,
+  decodePng,
+  exactMismatch,
+  maskRect,
+  type PixelRect,
+} from "./exact-compare.ts";
 import { EXACT_PENDING, pendingVerdict } from "./exact-pending.ts";
 import { snap } from "./variants.ts";
 
@@ -41,6 +47,8 @@ export async function snapSurface(
   const difference = compareExact(
     decodePng(readFileSync(baseline)),
     decodePng(actual),
+    1,
+    await maskedPixels(target, mask),
   );
   const pending = EXACT_PENDING[name];
   if (pending) {
@@ -69,4 +77,32 @@ async function attachActual(name: string, actual: Buffer): Promise<void> {
   const path = info.outputPath(`${name}-exact-actual.png`);
   writeFileSync(path, actual);
   await info.attach(`${name}-exact-actual`, { path, contentType: "image/png" });
+}
+
+/**
+ * Where the masks lie in the picture (the target's box is cut on whole
+ * pixels from its top-left): their pixels and their edge are not
+ * compared, since a mask's size follows what it hides (the clock's digits).
+ */
+async function maskedPixels(
+  target: Locator | undefined,
+  mask: Locator[],
+): Promise<PixelRect[]> {
+  const origin = target ? await target.boundingBox() : { x: 0, y: 0 };
+  if (!origin) return [];
+  const rects: PixelRect[] = [];
+  for (const locator of mask) {
+    for (const element of await locator.all()) {
+      const box = await element.boundingBox();
+      if (!box) continue;
+      rects.push(
+        maskRect({
+          ...box,
+          x: box.x - Math.floor(origin.x),
+          y: box.y - Math.floor(origin.y),
+        }),
+      );
+    }
+  }
+  return rects;
 }

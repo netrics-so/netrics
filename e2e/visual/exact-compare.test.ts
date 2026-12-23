@@ -3,7 +3,12 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { compareExact, decodePng, exactMismatch } from "./exact-compare.ts";
+import {
+  compareExact,
+  decodePng,
+  exactMismatch,
+  maskRect,
+} from "./exact-compare.ts";
 
 const SHOTS = join(
   import.meta.dirname,
@@ -87,6 +92,29 @@ describe("compareExact", () => {
     expect(difference.largest).toBeGreaterThan(20);
     expect(difference.box!.right).toBeLessThan(12);
     expect(difference.box!.bottom).toBeLessThan(12);
+  });
+
+  it("leaves out a masked area and its one-pixel edge, nothing more", () => {
+    const baseline = values();
+    const copy = values();
+    // A mask from x 360.4 to 400, y 5 to 20: pixels 359 to 400, 4 to 20.
+    const mask = maskRect({ x: 360.4, y: 5, width: 39.6, height: 15 });
+    expect(mask).toEqual({ left: 359, top: 4, right: 400, bottom: 20 });
+    for (const [x, y] of [
+      [359, 10],
+      [380, 4],
+      [400, 20],
+    ] as const)
+      copy.data[pixel(copy, x, y)] =
+        (baseline.data[pixel(baseline, x, y)]! + 60) % 256;
+    expect(compareExact(baseline, copy, 1, [mask]).count).toBe(0);
+    // One pixel past the edge is compared.
+    copy.data[pixel(copy, 358, 10)] =
+      (baseline.data[pixel(baseline, 358, 10)]! + 60) % 256;
+    expect(compareExact(baseline, copy, 1, [mask])).toMatchObject({
+      count: 1,
+      pixels: [[358, 10, 60]],
+    });
   });
 
   it("fails another size", () => {
