@@ -393,4 +393,31 @@ describe("NumberField", () => {
     await click(minus);
     expect(heard.values).toEqual([12, 11]);
   });
+
+  it("touch: the steppers wrap under the box when the field is narrower than 184 px", async () => {
+    await mount(<Controlled initial={4} min={1} max={12} heard={fresh()} />);
+    const field = document.querySelector<HTMLElement>(
+      '[data-slot="number-field"]',
+    )!;
+    const box = document.querySelector<HTMLElement>(
+      '[data-slot="number-field-box"]',
+    )!;
+    const touch = document.querySelector<HTMLElement>(
+      '[data-slot="number-field-touch-steppers"]',
+    )!;
+    const classes = (element: HTMLElement) => element.className.split(/\s+/);
+    // A wrapping row: the box's 80 px basis + 8 px gap + 96 px of buttons
+    // fit on one line from 184 px; below that the buttons wrap.
+    expect(classes(field)).toEqual(
+      expect.arrayContaining(["flex", "flex-wrap", "gap-2"]),
+    );
+    expect(classes(box)).toEqual(
+      expect.arrayContaining(["basis-20", "flex-1", "min-w-0"]),
+    );
+    expect(classes(box)).not.toContain("w-0");
+    // At the end of the line, beside the box or under it.
+    expect(classes(touch)).toEqual(
+      expect.arrayContaining(["ms-auto", "shrink-0"]),
+    );
+  });
 });

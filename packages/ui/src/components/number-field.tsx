@@ -123,7 +123,8 @@ const STEPPER =
  *   limits, not tab stops (the keys do the same), taking no focus from
  *   the text: a compact column of two chevrons at the box's end for a
  *   fine pointer; on a touch screen (coarse pointer) and below 720 px,
- *   minus and plus IconButtons beside the box, 44 px targets.
+ *   minus and plus IconButtons, 44 px targets: beside the box while the
+ *   field is at least 184 px wide, under it (at its end) when narrower.
  * - `onValueChange` hears only a finished number in range, as it is
  *   typed ("36" on the way to "360"), and null when the text is emptied.
  *   Anything else ("1,", "abc", 3601 above a max of 3600) stays in the
@@ -296,12 +297,20 @@ export function NumberField({
       data-slot="number-field"
       data-invalid={unfinished || undefined}
       data-disabled={disabled || undefined}
-      className={cn("flex w-full min-w-0 items-center gap-2", className)}
+      // The touch steppers sit beside the box while the field is at least
+      // 184 px wide (the box's 80 px basis, room for four digits and a
+      // unit, the 8 px gap and two 44 px buttons with 8 px between);
+      // narrower (a pair of fields at 304 or 352 px), they wrap under the
+      // box, at its end, still 44 px. Decided by the field's own width.
+      className={cn(
+        "flex w-full min-w-0 flex-wrap items-center gap-2",
+        className,
+      )}
     >
       <div
         data-slot="number-field-box"
         className={cn(
-          "flex h-11 w-0 min-w-0 flex-1 items-center rounded-control bg-surface text-ink",
+          "flex h-11 min-w-0 flex-1 basis-20 items-center rounded-control bg-surface text-ink",
           "shadow-[inset_0_0_0_1px_var(--line)] transition-[box-shadow,background-color] duration-fast ease-standard",
           "hover:shadow-[inset_0_0_0_1px_var(--line-strong)]",
           "has-[input:focus-visible]:field-focus has-[input[aria-invalid=true]]:field-invalid",
@@ -433,7 +442,7 @@ export function NumberField({
       {readOnly ? null : (
         <div
           data-slot="number-field-touch-steppers"
-          className="hidden shrink-0 items-center gap-2 max-phone:flex pointer-coarse:flex"
+          className="ms-auto hidden shrink-0 items-center gap-2 max-phone:flex pointer-coarse:flex"
         >
           {touchStepper("decrement")}
           {touchStepper("increment")}

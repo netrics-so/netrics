@@ -102,11 +102,13 @@ export function NumberFieldStates() {
           unit={t("seconds")}
         />
       </GalleryState>
-      <GalleryState caption={t("atMax")}>
-        <NumberExample label={t("column")} initial={12} min={1} max={12} />
-      </GalleryState>
-      <GalleryState caption={t("atMin")}>
-        <NumberExample label={t("row")} initial={1} min={1} max={8} />
+      <GalleryState caption={t("pair")}>
+        {/* The 304 px inspector's body (264 px): two fields of 126 px,
+            each at one of its limits. */}
+        <div className="grid w-full max-w-66 grid-cols-2 gap-3">
+          <NumberExample label={t("column")} initial={12} min={1} max={12} />
+          <NumberExample label={t("row")} initial={1} min={1} max={8} />
+        </div>
       </GalleryState>
       <GalleryState caption={t("invalid")}>
         <NumberExample

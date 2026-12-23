@@ -1735,8 +1735,8 @@ them.
   menu's IconButton), optional `notes` (lines that stay in sight: "Content
   changes apply in every format.", problems), optional `pinned` (controls
   that stay in sight above the body: the Title field and the TabsList),
-  the body (`children`) and a `footer` pinned to the bottom ("Done",
-  "Delete widget"). It fills the height its region gives it (the docked
+  the body (`children`) and a `footer` that stays in sight at the bottom
+  ("Done", "Delete widget"). It fills the height its region gives it (the docked
   pane or the tablet's sheet) and only the body scrolls; a hairline above
   the body shows only while it is scrolled. Tabs across the two: wrap the
   panel in `Tabs` with `className="h-full"` (layout only), put the
@@ -1770,8 +1770,13 @@ them.
     tooltips), disabled at the limits, not tab stops (the keys do the
     same), taking no focus from the text: a compact column of two
     chevrons at the box's end for a fine pointer; on a touch screen
-    (coarse pointer) and below 720 px, minus and plus IconButtons
-    beside the box, 44 px targets.
+    (coarse pointer) and below 720 px, minus and plus IconButtons, 44 px
+    targets. The field decides where from its own width: from 184 px
+    (the box's 80 px for four digits and a unit, an 8 px gap, the two
+    buttons) they sit beside the box; narrower, they wrap under it, at
+    its end. So a full row (264 px in the 304 px inspector) shows
+    them beside it, and each field of a `grid-cols-2` pair (126 px at
+    304 px, 150 px at 352 px) shows them under it; callers do nothing.
   - A spin button: ArrowUp and ArrowDown by `step`, PageUp and PageDown
     by ten steps, Home and End to `min` and `max`, never past them; a
     number off the step's grid steps to it first; from an empty or
