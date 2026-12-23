@@ -21,7 +21,7 @@ type DeviceKey =
 
 /**
  * The devices of the Studio's previews, each with a placeholder screen
- * of its shape (CSS px), small enough for a phone's column. The ratio is
+ * of its shape (CSS px), small enough for the narrowest phone's column (320 px). The ratio is
  * code, not a word. Phones and tablets round the screen's own corner, as
  * the Studio's screens do (60 % of the frame's corner).
  */
@@ -38,8 +38,8 @@ const DEVICES: {
     orientation: "landscape",
     key: "tv",
     ratio: "16:9",
-    width: 288,
-    height: 162,
+    width: 240,
+    height: 135,
   },
   {
     kind: "tv",
@@ -70,8 +70,8 @@ const DEVICES: {
     orientation: "landscape",
     key: "tablet",
     ratio: "4:3",
-    width: 224,
-    height: 168,
+    width: 208,
+    height: 156,
   },
   {
     kind: "tablet",
@@ -94,8 +94,8 @@ const DEVICES: {
     orientation: "landscape",
     key: "phoneLandscape",
     ratio: "19.5:9",
-    width: 242,
-    height: 112,
+    width: 220,
+    height: 102,
   },
 ];
 

@@ -44,7 +44,8 @@ async function renderDrop(props: Partial<FileDropProps> = {}) {
     '[data-testid="drop"]',
   )!;
   const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-  return { onFiles, zone, input };
+  const box = zone.closest<HTMLElement>('[data-slot="file-drop-zone"]')!;
+  return { onFiles, zone, box, input };
 }
 
 /**
@@ -73,17 +74,24 @@ function errorText(zone: HTMLElement): string {
 }
 
 describe("FileDrop", () => {
-  it("is one button named by its label, described by its description", async () => {
-    const { zone, input } = await renderDrop();
+  it("has one button named by its label and its words, described by its description", async () => {
+    const { zone, box, input } = await renderDrop();
     expect(zone.tagName).toBe("BUTTON");
     expect(zone.getAttribute("type")).toBe("button");
-    const name = document.getElementById(zone.getAttribute("aria-labelledby")!);
-    expect(name?.textContent).toBe("Drop an image here or choose a file");
+    expect(box.querySelectorAll("button, [tabindex]")).toHaveLength(1);
+    const name = zone
+      .getAttribute("aria-labelledby")!
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(" ");
+    // The name holds the words it shows (WCAG 2.5.3, axe's
+    // label-content-name-mismatch).
+    expect(name).toBe("Drop an image here or choose a file Choose file");
+    expect(name).toContain(zone.textContent);
     const described = (zone.getAttribute("aria-describedby") ?? "")
       .split(" ")
       .map((id) => document.getElementById(id)?.textContent);
     expect(described).toContain("PNG, JPEG or WebP, up to 1 MiB");
-    expect(zone.textContent).toContain("Choose file");
     // The chooser offers what the zone accepts, and takes no focus.
     expect(input.accept).toBe("image/png,image/jpeg,image/webp");
     expect(input.tabIndex).toBe(-1);
@@ -91,22 +99,22 @@ describe("FileDrop", () => {
   });
 
   it("a PNG of 1 MiB is accepted", async () => {
-    const { onFiles, zone } = await renderDrop();
+    const { onFiles, zone, box } = await renderDrop();
     const png = file("logo.png", "image/png", MIB);
     const drop = await drag(zone, "drop", [png]);
     // Taken here: the browser does not open the file instead.
     expect(drop.defaultPrevented).toBe(true);
     expect(onFiles).toHaveBeenCalledExactlyOnceWith([png]);
     expect(errorText(zone)).toBe("");
-    expect(zone.hasAttribute("data-invalid")).toBe(false);
+    expect(box.hasAttribute("data-invalid")).toBe(false);
   });
 
   it("a GIF is refused with wrongType and onFiles is not called", async () => {
-    const { onFiles, zone } = await renderDrop();
+    const { onFiles, zone, box } = await renderDrop();
     await drag(zone, "drop", [file("party.gif", "image/gif", 1000)]);
     expect(onFiles).not.toHaveBeenCalled();
     expect(errorText(zone)).toBe(LABELS.wrongType);
-    expect(zone.hasAttribute("data-invalid")).toBe(true);
+    expect(box.hasAttribute("data-invalid")).toBe(true);
     // A file that fits takes the refusal away.
     await drag(zone, "drop", [file("logo.webp", "image/webp", 1000)]);
     expect(onFiles).toHaveBeenCalledOnce();
@@ -114,14 +122,14 @@ describe("FileDrop", () => {
   });
 
   it("1 MiB + 1 byte is refused with tooLarge", async () => {
-    const { onFiles, zone } = await renderDrop();
+    const { onFiles, zone, box } = await renderDrop();
     await drag(zone, "drop", [file("photo.jpg", "image/jpeg", MIB + 1)]);
     expect(onFiles).not.toHaveBeenCalled();
     expect(errorText(zone)).toBe(LABELS.tooLarge);
   });
 
   it("refuses all files when one of them is refused", async () => {
-    const { onFiles, zone } = await renderDrop();
+    const { onFiles, zone, box } = await renderDrop();
     await drag(zone, "drop", [
       file("logo.png", "image/png", 10),
       file("party.gif", "image/gif", 10),
@@ -136,6 +144,17 @@ describe("FileDrop", () => {
     const csv = file("data.csv", "text/csv", 10);
     await drag(zone, "drop", [svg, csv]);
     expect(onFiles).toHaveBeenCalledExactlyOnceWith([svg, csv]);
+  });
+
+  it("a click anywhere on the zone opens the chooser, once", async () => {
+    const opened = vi
+      .spyOn(HTMLInputElement.prototype, "click")
+      .mockImplementation(() => {});
+    const { zone, box } = await renderDrop();
+    await click(box.querySelector("svg")!.parentElement!);
+    expect(opened).toHaveBeenCalledOnce();
+    await click(zone);
+    expect(opened).toHaveBeenCalledTimes(2);
   });
 
   it("checks a chosen file the same way", async () => {
@@ -173,39 +192,40 @@ describe("FileDrop", () => {
   });
 
   it("shows the dragging state only while files are over it", async () => {
-    const { zone } = await renderDrop();
+    const { zone, box } = await renderDrop();
     const over = await drag(zone, "dragenter", []);
     expect(over.defaultPrevented).toBe(true);
-    expect(zone.hasAttribute("data-dragging")).toBe(true);
+    expect(box.hasAttribute("data-dragging")).toBe(true);
     // Moving onto its own icon or text keeps it.
-    const icon = zone.querySelector("svg")!;
+    const icon = box.querySelector("svg")!;
     await drag(icon, "dragenter", []);
     await drag(zone, "dragleave", []);
-    expect(zone.hasAttribute("data-dragging")).toBe(true);
+    expect(box.hasAttribute("data-dragging")).toBe(true);
     await drag(icon, "dragleave", []);
-    expect(zone.hasAttribute("data-dragging")).toBe(false);
+    expect(box.hasAttribute("data-dragging")).toBe(false);
   });
 
   it("a caller's error wins over its own refusal", async () => {
-    const { zone } = await renderDrop({ error: "The upload failed." });
+    const { zone, box } = await renderDrop({ error: "The upload failed." });
     expect(errorText(zone)).toBe("The upload failed.");
-    expect(zone.hasAttribute("data-invalid")).toBe(true);
+    expect(box.hasAttribute("data-invalid")).toBe(true);
   });
 
   it("disabled ignores a drop", async () => {
     const opened = vi
       .spyOn(HTMLInputElement.prototype, "click")
       .mockImplementation(() => {});
-    const { onFiles, zone } = await renderDrop({ disabled: true });
+    const { onFiles, zone, box } = await renderDrop({ disabled: true });
     expect(zone.disabled).toBe(true);
     const enter = await drag(zone, "dragenter", []);
     // Still taken, so the browser does not open the file instead.
     expect(enter.defaultPrevented).toBe(true);
-    expect(zone.hasAttribute("data-dragging")).toBe(false);
+    expect(box.hasAttribute("data-dragging")).toBe(false);
     const drop = await drag(zone, "drop", [file("logo.png", "image/png", 10)]);
     expect(drop.defaultPrevented).toBe(true);
     expect(onFiles).not.toHaveBeenCalled();
     await click(zone);
+    await click(box);
     expect(opened).not.toHaveBeenCalled();
   });
 

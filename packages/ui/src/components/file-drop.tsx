@@ -13,6 +13,7 @@ import {
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
+import { buttonClassName } from "./button";
 import { FIELD_ERROR, FieldErrorText } from "./field-message";
 import { Icon } from "./icon";
 
@@ -72,8 +73,9 @@ function carriesFiles(event: { dataTransfer: DataTransfer | null }): boolean {
 /**
  * A drop zone for files that is also a button opening the file chooser,
  * so it works by keyboard and with a screen reader as well as by
- * dragging: one native button (Enter and Space choose a file), named by
- * `label` and described by `description` and the error. A file of
+ * dragging: a click anywhere on the zone chooses a file, and so does its
+ * one native button (Enter and Space), named by `label` and its own
+ * words (`buttonLabel`) and described by `description` and the error. A file of
  * another type or above `maxBytes` is refused: `onFiles` is not called
  * and the zone shows `labels.wrongType` or `labels.tooLarge` as its
  * error until a file is taken. Several files are taken together or not
@@ -97,6 +99,7 @@ export function FileDrop({
   const labelId = `${id}label`;
   const descriptionId = `${id}description`;
   const errorId = `${id}error`;
+  const buttonId = `${id}button`;
   const input = useRef<HTMLInputElement>(null);
   // Enter and leave come for the zone's own text and icon too: the count
   // says whether the pointer is still somewhere over it.
@@ -170,59 +173,67 @@ export function FileDrop({
 
   return (
     <div data-slot="file-drop" className="flex min-w-0 flex-col gap-2">
+      {/* The drop target; a click anywhere on it chooses a file too (the
+          button inside is the way for the keyboard and a screen reader). */}
       <div
-        data-slot="file-drop-target"
-        className="flex min-w-0"
+        data-slot="file-drop-zone"
+        data-dragging={dragging ? "" : undefined}
+        data-invalid={shown ? "" : undefined}
+        data-disabled={disabled ? "" : undefined}
         onDragEnter={enter}
         onDragOver={over}
         onDragLeave={leave}
         onDrop={drop}
+        onClick={() => {
+          if (!disabled) input.current?.click();
+        }}
+        className={cn(
+          "group/drop flex w-full min-w-0 cursor-pointer flex-col items-center gap-1 rounded-card border border-dashed border-line-strong bg-surface px-5 py-6 text-center",
+          "transition-[background-color,border-color] duration-fast ease-standard",
+          "hover:border-ink-faint hover:bg-subtle",
+          "data-invalid:border-bad",
+          "data-dragging:border-solid data-dragging:border-ink data-dragging:bg-subtle",
+          // Disabled: the words stay readable (muted, 4.5:1), the rest fades.
+          "data-disabled:cursor-not-allowed data-disabled:border-line data-disabled:hover:border-line data-disabled:hover:bg-surface",
+        )}
       >
+        <span
+          aria-hidden="true"
+          className="mb-2 flex size-10 items-center justify-center rounded-full bg-fill text-ink-muted transition-[background-color,color] duration-fast ease-standard group-data-disabled/drop:opacity-45 group-data-dragging/drop:bg-ink group-data-dragging/drop:text-on-ink"
+        >
+          <Icon name="upload" size={18} />
+        </span>
+        <span
+          id={labelId}
+          className="max-w-full text-sm leading-5 font-semibold break-words hyphens-auto [hyphenate-limit-chars:8_4_4] text-ink group-data-disabled/drop:text-ink-muted"
+        >
+          {label}
+        </span>
+        {description ? (
+          <span
+            id={descriptionId}
+            className="max-w-full text-xs leading-4 break-words hyphens-auto [hyphenate-limit-chars:8_4_4] text-ink-muted"
+          >
+            {description}
+          </span>
+        ) : null}
+        {/* Named by the label and its own words, so the name holds what it
+            shows (WCAG 2.5.3); its click reaches the zone's. */}
         <button
           type="button"
           {...native}
-          data-slot="file-drop-zone"
-          data-dragging={dragging ? "" : undefined}
-          data-invalid={shown ? "" : undefined}
-          aria-labelledby={labelId}
+          data-slot="file-drop-button"
+          aria-labelledby={`${labelId} ${buttonId}`}
           aria-describedby={describedBy || undefined}
           disabled={disabled}
-          onClick={() => input.current?.click()}
-          className={cn(
-            "group/drop flex w-full min-w-0 cursor-pointer flex-col items-center gap-1 rounded-card border border-dashed border-line-strong bg-surface px-5 py-6 text-center",
-            "transition-[background-color,border-color] duration-fast ease-standard outline-none focus-visible:focus-ring",
-            "hover:border-ink-faint hover:bg-subtle",
-            "data-invalid:border-bad",
-            "data-dragging:border-solid data-dragging:border-ink data-dragging:bg-subtle",
-            "disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-line-strong disabled:hover:bg-surface",
-          )}
+          className={buttonClassName({
+            variant: "secondary",
+            size: "small",
+            className: "mt-3",
+          })}
         >
-          <span
-            aria-hidden="true"
-            className="mb-2 flex size-10 items-center justify-center rounded-full bg-fill text-ink-muted transition-[background-color,color] duration-fast ease-standard group-data-dragging/drop:bg-ink group-data-dragging/drop:text-on-ink"
-          >
-            <Icon name="upload" size={18} />
-          </span>
-          <span
-            id={labelId}
-            className="max-w-full text-sm leading-5 font-semibold break-words hyphens-auto [hyphenate-limit-chars:8_4_4] text-ink"
-          >
-            {label}
-          </span>
-          {description ? (
-            <span
-              id={descriptionId}
-              className="max-w-full text-xs leading-4 break-words hyphens-auto [hyphenate-limit-chars:8_4_4] text-ink-muted"
-            >
-              {description}
-            </span>
-          ) : null}
-          {/* The button's look; the zone itself is the button. */}
-          <span
-            aria-hidden="true"
-            className="mt-3 inline-flex h-8 max-w-full min-w-0 items-center rounded-full bg-surface px-3 text-[13px] font-[560] text-ink ring-1 ring-line ring-inset"
-          >
-            <span className="min-w-0 truncate">{buttonLabel}</span>
+          <span id={buttonId} className="min-w-0 truncate">
+            {buttonLabel}
           </span>
         </button>
       </div>

@@ -257,7 +257,9 @@ function galleryTest(v: Variant): void {
     // measured its screen (its bezel is drawn from the screen's size).
     if (wanted("editor-parts")) {
       await expect(
-        page.getByTestId("gallery-file-drop-dragging"),
+        page
+          .getByTestId("gallery-file-drop-dragging")
+          .locator('xpath=ancestor::*[@data-slot="file-drop-zone"]'),
       ).toHaveAttribute("data-dragging", "");
       await expect
         .poll(() =>

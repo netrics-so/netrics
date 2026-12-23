@@ -680,7 +680,7 @@ describe("filter tiles and link tabs pass native attributes on", () => {
 });
 
 describe("the Studio's parts pass native attributes on", () => {
-  it("FileDrop: to its zone, the button; DeviceFrame: to its root", async () => {
+  it("FileDrop: to its button; DeviceFrame: to its root", async () => {
     await mount(
       <>
         <span id="why">Why</span>
@@ -707,7 +707,7 @@ describe("the Studio's parts pass native attributes on", () => {
         </DeviceFrame>
       </>,
     );
-    const zone = byTestId("drop", "file-drop-zone");
+    const zone = byTestId("drop", "file-drop-button");
     expect(zone.tagName).toBe("BUTTON");
     expect(zone.id).toBe("logo-drop");
     // The caller's own description stays first, then the zone's.

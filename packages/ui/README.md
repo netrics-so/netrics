@@ -860,19 +860,20 @@ section `editor-parts` shows each state.
 
 - `FileDrop` takes files by drop and by the file chooser: `label` (its
   name and first line), `description` (what it takes, a `ReactNode`),
-  `buttonLabel` (the words on its button look), `accept` (MIME types,
+  `buttonLabel` (the words on its button), `accept` (MIME types,
   `image/*` or extensions, as the chooser's `accept`), `maxBytes`,
   `onFiles(files)`, `error`, `disabled`, and `labels.wrongType` and
-  `labels.tooLarge`. The whole zone is one native button, so Enter and
-  Space open the chooser and a screen reader hears its label, its
-  description and its error; native attributes reach that button (the
-  caller's `aria-describedby` first). A file of another type or larger
-  than `maxBytes` is refused: `onFiles` is not called and the refusal
+  `labels.tooLarge`. A click anywhere on the zone opens the chooser, and
+  so does its one native button (Enter and Space), named by `label` and
+  `buttonLabel` together (the name holds the words the button shows,
+  WCAG 2.5.3) and described by `description` and the error; native
+  attributes reach that button (the caller's `aria-describedby` first).
+  A file of another type or larger than `maxBytes` is refused: `onFiles` is not called and the refusal
   shows as the error (with the error icon, in a polite live region)
   until a file is taken; several files are taken together or not at
   all; the caller's own `error` (an upload that failed) wins. While
-  files are dragged over it the zone turns solid ink (`data-dragging`);
-  disabled it takes nothing, by drop or by key. While it is on the
+  files are dragged over it the zone turns solid ink (`data-dragging` on
+  the zone); disabled it takes nothing, by drop or by key. While it is on the
   page, files dropped beside it are caught, so the browser does not
   open them in place of the page; other drags (text, a link) are left
   alone.
