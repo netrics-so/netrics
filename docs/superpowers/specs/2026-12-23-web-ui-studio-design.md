@@ -55,18 +55,21 @@ and overruled on the running app. The cost of overruling is under
     fails only for the reads the canvas draws from.
 11. A role without `devices:manage` sees "Show on screens" disabled with
     a reason instead of not at all.
-12. Format names follow New dashboard's device-first labels (TV,
-    Portrait, Ultra-wide, Classic, Tablet portrait, Phone) everywhere in
-    the Studio.
+12. Format names have one source that New dashboard and the Studio both
+    read: `dashboards.formatNames` in `messages/dashboards` (TV,
+    Portrait, Ultra-wide, Classic, Tablet), which gains `scroll`
+    ("Phone"); `studio.formats.names` goes. For the Studio this changes
+    one word: 3:4 is "Tablet", not "Tablet portrait".
 13. The add-widget palette stays docked at the rail's foot (two-column
     tiles, drag to place) from 1,280 px; in the compact rail it is an
     "Add widget" button that opens the same list in a popover, click to
     add, no drag.
 14. The canvas harness is a gallery page (`/gallery/studio-canvas`),
     signed in, reading the dashboard it is given.
-15. The resting overlay (faint grid lines on free cells, the canvas
-    frame's corner and shadow) keeps its exact values; everything that
-    shows only on hover, focus, selection, drag or a mark is restyled.
+15. The resting overlay (faint grid lines on free cells) keeps its exact
+    values; everything that shows only on hover, focus, selection, drag
+    or a mark is restyled. The `.editor-canvas` element, its frame rule
+    and its inline sizing stay as they are.
 16. The selection mark is a two-tone ring (2 px ink inside 1 px surface)
     so it reads on light and dark dashboard themes.
 17. Play's controls become chrome outside the `.play-mode` element; the
@@ -89,12 +92,31 @@ and overruled on the running app. The cost of overruling is under
     the page's markup) is replaced by a registry of unfinished texts in
     state, as formula drafts already are.
 25. Old `tv.css` rules that nothing reads after this stage (the filter
-    bar's and Play's controls) stay in `tv.css`; stage 6 removes them
-    with the same proof.
+    bar's `.dashboard-filter*` and Play's `.play-controls`, and the
+    overlay variables in the kept `.editor-canvas` variable block) stay
+    in `tv.css`; stage 6 removes them with the same proof.
 26. A new visual suite `studio` with its own job per engine; at most 380
-    new baselines.
+    new baselines (339 planned).
 27. TV mode's loading and error boundaries move unchanged into `tv/` and
-    join `DASHBOARD_SURFACES_WEB`.
+    join `DASHBOARD_SURFACES_WEB`. TV mode gets no layout and no read
+    before its loading state, so TV's half of #1390 (an unknown
+    dashboard answers 200) stays open.
+28. The device screen's base rules (`.device-screen`, `.device-viewport`,
+    `.device-viewport--scroll`) stay byte for byte, in a kept section
+    "Device screens" of `globals.css`, not in the package and not in
+    `tv.css` (which may not gain rules); stage 6 moves them to `tv.css`
+    with the same proof. Two new harness images prove the preview.
+29. "Edit goal" opens the goal flyout in place on the bound goal, for
+    everyone with `dashboards:update` (the Goals page's rule), replacing
+    today's link to the Goals page.
+30. Escape deselects only while the focus is in the stage (the canvas
+    or a widget on it); in the tablet sheet it moves the sheet to peek;
+    elsewhere it does what the focused control does.
+31. Back to auto is one undo step in the reducer, so it no longer asks:
+    it happens and the notice offers Undo.
+32. The slide rail keeps today's reorder code (pointer and Alt+Arrow);
+    a rows widget's columns keep Move up and Move down. No new sortable
+    list part.
 
 ## Intent
 
@@ -169,7 +191,10 @@ stage (the owner may overrule each):
    in the package, and a bottom drawer below `narrow`. Not a flyout: a
    flyout would hide the live canvas, which is the point of editing.
 6. **The editing overlay and the device frames are chrome**: admin
-   tokens, light and dark, out of `tv.css` (under decision 4).
+   tokens, light and dark. The overlay leaves `tv.css` (under decision
+   4). The device frames were never in `tv.css`: their bezels are in
+   `globals.css` ("Display modes", from line 850) beside the device
+   screen's base rules, which are surface and stay (call 28).
 7. **The filter bar** in admin pages and the Studio (#1302) and the
    dashboard page's slide tabs are rebuilt as chrome in stage 5;
    ThemePreview's label clipping (#1256) is left (a surface type-scale
@@ -203,7 +228,8 @@ stage (the owner may overrule each):
 - Tablets edit; phones review and rename.
 - The canvas, Play's slides, device screens and the scroll view render
   as they do today. The nine `tv-safety` baselines are byte-identical at
-  the end of every task.
+  the end of every task, and from Task 2 on so are the two device
+  preview images the harness adds.
 - The Studio's legacy files are gone at the end: `app/styles/studio.css`,
   the Studio's sections of `globals.css`, every `LEGACY_WEB` entry, the
   legacy goal form, connector icon, project select and the six old data
@@ -212,8 +238,8 @@ stage (the owner may overrule each):
 - The widget editors' domain logic (race guards, server refusals,
   consent, pins, drafts) survives unchanged, proven by tests written
   before the views change.
-- The Studio's address answers 404 for an unknown dashboard (#1390) and
-  shows a `PageState` when it fails (#1396).
+- The Studio's address answers 404 for an unknown dashboard (the
+  Studio's half of #1390) and shows a `PageState` when it fails (#1396).
 
 ## Non-goals
 
@@ -228,8 +254,13 @@ stage (the owner may overrule each):
   Save is the publish; "Drafts and publishing are a later option").
 - Detecting a conflict before Save (polling, presence). A conflict is
   found at Save, as today.
-- A drag-and-drop library (ADR 0015 §9: own pointer code). The new
-  `SortableList` is our own code.
+- A drag-and-drop library (ADR 0015 §9: own pointer code), and any
+  reordering that does not exist today: the rail keeps its own reorder
+  code, a rows widget's columns keep Move up and Move down, the custom
+  format's pages are not reordered (my call 32).
+- TV mode's half of #1390: TV mode keeps its loading state exactly, and
+  no clean way to answer 404 there without a read before that state was
+  found (call 27).
 - Server, API, contract or schema changes. The stage changes no endpoint.
   One API client function is added for a read the page already does on
   the server (devices, for the Show on screens refresh) if it does not
@@ -266,19 +297,20 @@ stage (the owner may overrule each):
 Stage 6 is "Cleanup and merge". The boundary, so nothing falls between
 the two:
 
-| Item                                                                                                                                                                               | Stage 5                                                   | Stage 6                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `app/styles/studio.css`                                                                                                                                                            | deleted                                                   | –                                                                                                      |
-| `globals.css`: the Studio's sections (boolean pills, status sources, Studio slides, display modes and device frames, help colour, app icon, inspector, measure fields, store note) | deleted                                                   | –                                                                                                      |
-| `globals.css`: the Signal tokens, the shared bare classes, `.tile*` and `.sparkline`, the theme preview, `a.button`                                                                | left (their last readers are not the Studio)              | moved to `tv.css` or deleted, each with its proof                                                      |
-| `globals.css` itself                                                                                                                                                               | kept                                                      | deleted or reduced to what a surface needs                                                             |
-| `tv.css`: `.studio-page` in the root lists, the canvas overlay section and its variables                                                                                           | out (the exception)                                       | –                                                                                                      |
-| `tv.css`: rules nobody reads after stage 5 (`.dashboard-filter*`, `.play-controls`, `.play-stage`, `.play-empty`)                                                                  | left, listed                                              | removed with the same byte-identical proof                                                             |
-| `LEGACY_WEB`                                                                                                                                                                       | empty                                                     | the constant and its README paragraph removed                                                          |
-| `DASHBOARD_SURFACES_WEB`                                                                                                                                                           | loses `components/studio-editor/**`                       | unchanged                                                                                              |
-| `globals-css.test.ts` (#1405)                                                                                                                                                      | redesigned for the stage's removals                       | removed with `globals.css`                                                                             |
-| Issues                                                                                                                                                                             | the ones under "Open issues this stage closes or touches" | everything else open in milestone 18, the "Stage 5:" lines of stage 1's known gaps, #1273, #1341       |
-| The merge                                                                                                                                                                          | –                                                         | method (owner), branch protection, deploy order, `ci.yml` conflicts, the whole-branch `netrics-tv` run |
+| Item                                                                                                                                                                                                | Stage 5                                                    | Stage 6                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `app/styles/studio.css`                                                                                                                                                                             | deleted                                                    | –                                                                                                                                   |
+| `globals.css`: the Studio's sections (boolean pills, status sources, Studio slides, display modes and device frames, help colour, app icon, inspector, measure fields, store note)                  | deleted                                                    | –                                                                                                                                   |
+| `globals.css`: the device screen's base rules (`.device-screen`, `.device-viewport`, `.device-viewport--scroll`)                                                                                    | kept byte for byte in a section "Device screens" (call 28) | moved to `tv.css` with the harness's device images as proof                                                                         |
+| `globals.css`: the Signal tokens, the shared bare classes, `.tile*` and `.sparkline`, the theme preview, `a.button`                                                                                 | left (their last readers are not the Studio)               | moved to `tv.css` or deleted, each with its proof                                                                                   |
+| `globals.css` itself                                                                                                                                                                                | kept                                                       | deleted or reduced to what a surface needs                                                                                          |
+| `tv.css`: `.studio-page` in the root lists and the header comment's root list, the overlay's rules (`.editor-overlay` to `.editor-empty`)                                                           | out (the exception's two changes)                          | –                                                                                                                                   |
+| `tv.css`: rules nobody reads after stage 5 (`.dashboard-filter*`, `.play-controls`; `--canvas-grid`, `--canvas-grid-strong`, `--selection-ring-strong` in the kept `.editor-canvas` variable block) | left, listed                                               | removed with the same byte-identical proof                                                                                          |
+| `LEGACY_WEB`                                                                                                                                                                                        | empty                                                      | the constant and its README paragraph removed                                                                                       |
+| `DASHBOARD_SURFACES_WEB`                                                                                                                                                                            | loses `components/studio-editor/**`                        | unchanged                                                                                                                           |
+| `globals-css.test.ts` (#1405)                                                                                                                                                                       | redesigned for the stage's removals                        | removed with `globals.css`                                                                                                          |
+| Issues                                                                                                                                                                                              | the ones under "Open issues this stage closes or touches"  | everything else open in milestone 18 (TV mode's half of #1390 included), the "Stage 5:" lines of stage 1's known gaps, #1273, #1341 |
+| The merge                                                                                                                                                                                           | –                                                          | method (owner), branch protection, deploy order, `ci.yml` conflicts, the whole-branch `netrics-tv` run                              |
 
 ## The Studio today
 
@@ -407,8 +439,10 @@ three columns `172px | 1fr | 288px` (160/264 below 1,280, 148/252 below
   "Show on screens" beside the Build flyout, the legacy goal form beside
   the goal flyout, `connector-icon` beside `ConnectorMark`, the legacy
   expression and format editors beside `ExpressionField` and
-  `FormatField`, its own `SlideThumbnail` and `FormatGlyph`; device names
-  that differ from New dashboard's format labels (#1220).
+  `FormatField`, its own `SlideThumbnail` and `FormatGlyph`; format names
+  kept in two catalogs (`studio.formats.names` and
+  `dashboards.formatNames`) that disagree on 3:4 ("Tablet portrait"
+  against New dashboard's "Tablet", #1220).
 - Size: `widget-panel.tsx` 1,991 lines with twelve components and about
   thirty props; `studio-editor.tsx` 1,466; `table-measure-fields.tsx`
   1,150; `rows-fields.tsx` 1,063. Catalogs reach the fields by prop
@@ -418,104 +452,155 @@ three columns `172px | 1fr | 288px` (160/264 below 1,280, 148/252 below
   `image-picker`, `inspector`, `play-mode`, `shared-filters`,
   `slide-rail`, `slide-settings`, `state-fields`, `use-draft-product-apps`,
   `use-metric-choices`); the chrome has no visual baseline and no axe
-  run; 24 journeys open the Studio by its address, and 15 journey files
+  run; 24 journeys open the Studio by its address, and 18 journey files
   select chrome by class or id (`.studio-rail .rail-select`,
   `.rows-fields`, `.measure-fields`, `.measure-formats`,
   `.items-fields`, `.state-fields`, `.studio-inspector …`,
   `.inspector-section`, `.group-by-choice`, `.format-chip[data-target]`,
-  `.device-viewport`, `.dashboard-filter-trigger`,
-  `.dashboard-filter-popover`, `.dashboard-filter-chips`,
+  `.dashboard-filter-trigger`, `.dashboard-filter-popover`,
+  `.dashboard-filter-chips`, `.dashboard-filter-options`,
   `.editor-widget`, `.slide-frame`, `#widget-type`, `#dashboard-name`,
   `#slide-name`, `#slide-logo-file`). Selectors on surface classes (`.sw-*`,
-  `.studio-header*`, `.slide-screen`, `.studio-offline`) are fine: the
+  `.studio-header*`, `.slide-screen`, `.studio-offline`, `.device-viewport`) are fine: the
   surface does not change.
 
 ## Hard constraints
 
 ### What a wall screen renders never changes
 
+Guiding rule of this stage: where tidying the Studio collides with "what
+a wall screen or the rendered canvas shows never changes", the
+constraint wins and the tidying moves to stage 6 or is dropped.
+
 The nine `tv-safety` baselines (`e2e/visual/tv-safety.visual.spec.ts`:
 TV mode, kiosk and Studio canvas, each on the boards `empty`, `values`
 and `widgets`) are byte-identical at the end of every task of this
 stage. No task retakes them. A task whose run shows a difference in one
-of them stops and is fixed, never re-baselined.
+of them stops and is fixed, never re-baselined. The same holds from
+Task 2 on for the two device-preview images the harness adds (below):
+eleven images in all.
 
-Inside the Studio, the canvas region is the surface: `SlideCanvas` with
-its `LiveWidget`s inside `.editor-canvas`, Play's `SlidePlayer`, the
-`.device-screen` inside a device frame, the `ScrollView` of the phone
-preview. Their markup, classes, inline styles and the `tv.css` rules
-they read do not change. Everything around them is chrome and is
-rebuilt.
+Inside the Studio these are the surface, and their markup, classes,
+inline styles and the CSS rules they read do not change:
+
+- the `.editor-canvas` element with `SlideCanvas` and its `LiveWidget`s
+  inside: the element, its class, its frame rule in `tv.css`
+  (`position: relative; flex: none; border-radius: 10px; overflow:
+hidden; box-shadow: var(--canvas-shadow)`), its inline theme style and
+  its inline sizing (for formats other than 16:9 today's `width: 100%;
+max-width: calc(70vh × ratio); margin-inline: auto` stays on it; a
+  16:9 canvas has none and fills the width it is given). Its rendered
+  box stays as today; new sizing logic goes on a wrapper outside it;
+- Play's `.play-mode` element with `.play-stage` and `SlidePlayer`
+  inside, and `.play-empty` on the "all slides are hidden" text;
+- in a device preview, the `.device-screen` element and the
+  `.device-viewport` (and `.device-viewport--scroll`) element inside it,
+  with their inline sizes and scale, and the `SlideCanvas` or
+  `ScrollView` they hold;
+- TV mode's loading and error boundaries (moved, not changed).
+
+Everything around them is chrome and is rebuilt.
 
 ### The `tv.css` exception, worded exactly
 
-`tv.css` is not edited in this stage except for these two changes, made
-in this order and each in its own task:
+`tv.css` is edited in this stage by exactly two changes and nothing
+else, after the harness exists:
 
-1. **First, the harness (Task 2), with no `tv.css` edit.** The three
-   `studio-canvas-*` checks move from the live Studio page to a
-   fixed-size test page, `/gallery/studio-canvas` (my call; see
-   "Testing"), which renders today's `EditorCanvas` unchanged in a box
-   of the same size and sub-pixel position as today's (measured on
-   today's build before anything changes: 1,364 × 768 for `empty` and
-   `values` in the 1,920 × 1,080 window, 1,764 × 757 for `widgets` in
-   2,520 × 1,080), with no `.studio-page` element above it. The task
-   is done when the three images it takes are byte-identical to the
-   committed ones, with the baseline files untouched. Only then may any
-   task change the size of the rail, the inspector or the stage.
-2. **Then, what may leave `tv.css` (Task 9 and Task 21), and nothing
-   else:**
-   - The Studio's root entry: `.studio-page` in every root list (127
-     entries in today's file) and in the header comment's list of
-     roots, with the comment's sentence that explains it ("the Studio is
-     not restyled in stage 1 …"). Task 21, once no element carries the
-     class.
-   - The editing overlay: the section "Canvas" (today from its heading
-     to the end of `.editor-empty`, lines 5246 to 5491: `.editor-canvas`'s
-     frame rule, `.editor-overlay`, `.editor-gridlines`, `.editor-grid`,
-     `.editor-gridline`, `.editor-grid-cell`, `.editor-widget*`,
-     `.editor-handle*`, `.editor-outline*`, `.editor-readout`,
-     `.editor-badge*`, `.editor-review`, `.editor-empty`) and the
-     variable block that only that section reads (the comment and the
-     `.editor-canvas { --canvas-grid; --canvas-grid-strong;
---canvas-shadow; --selection-ring-strong }` rule, today lines 284
-     to 294). Task 9.
+**First, the harness (Task 2), with no `tv.css` edit.** The three
+`studio-canvas-*` checks move from the live Studio page to a fixed-size
+test page, `/gallery/studio-canvas` (my call; see "Testing"), which
+renders today's `EditorCanvas` unchanged in a box of the same size and
+sub-pixel position as today's (measured on today's build before anything
+changes: 1,364 × 768 for `empty` and `values` in the 1,920 × 1,080
+window, 1,764 × 757 for `widgets` in 2,520 × 1,080), with no
+`.studio-page` element above it. Before it, the same task takes two new
+images of the device preview from today's live Studio, on the `values`
+board: the 9:16 auto preview on "Portrait TV" and the Phone scroll view,
+each snapped on its `.device-screen` element (the bezel is not in the
+picture), and then reproduces them on the harness
+(`?box=device-portrait` and `?box=device-scroll`). The task is done when
+all five harness images are byte-identical to the images taken from
+today's Studio (the three committed ones untouched, the two new ones
+reviewed and committed once). Only then may any task change the size of
+the rail, the inspector or the stage, or the device previews' frame.
 
-   What may not leave and does not change: `.editor-canvas` as a root in
-   every root list (it is how the widgets inside the canvas get their
-   rules); every other root; the `@keyframes` after the overlay section
-   (`studio-slide-progress`, `sw-*`), which the surfaces use; every rule
-   on `.studio-*` classes that the slide header and the canvas draw
-   (`.studio-header*`, `.studio-canvas`, `.studio-offline`, …); Play's
-   rules (`.play-mode`, `.play-stage`, `.play-controls`, `.play-empty`);
-   the device screen's rules; the filter bar's rules. Rules that nothing
-   reads after this stage stay in the file and are listed for stage 6
-   (my call).
+**Change 1 (Task 9): the overlay's rules leave.** From the section
+"Canvas" (today lines 5246 to 5491), the rules from `.editor-overlay` to
+the end of `.editor-empty`: `.editor-overlay`, `.editor-gridlines`,
+`.editor-grid`, `.editor-gridline`, `.editor-grid-cell`,
+`.editor-widget*`, `.editor-handle*`, `.editor-outline*`,
+`.editor-readout`, `.editor-badge*`, `.editor-review`, `.editor-empty`.
+The section's heading and the `.editor-canvas` frame rule at its top
+stay, and so does the `.editor-canvas` variable block (today lines 284
+to 294): the frame rule reads `--canvas-shadow` from it. Its other
+variables (`--canvas-grid`, `--canvas-grid-strong`,
+`--selection-ring-strong`) are unread afterwards and stay for stage 6.
+
+**Change 2 (Task 21): the Studio's root entry leaves.** `.studio-page`
+in every root list (127 entries in today's file) and in the header
+comment, which names the roots: the comment's list loses `.studio-page`
+and its sentence about it ("and .studio-page: the Studio is not
+restyled in stage 1 …") becomes "The Studio's editing overlay left
+this file in stage 5 of the web UI redesign." This comment edit is part
+of change 2; no other comment changes (".editor-*" stays in the
+comment's list of surface classes: `.editor-canvas` is still one).
+Task 21 makes it once no element carries the class.
+
+What does not change, whatever else this stage does: `.editor-canvas`
+as a root in every root list and its frame rule; every other root; the
+`@keyframes` after the overlay's rules (`studio-slide-progress`,
+`sw-*`); every rule on `.studio-*` classes that the slide header and the
+canvas draw (`.studio-header*`, `.studio-canvas`, `.studio-offline`,
+…); Play's rules (`.play-mode`, `.play-stage`, `.play-empty`, and
+`.play-controls`, which goes unread); `.device-viewport--scroll
+.scroll-view`; the filter bar's rules (unread). Rules nothing reads
+after this stage stay in the file and are listed for stage 6 (my call
+25).
 
 The overlay's rules move to the app's overlay component, drawn with the
 package's tokens. Its resting state, the one the `studio-canvas-*`
-images show (faint grid lines on the free cells, the canvas frame's 10 px
-corner and its shadow), keeps its exact computed values (my call): the
-grid lines sit on the dashboard's own colours, not on the admin's
-surface, so they are canvas colours, not theme colours. They enter
-`packages/ui/src/styles/tokens.css` as `--canvas-grid`,
-`--canvas-grid-strong` and `--canvas-shadow` with today's values, the
-same in both themes, and are read only by the overlay
-(`tokens.test.ts` lists them as non-text tokens). Everything that shows
-only on hover, focus, selection, a drag, a review flag, a problem or a
-cut-off label is restyled with admin tokens, light and dark (see "The
-stage").
+images show (faint grid lines on the free cells), keeps its exact
+computed values (my call 15): the grid lines sit on the dashboard's own
+colours, not on the admin's surface, so they are canvas colours, not
+theme colours. They enter `packages/ui/src/styles/tokens.css` as
+`--canvas-grid` and `--canvas-grid-strong` with today's values, the same
+in both themes, and are read only by the overlay (`tokens.test.ts` lists
+them as non-text tokens). Everything that shows only on hover, focus,
+selection, a drag, a review flag, a problem or a cut-off label is
+restyled with admin tokens, light and dark (see "The stage").
 
 The overlay is also taken out of the surface root's subtree: today it is
 a child of `.editor-canvas`, so `tv.css`'s unlayered rules for elements
 under a root would reach package components inside it. After Task 9 the
-canvas box is a chrome element (`data-slot="canvas-box"`) holding two
-siblings: `.editor-canvas` with `SlideCanvas` (unchanged) and the overlay
-group over it at the same box. The harness renders this same component,
-so the check covers the new structure.
+canvas box is a chrome wrapper (`data-slot="canvas-box"`,
+`position: relative`, sized by the stage) holding two siblings: the
+unchanged `.editor-canvas` with `SlideCanvas`, and the overlay group
+over it at exactly its box, clipped to the same 10 px corner as
+`.editor-canvas` (so grid lines near a corner draw as today). The
+harness renders this same component, so the check covers the new
+structure; the snapshot's target stays the overlay group.
 
-Each task that touches the canvas box, the overlay or `tv.css` runs the
-whole `tv-safety` spec (all nine images) and the kiosk and TV journeys.
+### The device screen's base rules (my call 28)
+
+The rules `.device-screen` (`position: relative; overflow: hidden;
+background: #000`), `.device-viewport` (`position: absolute; top: 0;
+left: 0; transform-origin: 0 0; overflow: hidden`) and
+`.device-viewport--scroll` (`overflow-y: auto; overscroll-behavior:
+contain; scrollbar-width: none`) live today in `globals.css`'s "Display
+modes" section (from line 850), which this stage deletes, and `tv.css`
+reads `.device-viewport--scroll` (`.device-viewport--scroll
+.scroll-view`). They are surface: they keep their values and class
+names, and the preview's markup keeps the classes. Their home in this
+stage is a kept section "Device screens" of `globals.css` (moved there
+unchanged when the rest of "Display modes" goes): not the package
+(they are not chrome) and not `tv.css` (which may not gain rules in this
+stage). Stage 6 moves them to `tv.css` with the two harness images as
+proof. Only the frame around the screen (bezel, stand, label, the
+device choice, page controls) is chrome and becomes `DeviceFrame`.
+
+Each task that touches the canvas box, the overlay, the device preview
+or `tv.css` runs the whole `tv-safety` spec (all eleven images) and the
+kiosk and TV journeys.
 
 ### No function lost
 
@@ -524,94 +609,94 @@ plan must map to a task and a test; "Where after" names the region of
 this design that carries it. A function is removed only by a line here
 that says so (none is).
 
-| #   | Function                                                                                                                                         | Where after                                           |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
-|     | **Page and loading**                                                                                                                             |                                                       |
-| 1   | `dashboards:update` required; others go to the dashboard page                                                                                    | route (unchanged)                                     |
-| 2   | Archived store-template original goes to its read-only path                                                                                      | route (unchanged)                                     |
-| 3   | Unknown dashboard: not found (now with status 404, #1390)                                                                                        | `studio/layout.tsx`                                   |
-| 4   | Page title "Studio" in both languages                                                                                                            | route metadata                                        |
-| 5   | The shell's menu forced minimized while open, given back on leaving                                                                              | shell (unchanged)                                     |
-| 6   | Store-template update note (four kinds: available, copy, archived, archived copy) with its link                                                  | banner slot, priority 5; overflow menu item           |
-|     | **Document and saving**                                                                                                                          |                                                       |
-| 7   | One draft of the whole dashboard; explicit Save; Ctrl/Cmd+S                                                                                      | top bar; shortcuts                                    |
-| 8   | Save sends the whole document with its version; the server's answer replaces the draft (ids, field types, re-based primary)                      | `use-studio-save.ts` (logic kept)                     |
-| 9   | During a save the draft is frozen and the editor inert                                                                                           | frame (`inert` on rail, stage, inspector)             |
-| 10  | Save refused while a check is pending (#1022)                                                                                                    | Save disabled with reason; state chip                 |
-| 11  | Save refused while a number format holds a partial currency code                                                                                 | unfinished-text registry; IssueList                   |
-| 12  | Save refused while a formula draft is not applied                                                                                                | unfinished-text registry; IssueList                   |
-| 13  | Save refused while the document has problems; problems listed, each selecting its slide and widget                                               | banner (save refused) with `IssueList`                |
-| 14  | Conflict (409 `version_conflict`): "Load theirs" (asks when dirty), "Save mine as a copy" (creates, then opens the copy's Studio)                | banner, priority 1                                    |
-| 15  | Server refusal for a rows widget's personal fields, on Save and on Save as a copy: the widget is shown, the question asked, the fields confirmed | `use-studio-save.ts` + confirmation (logic kept)      |
-| 16  | Make another format primary: saves with `primaryFormat`; refused for overflow or hidden widgets, with reasons; "Move overflow to new slides"     | stage, preview head                                   |
-| 17  | Discard (asks, destructive), focus to the heading after                                                                                          | overflow menu; confirmation                           |
-| 18  | Undo and Redo (history of 100); Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z, Ctrl/Cmd+Y outside text fields                                                     | top bar; shortcuts                                    |
-| 19  | State: Saved / Unsaved changes / Saving…                                                                                                         | state chip (plus Checking…, Offline)                  |
-| 20  | "n formats to check" for the saved version                                                                                                       | top bar, after the state chip                         |
-| 21  | Live indicator: "Live on Office wall, Kitchen" / "Not on any screen"                                                                             | top bar                                               |
-| 22  | Leave guard while dirty or a formula draft is pending                                                                                            | `useLeaveGuard(…, { history: true })`, wider (#1035)  |
-| 23  | Polite announcements of moves, uploads, formats, pages                                                                                           | live region (unchanged texts)                         |
-| 24  | API errors in the reader's language (`apiErrorMessage`)                                                                                          | banner, field errors                                  |
-|     | **Slides**                                                                                                                                       |                                                       |
-| 25  | Add a slide (at most 12, reason when full)                                                                                                       | rail head                                             |
-| 26  | Select a slide; the selected one `aria-current`                                                                                                  | rail                                                  |
-| 27  | Rename, duration (dashboard default, 5–3,600 s), show on screens (enabled)                                                                       | Slide tab                                             |
-| 28  | Background image with dim 0–80 %                                                                                                                 | Slide tab                                             |
-| 29  | Slide logo: its own or the dashboard's                                                                                                           | Slide tab                                             |
-| 30  | Scope per shared filter (#707)                                                                                                                   | Slide tab                                             |
-| 31  | Reorder: Alt+Arrow, pointer drag, Move up / Move down                                                                                            | rail (`SortableList`); Slide tab menu                 |
-| 32  | Duplicate; delete (the last slide cannot go)                                                                                                     | Slide tab menu; rail row menu; Delete key in the rail |
-| 33  | Rail facts: count, total rotation time, seconds, hidden, "check", cut-off count, thumbnail                                                       | rail                                                  |
-|     | **Widgets**                                                                                                                                      |                                                       |
-| 34  | Add by click (first free spot) or by dragging onto the canvas (outline, readout, blocked in the warning colour); blocked types with their reason | add-widget palette / popover                          |
-| 35  | Select, move, resize by pointer (8 handles, snap to cells, no overlap)                                                                           | stage overlay                                         |
-| 36  | Arrows move, Shift+Arrows resize, Delete/Backspace delete (in a custom format: hide), Escape deselect                                            | stage overlay keys                                    |
-| 37  | Copy, paste (also onto another slide), duplicate: Ctrl/Cmd+C, V, D and buttons; primary format only                                              | status line; shortcuts                                |
-| 38  | Done; Delete                                                                                                                                     | inspector footer                                      |
-| 39  | Change type, with blocked types and their reasons; a rows type waits for its consent; proposed filter mappings come along                        | Type Combobox (Data tab)                              |
-| 40  | Title with "shown as …" preview and its fit warning                                                                                              | inspector, above the tabs                             |
-| 41  | Position line ("column 5, row 2, 4 × 3", per format and page)                                                                                    | inspector head description; Layout tab                |
-| 42  | Problems of the widget                                                                                                                           | inspector `IssueList`                                 |
-| 43  | Fit check at the foot (fits / cut / partial)                                                                                                     | Layout tab                                            |
-| 44  | "Content changes apply in every format" note while a custom format is edited                                                                     | inspector, above the tabs                             |
-| 45  | Per-type fields: every row of "Widget editors"                                                                                                   | Data/Content and Style tabs                           |
-| 46  | Filter exclusions (which dashboard filters do not apply)                                                                                         | Data tab                                              |
-| 47  | Readability ("cut off on TVs") marks on widgets, counts on slides                                                                                | overlay marks; rail                                   |
-| 48  | Review flags on auto-placed widgets; "Looks good" per widget and for all                                                                         | overlay marks; custom format head; Layout tab         |
-|     | **Dashboard**                                                                                                                                    |                                                       |
-| 49  | Name; project (archived ones shown)                                                                                                              | Dashboard tab                                         |
-| 50  | Theme (built-in and custom groups), "Edit themes" link                                                                                           | Dashboard tab                                         |
-| 51  | Accent override: picker, hex field, contrast hint (#1327)                                                                                        | Dashboard tab (`ColorField`)                          |
-| 52  | Logo; show header                                                                                                                                | Dashboard tab                                         |
-| 53  | Rotation: auto-advance (with "only the first slide shows"), default duration, transition fade/none                                               | Dashboard tab                                         |
-| 54  | Dashboard-level problems                                                                                                                         | Dashboard tab `IssueList`                             |
-| 55  | Shared filters: define (type, label), map to model dimensions or table fields per source, remove; orphaned mappings removable                    | Filters tab                                           |
-| 56  | Filter preview values in the filter bar, reset when the filters change                                                                           | filter bar                                            |
-|     | **Images**                                                                                                                                       |                                                       |
-| 57  | Upload PNG/JPEG/WebP up to 1 MiB, by button and by drop                                                                                          | Choose image flyout (`FileDrop`)                      |
-| 58  | Library with sizes; delete (refused while in use)                                                                                                | Choose image flyout                                   |
-| 59  | "Use app icon" (#226); app icons the server stores join the library                                                                              | Choose image flyout                                   |
-| 60  | An upload that lands after its target changed is dropped (#1022, #1035)                                                                          | `image-field` logic kept, generation fixed            |
-|     | **Formats (ADR 0017)**                                                                                                                           |                                                       |
-| 61  | Format switcher: primary, others, Phone (scroll view); state per tab; "n to review"; warnings; screens marker                                    | stage head                                            |
-| 62  | All formats overview                                                                                                                             | stage head toggle                                     |
-| 63  | Read-only device preview with device choice (TV, TV portrait, wide monitor, monitor, portrait monitor, tablet landscape and portrait, phone)     | stage, `DeviceFrame`                                  |
-| 64  | Customize a format for a slide; Back to auto (asks)                                                                                              | preview head; custom format head                      |
-| 65  | Custom format editing: move, resize, pages add/remove (remove only empty), move widget to page, hide in this format, hidden list with "Show"     | stage; Layout tab                                     |
-| 66  | Readability warnings per format with "show" links                                                                                                | preview; switcher tab marks                           |
-| 67  | Screen markers from paired devices                                                                                                               | switcher tab marks                                    |
-| 68  | Page stepping in previews and custom formats                                                                                                     | stage head                                            |
-|     | **Play and screens**                                                                                                                             |                                                       |
-| 69  | Play the draft's rotation full screen; arrows step, Space pauses, Escape ends; "all slides hidden" state                                         | Play                                                  |
-| 70  | Show on screens: tick screens, unsaved changes are not shown, moving a scoped screen clears its scope, "Connect a TV"                            | `ShowOnScreensFlyout`                                 |
-|     | **Goals, measures, consent**                                                                                                                     |                                                       |
-| 71  | New goal / Edit goal from a gauge (`dashboards:create` for new); the goal joins the list and binds the widget                                    | `GoalFlyout`                                          |
-| 72  | Compare "Save as measure": check, preview, create, open the model, check again, start over, bound measure                                        | compare fields (views rebuilt, flow kept)             |
-| 73  | Rows: personal-field consent before a rows widget is made or changed                                                                             | confirmation (logic kept)                             |
-| 74  | Review: "Hide this review" (calls the API at once)                                                                                               | review fields (now asks)                              |
-| 75  | Discard, Load theirs and Save as a copy wait for pending checks, as Save does (#1022)                                                            | disabled with the reason; `use-studio-save.ts`        |
-| 76  | The canvas shows live data (polled as on TV) with the shared filters' preview values and each slide's scope                                      | stage (surface unchanged)                             |
-| 77  | Selecting a slide starts its formats on their first page; the format view follows the selection                                                  | stage (`formatViewReducer` kept)                      |
+| #   | Function                                                                                                                                                       | Where after                                                                   |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+|     | **Page and loading**                                                                                                                                           |                                                                               |
+| 1   | `dashboards:update` required; others go to the dashboard page                                                                                                  | route (unchanged)                                                             |
+| 2   | Archived store-template original goes to its read-only path                                                                                                    | route (unchanged)                                                             |
+| 3   | Unknown dashboard: not found (in the Studio now with status 404, #1390)                                                                                        | `studio/layout.tsx`                                                           |
+| 4   | Page title "Studio" in both languages                                                                                                                          | route metadata                                                                |
+| 5   | The shell's menu forced minimized while open, given back on leaving                                                                                            | shell (unchanged)                                                             |
+| 6   | Store-template update note (four kinds: available, copy, archived, archived copy) with its link                                                                | banner slot, priority 5; overflow menu item                                   |
+|     | **Document and saving**                                                                                                                                        |                                                                               |
+| 7   | One draft of the whole dashboard; explicit Save; Ctrl/Cmd+S                                                                                                    | top bar; shortcuts                                                            |
+| 8   | Save sends the whole document with its version; the server's answer replaces the draft (ids, field types, re-based primary)                                    | `use-studio-save.ts` (logic kept)                                             |
+| 9   | During a save the draft is frozen and the editor inert                                                                                                         | frame (`inert` on rail, stage, inspector)                                     |
+| 10  | Save refused while a check is pending (#1022)                                                                                                                  | Save disabled with reason; state chip                                         |
+| 11  | Save refused while a number format holds a partial currency code                                                                                               | unfinished-text registry; IssueList                                           |
+| 12  | Save refused while a formula draft is not applied                                                                                                              | unfinished-text registry; IssueList                                           |
+| 13  | Save refused while the document has problems; problems listed, each selecting its slide and widget                                                             | banner (save refused) with `IssueList`                                        |
+| 14  | Conflict (409 `version_conflict`): "Load theirs" (asks when dirty), "Save mine as a copy" (creates, then opens the copy's Studio)                              | banner, priority 1                                                            |
+| 15  | Server refusal for a rows widget's personal fields, on Save and on Save as a copy: the widget is shown, the question asked, the fields confirmed               | `use-studio-save.ts` + confirmation (logic kept)                              |
+| 16  | Make another format primary: saves with `primaryFormat`; refused for overflow or hidden widgets, with reasons; "Move overflow to new slides"                   | stage, preview head                                                           |
+| 17  | Discard (asks, destructive), focus to the heading after                                                                                                        | overflow menu; confirmation                                                   |
+| 18  | Undo and Redo (history of 100); Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z, Ctrl/Cmd+Y outside text fields                                                                   | top bar; shortcuts                                                            |
+| 19  | State: Saved / Unsaved changes / Saving…                                                                                                                       | state chip (plus Checking…, Offline)                                          |
+| 20  | "n formats to check" for the saved version                                                                                                                     | top bar, after the state chip                                                 |
+| 21  | Live indicator: "Live on Office wall, Kitchen" / "Not on any screen"                                                                                           | top bar                                                                       |
+| 22  | Leave guard while dirty or a formula draft is pending                                                                                                          | `useLeaveGuard(…, { history: true })`, wider (#1035)                          |
+| 23  | Polite announcements of moves, uploads, formats, pages                                                                                                         | live region (unchanged texts)                                                 |
+| 24  | API errors in the reader's language (`apiErrorMessage`)                                                                                                        | banner, field errors                                                          |
+|     | **Slides**                                                                                                                                                     |                                                                               |
+| 25  | Add a slide (at most 12, reason when full)                                                                                                                     | rail head                                                                     |
+| 26  | Select a slide; the selected one `aria-current`                                                                                                                | rail                                                                          |
+| 27  | Rename, duration (dashboard default, 5–3,600 s), show on screens (enabled)                                                                                     | Slide tab                                                                     |
+| 28  | Background image with dim 0–80 %                                                                                                                               | Slide tab                                                                     |
+| 29  | Slide logo: its own or the dashboard's                                                                                                                         | Slide tab                                                                     |
+| 30  | Scope per shared filter (#707)                                                                                                                                 | Slide tab                                                                     |
+| 31  | Reorder: Alt+Arrow, pointer drag, Move up / Move down                                                                                                          | rail (today's reorder code); Slide tab menu                                   |
+| 32  | Duplicate; delete (the last slide cannot go)                                                                                                                   | Slide tab menu; rail row menu; Delete key in the rail                         |
+| 33  | Rail facts: count, total rotation time, seconds, hidden, "check", cut-off count, thumbnail                                                                     | rail                                                                          |
+|     | **Widgets**                                                                                                                                                    |                                                                               |
+| 34  | Add by click (first free spot) or by dragging onto the canvas (outline, readout, blocked in the warning colour); blocked types with their reason               | add-widget palette / popover                                                  |
+| 35  | Select, move, resize by pointer (8 handles, snap to cells, no overlap)                                                                                         | stage overlay                                                                 |
+| 36  | Arrows move, Shift+Arrows resize, Delete/Backspace delete (in a custom format: hide), Escape deselect (focus on the canvas)                                    | stage overlay keys                                                            |
+| 37  | Copy, paste (also onto another slide), duplicate: Ctrl/Cmd+C, V, D and buttons; primary format only                                                            | status line; shortcuts                                                        |
+| 38  | Done; Delete                                                                                                                                                   | inspector footer                                                              |
+| 39  | Change type, with blocked types and their reasons; a rows type waits for its consent; proposed filter mappings come along                                      | Type Combobox (Data tab)                                                      |
+| 40  | Title with "shown as …" preview and its fit warning                                                                                                            | inspector, above the tabs                                                     |
+| 41  | Position line ("column 5, row 2, 4 × 3", per format and page)                                                                                                  | inspector head description; Layout tab                                        |
+| 42  | Problems of the widget                                                                                                                                         | inspector `IssueList`                                                         |
+| 43  | Fit check at the foot (fits / cut / partial)                                                                                                                   | Layout tab                                                                    |
+| 44  | "Content changes apply in every format" note while a custom format is edited                                                                                   | inspector, above the tabs                                                     |
+| 45  | Per-type fields: every row of "Widget editors"                                                                                                                 | Data/Content and Style tabs                                                   |
+| 46  | Filter exclusions (which dashboard filters do not apply)                                                                                                       | Data tab                                                                      |
+| 47  | Readability ("cut off on TVs") marks on widgets, counts on slides                                                                                              | overlay marks; rail                                                           |
+| 48  | Review flags on auto-placed widgets; "Looks good" per widget and for all                                                                                       | overlay marks; custom format head; Layout tab                                 |
+|     | **Dashboard**                                                                                                                                                  |                                                                               |
+| 49  | Name; project (archived ones shown)                                                                                                                            | Dashboard tab                                                                 |
+| 50  | Theme (built-in and custom groups), "Edit themes" link                                                                                                         | Dashboard tab                                                                 |
+| 51  | Accent override: picker, hex field, contrast hint (#1327)                                                                                                      | Dashboard tab (`ColorField`)                                                  |
+| 52  | Logo; show header                                                                                                                                              | Dashboard tab                                                                 |
+| 53  | Rotation: auto-advance (with "only the first slide shows"), default duration, transition fade/none                                                             | Dashboard tab                                                                 |
+| 54  | Dashboard-level problems                                                                                                                                       | Dashboard tab `IssueList`                                                     |
+| 55  | Shared filters: define (type, label), map to model dimensions or table fields per source, remove; orphaned mappings removable                                  | Filters tab                                                                   |
+| 56  | Filter preview values in the filter bar, reset when the filters change                                                                                         | filter bar                                                                    |
+|     | **Images**                                                                                                                                                     |                                                                               |
+| 57  | Upload PNG/JPEG/WebP up to 1 MiB, by button and by drop                                                                                                        | Choose image flyout (`FileDrop`)                                              |
+| 58  | Library with sizes; delete (refused while in use)                                                                                                              | Choose image flyout                                                           |
+| 59  | "Use app icon" (#226); app icons the server stores join the library                                                                                            | Choose image flyout                                                           |
+| 60  | An upload that lands after its target changed is dropped (#1022, #1035)                                                                                        | `image-field` logic kept, generation fixed                                    |
+|     | **Formats (ADR 0017)**                                                                                                                                         |                                                                               |
+| 61  | Format switcher: primary, others, Phone (scroll view); state per tab; "n to review"; warnings; screens marker                                                  | stage head                                                                    |
+| 62  | All formats overview                                                                                                                                           | stage head toggle                                                             |
+| 63  | Read-only device preview with device choice (TV, TV portrait, wide monitor, monitor, portrait monitor, tablet landscape and portrait, phone)                   | stage, `DeviceFrame`                                                          |
+| 64  | Customize a format for a slide; Back to auto (asks today; one undo step)                                                                                       | preview head; custom format head; no question, Undo (call 31)                 |
+| 65  | Custom format editing: move, resize, pages add/remove (remove only empty), move widget to page, hide in this format, hidden list with "Show"                   | stage; Layout tab                                                             |
+| 66  | Readability warnings per format with "show" links                                                                                                              | preview; switcher tab marks                                                   |
+| 67  | Screen markers from paired devices                                                                                                                             | switcher tab marks                                                            |
+| 68  | Page stepping in previews and custom formats                                                                                                                   | stage head                                                                    |
+|     | **Play and screens**                                                                                                                                           |                                                                               |
+| 69  | Play the draft's rotation full screen; arrows step, Space pauses, Escape ends; "all slides hidden" state                                                       | Play                                                                          |
+| 70  | Show on screens: tick screens, unsaved changes are not shown, moving a scoped screen clears its scope, "Connect a TV"                                          | `ShowOnScreensFlyout`                                                         |
+|     | **Goals, measures, consent**                                                                                                                                   |                                                                               |
+| 71  | New goal from a gauge (`dashboards:create`, a dialog in the Studio; the goal joins the list and binds the widget); "Edit goal", today a link to the Goals page | `GoalFlyout`; "Edit goal" opens it in place for `dashboards:update` (call 29) |
+| 72  | Compare "Save as measure": check, preview, create, open the model, check again, start over, bound measure                                                      | compare fields (views rebuilt, flow kept)                                     |
+| 73  | Rows: personal-field consent before a rows widget is made or changed                                                                                           | confirmation (logic kept)                                                     |
+| 74  | Review: "Hide this review" (calls the API at once)                                                                                                             | review fields (now asks)                                                      |
+| 75  | Discard, Load theirs and Save as a copy wait for pending checks, as Save does (#1022)                                                                          | disabled with the reason; `use-studio-save.ts`                                |
+| 76  | The canvas shows live data (polled as on TV) with the shared filters' preview values and each slide's scope                                                    | stage (surface unchanged)                                                     |
+| 77  | Selecting a slide starts its formats on their first page; the format view follows the selection                                                                | stage (`formatViewReducer` kept)                                              |
 
 ### Leave guard for every dirty state
 
@@ -670,7 +755,7 @@ Save. Rebuild the frame as a package part that sizes its regions by the
 four widths, rebuild every control from the package, organise the
 inspector per widget (Data, Style, Layout), one banner slot, the dark
 theme, a tablet and a phone design. The cost: every chrome file is
-rewritten, 14 journeys move off class and id selectors first, and the
+rewritten, 18 journey files move off class and id selectors first, and the
 canvas check must move to a fixed-size page before the chrome may change
 size.
 
@@ -930,7 +1015,10 @@ words); an `IconButton` `plus` "Add slide" (disabled with "A dashboard
 has at most 12 slides." when full). In the compact rail the head is the
 add button only; the count is in the button's tooltip.
 
-**List**: a `SortableList` (new, in the package) of slide rows. A row
+**List**: the slide rows, reordered by today's code (pointer drag with
+its insertion target and Alt+Arrow, `insertionIndex` and
+`reorderTarget` from `web/lib/studio-document.ts`), moved unchanged into
+`se/rail/use-slide-reorder.ts` (my call 32: no new sortable part). A row
 is one button that selects the slide (`aria-current="true"` on the
 selected one) and holds:
 
@@ -940,8 +1028,8 @@ selected one) and holds:
 - a second line: "12 s" and, as `StatusChip`s, "Hidden", "Check" (a
   problem, warning tone), "2 cut off" (warning tone);
 - a drag handle (`grip` icon) at the row's start, visible on hover and
-  focus and always on touch; the handle is the `SortableList`'s, so the
-  reorder announcements and keys are the list's (below);
+  focus and always on touch, hidden from assistive technology as today
+  (the keys below are the accessible way);
 - a row menu (`IconButton` `more`, on hover and focus, always on touch):
   Duplicate, Move up, Move down, Delete (disabled with "A dashboard needs
   at least one slide." on the last one).
@@ -989,8 +1077,9 @@ One row, 48 px, wrapping to two below 1,020 px:
 - **Format switcher**: the package's `Tabs` (with its edge fade on
   overflow), one `TabsTrigger` per target in `previewTargets()` order:
   the primary format first, the others, Phone last. Each trigger: the
-  `RatioGlyph` (Phone: `scroll`), the device-first name (TV, Portrait,
-  Ultra-wide, Classic, Tablet portrait, Phone; my call, #1220) and a
+  `RatioGlyph` (Phone: `scroll`), the format's name from the shared
+  catalog (TV, Portrait, Ultra-wide, Classic, Tablet, Phone; my call
+  12, #1220) and a
   second, quieter line: "Primary", "Auto", "Custom", or for Phone
   "Scroll view". `count` shows "n to review" as a figure with its words
   in the name; `problem` marks readability warnings ("needs
@@ -1018,15 +1107,22 @@ One of four views, as today:
    format's aspect ratio that fits the stage's body less its padding,
    centred, never larger than the format's reference size (1,920 px wide
    for 16:9); it follows the stage's size live (a `ResizeObserver`, no
-   transition). This replaces today's `max-width: 70vh × ratio` rule,
-   which moves out of `EditorCanvas` into the stage (`use-stage-fit.ts`).
-   The harness passes its box explicitly.
+   transition). The fit is computed by `use-stage-fit.ts` and set on the
+   canvas box, a wrapper outside `.editor-canvas`. The `.editor-canvas`
+   element inside keeps today's inline sizing as it is: a 16:9 canvas has
+   none and fills the box's width; any other format keeps `width: 100%;
+max-width: calc(70vh × ratio); margin-inline: auto` (my call 15), so
+   where that cap is smaller than the box it still applies, as today. The
+   harness gives the wrapper today's box.
 2. **Custom format editor**: the same canvas box on the format's grid,
    with its head (below).
 3. **Device preview** (a non-primary format in auto, or Phone):
-   `DeviceFrame` (new, in the package) around the read-only
-   `.device-screen` with `SlideCanvas`, or around `ScrollView` for Phone;
-   fitted like the canvas; readability warnings under it as an
+   `DeviceFrame` (new, in the package: the bezel, stand and label only)
+   around today's read-only `.device-screen` > `.device-viewport` (with
+   `--scroll` for Phone) and its `SlideCanvas` or `ScrollView`, with
+   today's inline sizes and scale (`frameLayout()`, unchanged); the
+   frame is fitted to the stage, the screen inside is not restyled (call
+   28); readability warnings under it as an
    `IssueList` whose items select the widget in the primary format ("show"
    today).
 4. **All formats**: a `CardGrid` (`minColumnWidth` 280 px) of
@@ -1041,17 +1137,17 @@ canvas help text, focusable with `tabIndex` -1) sits over
 `.editor-canvas` in the canvas box, as a sibling (see the `tv.css`
 exception). Its parts, in admin tokens, light and dark:
 
-| Part                             | Resting (in the `studio-canvas-*` images)                | Restyled                                                                                                                                                      |
-| -------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Grid lines on free cells         | 1 px `--canvas-grid`, 4 px corner (today's values, kept) | –                                                                                                                                                             |
-| Canvas frame                     | 10 px corner, `--canvas-shadow` (kept)                   | –                                                                                                                                                             |
-| Widget button                    | transparent, no border                                   | hover: 1.5 px ring `ink` at 60 %; focus-visible and selected: two-tone ring (2 px `ink` inside 1 px `surface`), my call                                       |
-| Handles (8)                      | not shown                                                | 10 px squares, `surface` fill, 1.5 px `ink` border, `rounded-small`/2; 24 × 24 px hit area under `pointer: coarse`                                            |
-| Grid cells while dragging        | not shown                                                | 1 px dashed `--canvas-grid-strong` (kept value: it sits on the slide)                                                                                         |
-| Drop outline and readout         | not shown                                                | 2 px `ink` outline on `ink` at 15 %; readout a small `bg-ink text-on-ink` label; blocked: `warn` outline on `warn-tint`, readout `bg-warn text-warn-ink`      |
-| Problem                          | not shown in the boards                                  | 1.5 px dashed `warn` ring                                                                                                                                     |
-| Cut-off label badge, review flag | not shown in the boards                                  | a `StatusChip`-like badge (warning; review in `info`), at the widget's bottom end; on the selected widget outside the box                                     |
-| Empty slide                      | not shown in the boards                                  | an `EmptyState` over the canvas: "This slide is empty", "Add a widget from the list, or drag one here." and an "Add widget" button that opens the add popover |
+| Part                                               | Resting (in the `studio-canvas-*` images)                      | Restyled                                                                                                                                                      |
+| -------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Grid lines on free cells                           | 1 px `--canvas-grid`, 4 px corner (today's values, kept)       | –                                                                                                                                                             |
+| Canvas frame (`.editor-canvas`'s rule in `tv.css`) | 10 px corner, `--canvas-shadow` (unchanged, stays in `tv.css`) | –                                                                                                                                                             |
+| Widget button                                      | transparent, no border                                         | hover: 1.5 px ring `ink` at 60 %; focus-visible and selected: two-tone ring (2 px `ink` inside 1 px `surface`), my call                                       |
+| Handles (8)                                        | not shown                                                      | 10 px squares, `surface` fill, 1.5 px `ink` border, `rounded-small`/2; 24 × 24 px hit area under `pointer: coarse`                                            |
+| Grid cells while dragging                          | not shown                                                      | 1 px dashed `--canvas-grid-strong` (kept value: it sits on the slide)                                                                                         |
+| Drop outline and readout                           | not shown                                                      | 2 px `ink` outline on `ink` at 15 %; readout a small `bg-ink text-on-ink` label; blocked: `warn` outline on `warn-tint`, readout `bg-warn text-warn-ink`      |
+| Problem                                            | not shown in the boards                                        | 1.5 px dashed `warn` ring                                                                                                                                     |
+| Cut-off label badge, review flag                   | not shown in the boards                                        | a `StatusChip`-like badge (warning; review in `info`), at the widget's bottom end; on the selected widget outside the box                                     |
+| Empty slide                                        | not shown in the boards                                        | an `EmptyState` over the canvas: "This slide is empty", "Add a widget from the list, or drag one here." and an "Add widget" button that opens the add popover |
 
 Pointer: today's code (press, 4 px threshold, pointer capture, snap,
 refuse overlap, the outline in the warning colour) is kept as it is. On
@@ -1060,7 +1156,12 @@ pointer code moves and resizes (my call: yes).
 
 Keys on a focused widget, unchanged: arrows move by a cell, Shift+Arrows
 resize, Delete and Backspace delete (in a custom format: hide), Escape
-deselects and puts the focus on the overlay group; Tab moves through the
+deselects and puts the focus on the overlay group. Escape deselects only
+while the focus is in the stage (the overlay group, a widget on it, or
+the stage's own controls; my call 30): in the inspector, the rail, the
+bar or a field it does what that control does, and in the tablet sheet
+it moves the sheet to peek. It is a key handler on the stage region,
+never on the document. Tab moves through the
 widgets in reading order (row, then column). With the clipboard:
 Ctrl/Cmd+C, V, D (primary format only). Every move is announced as
 today. The Layout tab's number fields are the other keyboard way to
@@ -1082,7 +1183,9 @@ box: "9:16 arranged by hand for this slide" with a `RatioGlyph`; the
 page tabs (`Tabs`, "Page 1 of 2", …) with "Add page" (`IconButton`
 `plus`) and "Remove page 2" (`IconButton` `trash`, disabled with "Only
 an empty page can be removed." while it holds widgets); "Back to auto"
-(ghost, asks: "Arrange 9:16 automatically again?", today's text); when
+(ghost; it asks today, but the reducer records it as one undo step, so
+it no longer asks: it happens and the notice "9:16 is arranged
+automatically again." offers Undo; my call 31); when
 widgets are flagged for review, a line "3 widgets were placed for you.
 Check them." with "Looks good for all" (ghost). The hidden widgets of
 this format are a list under the canvas ("Hidden in 9:16"), each with
@@ -1232,25 +1335,25 @@ metrics, models, tables, time zones, goals, dimension values) are
 choices shown at once are `SegmentedControl`s. A list read in the
 browser that fails is the control's `loadError` with "Try again".
 
-| Type                        | Data / Content tab                                                                                                                                                                                                                                                                                                                                                                                                                            | Style tab                                                                                                                                                                           |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| metric                      | Type; Source (`Combobox` of connections); Metric (`Combobox`); Aggregation (`Select`, when more than one); Period (`Select`, first option "Dashboard's period"); App or site (`Combobox` with "All apps", when the metric has resources); Currency (`Select`: display, exact, converted, when an amount); Filters (dimension filters as chips with an "Add filter" `Combobox`); Dashboard filters (`CheckboxGroup` "Applies", the exclusions) | Show change (`Switch`); Sparkline (`Switch`)                                                                                                                                        |
-| line                        | as metric                                                                                                                                                                                                                                                                                                                                                                                                                                     | Previous period (`Switch`); Axis labels (`Switch`)                                                                                                                                  |
-| bar                         | as metric, plus Group by (`Select`) and Bars (`NumberField`, today's limits)                                                                                                                                                                                                                                                                                                                                                                  | – (the tab says "Nothing to style for this type.")                                                                                                                                  |
-| table                       | as metric, plus Group by and Rows (`NumberField`)                                                                                                                                                                                                                                                                                                                                                                                             | Change column (`Switch`); "Others" row (`Switch`)                                                                                                                                   |
-| compare                     | Type; two `InspectorSection`s "Top" and "Bottom" (numerator, denominator), each with the metric fields; Show as (`SegmentedControl` Percent / Ratio); Ratio label (`Input`, ratio only); Dashboard filters; section "Save as measure" (the flow, below)                                                                                                                                                                                       | Change (`Switch`)                                                                                                                                                                   |
-| measure, model-bound        | Type; Source (`Combobox` of models and tables, each with its `ConnectorMark`, grouped "Models" and "Tables"); Version (`Select`: "Follow the latest", or a pinned version); Measures (`Combobox multiple`); Split by (`Select`); Time grain (`Select`); Limit (`NumberField`); Filter (`ExpressionField`); Period filters; Filter mappings; Chart interaction (#490)                                                                          | View (`SegmentedControl` Value / Line / Bars / Table, with icons); per view its options (as today); Number formats (`FormatField` per measure)                                      |
-| measure, table-bound (#947) | as model-bound, the source a table with its pin and kind (manual / prepared), values (field and aggregation), mappings proposed on choosing a table (one undo step, #1016)                                                                                                                                                                                                                                                                    | as model-bound                                                                                                                                                                      |
-| rows                        | Type; Source (model, prepared table or table, with `ConnectorMark`); Columns (`SortableList`: per column Label `Input`, Format `FormatField`, remove `IconButton`; "Add column" `Combobox`); Sort by (`Select`) and Direction (`SegmentedControl` Ascending / Descending); Limit (`NumberField`); Filter (`ExpressionField`); the personal-field consent (asks)                                                                               | Number formats (`FormatField` per number column)                                                                                                                                    |
-| items                       | Type; Model (`Combobox`)                                                                                                                                                                                                                                                                                                                                                                                                                      | Layout (`SegmentedControl` Grid / Rotate); Count (`NumberField`); Seconds per item (`NumberField`, s, rotate only); Image fit (`SegmentedControl` Fit / Fill); Show time (`Switch`) |
-| state                       | Type; Model (`Combobox`); Item (`Combobox`); Mapping (as today, per state a `Select`)                                                                                                                                                                                                                                                                                                                                                         | Layout (`SegmentedControl` Single / List); Limit (`NumberField`, list only); Show changed (`Switch`)                                                                                |
-| gauge                       | Type; Goal (`Combobox` of goals with progress as description; create option "New goal…" with `dashboards:create`, opens `GoalFlyout`); "Edit goal" (secondary, opens `GoalFlyout` on that goal; disabled with a reason without the right)                                                                                                                                                                                                     | Show time left (`Switch`)                                                                                                                                                           |
-| review                      | Type; Connection (`Select` of connections with reviews); App (`Combobox` with "All apps"); Lowest rating (`SegmentedControl` 1 to 5 stars); Only with text (`Switch`); "Hide this review" (ghost danger, asks: "Hide this review on every screen?", then calls the API)                                                                                                                                                                       | Show author (`Switch`); App icon (`Switch`)                                                                                                                                         |
-| status                      | Type; Sources (`RadioGroup` "All sources" / "Chosen sources", and under the second a `CheckboxGroup` of connections, at most today's number, the rest disabled once it is reached, the limit in words as the group's description)                                                                                                                                                                                                             | Show age (`Switch`)                                                                                                                                                                 |
-| text                        | Type; Text (`Textarea`, 500 characters, the count as description, the preview under it as today's `TextPreview`)                                                                                                                                                                                                                                                                                                                              | Size (`SegmentedControl` Body / Heading / Display); Align (`SegmentedControl` with `align-start/center/end` icons)                                                                  |
-| clock                       | Type; Time zone (`Combobox`: "Viewer's time zone" first, then the IANA zones)                                                                                                                                                                                                                                                                                                                                                                 | Hours (`SegmentedControl` 24 h / 12 h); Show date (`Switch`); Date style (`Select`, with a date); Show zone (`Switch`)                                                              |
-| countdown                   | Type; Date (`Input type="date"`), Time (`Input type="time"`); Time zone (`Combobox`)                                                                                                                                                                                                                                                                                                                                                          | Show target (`Switch`); Done text (`Input`)                                                                                                                                         |
-| image                       | Type; Image (`ImageField`, with "Use app icon" in its flyout)                                                                                                                                                                                                                                                                                                                                                                                 | Fit (`SegmentedControl` Fit / Fill); Align (`SegmentedControl`, icons)                                                                                                              |
+| Type                        | Data / Content tab                                                                                                                                                                                                                                                                                                                                                                                                                                           | Style tab                                                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| metric                      | Type; Source (`Combobox` of connections); Metric (`Combobox`); Aggregation (`Select`, when more than one); Period (`Select`, first option "Dashboard's period"); App or site (`Combobox` with "All apps", when the metric has resources); Currency (`Select`: display, exact, converted, when an amount); Filters (dimension filters as chips with an "Add filter" `Combobox`); Dashboard filters (a `FieldGroup` "Applies" of `Checkbox`es, the exclusions) | Show change (`Switch`); Sparkline (`Switch`)                                                                                                                                        |
+| line                        | as metric                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Previous period (`Switch`); Axis labels (`Switch`)                                                                                                                                  |
+| bar                         | as metric, plus Group by (`Select`) and Bars (`NumberField`, today's limits)                                                                                                                                                                                                                                                                                                                                                                                 | – (the tab says "Nothing to style for this type.")                                                                                                                                  |
+| table                       | as metric, plus Group by and Rows (`NumberField`)                                                                                                                                                                                                                                                                                                                                                                                                            | Change column (`Switch`); "Others" row (`Switch`)                                                                                                                                   |
+| compare                     | Type; two `InspectorSection`s "Top" and "Bottom" (numerator, denominator), each with the metric fields; Show as (`SegmentedControl` Percent / Ratio); Ratio label (`Input`, ratio only); Dashboard filters; section "Save as measure" (the flow, below)                                                                                                                                                                                                      | Change (`Switch`)                                                                                                                                                                   |
+| measure, model-bound        | Type; Source (`Combobox` of models and tables, each with its `ConnectorMark`, grouped "Models" and "Tables"); Version (`Select`: "Follow the latest", or a pinned version); Measures (`Combobox multiple`); Split by (`Select`); Time grain (`Select`); Limit (`NumberField`); Filter (`ExpressionField`); Period filters; Filter mappings; Chart interaction (#490)                                                                                         | View (`SegmentedControl` Value / Line / Bars / Table, with icons); per view its options (as today); Number formats (`FormatField` per measure)                                      |
+| measure, table-bound (#947) | as model-bound, the source a table with its pin and kind (manual / prepared), values (field and aggregation), mappings proposed on choosing a table (one undo step, #1016)                                                                                                                                                                                                                                                                                   | as model-bound                                                                                                                                                                      |
+| rows                        | Type; Source (model, prepared table or table, with `ConnectorMark`); Columns (one `InspectorSection` per column: Label `Input`, Format `FormatField`, and `IconButton`s Move up, Move down and Remove, as today's buttons; "Add column" `Combobox`); Sort by (`Select`) and Direction (`SegmentedControl` Ascending / Descending); Limit (`NumberField`); Filter (`ExpressionField`); the personal-field consent (asks)                                      | Number formats (`FormatField` per number column)                                                                                                                                    |
+| items                       | Type; Model (`Combobox`)                                                                                                                                                                                                                                                                                                                                                                                                                                     | Layout (`SegmentedControl` Grid / Rotate); Count (`NumberField`); Seconds per item (`NumberField`, s, rotate only); Image fit (`SegmentedControl` Fit / Fill); Show time (`Switch`) |
+| state                       | Type; Model (`Combobox`); Item (`Combobox`); Mapping (as today, per state a `Select`)                                                                                                                                                                                                                                                                                                                                                                        | Layout (`SegmentedControl` Single / List); Limit (`NumberField`, list only); Show changed (`Switch`)                                                                                |
+| gauge                       | Type; Goal (`Combobox` of goals with progress as description; create option "New goal…" with `dashboards:create`, opens `GoalFlyout`); "Edit goal" (secondary, opens `GoalFlyout` on that goal in place of today's link to the Goals page; for `dashboards:update`, my call 29)                                                                                                                                                                              | Show time left (`Switch`)                                                                                                                                                           |
+| review                      | Type; Connection (`Select` of connections with reviews); App (`Combobox` with "All apps"); Lowest rating (`SegmentedControl` 1 to 5 stars); Only with text (`Switch`); "Hide this review" (ghost danger, asks: "Hide this review on every screen?", then calls the API)                                                                                                                                                                                      | Show author (`Switch`); App icon (`Switch`)                                                                                                                                         |
+| status                      | Type; Sources (`RadioGroup` "All sources" / "Chosen sources", and under the second a `FieldGroup` of `Checkbox`es, one per connection, at most today's number, the rest disabled once it is reached, the limit in words as the group's description)                                                                                                                                                                                                          | Show age (`Switch`)                                                                                                                                                                 |
+| text                        | Type; Text (`Textarea`, 500 characters, the count as description, the preview under it as today's `TextPreview`)                                                                                                                                                                                                                                                                                                                                             | Size (`SegmentedControl` Body / Heading / Display); Align (`SegmentedControl` with `align-start/center/end` icons)                                                                  |
+| clock                       | Type; Time zone (`Combobox`: "Viewer's time zone" first, then the IANA zones)                                                                                                                                                                                                                                                                                                                                                                                | Hours (`SegmentedControl` 24 h / 12 h); Show date (`Switch`); Date style (`Select`, with a date); Show zone (`Switch`)                                                              |
+| countdown                   | Type; Date (`Input type="date"`), Time (`Input type="time"`); Time zone (`Combobox`)                                                                                                                                                                                                                                                                                                                                                                         | Show target (`Switch`); Done text (`Input`)                                                                                                                                         |
+| image                       | Type; Image (`ImageField`, with "Use app icon" in its flyout)                                                                                                                                                                                                                                                                                                                                                                                                | Fit (`SegmentedControl` Fit / Fill); Align (`SegmentedControl`, icons)                                                                                                              |
 
 Which field sits in which tab is one pure table, `se/inspector/widget-tabs.ts`
 (type → the field groups per tab), with a test that every field group of
@@ -1329,9 +1432,14 @@ containment hold. No native `<dialog>` stays.
   its `useTrackEdit()`, so a goal being created is a pending edit. On
   save the Studio adds the goal to its list and binds the widget, only
   while that widget still exists and is still a gauge (a liveness check
-  separate from the creation, #1035's third item). `can.edit` from
-  `dashboards:create`; delete is not offered from the Studio (`can.remove`
-  false, as today's dialog has none).
+  separate from the creation, #1035's third item). Creating needs
+  `dashboards:create`, as New goal does today. "Edit goal" opens the
+  same flyout in place on the bound goal (my call 29); it replaces
+  today's "Edit goal", which is a link to the Goals page, and it is
+  offered to everyone who has that link today: the flyout gets
+  `can.edit` from `dashboards:update`, the Goals page's rule, which every
+  Studio user has. Delete is not offered from the Studio (`can.remove`
+  false); deleting a goal stays on the Goals page.
 - **Choose image**: a `GuardedFlyout` "Choose image" (my call) opened by
   an `ImageField`'s "Change": a `FileDrop` at the top ("Drop an image
   here or choose a file", PNG, JPEG or WebP, up to 1 MiB; the refusal as
@@ -1346,8 +1454,8 @@ containment hold. No native `<dialog>` stays.
   longer applies a discarded upload).
 - **Questions** (`useConfirmation`): Discard ("Discard your changes?",
   "Everything since the last save is lost.", "Discard changes"), Load
-  theirs over unsaved changes, Back to auto, Make primary, delete an
-  image, hide a review, the rows personal-field consent (today's
+  theirs over unsaved changes, Make primary, delete an image, hide a
+  review, the rows personal-field consent (today's
   question), and the leave guard's.
 - **Popovers**: the add-widget list (compact rail), the keyboard
   shortcuts, a filter's values in the filter bar.
@@ -1372,8 +1480,11 @@ slide" (disabled with "Only one slide is shown." when one), and a
 move and while it holds the focus, and fades out otherwise
 (`duration-base`; with reduced motion it stays). Keys unchanged: arrows
 step, Space pauses, Escape exits. "All slides are hidden" keeps its
-surface text inside the player. The rules `.play-controls`,
-`.play-stage`, `.play-empty` stay in `tv.css` unread (stage 6).
+surface text inside the player, with its `.play-empty` class. The
+`.play-stage` element and its class stay around `SlidePlayer` inside
+`.play-mode`, as today: they are part of the player (`position:
+absolute; inset: 0`). Only `.play-controls` goes unread in `tv.css`
+(stage 6).
 
 ## Small screens
 
@@ -1477,21 +1588,27 @@ phone that URL opens review mode. Nothing redirects.
   again" (Next's `retry`, the focus to the title after a failed retry as
   the README says), secondary "Back to the dashboard" (or "Back to
   dashboards" when the dashboard itself could not be read).
-- **Unknown dashboard** (#1390): `dash/studio/layout.tsx` reads the
-  membership and the dashboard (through the same cached functions the
-  page uses, so nothing is read twice) and calls `notFound()` before
-  `loading.tsx` streams, so the answer is 404. The Studio's not-found is
-  `PageState kind="not-found"`: "This dashboard does not exist", "It
-  may have been deleted.", "Back to dashboards". `dash/tv/layout.tsx`
-  does the same check for TV mode with no markup of its own (it renders
-  its children), so TV mode answers 404 too and still shows its bare
-  `SurfaceState` line.
+- **Unknown dashboard** (the Studio's half of #1390):
+  `dash/studio/layout.tsx` reads the membership and the dashboard and
+  calls `notFound()` before `studio/loading.tsx` streams, so the answer
+  is 404. The read is done once per request: a new server module
+  `dash/studio/load.ts` wraps the workspaces and dashboard reads
+  (`listWorkspaces`, `getDashboard`, plain fetches today) in React's
+  `cache()`, and both the layout and the page call it, so the page's
+  first wave reuses the layout's answers instead of reading again. The
+  Studio's not-found is `PageState kind="not-found"`: "This dashboard
+  does not exist", "It may have been deleted.", "Back to dashboards".
+  TV mode is not changed (call 27): a layout read in `tv/` would delay
+  or remove its loading state on a wall, and `notFound()` from the
+  page's own read still comes after the loading state has streamed,
+  which is the cause of the 200. No clean way was found, so TV's half of
+  #1390 stays open (stage 6 or later).
 - **Conflict**: banner priority 1. Nothing is polled.
 - **Read-only roles**: a viewer never reaches the Studio (the redirect
   stays). Inside, rights narrow what is offered: without
   `devices:manage` Show on screens is disabled with its reason; without
-  `dashboards:create` the Goal `Combobox` has no create option and "Edit
-  goal" is disabled with "Your role cannot edit goals."; without
+  `dashboards:create` the Goal `Combobox` has no create option ("Edit
+  goal" needs `dashboards:update`, which every Studio user has); without
   `data:publish` "Save as measure" is disabled with "Your role cannot
   publish measures.". An archived original stays a redirect to its
   read-only path.
@@ -1514,29 +1631,35 @@ Written into `packages/ui/README.md` ("Stage editor") where they are
 general, and held by the Studio:
 
 - **Removal.** An edit to the draft never asks: deleting a widget, a
-  slide, a filter, a column, a page, hiding in a format. It happens at
+  slide, a filter, a column, a page, hiding in a format, Back to auto
+  (the reducer records it as one undo step; my call 31). It happens at
   once, the focus moves to the next sensible place (the next row, the
   canvas group), and a notice says what went with "Undo", which undoes
   exactly that step while it is the last one (the notice's action is
   disabled after another edit). What leaves the draft and cannot be
   undone asks through `useConfirmation`, its title naming the thing and
   the change, its button repeating the verb: Discard, Load theirs over
-  unsaved changes, Back to auto (it drops a hand arrangement), Make
-  primary (it saves), delete an image (the library is the server's),
+  unsaved changes, Make primary (it saves), delete an image (the library is the server's),
   hide a review (the server's). The inline "Delete slide n? Delete /
   Cancel" goes.
 - **Questions** only through `useConfirmation`; destructive ones with
   `tone="danger"`.
 - **Shortcuts (#848).** One hook, `se/session/use-studio-shortcuts.ts`,
-  registers every Studio key on the document and does nothing while a
-  layer is open (the package's layer stack says so; a new
-  `isAnyLayerOpen()` in `#lib/layer-stack` if it does not exist), while
-  the focus is in a text field (for Undo, Redo and the clipboard; Save
-  works from a field, as today) and while Play runs. The window
-  listeners of `studio-editor.tsx` and `canvas-extras.tsx` go. The
-  list, shown in the shortcuts popover: Save ⌘S; Undo ⌘Z; Redo ⇧⌘Z,
-  Ctrl Y; Copy, Paste, Duplicate widget ⌘C, ⌘V, ⌘D; Move ←↑→↓; Resize
-  ⇧←↑→↓; Delete ⌫; Deselect Esc; Move slide ⌥↑↓. The shell's Cmd/Ctrl+B
+  registers the Studio's modifier shortcuts (Save, Undo, Redo, Copy,
+  Paste, Duplicate) on the document, as today's two window listeners
+  do, and does nothing while a layer is open (the package's layer stack
+  says so; a new `isAnyLayerOpen()` in `#lib/layer-stack` if it does not
+  exist), while the focus is in a text field (for Undo, Redo and the
+  clipboard; Save works from a field, as today) and while Play runs. The
+  window listeners of `studio-editor.tsx` and `canvas-extras.tsx` go.
+  Keys without a modifier stay on the elements that own them, as today:
+  arrows, Delete and Escape on the stage region (Escape deselects only
+  there; my call 30), Alt+Arrow and Delete on the rail's rows, Escape in
+  the tablet sheet (to peek). No key without a modifier is handled on
+  the document, so none fires behind a layer. The list, shown in the
+  shortcuts popover: Save ⌘S; Undo ⌘Z; Redo ⇧⌘Z, Ctrl Y; Copy, Paste,
+  Duplicate widget ⌘C, ⌘V, ⌘D; Move ←↑→↓; Resize ⇧←↑→↓; Delete ⌫;
+  Deselect Esc (on the canvas); Move slide ⌥↑↓. The shell's Cmd/Ctrl+B
   does nothing in the Studio (the menu is forced minimized), and a
   journey proves it.
 - **Tooltips**: the package's `Tooltip` on every `IconButton` and on
@@ -1554,8 +1677,12 @@ general, and held by the Studio:
   Redo with nothing to undo (an empty history needs no explanation).
 - **Copy**: sentences, no exclamation marks, the product's name
   lowercase, German "du" ("Deine Änderungen sind noch da."). New strings
-  go into `messages/studio`; the format names come from
-  `messages/formats` so New dashboard and the Studio say the same.
+  go into `messages/studio`. The format names have one source,
+  `dashboards.formatNames` in `messages/dashboards` (today New
+  dashboard's; it gains `scroll`), which New dashboard and the Studio
+  both read; `studio.formats.names` in `messages/studio` is deleted
+  (my call 12). The preview's device names (`studio.formats.device`:
+  "Portrait TV", "Tablet", …) name devices, not formats, and stay.
 
 ## The dashboard page's chrome
 
@@ -1567,9 +1694,14 @@ kiosk renders it. It is rebuilt as chrome: `web/components/filters/`
 (`dashboard-filter-bar.tsx`, `filter-value-input.tsx`), on the package,
 and both pages use the new one; the old component and
 `DashboardFilterInput` go from `components/studio/shared-filters.tsx`
-(the helpers `hasValueLabels` and `filterValueText` move to
-`web/lib/dashboard-filters.ts`). `.dashboard-filter*` in `tv.css` stays,
-unread (stage 6).
+(with their cases in `shared-filters.test.tsx`, and
+`lib/viewer-zone-dates.test.tsx`, which renders `DashboardFilters`,
+moves to the new bar). The helpers `hasValueLabels` and
+`filterValueText` stay where they are: the new parts import them from
+`web/lib/filter-values.ts`, as `components/build/use-filter-values.ts`
+does; the copies in `components/studio/shared-filters.tsx` stay with
+that file (removing the duplicate is stage 6's). `.dashboard-filter*` in
+`tv.css` stays, unread (stage 6).
 
 - From 720 px: a `Toolbar` ("Filters") flush with the page's content
   edge (no inset): per filter a secondary `Button` with the filter's
@@ -1627,19 +1759,19 @@ sections are snapped at phone, tablet and laptop (`WITHOUT_WIDE`).
 | `Slider`                      | Base UI Slider; `label`, `value` + `onValueChange`, `min`, `max`, `step`, `valueText`, `disabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | section `inspector-controls`                                                                    | none in the package                                                                                                                                        |
 | `SegmentedControl` (extended) | `width="full"` below the phone breakpoint (#1303); options may carry an `icon` with the label hidden (`labelHidden` per option, the label as the tooltip)                                                                                                                                                                                                                                                                                                                                                                                                             | section `inspector-controls`                                                                    | the align and view choices are icon segments                                                                                                               |
 | `Select` (extended)           | `SelectOption.group?: string`: consecutive options with the same group under a group label                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | the form section's example gains a grouped select (retaken)                                     | built-in and custom themes                                                                                                                                 |
-| `SortableList`                | `label`, `items` (`id`, `label` for announcements), `renderItem(item, handleProps)`, `onMove(id, toIndex)`, `labels` (`handle`, `moved(label, position, count)`, `instructions`); pointer drag by the handle (4 px threshold, pointer capture, an insertion line), Alt+Up/Down on the item, announcements in a polite region                                                                                                                                                                                                                                          | section `editor-parts`: 12 items, long German labels, while dragging                            | nothing in the package reorders; three lists need it (slides, rows columns, custom pages); ADR 0015 §9: own code, no library                               |
 | `FileDrop`                    | `label`, `description`, `accept`, `maxBytes`, `onFiles`, `error`, `disabled`, `buttonLabel`; a drop zone that is also a button opening the file chooser; refuses a type or size with `error`                                                                                                                                                                                                                                                                                                                                                                          | section `editor-parts`: idle, dragging over, refused, disabled                                  | none in the package                                                                                                                                        |
-| `DeviceFrame`                 | `kind`: `tv`, `monitor`, `tablet`, `phone`; `orientation`; `frame`: `"bezel"` (default) or `"none"`; `label`; `children` (the screen); the bezel and stand drawn in tokens, light and dark                                                                                                                                                                                                                                                                                                                                                                            | section `editor-parts`: each kind and orientation with a placeholder screen                     | today's frames are `globals.css`; they are chrome and must follow the theme                                                                                |
+| `DeviceFrame`                 | `kind`: `tv`, `monitor`, `tablet`, `phone`; `orientation`; `frame`: `"bezel"` (default) or `"none"`; `label`; `children` (the screen, passed in as it is: the app's `.device-screen` element); only the bezel and stand, drawn in tokens, light and dark                                                                                                                                                                                                                                                                                                              | section `editor-parts`: each kind and orientation with a placeholder screen                     | today's bezels are `globals.css` rules of the old look; they are chrome and must follow the theme. The screen's own rules are not the frame's (call 28)    |
 | `Icon` (extended)             | New names: `undo`, `redo`, `play`, `pause`, `grip`, `paste`, `duplicate`, `reset`, `grid`, `upload`, `image`, `panel-start`, `panel-end`, `fullscreen`, `fullscreen-exit`, `arrow-up`, `arrow-down`, `align-start`, `align-center`, `align-end`, `filter`, and one per widget type (`widget-metric`, `widget-line`, `widget-bar`, `widget-image`, `widget-text`, `widget-clock`, `widget-table`, `widget-status`, `widget-compare`, `widget-countdown`, `widget-gauge`, `widget-review`, `widget-measure`, `widget-items`, `widget-state`, `widget-rows`), all Lucide | the icons section (retaken)                                                                     | the chrome's glyphs go                                                                                                                                     |
 | `Tooltip`, `Kbd`              | unchanged; the Studio's tooltips show `Kbd`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | –                                                                                               | –                                                                                                                                                          |
-| `tokens.css`                  | `--canvas-grid`, `--canvas-grid-strong`, `--canvas-shadow` (today's values, both themes); `animate-fade-in`                                                                                                                                                                                                                                                                                                                                                                                                                                                           | tokens section (retaken)                                                                        | the overlay's resting values and the slide fade                                                                                                            |
+| `tokens.css`                  | `--canvas-grid`, `--canvas-grid-strong` (today's values, both themes; the overlay's resting grid lines); `animate-fade-in`                                                                                                                                                                                                                                                                                                                                                                                                                                            | tokens section (retaken)                                                                        | the overlay's resting values and the slide fade                                                                                                            |
 
 Not added, on purpose: a "property row" (a `Field` at the panel's width
 is the pattern), a colour swatch list (the `ColorField` exists), a zoom
 control, an undo-redo pair component (two `IconButton`s), a save-state
 component (`StatusChip`), a canvas or overlay component (app: it knows
 the grid), an image library (app: `ImageField` composes `FileDrop` and
-tiles).
+tiles), a sortable list (nothing reorders that does not today, and the
+slide rail keeps its own code; call 32).
 
 ## Architecture
 
@@ -1673,7 +1805,8 @@ se/
     live-indicator.tsx       (from studio-status.tsx)
     format-attention.tsx     (kept, rebuilt)
   rail/
-    slide-rail.tsx           head, SortableList, rows
+    slide-rail.tsx           head, rows
+    use-slide-reorder.ts     today's pointer and Alt+Arrow reorder (moved unchanged)
     slide-row.tsx            full and compact row, row menu
     add-widget.tsx           palette tiles and popover list
     use-add-widget-drag.ts   the drag-to-place logic (from add-widget-menu.tsx)
@@ -1745,7 +1878,7 @@ that moves them.
 ### What moves into the package, what stays in the app
 
 Into the package: what lays out or is a general control
-(`StageFrame`, `InspectorPanel`, `InspectorSection`, `SortableList`,
+(`StageFrame`, `InspectorPanel`, `InspectorSection`,
 `NumberField`, `Slider`, `FileDrop`, `DeviceFrame`, the icons, the
 `SegmentedControl` and `Select` extensions, the canvas tokens). In the
 app: everything that knows dashboards, widgets, formats or the API: the
@@ -1807,7 +1940,12 @@ Then deleted: `components/data/calculation-builder.tsx`,
 `condition-builder.tsx`, `expression-editor.tsx`, `format-editor.tsx`,
 `formula-input.tsx`, `literal-field.tsx`,
 `components/goals/goal-form.tsx`, `components/sources/connector-icon.tsx`,
-`components/project-select.tsx` (with `project-select.test.tsx`).
+`components/project-select.tsx` (with `project-select.test.tsx`; the
+second importer, `apps/web/src/project-navigation.test.tsx`, has its
+"project selects (#573)" cases rewritten against the Dashboard tab's
+Project `Select`, with the same three cases: projects that are not
+archived are offered, an archived current project is kept, it is named
+as archived).
 
 ### What is deleted at the end of the stage, and the guards
 
@@ -1816,15 +1954,18 @@ Then deleted: `components/data/calculation-builder.tsx`,
   `apps/web` is updated).
 - From `globals.css`: "Boolean settings" (138–180), "A status board's
   chosen sources" (181–278), "Studio slides" (533–613), "Display modes
-  and scroll view" with the format switcher, custom layouts and device
-  frames (614–1017), the help line's colour and the contrast hint
+  and scroll view" with the format switcher, custom layouts, the device
+  bezels and the format warnings (614–1017; except the three device
+  screen rules, which move unchanged into a kept section "Device
+  screens", call 28), the help line's colour and the contrast hint
   (1018–1059), "Use app icon" (1060–1102), "Studio inspector" with
   `.studio-dialog` and `.assign-list` (1103–1172), the measure fields
   (1204–1223), the store-template note (1224–1234). Before a rule goes,
   a fresh search for its class as a `className` (whole and in templates)
   across `apps/web/src` and `packages/ui/src` (stage 3's rule). What
   stays (Signal tokens, the bare shared classes other readers name,
-  `.tile*`, `.sparkline`, the theme preview, `a.button`) is stage 6's.
+  `.tile*`, `.sparkline`, the theme preview, `a.button`, "Device
+  screens") is stage 6's.
 - `LEGACY_WEB` ends empty: `dash/error.tsx` and `dash/loading.tsx` (they
   move into `tv/` and `studio/`), `dash/studio/page.tsx`, the six data
   editor files, the goal form, the connector icon, the project select.
@@ -1832,9 +1973,10 @@ Then deleted: `components/data/calculation-builder.tsx`,
 - `DASHBOARD_SURFACES_WEB` loses `apps/web/src/components/studio-editor/**`
   and gains `dash/tv/loading.tsx` and `dash/tv/error.tsx` (TV mode's
   boundaries, moved unchanged, my call).
-- `tv.css`: `.studio-page` out of the root lists and the header
-  (Task 21), the overlay section and its variables out (Task 9). Nothing
-  else.
+- `tv.css`: the overlay's rules out (change 1, Task 9; the
+  `.editor-canvas` frame rule and variable block stay), `.studio-page`
+  out of the root lists and the header comment's list of roots (change
+  2, Task 21). Nothing else.
 - `globals-css.test.ts` (#1405): redesigned around what it guards after
   this stage: the removed Studio sections stay removed (a list of
   sections by their heading, not a count of every token), the kept
@@ -1894,6 +2036,17 @@ In this order; no chrome task starts before 1 to 3 are merged.
    and never retakes an image. The harness page is in
    `DASHBOARD_SURFACES_WEB` for the length of the stage only if it
    cannot pass the token rules (it should: it only places a box).
+   The same task first takes two new device-preview images from today's
+   live Studio (the `values` board, 1,920 × 1,080: the 9:16 auto
+   preview on "Portrait TV" and the Phone scroll view, each snapped on
+   its `.device-screen` element, the bezel outside the picture), reviews
+   and commits them into `tv-safety` (`studio-device-portrait-values`,
+   `studio-device-scroll-values`), then renders the same previews on the
+   harness (`?box=device-portrait`, `?box=device-scroll`: today's
+   `FormatPreview` screen with its inline size and scale, without the
+   bezel) and points the two tests at it. Done when all five harness
+   images are byte-identical to those taken from today's Studio. From
+   then on these two images are held like the nine (call 28).
 3. **The editors' logic pinned (Task 3).** The hooks of "Target module
    layout" that hold logic are moved out by a pure move and get unit
    tests: `use-studio-save` (a 409 sets the conflict; a refusal for
@@ -1926,14 +2079,16 @@ Each package component: its states, keys, `NativeAttributes`, prop
 naming. `StageFrame`: the regions at each breakpoint, the divider's
 limits and its single `onInspectorWidthChange` per gesture, the sheet's
 detents by key and by drag, the stage never under 360 px, nothing inert
-behind the sheet. `SortableList`: keyboard moves and announcements,
-pointer reorder, no move past the ends. `NumberField`: the unit, steps,
+behind the sheet. `NumberField`: the unit, steps,
 limits, an unfinished text reported and not committed. `FileDrop`: type
 and size refused with the error. `DeviceFrame`: each kind in both
 themes. In the app: `widget-tabs.ts` (every field group in exactly one
 tab per type), the banner's priority order, `use-unsaved-work` (each
 dirty source, the messages), `use-studio-shortcuts` (nothing while a
-layer is open, Undo not in a field, Save in a field), the filter bar's
+layer is open, Undo not in a field, Save in a field, no key without a
+modifier on the document), the stage's Escape (deselects from the
+canvas and a widget, not from the Title field, the inspector or the
+rail; in the sheet it moves the sheet to peek), the filter bar's
 summary words, the review mode's choice of what is editable. Component
 tests that assert old markup (`widget-panel.test.tsx`,
 `studio-editor.test.tsx`, `studio-i18n.test.tsx`,
@@ -1947,8 +2102,9 @@ dashboard page's, the kiosk's and TV mode's. New with the task that
 builds what they open:
 
 - `studio-states-journey` (Task 7): an unknown dashboard answers 404 in
-  the Studio (with the not-found state) and in TV mode (with its bare
-  line); a viewer is sent to the dashboard page.
+  the Studio, with the not-found state; TV mode's unknown dashboard still
+  shows its bare line (its status is not asserted: TV's half of #1390
+  stays open); a viewer is sent to the dashboard page.
 - `studio-guard-journey` (Task 8): a held rows check (the request held
   by the test's route) shows "Checking…", disables Save with its
   reason, and leaving asks; a dirty draft and the browser's Back ask;
@@ -1986,11 +2142,12 @@ strings. Live data in the canvas is the seed's fixed data; times are
 masked as in `tv-safety`.
 
 The stage adds at most **380** new baselines (my call); each task has an
-allowance and the sum is 352:
+allowance and the sum is 339:
 
 | Task | New baselines                                                                                                                                | Count |
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| 4    | `/gallery/stage-frame` in the reduced set (12)                                                                                               | 12    |
+| 2    | `tv-safety`: the two device-preview images (`studio-device-portrait-values`, `studio-device-scroll-values`), Chromium only                   | 2     |
+| 4    | `/gallery/stage-frame` in the reduced set (10)                                                                                               | 10    |
 | 5    | gallery sections `inspector` and `inspector-controls` (36 each)                                                                              | 72    |
 | 6    | gallery section `editor-parts` (36); icons and tokens sections retaken                                                                       | 36    |
 | 7    | loading; error                                                                                                                               | 20    |
@@ -2006,8 +2163,8 @@ allowance and the sum is 352:
 | 19   | Play's controls; Show on screens with the unsaved note                                                                                       | 20    |
 | 20   | the tablet sheet at full (tablet light and dark); review mode's slide sheet (phone light and dark, and `phone-de-light`)                     | 5     |
 |      | Retaken, not new: the dashboard page's states in `build.visual.spec` (Task 18, the filter bar and tabs), the icons, tokens and form sections | –     |
-|      | `tv-safety`: none new; the nine images byte-identical                                                                                        | 0     |
-|      | **Sum**                                                                                                                                      | 352   |
+|      | `tv-safety`: the nine existing images byte-identical, never retaken                                                                          | 0     |
+|      | **Sum**                                                                                                                                      | 339   |
 
 Every engine's job stays under the budget in `ci.yml` (about 15 of its
 30 minutes); the Studio's page is heavy (live widgets), so the `studio`
@@ -2115,13 +2272,14 @@ starts); Task 22 makes the two marked "close-out".
    do not use this package; the Studio's frame and its editing overlay
    around the canvas do." Close-out (Task 22): "Page patterns" gains the
    stage's additions and the pattern "Stage editor" (below).
-7. **`app/tv.css`**'s header comment: the sentence "and .studio-page: the
-   Studio is not restyled in stage 1 (spec "Studio, viewer and
-   chromeless routes"), and its canvas sits at a place its chrome
-   decides." becomes ". The Studio's editing overlay left this file in
-   stage 5 of the web UI redesign; the canvas itself stays here." and
-   ".editor-*" leaves the list of surface classes in the comment (Task
-   9 and Task 21, inside the exception).
+7. **`app/tv.css`**'s header comment, as part of the exception's change
+   2 (Task 21) and nothing more: the list of roots ".tv, .screen-rotation,
+   …, .device-screen, and .studio-page: the Studio is not restyled in
+   stage 1 (spec "Studio, viewer and chromeless routes"), and its canvas
+   sits at a place its chrome decides." becomes ".tv, .screen-rotation,
+   …, .theme-preview and .device-screen. The Studio's editing overlay
+   left this file in stage 5 of the web UI redesign." The comment's list
+   of surface classes (".editor-*" among them) is not changed.
 
 The README's new page pattern, written in Task 22:
 
@@ -2176,36 +2334,36 @@ The README's new page pattern, written in Task 22:
   journeys unchanged.
 - **The `studio` suite's time.** Live widgets make each state slow.
   Mitigation: the timing check in Task 8 and a shard if needed.
-- **The baseline cap.** 352 of 380 are spoken for.
+- **The baseline cap.** 339 of 380 are spoken for.
 
 ## Order of building
 
 Each task is one issue and one PR into `redesign/web-ui`. 22 tasks.
 
-| #   | Task                                                                                                                                                                                                                                                                                                                                                                                                                              | Depends on     | Lane |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---- |
-| 1   | Scope documents amended ("Documents to amend", items 1 to 5 and 6's first sentence); every Studio journey onto roles, labels and the four test ids; `e2e/support/studio.ts`; the keyboard and conflict journeys and the Cmd/Ctrl+B check against today's Studio; the whole journey suite as the baseline                                                                                                                          | –              | –    |
-| 2   | Canvas harness: `use-canvas-environment.ts` extracted by a pure move; `/gallery/studio-canvas`; the `studio-canvas-*` tests on it; byte-identical, without `.studio-page`; `surface-clock.ts`                                                                                                                                                                                                                                     | 1              | A    |
-| 3   | Logic pinned: the hooks moved out by pure moves (`use-studio-save`, `use-type-change`, `use-rows-consent`, `use-table-pick`, `use-compare-measure`, `use-image-upload`, `use-add-widget-drag`, `canvas-keys`, `use-widget-clipboard`, `use-unreadable-labels`), their tests, the tests of the 13 untested files; `studio-types.ts`; `use-metric-choices` moved (goal flyout's imports)                                            | 1              | B    |
-| 4   | Package: `StageFrame` with the sheet, `PaneDivider` shared with `SplitPane`, `useStageFrameLayout`; `/gallery/stage-frame`; README "Stage frame"                                                                                                                                                                                                                                                                                  | 1              | A    |
-| 5   | Package: `InspectorPanel`, `InspectorSection`, `NumberField`, `Slider`, `Select` groups, `SegmentedControl` icons and `width="full"` (#1303); gallery `inspector`, `inspector-controls`                                                                                                                                                                                                                                           | 1              | A    |
-| 6   | Package: `SortableList`, `FileDrop`, `DeviceFrame`, the icons, the canvas tokens and `animate-fade-in`; gallery `editor-parts`                                                                                                                                                                                                                                                                                                    | 1              | A    |
-| 7   | Route and states: `studio/layout.tsx` and `tv/layout.tsx` (404, #1390), `studio/loading.tsx` (the frame's skeleton), `studio/error.tsx` (#1396), `studio/not-found.tsx`, `tv/loading.tsx` and `tv/error.tsx` moved unchanged, `dash/loading.tsx` and `dash/error.tsx` deleted; the page's reads split into essential and degradable; `StudioContext` and `use-studio-catalogs.ts`; the `studio` visual suite, its seed and CI job | 3, 4           | C    |
-| 8   | Frame and session: `StudioEditor` on `StageFrame`; the bar; the state chip; `use-unsaved-work` with pending edits, unfinished texts, the history guard and its messages (#1035 item 2); `track` notifies on start; `use-studio-shortcuts` (#848); the banner slot and its priorities; notices; `StudioProblems`; the old rail and inspector wrapped in `.studio-page` until rebuilt; the guard journey                            | 2, 4, 5, 7     | C    |
-| 9   | The `tv.css` exception, part 1: the overlay section and its variables out of `tv.css`; `editor-overlay.tsx` in tokens, light and dark; the canvas box with the overlay as a sibling of `.editor-canvas`; `tv-safety` byte-identical                                                                                                                                                                                               | 2, 6, 8        | C    |
-| 10  | Rail: `SortableList` of slides, full and compact rows, row menu, add slide, the add-widget palette and popover with per-type reasons, drag to place                                                                                                                                                                                                                                                                               | 6, 8           | C    |
-| 11  | Stage: format tabs (device-first names, #1220's naming item), `use-stage-fit`, the canvas line, status line and clipboard group, empty-slide state, the canvas keys                                                                                                                                                                                                                                                               | 9, 10          | C    |
-| 12  | Previews and custom formats: `DeviceFrame` previews with device choice and pages, all formats, custom format head, pages, hidden list, review line, Back to auto, Make primary with blockers and Move overflow                                                                                                                                                                                                                    | 11             | C    |
-| 13  | Inspector: `InspectorPanel` widget inspector (head, title, tabs, footer), `widget-tabs.ts`, Type `Combobox` with reasons, Layout tab, the slide inspector and Slide tab (scope with the per-filter parts), `ImageField` and the Choose image flyout (#1035 item 1), the removal pattern with Undo notices, the unfinished-text registry replacing `reportInvalidFormat`                                                           | 5, 8           | B    |
-| 14  | Widget editors 1: metric, line, bar, table, compare with "Save as measure", filter exclusions                                                                                                                                                                                                                                                                                                                                     | 3, 13          | B    |
-| 15  | Widget editors 2: measure model-bound and table-bound (`ConnectorMark`, `FormatField` with `onTextChange`, `ExpressionField`), #1016's one undo step; `connector-icon.tsx` deleted                                                                                                                                                                                                                                                | 3, 13          | B    |
-| 16  | Widget editors 3: rows (columns in a `SortableList`, `ExpressionField`, `FormatField`, consent), items, state; the helpers moved to `lib/field-format.ts` and `fields/formula-keys.ts`; the six legacy data files deleted                                                                                                                                                                                                         | 15             | B    |
-| 17  | Widget editors 4: gauge with `GoalFlyout` (`trackSave`, the liveness check, #1035 item 3), review (hide asks), status, text, clock, countdown, image; `goal-form.tsx` and `goal-fields.tsx` deleted                                                                                                                                                                                                                               | 13             | B    |
-| 18  | Filters and Dashboard tabs (theme groups, `ColorField` accent, Project `Select`, logo, rotation; `project-select.tsx` deleted); the filter bar rebuilt (#1302) in the Studio and on the dashboard page; the dashboard page's slide tabs; `build.visual.spec` retaken                                                                                                                                                              | 13             | A    |
-| 19  | Play (controls outside `.play-mode`); Show on screens through `ShowOnScreensFlyout` with `notice`, devices re-read; `assign-tvs.tsx` and `connectTvHref` deleted; #848's journey for the flyouts                                                                                                                                                                                                                                  | 8              | A    |
-| 20  | Tablet and phone: the sheet wired to selection, compact rail on touch, touch hit areas; review mode, slide sheet, entry points; their journeys                                                                                                                                                                                                                                                                                    | 10, 11, 13, 18 | C    |
-| 21  | Legacy deletion and guards: `studio.css`, the Studio's `globals.css` sections, `LEGACY_WEB` empty, `studio-editor/**` out of `DASHBOARD_SURFACES_WEB`, the `tv.css` exception part 2 (`.studio-page` and the header), `globals-css.test.ts` redesigned (#1405), the glyph and `title` guard                                                                                                                                       | 12, 14–20      | –    |
-| 22  | Close-out: README ("Stage frame", "Stage editor", the components), `CLAUDE.md`'s close-out lines, the spec walk (both languages and themes, four widths, keyboard, the manual list), the milestone record and the hand-over list to stage 6                                                                                                                                                                                       | all            | –    |
+| #   | Task                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Depends on     | Lane |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---- |
+| 1   | Scope documents amended ("Documents to amend", items 1 to 5 and 6's first sentence); every Studio journey onto roles, labels and the four test ids; `e2e/support/studio.ts`; the keyboard and conflict journeys and the Cmd/Ctrl+B check against today's Studio; the whole journey suite as the baseline                                                                                                                                                                                                                                                | –              | –    |
+| 2   | Canvas harness: `use-canvas-environment.ts` extracted by a pure move; the two device-preview images taken from today's Studio; `/gallery/studio-canvas` with the three canvas boxes and the two device boxes; the five `tv-safety` tests on it; byte-identical, without `.studio-page`; `surface-clock.ts`                                                                                                                                                                                                                                              | 1              | A    |
+| 3   | Logic pinned: the hooks moved out by pure moves (`use-studio-save`, `use-type-change`, `use-rows-consent`, `use-table-pick`, `use-compare-measure`, `use-image-upload`, `use-add-widget-drag`, `canvas-keys`, `use-widget-clipboard`, `use-unreadable-labels`), their tests, the tests of the 13 untested files; `studio-types.ts`; `use-metric-choices` moved (goal flyout's imports)                                                                                                                                                                  | 1              | B    |
+| 4   | Package: `StageFrame` with the sheet, `PaneDivider` shared with `SplitPane`, `useStageFrameLayout`; `/gallery/stage-frame`; README "Stage frame"                                                                                                                                                                                                                                                                                                                                                                                                        | 1              | A    |
+| 5   | Package: `InspectorPanel`, `InspectorSection`, `NumberField`, `Slider`, `Select` groups, `SegmentedControl` icons and `width="full"` (#1303); gallery `inspector`, `inspector-controls`                                                                                                                                                                                                                                                                                                                                                                 | 1              | A    |
+| 6   | Package: `FileDrop`, `DeviceFrame` (bezel only), the icons, the canvas tokens and `animate-fade-in`; gallery `editor-parts`                                                                                                                                                                                                                                                                                                                                                                                                                             | 1              | A    |
+| 7   | Route and states: `studio/layout.tsx` (404, the Studio's half of #1390) with `studio/load.ts` (one cached read of the workspaces and the dashboard for layout and page), `studio/loading.tsx` (the frame's skeleton), `studio/error.tsx` (#1396), `studio/not-found.tsx`; `tv/loading.tsx` and `tv/error.tsx` moved unchanged (no `tv/layout.tsx`); `dash/loading.tsx` and `dash/error.tsx` deleted; the page's reads split into essential and degradable; `StudioContext` and `use-studio-catalogs.ts`; the `studio` visual suite, its seed and CI job | 3, 4           | C    |
+| 8   | Frame and session: `StudioEditor` on `StageFrame`; the bar; the state chip; `use-unsaved-work` with pending edits, unfinished texts, the history guard and its messages (#1035 item 2); `track` notifies on start; `use-studio-shortcuts` (#848); the banner slot and its priorities; notices; `StudioProblems`; the old rail and inspector wrapped in `.studio-page` until rebuilt; the guard journey                                                                                                                                                  | 2, 4, 5, 7     | C    |
+| 9   | The `tv.css` exception, change 1: the overlay's rules (`.editor-overlay` to `.editor-empty`) out of `tv.css`, the `.editor-canvas` frame rule and variable block kept; `editor-overlay.tsx` in tokens, light and dark; the canvas box wrapper with the unchanged `.editor-canvas` and the overlay as its sibling, clipped to the same corner; `tv-safety` byte-identical (eleven images)                                                                                                                                                                | 2, 6, 8        | C    |
+| 10  | Rail: full and compact rows with today's reorder code (`use-slide-reorder.ts`), row menu, add slide, the add-widget palette and popover with per-type reasons, drag to place                                                                                                                                                                                                                                                                                                                                                                            | 6, 8           | C    |
+| 11  | Stage: format tabs (names from the shared `dashboards.formatNames`, `studio.formats.names` deleted, #1220's naming item), `use-stage-fit` on the canvas box wrapper (the `.editor-canvas` inline sizing kept), the canvas line, status line and clipboard group, empty-slide state, the canvas keys and the stage-scoped Escape                                                                                                                                                                                                                         | 9, 10          | C    |
+| 12  | Previews and custom formats: `DeviceFrame` bezels around today's `.device-screen` and `.device-viewport` markup, the three screen rules moved unchanged into the kept "Device screens" section of `globals.css`, device choice and pages, all formats, custom format head, pages, hidden list, review line, Back to auto with Undo, Make primary with blockers and Move overflow; the device images byte-identical                                                                                                                                      | 11             | C    |
+| 13  | Inspector: `InspectorPanel` widget inspector (head, title, tabs, footer), `widget-tabs.ts`, Type `Combobox` with reasons, Layout tab, the slide inspector and Slide tab (scope with the per-filter parts), `ImageField` and the Choose image flyout (#1035 item 1), the removal pattern with Undo notices, the unfinished-text registry replacing `reportInvalidFormat`                                                                                                                                                                                 | 5, 8           | B    |
+| 14  | Widget editors 1: metric, line, bar, table, compare with "Save as measure", filter exclusions                                                                                                                                                                                                                                                                                                                                                                                                                                                           | 3, 13          | B    |
+| 15  | Widget editors 2: measure model-bound and table-bound (`ConnectorMark`, `FormatField` with `onTextChange`, `ExpressionField`), #1016's one undo step; `connector-icon.tsx` deleted                                                                                                                                                                                                                                                                                                                                                                      | 3, 13          | B    |
+| 16  | Widget editors 3: rows (columns with Move up, Move down and Remove as today, `ExpressionField`, `FormatField`, consent), items, state; the helpers moved to `lib/field-format.ts` and `fields/formula-keys.ts`; the six legacy data files deleted                                                                                                                                                                                                                                                                                                       | 15             | B    |
+| 17  | Widget editors 4: gauge with `GoalFlyout` (New goal with `trackSave` and the liveness check, #1035 item 3; Edit goal in place for `dashboards:update`, replacing the link), review (hide asks), status, text, clock, countdown, image; `goal-form.tsx` and `goal-fields.tsx` deleted                                                                                                                                                                                                                                                                    | 13             | B    |
+| 18  | Filters and Dashboard tabs (theme groups, `ColorField` accent, Project `Select`, logo, rotation; `project-select.tsx` deleted, `project-navigation.test.tsx` rewritten on the new select); the filter bar rebuilt (#1302) in the Studio and on the dashboard page, its helpers from `lib/filter-values.ts`; the dashboard page's slide tabs; `build.visual.spec` retaken                                                                                                                                                                                | 13             | A    |
+| 19  | Play (controls outside `.play-mode`, `.play-stage` and `.play-empty` kept); Show on screens through `ShowOnScreensFlyout` with `notice`, devices re-read; `assign-tvs.tsx` and `connectTvHref` deleted; #848's journey for the flyouts                                                                                                                                                                                                                                                                                                                  | 8              | A    |
+| 20  | Tablet and phone: the sheet wired to selection, compact rail on touch, touch hit areas; review mode, slide sheet, entry points; their journeys                                                                                                                                                                                                                                                                                                                                                                                                          | 10, 11, 13, 18 | C    |
+| 21  | Legacy deletion and guards: `studio.css`, the Studio's `globals.css` sections (the "Device screens" section kept), `LEGACY_WEB` empty, `studio-editor/**` out of `DASHBOARD_SURFACES_WEB`, the `tv.css` exception change 2 (`.studio-page` out of the root lists and the header comment's list), `globals-css.test.ts` redesigned (#1405), the glyph and `title` guard                                                                                                                                                                                  | 12, 14–20      | –    |
+| 22  | Close-out: README ("Stage frame", "Stage editor", the components), `CLAUDE.md`'s close-out lines, the spec walk (both languages and themes, four widths, keyboard, the manual list), the milestone record and the hand-over list to stage 6                                                                                                                                                                                                                                                                                                             | all            | –    |
 
 Lanes after the safety net (1 to 3):
 
@@ -2256,15 +2414,17 @@ overruled.
   `catch`es go; small.
 - **Show on screens disabled with a reason without the right (11).**
   Overruled: hidden; one line.
-- **Device-first format names (12).** Overruled toward ratios: the
-  names come from one catalog.
+- **One catalog for format names, 3:4 is "Tablet" (12).** Overruled
+  toward "Tablet portrait": one string in `dashboards.formatNames`, and
+  New dashboard's 3:4 card changes with it (its baselines retaken).
 - **Docked add palette and the popover (13).** Overruled toward a popover
   everywhere: the palette goes, drag to place goes with it.
 - **The harness as a gallery page (14).** Overruled toward a workspace
   route: the page moves; the tests change their address.
-- **The resting overlay keeps its values (15).** Reason: it is in the
-  wall's check. Overruled: the three `studio-canvas-*` images would
-  have to be retaken, which the owner's decision 4 rules out.
+- **The resting overlay and `.editor-canvas` keep their values and
+  sizing (15).** Reason: they are in the wall's check. Overruled: the
+  three `studio-canvas-*` images would have to be retaken, which the
+  owner's decision 4 rules out.
 - **Two-tone selection ring (16).** Overruled: one class list in the
   overlay.
 - **Play's controls as chrome (17).** Overruled toward leaving Play as
@@ -2290,15 +2450,29 @@ overruled.
   removing them now: the exception widens by those rules; the same proof.
 - **The `studio` suite and its cap (26).** Overruled: the states move to
   `build`; the cap is a number in this document.
-- **TV's boundaries moved unchanged (27).** Overruled toward a new TV
-  loading state: that changes what a wall shows while loading, which
-  the owner's rule forbids without a decision of its own.
+- **TV's boundaries moved unchanged, TV's 404 left open (27).**
+  Overruled toward a 404 in TV mode now: a read before TV's loading
+  state, which changes what a wall shows while loading; the owner's rule
+  forbids that without a decision of its own.
+- **The device screen's rules kept in `globals.css` (28).** Reason:
+  `tv.css` may not gain rules in this stage and they are not chrome.
+  Overruled toward moving them into `tv.css` now: a third `tv.css`
+  change, proven by the two device images.
+- **Edit goal in place (29).** Overruled toward today's link to the
+  Goals page: one button becomes a link; the flyout's edit mode is not
+  used from the Studio.
+- **Escape only on the stage (30).** Overruled toward Escape anywhere:
+  a document handler that must skip fields and layers; small but the
+  risk #848 names.
+- **Back to auto without a question (31).** Overruled: it asks again;
+  one line.
+- **No sortable list part (32).** Overruled toward a package part:
+  about a task, and drag reorder for rows columns would be new.
 
 ## Open issues this stage closes or touches
 
 Closes:
 
-- #1390 (unknown dashboard 200 in TV mode and the Studio): Task 7.
 - #1396 (the Studio's render error): Task 7.
 - #848 (shortcuts behind dialogs): Tasks 8 and 19.
 - #1035 (four items): image generation (13), pending edits in the guard
@@ -2309,12 +2483,15 @@ Closes:
 
 Touches, closing the named part:
 
+- #1390: the Studio answers 404 for an unknown dashboard (Task 7); TV
+  mode's half stays open (call 27), so the issue stays open with a
+  comment that says so.
 - #1016: "one undo step" for a table with mappings (15) and "deduplicate
   history requests" (18); the other four items (the implicit currency,
   the row budget on the server, shared filters from the pinned schema,
   scoped table choices) stay open, outside this milestone.
-- #1220: the format names that differ between New dashboard and the
-  Studio (11); the rest stays for stage 6.
+- #1220: one source for the format names, so 3:4 reads "Tablet" in
+  New dashboard and the Studio (11); the rest stays for stage 6.
 - #1405: `globals-css.test.ts` redesigned (21); the rest stays for
   stage 6.
 - #1022's behaviour is kept and covered by Task 3's tests (closed
