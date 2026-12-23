@@ -47,8 +47,10 @@ export async function snapSurface(
     // An image the owner keeps pending (exact-pending.ts): only its
     // recorded pixels may differ, each within its recorded difference.
     const verdict = pendingVerdict(file, difference, pending);
-    if (!verdict.ok)
+    if (!verdict.ok) {
+      await attachActual(name, actual);
       throw new Error(`Exact comparison failed: ${verdict.message}`);
+    }
     info.annotations.push({ type: "exact-pending", description: verdict.note });
     // In the run's log as well as the report.
     console.warn(`exact-pending: ${verdict.note}`);
@@ -56,12 +58,15 @@ export async function snapSurface(
   }
   const message = exactMismatch(file, difference);
   if (message) {
-    const path = info.outputPath(`${name}-exact-actual.png`);
-    writeFileSync(path, actual);
-    await info.attach(`${name}-exact-actual`, {
-      path,
-      contentType: "image/png",
-    });
+    await attachActual(name, actual);
     throw new Error(`Exact comparison failed: ${message}`);
   }
+}
+
+/** The picture the exact check saw, in the report beside the baseline. */
+async function attachActual(name: string, actual: Buffer): Promise<void> {
+  const info = test.info();
+  const path = info.outputPath(`${name}-exact-actual.png`);
+  writeFileSync(path, actual);
+  await info.attach(`${name}-exact-actual`, { path, contentType: "image/png" });
 }

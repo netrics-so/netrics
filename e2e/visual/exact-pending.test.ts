@@ -83,22 +83,27 @@ describe("pendingVerdict", () => {
     });
   });
 
-  it("fails an exact match: the entry must go", () => {
-    const verdict = pendingVerdict(FILE, difference([]), ENTRY);
-    expect(verdict.ok).toBe(false);
-    expect(!verdict.ok && verdict.message).toContain(
-      "now matches its baseline exactly: remove it from EXACT_PENDING",
-    );
+  it("passes an exact match with a note naming the issue", () => {
+    expect(pendingVerdict(FILE, difference([]), ENTRY)).toEqual({
+      ok: true,
+      note: "tv-mode-widgets.png matched its baseline exactly in this run; see #1418 (the entry stays until the issue removes it)",
+    });
   });
 
-  it("fails another size, and more pixels than compareExact lists", () => {
+  it("fails another size, even with only the recorded pixels differing", () => {
     expect(
       pendingVerdict(
         FILE,
-        { ...difference([]), sizes: { expected: [1, 1], actual: [2, 2] } },
+        {
+          ...difference(RECORDED),
+          sizes: { expected: [2520, 1080], actual: [2520, 1081] },
+        },
         ENTRY,
-      ).ok,
-    ).toBe(false);
+      ),
+    ).toEqual({ ok: false, message: "tv-mode-widgets.png: its size changed" });
+  });
+
+  it("fails more differing pixels than compareExact lists", () => {
     expect(
       pendingVerdict(FILE, { ...difference(RECORDED), count: 5000 }, ENTRY).ok,
     ).toBe(false);

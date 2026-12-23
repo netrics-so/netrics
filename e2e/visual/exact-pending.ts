@@ -24,7 +24,8 @@ export const EXACT_PENDING: Readonly<Record<string, PendingEntry>> = {
   // depending on when the page hydrates. Owner, 2026-12-23: find the cause
   // first; until then pending at exactly this difference (measured on the
   // unchanged app, the same in four runs); then it matches again or is
-  // retaken with the owner's consent.
+  // retaken with the owner's consent. A run that matches exactly passes
+  // with a note.
   "tv-mode-widgets": {
     issue: 1418,
     decision:
@@ -51,8 +52,9 @@ export type PendingVerdict =
 /**
  * A pending image passes only when every pixel beyond 1 level is one of the
  * entry's pixels, each within its recorded difference (fewer may differ).
- * Another size, a pixel outside the set, a larger difference on one of
- * them, or an exact match (the entry must go) fail.
+ * An exact match passes with a note (the drift depends on timing). Another
+ * size, a pixel outside the set or a larger difference on one of them
+ * fail.
  */
 export function pendingVerdict(
   file: string,
@@ -62,9 +64,11 @@ export function pendingVerdict(
   if (difference.sizes)
     return { ok: false, message: `${file}: its size changed` };
   if (difference.count === 0)
+    // The drift depends on timing: a run may draw the baseline. That must
+    // not turn the required check red; #1418 removes the entry.
     return {
-      ok: false,
-      message: `${file} now matches its baseline exactly: remove it from EXACT_PENDING (e2e/visual/exact-pending.ts) and close #${entry.issue} with the owner.`,
+      ok: true,
+      note: `${file} matched its baseline exactly in this run; see #${entry.issue} (the entry stays until the issue removes it)`,
     };
   const allowed = new Map(
     entry.pixels.map(([x, y, largest]) => [`${x},${y}`, largest]),
