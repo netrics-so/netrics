@@ -6,6 +6,7 @@ import {
   compareExact,
   decodePng,
   exactMismatch,
+  maskProblem,
   maskRect,
   type PixelRect,
 } from "./exact-compare.ts";
@@ -20,7 +21,10 @@ import { snap } from "./variants.ts";
  *
  * The exact check compares a second screenshot, taken with the same
  * options right after Playwright's comparison found two equal ones in a
- * row, with the baseline file. `pnpm visual:update` rewrites a baseline
+ * row, with the baseline file. The masks' pixels and their one-pixel edge
+ * are left out, and first held to the baseline: each must be one of its
+ * masked boxes, and together at most MAX_MASKED_SHARE of the image
+ * (exact-compare.ts, maskProblem). `pnpm visual:update` rewrites a baseline
  * only when Playwright's comparison fails (it then compares with the image
  * just written); a change that only the exact check sees fails the run and
  * is never written. On a failure the actual image is attached.
@@ -44,12 +48,15 @@ export async function snapSurface(
   const actual = target
     ? await target.screenshot(options)
     : await page.screenshot(options);
-  const difference = compareExact(
-    decodePng(readFileSync(baseline)),
-    decodePng(actual),
-    1,
-    await maskedPixels(target, mask),
-  );
+  const expected = decodePng(readFileSync(baseline));
+  const ignore = await maskedPixels(target, mask);
+  // What the masks leave out is what the baseline shows masked, no more.
+  const masks = maskProblem(file, expected, ignore);
+  if (masks) {
+    await attachActual(name, actual);
+    throw new Error(`Exact comparison failed: ${masks}`);
+  }
+  const difference = compareExact(expected, decodePng(actual), 1, ignore);
   const pending = EXACT_PENDING[name];
   if (pending) {
     // An image the owner keeps pending (exact-pending.ts): only its
