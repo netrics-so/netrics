@@ -48,7 +48,32 @@ describe("parseHarnessQuery", () => {
   });
 });
 
+/**
+ * The boxes measured on 75de0667 (boxes.ts). The wall check does not see a
+ * box moved by whole pixels (a snapshot follows its element), so this pins
+ * them: a box moves only with this table, in the same change, for a reason
+ * the review accepts.
+ */
+const MEASURED = {
+  empty: [254, 296.734375, 1364, 767.25],
+  values: [254, 232.984375, 1364, 767.25],
+  widgets: [354, 232.984375, 1764, 756],
+  "device-portrait": [735.3125, 267.265625, 401.359375, 713.515625],
+  "device-scroll": [773.8125, 274.65625, 324.359375, 701.953125],
+} as const;
+
 describe("HARNESS_BOXES", () => {
+  it("keeps every box where today's Studio measured it", () => {
+    expect(
+      Object.fromEntries(
+        Object.entries(HARNESS_BOXES).map(([id, box]) => [
+          id,
+          [box.left, box.top, box.width, box.height],
+        ]),
+      ),
+    ).toEqual(MEASURED);
+  });
+
   it("holds positions and sizes in whole 1/64 px, as layout does", () => {
     for (const box of Object.values(HARNESS_BOXES)) {
       for (const value of [box.left, box.top, box.width, box.height]) {
