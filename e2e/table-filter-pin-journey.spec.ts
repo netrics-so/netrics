@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { labels, type Locale } from "./support/labels.ts";
+import { filterTriggers } from "./support/filter-bar.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -128,9 +129,8 @@ test("a table filter offers the values of the version its widget pins", async ({
   );
   const filters = page.getByRole("region", { name: t.sharedFilters });
   // The filter's trigger: the bar's button that says whether it is
-  // expanded.
-  await filters
-    .getByRole("button", { expanded: false })
+  // expanded, not one inside an open popover.
+  await filterTriggers(filters)
     .filter({ has: page.getByText("Team", { exact: true }) })
     .click();
   const popover = filters.getByRole("group", { name: "Team", exact: true });

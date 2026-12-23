@@ -203,17 +203,21 @@ describe("useCanvasEnvironment", () => {
     ]);
   });
 
-  it("draftWarnings names the cut-off widget for 16x9 and nothing for scroll", async () => {
+  it("draftWarnings is the slide's whole warning set: the cut-off widget in the formats that cut it, nothing else", async () => {
     const hook = await renderHook(inputFor(draft, NONE));
     const warnings = hook.current().draftWarnings.get(ID(1))!;
+    // Every format, code and widget: a warning for another format (or for
+    // scroll view, which has none) fails here.
     expect(
-      warnings
-        .filter((warning) => warning.format === "16x9")
-        .map((warning) => [warning.code, warning.widgetId]),
-    ).toEqual([["label_cut", CUT.id]]);
-    expect(
-      warnings.filter((warning) => (warning.format as string) === "scroll"),
-    ).toEqual([]);
+      warnings.map((warning) => [
+        warning.format,
+        warning.code,
+        warning.widgetId,
+      ]),
+    ).toEqual([
+      ["16x9", "label_cut", CUT.id],
+      ["4x3", "label_cut", CUT.id],
+    ]);
   });
 
   it("previewContext is the same object while nothing it reads changes", async () => {

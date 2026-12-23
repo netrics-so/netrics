@@ -325,6 +325,22 @@ describe("tokens only, outside the legacy parts", () => {
       ]);
   });
 
+  it("holds a new file in a Studio region folder to the tokens (stage 5)", async () => {
+    const source = 'export const a = "#fff";\n';
+    // A folder under components/studio-editor: held from its first commit,
+    // so widening the surface glob back to the whole tree fails here.
+    expect(
+      await tokenErrors(
+        "apps/web/src/components/studio-editor/context/x.ts",
+        source,
+      ),
+    ).toEqual([expect.stringContaining("colour token")]);
+    // Today's files one level up are surfaces until each is rebuilt.
+    expect(
+      await tokenErrors("apps/web/src/components/studio-editor/x.tsx", source),
+    ).toEqual([]);
+  });
+
   it("rejects a colour in an inline style, but not a token", async () => {
     const file = "apps/web/src/components/reports/x.tsx";
     for (const value of ['"red"', '"white"', '"hotpink"'])

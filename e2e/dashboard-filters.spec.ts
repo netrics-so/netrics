@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { filterTriggers } from "./support/filter-bar.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
 import { openStudio, studioInspector } from "./support/studio.ts";
@@ -18,10 +19,9 @@ async function openDashboard(page: Page, locale: Locale) {
   await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
   const filters = page.getByRole("region", { name: t.sharedFilters });
   // A filter's trigger is the bar's button that opens its popover (it
-  // says whether it is expanded); the popover is the group named after it.
-  const triggers = filters
-    .getByRole("button", { expanded: false })
-    .or(filters.getByRole("button", { expanded: true }));
+  // says whether it is expanded), never a button inside an open popover;
+  // the popover is the group named after it.
+  const triggers = filterTriggers(filters);
   await expect(triggers.first()).toBeVisible();
   return {
     t,

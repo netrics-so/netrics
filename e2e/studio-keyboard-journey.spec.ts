@@ -31,6 +31,11 @@ async function tabTo(page: Page, target: Locator, max = 120): Promise<void> {
   await expect(target).toBeFocused();
 }
 
+/** `text` as a regular expression that matches it literally. */
+function literal(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /** What follows `{name}` in an announcement, filled in. */
 function after(
   message: string,
@@ -99,24 +104,25 @@ test("without a pointer: Tab to a widget, arrows move it, Shift+Arrow resizes, D
   await expect(widget).toHaveAccessibleName(at(1, 4));
   await tabTo(page, widget);
 
+  // The Studio's live region, by its attributes: what it says, whole.
+  const live = page.locator('[aria-live="polite"][aria-atomic="true"]');
+  await expect(live).toHaveCount(1);
+  /** The widget's announcement: its name, then `rest`, nothing else. */
+  const announced = (rest: string) => new RegExp(`^\\S.*${literal(rest)}$`);
+
   // ArrowRight: one column on, and the live region says which.
-  const moved = page.getByText(
-    after(announce.moved, { column: 2, row: 1 }).trim(),
-    { exact: false },
-  );
-  await expect(moved).toHaveCount(0);
+  const moved = announced(after(announce.moved, { column: 2, row: 1 }));
+  await expect(live).not.toHaveText(moved);
   await page.keyboard.press("ArrowRight");
-  await expect(moved).toBeAttached();
+  await expect(live).toHaveText(moved);
   await expect(widget).toHaveAccessibleName(at(2, 4));
   await expect(stateText(page, locale, "unsaved")).toBeVisible();
 
   // Shift+ArrowRight: one column wider.
-  const resized = page.getByText(after(announce.resized, { w: 5, h: 2 }), {
-    exact: false,
-  });
-  await expect(resized).toHaveCount(0);
+  const resized = announced(after(announce.resized, { w: 5, h: 2 }));
+  await expect(live).not.toHaveText(resized);
   await page.keyboard.press("Shift+ArrowRight");
-  await expect(resized).toBeAttached();
+  await expect(live).toHaveText(resized);
   await expect(widget).toHaveAccessibleName(at(2, 5));
 
   // Delete removes it; Ctrl/Cmd+Z brings it back, moved and resized.
@@ -130,16 +136,14 @@ test("without a pointer: Tab to a widget, arrows move it, Shift+Arrow resizes, D
   const first = railSlide(page, /^1 \S+ 3: /);
   await expect(first).toHaveAccessibleName(new RegExp("^1 \\S+ 3: Alpha,"));
   await tabTo(page, first);
-  const slideMoved = page.getByText(
-    fill(announce.slideMoved, {
-      slide: fill(studio.document.quoted, { name: "Alpha" }),
-      position: 2,
-      count: 3,
-    }),
-  );
-  await expect(slideMoved).toHaveCount(0);
+  const slideMoved = fill(announce.slideMoved, {
+    slide: fill(studio.document.quoted, { name: "Alpha" }),
+    position: 2,
+    count: 3,
+  });
+  await expect(live).not.toHaveText(slideMoved);
   await page.keyboard.press("Alt+ArrowDown");
-  await expect(slideMoved).toBeAttached();
+  await expect(live).toHaveText(slideMoved);
   await expect(railSlide(page, /^1 \S+ 3: Beta,/)).toHaveCount(1);
   await expect(railSlide(page, /^2 \S+ 3: Alpha,/)).toHaveCount(1);
 

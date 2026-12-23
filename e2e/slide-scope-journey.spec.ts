@@ -50,7 +50,10 @@ test("a slide is scoped to one app and shows its own logo", async ({
   // The slide's settings upload twice (background, then logo), under the
   // same label: the logo's is the last.
   await studioInspector(page)
-    .getByRole("region", { name: fill(rail.slide, { number: 1 }) })
+    .getByRole("region", {
+      name: fill(rail.slide, { number: 1 }),
+      exact: true,
+    })
     .getByLabel(images.upload)
     .last()
     .setInputFiles(LOGO);
