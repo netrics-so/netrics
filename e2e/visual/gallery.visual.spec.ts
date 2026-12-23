@@ -55,6 +55,7 @@ const SECTIONS = [
   "progress",
   "color-field",
   "entry",
+  "editor-parts",
 ] as const;
 
 /**
@@ -67,6 +68,7 @@ const WITHOUT_WIDE: ReadonlySet<(typeof SECTIONS)[number]> = new Set([
   "progress",
   "color-field",
   "entry",
+  "editor-parts",
 ]);
 const SECTION_VARIANTS = (() => {
   const ids = new Set<string>();
@@ -248,6 +250,32 @@ function galleryTest(v: Variant): void {
       await expect(
         page.getByTestId("gallery-password-shown").locator("input"),
       ).toHaveAttribute("type", "text");
+    }
+
+    // The editor parts: the "dragging over" file drop has had its
+    // dragenter (sent after hydration), and every device frame has
+    // measured its screen (its bezel is drawn from the screen's size).
+    if (wanted("editor-parts")) {
+      await expect(
+        page
+          .getByTestId("gallery-file-drop-dragging")
+          .locator('xpath=ancestor::*[@data-slot="file-drop-zone"]'),
+      ).toHaveAttribute("data-dragging", "");
+      await expect
+        .poll(() =>
+          page
+            .getByTestId("gallery-editor-parts")
+            .locator('[data-slot="device-frame"]')
+            .evaluateAll((frames) =>
+              frames.every(
+                (frame) =>
+                  (frame as HTMLElement).style.getPropertyValue(
+                    "--device-short",
+                  ) !== "",
+              ),
+            ),
+        )
+        .toBe(true);
     }
 
     for (const section of SECTIONS.filter(

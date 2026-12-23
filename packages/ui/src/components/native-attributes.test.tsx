@@ -16,6 +16,7 @@ import {
   CommandMore,
   CommandNote,
 } from "./command";
+import { DeviceFrame } from "./device-frame";
 import { Drawer } from "./drawer";
 import {
   DropdownMenu,
@@ -25,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "./dropdown-menu";
 import { Field } from "./field";
+import { FileDrop } from "./file-drop";
 import { Flyout } from "./flyout";
 import { Input } from "./input";
 import { KeyValueList } from "./key-value-list";
@@ -674,5 +676,47 @@ describe("filter tiles and link tabs pass native attributes on", () => {
     expect(tab.tagName).toBe("A");
     expect(tab.getAttribute("aria-describedby")).toBe("why");
     expect(tab.getAttribute("aria-current")).toBe("page");
+  });
+});
+
+describe("the Studio's parts pass native attributes on", () => {
+  it("FileDrop: to its button; DeviceFrame: to its root", async () => {
+    await mount(
+      <>
+        <span id="why">Why</span>
+        <FileDrop
+          label="Drop an image here"
+          buttonLabel="Choose file"
+          description="PNG, up to 1 MiB"
+          accept={["image/png"]}
+          maxBytes={1024}
+          onFiles={noop}
+          labels={{ wrongType: "Wrong type", tooLarge: "Too large" }}
+          data-testid="drop"
+          aria-describedby="why"
+          id="logo-drop"
+        />
+        <DeviceFrame
+          kind="tv"
+          orientation="landscape"
+          data-testid="device"
+          aria-describedby="why"
+          id="tv"
+        >
+          <div />
+        </DeviceFrame>
+      </>,
+    );
+    const zone = byTestId("drop", "file-drop-button");
+    expect(zone.tagName).toBe("BUTTON");
+    expect(zone.id).toBe("logo-drop");
+    // The caller's own description stays first, then the zone's.
+    const described = zone.getAttribute("aria-describedby")!.split(" ");
+    expect(described[0]).toBe("why");
+    expect(described).toHaveLength(2);
+    const device = byTestId("device", "device-frame");
+    expect(device.tagName).toBe("FIGURE");
+    expect(device.getAttribute("aria-describedby")).toBe("why");
+    expect(device.id).toBe("tv");
   });
 });

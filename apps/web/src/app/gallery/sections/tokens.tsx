@@ -28,6 +28,16 @@ const COLOUR_GROUPS = [
   },
 ] as const;
 
+/**
+ * The Studio canvas's grid lines (the editing overlay): colours drawn on
+ * the dashboard's, shown as what they are, lines around cells, resting
+ * (solid) and while dragging (dashed).
+ */
+const CANVAS_TOKENS = [
+  { token: "canvas-grid", border: "border-solid" },
+  { token: "canvas-grid-strong", border: "border-dashed" },
+] as const;
+
 const RADII = [
   { name: "rounded-control", className: "rounded-control" },
   { name: "rounded-card", className: "rounded-card" },
@@ -43,6 +53,26 @@ const TYPE_SCALE = [
   { name: "text-sm", className: "text-sm" },
   { name: "text-xs", className: "text-xs" },
 ] as const;
+
+function CanvasSwatch({ token, border }: (typeof CANVAS_TOKENS)[number]) {
+  return (
+    <li className="flex min-w-0 flex-col gap-2">
+      <span
+        aria-hidden="true"
+        className="grid h-14 grid-cols-4 grid-rows-2 gap-1 rounded-control p-1 ring-1 ring-line ring-inset"
+      >
+        {Array.from({ length: 8 }, (_, cell) => (
+          <span
+            key={cell}
+            className={`block border ${border}`}
+            style={{ borderColor: `var(--${token})` }}
+          />
+        ))}
+      </span>
+      <code className="truncate font-mono text-xs text-ink-muted">{token}</code>
+    </li>
+  );
+}
 
 function Swatch({ token }: { token: string }) {
   return (
@@ -75,6 +105,14 @@ export async function TokensSection() {
               </ul>
             </div>
           ))}
+          <div className="flex flex-col gap-2">
+            <p className="m-0 text-xs text-ink-muted">{t("groups.canvas")}</p>
+            <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 phone:grid-cols-4 wide:grid-cols-7">
+              {CANVAS_TOKENS.map((canvas) => (
+                <CanvasSwatch key={canvas.token} {...canvas} />
+              ))}
+            </ul>
+          </div>
         </div>
       </GalleryGroup>
 
