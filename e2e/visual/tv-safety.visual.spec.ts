@@ -40,10 +40,11 @@ import { snap } from "./variants.ts";
  * 2520 × 1080), English. The
  * browser clock is paused at 10:00:31 UTC on 16 November 2026, so
  * countdowns and refreshes stand still and relative times ("3 days ago")
- * read the same in every run. TV mode and the Studio render their header
- * clock on the server, with the real time, and keep it until the next
- * minute: it is masked there. The kiosk renders in the browser, on the
- * paused clock, so its clock stays in the picture.
+ * read the same in every run. TV mode and the Studio's canvas (on its
+ * harness page) render their header clock on the server, with the real
+ * time, and keep it until the next minute: it is masked there. The kiosk
+ * renders in the browser, on the paused clock, so its clock stays in the
+ * picture.
  */
 const WALL = { width: 1920, height: 1080 };
 
@@ -142,6 +143,22 @@ async function sql(run: (db: postgres.Sql) => Promise<unknown>): Promise<void> {
   }
 }
 
+/**
+ * The Studio's canvas and device screens are snapped on their fixed-size
+ * page (`/gallery/studio-canvas`, stage 5): today's components at the box
+ * and on the ground today's Studio gives them (its `boxes.ts`), so the
+ * Studio's chrome can change around them. The visual stack turns it on
+ * (`NETRICS_VISUAL_HARNESS`, playwright.visual.config.ts).
+ */
+function harness(workspaceId: string, dashboardId: string, box: string) {
+  const query = new URLSearchParams({
+    workspace: workspaceId,
+    dashboard: dashboardId,
+    box,
+  });
+  return `/gallery/studio-canvas?${query}`;
+}
+
 for (const board of BOARDS) {
   test(`TV mode, ${board.name}`, async ({ page }) => {
     const { workspaceId, dashboardId } = await board.seed(page);
@@ -162,9 +179,7 @@ for (const board of BOARDS) {
     const { workspaceId, dashboardId } = await board.seed(page);
     await page.setViewportSize(board.screen ?? WALL);
     const tick = await stopClock(page);
-    await page.goto(
-      `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-    );
+    await page.goto(harness(workspaceId, dashboardId, board.name));
     const canvas = page.getByRole("group", {
       name: studioEn.studio.canvas.label,
       exact: true,
@@ -239,38 +254,22 @@ for (const board of BOARDS) {
 /**
  * The Studio's device previews on the `values` board (stage 5, call 28):
  * the 9:16 auto preview on "Portrait TV" and the Phone scroll view, each
- * snapped on its `.device-screen` (the bezel is not in the picture). Like
- * the canvas, they must not change during the redesign.
+ * snapped on its `.device-screen` (the bezel is not in the picture), on
+ * the harness. The images were taken from the live Studio before its
+ * chrome changed; like the canvas, they must not change.
  */
-const DEVICE_PREVIEWS = [
-  { name: "portrait", target: "9x16" },
-  { name: "scroll", target: "scroll" },
-] as const;
+const DEVICE_PREVIEWS = ["portrait", "scroll"] as const;
 
 for (const preview of DEVICE_PREVIEWS) {
-  test(`Studio device preview, ${preview.name}, values`, async ({ page }) => {
+  test(`Studio device preview, ${preview}, values`, async ({ page }) => {
     const board = BOARDS.find((entry) => entry.name === "values")!;
     const { workspaceId, dashboardId } = await board.seed(page);
     const tick = await stopClock(page);
-    await page.goto(
-      `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-    );
-    const canvas = page.getByRole("group", {
-      name: studioEn.studio.canvas.label,
-      exact: true,
-    });
-    await settle(tick, canvas, [canvas, ...board.loaded(page, "studio")]);
-    // The format's chip, named "Portrait 9:16, Auto" or "Phone Scroll view, …".
-    await page
-      .getByTestId("studio-stage")
-      .getByRole("tab", {
-        name: new RegExp(`^${studioEn.studio.formats.names[preview.target]} `),
-      })
-      .click();
+    await page.goto(harness(workspaceId, dashboardId, `device-${preview}`));
     const screen = page.locator(".device-screen");
-    // The first slide's value; on 9:16 the table and rows are on page 2.
+    // The first slide's value (on 9:16 the slide has two pages).
     await settle(tick, screen, [screen.getByText("5,680")]);
-    await snap(page, `studio-device-${preview.name}-values`, null, screen, [
+    await snap(page, `studio-device-${preview}-values`, null, screen, [
       page.getByRole("time"),
     ]);
   });

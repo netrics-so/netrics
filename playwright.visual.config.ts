@@ -111,7 +111,8 @@ export default defineConfig({
   ],
   // The API and the web app; not the custom API fixture, which no visual
   // check reads. The API runs without exchange rates. The `admin` suite
-  // adds the sink and the API's mail and terms settings.
+  // adds the sink and the API's mail and terms settings. The web app turns
+  // on the Studio canvas harness (NETRICS_VISUAL_HARNESS).
   webServer: [
     ...(mailStack ? [mailSinkServer()] : []),
     ...servers
@@ -136,7 +137,12 @@ export default defineConfig({
                     : {}),
                 },
               }
-            : {}),
+            : {
+                // The web app: the Studio canvas harness exists only here
+                // (/gallery/studio-canvas, read at request time); the
+                // hosted service and self-hosters never set it.
+                env: { ...server.env, NETRICS_VISUAL_HARNESS: "on" },
+              }),
         };
       }),
   ],

@@ -71,7 +71,8 @@ discard question, close after save, a failed save at the top).
 
 `pnpm visual` compares screenshots of the component gallery (`/gallery`,
 every size, language and theme in Chromium, WebKit and Firefox) and of TV
-mode, a kiosk and the Studio canvas (Chromium) with the baselines in
+mode, a kiosk and the Studio canvas (Chromium; the canvas on its fixed-size
+page `/gallery/studio-canvas`) with the baselines in
 `e2e/visual/__screenshots__/`, and runs axe on the gallery. Needs Docker,
 `pnpm build` and a migrated database. Extra arguments go to
 `playwright test` (`pnpm visual gallery --project=webkit`).
@@ -121,6 +122,11 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
   then it.
 - The dashboard surfaces' baselines (`tv-safety.visual.spec`) must not
   change during the web UI redesign.
+- `/gallery/studio-canvas` (the Studio canvas and two device previews at
+  the box today's Studio gives them) exists only when
+  `NETRICS_VISUAL_HARNESS=on`, read at request time; only the visual
+  checks' web server sets it (`playwright.visual.config.ts`), so it is not
+  found anywhere else.
 - `pnpm e2e` does not run the visual specs (`testIgnore` in
   playwright.config.ts).
 
