@@ -9,6 +9,7 @@ import {
   expectNoHorizontalOverflow,
   forEachSectionVariant,
   interleavedVariants,
+  PAGE_VARIANT_OTHER_ENGINES,
   snap,
   useSize,
   type Variant,
@@ -119,6 +120,7 @@ const ONLY = (() => {
     "page-frame",
     "editor-frame",
     "entry-frame",
+    "stage-frame",
   ]);
   const unknown = names.filter((name) => !known.has(name));
   if (names.length === 0 || unknown.length > 0)
@@ -741,6 +743,58 @@ function entryFrameTest(v: Variant): void {
 }
 
 /**
+ * The stage frame (/gallery/stage-frame): StageFrame around a picture
+ * editor's stand-in, the bar with long German labels, a banner, twelve
+ * slides, a 16:9 box and a long inspector form with a pinned footer, in
+ * the layout of each width (phone: one column; tablet: the compact rail
+ * and the sheet at half; laptop: the compact rail and the 304 px
+ * inspector; wide: the 208 px rail and the 352 px inspector). The
+ * reduced set of a rebuilt page (forEachPageVariant's: every size and
+ * theme in English in Chromium, the laptop in WebKit and Firefox, 10
+ * images), each with axe and the 320 px check. CSS and test-id locators
+ * only (Firefox, see above).
+ */
+const STAGE_FRAME_LAYOUTS = {
+  phone: "stack",
+  tablet: "sheet",
+  laptop: "narrow",
+  wide: "wide",
+} as const;
+
+function stageFrameTest(v: Variant): void {
+  test(`stage frame ${v.id}`, async ({ page }, testInfo) => {
+    test.skip(!wanted("stage-frame"), "not in NETRICS_VISUAL_SECTIONS");
+    const chromium = testInfo.project.name === "chromium";
+    const taken =
+      (chromium && v.locale === "en") ||
+      (!chromium && v.id === PAGE_VARIANT_OTHER_ENGINES);
+    test.skip(!taken, "not in the stage frame's reduced set");
+    await useSize(page, v);
+    const response = await page.goto(
+      `/gallery/stage-frame?theme=${v.theme}&locale=${v.locale}`,
+    );
+    expect(response?.status()).toBe(200);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", v.theme);
+    const frame = page.getByTestId("stage-frame");
+    await expect(frame.locator("h1")).toHaveCount(1);
+    await hydrated(frame.locator('[data-slot="stage-frame-handle"]'));
+    // The layout of the window's width, after hydration.
+    await expect(frame).toHaveAttribute(
+      "data-layout",
+      STAGE_FRAME_LAYOUTS[v.size.name],
+    );
+    // The pointer on the strip at the top, off anything with a hover look.
+    await page.mouse.move(2, 2);
+    await snap(page, "stage-frame", v);
+    await expectNoA11yViolations(page);
+    await expectNoHorizontalOverflow(page);
+    // And at 320 px, the narrowest phone.
+    await page.setViewportSize({ width: 320, height: v.size.height });
+    await expectNoHorizontalOverflow(page);
+  });
+}
+
+/**
  * One gallery, page frame and editor frame test per variant, registered in
  * this order: Playwright's `--shard` cuts the list of tests into
  * consecutive pieces of equal count, so the order decides what a shard
@@ -754,4 +808,5 @@ for (const v of interleavedVariants()) {
   pageFrameTest(v);
   editorFrameTest(v);
   entryFrameTest(v);
+  stageFrameTest(v);
 }

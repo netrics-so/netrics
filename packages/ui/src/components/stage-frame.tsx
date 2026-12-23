@@ -488,7 +488,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
             onKeyDown={onInspectorKeyDown}
             className={cn(
               "flex min-h-0 min-w-0 flex-col bg-surface",
-              "max-phone:border-t max-phone:border-line-soft",
+              "max-phone:shrink-0 max-phone:border-t max-phone:border-line-soft",
               // 720 to 1,019 px: a sheet over the stage's lower part, the
               // rail beside it.
               "phone:max-narrow:absolute phone:max-narrow:right-0 phone:max-narrow:bottom-0 phone:max-narrow:left-22 phone:max-narrow:z-10",
@@ -555,7 +555,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
               id={contentId}
               data-slot="stage-frame-inspector-body"
               inert={peeking}
-              className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain max-phone:overflow-visible"
+              className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain max-phone:flex-none max-phone:overflow-visible"
             >
               {inspector}
             </div>

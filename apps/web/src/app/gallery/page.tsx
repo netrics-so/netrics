@@ -157,6 +157,16 @@ export default async function GalleryPage({
           <EntrySection />
         </div>
       </div>
+      {/* The pages of their own, after every section (nothing above moves). */}
+      <p className="m-0 text-sm">
+        <Link
+          href="/gallery/stage-frame"
+          data-testid="gallery-stage-frame-link"
+          className="rounded-small font-semibold text-ink underline underline-offset-4 outline-none focus-visible:focus-ring"
+        >
+          {t("stageFrame.strip")}
+        </Link>
+      </p>
     </main>
   );
 }
