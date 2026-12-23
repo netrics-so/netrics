@@ -182,7 +182,10 @@ describe("the editor's images", () => {
     expect(errors).toHaveLength(1);
   });
 
-  it("delete is refused while in use (#1035)", async () => {
+  // The library's own refusal (no Delete for an image the draft uses) is
+  // the view's: "never offers to delete an image the draft uses" in
+  // widget-panel.test.tsx pins it until Task 13 rebuilds the library.
+  it("delete is refused while in use: the draft's images are known as in use, and the server's refusal for one a saved dashboard uses is told, naming it (#1035)", async () => {
     const view = await renderHook(useStudioImages, input());
     hook = view;
     // The draft's logo: not offered for deletion.

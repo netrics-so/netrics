@@ -1,13 +1,22 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { PublishedModelCatalog } from "@netrics/contracts";
 import type {
   DashboardDataFilter,
   TableMeasureWidgetBinding,
 } from "@netrics/domain";
 
-import type { StudioAction } from "@/lib/studio-document";
+import type {
+  Dashboard,
+  DashboardWidget,
+  PublishedModelCatalog,
+} from "@netrics/contracts";
+
+import {
+  createStudioReducer,
+  initialStudioState,
+  type StudioAction,
+} from "@/lib/studio-document";
 import type { BindableTable, TableMeasureWidget } from "@/lib/studio-tables";
 
 import { renderHook } from "../../test-hook";
@@ -224,11 +233,66 @@ describe("useTablePick", () => {
     expect(actions.map((action) => action.type)).toEqual(["updateWidget"]);
   });
 
-  it("field types from the answer are recorded: an unrelated edit keeps them (#947)", async () => {
-    // As the server's copy after a save: the type of every field read.
-    const view = await mount(
-      input(widget({ fieldTypes: { amount: "number", country: "string" } })),
+  it("field types from the answer are recorded: the server's copy carries them and an unrelated edit keeps them (#947)", async () => {
+    // The draft as sent, without types; the server's copy after the save,
+    // with the type of every field the binding reads.
+    const sent = widget();
+    const dashboard = (entry: TableMeasureWidget): Dashboard => ({
+      id: "00000000-0000-4000-8000-000000000001",
+      name: "Overview",
+      projectId: null,
+      version: 1,
+      createdAt: "2026-10-01T00:00:00.000Z",
+      updatedAt: "2026-10-01T00:00:00.000Z",
+      archivedAt: null,
+      settings: {
+        showHeader: true,
+        autoAdvance: true,
+        defaultSlideSeconds: 20,
+        transition: "fade",
+        themeBuiltin: "netrics_dark",
+        themeId: null,
+        accentColor: null,
+        logoImageId: null,
+      },
+      primaryFormat: "16x9",
+      slides: [
+        {
+          id: "00000000-0000-4000-8000-000000000002",
+          name: null,
+          durationSeconds: null,
+          enabled: true,
+          background: null,
+          logoImageId: null,
+          scope: {},
+          widgets: [entry as DashboardWidget],
+          position: 0,
+          layouts: [],
+          formatWarnings: [],
+        },
+      ],
+      tiles: [],
+    });
+    let n = 100;
+    const reducer = createStudioReducer(
+      () => `00000000-0000-4000-8000-${String(n++).padStart(12, "0")}`,
     );
+    const saved = reducer(initialStudioState(dashboard(sent), "en"), {
+      type: "saved",
+      dashboard: {
+        ...dashboard(
+          widget({ fieldTypes: { amount: "number", country: "string" } }),
+        ),
+        version: 2,
+      },
+    });
+    const recorded = saved.draft.slides[0]!.widgets[0] as TableMeasureWidget;
+    expect(recorded.binding.fieldTypes).toEqual({
+      amount: "number",
+      country: "string",
+    });
+    // The editor on the recorded widget: an unrelated edit keeps them.
+    const view = await mount(input(recorded));
     await view.run(() =>
       view.current().update({ groupBy: ["country"] }, [], {
         view: "bar",
@@ -241,9 +305,10 @@ describe("useTablePick", () => {
     });
   });
 
-  it("table_field_changed refuses until the field is chosen again, which drops only its type (#947)", async () => {
-    // Amount changed type on the server: saves are refused naming it
-    // (`table_field_changed`) for as long as its saved type stays.
+  it("a retyped field keeps its saved type through unrelated edits, so the server's table_field_changed refusal stays, and loses it only when chosen again (#947)", async () => {
+    // Amount changed type on the server: the server refuses the binding
+    // with `table_field_changed` for as long as its saved type stays (the
+    // editor does not name the field: today it shows the generic message).
     const view = await mount(
       input(widget({ fieldTypes: { amount: "integer", country: "string" } })),
     );
