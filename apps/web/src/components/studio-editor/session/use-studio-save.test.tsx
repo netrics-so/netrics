@@ -14,7 +14,7 @@ import {
 import type { BindableTable } from "@/lib/studio-tables";
 
 import { deferred, renderHook } from "../test-hook";
-import { useStudioSave } from "../studio-editor";
+import { useStudioSave } from "./use-studio-save";
 
 // The Studio's session (web UI redesign, stage 5, Task 3): save, save as a
 // copy, load the saved version and discard, pinned on the hook before the

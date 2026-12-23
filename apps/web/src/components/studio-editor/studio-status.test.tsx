@@ -4,7 +4,7 @@ import { renderI18n } from "@/lib/i18n/test-render";
 
 import { studioUpdateNote, studioViewOnlyPath } from "@/lib/store-updates";
 
-import { freeCells } from "./editor-canvas";
+import { freeCells } from "./stage/canvas-geometry";
 import {
   CanvasHead,
   LiveIndicator,

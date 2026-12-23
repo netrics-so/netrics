@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canvasKeyAction } from "../editor-canvas";
-import { clipboardKey } from "../canvas-extras";
+import { canvasKeyAction, clipboardKey } from "./canvas-keys";
 
 // The canvas's keys (web UI redesign, stage 5, Task 3): every key and
 // modifier of today's tables, in the primary format and in a format

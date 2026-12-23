@@ -10,7 +10,7 @@ import {
   useCurrencies,
   useDimensionValues,
   useResources,
-} from "../../use-metric-choices";
+} from "./use-metric-choices";
 
 // What the inspector offers for a data widget's binding (#191, #194, #218;
 // web UI redesign, stage 5, Task 3): loaded per choice, nothing for a

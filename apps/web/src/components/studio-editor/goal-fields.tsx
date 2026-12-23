@@ -12,7 +12,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
 import { formatPercent, type GaugeWidget } from "@/lib/studio-gauge";
 
-import type { StudioCurrency } from "./widget-panel";
+import type { StudioCurrency } from "./studio-types";
 
 /** "Monthly downloads · 83 %": a goal as the picker lists it. */
 export function goalOptionLabel(goal: Goal, locale: Locale): string {

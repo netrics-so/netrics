@@ -38,7 +38,7 @@ import {
 } from "@/lib/studio-widgets";
 import { useElementSize, useViewportSize } from "@/lib/use-screen";
 
-import { formatRatio } from "./format-attention";
+import { formatRatio } from "@/lib/studio-formats";
 import { useTargetName } from "./format-switcher";
 
 // Device-frame previews of the Studio (ADR 0017 section 10, #283): the

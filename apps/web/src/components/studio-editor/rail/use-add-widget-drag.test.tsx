@@ -11,13 +11,13 @@ import {
   type StudioAction,
 } from "@/lib/studio-document";
 
-import type { CanvasOutline } from "../editor-canvas";
+import type { CanvasOutline } from "../studio-types";
 import { renderHook } from "../test-hook";
 import {
   incomingLabel,
   useAddWidgetDrag,
   type AddWidgetMenuProps,
-} from "../add-widget-menu";
+} from "./use-add-widget-drag";
 
 // Dragging a new widget from the add menu onto the canvas (#241, web UI
 // redesign, stage 5, Task 3): the outline follows the pointer over the

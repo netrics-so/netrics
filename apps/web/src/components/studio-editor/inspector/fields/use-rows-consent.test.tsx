@@ -13,7 +13,7 @@ import type { RowsServerNamed } from "@/lib/studio-rows";
 import type { BindableTable } from "@/lib/studio-tables";
 
 import { answerDialog, dialogText, renderHook } from "../../test-hook";
-import { personalQuestion, useRowsWidgetConsent } from "../../rows-fields";
+import { personalQuestion, useRowsWidgetConsent } from "./use-rows-consent";
 
 // The personal-field confirmation of a new rows widget (#948, web UI
 // redesign, stage 5, Task 3): the server's check first, then the question

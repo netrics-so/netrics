@@ -7,12 +7,10 @@ import type { StudioSlide } from "@/lib/studio-document";
 import { gridMetrics } from "@/lib/studio-grid";
 import type { StudioEnv } from "@/lib/studio-widgets";
 
-import {
-  EditorCanvas,
-  canvasKeyAction,
-  dragOutline,
-  type CanvasDrag,
-} from "./editor-canvas";
+import { EditorCanvas } from "./editor-canvas";
+import { dragOutline } from "./stage/canvas-geometry";
+import { canvasKeyAction } from "./stage/canvas-keys";
+import type { CanvasDrag } from "./studio-types";
 import { renderI18n } from "@/lib/i18n/test-render";
 
 const ID = (n: number) =>

@@ -13,8 +13,8 @@ import {
   useAppIcon,
   useImageDelete,
   useImageUpload,
-} from "../image-picker";
-import { useStudioImages } from "../studio-editor";
+  useStudioImages,
+} from "./use-image-upload";
 
 // Images in the Studio (#226, #1022, #1035; web UI redesign, stage 5,
 // Task 3): uploads checked first and dropped when their target changed,

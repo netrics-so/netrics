@@ -11,7 +11,7 @@ import type { StudioAction } from "@/lib/studio-document";
 import type { BindableTable, TableMeasureWidget } from "@/lib/studio-tables";
 
 import { renderHook } from "../../test-hook";
-import { useTablePick, type TablePickInput } from "../../table-measure-fields";
+import { useTablePick, type TablePickInput } from "./use-table-pick";
 
 // A table-bound measure widget's table (#947, web UI redesign, stage 5,
 // Task 3): its pinned version, the saved field types an edit keeps or

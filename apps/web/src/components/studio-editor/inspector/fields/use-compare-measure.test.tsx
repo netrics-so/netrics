@@ -24,7 +24,7 @@ import {
   useCompareMeasureSave,
   type CompareMeasureBoundInput,
   type CompareMeasureSaveInput,
-} from "../../compare-measure-fields";
+} from "./use-compare-measure";
 
 // "Save as measure" of a compare widget (#508, web UI redesign, stage 5,
 // Task 3): each step of the flow and each refusal, on the hook the view
@@ -42,12 +42,15 @@ const currencies = vi.hoisted(() => ({
   totals: null as Array<{ currency: string }> | null,
   asked: [] as Array<unknown>,
 }));
-vi.mock("@/components/studio-editor/use-metric-choices", () => ({
-  useCurrencies: (_workspace: string, metric: unknown) => {
-    currencies.asked.push(metric);
-    return { totals: metric ? currencies.totals : null, error: null };
-  },
-}));
+vi.mock(
+  "@/components/studio-editor/inspector/fields/use-metric-choices",
+  () => ({
+    useCurrencies: (_workspace: string, metric: unknown) => {
+      currencies.asked.push(metric);
+      return { totals: metric ? currencies.totals : null, error: null };
+    },
+  }),
+);
 const reading = vi.hoisted(() => ({
   value: {
     data: null as { error?: string } | null,

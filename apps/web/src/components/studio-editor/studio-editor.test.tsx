@@ -15,7 +15,7 @@ import type { StudioEnv } from "@/lib/studio-widgets";
 import { AddWidgetMenu } from "./add-widget-menu";
 import { assignmentChanges } from "./assign-tvs";
 import { EditorCanvas } from "./editor-canvas";
-import { uploadProblem } from "./image-picker";
+import { uploadProblem } from "./inspector/use-image-upload";
 import {
   DashboardSettingsPanel,
   WidgetPanel,

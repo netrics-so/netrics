@@ -6,7 +6,7 @@ import type { KeyboardEvent, PointerEvent } from "react";
 import type { StudioAction, StudioSlide } from "@/lib/studio-document";
 
 import { renderHook } from "../test-hook";
-import { useSlideReorder } from "../slide-rail";
+import { useSlideReorder } from "./use-slide-reorder";
 
 // The rail's reorder (web UI redesign, stage 5, Task 3): Alt+Arrow keys and
 // the drag handle move a slide to the gap it is dropped in, and the moved

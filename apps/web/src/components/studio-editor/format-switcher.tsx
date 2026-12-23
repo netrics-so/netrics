@@ -9,7 +9,7 @@ import {
 } from "@/lib/studio-formats";
 import { useT } from "@/lib/i18n/client";
 
-import { formatRatio } from "./format-attention";
+import { formatRatio } from "@/lib/studio-formats";
 
 /** "TV" and "16:9", or "Phone" and "Scroll view". */
 export function useTargetName(): (target: PreviewTarget) => {

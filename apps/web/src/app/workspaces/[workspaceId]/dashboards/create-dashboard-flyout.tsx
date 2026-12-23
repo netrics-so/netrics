@@ -23,11 +23,10 @@ import {
   useOpenings,
 } from "@/components/form-flyout";
 import { GuardedFlyout } from "@/components/guarded-flyout";
-import { formatRatio } from "@/components/studio-editor/format-attention";
 import { workspacePath } from "@/lib/app-nav";
 import { dashboardHref, type NewDashboardChoice } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { PREVIEW_FORMAT_ORDER } from "@/lib/studio-formats";
+import { PREVIEW_FORMAT_ORDER, formatRatio } from "@/lib/studio-formats";
 
 import { resourceKey, useCreateDashboard } from "./use-create-dashboard";
 

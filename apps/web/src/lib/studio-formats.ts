@@ -33,6 +33,11 @@ import {
 /** A screen format in screen view, or the scroll view (phones, tablets). */
 export type PreviewTarget = ScreenFormat | "scroll";
 
+/** "16x9" as people read it: "16:9". */
+export function formatRatio(format: ScreenFormat): string {
+  return format.replace("x", ":");
+}
+
 /** The formats after the primary, in the switcher's order (section 10). */
 export const PREVIEW_FORMAT_ORDER: readonly ScreenFormat[] = [
   "16x9",

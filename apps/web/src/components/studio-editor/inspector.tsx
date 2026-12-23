@@ -2,11 +2,7 @@
 
 import { useState } from "react";
 
-import type {
-  BuiltinThemeView,
-  DashboardSettings,
-  WorkspaceTheme,
-} from "@netrics/contracts";
+import type { DashboardSettings } from "@netrics/contracts";
 import {
   SLIDE_SECONDS,
   checkAccentContrast,
@@ -26,12 +22,8 @@ import {
   type StudioProblem,
 } from "@/lib/studio-document";
 
-import { ImagePicker, type PickableImage } from "./image-picker";
-
-export interface StudioThemes {
-  builtins: BuiltinThemeView[];
-  custom: WorkspaceTheme[];
-}
+import { ImagePicker } from "./image-picker";
+import type { PickableImage, StudioThemes } from "./studio-types";
 
 /** The select value of a dashboard's theme: "builtin:<key>" or "custom:<id>". */
 export function themeChoice(

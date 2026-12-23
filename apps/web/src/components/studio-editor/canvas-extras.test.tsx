@@ -11,8 +11,10 @@ import type { StudioDocument, StudioSlide } from "@/lib/studio-document";
 import type { UnreadableLabel } from "@/lib/studio-readability";
 import type { StudioEnv } from "@/lib/studio-widgets";
 
-import { AddWidgetMenu, incomingLabel } from "./add-widget-menu";
-import { WidgetClipboardBar, clipboardKey } from "./canvas-extras";
+import { AddWidgetMenu } from "./add-widget-menu";
+import { incomingLabel } from "./rail/use-add-widget-drag";
+import { WidgetClipboardBar } from "./canvas-extras";
+import { clipboardKey } from "./stage/canvas-keys";
 import { EditorCanvas } from "./editor-canvas";
 import { SlideRail, cutOffText } from "./slide-rail";
 import { renderI18n } from "@/lib/i18n/test-render";

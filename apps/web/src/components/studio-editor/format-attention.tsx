@@ -1,12 +1,8 @@
 import type { DashboardSlide } from "@netrics/contracts";
-import { formatsNeedingAttention, type ScreenFormat } from "@netrics/domain";
+import { formatsNeedingAttention } from "@netrics/domain";
 
 import { useLocale, useT } from "@/lib/i18n/client";
-
-/** "16x9" as people read it: "16:9". */
-export function formatRatio(format: ScreenFormat): string {
-  return format.replace("x", ":");
-}
+import { formatRatio } from "@/lib/studio-formats";
 
 /**
  * "3 formats need attention" in the Studio header (ADR 0017 section 6,

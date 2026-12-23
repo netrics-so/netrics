@@ -30,8 +30,10 @@ import {
 import type { UnreadableLabel } from "@/lib/studio-readability";
 import { slideTitle, type StudioEnv } from "@/lib/studio-widgets";
 
-import { EditorCanvas, type CanvasOutline } from "./editor-canvas";
-import { formatRatio } from "./format-attention";
+import { formatRatio } from "@/lib/studio-formats";
+
+import { EditorCanvas } from "./editor-canvas";
+import type { CanvasOutline } from "./studio-types";
 import { FormatWarningsList } from "./format-preview";
 import { useTargetName } from "./format-switcher";
 

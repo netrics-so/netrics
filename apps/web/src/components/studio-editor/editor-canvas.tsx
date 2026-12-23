@@ -1,5 +1,4 @@
 "use client";
-
 import {
   useMemo,
   useRef,
@@ -8,16 +7,13 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-
 import type { DashboardSettings, DashboardWidget } from "@netrics/contracts";
 import {
   SCREEN_FORMATS,
-  type Locale,
   type ScreenFormat,
   type StudioPlacement,
   type ThemeTokens,
 } from "@netrics/domain";
-
 import { LiveWidget, SlideCanvas } from "@/components/studio/slide-canvas";
 import {
   widgetName,
@@ -29,17 +25,21 @@ import {
   dragPlacement,
   gridMetrics,
   pixelsToCells,
-  placementBlocker,
   samePlacement,
   type DragHandle,
-  type GridMetrics,
 } from "@/lib/studio-grid";
 import type { UnreadableLabel } from "@/lib/studio-readability";
 import { canvasGeometry } from "@/lib/screen-view";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { themeStyle } from "@/lib/studio-theme";
 import { scopedSlide, type StudioEnv } from "@/lib/studio-widgets";
-import { webTranslator } from "@/lib/i18n/catalogs";
+import { canvasKeyAction } from "./stage/canvas-keys";
+import { dragOutline, freeCells } from "./stage/canvas-geometry";
+import type {
+  CanvasDrag,
+  CanvasLayoutPage,
+  CanvasOutline,
+} from "./studio-types";
 
 /** Pixels a pointer travels before a press becomes a drag (not a click). */
 const DRAG_THRESHOLD = 4;
@@ -47,135 +47,6 @@ const DRAG_THRESHOLD = 4;
 const HELP_ID = "editor-canvas-help";
 
 const NO_LABELS: ReadonlyMap<string, UnreadableLabel> = new Map();
-
-/** An outline on the canvas: where a widget would go, and whether it may. */
-export interface CanvasOutline {
-  placement: StudioPlacement;
-  blocked: boolean;
-  label: string;
-}
-
-/** A drag in progress: the widget, what is held, and where it would land. */
-export interface CanvasDrag {
-  widgetId: string;
-  handle: DragHandle;
-  pointerId: number;
-  startX: number;
-  startY: number;
-  start: StudioPlacement;
-  placement: StudioPlacement;
-  moved: boolean;
-  metrics: GridMetrics;
-}
-
-/**
- * What a key on a focused widget does: arrows move it by one cell,
- * Shift+arrows resize it, Delete or Backspace removes it (Undo brings it
- * back), Escape goes back to the slide. Keys with Ctrl, Cmd or Alt are left
- * to the editor (undo, save) and the slide rail. In a custom layout
- * (`format`, #284) the arrows act on that format and Delete hides the
- * widget there instead of deleting it everywhere.
- */
-export function canvasKeyAction(
-  event: Pick<
-    KeyboardEvent,
-    "key" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey"
-  >,
-  widgetId: string,
-  format?: ScreenFormat,
-): StudioAction | null {
-  if (event.altKey || event.ctrlKey || event.metaKey) {
-    return null;
-  }
-  const arrows: Record<string, [number, number]> = {
-    ArrowLeft: [-1, 0],
-    ArrowRight: [1, 0],
-    ArrowUp: [0, -1],
-    ArrowDown: [0, 1],
-  };
-  const arrow = arrows[event.key];
-  const inFormat = format ? { format } : {};
-  if (arrow) {
-    const [dx, dy] = arrow;
-    return event.shiftKey
-      ? { type: "resizeWidgetBy", widgetId, dw: dx, dh: dy, ...inFormat }
-      : { type: "nudgeWidget", widgetId, dx, dy, ...inFormat };
-  }
-  if (event.key === "Delete" || event.key === "Backspace") {
-    return format
-      ? { type: "setWidgetHidden", widgetId, format, hidden: true }
-      : { type: "deleteWidget", widgetId };
-  }
-  if (event.key === "Escape") {
-    return { type: "selectWidget", widgetId: null };
-  }
-  return null;
-}
-
-/** The drag's outline: where the widget would land, and whether it may. */
-export function dragOutline(
-  drag: Pick<CanvasDrag, "widgetId" | "placement">,
-  widgets: readonly DashboardWidget[],
-  locale: Locale,
-  format: ScreenFormat = "16x9",
-): { placement: StudioPlacement; blocked: boolean; label: string } {
-  const t = webTranslator(locale, "studio.canvas");
-  const widget = widgets.find((w) => w.id === drag.widgetId);
-  const others = widgets.filter((w) => w.id !== drag.widgetId);
-  const sameSize =
-    widget !== undefined &&
-    widget.w === drag.placement.w &&
-    widget.h === drag.placement.h;
-  const blocker = widget
-    ? placementBlocker(drag.placement, widget.type, others, format)
-    : null;
-  const blocked =
-    blocker !== null && !(blocker.kind === "tooSmall" && sameSize);
-  const { x, y, w, h } = drag.placement;
-  return {
-    placement: drag.placement,
-    blocked,
-    label:
-      blocker?.kind === "overlap"
-        ? t("readoutOverlap", {
-            w,
-            h,
-            other: widgetName(others[blocker.index]!, locale),
-          })
-        : t("readout", { w, h, column: x + 1, row: y + 1 }),
-  };
-}
-
-/** The grid's cells no widget covers, row by row. */
-export function freeCells(
-  widgets: ReadonlyArray<StudioPlacement>,
-  columns: number,
-  rows: number,
-): Array<{ x: number; y: number }> {
-  const covered = (x: number, y: number) =>
-    widgets.some(
-      (widget) =>
-        x >= widget.x &&
-        x < widget.x + widget.w &&
-        y >= widget.y &&
-        y < widget.y + widget.h,
-    );
-  const cells: Array<{ x: number; y: number }> = [];
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < columns; x++) {
-      if (!covered(x, y)) cells.push({ x, y });
-    }
-  }
-  return cells;
-}
-
-/** A page of a custom layout the canvas edits (#284). */
-export interface CanvasLayoutPage {
-  /** The visible widgets of the page, at their placements in the format. */
-  placements: ReadonlyArray<StudioPlacement & { id: string }>;
-  /** Widgets placed automatically, waiting for review. */
-  review: ReadonlySet<string>;
-}
 
 /**
  * The selected slide on its canvas, with live data, as screens show it

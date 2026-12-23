@@ -40,7 +40,7 @@ import { useFlyoutParam } from "@/components/page/use-flyout-param";
 import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
-import type { StudioCurrency } from "@/components/studio-editor/widget-panel";
+import type { StudioCurrency } from "@/components/studio-editor/studio-types";
 import { apiErrorMessage, deleteGoal } from "@/lib/api";
 import {
   formatGoalNumber,
