@@ -140,9 +140,11 @@ export interface PixelRect {
 /**
  * The pixels to leave out for a masked element: its box in the image
  * (relative to the image's top-left in CSS px, 1 px a pixel) with one
- * pixel more on every side, where the mask's own edge blends. A mask hides
- * what changes from run to run (the clock, whose width follows its digits),
- * so its edge moves with it.
+ * pixel more on every side. A mask hides what changes from run to run (the
+ * clock's digits). Its box does not change with them: the clock uses
+ * tabular figures, so every time has the same width. But the digits' ink
+ * reaches one pixel past the element's box, so that pixel changes with
+ * the time and is left out too.
  */
 export function maskRect(box: {
   x: number;
