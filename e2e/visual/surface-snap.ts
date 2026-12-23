@@ -82,7 +82,8 @@ async function attachActual(name: string, actual: Buffer): Promise<void> {
 /**
  * Where the masks lie in the picture (the target's box is cut on whole
  * pixels from its top-left): their pixels and their edge are not
- * compared, since a mask's size follows what it hides (the clock's digits).
+ * compared, since the clock's digits change from run to run and their ink
+ * reaches one pixel past the masked box (maskRect).
  */
 async function maskedPixels(
   target: Locator | undefined,
