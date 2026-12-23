@@ -1,13 +1,22 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { PublishedModelCatalog } from "@netrics/contracts";
 import type { RowsWidgetBinding } from "@netrics/domain";
 
 import { renderI18n } from "@/lib/i18n/test-render";
-import type { RowsWidget } from "@/lib/studio-rows";
+import type { StudioAction } from "@/lib/studio-document";
+import type { RowsServerNamed, RowsWidget } from "@/lib/studio-rows";
 import type { BindableTable } from "@/lib/studio-tables";
 
 import { RowsFields } from "./rows-fields";
+import {
+  answerDialog,
+  byLabel,
+  deferred,
+  dialogText,
+  renderHook,
+  setValue,
+} from "./test-hook";
 
 // The rows widget's editor (#948, R2): source, columns, sort, limit, row
 // filter, shared filters and the personal-field confirmation.
@@ -300,5 +309,126 @@ describe("review of #1021", () => {
     expect(html).toContain(
       "Shown on TVs and kiosks only after your confirmation: Country.",
     );
+  });
+});
+
+describe("late answers of the column checks (#948 review; web UI redesign, stage 5, Task 3)", () => {
+  // A table whose fields are none of them personal: no question is asked,
+  // so an answer is applied as soon as the server's check gives it.
+  const PLAIN = "00000000-0000-4000-8000-0000000000bb";
+  const OTHER = "00000000-0000-4000-8000-0000000000bc";
+  const plain: BindableTable[] = [PLAIN, OTHER].map((id) =>
+    table({
+      id,
+      name: id === PLAIN ? "Orders" : "Teams",
+      fields: [
+        { id: "id", name: "ID", type: "string", nullable: false },
+        { id: "amount", name: "Amount", type: "decimal", nullable: false },
+        { id: "country", name: "Country", type: "string", nullable: true },
+        {
+          id: "email",
+          name: "Email",
+          type: "string",
+          nullable: true,
+          classification: "personal",
+        },
+      ],
+    }),
+  );
+  const rows = (ref: string): RowsWidget => ({
+    ...widget(),
+    binding: {
+      source: { table: { ref } },
+      columns: [{ id: "id" }],
+      sort: { columnId: "id", direction: "asc" },
+      limit: 10,
+      exclusions: [],
+    },
+  });
+  type Props = Parameters<typeof RowsFields>[0];
+  let view: { unmount(): Promise<void> } | null = null;
+  afterEach(async () => {
+    await view?.unmount();
+    view = null;
+  });
+  /** The editor with the server's checks held by the test. */
+  async function mount(ref: string) {
+    const answers: Array<(named: RowsServerNamed) => void> = [];
+    const actions: StudioAction[] = [];
+    const props = (of: RowsWidget): Props => ({
+      widget: of,
+      models: [],
+      tables: plain,
+      filters: [],
+      dispatch: (action) => actions.push(action),
+      workspaceId: "00000000-0000-4000-8000-0000000000ff",
+      versions: [],
+      preview: null,
+      probeColumns: () => {
+        const answer = deferred<RowsServerNamed>();
+        answers.push(answer.resolve);
+        return answer.promise;
+      },
+    });
+    const hook = await renderHook((given: Props) => given, props(rows(ref)), {
+      show: (given) => <RowsFields {...given} />,
+    });
+    view = hook;
+    return { hook, answers, actions, props };
+  }
+  const columns = (actions: StudioAction[]) =>
+    actions.map(
+      (action) =>
+        (action as { patch: { binding: RowsWidget["binding"] } }).patch.binding
+          .columns,
+    );
+
+  it("a late answer for a column changed again is not applied", async () => {
+    const { hook, answers, actions } = await mount(PLAIN);
+    const field = byLabel<HTMLSelectElement>("Field");
+    await setValue(field, "amount");
+    await setValue(field, "country");
+    expect(answers).toHaveLength(2);
+    // The newer choice's answer first: applied.
+    await hook.run(() => answers[1]!({ checked: true }));
+    expect(columns(actions)).toEqual([[{ id: "country" }]]);
+    // The older one after it: dropped.
+    await hook.run(() => answers[0]!({ checked: true }));
+    expect(columns(actions)).toEqual([[{ id: "country" }]]);
+  });
+
+  it("a late answer for a column changed again asks nothing", async () => {
+    const { hook, answers, actions } = await mount(PLAIN);
+    const field = byLabel<HTMLSelectElement>("Field");
+    // A personal field first (its answer would ask), then a plain one.
+    await setValue(field, "email");
+    await setValue(field, "country");
+    await hook.run(() => answers[1]!({ checked: true }));
+    await hook.run(() => answers[0]!({ checked: true }));
+    expect(dialogText()).toBeNull();
+    expect(columns(actions)).toEqual([[{ id: "country" }]]);
+  });
+
+  it("a column changed again while its question is open is not applied after the answer", async () => {
+    const { hook, answers, actions } = await mount(PLAIN);
+    const field = byLabel<HTMLSelectElement>("Field");
+    await setValue(field, "email");
+    await hook.run(() => answers[0]!({ checked: true }));
+    expect(dialogText()).toContain("Email is classified personal.");
+    // The column changed again while the question is open.
+    await setValue(field, "country");
+    await answerDialog("Show on screens");
+    expect(columns(actions)).toEqual([]);
+  });
+
+  it("an answer after the source changed is not applied", async () => {
+    const { hook, answers, actions, props } = await mount(PLAIN);
+    await setValue(byLabel<HTMLSelectElement>("Field"), "amount");
+    expect(answers).toHaveLength(1);
+    // Another table chosen meanwhile (an undo, say): the answer was for
+    // the old one.
+    await hook.rerender(props(rows(OTHER)));
+    await hook.run(() => answers[0]!({ checked: true }));
+    expect(actions).toEqual([]);
   });
 });
