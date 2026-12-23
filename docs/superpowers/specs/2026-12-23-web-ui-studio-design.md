@@ -490,7 +490,17 @@ and `widgets`) are byte-identical at the end of every task of this
 stage. No task retakes them. A task whose run shows a difference in one
 of them stops and is fixed, never re-baselined. The same holds from
 Task 2 on for the two device-preview images the harness adds (below):
-eleven images in all.
+eleven images in all. "Byte-identical" here means: each image passes
+`tv-safety`'s exact comparison, every pixel within 1 level per channel
+of the committed baseline, anti-aliased pixels included, no share of
+pixels allowed to differ (`e2e/visual/surface-snap.ts`, from Task 2 on;
+the 1 level absorbs the raster noise one build shows between runs).
+Playwright's own comparison alone (threshold 0.2, anti-aliased pixels
+skipped) is not this check, and a clean `git status` after a passing run
+proves nothing by itself: a passing run writes no image. The owner had
+`studio-canvas-empty` and `studio-canvas-values` retaken once in Task 2
+(2026-12-23), from the unchanged Studio, because the images of
+2026-12-06 were no longer reproduced by it; no other retake.
 
 Inside the Studio these are the surface, and their markup, classes,
 inline styles and the CSS rules they read do not change:
@@ -523,8 +533,9 @@ else, after the harness exists:
 test page, `/gallery/studio-canvas` (my call; see "Testing"), which
 renders today's `EditorCanvas` unchanged in a box of the same size and
 sub-pixel position as today's (measured on today's build before anything
-changes: 1,364 × 768 for `empty` and `values` in the 1,920 × 1,080
-window, 1,764 × 757 for `widgets` in 2,520 × 1,080), with no
+changes: the box 1,364 × 767.25 for `empty` and `values` in the 1,920 ×
+1,080 window, 1,764 × 756 for `widgets` in 2,520 × 1,080; the images,
+cut on whole pixels, are 768 or 769 and 757 high), with no
 `.studio-page` element above it. Before it, the same task takes two new
 images of the device preview from today's live Studio, on the `values`
 board: the 9:16 auto preview on "Portrait TV" and the Phone scroll view,
@@ -532,8 +543,9 @@ each snapped on its `.device-screen` element (the bezel is not in the
 picture), and then reproduces them on the harness
 (`?box=device-portrait` and `?box=device-scroll`). The task is done when
 all five harness images are byte-identical to the images taken from
-today's Studio (the three committed ones untouched, the two new ones
-reviewed and committed once). Only then may any task change the size of
+today's Studio (the two new ones reviewed and committed once; `empty`
+and `values` retaken once by the owner's decision, see "Hard
+constraints"). Only then may any task change the size of
 the rail, the inspector or the stage, or the device previews' frame.
 
 **Change 1 (Task 9): the overlay's rules leave.** From the section
@@ -2055,7 +2067,8 @@ In this order; no chrome task starts before 1 to 3 are merged.
    `.studio-page`. `noindex`. The three `studio-canvas-*` tests of
    `tv-safety` open it instead of the Studio (same seeds, clock, masks
    and file names). Done when the three images are byte-identical with
-   the committed ones, which are not touched. If they are not, the task
+   the committed ones (two retaken once by the owner's decision, see
+   "Hard constraints"). If they are not, the task
    finds what the canvas read from the Studio's page (an inherited
    property) and sets it on the harness's box; it never edits `tv.css`
    and never retakes an image. The harness page is in
@@ -2069,7 +2082,7 @@ In this order; no chrome task starts before 1 to 3 are merged.
    `studio-device-scroll-values`), then renders the same previews on the
    harness (`?box=device-portrait`, `?box=device-scroll`: today's
    `FormatPreview` screen with its inline size and scale, without the
-   bezel) and points the two tests at it. Done when all five harness
+   bezel, through the same `DeviceScreen` the Studio's frame draws) and points the two tests at it. Done when all five harness
    images are byte-identical to those taken from today's Studio. From
    then on these two images are held like the nine (call 28).
 3. **The editors' logic pinned (Task 3).** The hooks of "Target module
