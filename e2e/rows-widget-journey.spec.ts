@@ -14,6 +14,13 @@ import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
+import {
+  canvasGroup,
+  inspectorField,
+  openStudio,
+  railSlide,
+  studioInspector,
+} from "./support/studio.ts";
 import { becomeViewer } from "./support/viewer.ts";
 
 const catalogs = (locale: Locale) => {
@@ -23,6 +30,8 @@ const catalogs = (locale: Locale) => {
   const data = (de ? dataDe : dataEn).data as (typeof dataEn)["data"];
   return {
     addType: studio.addMenu.addType,
+    widgetType: studio.widgetPanel.type,
+    railItem: studio.rail.itemLabel,
     editsPending: studio.editor.editsPending,
     saveCopy: studio.editor.saveCopy,
     rows: data.dashboard.rows,
@@ -46,6 +55,21 @@ const addRowsLabel = (message: string) =>
       (select) => /rows \{([^}]*)\}/.exec(select)![1]!,
     )
     .trim();
+
+/** The rows widget's fields in the inspector: the group named "Rows". */
+const rowsFields = (page: Page, t: ReturnType<typeof catalogs>) =>
+  studioInspector(page).getByRole("group", {
+    name: t.rows.legend,
+    exact: true,
+  });
+
+/** The slide's only widget on the canvas. */
+const onlyWidget = (page: Page, locale: Locale) =>
+  canvasGroup(page, locale).getByRole("button");
+
+/** A slide's name in the rail starts with its position: "2 of 3: …". */
+const slideAt = (t: ReturnType<typeof catalogs>, number: number) =>
+  new RegExp(`^${fill(t.railItem.split("{count}")[0]!, { number })}\\d+:`);
 
 /** A table's cells, row by row, as the widget shows them. */
 const cells = (page: Page, root = page.locator(".sw-rows").first()) =>
@@ -153,13 +177,11 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
     .dashboard.id;
 
   // ── Studio: add on the table, columns, a personal one, sort, limit ────
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
+  await openStudio(page, workspaceId, dashboardId);
   await page
     .getByRole("button", { name: addRowsLabel(fill(t.addType, {})) })
     .click();
-  const fields = page.locator(".rows-fields");
+  const fields = rowsFields(page, t);
   await expect(fields).toBeVisible();
   const canvas = page.locator(".sw-rows").first();
   // The first three fields that are not personal; the email is left out.
@@ -262,7 +284,7 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
     fill(t.rows.shownRows, { shown: 2, total: 3 }),
   );
   // The amount's own format (#959): a whole number.
-  const formats = fields.locator(".measure-formats");
+  const formats = fields;
   await formats.getByText(t.numberFormats, { exact: true }).click();
   await formats
     .getByRole("combobox", { name: "Amount", exact: true })
@@ -566,15 +588,9 @@ test("a column personal only upstream is confirmed before it is added", async ({
   });
   expect(v3.status(), await v3.text()).toBe(200);
 
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboard.id}/studio`,
-  );
-  await page
-    .locator(
-      `button.editor-widget[data-widget-id="${dashboard.slides[0]!.widgets[0]!.id}"]`,
-    )
-    .click();
-  const fields = page.locator(".rows-fields");
+  await openStudio(page, workspaceId, dashboard.id);
+  await onlyWidget(page, locale).click();
+  const fields = rowsFields(page, t);
   await expect(fields).toBeVisible();
   const dialog = page.getByRole("dialog", { name: t.rows.personalTitle });
   const fieldOf = (number: number) =>
@@ -618,7 +634,7 @@ test("a column personal only upstream is confirmed before it is added", async ({
   const add = page.getByRole("button", {
     name: addRowsLabel(fill(t.addType, {})),
   });
-  const placed = page.locator("button.editor-widget");
+  const placed = canvasGroup(page, locale).getByRole("button");
   await expect(placed).toHaveCount(1);
   await add.click();
   await expect(dialog).toBeVisible();
@@ -637,17 +653,17 @@ test("a column personal only upstream is confirmed before it is added", async ({
   };
   await page.route(preview, slow);
   await add.click();
-  await page.locator(".studio-rail .rail-select").nth(1).click();
+  await railSlide(page, slideAt(t, 2)).click();
   await page.waitForTimeout(2500);
   await expect(dialog).toBeHidden();
   await expect(placed).toHaveCount(1);
-  await page.locator(".studio-rail .rail-select").nth(0).click();
+  await railSlide(page, slideAt(t, 1)).click();
   await expect(placed).toHaveCount(2);
   // On slide 2, the text widget made rows, then (while the server is slow)
   // a clock: the newer choice wins, and nothing is asked.
-  await page.locator(".studio-rail .rail-select").nth(1).click();
+  await railSlide(page, slideAt(t, 2)).click();
   await placed.first().click();
-  const type = page.locator("#widget-type");
+  const type = inspectorField(page, t.widgetType);
   await type.selectOption("rows");
   await type.selectOption("clock");
   await page.waitForTimeout(2500);
@@ -656,7 +672,7 @@ test("a column personal only upstream is confirmed before it is added", async ({
   // On slide 1, the new rows widget gets a column while the server is
   // slow, and is made a measure meanwhile: the late answer leaves the
   // measure as it is (#948 review).
-  await page.locator(".studio-rail .rail-select").nth(0).click();
+  await railSlide(page, slideAt(t, 1)).click();
   await placed.nth(1).click();
   await fields.getByRole("button", { name: t.rows.add, exact: true }).click();
   await type.selectOption("measure");
@@ -784,15 +800,9 @@ test("a save waits for a pending column check, and another slide drops a pending
       puts.push(request.url());
   });
 
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboard.id}/studio`,
-  );
-  await page
-    .locator(
-      `button.editor-widget[data-widget-id="${dashboard.slides[0]!.widgets[0]!.id}"]`,
-    )
-    .click();
-  const fields = page.locator(".rows-fields");
+  await openStudio(page, workspaceId, dashboard.id);
+  await onlyWidget(page, locale).click();
+  const fields = rowsFields(page, t);
   await expect(fields).toBeVisible();
   const canvas = page.locator(".sw-rows").first();
   await expect(canvas.locator("tbody tr")).toHaveCount(2);
@@ -894,18 +904,14 @@ test("a save waits for a pending column check, and another slide drops a pending
     }
     await route.continue().catch(() => {});
   };
-  await page.locator(".studio-rail .rail-select").nth(1).click();
-  await page
-    .locator(
-      `button.editor-widget[data-widget-id="${dashboard.slides[1]!.widgets[0]!.id}"]`,
-    )
-    .click();
-  const type = page.locator("#widget-type");
+  await railSlide(page, slideAt(t, 2)).click();
+  await onlyWidget(page, locale).click();
+  const type = inspectorField(page, t.widgetType);
   await expect(type).toHaveValue("text");
   await page.route(preview, holdType);
   await type.selectOption("rows");
   await expect.poll(() => typeProbe !== undefined).toBe(true);
-  await page.locator(".studio-rail .rail-select").nth(0).click();
+  await railSlide(page, slideAt(t, 1)).click();
   await expect(type).toBeHidden();
   // Moot now: the held check no longer holds a save up, though its
   // answer has not come yet (#1022).
@@ -929,12 +935,8 @@ test("a save waits for a pending column check, and another slide drops a pending
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       ),
   );
-  await page.locator(".studio-rail .rail-select").nth(1).click();
-  await page
-    .locator(
-      `button.editor-widget[data-widget-id="${dashboard.slides[1]!.widgets[0]!.id}"]`,
-    )
-    .click();
+  await railSlide(page, slideAt(t, 2)).click();
+  await onlyWidget(page, locale).click();
   await expect(type).toHaveValue("text");
   await expect(page.locator(".sw-rows")).toHaveCount(0);
 });
@@ -1009,10 +1011,8 @@ test("saving a copy asks for an unconfirmed personal field", async ({
     await sql`update dashboard_widgets
       set model_binding = model_binding - 'personalFields'
       where workspace_id = ${workspaceId} and dashboard_id = ${dashboardId}`;
-    await page.goto(
-      `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-    );
-    await expect(page.locator("button.editor-widget")).toHaveCount(1);
+    await openStudio(page, workspaceId, dashboardId);
+    await expect(canvasGroup(page, locale).getByRole("button")).toHaveCount(1);
     // Someone else saves meanwhile.
     await sql`update dashboards set version = version + 1
       where workspace_id = ${workspaceId} and id = ${dashboardId}`;
@@ -1027,7 +1027,7 @@ test("saving a copy asks for an unconfirmed personal field", async ({
     )
     .trim();
   await page.getByRole("button", { name: clockLabel }).click();
-  await expect(page.locator("button.editor-widget")).toHaveCount(2);
+  await expect(canvasGroup(page, locale).getByRole("button")).toHaveCount(2);
   const conflict = page.waitForResponse(
     (response) =>
       response.url().includes(`/dashboards/${dashboardId}`) &&

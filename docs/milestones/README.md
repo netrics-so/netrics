@@ -210,7 +210,7 @@ State on 2026-11-14.
   #1039–#1051) is designed in
   [ADR 0033](../decisions/0033-web-ui-foundation.md) and delivered on the
   integration branch `redesign/web-ui`; `main` keeps the current UI until
-  all five stages are done.
+  all six stages are done.
 - Tracking: GitHub milestones, issues and the "netrics roadmap" project
   board; hosted-service steps are tracked in the private cloud repository
 

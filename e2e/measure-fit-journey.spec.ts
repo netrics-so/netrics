@@ -4,6 +4,7 @@ import { createModel } from "./support/api.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { canvasGroup, openStudio, studioInspector } from "./support/studio.ts";
 
 /** A published model of installs by app and store: 20 apps in two stores. */
 async function installsModel(page: Page, workspaceId: string): Promise<string> {
@@ -379,13 +380,14 @@ test("a value view shows its grouping in Studio and keeps it across views", asyn
   expect(created.status(), await created.text()).toBe(200);
   const dashboardId = ((await created.json()) as { dashboard: { id: string } })
     .dashboard.id;
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
+  await openStudio(page, workspaceId, dashboardId);
   const canvas = page.locator(".sw-measure").first();
   await expect(canvas.locator(".sw-measure-split li")).toHaveCount(2);
-  await page.locator(".editor-widget").first().click();
-  const fields = page.locator(".measure-fields");
+  await canvasGroup(page, locale).getByRole("button").first().click();
+  const fields = studioInspector(page).getByRole("group", {
+    name: t.binding,
+    exact: true,
+  });
   await expect(fields).toBeVisible();
   const view = fields.getByRole("combobox", { name: t.view, exact: true });
   const split = fields.getByRole("group", { name: t.splitBy, exact: true });

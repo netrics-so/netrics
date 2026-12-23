@@ -17,6 +17,7 @@ import { ownerUrl } from "./support/owner-db.ts";
 import { choose } from "./support/select.ts";
 import { startWorkspace } from "./support/session.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
+import { canvasGroup, openStudio, studioInspector } from "./support/studio.ts";
 import { bodyRows } from "./support/table.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { openPage } from "./support/ready.ts";
@@ -642,9 +643,11 @@ test("the Studio's gauge picker still opens the old goal form, styled", async ({
   const t = text(locale);
   const { workspaceId, lobbyId } = await seedGoals(page, locale);
   // Straight to the Studio: Goals is never visited in this page load.
-  await page.goto(`/workspaces/${workspaceId}/dashboards/${lobbyId}/studio`);
-  await page.locator("button[data-widget-id]").click();
-  await page.getByRole("button", { name: t.studio.newGoal }).click();
+  await openStudio(page, workspaceId, lobbyId);
+  await canvasGroup(page, locale).getByRole("button").click();
+  await studioInspector(page)
+    .getByRole("button", { name: t.studio.newGoal })
+    .click();
   const dialog = page.getByRole("dialog", { name: t.studio.newGoalTitle });
   await expect(dialog).toBeVisible();
   const form = dialog.locator("form");

@@ -1,6 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { commonDe } from "../apps/web/src/messages/common/de.ts";
-import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { dataDe } from "../apps/web/src/messages/data/de.ts";
 import { dataEn } from "../apps/web/src/messages/data/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
@@ -8,6 +6,12 @@ import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import {
+  formatTab,
+  openStudio,
+  saveButton,
+  studioInspector,
+} from "./support/studio.ts";
 
 /**
  * Dashboards with a rows widget (#948) made through the API are edited and
@@ -19,12 +23,19 @@ import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 const catalogs = (locale: Locale) => {
   const de = locale === "de";
   return {
-    save: ((de ? commonDe : commonEn).common as typeof commonEn.common).save,
     dashboard: ((de ? dataDe : dataEn).data as typeof dataEn.data).dashboard,
     formats: ((de ? studioDe : studioEn).studio as typeof studioEn.studio)
       .formats,
+    settings: ((de ? studioDe : studioEn).studio as typeof studioEn.studio)
+      .settings,
   };
 };
+
+/** The dashboard's name field, in the inspector's Dashboard section. */
+const dashboardName = (page: Page, locale: Locale) =>
+  studioInspector(page)
+    .getByRole("region", { name: catalogs(locale).settings.title, exact: true })
+    .getByLabel(catalogs(locale).settings.name, { exact: true });
 
 async function setup(page: Page, locale: Locale, excluded: boolean) {
   const { workspaceId } = await startWorkspace(page, locale);
@@ -78,10 +89,8 @@ async function setup(page: Page, locale: Locale, excluded: boolean) {
   expect(created.status(), await created.text()).toBe(200);
   const dashboardId = ((await created.json()) as { dashboard: { id: string } })
     .dashboard.id;
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
-  await expect(page.locator("#dashboard-name")).toHaveValue("Players board");
+  await openStudio(page, workspaceId, dashboardId);
+  await expect(dashboardName(page, locale)).toHaveValue("Players board");
   const stored = async () =>
     (
       (await (
@@ -106,9 +115,7 @@ async function setup(page: Page, locale: Locale, excluded: boolean) {
         response.url().includes(`/dashboards/${dashboardId}`) &&
         response.request().method() === "PUT",
     );
-    await page
-      .getByRole("button", { name: catalogs(locale).save, exact: true })
-      .click();
+    await saveButton(page, locale).click();
     expect((await saved).status()).toBe(200);
   };
   return { binding, stored, save };
@@ -119,7 +126,7 @@ test("a dashboard with a rows widget is renamed and saved in the Studio", async 
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const { binding, stored, save } = await setup(page, locale, false);
-  await page.locator("#dashboard-name").fill("Renamed players");
+  await dashboardName(page, locale).fill("Renamed players");
   await save();
   const dashboard = await stored();
   expect(dashboard.name).toBe("Renamed players");
@@ -154,7 +161,7 @@ test("a portrait layout with a rows widget is customised and saved", async ({
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const { stored, save } = await setup(page, locale, false);
-  await page.locator('.format-chip[data-target="9x16"]').click();
+  await formatTab(page, /\b9:16\b/).click();
   await page
     .getByRole("button", {
       name: catalogs(locale).formats.customize,

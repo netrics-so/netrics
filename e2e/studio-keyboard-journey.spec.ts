@@ -1,0 +1,174 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import { studioDe } from "../apps/web/src/messages/studio/de.ts";
+import { studioEn } from "../apps/web/src/messages/studio/en.ts";
+import { fill, type Locale } from "./support/labels.ts";
+import { ORIGIN } from "./support/origin.ts";
+import { startWorkspace } from "./support/session.ts";
+import {
+  canvasGroup,
+  openStudio,
+  railSlide,
+  stateText,
+} from "./support/studio.ts";
+
+/**
+ * The Studio without a pointer (web UI redesign, stage 5, Task 1: the
+ * safety net before its chrome is rebuilt). Tab reaches a widget on the
+ * canvas; the arrow keys move it, Shift and an arrow resize it, Delete
+ * removes it and Ctrl/Cmd+Z brings it back, each said in the live
+ * region; Alt+ArrowDown moves the selected slide in the rail; Ctrl/Cmd+S
+ * saves.
+ */
+
+/** Presses Tab until `target` has the focus (at most `max` times). */
+async function tabTo(page: Page, target: Locator, max = 120): Promise<void> {
+  for (let press = 0; press < max; press++) {
+    if (await target.evaluate((node) => node === document.activeElement))
+      return;
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+}
+
+/** What follows `{name}` in an announcement, filled in. */
+function after(
+  message: string,
+  values: Record<string, string | number>,
+): string {
+  return fill(message.split("{name}")[1]!, values);
+}
+
+test("without a pointer: Tab to a widget, arrows move it, Shift+Arrow resizes, Delete removes it, Ctrl/Cmd+Z brings it back, Alt+ArrowDown moves the slide, Ctrl/Cmd+S saves", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const studio = (locale === "de" ? studioDe : studioEn)
+    .studio as typeof studioEn.studio;
+  const announce = studio.document.announce;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const slide = (name: string, widgets: unknown[] = []) => ({
+    name,
+    widgets,
+  });
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        name: "Keyboard board",
+        slides: [
+          slide("Alpha", [
+            {
+              type: "text",
+              x: 0,
+              y: 0,
+              w: 4,
+              h: 2,
+              title: null,
+              text: "Hello",
+              options: { size: "body", align: "start" },
+            },
+          ]),
+          slide("Beta"),
+          slide("Gamma"),
+        ],
+      },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  await expect(stateText(page, locale, "saved")).toBeVisible();
+
+  // Tab reaches the widget: column 1, row 1, 4 by 2 cells.
+  const widgets = canvasGroup(page, locale).getByRole("button");
+  await expect(widgets).toHaveCount(1);
+  const widget = widgets.first();
+  const at = (column: number, w: number) =>
+    new RegExp(
+      fill(studio.canvas.widgetLabel.split("{problem")[0]!, {
+        name: ".+",
+        column,
+        row: 1,
+        w,
+        h: 2,
+      }),
+    );
+  await expect(widget).toHaveAccessibleName(at(1, 4));
+  await tabTo(page, widget);
+
+  // ArrowRight: one column on, and the live region says which.
+  const moved = page.getByText(
+    after(announce.moved, { column: 2, row: 1 }).trim(),
+    { exact: false },
+  );
+  await expect(moved).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(moved).toBeAttached();
+  await expect(widget).toHaveAccessibleName(at(2, 4));
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+
+  // Shift+ArrowRight: one column wider.
+  const resized = page.getByText(after(announce.resized, { w: 5, h: 2 }), {
+    exact: false,
+  });
+  await expect(resized).toHaveCount(0);
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(resized).toBeAttached();
+  await expect(widget).toHaveAccessibleName(at(2, 5));
+
+  // Delete removes it; Ctrl/Cmd+Z brings it back, moved and resized.
+  await page.keyboard.press("Delete");
+  await expect(widgets).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(widgets).toHaveCount(1);
+  await expect(widget).toHaveAccessibleName(at(2, 5));
+
+  // Alt+ArrowDown on the selected slide moves it down: Alpha is second.
+  const first = railSlide(page, /^1 \S+ 3: /);
+  await expect(first).toHaveAccessibleName(new RegExp("^1 \\S+ 3: Alpha,"));
+  await tabTo(page, first);
+  const slideMoved = page.getByText(
+    fill(announce.slideMoved, {
+      slide: fill(studio.document.quoted, { name: "Alpha" }),
+      position: 2,
+      count: 3,
+    }),
+  );
+  await expect(slideMoved).toHaveCount(0);
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(slideMoved).toBeAttached();
+  await expect(railSlide(page, /^1 \S+ 3: Beta,/)).toHaveCount(1);
+  await expect(railSlide(page, /^2 \S+ 3: Alpha,/)).toHaveCount(1);
+
+  // Ctrl/Cmd+S saves: "Unsaved changes", then "Saved".
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/dashboards/${dashboardId}`) &&
+      response.request().method() === "PUT",
+  );
+  await page.keyboard.press("ControlOrMeta+s");
+  expect((await saved).status()).toBe(200);
+  await expect(stateText(page, locale, "saved")).toBeVisible();
+  const stored = (await (
+    await page.request.get(
+      `/v1/workspaces/${workspaceId}/dashboards/${dashboardId}`,
+    )
+  ).json()) as {
+    dashboard: {
+      slides: Array<{
+        name: string | null;
+        widgets: Array<{ x: number; w: number }>;
+      }>;
+    };
+  };
+  expect(stored.dashboard.slides.map((entry) => entry.name)).toEqual([
+    "Beta",
+    "Alpha",
+    "Gamma",
+  ]);
+  expect(stored.dashboard.slides[1]!.widgets).toMatchObject([{ x: 1, w: 5 }]);
+});

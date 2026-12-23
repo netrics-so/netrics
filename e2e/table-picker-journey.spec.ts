@@ -10,6 +10,7 @@ import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { canvasWidget, openStudio, studioInspector } from "./support/studio.ts";
 
 const catalogs = (locale: Locale) => {
   const de = locale === "de";
@@ -180,13 +181,13 @@ test("widgets bind tables directly in the Studio", async ({
   const dashboardId = dashboard.dashboard.id;
 
   // ── Studio: a value of a manual table ─────────────────────────────────
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
+  await openStudio(page, workspaceId, dashboardId);
   const add = page.getByRole("button", {
     name: addMeasureLabel(fill(t.addType, {})),
   });
-  const fields = page.locator(".measure-fields");
+  // The widget's data fields: the inspector (the model's and the
+  // table's fields share it as the source changes).
+  const fields = studioInspector(page);
   const source = fields.getByRole("combobox", {
     name: t.data.table.source,
     exact: true,
@@ -275,7 +276,10 @@ test("widgets bind tables directly in the Studio", async ({
     .getByRole("combobox", { name: t.data.view, exact: true })
     .selectOption("table");
   // A table starts grouped by the first field; count per team instead.
-  const groups = fields.locator(".group-by-choice");
+  const groups = fields.getByRole("group", {
+    name: t.data.groupBy,
+    exact: true,
+  });
   await groups.getByRole("checkbox", { name: "Team", exact: true }).check();
   await groups.getByRole("checkbox", { name: "ID", exact: true }).uncheck();
   const teams = page.locator("article.sw-measure").filter({
@@ -447,10 +451,8 @@ test("widgets bind tables directly in the Studio", async ({
   await send(page, "POST", `${ws}/data/preparations/${preparationId}/publish`, {
     version: renamed.preparation.version,
   });
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
-  await page.locator('.editor-widget[aria-label*="Teams then"]').click();
+  await openStudio(page, workspaceId, dashboardId);
+  await canvasWidget(page, locale, /Teams then/).click();
   // The output is listed nowhere now, but version 1 has it: its fields.
   await expect(valueField.locator("option")).toHaveText([
     t.data.table.rows,

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { labels, type Locale } from "./support/labels.ts";
+import { fill, labels, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
+import { openStudio, studioInspector } from "./support/studio.ts";
 import { installWithConnections } from "./support/store-template.ts";
 
 /**
@@ -16,20 +17,21 @@ async function openDashboard(page: Page, locale: Locale) {
   const { dashboardId } = await installWithConnections(page, workspaceId);
   await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
   const filters = page.getByRole("region", { name: t.sharedFilters });
-  await expect(
-    filters.locator(".dashboard-filter-trigger").first(),
-  ).toBeVisible();
+  // A filter's trigger is the bar's button that opens its popover (it
+  // says whether it is expanded); the popover is the group named after it.
+  const triggers = filters
+    .getByRole("button", { expanded: false })
+    .or(filters.getByRole("button", { expanded: true }));
+  await expect(triggers.first()).toBeVisible();
   return {
     t,
     filters,
-    triggers: filters.locator(".dashboard-filter-trigger"),
+    triggers,
     trigger: (name: string) =>
-      filters.locator(".dashboard-filter-trigger", {
-        has: page.getByText(name, { exact: true }),
-      }),
+      triggers.filter({ has: page.getByText(name, { exact: true }) }),
     popover: (name: string) =>
       filters.getByRole("group", { name, exact: true }),
-    popovers: filters.locator(".dashboard-filter-popover"),
+    popovers: filters.getByRole("group"),
   };
 }
 
@@ -160,7 +162,10 @@ test("dashboard filter popovers open one at a time", async ({
     .fill("Example app");
   await page.keyboard.press("Enter");
   await expect(
-    popover("App").locator(".dashboard-filter-chips button"),
+    popover("App").getByRole("button", {
+      name: fill(t.removeValue, { value: "Example app" }),
+      exact: true,
+    }),
   ).toHaveCount(1);
   expect(await boxOf(done)).toEqual(before);
   await page.mouse.click(
@@ -233,12 +238,17 @@ test("adding a shared filter in the Studio leaves the page in place", async ({
   const { workspaceId } = await startWorkspace(page, locale);
   const { dashboardId } = await installWithConnections(page, workspaceId);
   await page.setViewportSize({ width: 1372, height: 900 });
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
-  const add = page.getByRole("button", { name: t.addFilter, exact: true });
+  await openStudio(page, workspaceId, dashboardId);
+  const add = studioInspector(page).getByRole("button", {
+    name: t.addFilter,
+    exact: true,
+  });
   await expect(add).toBeVisible();
-  const filters = page.locator(".studio-inspector fieldset legend");
+  // Each shared filter is a group of its own in the inspector, the one
+  // with a Type field.
+  const filters = studioInspector(page)
+    .getByRole("group")
+    .filter({ has: page.getByRole("combobox", { name: t.type, exact: true }) });
   const before = await filters.count();
   await add.click();
   await expect(filters).not.toHaveCount(before);
@@ -249,6 +259,9 @@ test("adding a shared filter in the Studio leaves the page in place", async ({
     }));
   await expect.poll(page_).toEqual({ scrollY: 0, overflow: 0 });
   // The newest filter's name field scrolls into the inspector, not the page.
-  await page.locator(".studio-inspector input").last().focus();
+  await filters
+    .last()
+    .getByRole("textbox", { name: t.name, exact: true })
+    .focus();
   await expect.poll(page_).toEqual({ scrollY: 0, overflow: 0 });
 });

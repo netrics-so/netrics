@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { screenEn } from "../apps/web/src/messages/screen/en.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { startWorkspace } from "./support/session.ts";
+import { openStudio, saveButton, studioInspector } from "./support/studio.ts";
 
 /**
  * Live screens (#789, ADR 0031): a Studio save reaches an open browser
@@ -67,11 +67,14 @@ test("a Studio save reaches an open screen within seconds", async ({
     await expect(header).not.toContainText("next refresh in");
 
     // A Studio edit: the slide renamed and saved.
-    await page.goto(
-      `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-    );
+    await openStudio(page, workspaceId, dashboardId);
     // The selected slide's name (the dashboard has a "Name" field too).
-    const name = page.locator("#slide-name");
+    const name = studioInspector(page)
+      .getByRole("region", {
+        name: studio.rail.slide.replace("{number}", "1"),
+        exact: true,
+      })
+      .getByLabel(studio.rail.name, { exact: true });
     await expect(name).toHaveAccessibleName(studio.rail.name);
     await name.fill("Evening");
     // Save only while the screen's held request is under way: a
@@ -90,12 +93,7 @@ test("a Studio save reaches an open screen within seconds", async ({
         response.url().includes(`/dashboards/${dashboardId}`) &&
         response.request().method() === "PUT",
     );
-    await page
-      .getByRole("button", {
-        name: (commonEn.common as (typeof commonEn)["common"]).save,
-        exact: true,
-      })
-      .click();
+    await saveButton(page, "en").click();
     expect((await saved).status()).toBe(200);
     const savedAt = Date.now();
     // The held request answers the change: 200 with the new slide name,

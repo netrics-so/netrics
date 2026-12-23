@@ -8,6 +8,7 @@ import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
+import { openStudio, studioInspector } from "./support/studio.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
 interface CatalogModel {
@@ -135,9 +136,7 @@ test("a first App filter added in the Studio scopes a slide to a linked product"
   expect(dashboard.productApps).toBeUndefined();
 
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboard.id}/studio`,
-  );
+  await openStudio(page, workspaceId, dashboard.id);
 
   // 1. The first shared filter, added in the draft: text values, mapped to
   //    the model's dimension, named "App".
@@ -147,11 +146,10 @@ test("a first App filter added in the Studio scopes a slide to a linked product"
       response.request().postData()?.includes(model.modelId) === true,
   );
   await page.getByRole("button", { name: t.addFilter, exact: true }).click();
-  const editor = page
-    .locator(".inspector-section", {
-      has: page.getByRole("heading", { name: t.sharedFilters, exact: true }),
-    })
-    .locator("fieldset")
+  // The shared filter's group: the inspector's group with a Type field.
+  const editor = studioInspector(page)
+    .getByRole("group")
+    .filter({ has: page.getByRole("combobox", { name: t.type, exact: true }) })
     .first();
   await editor.getByLabel(t.type, { exact: true }).selectOption("string");
   await editor

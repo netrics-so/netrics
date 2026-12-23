@@ -220,7 +220,8 @@ test("the Developer portfolio installs with an overview and a slide per project"
     locale === "de" ? "Übersicht" : "Overview",
     "Shop",
   ]);
-  const slide = page.locator(".slide-frame");
+  // The shown slide: the panel of the selected slide tab.
+  const slide = page.getByRole("tabpanel");
   for (const title of locale === "de"
     ? [
         "Alle Dienste",
@@ -425,7 +426,8 @@ test("the Developer portfolio installs on a plain-HTTP origin", async ({
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${workspaceId}/dashboards/[0-9a-f-]{36}$`),
   );
-  const slide = page.locator(".slide-frame");
+  // The shown slide: the panel of the selected slide tab.
+  const slide = page.getByRole("tabpanel");
   await page.getByRole("tab", { name: "Shop", exact: true }).click();
   await expect(
     slide.getByText(locale === "de" ? "Letzte Deploys" : "Latest deploys", {

@@ -379,7 +379,9 @@ export const LEGACY_WEB = [
  */
 export const DASHBOARD_SURFACES_WEB = [
   "apps/web/src/components/studio/**",
-  "apps/web/src/components/studio-editor/**",
+  // Today's files, one level: until each is rebuilt (stage 5); new files
+  // in its folders are held to the token rules.
+  "apps/web/src/components/studio-editor/*",
   "apps/web/src/components/scroll/**",
   "apps/web/src/components/screen-rotation.tsx",
   "apps/web/src/components/sparkline.tsx",

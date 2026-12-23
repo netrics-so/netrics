@@ -4,9 +4,10 @@ import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
-import type { Locale } from "./support/labels.ts";
+import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
+import { openStudio, studioInspector } from "./support/studio.ts";
 import { installWithConnections } from "./support/store-template.ts";
 
 const LOGO = path.join(
@@ -31,6 +32,7 @@ test("a slide is scoped to one app and shows its own logo", async ({
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const rail = (locale === "de" ? studioDe : studioEn).studio.rail;
+  const images = (locale === "de" ? studioDe : studioEn).studio.images;
   const common = (locale === "de" ? commonDe : commonEn).common;
 
   const { workspaceId } = await startWorkspace(page, locale);
@@ -40,14 +42,18 @@ test("a slide is scoped to one app and shows its own logo", async ({
   );
   const app = `${connections.apple}:1234567890`;
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
+  await openStudio(page, workspaceId, dashboardId);
 
   // The slide's settings show while no widget is selected.
   const logo = page.getByRole("combobox", { name: rail.logo, exact: true });
   await expect(logo).toBeVisible();
-  await page.locator("#slide-logo-file").setInputFiles(LOGO);
+  // The slide's settings upload twice (background, then logo), under the
+  // same label: the logo's is the last.
+  await studioInspector(page)
+    .getByRole("region", { name: fill(rail.slide, { number: 1 }) })
+    .getByLabel(images.upload)
+    .last()
+    .setInputFiles(LOGO);
   await expect(logo).not.toHaveValue("");
   const imageId = await logo.inputValue();
 

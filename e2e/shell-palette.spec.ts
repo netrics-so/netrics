@@ -18,6 +18,12 @@ import { pairingLabels } from "./support/pairing.ts";
 import { startWorkspace } from "./support/session.ts";
 import { gotoReady } from "./support/ready.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
+import {
+  openStudio,
+  stateText,
+  studioBar,
+  studioRail,
+} from "./support/studio.ts";
 import { installWithConnections, ownerUrl } from "./support/store-template.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
@@ -663,11 +669,11 @@ async function dirtyStudio(page: Page, locale: Locale) {
   const { workspaceId } = await startWorkspace(page, locale);
   const dashboardId = await createDashboard(page, workspaceId, "Sales board");
   const url = `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`;
-  await gotoReady(page, url);
-  await page
+  await openStudio(page, workspaceId, dashboardId);
+  await studioRail(page)
     .getByRole("button", { name: studio.rail.add, exact: true })
     .click();
-  const unsaved = page.getByText(studio.editor.unsaved, { exact: true });
+  const unsaved = stateText(page, locale, "unsaved");
   await expect(unsaved).toBeVisible();
   return { workspaceId, url, unsaved };
 }
@@ -784,10 +790,7 @@ test.describe("leaving from the palette with unsaved changes", () => {
     const t = text(locale);
     const { workspaceId } = await startWorkspace(page, locale);
     const dashboardId = await createDashboard(page, workspaceId, "Sales board");
-    await gotoReady(
-      page,
-      `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-    );
+    await openStudio(page, workspaceId, dashboardId);
     await openByKey(page);
     await field(page).fill(t.items.goals);
     await page.keyboard.press("Enter");
@@ -804,9 +807,8 @@ test("Cmd/Ctrl+K while a confirmation is open opens the palette above it; Escape
   const common = commonText(locale);
   const { unsaved } = await dirtyStudio(page, locale);
   // The Studio's discard question: a Modal (alertdialog) of @netrics/ui.
-  await page
+  await studioBar(page)
     .getByRole("button", { name: studio.editor.discard, exact: true })
-    .and(page.locator(':not([data-slot="modal"] *)'))
     .click();
   const question = page.getByRole("alertdialog", {
     name: studio.editor.discardConfirm,

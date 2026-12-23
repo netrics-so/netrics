@@ -40,11 +40,17 @@ branch takes `main` at least at every stage boundary.
 - Every admin page rebuilt on the components, and the old CSS removed
 - Visual and behaviour checks: sizes, languages, themes, browsers,
   accessibility
+- The Studio editor's chrome (its frame, rail, stage controls, inspector
+  and layers), rebuilt on the components in stage 5; its canvas stays a
+  dashboard surface
 
 ## Out of scope
 
-- The Studio editor's own panels, and anything rendered on TV, kiosk or the
-  Studio canvas (separate later project)
+- Anything rendered on TV, kiosk or the Studio canvas (the dashboard
+  surfaces: `tv.css`, the `components/studio/*` renderers, the `--t-*`
+  theme variables), except the Studio's editing overlay and its root entry
+  in `tv.css`, which stage 5 moves out under the exception its design
+  states
 - The activity feed behind the bell (separate project, likely with
   milestone 14)
 - Full-text search inside data
@@ -62,10 +68,14 @@ branch takes `main` at least at every stage boundary.
 4. **Admin area**, plus login, onboarding and account pages.
    Design:
    [Admin area, sign-in and first run](../superpowers/specs/2026-12-21-web-ui-admin-auth-design.md).
-5. **Cleanup and merge.** The last old CSS removed, the full checks run, the
-   integration branch merged to `main`.
+5. **Studio.** The Studio's chrome rebuilt on the components, its legacy
+   files and CSS removed; the canvas unchanged. Design:
+   [Studio](../superpowers/specs/2026-12-23-web-ui-studio-design.md).
+6. **Cleanup and merge.** The last old CSS removed, the leftovers of stages
+   1 to 5 closed or carried, the full checks run, the integration branch
+   merged to `main`.
 
-Issues for stages 2 to 5 are filed when each stage is designed.
+Issues for stages 2 to 6 are filed when each stage is designed.
 
 Lint holds every page to the tokens of `@netrics/ui` except the legacy
 folders and files listed one by one in `LEGACY_WEB` (`eslint.config.mjs`).
@@ -223,6 +233,10 @@ stage that owns it. "Studio" is the separate Studio editor project.
 - Stage 5: gallery sections stretch to their grid-row neighbour.
 - Stage 5: one regeneration once drew the old paper-coloured 1 px edge row in dark gallery baselines; not reproduced since.
 - Stage 5: `values-dashboard.ts` hard-codes `data_generations.created_at`; its held-request handler does not abort when the fetch throws.
+
+Since the split of 2026-12-23 these lines belong to stage 6, except those
+the Studio's design takes (its section "Open issues this stage closes or
+touches").
 
 Closed at the close-out, no action:
 
@@ -1337,7 +1351,7 @@ Decisions to take (each has a default that is built or kept):
 - **netrics-so/brand#4** (the "Where the brand is used" rows for this
   repository's eleven copies) waits for the owner's merge.
 - **Branch protection on `main`**: the rule below, to be set in GitHub
-  before stage 5 merges.
+  before stage 6 merges.
 
 Decided in the owner's name by the spec (its section "Decided in the
 owner's name" has the reason and the cost of each); each is built and can
@@ -1581,7 +1595,7 @@ this stage's scope.
 
 ### Branch protection for `main`
 
-Prepared for the owner to set in GitHub before stage 5 merges
+Prepared for the owner to set in GitHub before stage 6 merges
 `redesign/web-ui` (nothing is applied by this stage; `main` has no branch
 protection and no ruleset today). As a ruleset on the default branch
 (Settings, Rules, Rulesets, "New branch ruleset"), target `main`:
