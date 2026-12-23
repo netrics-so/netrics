@@ -70,7 +70,23 @@ const SHARED_TOKENS = [
   "--brand-signal-deep",
   "--brand-graphite",
   "--brand-paper",
+  // The Studio's canvas (spec "The tv.css exception"): its resting grid
+  // lines sit on the dashboard's colours, not the admin's, so they are
+  // canvas colours, the same in both themes; only the editing overlay
+  // reads them.
+  "--canvas-grid",
+  "--canvas-grid-strong",
 ] as const;
+
+/**
+ * Non-text tokens that are not theme colours: they never carry text and
+ * are drawn on the dashboard's own colours (the canvas), so no contrast
+ * pair holds them to the admin's surfaces.
+ */
+const CANVAS_TOKENS = {
+  "--canvas-grid": "rgb(138 145 156 / 12%)",
+  "--canvas-grid-strong": "rgb(138 145 156 / 40%)",
+} as const;
 
 interface Rule {
   /** The enclosing at-rule prelude ("@media …"), or "" at the top level. */
@@ -278,6 +294,17 @@ describe("tokens.css", () => {
     expect(dark.get("--shadow-menu")).toContain("var(--line)");
     expect(light.get("--scrim")).toMatch(/^rgb\(/);
     expect(dark.get("--scrim")).toMatch(/^rgb\(/);
+  });
+
+  it("has the canvas grid's two colours, today's values, equal in both themes", () => {
+    for (const [token, value] of Object.entries(CANVAS_TOKENS)) {
+      expect(light.get(token), token).toBe(value);
+      // Equal in both themes: defined once, never overridden by the dark
+      // blocks, so dark and the system's dark read the light block's value.
+      expect(themes.dark.get(token), token).toBe(value);
+      expect(dark.has(token), `${token} in dark`).toBe(false);
+      expect(systemDark.has(token), `${token} in system dark`).toBe(false);
+    }
   });
 
   it("system theme mirrors dark inside the media query", () => {

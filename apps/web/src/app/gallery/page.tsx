@@ -28,6 +28,7 @@ import { ProgressSection } from "./sections/progress";
 import { SkeletonSection } from "./sections/skeleton";
 import { SpinnerSection } from "./sections/spinner";
 import { EditableGridSection } from "./sections/editable-grid";
+import { EditorPartsSection } from "./sections/editor-parts";
 import { SplitPaneSection } from "./sections/split-pane";
 import { StatTilesSection } from "./sections/stat-tiles";
 import { StatusChipsSection } from "./sections/status-chips";
@@ -155,6 +156,9 @@ export default async function GalleryPage({
         <ColorFieldSection />
         <div className="narrow:col-span-2">
           <EntrySection />
+        </div>
+        <div className="narrow:col-span-2">
+          <EditorPartsSection />
         </div>
       </div>
       {/* The pages of their own, after every section (nothing above moves). */}

@@ -36,13 +36,30 @@ describe("styles.css", () => {
   it("maps every colour token to a colour utility", () => {
     const colors = themedTokens.filter(
       (token) =>
-        !/^--(font-|radius-|dur-|ease$|shadow-|z-|focus-ring-|field-ring-|brand-)/.test(
+        !/^--(font-|radius-|dur-|ease$|shadow-|z-|focus-ring-|field-ring-|brand-|canvas-)/.test(
           token,
         ),
     );
     expect(colors.length).toBeGreaterThan(15);
     for (const token of colors)
       expect(styles).toContain(`--color-${token.slice(2)}: var(${token});`);
+  });
+
+  // The canvas grid's colours are the editing overlay's, not the admin's
+  // (tokens.css): no Tailwind colour, so no chrome paints with them.
+  it("gives the canvas tokens no colour utility", () => {
+    expect(styles).not.toMatch(/--color-canvas-/);
+  });
+
+  // The slide's fade (the dashboard page's slide viewer): on the slow
+  // duration token, so reduced motion (which sets it to 0) removes it.
+  it("fades in on the slow duration, so nothing moves under reduced motion", () => {
+    expect(styles).toContain(
+      "--animate-fade-in: fade-in var(--dur-slow) var(--ease);",
+    );
+    expect(styles).toMatch(
+      /@keyframes fade-in \{\s*from \{\s*opacity: 0;\s*\}\s*\}/,
+    );
   });
 
   it("maps the radii and the font", () => {

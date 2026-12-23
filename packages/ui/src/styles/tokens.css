@@ -101,6 +101,13 @@
   --brand-signal-deep: #c93d0a;
   --brand-graphite: #161a21;
   --brand-paper: #f4f2ee;
+  /* The Studio canvas's grid lines (the editing overlay's resting state):
+     drawn on the dashboard's own colours, not the admin's surfaces, so
+     they are canvas colours, the same in both themes, with the values the
+     canvas had before stage 5 (tv.css). No Tailwind colour: only the
+     overlay reads them. */
+  --canvas-grid: rgb(138 145 156 / 12%);
+  --canvas-grid-strong: rgb(138 145 156 / 40%);
   /* The focus ring's width: outside a control (focus-ring), or inside a
      box that must not paint beyond itself (focus-ring-inset). */
   --focus-ring-width: 2px;
