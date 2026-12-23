@@ -870,13 +870,15 @@ section `editor-parts` shows each state.
   attributes reach that button (the caller's `aria-describedby` first).
   A file of another type or larger than `maxBytes` is refused: `onFiles` is not called and the refusal
   shows as the error (with the error icon, in a polite live region)
-  until a file is taken; several files are taken together or not at
-  all; the caller's own `error` (an upload that failed) wins. While
+  until a file is taken. It takes one file: the chooser offers one,
+  and of several dropped only the first counts (`onFiles` gets a list
+  of one). The caller's own `error` (an upload that failed) wins. While
   files are dragged over it the zone turns solid ink (`data-dragging` on
   the zone); disabled it takes nothing, by drop or by key. While it is on the
   page, files dropped beside it are caught, so the browser does not
-  open them in place of the page; other drags (text, a link) are left
-  alone.
+  open them in place of the page (and the work on it); other drags
+  (text, a link) and drops on another file input are left alone, and
+  the catch ends when the last FileDrop on the page unmounts.
 - `DeviceFrame` is the frame of a device around a screen the caller
   renders: `kind` (`tv`, `monitor`, `tablet`, `phone`), `orientation`
   (`landscape`, `portrait`), `frame` (`"bezel"`, the default, or

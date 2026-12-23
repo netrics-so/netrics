@@ -128,22 +128,30 @@ describe("FileDrop", () => {
     expect(errorText(zone)).toBe(LABELS.tooLarge);
   });
 
-  it("refuses all files when one of them is refused", async () => {
+  it("takes one file: of a drop of several, the first", async () => {
     const { onFiles, zone } = await renderDrop();
-    await drag(zone, "drop", [
-      file("logo.png", "image/png", 10),
-      file("party.gif", "image/gif", 10),
-    ]);
-    expect(onFiles).not.toHaveBeenCalled();
+    const png = file("logo.png", "image/png", 10);
+    await drag(zone, "drop", [png, file("party.gif", "image/gif", 10)]);
+    expect(onFiles).toHaveBeenCalledExactlyOnceWith([png]);
+    expect(errorText(zone)).toBe("");
+    // The first decides: a GIF first is refused, whatever follows.
+    await drag(zone, "drop", [file("party.gif", "image/gif", 10), png]);
+    expect(onFiles).toHaveBeenCalledOnce();
     expect(errorText(zone)).toBe(LABELS.wrongType);
+  });
+
+  it("offers one file in the chooser", async () => {
+    const { input } = await renderDrop();
+    expect(input.multiple).toBe(false);
   });
 
   it("matches extensions and wildcards in accept, as the chooser does", async () => {
     const { onFiles, zone } = await renderDrop({ accept: [".svg", "text/*"] });
     const svg = file("mark.SVG", "", 10);
     const csv = file("data.csv", "text/csv", 10);
-    await drag(zone, "drop", [svg, csv]);
-    expect(onFiles).toHaveBeenCalledExactlyOnceWith([svg, csv]);
+    await drag(zone, "drop", [svg]);
+    await drag(zone, "drop", [csv]);
+    expect(onFiles.mock.calls).toEqual([[[svg]], [[csv]]]);
   });
 
   it("a click anywhere on the zone opens the chooser, once", async () => {
@@ -227,6 +235,43 @@ describe("FileDrop", () => {
     await click(zone);
     await click(box);
     expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("catches drops beside it while any FileDrop is mounted, and no longer once the last unmounts", async () => {
+    const first = await renderDrop();
+    const second = await mount(
+      <FileDrop
+        label="Logo"
+        buttonLabel="Choose file"
+        accept={["image/png"]}
+        maxBytes={MIB}
+        onFiles={() => {}}
+        labels={LABELS}
+      />,
+    );
+    const beside = document.createElement("div");
+    document.body.append(beside);
+    const dropBeside = () =>
+      drag(beside, "drop", [file("logo.png", "image/png", 1)]);
+    expect((await dropBeside()).defaultPrevented).toBe(true);
+    // One of two gone: the other still catches.
+    await second.unmount();
+    expect((await dropBeside()).defaultPrevented).toBe(true);
+    // The last gone: the browser's way again.
+    const zone = first.zone;
+    await cleanup();
+    expect(zone.isConnected).toBe(false);
+    document.body.append(beside);
+    expect((await dropBeside()).defaultPrevented).toBe(false);
+  });
+
+  it("leaves a drop on another file input to that input", async () => {
+    await renderDrop();
+    const other = document.createElement("input");
+    other.type = "file";
+    document.body.append(other);
+    const drop = await drag(other, "drop", [file("logo.png", "image/png", 1)]);
+    expect(drop.defaultPrevented).toBe(false);
   });
 
   it("keeps a file dropped beside it from replacing the page", async () => {

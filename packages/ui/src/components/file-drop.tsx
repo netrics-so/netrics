@@ -31,7 +31,11 @@ export type FileDropProps = NativeAttributes & {
   accept: readonly string[];
   /** The largest file it takes, in bytes (1 MiB: 1,048,576). */
   maxBytes: number;
-  /** Files dropped or chosen, every one of them taken. */
+  /**
+   * The file taken, as a list of one: the chooser offers one file, and
+   * of a drop of several only the first counts (as the image picker
+   * before it did).
+   */
   onFiles(files: File[]): void;
   /** What went wrong after (an upload that failed); wins over a refusal. */
   error?: string;
@@ -78,8 +82,8 @@ function carriesFiles(event: { dataTransfer: DataTransfer | null }): boolean {
  * words (`buttonLabel`) and described by `description` and the error. A file of
  * another type or above `maxBytes` is refused: `onFiles` is not called
  * and the zone shows `labels.wrongType` or `labels.tooLarge` as its
- * error until a file is taken. Several files are taken together or not
- * at all. While it is on the page, a file dropped beside it is caught
+ * error until a file is taken. It takes one file: the chooser offers
+ * one, and of several dropped the first counts. While it is on the page, a file dropped beside it is caught
  * too (the browser would open it in place of the page and lose the
  * work); other drags keep the browser's way.
  */
@@ -126,11 +130,13 @@ export function FileDrop({
     };
   }, []);
 
+  // One file, on both paths: the first of a drop of several.
   const take = (files: File[]) => {
-    if (files.length === 0) return;
-    const reason = refusal(files, accept, maxBytes);
+    const file = files[0];
+    if (!file) return;
+    const reason = refusal([file], accept, maxBytes);
     setRefused(reason);
-    if (!reason) onFiles(files);
+    if (!reason) onFiles([file]);
   };
 
   const over = (event: DragEvent<HTMLDivElement>) => {
