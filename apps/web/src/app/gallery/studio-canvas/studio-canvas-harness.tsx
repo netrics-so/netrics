@@ -11,7 +11,7 @@ import type {
 import type { DashboardFilterValue } from "@netrics/domain";
 
 import { DashboardDataProvider } from "@/components/studio/dashboard-data-provider";
-import { useUnreadableLabels } from "@/components/studio-editor/canvas-extras";
+import { useUnreadableLabels } from "@/components/studio-editor/stage/use-unreadable-labels";
 import { useCanvasEnvironment } from "@/components/studio-editor/context/use-canvas-environment";
 import { EditorCanvas } from "@/components/studio-editor/editor-canvas";
 import {
