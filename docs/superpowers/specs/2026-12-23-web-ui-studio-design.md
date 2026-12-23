@@ -494,7 +494,7 @@ eleven images in all. Wherever this document says "byte-identical" for a
 `tv-safety` image it means: the image passes `tv-safety`'s exact
 comparison, every pixel within 1 level per channel of the committed
 baseline, anti-aliased pixels included, no share of pixels allowed to
-differ (`e2e/visual/surface-snap.ts`, from Task 2 on; the 1 level
+differ, masked areas (the clock) and their one-pixel edge left out (`e2e/visual/surface-snap.ts`, from Task 2 on; the 1 level
 absorbs the raster noise one build shows between runs). One image is
 pending: `tv-mode-widgets` differs from its baseline on the unchanged app
 in exactly ten pixels of a line chart (largest 7 levels). By the owner's
