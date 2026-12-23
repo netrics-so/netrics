@@ -9,6 +9,8 @@ export const BREAKPOINTS = {
   compact: 900,
   narrow: 1020,
   wide: 1280,
+  /** The stage frame's wide panels (StageFrame: the 208 px rail, the resizable inspector). */
+  xwide: 1440,
 } as const;
 
 export type Breakpoint = keyof typeof BREAKPOINTS;

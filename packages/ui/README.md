@@ -232,7 +232,7 @@ apply only under it.
 | Radius      | `--radius-small` 8 px, `--radius-control` 12 px, `--radius-card` 16 px, `--radius-layer` 22 px, `--radius-frame` 24 px (`rounded-small` … `rounded-frame`; pills are `rounded-full`)                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Motion      | `--ease` (`ease-standard`), `--dur-fast` 150 ms, `--dur-base` 250 ms, `--dur-slow` 400 ms (`duration-fast` …); `animate-rise-in`, `animate-pop-in`, `animate-bump`; `animate-shimmer` only with `motion-safe:`; `--dur-flip` 800 ms and `animate-flip-fall`, `animate-flip-land`, the brand's flip (Logo only, `motion-safe:`)                                                                                                                                                                                                                                                                              |
 | Brand       | `--brand-signal`, `--brand-signal-deep`, `--brand-graphite`, `--brand-paper` (netrics-so/brand's colours, the same in both themes; no Tailwind names: only `Logo` and `EntryFrame`'s brand pane read them, `brand.test.ts`)                                                                                                                                                                                                                                                                                                                                                                                 |
-| Breakpoints | `phone` 720 px, `compact` 900 px, `narrow` 1020 px, `wide` 1280 px (`phone:` from 720 px up, `max-phone:` below; `src/lib/breakpoints.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Breakpoints | `phone` 720 px, `compact` 900 px, `narrow` 1020 px, `wide` 1280 px, `xwide` 1440 px (StageFrame's wide panels) (`phone:` from 720 px up, `max-phone:` below; `src/lib/breakpoints.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 Every colour token is a Tailwind colour: `bg-surface`, `text-ink-muted`,
 `border-line`, `bg-ok-tint` and so on. Utilities of our own:
@@ -764,6 +764,92 @@ container and how baselines are made.
   its content) the panes collapse: their content never sizes them, so
   a long unbroken value scrolls inside its pane instead of widening
   the page.
+
+## Stage frame
+
+- `StageFrame` is the frame of an editor that works on a picture (the
+  Studio): `bar` on top (the caller's toolbar, at least 56 px, on
+  `bg-surface` with a `border-line` edge the frame draws: the caller
+  adds no edge of its own), one optional `banner` under it, and three
+  regions below, each a named landmark: `rail` (a `<nav>`, `railLabel`),
+  `stage` (a `<section>`, `stageLabel`) and `inspector` (an `<aside>`,
+  `inspectorLabel`). The shell owns the page's `<main>`. It fills its
+  container (a definite width and height, as `SplitPane`; in the app the
+  last child of a `Page fill`); each region scrolls on its own, the bar
+  and the banner do not, and nothing scrolls sideways. Native attributes
+  reach its root.
+- By the window's width: from 1,440 px (`xwide`) the rail is 208 px and
+  the inspector docked at `inspectorWidth` (within
+  `inspectorWidthLimits`, the Studio's `[304, 480]`), resized by a
+  divider; from 1,020 px the rail is compact (88 px) and the inspector
+  docked at its minimum width, without a divider; from 720 px the rail is
+  compact and the inspector a bottom sheet over the stage's lower part;
+  below 720 px one column (the Studio shows review mode there). The
+  stage's padding is 24 px from 1,440 px, 16 px below. From 1,440 px the
+  stage's content keeps 360 px: in a frame too narrow for that the
+  inspector shrinks to its minimum first, then the rail goes compact
+  (that squeeze is measured, so it follows hydration; at the Studio's
+  widths it never happens).
+- Visible differences per layout are drawn with CSS, never from the
+  hook, so the first paint is right before hydration:
+
+  | What differs                                         | Drawn by                                                                                                      |
+  | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+  | A rail row's compact form (88 px) or full form       | the rail's container `stage-rail`: `@max-[159px]/stage-rail:` (88 px) and `@min-[160px]/stage-rail:` (208 px) |
+  | The docked palette in the rail, or a button instead  | the same container (it is 208 px wide only from 1,440 px and when the frame does not squeeze)                 |
+  | The bar's collapse toggles (from 1,020 px only)      | the breakpoints: `max-narrow:hidden`                                                                          |
+  | The bar's other parts by its own width               | the bar's container `stage-bar`: `@min-[…]/stage-bar:`                                                        |
+  | The inspector's content by its width (304 to 480 px) | the inspector's container `stage-inspector`: `@min-[…]/stage-inspector:`                                      |
+  | Sheet-only parts (720 to 1,019 px)                   | the breakpoints: `phone:max-narrow:`; the sheet's handle and title are the frame's own                        |
+
+- `useStageFrameLayout()` (inside the frame) says `layout`, one of
+  `"wide"`, `"narrow"`, `"sheet"` and `"stack"`, and `compactRail`; the
+  rail carries `data-compact` too. Both are for behaviour only (where
+  the focus goes, which popover opens, review mode) and are right only
+  after hydration: the server renders `"wide"` without `data-compact`.
+- Everything is controlled; the caller renders the toggles in its bar:
+  `railCollapsed` and `inspectorCollapsed` (collapsed to 0 from 1,020 px;
+  the tablet keeps its rail, its sheet has no collapsed state) with their
+  `on…Change`; `inspectorWidth` and `onInspectorWidthChange` (the app
+  keeps it per browser, as the Data editors' split); `sheet` (one of
+  `"peek"`, `"half"` and `"full"`) and `onSheetChange`. The frame itself
+  calls `onRailCollapsedChange(false)` or
+  `onInspectorCollapsedChange(false)` when the window crosses a
+  breakpoint and the focus sits in that collapsed region (the tablet
+  showed it), so it opens again with the focus and a half-typed field
+  where they were; a focused divider below 1,440 px hands the focus to
+  the inspector.
+- The divider is `SplitPane`'s (`PaneDivider`, internal), laid over the
+  inspector's start edge: it takes no width (the stage keeps 1,244 px
+  inside its padding at 1,920 px, 764 px at 1,440 px, beside the shell's
+  minimized menu), its grip shows on hover, focus and drag. A
+  `role="separator"` named by `labels.divider`, its value the
+  inspector's width in px; the arrow keys move it by 16 px (it follows
+  the arrow: ArrowLeft widens), Home and End go to the limits, a double
+  click to 352 px. `onInspectorWidthChange` fires once per key, double
+  click or finished drag, never per pointer move.
+- The sheet is part of the frame, not a layer: not modal, nothing behind
+  it inert. `peek` is 72 px (the handle, `sheetTitle` and an expand
+  button) plus the bottom safe area, `half` half the frame's height (the
+  stage ends at its top edge, so a picture that fits its stage stays
+  whole above it), `full` the frame's height less 112 px (the bar and the
+  stage's head stay in sight; the stage is `inert` behind it). The handle
+  (`labels.sheetHandle`, 24 px high) cycles peek, half, full, half on
+  Enter, Space or a click, and follows a vertical drag past 4 px,
+  settling on the nearest detent. Escape inside the sheet moves it to
+  peek and the focus to the handle; a peeking sheet's content is inert.
+  Its height moves with `duration-base ease-standard`, not at all with
+  reduced motion; its shadow falls only above it.
+- The inspector keeps its place in the React tree at every width: docked
+  and sheet differ by classes and attributes only, so a window that
+  crosses a breakpoint mid-edit keeps a half-typed field. Layout is CSS
+  (the breakpoints, container queries and units), so the first paint is
+  right at every width; `inert`, the hook and the divider's room follow
+  after hydration.
+- `busy` (a save in flight) makes the rail, the stage and the inspector
+  `inert`; the bar and the banner stay live.
+- The gallery's page is `/gallery/stage-frame` (`?container=900` puts
+  it in a 900 px box, `?sheet=` picks the sheet's first detent).
 
 ## Wizard
 

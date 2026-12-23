@@ -39,3 +39,51 @@ export function ratioAfterKey(ratio: number, key: string): number {
       return ratio;
   }
 }
+
+/*
+ * A pane's width in px (StageFrame's inspector): the same divider, its
+ * value a width instead of a share.
+ */
+
+/** One arrow key press on a width divider, in px. */
+export const WIDTH_STEP = 16;
+
+/**
+ * A width inside `limits` (`[min, max]`), in whole px; NaN gives the
+ * minimum.
+ */
+export function clampWidth(
+  px: number,
+  limits: readonly [number, number],
+): number {
+  const [min, max] = limits;
+  if (Number.isNaN(px)) return min;
+  return Math.round(Math.min(max, Math.max(min, px)));
+}
+
+/**
+ * The width after a key on the divider at a pane's start edge (the pane
+ * at the end of a frame, such as an inspector): the divider follows the
+ * arrow, so ArrowLeft widens the pane by a step and ArrowRight narrows
+ * it; Home and End go to the limits (the narrowest and the widest pane,
+ * as `aria-valuenow` counts); any other key leaves it.
+ */
+export function widthAfterKey(
+  px: number,
+  key: string,
+  limits: readonly [number, number],
+  step: number = WIDTH_STEP,
+): number {
+  switch (key) {
+    case "ArrowLeft":
+      return clampWidth(px + step, limits);
+    case "ArrowRight":
+      return clampWidth(px - step, limits);
+    case "Home":
+      return limits[0];
+    case "End":
+      return limits[1];
+    default:
+      return px;
+  }
+}

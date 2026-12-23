@@ -78,12 +78,13 @@ describe("Tailwind theme", () => {
       expect(css).not.toContain(selector);
   });
 
-  it("has the four screens at their widths", async () => {
+  it("has the five screens at their widths", async () => {
     const css = await compile([
       "phone:flex",
       "compact:flex",
       "narrow:flex",
       "wide:flex",
+      "xwide:flex",
       "max-phone:hidden",
     ]);
     for (const [name, px] of [
@@ -91,6 +92,7 @@ describe("Tailwind theme", () => {
       ["compact", 900],
       ["narrow", 1020],
       ["wide", 1280],
+      ["xwide", 1440],
     ] as const) {
       expect(css).toMatch(
         new RegExp(

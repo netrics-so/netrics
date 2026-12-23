@@ -24,6 +24,7 @@ describe("@netrics/ui package map", () => {
       "./components/*.test",
       "./components/field-message",
       "./components/input-code",
+      "./components/pane-divider",
       "./components/reveal-toggle",
       "./components/*",
       "./lib/*.test",
@@ -39,6 +40,10 @@ describe("@netrics/ui package map", () => {
 
   it("keeps Input's client part internal (pages use Input variant=code)", () => {
     expect(manifest.exports["./components/input-code"]).toBeNull();
+  });
+
+  it("keeps the pane divider internal (pages use SplitPane and StageFrame)", () => {
+    expect(manifest.exports["./components/pane-divider"]).toBeNull();
   });
 
   it("keeps the show/hide fields' shared toggle internal (pages use the fields)", () => {

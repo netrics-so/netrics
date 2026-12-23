@@ -4,8 +4,11 @@ import {
   SPLIT_MAX,
   SPLIT_MIN,
   SPLIT_STEP,
+  WIDTH_STEP,
   clampRatio,
+  clampWidth,
   ratioAfterKey,
+  widthAfterKey,
 } from "./split-ratio";
 
 describe("clampRatio", () => {
@@ -51,5 +54,48 @@ describe("ratioAfterKey", () => {
     expect(ratioAfterKey(0.6, "ArrowUp")).toBe(0.6);
     expect(ratioAfterKey(0.6, "Enter")).toBe(0.6);
     expect(ratioAfterKey(0.6, "a")).toBe(0.6);
+  });
+});
+
+const LIMITS = [304, 480] as const;
+
+describe("clampWidth", () => {
+  it("keeps a width inside its limits, in whole px", () => {
+    expect(clampWidth(352, LIMITS)).toBe(352);
+    expect(clampWidth(100, LIMITS)).toBe(304);
+    expect(clampWidth(900, LIMITS)).toBe(480);
+    expect(clampWidth(-Infinity, LIMITS)).toBe(304);
+    expect(clampWidth(Infinity, LIMITS)).toBe(480);
+    expect(clampWidth(351.6, LIMITS)).toBe(352);
+  });
+
+  it("falls back to the minimum for NaN", () => {
+    expect(clampWidth(Number.NaN, LIMITS)).toBe(304);
+  });
+});
+
+describe("widthAfterKey", () => {
+  it("follows the arrow by 16 px: ArrowLeft widens a pane at the end, ArrowRight narrows it", () => {
+    expect(WIDTH_STEP).toBe(16);
+    expect(widthAfterKey(352, "ArrowLeft", LIMITS)).toBe(368);
+    expect(widthAfterKey(352, "ArrowRight", LIMITS)).toBe(336);
+  });
+
+  it("takes another step", () => {
+    expect(widthAfterKey(352, "ArrowLeft", LIMITS, 8)).toBe(360);
+  });
+
+  it("jumps to the limits with Home and End, and stops there", () => {
+    expect(widthAfterKey(352, "Home", LIMITS)).toBe(304);
+    expect(widthAfterKey(352, "End", LIMITS)).toBe(480);
+    expect(widthAfterKey(472, "ArrowLeft", LIMITS)).toBe(480);
+    expect(widthAfterKey(480, "ArrowLeft", LIMITS)).toBe(480);
+    expect(widthAfterKey(310, "ArrowRight", LIMITS)).toBe(304);
+    expect(widthAfterKey(304, "ArrowRight", LIMITS)).toBe(304);
+  });
+
+  it("leaves the width alone for any other key", () => {
+    expect(widthAfterKey(352, "ArrowUp", LIMITS)).toBe(352);
+    expect(widthAfterKey(352, "Enter", LIMITS)).toBe(352);
   });
 });
