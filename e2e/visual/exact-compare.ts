@@ -119,7 +119,15 @@ export interface ExactDifference {
   largest: number;
   /** The box holding the differing pixels, inclusive; null when none. */
   box: { left: number; top: number; right: number; bottom: number } | null;
+  /**
+   * The differing pixels as [x, y, largest difference], in reading order;
+   * the first MAX_LISTED only (`count` has them all).
+   */
+  pixels: Array<[number, number, number]>;
 }
+
+/** How many differing pixels `compareExact` lists. */
+export const MAX_LISTED = 1000;
 
 export function compareExact(
   expected: Rgba,
@@ -138,10 +146,12 @@ export function compareExact(
       ),
       largest: 255,
       box: null,
+      pixels: [],
     };
   let count = 0;
   let largest = 0;
   let box: ExactDifference["box"] = null;
+  const pixels: ExactDifference["pixels"] = [];
   const { width } = expected;
   for (let i = 0; i < expected.data.length; i += 4) {
     let worst = 0;
@@ -155,6 +165,7 @@ export function compareExact(
       const pixel = i / 4;
       const x = pixel % width;
       const y = Math.floor(pixel / width);
+      if (pixels.length < MAX_LISTED) pixels.push([x, y, worst]);
       box = box
         ? {
             left: Math.min(box.left, x),
@@ -165,7 +176,7 @@ export function compareExact(
         : { left: x, top: y, right: x, bottom: y };
     }
   }
-  return { sizes: null, count, largest, box };
+  return { sizes: null, count, largest, box, pixels };
 }
 
 /** The failure message, or null when the images match within the tolerance. */

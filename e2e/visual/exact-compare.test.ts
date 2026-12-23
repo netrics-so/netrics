@@ -63,6 +63,7 @@ describe("compareExact", () => {
       count: 1,
       largest: 2,
       box: { left: 700, top: 400, right: 700, bottom: 400 },
+      pixels: [[700, 400, 2]],
     });
     expect(exactMismatch("values.png", difference)).toBe(
       "values.png: 1 pixels differ by more than 1 level from the baseline, the largest by 2 (within x 700–700, y 400–400)",

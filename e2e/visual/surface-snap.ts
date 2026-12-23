@@ -3,26 +3,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { test, type Locator, type Page } from "@playwright/test";
 
 import { compareExact, decodePng, exactMismatch } from "./exact-compare.ts";
+import { EXACT_PENDING, pendingVerdict } from "./exact-pending.ts";
 import { snap } from "./variants.ts";
-
-/**
- * Images the exact check found drifted from their baseline on the
- * unchanged app, waiting for the owner's decision (stage 5, Task 2, fix
- * round 1): the difference measured then, which a run may not exceed. They
- * still pass Playwright's comparison. A run within the recorded difference
- * is reported as an annotation; more pixels or a larger difference fail,
- * and so does an exact match (then the entry goes). Never add an entry to
- * make a run green: a new difference is a regression.
- */
-const EXACT_PENDING: Readonly<
-  Record<string, { count: number; largest: number; note: string }>
-> = {
-  "tv-mode-widgets": {
-    count: 10,
-    largest: 7,
-    note: "the vertices of the Visitors line chart (x 306–461, y 296–305), the same in every run on the unchanged app; baseline of 2026-12-08 (4516f09b), before settle() stepped the clock in 5 ms steps (a45ce248): with the old single step it matched exactly in one of two runs; owner decision pending",
-  },
-};
 
 /**
  * A dashboard surface's picture (tv-safety): Playwright's comparison
@@ -60,24 +42,19 @@ export async function snapSurface(
     decodePng(readFileSync(baseline)),
     decodePng(actual),
   );
-  const message = exactMismatch(file, difference);
   const pending = EXACT_PENDING[name];
-  if (pending && message && !difference.sizes) {
-    if (
-      difference.count <= pending.count &&
-      difference.largest <= pending.largest
-    ) {
-      const description = `${message}; recorded: ${pending.note}`;
-      info.annotations.push({ type: "exact-pending", description });
-      // In the run's log as well as the report.
-      console.warn(`exact-pending: ${description}`);
-      return;
-    }
+  if (pending) {
+    // An image the owner keeps pending (exact-pending.ts): only its
+    // recorded pixels may differ, each within its recorded difference.
+    const verdict = pendingVerdict(file, difference, pending);
+    if (!verdict.ok)
+      throw new Error(`Exact comparison failed: ${verdict.message}`);
+    info.annotations.push({ type: "exact-pending", description: verdict.note });
+    // In the run's log as well as the report.
+    console.warn(`exact-pending: ${verdict.note}`);
+    return;
   }
-  if (pending && !message)
-    throw new Error(
-      `${file} now matches its baseline exactly: remove it from EXACT_PENDING (surface-snap.ts).`,
-    );
+  const message = exactMismatch(file, difference);
   if (message) {
     const path = info.outputPath(`${name}-exact-actual.png`);
     writeFileSync(path, actual);
