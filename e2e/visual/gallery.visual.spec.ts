@@ -480,8 +480,17 @@ function galleryTest(v: Variant): void {
       await expectLayerOpen(layer);
       await snap(page, name, v, layer);
       // Not with the drawer open: axe hung in WebKit there (the shell's
-      // phone drawer is checked by axe in shell.visual.spec.ts).
-      if (name !== "drawer") await expectNoA11yViolations(page);
+      // phone drawer is checked by axe in shell.visual.spec.ts). Behind
+      // the open layer the page is inert (#1399), so a scrolled region
+      // there holds nothing focusable on purpose; the page is checked
+      // with the layers closed at the end.
+      if (name !== "drawer")
+        await expectNoA11yViolations(
+          page,
+          [],
+          [],
+          ["scrollable-region-focusable"],
+        );
       await page.keyboard.press("Escape");
       await expect(layer).toHaveCount(0);
       await expect(opener).toBeFocused();
