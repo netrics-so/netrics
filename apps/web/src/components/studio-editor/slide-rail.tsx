@@ -123,53 +123,25 @@ export function rotationText(length: number, locale: Locale): string {
 }
 
 /**
- * The slide rail (ADR 0015, section 9; design 3b): every slide in rotation
- * order as a card, with the rotation's length in the head. A slide is
- * selected by click or Enter; Alt+Arrow keys move it, the drag handle
- * moves it with a pointer, and every move is announced. The selected
- * slide's settings are in the inspector (SlideSettings); `children` go
- * below the list (the add-widget chips).
+ * The rail's order (ADR 0015 section 9): Alt+Arrow keys move the focused
+ * slide, the drag handle moves it with a pointer to the gap it is dropped
+ * in (`insertionIndex`, `reorderTarget`); the moved slide keeps focus.
+ * Arrows, Home and End move the focus; Delete asks before deleting.
  */
-export function SlideRail({
+export function useSlideReorder({
   slides,
-  selectedSlideId,
-  tokens,
-  defaultSeconds,
-  slidesWithProblems,
-  unreadableCounts = NO_COUNTS,
   dispatch,
   onRequestDelete,
-  primaryFormat = "16x9",
-  children,
 }: {
   slides: StudioSlide[];
-  selectedSlideId: string;
-  tokens: ThemeTokens;
-  defaultSeconds: number;
-  slidesWithProblems: ReadonlySet<string>;
-  /** Labels cut off on TVs, per slide id (#241). */
-  unreadableCounts?: ReadonlyMap<string, number>;
   dispatch: (action: StudioAction) => void;
   /** Delete or Backspace on a slide: ask before deleting it. */
   onRequestDelete?: (slideId: string) => void;
-  /** The format the slides are designed in (thumbnails). */
-  primaryFormat?: ScreenFormat;
-  /** Below the list: the add-widget chips. */
-  children?: ReactNode;
 }) {
-  const locale = useLocale();
-  const t = useT("studio.rail");
-  const hintId = useId();
   const items = useRef(new Map<string, HTMLLIElement>());
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const [drag, setDrag] = useState<DragState | null>(null);
   const focusAfterMove = useRef<string | null>(null);
-
-  const selectedIndex = Math.max(
-    0,
-    slides.findIndex((slide) => slide.id === selectedSlideId),
-  );
-  const selected = slides[selectedIndex];
 
   // After a keyboard move the moved slide keeps focus in its new place.
   useEffect(() => {
@@ -254,6 +226,77 @@ export function SlideRail({
       move(drag.slideId, to);
     }
   }
+
+  return {
+    items,
+    buttons,
+    drag,
+    setDrag,
+    onItemKeyDown,
+    onHandleDown,
+    onHandleMove,
+    onHandleUp,
+  };
+}
+
+/**
+ * The slide rail (ADR 0015, section 9; design 3b): every slide in rotation
+ * order as a card, with the rotation's length in the head. A slide is
+ * selected by click or Enter; Alt+Arrow keys move it, the drag handle
+ * moves it with a pointer, and every move is announced. The selected
+ * slide's settings are in the inspector (SlideSettings); `children` go
+ * below the list (the add-widget chips).
+ */
+export function SlideRail({
+  slides,
+  selectedSlideId,
+  tokens,
+  defaultSeconds,
+  slidesWithProblems,
+  unreadableCounts = NO_COUNTS,
+  dispatch,
+  onRequestDelete,
+  primaryFormat = "16x9",
+  children,
+}: {
+  slides: StudioSlide[];
+  selectedSlideId: string;
+  tokens: ThemeTokens;
+  defaultSeconds: number;
+  slidesWithProblems: ReadonlySet<string>;
+  /** Labels cut off on TVs, per slide id (#241). */
+  unreadableCounts?: ReadonlyMap<string, number>;
+  dispatch: (action: StudioAction) => void;
+  /** Delete or Backspace on a slide: ask before deleting it. */
+  onRequestDelete?: (slideId: string) => void;
+  /** The format the slides are designed in (thumbnails). */
+  primaryFormat?: ScreenFormat;
+  /** Below the list: the add-widget chips. */
+  children?: ReactNode;
+}) {
+  const locale = useLocale();
+  const t = useT("studio.rail");
+  const hintId = useId();
+  const {
+    items,
+    buttons,
+    drag,
+    setDrag,
+    onItemKeyDown,
+    onHandleDown,
+    onHandleMove,
+    onHandleUp,
+  } = useSlideReorder({
+    slides,
+    dispatch,
+    ...(onRequestDelete ? { onRequestDelete } : {}),
+  });
+
+  const selectedIndex = Math.max(
+    0,
+    slides.findIndex((slide) => slide.id === selectedSlideId),
+  );
+  const selected = slides[selectedIndex];
 
   return (
     <aside

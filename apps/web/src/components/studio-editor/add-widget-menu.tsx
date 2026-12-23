@@ -62,27 +62,8 @@ export function incomingLabel(
     : t("readout", { w, h, column: placement.x + 1, row: placement.y + 1 });
 }
 
-/**
- * "Add" buttons for every widget type. A click (or Enter) puts the new
- * widget in the first free spot on the slide; dragging a button onto the
- * canvas puts it where it is dropped, with the same outline as a move
- * (#241). A type that cannot be added says why.
- */
-export function AddWidgetMenu({
-  document,
-  slide,
-  metrics,
-  imageIds,
-  goals = [],
-  models = [],
-  tables = [],
-  reviewConnectionIds = [],
-  dispatch,
-  showHeader = true,
-  primaryFormat = "16x9",
-  onDragNew,
-  workspaceId,
-}: {
+/** The add menu's props. */
+export interface AddWidgetMenuProps {
   /** The workspace: a new rows widget is checked against its data. */
   workspaceId?: string;
   document: StudioDocument;
@@ -103,9 +84,28 @@ export function AddWidgetMenu({
   primaryFormat?: ScreenFormat;
   /** The outline to show on the canvas while dragging, null to clear it. */
   onDragNew?: (outline: CanvasOutline | null) => void;
-}) {
+}
+
+/**
+ * Adding a widget from the menu (#241, #948, #1022): a click puts it in
+ * the first free spot, a drag onto the canvas where it is dropped, with the
+ * outline a move shows; a drop where there is no room is refused and
+ * announced. A rows widget waits for the personal-field question; the
+ * table mappings proposed for it are added with it; nothing is added once
+ * another slide is shown.
+ */
+export function useAddWidgetDrag({
+  document,
+  slide,
+  models = [],
+  tables = [],
+  dispatch,
+  showHeader = true,
+  primaryFormat = "16x9",
+  onDragNew,
+  workspaceId,
+}: AddWidgetMenuProps) {
   const locale = useLocale();
-  const t = useT("studio.addMenu");
   const documentText = useT("studio.document");
   const drag = useRef<MenuDrag | null>(null);
   // A rows widget is added only after the confirmation of the personal
@@ -251,6 +251,49 @@ export function AddWidgetMenu({
     })();
   }
 
+  return {
+    dialog,
+    prepare,
+    sameSlide,
+    proposedMappings,
+    suppressClick,
+    onPointerDown,
+    onPointerMove,
+    onPointerEnd,
+  };
+}
+
+/**
+ * "Add" buttons for every widget type. A click (or Enter) puts the new
+ * widget in the first free spot on the slide; dragging a button onto the
+ * canvas puts it where it is dropped, with the same outline as a move
+ * (#241). A type that cannot be added says why.
+ */
+export function AddWidgetMenu(props: AddWidgetMenuProps) {
+  const {
+    document,
+    slide,
+    metrics,
+    imageIds,
+    goals = [],
+    models = [],
+    tables = [],
+    reviewConnectionIds = [],
+    dispatch,
+    onDragNew,
+  } = props;
+  const locale = useLocale();
+  const t = useT("studio.addMenu");
+  const {
+    dialog,
+    prepare,
+    sameSlide,
+    proposedMappings,
+    suppressClick,
+    onPointerDown,
+    onPointerMove,
+    onPointerEnd,
+  } = useAddWidgetDrag(props);
   return (
     <div className="add-widget" role="group" aria-label={t("group")}>
       {dialog}

@@ -137,6 +137,47 @@ function sourceKey(source: ResourceIconSource): string {
   return `${source.connectionId}|${source.resourceId}`;
 }
 
+/**
+ * "Use app icon" (#226): the icons the open studio offers, and fetching
+ * one, which a save waits for (#1022) and which is chosen only while the
+ * picker still edits what it was asked for.
+ */
+export function useAppIcon({
+  onChange,
+  liveness,
+}: {
+  onChange: (imageId: string) => void;
+  /** Whether a fetch started now may still choose its icon later. */
+  liveness: () => () => boolean;
+}) {
+  const locale = useLocale();
+  const icons = useSyncExternalStore(
+    subscribeIcons,
+    () => iconsState,
+    () => NO_ICONS,
+  );
+  const [choice, setChoice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  // Until the icon is chosen, a save waits (#1022).
+  const track = useTrackEdit();
+  const applyIcon = (chosen: ResourceIconSource) => {
+    setBusy(true);
+    setProblem(null);
+    // Only for the widget or slide it was asked for (#1022).
+    void applyWhileCurrent(
+      track,
+      storeIconOf(chosen, locale),
+      liveness(),
+      (result) => {
+        if ("imageId" in result) onChange(result.imageId);
+        else setProblem(result.problem);
+      },
+    ).finally(() => setBusy(false));
+  };
+  return { icons, choice, setChoice, busy, problem, setProblem, applyIcon };
+}
+
 /** Picks an app and uses its icon; hidden when there is none to offer. */
 function AppIconChooser({
   id,
@@ -150,18 +191,9 @@ function AppIconChooser({
   /** Whether a fetch started now may still choose its icon later. */
   liveness: () => () => boolean;
 }) {
-  const locale = useLocale();
   const t = useT("studio.images");
-  const icons = useSyncExternalStore(
-    subscribeIcons,
-    () => iconsState,
-    () => NO_ICONS,
-  );
-  const [choice, setChoice] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  // Until the icon is chosen, a save waits (#1022).
-  const track = useTrackEdit();
+  const { icons, choice, setChoice, busy, problem, setProblem, applyIcon } =
+    useAppIcon({ onChange, liveness });
   if (icons.sources.length === 0) return null;
   const several =
     new Set(icons.sources.map((source) => source.connectionId)).size > 1;
@@ -193,18 +225,7 @@ function AppIconChooser({
         disabled={!chosen || disabled || busy}
         onClick={() => {
           if (!chosen) return;
-          setBusy(true);
-          setProblem(null);
-          // Only for the widget or slide it was asked for (#1022).
-          void applyWhileCurrent(
-            track,
-            storeIconOf(chosen, locale),
-            liveness(),
-            (result) => {
-              if ("imageId" in result) onChange(result.imageId);
-              else setProblem(result.problem);
-            },
-          ).finally(() => setBusy(false));
+          applyIcon(chosen);
         }}
       >
         {busy ? t("fetching") : t("useAppIcon")}
@@ -216,6 +237,54 @@ function AppIconChooser({
       ) : null}
     </div>
   );
+}
+
+/**
+ * An upload in an image picker (#1022): checked before it is sent, a
+ * pending edit until it answers, and chosen only while the picker still
+ * edits `target` (the widget or slide it was asked for).
+ */
+export function useImageUpload({
+  target,
+  onChange,
+  onUpload,
+}: {
+  target: string;
+  onChange: (imageId: string | null) => void;
+  onUpload?: (file: File) => Promise<string | null>;
+}) {
+  const locale = useLocale();
+  const [problem, setProblem] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  // Until the uploaded image is chosen, a save waits (#1022), while the
+  // picker still edits what it was asked for.
+  const track = useTrackEdit();
+  const [targets] = useState(liveTargets);
+  useEffect(() => {
+    targets.show(target);
+  });
+  useEffect(() => () => targets.show(null), [targets]);
+
+  async function onFile(file: File | undefined) {
+    if (!file || !onUpload) return;
+    const local = uploadProblem(file, locale);
+    setProblem(local);
+    if (local) return;
+    setUploading(true);
+    try {
+      await applyWhileCurrent(
+        track,
+        onUpload(file),
+        targets.isCurrent(target),
+        (uploaded) => {
+          if (uploaded) onChange(uploaded);
+        },
+      );
+    } finally {
+      setUploading(false);
+    }
+  }
+  return { problem, uploading, targets, onFile };
 }
 
 /**
@@ -249,41 +318,15 @@ export function ImagePicker({
   onChange: (imageId: string | null) => void;
   onUpload?: (file: File) => Promise<string | null>;
 }) {
-  const locale = useLocale();
   const t = useT("studio.images");
-  const [problem, setProblem] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  // Until the uploaded image is chosen, a save waits (#1022), while the
-  // picker still edits what it was asked for.
-  const track = useTrackEdit();
-  const [targets] = useState(liveTargets);
-  useEffect(() => {
-    targets.show(target);
+  const { problem, uploading, targets, onFile } = useImageUpload({
+    target,
+    onChange,
+    ...(onUpload ? { onUpload } : {}),
   });
-  useEffect(() => () => targets.show(null), [targets]);
   const current = images.find((image) => image.id === value) ?? null;
 
   const [dragging, setDragging] = useState(false);
-
-  async function onFile(file: File | undefined) {
-    if (!file || !onUpload) return;
-    const local = uploadProblem(file, locale);
-    setProblem(local);
-    if (local) return;
-    setUploading(true);
-    try {
-      await applyWhileCurrent(
-        track,
-        onUpload(file),
-        targets.isCurrent(target),
-        (uploaded) => {
-          if (uploaded) onChange(uploaded);
-        },
-      );
-    } finally {
-      setUploading(false);
-    }
-  }
 
   return (
     <div className="field image-picker">
@@ -375,6 +418,37 @@ export function ImagePicker({
 }
 
 /**
+ * Deleting a workspace image from the library: asked first; the server
+ * refuses one a saved dashboard still uses (409 image_in_use, with their
+ * names), which `onDelete` resolves to.
+ */
+export function useImageDelete(
+  /** Resolves to null when deleted, else why not. */
+  onDelete: (imageId: string) => Promise<string | null>,
+) {
+  const t = useT("studio.images");
+  const common = useT("common");
+  const confirmation = useConfirmation();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const remove = async (imageId: string, name: string) => {
+    const confirmed = await confirmation.ask({
+      title: t("deleteConfirm", { name }),
+      confirm: common("delete"),
+      cancel: common("cancel"),
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setBusy(imageId);
+    setProblem(null);
+    void onDelete(imageId)
+      .then(setProblem)
+      .finally(() => setBusy(null));
+  };
+  return { confirmation, busy, problem, remove };
+}
+
+/**
  * The workspace's images with a delete button for each one this draft
  * does not use. The server refuses images a saved dashboard still uses
  * (409 image_in_use, with their names), so a delete is always safe.
@@ -392,9 +466,7 @@ export function ImageLibrary({
 }) {
   const t = useT("studio.images");
   const common = useT("common");
-  const confirmation = useConfirmation();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { confirmation, busy, problem, remove } = useImageDelete(onDelete);
   if (images.length === 0) return null;
   return (
     <details className="image-library">
@@ -420,20 +492,7 @@ export function ImageLibrary({
                 disabled={used || busy !== null}
                 title={used ? t("usedByDashboard") : undefined}
                 aria-label={t("deleteNamed", { name })}
-                onClick={async () => {
-                  const confirmed = await confirmation.ask({
-                    title: t("deleteConfirm", { name }),
-                    confirm: common("delete"),
-                    cancel: common("cancel"),
-                    destructive: true,
-                  });
-                  if (!confirmed) return;
-                  setBusy(image.id);
-                  setProblem(null);
-                  void onDelete(image.id)
-                    .then(setProblem)
-                    .finally(() => setBusy(null));
-                }}
+                onClick={() => void remove(image.id, name)}
               >
                 {busy === image.id ? common("deleting") : common("delete")}
               </button>

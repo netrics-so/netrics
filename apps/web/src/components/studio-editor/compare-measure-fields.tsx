@@ -322,17 +322,8 @@ function Refusal(
   );
 }
 
-/** Holds the flow of an unbound compare widget's "Save as measure". */
-export function CompareMeasureSave({
-  widget,
-  numerator,
-  denominator,
-  workspaceId,
-  canPublish,
-  models,
-  onRefreshModels,
-  onBind,
-}: {
+/** The props of `CompareMeasureSave`: an unbound compare widget. */
+export interface CompareMeasureSaveInput {
   widget: CompareWidget;
   numerator: WorkspaceMetric | undefined;
   denominator: WorkspaceMetric | undefined;
@@ -341,7 +332,23 @@ export function CompareMeasureSave({
   models: PublishedModelCatalog["models"];
   onRefreshModels: () => void;
   onBind: (saved: SavedCompareMeasure) => void;
-}) {
+}
+
+/**
+ * The flow of an unbound compare widget's "Save as measure" (#508): check,
+ * preview, create, open the model, check again, start over and bind, with
+ * the refusals and the currency to pin.
+ */
+export function useCompareMeasureSave({
+  widget,
+  numerator,
+  denominator,
+  workspaceId,
+  canPublish,
+  models,
+  onRefreshModels,
+  onBind,
+}: CompareMeasureSaveInput): CompareMeasureSaveViewProps {
   const locale = useLocale();
   const [name, setName] = useState(() =>
     defaultMeasureName(widget, numerator, denominator),
@@ -413,37 +420,38 @@ export function CompareMeasureSave({
       .catch((cause: unknown) => fail(cause, currency));
   };
 
-  return (
-    <CompareMeasureSaveView
-      flow={flow}
-      name={name}
-      canPublish={canPublish}
-      workspaceId={workspaceId}
-      published={
-        publishedModel ? { modelName: publishedModel.modelName } : null
-      }
-      currencies={options}
-      currencyError={currencies.error}
-      onReloadCurrencies={() => setCurrencyRevision((value) => value + 1)}
-      pin={pin}
-      onName={setName}
-      onPreview={preview}
-      onPin={setPin}
-      onCreate={create}
-      onBack={() => setFlow({ step: "idle" })}
-      onStartOver={() => {
-        forgetSavedMeasure(workspaceId, source);
-        setFlow({ step: "idle" });
-      }}
-      onCheckAgain={() => {
-        if (flow.step === "draft") setFlow({ ...flow, stillDraft: true });
-        onRefreshModels();
-      }}
-      onBind={() => {
-        if (flow.step === "draft") onBind(flow.saved);
-      }}
-    />
-  );
+  return {
+    flow,
+    name,
+    canPublish,
+    workspaceId,
+    published: publishedModel ? { modelName: publishedModel.modelName } : null,
+    currencies: options,
+    currencyError: currencies.error,
+    onReloadCurrencies: () => setCurrencyRevision((value) => value + 1),
+    pin,
+    onName: setName,
+    onPreview: preview,
+    onPin: setPin,
+    onCreate: create,
+    onBack: () => setFlow({ step: "idle" }),
+    onStartOver: () => {
+      forgetSavedMeasure(workspaceId, source);
+      setFlow({ step: "idle" });
+    },
+    onCheckAgain: () => {
+      if (flow.step === "draft") setFlow({ ...flow, stillDraft: true });
+      onRefreshModels();
+    },
+    onBind: () => {
+      if (flow.step === "draft") onBind(flow.saved);
+    },
+  };
+}
+
+/** Holds the flow of an unbound compare widget's "Save as measure". */
+export function CompareMeasureSave(props: CompareMeasureSaveInput) {
+  return <CompareMeasureSaveView {...useCompareMeasureSave(props)} />;
 }
 
 export interface CompareMeasureBoundViewProps {
@@ -521,15 +529,8 @@ export function CompareMeasureBoundView(props: CompareMeasureBoundViewProps) {
   );
 }
 
-/** Reads the bound widget's measures (shared with the canvas) for its errors. */
-export function CompareMeasureBound({
-  widget,
-  workspaceId,
-  models,
-  numerator,
-  denominator,
-  onUnbind,
-}: {
+/** The props of `CompareMeasureBound`: a bound compare widget. */
+export interface CompareMeasureBoundInput {
   widget: CompareWidget & {
     measure: NonNullable<CompareWidget["measure"]>;
   };
@@ -538,7 +539,20 @@ export function CompareMeasureBound({
   numerator: WorkspaceMetric | undefined;
   denominator: WorkspaceMetric | undefined;
   onUnbind: () => void;
-}) {
+}
+
+/**
+ * A bound compare widget (#508): which measure of which model, and the
+ * reading's typed error, worded; the way back to the inline definition.
+ */
+export function useCompareMeasureBound({
+  widget,
+  workspaceId,
+  models,
+  numerator,
+  denominator,
+  onUnbind,
+}: CompareMeasureBoundInput): CompareMeasureBoundViewProps {
   const t = useT("studio.compareMeasure");
   const tData = useT("data");
   const reading = useCompareMeasureData(workspaceId, widget);
@@ -549,17 +563,20 @@ export function CompareMeasureBound({
       ? t(`errors.${key}`)
       : tData(`errors.${dataErrorCodeKey(code)}`)
     : reading.error;
-  return (
-    <CompareMeasureBoundView
-      workspaceId={workspaceId}
-      modelId={widget.measure.modelId}
-      bound={boundMeasureOf(widget.measure, models)}
-      error={error}
-      kept={{
-        numerator: numerator?.name ?? widget.metricKey,
-        denominator: denominator?.name ?? widget.denominator.metricKey,
-      }}
-      onUnbind={onUnbind}
-    />
-  );
+  return {
+    workspaceId,
+    modelId: widget.measure.modelId,
+    bound: boundMeasureOf(widget.measure, models),
+    error,
+    kept: {
+      numerator: numerator?.name ?? widget.metricKey,
+      denominator: denominator?.name ?? widget.denominator.metricKey,
+    },
+    onUnbind,
+  };
+}
+
+/** Reads the bound widget's measures (shared with the canvas) for its errors. */
+export function CompareMeasureBound(props: CompareMeasureBoundInput) {
+  return <CompareMeasureBoundView {...useCompareMeasureBound(props)} />;
 }

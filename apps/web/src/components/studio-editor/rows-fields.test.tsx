@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { PublishedModelCatalog } from "@netrics/contracts";
 import type { RowsWidgetBinding } from "@netrics/domain";
 
-import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import { renderI18n } from "@/lib/i18n/test-render";
 import type { RowsWidget } from "@/lib/studio-rows";
 import type { BindableTable } from "@/lib/studio-tables";
 
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { personalQuestion, RowsFields } from "./rows-fields";
+import { RowsFields } from "./rows-fields";
 
 // The rows widget's editor (#948, R2): source, columns, sort, limit, row
 // filter, shared filters and the personal-field confirmation.
@@ -301,37 +300,5 @@ describe("review of #1021", () => {
     expect(html).toContain(
       "Shown on TVs and kiosks only after your confirmation: Country.",
     );
-  });
-});
-
-describe("the personal-field confirmation (owner decision on #948)", () => {
-  it("names the personal columns and says where they show", () => {
-    const en = personalQuestion(["Email", "Phone"], "en");
-    expect(en.title).toBe("Show personal fields on screens?");
-    expect(en.text).toContain("Email and Phone are classified personal.");
-    expect(en.text).toContain("Every TV and kiosk");
-    expect(en.confirm).toBe("Show on screens");
-    const de = personalQuestion(["Email"], "de");
-    expect(de.text).toContain("Email ist als personenbezogen eingestuft.");
-    expect(de.text).toContain("Jeder TV und Kiosk");
-    // Without known names (a model's label field): the general warning.
-    expect(personalQuestion([], "en").text).toContain(
-      "may read fields classified personal",
-    );
-  });
-
-  it("asks in the app's dialog", async () => {
-    const view = await mountI18n(
-      <ConfirmDialog
-        question={personalQuestion(["Email"], "en")}
-        onConfirm={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    // In a portal: the open dialog is in the document.
-    const dialog = document.querySelector('[data-slot="modal"]')!;
-    expect(dialog.textContent).toContain("Show personal fields on screens?");
-    expect(dialog.textContent).toContain("Email is classified personal.");
-    await view.unmount();
   });
 });

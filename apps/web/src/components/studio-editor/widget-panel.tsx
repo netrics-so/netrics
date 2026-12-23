@@ -451,7 +451,7 @@ function FitCheckNote({
   );
 }
 
-function TypeField({
+export function useTypeChange({
   widget,
   metrics,
   images,
@@ -464,7 +464,6 @@ function TypeField({
   workspaceId,
 }: WidgetPanelProps) {
   const locale = useLocale();
-  const t = useT("studio.widgetPanel");
   const context = {
     models,
     metrics,
@@ -523,6 +522,15 @@ function TypeField({
   const blocked = options.filter(
     (option) => option.type !== widget.type && "reason" in option.made,
   );
+  return { options, blocked, changeType, sequence, dialog };
+}
+
+function TypeField(props: WidgetPanelProps) {
+  const { widget } = props;
+  const locale = useLocale();
+  const t = useT("studio.widgetPanel");
+  const { options, blocked, changeType, sequence, dialog } =
+    useTypeChange(props);
   return (
     <div className="field">
       {dialog}

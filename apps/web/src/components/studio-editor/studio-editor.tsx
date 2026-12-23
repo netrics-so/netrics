@@ -25,6 +25,9 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
 } from "react";
 
 import type {
@@ -32,6 +35,7 @@ import type {
   Device,
   Goal,
   ImageContentType,
+  PublishedModelCatalog,
   WorkspaceImage,
   WorkspaceMetric,
 } from "@netrics/contracts";
@@ -60,7 +64,11 @@ import {
   selectedWidget,
   toCopyRequest,
   toReplaceRequest,
+  type StudioAction,
+  type StudioProblem,
+  type StudioState,
 } from "@/lib/studio-document";
+import type { BindableTable } from "@/lib/studio-tables";
 import {
   refusedRowsWidget,
   rememberRowsAttribution,
@@ -132,6 +140,8 @@ import { builtinThemeName } from "@/lib/theme-name";
 import { randomUuid } from "@/lib/uuid";
 
 const reducer = createStudioReducer(randomUuid);
+
+type CatalogModel = PublishedModelCatalog["models"][number];
 
 function isTyping(target: EventTarget | null): boolean {
   return (
@@ -248,11 +258,9 @@ export function StudioEditor({
     Record<string, import("@netrics/domain").DashboardFilterValue>
   >({});
   const t = useT("studio.editor");
-  const rowsText = useT("data.dashboard.rows");
   const formatsT = useT("studio.formats");
   const targetName = useTargetName();
   const common = useT("common");
-  const router = useRouter();
   const [formulaDrafts, setFormulaDrafts] = useState<Record<string, string>>(
     {},
   );
@@ -269,7 +277,6 @@ export function StudioEditor({
     initialFormatView,
   );
   const stagePanelId = useId();
-  const [images, setImages] = useState(initialImages);
   const [goals, setGoals] = useState(initialGoals);
   const onGoalCreated = useCallback(
     (goal: Goal) =>
@@ -281,10 +288,6 @@ export function StudioEditor({
     [locale],
   );
   const [devices, setDevices] = useState(initialDevices);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState(false);
-  const [showProblems, setShowProblems] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [assigning, setAssigning] = useState(false);
   /** The slide waiting for the delete confirmation in the inspector. */
@@ -302,32 +305,6 @@ export function StudioEditor({
   const dirty = isDirty(state) || pendingFormulaIds.length > 0;
   const leaveDialog = useLeaveGuard(dirty);
   const heading = useRef<HTMLHeadingElement>(null);
-  const confirmation = useConfirmation();
-  // Checks and questions whose answer changes the draft (#1022): saving,
-  // saving a copy, discarding and loading the saved version wait for them.
-  const [pending] = useState(pendingEdits);
-  // The draft as it is now, for answers that come after a request.
-  const latestDraft = useRef(state.draft);
-  useEffect(() => {
-    latestDraft.current = state.draft;
-  });
-  // The "still being checked" note, shown while something is pending and
-  // gone when nothing is left, beside any other error (#1022).
-  const [pendingNote, setPendingNote] = useState(false);
-  const pendingCount = useSyncExternalStore(
-    pending.subscribe,
-    () => pending.count,
-    () => 0,
-  );
-  const showPendingNote = pendingNote && pendingCount > 0;
-  useEffect(() => {
-    if (pendingNote && pendingCount === 0) setPendingNote(false);
-  }, [pendingNote, pendingCount]);
-  const editsPending = useCallback(() => {
-    if (pending.count === 0) return false;
-    setPendingNote(true);
-    return true;
-  }, [pending]);
 
   const { draft } = state;
   const slide = selectedSlide(state);
@@ -359,6 +336,41 @@ export function StudioEditor({
   const widgetsWithProblems = useMemo(
     () => new Set(problems.flatMap((p) => (p.widgetId ? [p.widgetId] : []))),
     [problems],
+  );
+  const {
+    saving,
+    error,
+    setError,
+    conflict,
+    showProblems,
+    pending,
+    showPendingNote,
+    confirmation,
+    save,
+    saveAsCopy,
+    loadTheirs,
+    discard,
+  } = useStudioSave({
+    workspaceId,
+    state,
+    dispatch,
+    problems,
+    formulaDrafts,
+    setFormulaDrafts,
+    setSavedSlides,
+    catalog,
+    tableCatalog,
+    dirty,
+    heading,
+  });
+  const { images, onUploadImage, imagesInUse, onDeleteImage } = useStudioImages(
+    {
+      workspaceId,
+      initialImages,
+      draft,
+      dispatch,
+      setError,
+    },
   );
 
   const customTheme = draft.settings.themeId
@@ -454,248 +466,6 @@ export function StudioEditor({
         tableCatalog,
       },
     });
-
-  const onUploadImage = useCallback(
-    async (file: File): Promise<string | null> => {
-      try {
-        const { image } = await uploadImage(workspaceId, {
-          name: file.name,
-          type: file.type as ImageContentType,
-          body: file,
-        });
-        setImages((current) => [image, ...current]);
-        dispatch({
-          type: "announce",
-          text: t("imageUploaded", { name: image.name }),
-        });
-        return image.id;
-      } catch (cause) {
-        setError(apiErrorMessage(cause, locale));
-        return null;
-      }
-    },
-    [workspaceId, locale, t],
-  );
-
-  // "Use app icon" in the pickers (#226): an icon the server stored joins
-  // the editor's images like an upload.
-  const onIconImage = useCallback(
-    (image: WorkspaceImage) => {
-      setImages((current) => [
-        image,
-        ...current.filter((entry) => entry.id !== image.id),
-      ]);
-      dispatch({
-        type: "announce",
-        text: t("iconAdded", { name: image.name }),
-      });
-    },
-    [t],
-  );
-  useResourceIcons(workspaceId, onIconImage);
-
-  const imagesInUse = useMemo(
-    () => new Set(referencedImageIds(draft)),
-    [draft],
-  );
-  const onDeleteImage = useCallback(
-    async (imageId: string): Promise<string | null> => {
-      try {
-        await deleteImage(workspaceId, imageId);
-        setImages((current) => current.filter((image) => image.id !== imageId));
-        dispatch({ type: "announce", text: t("imageDeleted") });
-        return null;
-      } catch (cause) {
-        return apiErrorMessage(cause, locale);
-      }
-    },
-    [workspaceId, locale, t],
-  );
-
-  /**
-   * A save or a copy refused for a rows widget's personal fields (#948
-   * review), for either request (#1022): the widget the server refused is
-   * shown and what to confirm asked; confirmed, the fields join its
-   * binding as it is now, and the next save goes through. False when the
-   * refusal is another one, or names no widget of `sent`, the draft the
-   * request was made from.
-   */
-  const onPersonalRefusal = useCallback(
-    async (cause: unknown, sent: typeof state.draft): Promise<boolean> => {
-      if (
-        !(cause instanceof ApiError) ||
-        cause.code !== "rows_personal_field_unconfirmed"
-      )
-        return false;
-      const refused = refusedRowsWidget(sent.slides, cause.details);
-      if (!refused) return false;
-      const { widget, server, slideId } = refused;
-      // Its slide first, then the widget, then the question.
-      if (slideId) dispatch({ type: "selectSlide", slideId });
-      dispatch({ type: "selectWidget", widgetId: widget.id });
-      // A pinned version is told by the refusal, not by the latest
-      // output's classification (#1022).
-      const consent = rowsRefusalConsent(
-        widget,
-        tableCatalog.tables,
-        catalog.models,
-        server,
-      );
-      // What the server refused: field ids are not qualified by their
-      // table, so the answer counts only while the widget still shows
-      // this source and these columns (#1022).
-      const refusal = {
-        source: widget.binding.source,
-        columns: widget.binding.columns.map((column) => column.id),
-      };
-      if (
-        !consent.confirm ||
-        !(await confirmation.ask(personalQuestion(consent.confirm, locale))) ||
-        !personalConfirmationApplies(latestDraft.current, widget.id, refusal)
-      )
-        return false;
-      rememberRowsAttribution(
-        widget.id,
-        widget.binding.columns,
-        consent.fields,
-        server,
-      );
-      // Only what this question confirmed.
-      const before = new Set(widget.binding.personalFields ?? []);
-      dispatch({
-        type: "confirmPersonalFields",
-        widgetId: widget.id,
-        fields: consent.personalFields.filter((id) => !before.has(id)),
-        refused: refusal,
-      });
-      setError(rowsText("personalSaveAgain"));
-      return true;
-    },
-    [tableCatalog.tables, catalog.models, confirmation, locale, rowsText],
-  );
-
-  /**
-   * Saves the draft; with `rebaseTo`, also makes that format the primary
-   * (ADR 0017 section 4), which the server refuses with 409
-   * format_has_overflow or format_has_hidden_widgets.
-   */
-  const save = useCallback(
-    async (rebaseTo?: ScreenFormat) => {
-      if (saving) return;
-      // A check of a rows widget's columns still running: its answer would
-      // land on the draft the save replaces (#1022).
-      if (editsPending()) return;
-      // A partial currency code is no format yet (review of #1019).
-      if (reportInvalidFormat(document)) return;
-      if (
-        pendingFormulaDrafts(formulaDrafts, state.draft.slides).some(() => true)
-      ) {
-        setError(dataText("applyBeforeSave"));
-        return;
-      }
-      if (problems.length > 0) {
-        setShowProblems(true);
-        setError(t("fixProblems"));
-        return;
-      }
-      setSaving(true);
-      setError(null);
-      setConflict(false);
-      const sent = state.draft;
-      // The draft waits for the answer: the server's copy (its ids, the
-      // field types it recorded, a re-based primary) replaces it, and no
-      // edit made meanwhile is lost to it (#1022).
-      dispatch({ type: "freeze", frozen: true });
-      try {
-        const { dashboard: saved } = await saveDashboard(
-          workspaceId,
-          state.dashboardId,
-          toReplaceRequest(state, rebaseTo ? { primaryFormat: rebaseTo } : {}),
-        );
-        dispatch({ type: "saved", dashboard: saved });
-        setSavedSlides(saved.slides);
-        setShowProblems(false);
-        if (rebaseTo && saved.primaryFormat === rebaseTo) {
-          dispatch({
-            type: "announce",
-            text: formatsT("primaryChanged", { ratio: formatRatio(rebaseTo) }),
-          });
-        }
-      } catch (cause) {
-        // Refused: the draft is the user's again, and the answer to a
-        // question may change it.
-        dispatch({ type: "freeze", frozen: false });
-        if (cause instanceof ApiError && cause.code === "version_conflict") {
-          setConflict(true);
-        } else if (!(await onPersonalRefusal(cause, sent))) {
-          setError(apiErrorMessage(cause, locale));
-        }
-      } finally {
-        dispatch({ type: "freeze", frozen: false });
-        setSaving(false);
-      }
-    },
-    [
-      formulaDrafts,
-      dataText,
-      saving,
-      editsPending,
-      problems,
-      workspaceId,
-      state,
-      locale,
-      t,
-      formatsT,
-      onPersonalRefusal,
-    ],
-  );
-
-  async function reloadSaved() {
-    if (editsPending()) return;
-    setSaving(true);
-    try {
-      const { dashboard: current } = await loadDashboard(
-        workspaceId,
-        state.dashboardId,
-      );
-      dispatch({ type: "reload", dashboard: current });
-      setFormulaDrafts({});
-      setSavedSlides(current.slides);
-      setConflict(false);
-      setError(null);
-    } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function saveAsCopy() {
-    if (saving || editsPending()) return;
-    if (pendingFormulaIds.length) {
-      setError(dataText("applyBeforeSave"));
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    const sent = draft;
-    // As for a save: the copy is made of the draft as sent (#1022).
-    dispatch({ type: "freeze", frozen: true });
-    try {
-      const { dashboard: copy } = await createDashboard(
-        workspaceId,
-        toCopyRequest(sent, copyName(sent.name, locale)),
-      );
-      router.push(`/workspaces/${workspaceId}/dashboards/${copy.id}/studio`);
-    } catch (cause) {
-      dispatch({ type: "freeze", frozen: false });
-      // The copy is checked like a save: a rows widget's personal fields
-      // are asked for here too (#1022).
-      if (!(await onPersonalRefusal(cause, sent)))
-        setError(apiErrorMessage(cause, locale));
-      setSaving(false);
-    }
-  }
 
   // Keyboard: Ctrl/Cmd+S saves; Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z undo and
   // redo outside text fields (which keep their own undo).
@@ -860,24 +630,7 @@ export function StudioEditor({
               <button
                 type="button"
                 className="studio-discard"
-                onClick={async () => {
-                  if (editsPending()) return;
-                  const confirmed = await confirmation.ask({
-                    title: t("discardConfirm"),
-                    confirm: t("discard"),
-                    cancel: common("cancel"),
-                    destructive: true,
-                  });
-                  if (confirmed) {
-                    dispatch({ type: "discard" });
-                    setFormulaDrafts({});
-                    setError(null);
-                    setShowProblems(false);
-                    // This button is disabled now: the focus goes to the
-                    // heading instead of being lost.
-                    setTimeout(() => heading.current?.focus(), 0);
-                  }
-                }}
+                onClick={() => void discard()}
                 disabled={!dirty || saving}
               >
                 {t("discard")}
@@ -915,18 +668,7 @@ export function StudioEditor({
             <div className="actions">
               <button
                 type="button"
-                onClick={async () => {
-                  const confirmed =
-                    !dirty ||
-                    (await confirmation.ask({
-                      title: t("loadTheirsConfirm"),
-                      text: t("loadTheirsConfirmText"),
-                      confirm: t("loadTheirs"),
-                      cancel: common("cancel"),
-                      destructive: true,
-                    }));
-                  if (confirmed) void reloadSaved();
-                }}
+                onClick={() => void loadTheirs()}
                 disabled={saving}
               >
                 {t("loadTheirs")}
@@ -1330,4 +1072,402 @@ export function StudioEditor({
       {editor}
     </PendingEditsContext.Provider>
   );
+}
+
+/** What `useStudioSave` reads from the editor. */
+export interface StudioSaveInput {
+  workspaceId: string;
+  state: StudioState;
+  dispatch: (action: StudioAction) => void;
+  /** The draft's problems: a save shows them instead. */
+  problems: readonly StudioProblem[];
+  formulaDrafts: Record<string, string>;
+  setFormulaDrafts: Dispatch<SetStateAction<Record<string, string>>>;
+  /** The saved version's slides (format attention). */
+  setSavedSlides: (slides: Dashboard["slides"]) => void;
+  catalog: { models: readonly CatalogModel[] };
+  tableCatalog: { tables: readonly BindableTable[] };
+  dirty: boolean;
+  /** The heading the focus goes to after Discard. */
+  heading: RefObject<HTMLHeadingElement | null>;
+}
+
+/**
+ * The Studio's session (ADR 0015 section 9; #1022, #948): save, save as a
+ * copy, load the saved version, discard, the version conflict, the
+ * personal-field refusal and the freeze while a save runs, with the
+ * pending edits that hold them up.
+ */
+export function useStudioSave({
+  workspaceId,
+  state,
+  dispatch,
+  problems,
+  formulaDrafts,
+  setFormulaDrafts,
+  setSavedSlides,
+  catalog,
+  tableCatalog,
+  dirty,
+  heading,
+}: StudioSaveInput) {
+  const locale = useLocale();
+  const dataText = useT("data.dashboard");
+  const t = useT("studio.editor");
+  const rowsText = useT("data.dashboard.rows");
+  const formatsT = useT("studio.formats");
+  const common = useT("common");
+  const router = useRouter();
+  const { draft } = state;
+  const pendingFormulaIds = pendingFormulaDrafts(formulaDrafts, draft.slides);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [showProblems, setShowProblems] = useState(false);
+  const confirmation = useConfirmation();
+  // Checks and questions whose answer changes the draft (#1022): saving,
+  // saving a copy, discarding and loading the saved version wait for them.
+  const [pending] = useState(pendingEdits);
+  // The draft as it is now, for answers that come after a request.
+  const latestDraft = useRef(state.draft);
+  useEffect(() => {
+    latestDraft.current = state.draft;
+  });
+  // The "still being checked" note, shown while something is pending and
+  // gone when nothing is left, beside any other error (#1022).
+  const [pendingNote, setPendingNote] = useState(false);
+  const pendingCount = useSyncExternalStore(
+    pending.subscribe,
+    () => pending.count,
+    () => 0,
+  );
+  const showPendingNote = pendingNote && pendingCount > 0;
+  useEffect(() => {
+    if (pendingNote && pendingCount === 0) setPendingNote(false);
+  }, [pendingNote, pendingCount]);
+  const editsPending = useCallback(() => {
+    if (pending.count === 0) return false;
+    setPendingNote(true);
+    return true;
+  }, [pending]);
+
+  /**
+   * A save or a copy refused for a rows widget's personal fields (#948
+   * review), for either request (#1022): the widget the server refused is
+   * shown and what to confirm asked; confirmed, the fields join its
+   * binding as it is now, and the next save goes through. False when the
+   * refusal is another one, or names no widget of `sent`, the draft the
+   * request was made from.
+   */
+  const onPersonalRefusal = useCallback(
+    async (cause: unknown, sent: typeof state.draft): Promise<boolean> => {
+      if (
+        !(cause instanceof ApiError) ||
+        cause.code !== "rows_personal_field_unconfirmed"
+      )
+        return false;
+      const refused = refusedRowsWidget(sent.slides, cause.details);
+      if (!refused) return false;
+      const { widget, server, slideId } = refused;
+      // Its slide first, then the widget, then the question.
+      if (slideId) dispatch({ type: "selectSlide", slideId });
+      dispatch({ type: "selectWidget", widgetId: widget.id });
+      // A pinned version is told by the refusal, not by the latest
+      // output's classification (#1022).
+      const consent = rowsRefusalConsent(
+        widget,
+        tableCatalog.tables,
+        catalog.models,
+        server,
+      );
+      // What the server refused: field ids are not qualified by their
+      // table, so the answer counts only while the widget still shows
+      // this source and these columns (#1022).
+      const refusal = {
+        source: widget.binding.source,
+        columns: widget.binding.columns.map((column) => column.id),
+      };
+      if (
+        !consent.confirm ||
+        !(await confirmation.ask(personalQuestion(consent.confirm, locale))) ||
+        !personalConfirmationApplies(latestDraft.current, widget.id, refusal)
+      )
+        return false;
+      rememberRowsAttribution(
+        widget.id,
+        widget.binding.columns,
+        consent.fields,
+        server,
+      );
+      // Only what this question confirmed.
+      const before = new Set(widget.binding.personalFields ?? []);
+      dispatch({
+        type: "confirmPersonalFields",
+        widgetId: widget.id,
+        fields: consent.personalFields.filter((id) => !before.has(id)),
+        refused: refusal,
+      });
+      setError(rowsText("personalSaveAgain"));
+      return true;
+    },
+    [tableCatalog.tables, catalog.models, confirmation, locale, rowsText],
+  );
+
+  /**
+   * Saves the draft; with `rebaseTo`, also makes that format the primary
+   * (ADR 0017 section 4), which the server refuses with 409
+   * format_has_overflow or format_has_hidden_widgets.
+   */
+  const save = useCallback(
+    async (rebaseTo?: ScreenFormat) => {
+      if (saving) return;
+      // A check of a rows widget's columns still running: its answer would
+      // land on the draft the save replaces (#1022).
+      if (editsPending()) return;
+      // A partial currency code is no format yet (review of #1019).
+      if (reportInvalidFormat(document)) return;
+      if (
+        pendingFormulaDrafts(formulaDrafts, state.draft.slides).some(() => true)
+      ) {
+        setError(dataText("applyBeforeSave"));
+        return;
+      }
+      if (problems.length > 0) {
+        setShowProblems(true);
+        setError(t("fixProblems"));
+        return;
+      }
+      setSaving(true);
+      setError(null);
+      setConflict(false);
+      const sent = state.draft;
+      // The draft waits for the answer: the server's copy (its ids, the
+      // field types it recorded, a re-based primary) replaces it, and no
+      // edit made meanwhile is lost to it (#1022).
+      dispatch({ type: "freeze", frozen: true });
+      try {
+        const { dashboard: saved } = await saveDashboard(
+          workspaceId,
+          state.dashboardId,
+          toReplaceRequest(state, rebaseTo ? { primaryFormat: rebaseTo } : {}),
+        );
+        dispatch({ type: "saved", dashboard: saved });
+        setSavedSlides(saved.slides);
+        setShowProblems(false);
+        if (rebaseTo && saved.primaryFormat === rebaseTo) {
+          dispatch({
+            type: "announce",
+            text: formatsT("primaryChanged", { ratio: formatRatio(rebaseTo) }),
+          });
+        }
+      } catch (cause) {
+        // Refused: the draft is the user's again, and the answer to a
+        // question may change it.
+        dispatch({ type: "freeze", frozen: false });
+        if (cause instanceof ApiError && cause.code === "version_conflict") {
+          setConflict(true);
+        } else if (!(await onPersonalRefusal(cause, sent))) {
+          setError(apiErrorMessage(cause, locale));
+        }
+      } finally {
+        dispatch({ type: "freeze", frozen: false });
+        setSaving(false);
+      }
+    },
+    [
+      formulaDrafts,
+      dataText,
+      saving,
+      editsPending,
+      problems,
+      workspaceId,
+      state,
+      locale,
+      t,
+      formatsT,
+      onPersonalRefusal,
+    ],
+  );
+
+  async function reloadSaved() {
+    if (editsPending()) return;
+    setSaving(true);
+    try {
+      const { dashboard: current } = await loadDashboard(
+        workspaceId,
+        state.dashboardId,
+      );
+      dispatch({ type: "reload", dashboard: current });
+      setFormulaDrafts({});
+      setSavedSlides(current.slides);
+      setConflict(false);
+      setError(null);
+    } catch (cause) {
+      setError(apiErrorMessage(cause, locale));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveAsCopy() {
+    if (saving || editsPending()) return;
+    if (pendingFormulaIds.length) {
+      setError(dataText("applyBeforeSave"));
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    const sent = draft;
+    // As for a save: the copy is made of the draft as sent (#1022).
+    dispatch({ type: "freeze", frozen: true });
+    try {
+      const { dashboard: copy } = await createDashboard(
+        workspaceId,
+        toCopyRequest(sent, copyName(sent.name, locale)),
+      );
+      router.push(`/workspaces/${workspaceId}/dashboards/${copy.id}/studio`);
+    } catch (cause) {
+      dispatch({ type: "freeze", frozen: false });
+      // The copy is checked like a save: a rows widget's personal fields
+      // are asked for here too (#1022).
+      if (!(await onPersonalRefusal(cause, sent)))
+        setError(apiErrorMessage(cause, locale));
+      setSaving(false);
+    }
+  }
+
+  async function discard() {
+    if (editsPending()) return;
+    const confirmed = await confirmation.ask({
+      title: t("discardConfirm"),
+      confirm: t("discard"),
+      cancel: common("cancel"),
+      destructive: true,
+    });
+    if (confirmed) {
+      dispatch({ type: "discard" });
+      setFormulaDrafts({});
+      setError(null);
+      setShowProblems(false);
+      // This button is disabled now: the focus goes to the
+      // heading instead of being lost.
+      setTimeout(() => heading.current?.focus(), 0);
+    }
+  }
+
+  async function loadTheirs() {
+    const confirmed =
+      !dirty ||
+      (await confirmation.ask({
+        title: t("loadTheirsConfirm"),
+        text: t("loadTheirsConfirmText"),
+        confirm: t("loadTheirs"),
+        cancel: common("cancel"),
+        destructive: true,
+      }));
+    if (confirmed) void reloadSaved();
+  }
+
+  return {
+    saving,
+    error,
+    setError,
+    conflict,
+    showProblems,
+    setShowProblems,
+    frozen: state.frozen ?? false,
+    pending,
+    showPendingNote,
+    editsPending,
+    confirmation,
+    save,
+    saveAsCopy,
+    reloadSaved,
+    loadTheirs,
+    discard,
+  };
+}
+
+/** What `useStudioImages` reads from the editor. */
+export interface StudioImagesInput {
+  workspaceId: string;
+  initialImages: WorkspaceImage[];
+  draft: StudioState["draft"];
+  dispatch: (action: StudioAction) => void;
+  /** Where a failed upload is told. */
+  setError: (message: string | null) => void;
+}
+
+/**
+ * The editor's images (#226, #1022): the workspace's images with uploads
+ * and app icons joining them, the ones the draft uses (they cannot be
+ * deleted), and deleting one, each announced.
+ */
+export function useStudioImages({
+  workspaceId,
+  initialImages,
+  draft,
+  dispatch,
+  setError,
+}: StudioImagesInput) {
+  const locale = useLocale();
+  const t = useT("studio.editor");
+  const [images, setImages] = useState(initialImages);
+  const onUploadImage = useCallback(
+    async (file: File): Promise<string | null> => {
+      try {
+        const { image } = await uploadImage(workspaceId, {
+          name: file.name,
+          type: file.type as ImageContentType,
+          body: file,
+        });
+        setImages((current) => [image, ...current]);
+        dispatch({
+          type: "announce",
+          text: t("imageUploaded", { name: image.name }),
+        });
+        return image.id;
+      } catch (cause) {
+        setError(apiErrorMessage(cause, locale));
+        return null;
+      }
+    },
+    [workspaceId, locale, t],
+  );
+
+  // "Use app icon" in the pickers (#226): an icon the server stored joins
+  // the editor's images like an upload.
+  const onIconImage = useCallback(
+    (image: WorkspaceImage) => {
+      setImages((current) => [
+        image,
+        ...current.filter((entry) => entry.id !== image.id),
+      ]);
+      dispatch({
+        type: "announce",
+        text: t("iconAdded", { name: image.name }),
+      });
+    },
+    [t],
+  );
+  useResourceIcons(workspaceId, onIconImage);
+
+  const imagesInUse = useMemo(
+    () => new Set(referencedImageIds(draft)),
+    [draft],
+  );
+  const onDeleteImage = useCallback(
+    async (imageId: string): Promise<string | null> => {
+      try {
+        await deleteImage(workspaceId, imageId);
+        setImages((current) => current.filter((image) => image.id !== imageId));
+        dispatch({ type: "announce", text: t("imageDeleted") });
+        return null;
+      } catch (cause) {
+        return apiErrorMessage(cause, locale);
+      }
+    },
+    [workspaceId, locale, t],
+  );
+  return { images, onUploadImage, onIconImage, imagesInUse, onDeleteImage };
 }
