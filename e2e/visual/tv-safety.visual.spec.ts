@@ -16,13 +16,15 @@ import {
   widgetsDashboard,
 } from "./values-dashboard.ts";
 import { settle, stopClock } from "./surface-clock.ts";
-import { snap } from "./variants.ts";
+import { snapSurface } from "./surface-snap.ts";
 
 /**
  * The safety net for removing the old admin CSS (ADR 0033): TV mode, a
  * paired kiosk and the Studio canvas, as they look before the redesign
  * touches globals.css. These baselines must not change in later tasks; a
- * diff here means the redesign reached a dashboard surface.
+ * diff here means the redesign reached a dashboard surface. Each picture
+ * passes Playwright's comparison and then the exact one (surface-snap.ts:
+ * every pixel within 1 level per channel, anti-aliased pixels included).
  *
  * Three dashboards, each on all three surfaces:
  * - "empty": the store template as the TV mode journey seeds it, its
@@ -170,7 +172,7 @@ for (const board of BOARDS) {
       page.locator(".slide-screen").first(),
       board.loaded(page, "screen"),
     );
-    await snap(page, `tv-mode-${board.name}`, null, undefined, [
+    await snapSurface(page, `tv-mode-${board.name}`, undefined, [
       page.getByRole("time"),
     ]);
   });
@@ -186,7 +188,7 @@ for (const board of BOARDS) {
     });
     await settle(tick, canvas, [canvas, ...board.loaded(page, "studio")]);
     // The clock is in the canvas below the overlay group, not inside it.
-    await snap(page, `studio-canvas-${board.name}`, null, canvas, [
+    await snapSurface(page, `studio-canvas-${board.name}`, canvas, [
       page.getByRole("time"),
     ]);
   });
@@ -236,7 +238,7 @@ for (const board of BOARDS) {
       await settle(tick, kiosk.locator("body"), board.loaded(kiosk, "screen"));
       // Live (#789): the API granted the wait.
       await expect(kiosk.getByText(screenEn.screen.player.live)).toBeVisible();
-      await snap(kiosk, `kiosk-${board.name}`, null);
+      await snapSurface(kiosk, `kiosk-${board.name}`, undefined);
     } finally {
       // The held live request is still open in the route: let it go
       // quietly instead of failing the test on close.
@@ -256,7 +258,10 @@ for (const board of BOARDS) {
  * the 9:16 auto preview on "Portrait TV" and the Phone scroll view, each
  * snapped on its `.device-screen` (the bezel is not in the picture), on
  * the harness. The images were taken from the live Studio before its
- * chrome changed; like the canvas, they must not change.
+ * chrome changed; like the canvas, they must not change. About 12 corner
+ * pixels of the scroll view show the phone frame as it was then (drawn
+ * from constants in boxes.ts): when the Studio's frame is restyled, they
+ * stay as they are; do not match them to the new frame.
  */
 const DEVICE_PREVIEWS = ["portrait", "scroll"] as const;
 
@@ -269,7 +274,7 @@ for (const preview of DEVICE_PREVIEWS) {
     const screen = page.locator(".device-screen");
     // The first slide's value (on 9:16 the slide has two pages).
     await settle(tick, screen, [screen.getByText("5,680")]);
-    await snap(page, `studio-device-${preview}-values`, null, screen, [
+    await snapSurface(page, `studio-device-${preview}-values`, screen, [
       page.getByRole("time"),
     ]);
   });
