@@ -34,8 +34,8 @@ import {
   useCurrencies,
   useDimensionValues,
   useResources,
-} from "@/components/studio-editor/use-metric-choices";
-import type { StudioCurrency } from "@/components/studio-editor/widget-panel";
+} from "@/components/studio-editor/inspector/fields/use-metric-choices";
+import type { StudioCurrency } from "@/components/studio-editor/studio-types";
 import { metricPickerLabel } from "@/lib/format-metric";
 import { goalMetrics, type GoalBinding } from "@/lib/goals";
 import { useLocale, useT } from "@/lib/i18n/client";

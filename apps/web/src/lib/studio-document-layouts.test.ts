@@ -160,6 +160,32 @@ describe("customise and back to automatic", () => {
     expect(run(reset, { type: "undo" }).draft).toEqual(customized.draft);
   });
 
+  it("resetFormat is one undo step, after edits in the format (web UI redesign, stage 5, Task 3: Back to auto)", () => {
+    const start = initialStudioState(dashboard(), "en");
+    const widgetId = layoutOf(run(start, customize))!.placements[0]!.id;
+    const edited = run(start, customize, {
+      type: "nudgeWidget",
+      widgetId,
+      dx: 0,
+      dy: 1,
+      format: portrait,
+    });
+    const reset = run(edited, {
+      type: "resetFormat",
+      slideId: ID(2),
+      format: portrait,
+    });
+    expect(layoutOf(reset)).toBeNull();
+    expect(reset.past).toHaveLength(edited.past.length + 1);
+    expect(reset.announcement?.text).toContain("9:16");
+    // One Undo brings back the format as it was, edits included.
+    const undone = run(reset, { type: "undo" });
+    expect(undone.draft).toEqual(edited.draft);
+    expect(at(undone, widgetId)).toEqual(at(edited, widgetId));
+    // And one Redo resets it again.
+    expect(run(undone, { type: "redo" }).draft).toEqual(reset.draft);
+  });
+
   it("never customises the primary format", () => {
     const start = initialStudioState(dashboard(), "en");
     const state = run(start, { ...customize, format: "16x9" });

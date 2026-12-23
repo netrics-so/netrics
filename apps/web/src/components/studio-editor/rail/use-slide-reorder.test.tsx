@@ -1,0 +1,163 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { KeyboardEvent, PointerEvent } from "react";
+
+import type { StudioAction, StudioSlide } from "@/lib/studio-document";
+
+import { renderHook } from "../test-hook";
+import { useSlideReorder } from "./use-slide-reorder";
+
+// The rail's reorder (web UI redesign, stage 5, Task 3): Alt+Arrow keys and
+// the drag handle move a slide to the gap it is dropped in, and the moved
+// slide keeps focus; Delete asks before deleting.
+
+const ID = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const slide = (n: number): StudioSlide => ({
+  id: ID(n),
+  name: null,
+  durationSeconds: null,
+  enabled: true,
+  background: null,
+  logoImageId: null,
+  scope: {},
+  widgets: [],
+});
+const slides = [slide(1), slide(2), slide(3)];
+
+const actions: StudioAction[] = [];
+const deleting: string[] = [];
+const input = (list: StudioSlide[] = slides) => ({
+  slides: list,
+  dispatch: (action: StudioAction) => actions.push(action),
+  onRequestDelete: (id: string) => deleting.push(id),
+});
+
+const key = (name: string, altKey = false) => {
+  const event = {
+    key: name,
+    altKey,
+    preventDefault: vi.fn(),
+  };
+  return event as unknown as KeyboardEvent<HTMLButtonElement> & {
+    preventDefault: ReturnType<typeof vi.fn>;
+  };
+};
+const pointer = (clientY: number, button = 0) =>
+  ({
+    button,
+    pointerId: 3,
+    clientY,
+    preventDefault: () => undefined,
+    currentTarget: { setPointerCapture: () => undefined },
+  }) as unknown as PointerEvent<HTMLSpanElement>;
+
+let hook: Awaited<ReturnType<typeof mount>> | null = null;
+async function mount(list: StudioSlide[] = slides) {
+  const view = await renderHook(useSlideReorder, input(list));
+  // The rail's rows, 40 px high from the top, and their buttons.
+  list.forEach((entry, index) => {
+    const item = document.createElement("li");
+    item.getBoundingClientRect = () =>
+      ({ top: index * 40, height: 40 }) as DOMRect;
+    view.current().items.current.set(entry.id, item);
+    const button = document.createElement("button");
+    document.body.append(button);
+    view.current().buttons.current.set(entry.id, button);
+  });
+  hook = view;
+  return view;
+}
+beforeEach(() => {
+  actions.length = 0;
+  deleting.length = 0;
+});
+afterEach(async () => {
+  await hook?.unmount();
+  hook = null;
+  document.body.replaceChildren();
+});
+
+const buttonOf = (view: Awaited<ReturnType<typeof mount>>, n: number) =>
+  view.current().buttons.current.get(ID(n))!;
+
+describe("useSlideReorder", () => {
+  it("Alt+Arrow moves the slide by one, and it keeps focus in its new place", async () => {
+    const view = await mount();
+    const event = key("ArrowDown", true);
+    await view.run(() => view.current().onItemKeyDown(event, 0));
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(actions).toEqual([{ type: "moveSlide", slideId: ID(1), to: 1 }]);
+    // The editor's new order: the moved slide's button has the focus.
+    await view.rerender(input([slides[1]!, slides[0]!, slides[2]!]));
+    expect(document.activeElement).toBe(buttonOf(view, 1));
+    await view.run(() => view.current().onItemKeyDown(key("ArrowUp", true), 2));
+    expect(actions.at(-1)).toEqual({
+      type: "moveSlide",
+      slideId: ID(3),
+      to: 1,
+    });
+  });
+
+  it("Arrows, Home and End move the focus only", async () => {
+    const view = await mount();
+    await view.run(() => view.current().onItemKeyDown(key("ArrowDown"), 0));
+    expect(document.activeElement).toBe(buttonOf(view, 2));
+    await view.run(() => view.current().onItemKeyDown(key("End"), 1));
+    expect(document.activeElement).toBe(buttonOf(view, 3));
+    await view.run(() => view.current().onItemKeyDown(key("ArrowDown"), 2));
+    expect(document.activeElement).toBe(buttonOf(view, 3));
+    await view.run(() => view.current().onItemKeyDown(key("Home"), 2));
+    expect(document.activeElement).toBe(buttonOf(view, 1));
+    expect(actions).toEqual([]);
+  });
+
+  it("the handle drops a slide in the gap under the pointer", async () => {
+    const view = await mount();
+    await view.run(() => view.current().onHandleDown(pointer(20), 0));
+    expect(view.current().drag).toMatchObject({
+      slideId: ID(1),
+      from: 0,
+      insertAt: 0,
+    });
+    // Past the second row's middle (60): the gap before the third.
+    await view.run(() => view.current().onHandleMove(pointer(70)));
+    expect(view.current().drag?.insertAt).toBe(2);
+    await view.run(() => view.current().onHandleUp());
+    expect(view.current().drag).toBeNull();
+    expect(actions).toEqual([{ type: "moveSlide", slideId: ID(1), to: 1 }]);
+    // Below the last row: to the end.
+    await view.run(() => view.current().onHandleDown(pointer(20), 0));
+    await view.run(() => view.current().onHandleMove(pointer(200)));
+    await view.run(() => view.current().onHandleUp());
+    expect(actions.at(-1)).toEqual({
+      type: "moveSlide",
+      slideId: ID(1),
+      to: 2,
+    });
+  });
+
+  it("a drop in its own place, or another button, moves nothing", async () => {
+    const view = await mount();
+    await view.run(() => view.current().onHandleDown(pointer(60, 2), 1));
+    expect(view.current().drag).toBeNull();
+    await view.run(() => view.current().onHandleDown(pointer(60), 1));
+    await view.run(() => view.current().onHandleMove(pointer(75)));
+    await view.run(() => view.current().onHandleUp());
+    expect(actions).toEqual([]);
+  });
+
+  it("Delete selects the slide and asks; never for the only slide", async () => {
+    const view = await mount();
+    await view.run(() => view.current().onItemKeyDown(key("Delete"), 1));
+    expect(actions).toEqual([
+      { type: "selectSlide", slideId: ID(2) },
+      { type: "selectWidget", widgetId: null },
+    ]);
+    expect(deleting).toEqual([ID(2)]);
+    await view.rerender(input([slides[0]!]));
+    await view.run(() => view.current().onItemKeyDown(key("Backspace"), 0));
+    expect(deleting).toEqual([ID(2)]);
+  });
+});

@@ -446,3 +446,24 @@ describe("scopeLimits", () => {
     ).toBe("DE, FR · 2026-01-01 – … · Yes, (none)");
   });
 });
+
+// From the Studio's studio-editor.test.tsx (web UI redesign, stage 5,
+// Task 3), unchanged: it tests @/lib/screens.
+describe("show on TVs", () => {
+  const ID = (n: number) =>
+    `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+  it("assigns checked TVs and unassigns unchecked ones", () => {
+    const devices = [
+      { id: "a", dashboardId: ID(1) },
+      { id: "b", dashboardId: ID(2) },
+      { id: "c", dashboardId: null },
+    ];
+    expect(assignmentChanges(devices, ID(1), new Set(["b", "c"]))).toEqual([
+      { deviceId: "a", dashboardId: null },
+      { deviceId: "b", dashboardId: ID(1) },
+      { deviceId: "c", dashboardId: ID(1) },
+    ]);
+    expect(assignmentChanges(devices, ID(1), new Set(["a"]))).toEqual([]);
+  });
+});

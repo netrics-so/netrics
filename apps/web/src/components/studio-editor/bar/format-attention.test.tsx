@@ -4,7 +4,9 @@ import type { FormatWarning } from "@netrics/contracts";
 
 import { renderI18n } from "@/lib/i18n/test-render";
 
-import { FormatAttention, formatRatio } from "./format-attention";
+import { formatRatio } from "@/lib/studio-formats";
+
+import { FormatAttention } from "../format-attention";
 
 // The Studio header's readability summary (ADR 0017 section 6, #280).
 

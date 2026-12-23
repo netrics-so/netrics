@@ -18,17 +18,20 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 // The flyout's lists come from the metric routes; here, fixed answers.
-vi.mock("@/components/studio-editor/use-metric-choices", () => ({
-  useResources: () => ({ resources: null, noun: null, error: null }),
-  useCurrencies: () => ({
-    totals: [{ currency: "EUR", total: 123_400 }],
-    error: null,
+vi.mock(
+  "@/components/studio-editor/inspector/fields/use-metric-choices",
+  () => ({
+    useResources: () => ({ resources: null, noun: null, error: null }),
+    useCurrencies: () => ({
+      totals: [{ currency: "EUR", total: 123_400 }],
+      error: null,
+    }),
+    useDimensionValues: () => ({
+      values: [{ key: "DE", label: "Germany" }],
+      error: null,
+    }),
   }),
-  useDimensionValues: () => ({
-    values: [{ key: "DE", label: "Germany" }],
-    error: null,
-  }),
-}));
+);
 
 const updateGoal = vi.fn();
 vi.mock("@/lib/api", async (original) => ({

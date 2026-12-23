@@ -15,7 +15,8 @@ import type { StudioAction, StudioSlide } from "@/lib/studio-document";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { slideTitle } from "@/lib/studio-widgets";
 
-import { ImagePicker, type PickableImage } from "./image-picker";
+import { ImagePicker } from "./image-picker";
+import type { PickableImage } from "./studio-types";
 
 /**
  * The selected slide's settings in the inspector (design 3b): name,

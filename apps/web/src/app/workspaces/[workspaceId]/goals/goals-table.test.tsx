@@ -23,11 +23,14 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
-vi.mock("@/components/studio-editor/use-metric-choices", () => ({
-  useResources: () => ({ resources: null, noun: null, error: null }),
-  useCurrencies: () => ({ totals: null, error: null }),
-  useDimensionValues: () => ({ values: null, error: null }),
-}));
+vi.mock(
+  "@/components/studio-editor/inspector/fields/use-metric-choices",
+  () => ({
+    useResources: () => ({ resources: null, noun: null, error: null }),
+    useCurrencies: () => ({ totals: null, error: null }),
+    useDimensionValues: () => ({ values: null, error: null }),
+  }),
+);
 
 const t = goalsEn.goals.list;
 const WORKSPACE = "00000000-0000-4000-8000-000000000001";

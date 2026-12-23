@@ -28,8 +28,8 @@ import {
   CompareMeasureBoundView,
   CompareMeasureSaveView,
   type CompareMeasureSaveViewProps,
-  type SaveFlow,
 } from "./compare-measure-fields";
+import type { SaveFlow } from "./inspector/fields/use-compare-measure";
 import { WidgetPanel } from "./widget-panel";
 
 // "Save as measure" and the rebind of compare widgets (#508), state by

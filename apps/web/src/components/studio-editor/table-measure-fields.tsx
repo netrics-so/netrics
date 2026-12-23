@@ -15,16 +15,11 @@ import {
   type DashboardMeasureView,
   type TableMeasureOp,
   type TableMeasureValue,
-  type TableMeasureWidgetBinding,
   effectiveFormat,
   fieldFits,
 } from "@netrics/domain";
 import { ConnectorIcon } from "@/components/sources/connector-icon";
-import {
-  pinStatus,
-  usePreparationVersions,
-  type PreparationVersion,
-} from "@/lib/use-preparation-versions";
+import { type PreparationVersion } from "@/lib/use-preparation-versions";
 import { dataErrorKey } from "@/lib/data-editing";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
@@ -33,15 +28,10 @@ import type { StudioConnection } from "@/lib/studio-widgets";
 import {
   defaultTableOp,
   findTable,
-  optionsForTable,
   optionsWithoutValue,
-  tableAtVersion,
-  tableBindingFor,
   tableFormulaRefs,
   tableGroupByForView,
   tableOffersLine,
-  tableCatalogModel,
-  tablePreparationId,
   tableValueOps,
   tableValuesForView,
   tableWidgetPatch,
@@ -58,6 +48,7 @@ import {
 import { FilterExclusions } from "./shared-filters";
 import { MeasureFormatFields } from "./measure-format-fields";
 import { formatChoice } from "@/components/data/format-editor";
+import { useTablePick } from "./inspector/fields/use-table-pick";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 
@@ -632,58 +623,29 @@ export function TableMeasureFields({
     errors = useT("data.errors"),
     locale = useLocale(),
     id = useId();
-  const binding = widget.binding;
-  const listed = findTable(tables, binding.table.ref);
-  // From the saved ref: a pinned output a later version removed is listed
-  // nowhere, but its pinned version still has it (#947 review).
-  const preparationId = tablePreparationId(binding.table.ref);
-  const output = binding.table.ref.split(":").slice(2).join(":");
-  const loaded = usePreparationVersions(
+  const {
+    binding,
+    listed,
+    preparationId,
+    output,
+    loaded,
+    versions,
+    pin,
+    table,
+    unresolved,
+    model,
+    update,
+    setFilters,
+    pickTable,
+  } = useTablePick({
+    widget,
+    models,
+    tables,
+    filters,
+    dispatch,
     workspaceId,
-    givenVersions ? undefined : preparationId,
-    binding.table.version,
-  );
-  const versions = givenVersions ?? loaded.versions;
-  const pin = givenVersions
-    ? pinStatus({
-        pinned: binding.table.version,
-        versions: givenVersions,
-        next: null,
-        failed: false,
-      })
-    : loaded.pin;
-  // A pinned version reads that version's output, whose fields may differ
-  // from the latest one's (#947 review): values, grouping, the filter and
-  // the mappings offer those. Until they are known nothing falls back to
-  // the latest output's fields.
-  const pinned =
-    binding.table.version === undefined
-      ? undefined
-      : versions?.find((entry) => entry.version === binding.table.version);
-  const base: BindableTable | undefined =
-    listed ??
-    (preparationId !== undefined && pinned
-      ? {
-          id: binding.table.ref,
-          name: output,
-          kind: "prepared",
-          fields: [],
-          generationId: null,
-          rowCount: null,
-          schemaVersion: pinned.version,
-          aggregated: false,
-          expiresAt: null,
-          connectionId: null,
-        }
-      : undefined);
-  const table =
-    pin === "none"
-      ? listed
-      : pin === "ready" && base
-        ? tableAtVersion(base, pinned)
-        : undefined;
-  const unresolved = pin === "loading" || pin === "failed";
-  const model = table ? tableCatalogModel(table, binding) : undefined;
+    ...(givenVersions ? { versions: givenVersions } : {}),
+  });
   // Only fields it can query: a JSON field is no dimension (#947 review).
   const refs = tableFormulaRefs(table?.fields ?? []);
   const publishedFormula = binding.filter
@@ -698,26 +660,6 @@ export function TableMeasureFields({
     : formula !== publishedFormula;
   const [error, setError] = useState<string | null>(null);
   const view = widget.options.view;
-  /** Applies an edit; `touched` are the fields it chose again. */
-  const update = (
-    patch: Partial<TableMeasureWidgetBinding>,
-    touched: readonly string[] = [],
-    options = widget.options,
-  ) =>
-    dispatch({
-      type: "updateWidget",
-      widgetId: widget.id,
-      patch: tableWidgetPatch(
-        widget,
-        { ...binding, ...patch },
-        table,
-        filters,
-        touched,
-        options,
-      ),
-    });
-  const setFilters = (dataFilters: DashboardDataFilter[]) =>
-    dispatch({ type: "updateSettings", patch: { dataFilters } });
   const dateFields = table?.fields.filter((field) => field.type === "date");
   const reporting = table?.fields.find(
     (field) => field.id === table.reportingFieldId && field.type === "date",
@@ -762,17 +704,7 @@ export function TableMeasureFields({
           setFormula("");
           onFilterDraftChange?.(undefined);
           setError(null);
-          const made = tableBindingFor(next, filters, models);
-          dispatch({
-            type: "updateWidget",
-            widgetId: widget.id,
-            patch: {
-              binding: made.binding,
-              options: optionsForTable(widget.options),
-            },
-          });
-          if (made.filters.some((filter, index) => filter !== filters[index]))
-            setFilters(made.filters);
+          pickTable(next);
         }}
       />
       {table ? (

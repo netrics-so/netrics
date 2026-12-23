@@ -1,15 +1,5 @@
 "use client";
-
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
-
+import { useId, type ReactNode } from "react";
 import {
   SCREEN_FORMATS,
   STUDIO_LIMITS,
@@ -17,9 +7,7 @@ import {
   type ScreenFormat,
   type ThemeTokens,
 } from "@netrics/domain";
-
 import {
-  insertionIndex,
   reorderTarget,
   type StudioAction,
   type StudioSlide,
@@ -27,6 +15,7 @@ import {
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { slideTitle } from "@/lib/studio-widgets";
+import { useSlideReorder } from "./rail/use-slide-reorder";
 
 /**
  * A slide as a small schematic: the theme's background with its widgets
@@ -81,14 +70,6 @@ export function SlideThumbnail({
       ))}
     </span>
   );
-}
-
-interface DragState {
-  slideId: string;
-  from: number;
-  /** The gap the slide would be dropped in (0 … n). */
-  insertAt: number;
-  midpoints: number[];
 }
 
 const NO_COUNTS: ReadonlyMap<string, number> = new Map();
@@ -160,100 +141,26 @@ export function SlideRail({
   const locale = useLocale();
   const t = useT("studio.rail");
   const hintId = useId();
-  const items = useRef(new Map<string, HTMLLIElement>());
-  const buttons = useRef(new Map<string, HTMLButtonElement>());
-  const [drag, setDrag] = useState<DragState | null>(null);
-  const focusAfterMove = useRef<string | null>(null);
+  const {
+    items,
+    buttons,
+    drag,
+    setDrag,
+    onItemKeyDown,
+    onHandleDown,
+    onHandleMove,
+    onHandleUp,
+  } = useSlideReorder({
+    slides,
+    dispatch,
+    ...(onRequestDelete ? { onRequestDelete } : {}),
+  });
 
   const selectedIndex = Math.max(
     0,
     slides.findIndex((slide) => slide.id === selectedSlideId),
   );
   const selected = slides[selectedIndex];
-
-  // After a keyboard move the moved slide keeps focus in its new place.
-  useEffect(() => {
-    const id = focusAfterMove.current;
-    if (id) {
-      focusAfterMove.current = null;
-      buttons.current.get(id)?.focus();
-    }
-  }, [slides]);
-
-  function move(slideId: string, to: number) {
-    focusAfterMove.current = slideId;
-    dispatch({ type: "moveSlide", slideId, to });
-  }
-
-  function onItemKeyDown(
-    event: KeyboardEvent<HTMLButtonElement>,
-    index: number,
-  ) {
-    const slide = slides[index]!;
-    const up = event.key === "ArrowUp";
-    const down = event.key === "ArrowDown";
-    if (event.altKey && (up || down)) {
-      event.preventDefault();
-      move(slide.id, index + (up ? -1 : 1));
-      return;
-    }
-    if (up || down || event.key === "Home" || event.key === "End") {
-      event.preventDefault();
-      const target =
-        event.key === "Home"
-          ? 0
-          : event.key === "End"
-            ? slides.length - 1
-            : Math.min(Math.max(index + (up ? -1 : 1), 0), slides.length - 1);
-      buttons.current.get(slides[target]!.id)?.focus();
-      return;
-    }
-    if (event.key === "Delete" || event.key === "Backspace") {
-      if (slides.length > 1) {
-        event.preventDefault();
-        dispatch({ type: "selectSlide", slideId: slide.id });
-        dispatch({ type: "selectWidget", widgetId: null });
-        onRequestDelete?.(slide.id);
-      }
-    }
-  }
-
-  function midpoints(): number[] {
-    return slides.map((slide) => {
-      const rect = items.current.get(slide.id)?.getBoundingClientRect();
-      return rect ? rect.top + rect.height / 2 : 0;
-    });
-  }
-
-  function onHandleDown(event: PointerEvent<HTMLSpanElement>, index: number) {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const points = midpoints();
-    setDrag({
-      slideId: slides[index]!.id,
-      from: index,
-      insertAt: index,
-      midpoints: points,
-    });
-  }
-
-  function onHandleMove(event: PointerEvent<HTMLSpanElement>) {
-    if (!drag) return;
-    const insertAt = insertionIndex(drag.midpoints, event.clientY);
-    if (insertAt !== drag.insertAt) {
-      setDrag({ ...drag, insertAt });
-    }
-  }
-
-  function onHandleUp() {
-    if (!drag) return;
-    const to = reorderTarget(drag.from, drag.insertAt);
-    setDrag(null);
-    if (to !== drag.from) {
-      move(drag.slideId, to);
-    }
-  }
 
   return (
     <aside

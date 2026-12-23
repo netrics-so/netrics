@@ -7,7 +7,7 @@ import { SCREEN_FORMATS, type ScreenFormat } from "@netrics/domain";
 
 import { useLocale, useT } from "@/lib/i18n/client";
 
-import { formatRatio } from "./format-attention";
+import { formatRatio } from "@/lib/studio-formats";
 
 // The Studio's quiet status texts (design 3b): which screens show the
 // dashboard (header), what the canvas shows and whether it reads well
