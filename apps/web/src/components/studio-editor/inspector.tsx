@@ -15,6 +15,7 @@ import { webTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { builtinThemeName } from "@/lib/theme-name";
 import { ProjectSelect } from "@/components/project-select";
+import { CatalogLoadError } from "./context/studio-context";
 
 import {
   type StudioAction,
@@ -93,7 +94,15 @@ export function DashboardSettingsPanel({
   themes: StudioThemes;
   /** The chosen theme's tokens before the brand accent. */
   baseTokens: ThemeTokens;
-  projects: Array<{ id: string; name: string; archivedAt: string | null }>;
+  /**
+   * The workspace's projects; null when they could not be loaded: the
+   * field then shows only the current project, with the load error.
+   */
+  projects: Array<{
+    id: string;
+    name: string;
+    archivedAt: string | null;
+  }> | null;
   images: PickableImage[];
   problems: StudioProblem[];
   themesHref: string;
@@ -102,6 +111,7 @@ export function DashboardSettingsPanel({
 }) {
   const locale = useLocale();
   const t = useT("studio.settings");
+  const states = useT("studio.states");
   const { settings } = document;
   const update = (patch: Partial<DashboardSettings>) =>
     dispatch({ type: "updateSettings", patch });
@@ -138,10 +148,23 @@ export function DashboardSettingsPanel({
       </div>
       <ProjectSelect
         id="dashboard-project"
-        projects={projects}
+        projects={
+          projects ??
+          (document.projectId
+            ? [
+                {
+                  id: document.projectId,
+                  name: states("currentProject"),
+                  archivedAt: null,
+                },
+              ]
+            : [])
+        }
         value={document.projectId}
+        disabled={projects === null}
         onChange={(projectId) => dispatch({ type: "setProject", projectId })}
       />
+      <CatalogLoadError catalog="projects" />
 
       <fieldset>
         <legend>{t("look")}</legend>

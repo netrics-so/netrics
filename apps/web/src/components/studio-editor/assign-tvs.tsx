@@ -9,6 +9,8 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { connectTvHref } from "@/lib/device-platform";
 import { assignmentChanges, scopeLimits } from "@/lib/screens";
 
+import { CatalogLoadError } from "./context/studio-context";
+
 export { assignmentChanges } from "@/lib/screens";
 
 /**
@@ -31,8 +33,11 @@ export function AssignTvs({
   workspaceId: string;
   dashboardId: string;
   dashboardName: string;
-  /** Active (not revoked) TVs of the workspace. */
-  devices: Device[];
+  /**
+   * Active (not revoked) TVs of the workspace; null when they could not
+   * be loaded: the flyout then says so with "Try again".
+   */
+  devices: Device[] | null;
   dashboardNames: ReadonlyMap<string, string>;
   unsaved: boolean;
   onClose: () => void;
@@ -48,11 +53,23 @@ export function AssignTvs({
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Whether `checked` holds this opening's screens (once they are known). */
+  const seeded = useRef(false);
 
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
     if (open && !element.open) {
+      seeded.current = false;
+      setError(null);
+      element.showModal();
+    } else if (!open && element.open) {
+      element.close();
+    }
+    // The screens that show this dashboard start checked: at the opening,
+    // or once a failed list has been read again.
+    if (open && devices && !seeded.current) {
+      seeded.current = true;
       setChecked(
         new Set(
           devices
@@ -60,14 +77,11 @@ export function AssignTvs({
             .map((device) => device.id),
         ),
       );
-      setError(null);
-      element.showModal();
-    } else if (!open && element.open) {
-      element.close();
     }
   }, [open, devices, dashboardId]);
 
-  const changes = assignmentChanges(devices, dashboardId, checked);
+  const list = devices ?? [];
+  const changes = assignmentChanges(list, dashboardId, checked);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,11 +94,11 @@ export function AssignTvs({
         const { device } = await updateDevice(workspaceId, deviceId, body);
         updated.set(device.id, device);
       }
-      onAssigned(devices.map((device) => updated.get(device.id) ?? device));
+      onAssigned(list.map((device) => updated.get(device.id) ?? device));
       onClose();
     } catch (cause) {
       if (updated.size > 0) {
-        onAssigned(devices.map((device) => updated.get(device.id) ?? device));
+        onAssigned(list.map((device) => updated.get(device.id) ?? device));
       }
       setError(apiErrorMessage(cause, locale));
     } finally {
@@ -102,7 +116,9 @@ export function AssignTvs({
       <form onSubmit={(event) => void onSubmit(event)}>
         <h2 id="assign-title">{t("title", { name: dashboardName })}</h2>
         {unsaved ? <p className="notice">{t("unsaved")}</p> : null}
-        {devices.length === 0 ? (
+        {devices === null ? (
+          <CatalogLoadError catalog="devices" />
+        ) : devices.length === 0 ? (
           <p className="muted">
             {t("none")}{" "}
             <a href={connectTvHref(workspaceId, dashboardId)}>{t("connect")}</a>

@@ -30,10 +30,15 @@ import {
  *   TV mode's unknown dashboard on purpose; it answers a surface's address
  *   without the site frame) and `global-error.tsx` (what nothing else
  *   catches; no frame, no notice bar);
- * - at `dashboards/[dashboardId]/`: the `loading.tsx` and `error.tsx`
- *   stage 3 left there (TV mode's error is one bare line);
- * - nothing else: none at the workspace folder, none in TV mode's, the
- *   Studio's or the kiosk's own folders, none under `app/(screen)/`.
+ * - in TV mode's folder `tv/`: its `loading.tsx` and `error.tsx`, the two
+ *   stage 3 left at `[dashboardId]/`, moved unchanged in stage 5 (TV
+ *   mode's error is one bare line);
+ * - in the Studio's folder `studio/`: its `not-found.tsx` and `error.tsx`
+ *   (page states inside the shell), and `(editor)/loading.tsx` (the
+ *   frame's skeleton), below the layout that answers 404 first (stage 5,
+ *   Task 7: the Studio's half of #1390);
+ * - nothing else: none at the workspace folder or at `[dashboardId]/`,
+ *   none in the kiosk's folder, none under `app/(screen)/`.
  */
 
 const APP = "apps/web/src/app";
@@ -82,13 +87,38 @@ function nearest(folder: string, kind: string): string | null {
   }
 }
 
+/** TV mode's own boundary files (moved from `[dashboardId]/` unchanged). */
+const TV_OWN = [
+  join(relative(APP, DASHBOARD), "tv", "error.tsx"),
+  join(relative(APP, DASHBOARD), "tv", "loading.tsx"),
+];
+
+/** The Studio's own: its page states, and the skeleton below its gate. */
+const STUDIO_OWN = [
+  join(relative(APP, DASHBOARD), "studio", "(editor)", "loading.tsx"),
+  join(relative(APP, DASHBOARD), "studio", "error.tsx"),
+  join(relative(APP, DASHBOARD), "studio", "not-found.tsx"),
+];
+
+/** The app's two, at `app/`: what every surface may arrive under. */
+const ROOT_OWN = ["global-error.tsx", "not-found.tsx"];
+
 /** The boundary files a screen surface may arrive under: the named ones. */
 const ALLOWED_ON_SURFACE_PATHS = new Set([
-  "not-found.tsx",
-  "global-error.tsx",
-  join(relative(APP, DASHBOARD), "loading.tsx"),
-  join(relative(APP, DASHBOARD), "error.tsx"),
+  ...ROOT_OWN,
+  ...TV_OWN,
+  ...STUDIO_OWN,
 ]);
+
+/** Each surface's own allowed set: the root's two and its own. */
+const ALLOWED_PER_SURFACE: Record<
+  keyof typeof SCREEN_SURFACE_FOLDERS,
+  string[]
+> = {
+  tv: [...ROOT_OWN, ...TV_OWN],
+  studio: [...ROOT_OWN, ...STUDIO_OWN],
+  kiosk: [...ROOT_OWN],
+};
 
 /** Every folder from `app/` down to `folder`, both included. */
 function chain(folder: string): string[] {
@@ -117,23 +147,18 @@ describe("the app's boundary files", () => {
   // error or not-found file but the named ones. Walking each ancestor,
   // instead of listing folders, also covers `app/workspaces/` and a route
   // group inserted on the path later.
-  it.each(Object.entries(SURFACES))(
-    "on the path to %s, no boundary file but the named ones",
-    (_, surface) => {
+  it.each(Object.entries(SURFACES) as [keyof typeof SURFACES, string][])(
+    "on the path to %s, no boundary file but its own named ones",
+    (name, surface) => {
       const found = [...chain(dirname(surface)), ...subtree(surface)].flatMap(
         (folder) => boundaryFiles(folder),
       );
+      // Exactly the surface's own set: none of another surface's, none
+      // unnamed, and the named ones are there (so the walk reached them).
+      expect(found.sort()).toEqual([...ALLOWED_PER_SURFACE[name]].sort());
       expect(
         found.filter((path) => !ALLOWED_ON_SURFACE_PATHS.has(path)),
       ).toEqual([]);
-      // The named ones are there (so the walk did reach them).
-      expect(found.sort()).toEqual(
-        [...ALLOWED_ON_SURFACE_PATHS]
-          .filter((path) =>
-            surface.includes("(screen)") ? !path.includes(sep) : true,
-          )
-          .sort(),
-      );
     },
   );
 
@@ -145,25 +170,26 @@ describe("the app's boundary files", () => {
     expect(boundaryFiles(WS)).toEqual([]);
   });
 
-  it("has none at or above dashboards/[dashboardId]/ but stage 3's two", () => {
+  it("has none at or above dashboards/[dashboardId]/", () => {
     expect(boundaryFiles(join(WS, "dashboards"))).toEqual([]);
-    expect(boundaryFiles(DASHBOARD)).toEqual(
-      [
-        join(relative(APP, DASHBOARD), "error.tsx"),
-        join(relative(APP, DASHBOARD), "loading.tsx"),
-      ].sort(),
-    );
+    // TV mode and the Studio have their own since stage 5: one here would
+    // wrap both (the Studio's 404 would stream as a 200 after it).
+    expect(boundaryFiles(DASHBOARD)).toEqual([]);
   });
 
-  it("puts none in TV mode's, the Studio's or the kiosk's folders, nor under app/(screen)/", () => {
-    for (const folder of [
-      SURFACES.tv,
-      SURFACES.studio,
-      join(APP, "(screen)"),
-    ]) {
+  it("puts none in the kiosk's folders nor under app/(screen)/; TV mode's and the Studio's hold exactly their own", () => {
+    for (const folder of [SURFACES.kiosk, join(APP, "(screen)")]) {
       const found = subtree(folder).flatMap((at) => boundaryFiles(at));
       expect(found, folder).toEqual([]);
     }
+    expect(subtree(SURFACES.tv).flatMap((at) => boundaryFiles(at))).toEqual(
+      TV_OWN,
+    );
+    expect(
+      subtree(SURFACES.studio)
+        .flatMap((at) => boundaryFiles(at))
+        .sort(),
+    ).toEqual([...STUDIO_OWN].sort());
   });
 
   it("the walk's pattern knows every spelling and kind", () => {
@@ -250,9 +276,18 @@ describe("the screen surfaces' folders", () => {
  * `notFound()` for an unknown dashboard; the kiosk never does).
  */
 describe("the dashboard surfaces' boundaries", () => {
-  it.each(Object.entries(SURFACES))("%s has a page", (_, folder) => {
-    expect(existsSync(join(folder, "page.tsx"))).toBe(true);
-  });
+  /** The folder of a surface's page (the Studio's is in its route group). */
+  const pageFolder = (surface: keyof typeof SURFACES) =>
+    surface === "studio"
+      ? join(SURFACES.studio, "(editor)")
+      : SURFACES[surface];
+
+  it.each(Object.keys(SURFACES) as (keyof typeof SURFACES)[])(
+    "%s has a page",
+    (surface) => {
+      expect(existsSync(join(pageFolder(surface), "page.tsx"))).toBe(true);
+    },
+  );
 
   it("the kiosk: no error or loading file above it, and it never calls notFound()", () => {
     expect(nearest(SURFACES.kiosk, "error.tsx")).toBe(null);
@@ -262,16 +297,27 @@ describe("the dashboard surfaces' boundaries", () => {
       expect(readFileSync(file, "utf8"), file).not.toMatch(/\bnotFound\(/);
   });
 
-  it.each(["tv", "studio"] as const)(
-    "%s: stage 3's error and loading at [dashboardId], the app's not-found",
-    (surface) => {
-      const folder = SURFACES[surface];
-      const own = relative(APP, DASHBOARD);
-      expect(nearest(folder, "error.tsx")).toBe(join(own, "error.tsx"));
-      expect(nearest(folder, "loading.tsx")).toBe(join(own, "loading.tsx"));
-      expect(nearest(folder, "not-found.tsx")).toBe("not-found.tsx");
-    },
-  );
+  it("tv: its own error and loading, the app's not-found", () => {
+    const own = relative(APP, SURFACES.tv);
+    expect(nearest(SURFACES.tv, "error.tsx")).toBe(join(own, "error.tsx"));
+    expect(nearest(SURFACES.tv, "loading.tsx")).toBe(join(own, "loading.tsx"));
+    expect(nearest(SURFACES.tv, "not-found.tsx")).toBe("not-found.tsx");
+  });
+
+  it("studio: its own error, loading and not-found", () => {
+    const own = relative(APP, SURFACES.studio);
+    const page = pageFolder("studio");
+    expect(nearest(page, "error.tsx")).toBe(join(own, "error.tsx"));
+    expect(nearest(page, "loading.tsx")).toBe(
+      join(own, "(editor)", "loading.tsx"),
+    );
+    expect(nearest(page, "not-found.tsx")).toBe(join(own, "not-found.tsx"));
+    // The gate reads in a layout one level down: the not-found and error
+    // boundaries above it catch it, and no loading boundary is above it,
+    // so its notFound() answers 404 before anything streams.
+    expect(existsSync(join(page, "layout.tsx"))).toBe(true);
+    expect(nearest(SURFACES.studio, "loading.tsx")).toBe(null);
+  });
 
   it("not-found answers a screen surface's address without the site frame", () => {
     const source = readFileSync(join(APP, "not-found.tsx"), "utf8");

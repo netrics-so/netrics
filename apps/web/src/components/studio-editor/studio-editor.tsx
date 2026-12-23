@@ -24,7 +24,6 @@ import {
 } from "react";
 import type {
   Dashboard,
-  Device,
   Goal,
   WorkspaceImage,
   WorkspaceMetric,
@@ -89,7 +88,6 @@ import type {
   CanvasOutline,
   FormatPlacement,
   PickableImage,
-  StudioCurrency,
   StudioThemes,
 } from "./studio-types";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -97,6 +95,15 @@ import { builtinThemeName } from "@/lib/theme-name";
 import { randomUuid } from "@/lib/uuid";
 import { useStudioImages } from "./inspector/use-image-upload";
 import { useStudioSave } from "./session/use-studio-save";
+import {
+  StudioProvider,
+  type StudioContextValue,
+  type StudioStoreUpdate,
+} from "./context/studio-context";
+import {
+  useStudioCatalogs,
+  type StudioDegradableInitial,
+} from "./context/use-studio-catalogs";
 
 const reducer = createStudioReducer(randomUuid);
 
@@ -108,6 +115,32 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
+/** No goals (yet, or their list failed): one array, so memos hold. */
+const NO_GOALS: Goal[] = [];
+
+/**
+ * What `(editor)/page.tsx` read for the Studio (spec "States", "The page's
+ * reads"): the essential lists as values, the degradable ones in
+ * `degradable` (null where a read failed), the role's rights.
+ */
+export type StudioLoad = {
+  workspaceId: string;
+  timeZone: string;
+  /** The user's active project: pickers offer its items (#573). */
+  activeProjectId: string | null;
+  can: StudioContextValue["can"];
+  metrics: WorkspaceMetric[];
+  connections: Record<string, StudioConnection>;
+  themes: StudioThemes;
+  images: WorkspaceImage[];
+  /** The workspace's display currency (#191). */
+  displayCurrency: string | null;
+  degradable: StudioDegradableInitial;
+  storeUpdate: StudioStoreUpdate | null;
+  /** Every dashboard of the workspace by id (what TVs show now). */
+  dashboardNames: Record<string, string>;
+};
+
 /**
  * The Studio (ADR 0015, section 9; #223): slide rail, canvas and inspector
  * around one draft of the dashboard. Nothing reaches the TVs until Save,
@@ -116,56 +149,37 @@ function isTyping(target: EventTarget | null): boolean {
  * (#225) plug into this shell through the same reducer.
  */
 export function StudioEditor({
-  workspaceId,
   dashboard,
-  timeZone,
-  metrics,
-  connections,
-  themes,
-  images: initialImages,
-  projects,
-  activeProjectId = null,
-  devices: initialDevices,
-  dashboardNames,
-  currency,
-  goals: initialGoals = [],
-  canCreateGoals = false,
-  canPublishData = false,
-  storeUpdate = null,
+  load,
 }: {
-  workspaceId: string;
+  /** The saved dashboard the draft starts from. */
   dashboard: Dashboard;
-  timeZone: string;
-  metrics: WorkspaceMetric[];
-  connections: Record<string, StudioConnection>;
-  themes: StudioThemes;
-  images: WorkspaceImage[];
-  /** The workspace's projects, archived ones included (#573). */
-  projects: Array<{ id: string; name: string; archivedAt: string | null }>;
-  /** The user's active project: pickers offer its items (#573). */
-  activeProjectId?: string | null;
-  /** Active TVs, or null when the role cannot assign them. */
-  devices: Device[] | null;
-  /** Every dashboard of the workspace by id (what TVs show now). */
-  dashboardNames: Record<string, string>;
-  /** Display currency and convertible currencies for amounts (#191). */
-  currency?: StudioCurrency;
-  /** The workspace's goals with their progress (goal widgets, #339). */
-  goals?: Goal[];
-  /** Whether the inspector's "New goal…" may create one. */
-  canCreateGoals?: boolean;
-  /** Whether a compare widget may be saved as a measure (data:publish). */
-  canPublishData?: boolean;
-  /** A store-template update concerning this dashboard (11E), and its page. */
-  storeUpdate?: {
-    kind: "available" | "copy" | "archived" | "archivedCopy";
-    href: string;
-  } | null;
+  /** What the page read for it (`(editor)/page.tsx`). */
+  load: StudioLoad;
 }) {
+  const {
+    workspaceId,
+    timeZone,
+    metrics,
+    connections,
+    themes,
+    images: initialImages,
+    activeProjectId,
+    can,
+    storeUpdate,
+    dashboardNames,
+  } = load;
   const locale = useLocale();
   const dataText = useT("data.dashboard");
+  const degradable = useStudioCatalogs({
+    workspaceId,
+    initial: load.degradable,
+    canManageDevices: can.manageDevices,
+    displayCurrency: load.displayCurrency,
+  });
+  const projects = degradable.projects.value;
   const scope = useMemo(
-    () => projectScope(activeProjectId, projects),
+    () => projectScope(activeProjectId, projects ?? []),
     [activeProjectId, projects],
   );
   const [state, dispatch] = useReducer(reducer, dashboard, (initial) =>
@@ -234,17 +248,18 @@ export function StudioEditor({
     initialFormatView,
   );
   const stagePanelId = useId();
-  const [goals, setGoals] = useState(initialGoals);
+  const goals = degradable.goals.value ?? NO_GOALS;
+  const { setGoals, setDevices } = degradable;
   const onGoalCreated = useCallback(
     (goal: Goal) =>
       setGoals((list) =>
-        [...list.filter((entry) => entry.id !== goal.id), goal].sort((a, b) =>
-          a.name.localeCompare(b.name, locale),
+        [...(list ?? []).filter((entry) => entry.id !== goal.id), goal].sort(
+          (a, b) => a.name.localeCompare(b.name, locale),
         ),
       ),
-    [locale],
+    [locale, setGoals],
   );
-  const [devices, setDevices] = useState(initialDevices);
+  const devices = degradable.devices.value;
   const [playing, setPlaying] = useState(false);
   const [assigning, setAssigning] = useState(false);
   /** The slide waiting for the delete confirmation in the inspector. */
@@ -527,6 +542,37 @@ export function StudioEditor({
     dispatch({ type: "selectWidget", widgetId });
   }
 
+  // What the regions work with (spec "Architecture", StudioContext): one
+  // value per render, as the editor itself.
+  const trackEdit = useCallback(
+    <T,>(work: Promise<T>, isCurrent?: () => boolean): Promise<T> =>
+      pending.track(work, isCurrent),
+    [pending],
+  );
+  const studio: StudioContextValue = {
+    workspaceId,
+    dashboardId: dashboard.id,
+    locale,
+    timeZone,
+    can,
+    dispatch,
+    trackEdit,
+    catalogs: {
+      metrics,
+      connections,
+      themes,
+      images,
+      models: catalog,
+      tables: tableCatalog,
+      productApps: products,
+      storeUpdate,
+      projects: degradable.projects,
+      devices: degradable.devices,
+      currency: degradable.currency,
+      goals: degradable.goals,
+    },
+  };
+
   // Checks whose answer changes the draft count as pending edits (#1022).
   const editor = (
     <DashboardDataProvider
@@ -596,7 +642,7 @@ export function StudioEditor({
             <button type="button" onClick={() => setPlaying(true)}>
               ▶ {t("play")}
             </button>
-            {activeDevices ? (
+            {can.manageDevices ? (
               <button type="button" onClick={() => setAssigning(true)}>
                 {assignedCount > 0
                   ? t("showOnTvsCount", { count: assignedCount })
@@ -923,7 +969,12 @@ export function StudioEditor({
                 showHeader={draft.settings.showHeader}
                 placement={formatPlacement}
                 unreadable={unreadable.byWidget.get(widget.id)}
-                currency={currency}
+                currency={
+                  degradable.currency.value ?? {
+                    displayCurrency: load.displayCurrency,
+                    convertible: [],
+                  }
+                }
                 connections={connections}
                 {...(slide?.scope ? { slideScope: slide.scope } : {})}
                 productApps={products.apps}
@@ -931,9 +982,9 @@ export function StudioEditor({
                 onUploadImage={onUploadImage}
                 onDeleteImage={onDeleteImage}
                 goals={goals}
-                canCreateGoals={canCreateGoals}
+                canCreateGoals={can.createGoals}
                 onGoalCreated={onGoalCreated}
-                canPublishData={canPublishData}
+                canPublishData={can.publishData}
                 onRefreshModels={catalog.retry}
               />
             ) : (
@@ -999,7 +1050,7 @@ export function StudioEditor({
             onClose={stopPlaying}
           />
         ) : null}
-        {activeDevices ? (
+        {can.manageDevices ? (
           <AssignTvs
             open={assigning}
             workspaceId={workspaceId}
@@ -1011,10 +1062,13 @@ export function StudioEditor({
             onClose={() => setAssigning(false)}
             onAssigned={(updated) =>
               setDevices((current) =>
-                (current ?? []).map(
-                  (device) =>
-                    updated.find((other) => other.id === device.id) ?? device,
-                ),
+                current
+                  ? current.map(
+                      (device) =>
+                        updated.find((other) => other.id === device.id) ??
+                        device,
+                    )
+                  : current,
               )
             }
           />
@@ -1026,7 +1080,7 @@ export function StudioEditor({
   );
   return (
     <PendingEditsContext.Provider value={pending}>
-      {editor}
+      <StudioProvider value={studio}>{editor}</StudioProvider>
     </PendingEditsContext.Provider>
   );
 }

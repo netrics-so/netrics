@@ -1705,6 +1705,32 @@ export function fetchDevices(workspaceId: string): Promise<DeviceListResponse> {
   );
 }
 
+/*
+ * The Studio's degradable lists read again from the browser (web UI
+ * redesign, stage 5, Task 7): "Try again" beside a list the page's server
+ * read could not load, on the endpoints that read uses.
+ */
+
+export function fetchProjects(
+  workspaceId: string,
+): Promise<ProjectListResponse> {
+  return browserSend(
+    projectListResponseSchema,
+    "GET",
+    `/v1/workspaces/${workspaceId}/projects`,
+  );
+}
+
+export function fetchCurrencyConversion(
+  workspaceId: string,
+): Promise<CurrencyConversionOptionsResponse> {
+  return browserSend(
+    currencyConversionOptionsResponseSchema,
+    "GET",
+    `/v1/workspaces/${workspaceId}/currency-conversion`,
+  );
+}
+
 export function fetchMembers(workspaceId: string): Promise<MemberListResponse> {
   return browserSend(
     memberListResponseSchema,

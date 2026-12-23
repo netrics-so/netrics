@@ -1,0 +1,197 @@
+"use client";
+
+import type { Device, Goal } from "@netrics/contracts";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
+
+import {
+  fetchCurrencyConversion,
+  fetchDevices,
+  fetchGoals,
+  fetchProjects,
+} from "@/lib/api";
+import { useT } from "@/lib/i18n/client";
+
+import type { StudioCurrency } from "../studio-types";
+
+/**
+ * A list the Studio can work without (spec "States", "The page's reads"):
+ * the server read it with `.catch(() => null)`. `value` null with a
+ * `loadError`: the read failed, and the control that needs it says so with
+ * "Try again", which reads it again in the browser (`retry`). `value` null
+ * without one: the role may not read it (devices without
+ * `devices:manage`).
+ */
+export type StudioCatalog<T> = {
+  value: T | null;
+  loadError: string | null;
+  retry(): void;
+};
+
+/** A project as the Studio's pickers and the Project field use it. */
+export type StudioProject = {
+  id: string;
+  name: string;
+  archivedAt: string | null;
+};
+
+/** The degradable lists, as the page read them (null: the read failed). */
+export type StudioDegradableInitial = {
+  projects: StudioProject[] | null;
+  /** Null also without `devices:manage` (never read then). */
+  devices: Device[] | null;
+  /** Null when the conversion options could not be read. */
+  convertible: string[] | null;
+  goals: Goal[] | null;
+};
+
+export type StudioDegradableCatalogs = {
+  projects: StudioCatalog<StudioProject[]>;
+  devices: StudioCatalog<Device[]>;
+  currency: StudioCatalog<StudioCurrency>;
+  goals: StudioCatalog<Goal[]>;
+};
+
+/** Messages of `studio.states` naming each list that failed. */
+type FailedKey =
+  "projectsFailed" | "devicesFailed" | "currencyFailed" | "goalsFailed";
+
+/**
+ * One degradable list: its value, whether its last read failed, and a
+ * retry that reads it again in the browser (one read at a time; an answer
+ * after unmount is dropped). `setValue` lets the editor change the list it
+ * holds (a goal created, screens assigned), as the lists did before.
+ */
+function useCatalog<T>(
+  initial: T | null,
+  read: () => Promise<T>,
+  readable: boolean,
+  message: string,
+): StudioCatalog<T> & { setValue: Dispatch<SetStateAction<T | null>> } {
+  const [value, setValue] = useState<T | null>(initial);
+  const [failed, setFailed] = useState(readable && initial === null);
+  const reading = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const retry = useCallback(() => {
+    if (!readable || reading.current) return;
+    reading.current = true;
+    read().then(
+      (next) => {
+        reading.current = false;
+        if (!mounted.current) return;
+        setValue(next);
+        setFailed(false);
+      },
+      () => {
+        reading.current = false;
+        if (mounted.current) setFailed(true);
+      },
+    );
+  }, [read, readable]);
+  return useMemo(
+    () => ({ value, loadError: failed ? message : null, retry, setValue }),
+    [value, failed, message, retry],
+  );
+}
+
+/**
+ * The Studio's degradable lists (spec "States"): projects, devices,
+ * currency conversion and goals, each with its load error and retry.
+ * `displayCurrency` is the workspace's (an essential read); only the
+ * convertible currencies can fail.
+ */
+export function useStudioCatalogs({
+  workspaceId,
+  initial,
+  canManageDevices,
+  displayCurrency,
+}: {
+  workspaceId: string;
+  initial: StudioDegradableInitial;
+  canManageDevices: boolean;
+  displayCurrency: string | null;
+}): StudioDegradableCatalogs & {
+  setDevices: Dispatch<SetStateAction<Device[] | null>>;
+  setGoals: Dispatch<SetStateAction<Goal[] | null>>;
+} {
+  const t = useT("studio.states");
+  const failed = (key: FailedKey) => t(key);
+  const readProjects = useCallback(
+    () =>
+      fetchProjects(workspaceId).then(({ projects }) =>
+        projects.map(({ id, name, archivedAt }) => ({ id, name, archivedAt })),
+      ),
+    [workspaceId],
+  );
+  const readDevices = useCallback(
+    () => fetchDevices(workspaceId).then(({ devices }) => devices),
+    [workspaceId],
+  );
+  const readConvertible = useCallback(
+    () =>
+      fetchCurrencyConversion(workspaceId).then((conversion) =>
+        conversion.enabled ? conversion.currencies : [],
+      ),
+    [workspaceId],
+  );
+  const readGoals = useCallback(
+    () => fetchGoals(workspaceId).then(({ goals }) => goals),
+    [workspaceId],
+  );
+  const projects = useCatalog(
+    initial.projects,
+    readProjects,
+    true,
+    failed("projectsFailed"),
+  );
+  const devices = useCatalog(
+    initial.devices,
+    readDevices,
+    canManageDevices,
+    failed("devicesFailed"),
+  );
+  const convertible = useCatalog(
+    initial.convertible,
+    readConvertible,
+    true,
+    failed("currencyFailed"),
+  );
+  const goals = useCatalog(
+    initial.goals,
+    readGoals,
+    true,
+    failed("goalsFailed"),
+  );
+  const currency = useMemo(
+    (): StudioCatalog<StudioCurrency> => ({
+      value:
+        convertible.value === null
+          ? null
+          : { displayCurrency, convertible: convertible.value },
+      loadError: convertible.loadError,
+      retry: convertible.retry,
+    }),
+    [convertible, displayCurrency],
+  );
+  return {
+    projects,
+    devices,
+    currency,
+    goals,
+    setDevices: devices.setValue,
+    setGoals: goals.setValue,
+  };
+}

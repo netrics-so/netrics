@@ -1,4 +1,5 @@
 "use client";
+import { CatalogLoadError } from "./context/studio-context";
 import { ItemsFields } from "./items-fields";
 import { RowsFields } from "./rows-fields";
 import { StateFields } from "./state-fields";
@@ -1128,6 +1129,7 @@ export function DataFields({
                         ? t("approximate")
                         : t("largestCurrency")}
             </p>
+            <CatalogLoadError catalog="currency" />
           </div>
         ) : null}
         {metric ? (

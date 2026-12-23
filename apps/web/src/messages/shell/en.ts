@@ -250,7 +250,7 @@ export const shellEn = {
     },
     /**
      * A render error in TV mode (a wall screen): one line, no action
-     * (`[dashboardId]/error.tsx`, lib/screen-surface).
+     * (`[dashboardId]/tv/error.tsx`, lib/screen-surface).
      */
     surfaceError: {
       title: "This screen could not load.",

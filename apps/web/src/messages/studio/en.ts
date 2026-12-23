@@ -727,6 +727,22 @@ export const studioEn = {
           "Page {page} still shows widgets: move them to another page or hide them first.",
       },
     },
+    // The Studio's page states and its degraded lists (stage 5, Task 7).
+    states: {
+      loading: "Loading the Studio",
+      notFoundTitle: "This dashboard does not exist",
+      notFoundDescription: "It may have been deleted.",
+      backToDashboards: "Back to dashboards",
+      errorTitle: "The Studio could not be opened",
+      backToDashboard: "Back to the dashboard",
+      retry: "Try again",
+      projectsFailed: "Projects could not be loaded.",
+      currentProject: "Current project",
+      devicesFailed: "Screens could not be loaded.",
+      currencyFailed:
+        "Converted currencies could not be loaded: only the display currency and exact currencies are offered.",
+      goalsFailed: "Goals could not be loaded.",
+    },
   },
   dashboard: {
     slideShow: "slide show",

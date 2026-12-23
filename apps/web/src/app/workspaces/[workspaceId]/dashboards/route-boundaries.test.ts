@@ -75,7 +75,10 @@ describe("the Dashboards area's loading boundaries", () => {
   });
 
   it("puts no boundary file inside [dashboardId] but its own", () => {
-    expect(existsSync(join(HERE, "[dashboardId]", "loading.tsx"))).toBe(true);
-    expect(existsSync(join(HERE, "[dashboardId]", "error.tsx"))).toBe(true);
+    // None at `[dashboardId]/` itself since stage 5: TV mode's moved to
+    // `tv/`, the Studio has its own in `studio/` (both owned by the root's
+    // app-boundaries.test.ts), the dashboard page's are in `(page)/`.
+    for (const file of ["loading.tsx", "error.tsx", "not-found.tsx"])
+      expect(existsSync(join(HERE, "[dashboardId]", file)), file).toBe(false);
   });
 });

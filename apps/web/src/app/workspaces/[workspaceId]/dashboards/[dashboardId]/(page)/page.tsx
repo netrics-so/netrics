@@ -58,9 +58,9 @@ interface DashboardPageProps {
  *
  * It sits in the route group `(page)` with its own loading.tsx, error.tsx
  * and not-found.tsx, so those are this page's alone. A boundary file at
- * `[dashboardId]` or above also reaches TV mode and the Studio below it:
- * theirs stay `[dashboardId]/loading.tsx` and `error.tsx` as they were,
- * and they have no not-found.tsx (Next's own 404).
+ * `[dashboardId]` or above would also reach TV mode and the Studio below
+ * it: they have their own in `tv/` and `studio/` (stage 5), and TV mode
+ * has no not-found.tsx (the app's bare 404).
  */
 export default async function DashboardPage({ params }: DashboardPageProps) {
   const { workspaceId, dashboardId } = await params;

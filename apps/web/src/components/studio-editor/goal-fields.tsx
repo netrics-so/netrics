@@ -7,6 +7,8 @@ import type { Goal, WorkspaceMetric } from "@netrics/contracts";
 import { goalPercent, type Locale } from "@netrics/domain";
 
 import { GoalForm } from "@/components/goals/goal-form";
+
+import { CatalogLoadError } from "./context/studio-context";
 import { workspacePath } from "@/lib/app-nav";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
@@ -84,6 +86,11 @@ export function GoalFields({
           }}
         >
           {missing ? <option value="">{t("goalDeleted")}</option> : null}
+          {/* Its goal while the goals could not be loaded: the stored name. */}
+          {widget.goalId !== null &&
+          !goals.some((goal) => goal.id === widget.goalId) ? (
+            <option value={widget.goalId}>{widget.goalName}</option>
+          ) : null}
           {goals.map((goal) => (
             <option key={goal.id} value={goal.id}>
               {goalOptionLabel(goal, locale)}
@@ -101,6 +108,7 @@ export function GoalFields({
               ? t("noGoals")
               : t("goalHelp")}
         </p>
+        <CatalogLoadError catalog="goals" />
       </div>
       <div className="actions goal-actions">
         {canCreateGoals ? (

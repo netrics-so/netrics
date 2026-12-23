@@ -1,7 +1,7 @@
 /**
  * Which screen surface an address is: the one rule for "wall screen" in
  * the web app. The boundary pages (app/not-found.tsx through
- * NotFoundByPath, TV mode's and the Studio's `[dashboardId]/error.tsx`),
+ * NotFoundByPath, TV mode's `[dashboardId]/tv/error.tsx`),
  * the shell's variant (lib/app-nav.ts `shellVariant`), the notices
  * outside the shell and the deploy watcher all decide by it, and
  * app-boundaries.test.ts walks the folders of SCREEN_SURFACE_FOLDERS.
@@ -15,9 +15,11 @@
  *
  * A wall screen (TV mode, a kiosk) shows no admin chrome, no notice, no
  * link and no button that leaves, whatever fails. The Studio is an
- * editing tool inside the shell: its not-found is bare too (stage 3's
- * rule), but its error keeps a way back and the shell's notices draw
- * there (a save's result belongs to the person editing).
+ * editing tool inside the shell: the app's not-found answers its address
+ * bare (a workspace it cannot open, stage 3's rule), an unknown dashboard
+ * gets the Studio's own page states (`studio/not-found.tsx`, stage 5), its
+ * error keeps a way back and the shell's notices draw there (a save's
+ * result belongs to the person editing).
  */
 export type ScreenSurface = "tv" | "studio" | "kiosk" | "unknown";
 
