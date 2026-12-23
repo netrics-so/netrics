@@ -139,7 +139,9 @@ page `/gallery/studio-canvas`) with the baselines in
   during the redesign a `tv-safety` retake needs the owner's consent,
   also after a Playwright upgrade whose images fail only the exact check.
   `e2e/visual/exact-pending.ts` lists the images the owner keeps pending
-  (each with its issue and its exact differing pixels).
+  (each with its issue and its exact differing pixels): any other pixel
+  or a larger difference fails; an exact match passes with a note, since
+  the drift depends on timing; the issue removes the entry.
 - `/gallery/studio-canvas` (the Studio canvas and two device previews at
   the box today's Studio gives them) exists only when
   `NETRICS_VISUAL_HARNESS=on`, read at request time; only the visual

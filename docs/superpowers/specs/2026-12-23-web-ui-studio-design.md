@@ -490,11 +490,19 @@ and `widgets`) are byte-identical at the end of every task of this
 stage. No task retakes them. A task whose run shows a difference in one
 of them stops and is fixed, never re-baselined. The same holds from
 Task 2 on for the two device-preview images the harness adds (below):
-eleven images in all. "Byte-identical" here means: each image passes
-`tv-safety`'s exact comparison, every pixel within 1 level per channel
-of the committed baseline, anti-aliased pixels included, no share of
-pixels allowed to differ (`e2e/visual/surface-snap.ts`, from Task 2 on;
-the 1 level absorbs the raster noise one build shows between runs).
+eleven images in all. Wherever this document says "byte-identical" for a
+`tv-safety` image it means: the image passes `tv-safety`'s exact
+comparison, every pixel within 1 level per channel of the committed
+baseline, anti-aliased pixels included, no share of pixels allowed to
+differ (`e2e/visual/surface-snap.ts`, from Task 2 on; the 1 level
+absorbs the raster noise one build shows between runs). One image is
+pending: `tv-mode-widgets` differs from its baseline on the unchanged app
+in exactly ten pixels of a line chart (largest 7 levels). By the owner's
+decision of 2026-12-23 the cause is found first (#1418); until then it
+passes only with those ten pixels, each within its recorded difference
+(`e2e/visual/exact-pending.ts`): any other pixel or a larger difference
+fails, and a run in which it matches exactly passes with a note; #1418
+then makes it match again or the owner consents to a retake.
 Playwright's own comparison alone (threshold 0.2, anti-aliased pixels
 skipped) is not this check, and a clean `git status` after a passing run
 proves nothing by itself: a passing run writes no image. The owner had
