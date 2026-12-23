@@ -35,6 +35,7 @@ export async function snapSurface(
   target: Locator | undefined,
   mask: Locator[] = [],
 ): Promise<void> {
+  await repaint(page);
   await snap(page, name, null, target, mask);
   const info = test.info();
   const file = `${name}.png`;
@@ -76,6 +77,28 @@ export async function snapSurface(
     await attachActual(name, actual);
     throw new Error(`Exact comparison failed: ${message}`);
   }
+}
+
+/**
+ * Draws the whole page anew before it is snapped (#1418). Chromium redraws
+ * only what changed, tile by tile; after a slide's enter motion (1.2 s of
+ * changing opacity and dash on the line chart) some anti-aliased pixels
+ * keep what an earlier frame drew, up to 7 levels off, and which frame
+ * that was depends on how the paused clock's steps met the browser's real
+ * frames: the same DOM showed two pictures from run to run. Hiding the
+ * page for one frame (a screenshot forces that frame) and showing it again
+ * makes every tile be drawn from the final state alone, as a page without
+ * motion is drawn. Nothing the page shows changes in between: its clock
+ * stands still.
+ */
+async function repaint(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.documentElement.style.visibility = "hidden";
+  });
+  await page.screenshot();
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty("visibility");
+  });
 }
 
 /** The picture the exact check saw, in the report beside the baseline. */
