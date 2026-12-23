@@ -71,7 +71,8 @@ discard question, close after save, a failed save at the top).
 
 `pnpm visual` compares screenshots of the component gallery (`/gallery`,
 every size, language and theme in Chromium, WebKit and Firefox) and of TV
-mode, a kiosk and the Studio canvas (Chromium) with the baselines in
+mode, a kiosk and the Studio canvas (Chromium; the canvas on its fixed-size
+page `/gallery/studio-canvas`) with the baselines in
 `e2e/visual/__screenshots__/`, and runs axe on the gallery. Needs Docker,
 `pnpm build` and a migrated database. Extra arguments go to
 `playwright test` (`pnpm visual gallery --project=webkit`).
@@ -86,7 +87,10 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
 - Upgrading Playwright: set `image_version` in `scripts/visual.sh` to the
   new version and `image_digest` to the linux/amd64 digest that
   `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-noble`
-  lists, then `pnpm visual:update` and review every changed image.
+  lists, then `pnpm visual:update` and review every changed image. Then
+  run `tv-safety` and compare the harness (`/gallery/studio-canvas`) with
+  the live Studio again: its pictures depend on how Chromium composites
+  and dithers (`apps/web/src/app/gallery/studio-canvas/boxes.ts`).
 - After an intended change: `pnpm build`, then `pnpm visual:update`, look
   at every changed image, commit them with the change. A missing baseline
   fails `pnpm visual`. A filter keeps a run short
@@ -120,7 +124,30 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
   runs it, and `pnpm visual` without a filter runs the other suites and
   then it.
 - The dashboard surfaces' baselines (`tv-safety.visual.spec`) must not
-  change during the web UI redesign.
+  change during the web UI redesign. Each of their pictures passes
+  Playwright's comparison and then an exact one
+  (`e2e/visual/surface-snap.ts`, `exact-compare.ts`): every pixel within
+  1 level per channel of the baseline, anti-aliased pixels included, no
+  share of pixels allowed to differ (masked areas, such as the clock, and
+  their one-pixel edge are left out). The failure names the image, the
+  number of pixels beyond 1 level, the largest difference and where.
+  `pnpm visual:update` rewrites a `tv-safety` baseline only when
+  Playwright's comparison fails; a change only the exact check sees fails
+  the run and is not written. A passing run writes nothing, so a clean
+  `git status` afterwards proves nothing by itself: the exact check is
+  the proof. `--update-snapshots=all` or a deleted PNG does rewrite a
+  baseline without the exact check, and only `git status` shows it:
+  during the redesign a `tv-safety` retake needs the owner's consent,
+  also after a Playwright upgrade whose images fail only the exact check.
+  `e2e/visual/exact-pending.ts` lists the images the owner keeps pending
+  (each with its issue and its exact differing pixels): any other pixel
+  or a larger difference fails; an exact match passes with a note, since
+  the drift depends on timing; the issue removes the entry.
+- `/gallery/studio-canvas` (the Studio canvas and two device previews at
+  the box today's Studio gives them) exists only when
+  `NETRICS_VISUAL_HARNESS=on`, read at request time; only the visual
+  checks' web server sets it (`playwright.visual.config.ts`), so it is not
+  found anywhere else.
 - `pnpm e2e` does not run the visual specs (`testIgnore` in
   playwright.config.ts).
 

@@ -395,6 +395,8 @@ export const DASHBOARD_SURFACES_WEB = [
   "apps/web/src/lib/studio-theme.ts",
   // A logo's colour for the dashboard's slides, computed from its pixels.
   "apps/web/src/lib/dominant-color.ts",
+  // The canvas harness (stage 5): the grounds today's Studio draws.
+  "apps/web/src/app/gallery/studio-canvas/boxes.ts",
 ];
 
 /**

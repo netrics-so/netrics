@@ -15,13 +15,16 @@ import {
   WIDGETS_SCREEN,
   widgetsDashboard,
 } from "./values-dashboard.ts";
-import { snap } from "./variants.ts";
+import { settle, stopClock } from "./surface-clock.ts";
+import { snapSurface } from "./surface-snap.ts";
 
 /**
  * The safety net for removing the old admin CSS (ADR 0033): TV mode, a
  * paired kiosk and the Studio canvas, as they look before the redesign
  * touches globals.css. These baselines must not change in later tasks; a
- * diff here means the redesign reached a dashboard surface.
+ * diff here means the redesign reached a dashboard surface. Each picture
+ * passes Playwright's comparison and then the exact one (surface-snap.ts:
+ * every pixel within 1 level per channel, anti-aliased pixels included).
  *
  * Three dashboards, each on all three surfaces:
  * - "empty": the store template as the TV mode journey seeds it, its
@@ -39,13 +42,13 @@ import { snap } from "./variants.ts";
  * 2520 × 1080), English. The
  * browser clock is paused at 10:00:31 UTC on 16 November 2026, so
  * countdowns and refreshes stand still and relative times ("3 days ago")
- * read the same in every run. TV mode and the Studio render their header
- * clock on the server, with the real time, and keep it until the next
- * minute: it is masked there. The kiosk renders in the browser, on the
- * paused clock, so its clock stays in the picture.
+ * read the same in every run. TV mode and the Studio's canvas (on its
+ * harness page) render their header clock on the server, with the real
+ * time, and keep it until the next minute: it is masked there. The kiosk
+ * renders in the browser, on the paused clock, so its clock stays in the
+ * picture.
  */
 const WALL = { width: 1920, height: 1080 };
-const CLOCK = new Date("2026-11-16T10:00:30.000Z");
 
 test.use({ viewport: WALL });
 
@@ -54,132 +57,6 @@ test.use({ viewport: WALL });
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
-
-/**
- * Moves a page's paused clock by `ms`, then waits for its answers (unless
- * `quiet` is false: a small step while the page hydrates).
- */
-type Tick = (ms: number, quiet?: boolean) => Promise<void>;
-
-/** How long the page must have no request open to count as settled. */
-const QUIET_MS = 500;
-
-/**
- * The browser's clock at CLOCK and paused there: after install() time
- * would flow on, so a countdown would show whatever second the snapshot
- * happens at. Only the returned tick moves it.
- *
- * Every fetch/XHR answer goes through a route that holds it while the
- * clock moves and counts the requests still open. runFor lets the page run
- * between the timers it fires, so an answer arriving during it would see
- * some moment inside the step, depending on how fast the server was. After
- * each step, tick waits until no request is open for QUIET_MS, so answers
- * and the requests they trigger are all in before the next step or the
- * snapshot, however slow the server: without this the Studio's revenue
- * chart was sometimes snapped before its history answer ("Waiting for the
- * first sync" instead of "Loading history…", 1616 pixels, with random
- * server delays). A kiosk's held live request (`wait=`) stays open by
- * design and does not count. Call this before the page opens, so its
- * first requests go through the route too.
- */
-async function stopClock(page: Page): Promise<Tick> {
-  let moving: Promise<void> | null = null;
-  let open = 0;
-  let lastChange = Date.now();
-  await page.route("**/*", async (route) => {
-    const request = route.request();
-    if (!["fetch", "xhr"].includes(request.resourceType())) {
-      await route.fallback();
-      return;
-    }
-    const counted = !/[?&]wait=/.test(request.url());
-    if (counted) {
-      open += 1;
-      lastChange = Date.now();
-    }
-    try {
-      const response = await route.fetch();
-      while (moving) await moving;
-      await route.fulfill({ response });
-    } finally {
-      if (counted) {
-        open -= 1;
-        lastChange = Date.now();
-      }
-    }
-  });
-  const quiet = () =>
-    expect
-      .poll(() => open === 0 && Date.now() - lastChange >= QUIET_MS, {
-        intervals: [100],
-        timeout: 30_000,
-      })
-      .toBe(true);
-  await page.clock.install({ time: CLOCK });
-  await page.clock.pauseAt(new Date(CLOCK.getTime() + 1_000));
-  return async (ms, waitQuiet = true) => {
-    let stood = () => {};
-    moving = new Promise<void>((resolve) => (stood = resolve));
-    try {
-      await page.clock.runFor(ms);
-    } finally {
-      moving = null;
-      stood();
-    }
-    if (waitQuiet) await quiet();
-  };
-}
-
-/** The longest the clock moves in small steps for the page to hydrate. */
-const HYDRATE_WITHIN_MS = 500;
-
-/**
- * Whether React has hydrated `element` (attached its props); false while
- * it is not there yet (the Studio draws its canvas only in the browser).
- */
-const isHydrated = (element: Locator) =>
-  element.evaluateAll((nodes) =>
-    nodes.some((node) =>
-      Object.keys(node).some((key) => key.startsWith("__reactProps")),
-    ),
-  );
-
-/**
- * Lets a page opened on the paused clock load: one second of timers (the
- * tiles' first load runs after 100 ms) and its answers, then one and a
- * half seconds for what they schedule; the same 2.5 s in every run.
- *
- * The first second starts with steps of 5 ms until `ready` (an element of
- * the surface) is hydrated, polled in real time between the steps, and
- * then runs what is left of it. Hydration needs the clock to move (it
- * commits about 27 ms into the first second), and a single step taken
- * before the page's scripts had set their timers ran past none of them on
- * a slow runner: hydration then waited on a clock nobody moved, and the
- * widgets stayed on "Loading…" (#1315).
- *
- * Why the last step ends mid-second: the refresh countdown in the header
- * of TV mode and the kiosk updates once a second, from when its interval
- * started. That start is not fixed: it is either the paused time or the
- * moment the hydrated tree commits (a few tens of milliseconds in; it
- * varies from run to run and with CPU speed). A step of exactly one
- * second ended right on an update in the first case and just before it
- * in the second, so the countdown read "58 s" or "59 s": the CI failure
- * (75 pixels, the digit and the bar's end). Ending at 2.5 s puts the
- * snapshot half a second away from either update time, so both read
- * "58 s" with the same bar.
- */
-async function settle(tick: Tick, ready: Locator, loaded: Locator[]) {
-  let stepped = 0;
-  while (!(await isHydrated(ready))) {
-    if (stepped >= HYDRATE_WITHIN_MS)
-      throw new Error(`not hydrated within ${HYDRATE_WITHIN_MS} ms`);
-    await tick(5, false);
-    stepped += 5;
-  }
-  await tick(1_000 - stepped);
-  for (const locator of loaded) await expect(locator).toBeVisible();
-  await tick(1_500);
-}
 
 interface Board {
   name: "empty" | "values" | "widgets";
@@ -268,6 +145,22 @@ async function sql(run: (db: postgres.Sql) => Promise<unknown>): Promise<void> {
   }
 }
 
+/**
+ * The Studio's canvas and device screens are snapped on their fixed-size
+ * page (`/gallery/studio-canvas`, stage 5): today's components at the box
+ * and on the ground today's Studio gives them (its `boxes.ts`), so the
+ * Studio's chrome can change around them. The visual stack turns it on
+ * (`NETRICS_VISUAL_HARNESS`, playwright.visual.config.ts).
+ */
+function harness(workspaceId: string, dashboardId: string, box: string) {
+  const query = new URLSearchParams({
+    workspace: workspaceId,
+    dashboard: dashboardId,
+    box,
+  });
+  return `/gallery/studio-canvas?${query}`;
+}
+
 for (const board of BOARDS) {
   test(`TV mode, ${board.name}`, async ({ page }) => {
     const { workspaceId, dashboardId } = await board.seed(page);
@@ -279,7 +172,7 @@ for (const board of BOARDS) {
       page.locator(".slide-screen").first(),
       board.loaded(page, "screen"),
     );
-    await snap(page, `tv-mode-${board.name}`, null, undefined, [
+    await snapSurface(page, `tv-mode-${board.name}`, undefined, [
       page.getByRole("time"),
     ]);
   });
@@ -288,16 +181,14 @@ for (const board of BOARDS) {
     const { workspaceId, dashboardId } = await board.seed(page);
     await page.setViewportSize(board.screen ?? WALL);
     const tick = await stopClock(page);
-    await page.goto(
-      `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-    );
+    await page.goto(harness(workspaceId, dashboardId, board.name));
     const canvas = page.getByRole("group", {
       name: studioEn.studio.canvas.label,
       exact: true,
     });
     await settle(tick, canvas, [canvas, ...board.loaded(page, "studio")]);
     // The clock is in the canvas below the overlay group, not inside it.
-    await snap(page, `studio-canvas-${board.name}`, null, canvas, [
+    await snapSurface(page, `studio-canvas-${board.name}`, canvas, [
       page.getByRole("time"),
     ]);
   });
@@ -347,7 +238,7 @@ for (const board of BOARDS) {
       await settle(tick, kiosk.locator("body"), board.loaded(kiosk, "screen"));
       // Live (#789): the API granted the wait.
       await expect(kiosk.getByText(screenEn.screen.player.live)).toBeVisible();
-      await snap(kiosk, `kiosk-${board.name}`, null);
+      await snapSurface(kiosk, `kiosk-${board.name}`, undefined);
     } finally {
       // The held live request is still open in the route: let it go
       // quietly instead of failing the test on close.
@@ -359,5 +250,32 @@ for (const board of BOARDS) {
           where workspace_id = ${workspaceId}`,
       );
     }
+  });
+}
+
+/**
+ * The Studio's device previews on the `values` board (stage 5, call 28):
+ * the 9:16 auto preview on "Portrait TV" and the Phone scroll view, each
+ * snapped on its `.device-screen` (the bezel is not in the picture), on
+ * the harness. The images were taken from the live Studio before its
+ * chrome changed; like the canvas, they must not change. About 12 corner
+ * pixels of the scroll view show the phone frame as it was then (drawn
+ * from constants in boxes.ts): when the Studio's frame is restyled, they
+ * stay as they are; do not match them to the new frame.
+ */
+const DEVICE_PREVIEWS = ["portrait", "scroll"] as const;
+
+for (const preview of DEVICE_PREVIEWS) {
+  test(`Studio device preview, ${preview}, values`, async ({ page }) => {
+    const board = BOARDS.find((entry) => entry.name === "values")!;
+    const { workspaceId, dashboardId } = await board.seed(page);
+    const tick = await stopClock(page);
+    await page.goto(harness(workspaceId, dashboardId, `device-${preview}`));
+    const screen = page.locator(".device-screen");
+    // The first slide's value (on 9:16 the slide has two pages).
+    await settle(tick, screen, [screen.getByText("5,680")]);
+    await snapSurface(page, `studio-device-${preview}-values`, screen, [
+      page.getByRole("time"),
+    ]);
   });
 }
