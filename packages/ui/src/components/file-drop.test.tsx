@@ -122,14 +122,14 @@ describe("FileDrop", () => {
   });
 
   it("1 MiB + 1 byte is refused with tooLarge", async () => {
-    const { onFiles, zone, box } = await renderDrop();
+    const { onFiles, zone } = await renderDrop();
     await drag(zone, "drop", [file("photo.jpg", "image/jpeg", MIB + 1)]);
     expect(onFiles).not.toHaveBeenCalled();
     expect(errorText(zone)).toBe(LABELS.tooLarge);
   });
 
   it("refuses all files when one of them is refused", async () => {
-    const { onFiles, zone, box } = await renderDrop();
+    const { onFiles, zone } = await renderDrop();
     await drag(zone, "drop", [
       file("logo.png", "image/png", 10),
       file("party.gif", "image/gif", 10),
