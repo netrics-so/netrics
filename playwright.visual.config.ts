@@ -138,7 +138,8 @@ export default defineConfig({
                 },
               }
             : {
-                // The web app: the Studio canvas harness exists only here
+                // Every server but the API (today only the web app): the
+                // Studio canvas harness exists only here
                 // (/gallery/studio-canvas, read at request time); the
                 // hosted service and self-hosters never set it.
                 env: { ...server.env, NETRICS_VISUAL_HARNESS: "on" },
