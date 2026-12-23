@@ -160,6 +160,114 @@ export function maskRect(box: {
   };
 }
 
+/** Playwright's mask colour (its default, #FF00FF), as screenshots carry it. */
+const MASK_COLOUR = [255, 0, 255] as const;
+
+/**
+ * The largest share of an image its masks and their edges may leave out.
+ * Today's largest is 1.2 % (the widgets boards: the header clock and the
+ * clock widget); a mask that grows past this fails instead of leaving
+ * more of the picture uncompared.
+ */
+export const MAX_MASKED_SHARE = 0.02;
+
+/**
+ * The boxes a screenshot's masks cover, inclusive, in reading order of
+ * their top-left pixel: each connected area of the mask colour (only the
+ * pixels a mask covers wholly carry the colour exactly).
+ */
+export function maskBoxes(image: Rgba): PixelRect[] {
+  const { width, height, data } = image;
+  const isMask = (pixel: number) =>
+    data[pixel * 4] === MASK_COLOUR[0] &&
+    data[pixel * 4 + 1] === MASK_COLOUR[1] &&
+    data[pixel * 4 + 2] === MASK_COLOUR[2];
+  const seen = new Uint8Array(width * height);
+  const boxes: PixelRect[] = [];
+  for (let start = 0; start < width * height; start++) {
+    if (seen[start] || !isMask(start)) continue;
+    seen[start] = 1;
+    const stack = [start];
+    const box = {
+      left: width,
+      top: height,
+      right: -1,
+      bottom: -1,
+    };
+    while (stack.length > 0) {
+      const pixel = stack.pop()!;
+      const x = pixel % width;
+      const y = (pixel - x) / width;
+      box.left = Math.min(box.left, x);
+      box.top = Math.min(box.top, y);
+      box.right = Math.max(box.right, x);
+      box.bottom = Math.max(box.bottom, y);
+      const next = [
+        x > 0 ? pixel - 1 : -1,
+        x < width - 1 ? pixel + 1 : -1,
+        y > 0 ? pixel - width : -1,
+        y < height - 1 ? pixel + width : -1,
+      ];
+      for (const neighbour of next) {
+        if (neighbour < 0 || seen[neighbour] || !isMask(neighbour)) continue;
+        seen[neighbour] = 1;
+        stack.push(neighbour);
+      }
+    }
+    boxes.push(box);
+  }
+  return boxes;
+}
+
+/**
+ * Why the pixels a run leaves out (`ignore`, from `maskRect`) are not what
+ * the baseline shows masked; null when they are. Each left-out rectangle
+ * must be one of the baseline's masked boxes with its one-pixel edge (one
+ * or two pixels wider on each side, as the element's box falls on the
+ * pixel grid), one rectangle per box, and all of them together at most
+ * MAX_MASKED_SHARE of the image. So the exclusion cannot grow silently:
+ * not by a mask that covers more than it did, nor by a new one.
+ */
+export function maskProblem(
+  name: string,
+  baseline: Rgba,
+  ignore: readonly PixelRect[],
+): string | null {
+  const { width, height } = baseline;
+  let leftOut = 0;
+  for (const r of ignore) {
+    const w = Math.min(r.right, width - 1) - Math.max(r.left, 0) + 1;
+    const h = Math.min(r.bottom, height - 1) - Math.max(r.top, 0) + 1;
+    if (w > 0 && h > 0) leftOut += w * h;
+  }
+  const share = leftOut / (width * height);
+  if (share > MAX_MASKED_SHARE)
+    return `${name}: the masks leave out ${(share * 100).toFixed(1)} % of the image, more than ${MAX_MASKED_SHARE * 100} %`;
+  const boxes = maskBoxes(baseline);
+  if (ignore.length !== boxes.length)
+    return `${name}: ${ignore.length} masks in this run, ${boxes.length} masked boxes in the baseline`;
+  const within = (gap: number) => gap >= 1 && gap <= 2;
+  const matched = new Set<PixelRect>();
+  for (const r of ignore) {
+    const box = boxes.find(
+      (b) =>
+        !matched.has(b) &&
+        within(b.left - r.left) &&
+        within(b.top - r.top) &&
+        within(r.right - b.right) &&
+        within(r.bottom - b.bottom),
+    );
+    if (!box) {
+      const near = boxes
+        .map((b) => `x ${b.left}–${b.right}, y ${b.top}–${b.bottom}`)
+        .join("; ");
+      return `${name}: a mask leaves out x ${r.left}–${r.right}, y ${r.top}–${r.bottom}, which is not one of the baseline's masked boxes (${near}) and its edge`;
+    }
+    matched.add(box);
+  }
+  return null;
+}
+
 export function compareExact(
   expected: Rgba,
   actual: Rgba,
