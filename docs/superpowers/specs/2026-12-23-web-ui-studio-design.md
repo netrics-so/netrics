@@ -29,12 +29,20 @@ Each is marked "(my call)" where the design uses it, so it can be found
 and overruled on the running app. The cost of overruling is under
 "Decided in the owner's name" near the end.
 
+Approved by the owner on 2026-12-23, with six answers: re-layout;
+split into stages 5 and 6; tablet edits, phone reviews; the limited
+`tv.css` exception (decisions 1 to 4); delete is "Undo, no question"
+(calls 7 and 31, as designed); canvas room is "Narrower panels at
+1,280" (call 2, as now worded). Calls marked "decided by the owner" are
+no longer the designer's.
+
 1. The new package frame is called `StageFrame` (bar, banner, rail,
    stage, inspector); it is a package part, not an app part.
-2. Region sizes: rail 208 px from 1,280 px, 88 px (thumbnails only)
-   from 720 to 1,279 px; inspector 352 px by default from 1,280 px,
-   resizable from 304 to 480 px, fixed 304 px from 1,020 to 1,279 px, a
-   bottom sheet below 1,020 px.
+2. Region sizes (decided by the owner, 2026-12-23: "Narrower panels at
+   1,280"): below 720 px review mode; 720 to 1,019 px compact rail
+   (88 px) and the inspector as a bottom sheet; 1,020 to 1,439 px compact
+   rail and a docked inspector of 304 px; from 1,440 px the rail 208 px
+   and the inspector 352 px by default, resizable from 304 to 480 px.
 3. The inspector's three sections are tabs (Data, Style, Layout), not
    stacked sections; for widgets without data the first tab is called
    Content. Title stays above the tabs.
@@ -44,7 +52,8 @@ and overruled on the running app. The cost of overruling is under
    inspector is the way to a bigger canvas.
 6. The format switcher sits at the top of the stage, not in the top bar.
 7. Delete of a slide or widget never asks: it happens, says so in a
-   notice with Undo. What cannot be undone asks.
+   notice with Undo. What cannot be undone asks. Decided by the owner,
+   2026-12-23 ("Undo, no question").
 8. The "edits still being checked" banner goes: Save, Discard and Load
    theirs are disabled with a reason while a check runs, and the state
    chip says "Checking…".
@@ -61,7 +70,9 @@ and overruled on the running app. The cost of overruling is under
     ("Phone"); `studio.formats.names` goes. For the Studio this changes
     one word: 3:4 is "Tablet", not "Tablet portrait".
 13. The add-widget palette stays docked at the rail's foot (two-column
-    tiles, drag to place) from 1,280 px; in the compact rail it is an
+    tiles, drag to place) from 1,440 px, with the wide rail it needs (at
+    1,440 px the canvas is still about 764 px wide); in the compact rail
+    (below 1,440 px) it is an
     "Add widget" button that opens the same list in a popover, click to
     add, no drag.
 14. The canvas harness is a gallery page (`/gallery/studio-canvas`),
@@ -113,7 +124,8 @@ and overruled on the running app. The cost of overruling is under
     or a widget on it); in the tablet sheet it moves the sheet to peek;
     elsewhere it does what the focused control does.
 31. Back to auto is one undo step in the reducer, so it no longer asks:
-    it happens and the notice offers Undo.
+    it happens and the notice offers Undo. Decided by the owner,
+    2026-12-23 ("Undo, no question").
 32. The slide rail keeps today's reorder code (pointer and Alt+Arrow);
     a rows widget's columns keep Move up and Move down. No new sortable
     list part.
@@ -835,14 +847,21 @@ Props (`NativeAttributes` reach the root):
   also says `"wide" | "narrow" | "sheet"` so the caller can render a
   shorter rail row or a popover instead of a palette).
 
-Regions by width (the package's breakpoints):
+Regions by width (decided by the owner, call 2; the package's
+breakpoints, plus a new token `xwide` at 1,440 px in
+`src/lib/breakpoints.ts` and the README's token table, my call, since
+the package allows no page breakpoint of its own):
 
 | Window            | Rail                                   | Stage                   | Inspector                                                                                                                      |
 | ----------------- | -------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| from 1,280 px     | 208 px, collapsible to 0               | the rest, 24 px padding | docked, 352 px by default, resizable 304 to 480 px by a divider (pointer, arrow keys by 16 px, Home and End), collapsible to 0 |
-| 1,020 to 1,279 px | compact 88 px, collapsible to 0        | the rest, 16 px padding | docked, 304 px, no divider, collapsible to 0                                                                                   |
+| from 1,440 px     | 208 px, collapsible to 0               | the rest, 24 px padding | docked, 352 px by default, resizable 304 to 480 px by a divider (pointer, arrow keys by 16 px, Home and End), collapsible to 0 |
+| 1,020 to 1,439 px | compact 88 px, collapsible to 0        | the rest, 16 px padding | docked, 304 px, no divider, collapsible to 0                                                                                   |
 | 720 to 1,019 px   | compact 88 px, not collapsible         | the rest, 16 px padding | a bottom sheet over the stage's lower part (below)                                                                             |
 | below 720 px      | not used: the Studio shows review mode | –                       | –                                                                                                                              |
+
+Worked widths with the shell's minimized menu: at 1,280 px the canvas
+box is about 790 px wide (1,280 less the menu, 88, 304 and 32 of
+padding); at 1,440 px about 764 px; at 1,920 px about 1,244 px.
 
 The stage never gets narrower than 360 px: above 1,020 px, when the
 window would make it so, the inspector shrinks to its minimum and then
@@ -877,7 +896,12 @@ and `/gallery/entry-frame`): long German labels in the bar, a rail of
 twelve rows, a stage with a 16:9 box that fits, an inspector with a long
 form and a pinned footer, a banner, both collapsed states, and below
 1,020 px the sheet at each detent (its step in the visual spec opens
-them). README: a section "Stage frame" and a line in "Page patterns"
+them). Which panel state each snapped width shows: phone 375 the
+frame's one-column fallback (the Studio itself shows review mode
+there), tablet 768 the compact rail and the sheet at `half`, laptop
+1,280 the compact rail and the 304 px inspector, wide 1,920 the 208 px
+rail and the 352 px inspector. The 1,440 px boundary is between two
+snapped widths; a unit test of `StageFrame` covers 1,439 and 1,440. README: a section "Stage frame" and a line in "Page patterns"
 ("Stage editor", below).
 
 Relation to the existing frames: `SplitPane` stays the two-pane part
@@ -1045,11 +1069,12 @@ has Move up and Move down.
 Keys (ADR 0015 §9 kept): Up and Down move between rows; Enter selects;
 Alt+Up and Alt+Down move the selected slide (announced "Slide 3 moved to
 position 2 of 5", as today); Delete and Backspace delete it (no question:
-the notice offers Undo, my call); Home and End to the first and last.
+the notice offers Undo; decided by the owner, call 7); Home and End to the first and last.
 The keyboard hint line under the head goes; the keys are in the
 shortcuts popover and in the list's `aria-describedby`.
 
-**Add widget** at the rail's foot (my call): from 1,280 px a
+**Add widget** at the rail's foot (my call 13): from 1,440 px, with the
+wide rail, a
 `Disclosure` "Add widget", open by default, holding a two-column grid of
 16 tiles (type icon and name, 56 px high). A tile is a button: click
 adds the widget at the first free spot; a pointer drag onto the canvas
@@ -1185,7 +1210,7 @@ page tabs (`Tabs`, "Page 1 of 2", …) with "Add page" (`IconButton`
 an empty page can be removed." while it holds widgets); "Back to auto"
 (ghost; it asks today, but the reducer records it as one undo step, so
 it no longer asks: it happens and the notice "9:16 is arranged
-automatically again." offers Undo; my call 31); when
+automatically again." offers Undo; decided by the owner, call 31); when
 widgets are flagged for review, a line "3 widgets were placed for you.
 Check them." with "Looks good for all" (ghost). The hidden widgets of
 this format are a list under the canvas ("Hidden in 9:16"), each with
@@ -1632,7 +1657,7 @@ general, and held by the Studio:
 
 - **Removal.** An edit to the draft never asks: deleting a widget, a
   slide, a filter, a column, a page, hiding in a format, Back to auto
-  (the reducer records it as one undo step; my call 31). It happens at
+  (the reducer records it as one undo step; decided by the owner, call 31). It happens at
   once, the focus moves to the next sensible place (the next row, the
   canvas group), and a notice says what went with "Undo", which undoes
   exactly that step while it is the last one (the notice's action is
@@ -2139,7 +2164,12 @@ engine (my call). Page states in the reduced set (10 each: Chromium at
 four sizes in both themes in English, WebKit and Firefox at laptop
 light), with German at laptop light for the states with the longest
 strings. Live data in the canvas is the seed's fixed data; times are
-masked as in `tv-safety`.
+masked as in `tv-safety`. The suite's four widths stay fixed; the panel
+state each shows (call 2): phone 375 review mode; tablet 768 the
+compact rail and the inspector sheet; laptop 1,280 the compact rail,
+the 304 px inspector and the add-widget popover button; wide 1,920 the
+208 px rail with the docked add palette and the 352 px inspector. No
+width between 1,280 and 1,440 is snapped, so the count does not change.
 
 The stage adds at most **380** new baselines (my call); each task has an
 allowance and the sum is 339:
@@ -2317,11 +2347,10 @@ The README's new page pattern, written in Task 22:
   the "wrong" tab costs a click. Mitigation: one table decides
   (`widget-tabs.ts`), problems mark their tab and lead to the field, and
   the owner adjusts the table on the running app; a change is a line.
-- **The frame is too tight at 1,280 px.** The canvas is about 600 px
-  wide with both panels open. Mitigation: the inspector can be
-  narrowed to 304 px or hidden, the rail hidden; if the owner finds it
-  too small, the compact rail can start at 1,440 px instead (one
-  constant).
+- **The frame at 1,280 px.** Settled by the owner: the compact rail
+  and the 304 px inspector up to 1,439 px give a canvas of about 790 px;
+  the wide panels start at 1,440 px (about 764 px). Both panels can
+  still be hidden for more room.
 - **Touch on tablets.** The pointer code was written for a mouse.
   Mitigation: `touch-action: none` only on the overlay, larger hit
   areas, a journey at tablet size, and the close-out on a real iPad.
@@ -2345,13 +2374,13 @@ Each task is one issue and one PR into `redesign/web-ui`. 22 tasks.
 | 1   | Scope documents amended ("Documents to amend", items 1 to 5 and 6's first sentence); every Studio journey onto roles, labels and the four test ids; `e2e/support/studio.ts`; the keyboard and conflict journeys and the Cmd/Ctrl+B check against today's Studio; the whole journey suite as the baseline                                                                                                                                                                                                                                                | –              | –    |
 | 2   | Canvas harness: `use-canvas-environment.ts` extracted by a pure move; the two device-preview images taken from today's Studio; `/gallery/studio-canvas` with the three canvas boxes and the two device boxes; the five `tv-safety` tests on it; byte-identical, without `.studio-page`; `surface-clock.ts`                                                                                                                                                                                                                                              | 1              | A    |
 | 3   | Logic pinned: the hooks moved out by pure moves (`use-studio-save`, `use-type-change`, `use-rows-consent`, `use-table-pick`, `use-compare-measure`, `use-image-upload`, `use-add-widget-drag`, `canvas-keys`, `use-widget-clipboard`, `use-unreadable-labels`), their tests, the tests of the 13 untested files; `studio-types.ts`; `use-metric-choices` moved (goal flyout's imports)                                                                                                                                                                  | 1              | B    |
-| 4   | Package: `StageFrame` with the sheet, `PaneDivider` shared with `SplitPane`, `useStageFrameLayout`; `/gallery/stage-frame`; README "Stage frame"                                                                                                                                                                                                                                                                                                                                                                                                        | 1              | A    |
+| 4   | Package: `StageFrame` with the sheet, `PaneDivider` shared with `SplitPane`, `useStageFrameLayout`; the `xwide` breakpoint token (1,440 px) and the regions of call 2; `/gallery/stage-frame`; README "Stage frame"                                                                                                                                                                                                                                                                                                                                     | 1              | A    |
 | 5   | Package: `InspectorPanel`, `InspectorSection`, `NumberField`, `Slider`, `Select` groups, `SegmentedControl` icons and `width="full"` (#1303); gallery `inspector`, `inspector-controls`                                                                                                                                                                                                                                                                                                                                                                 | 1              | A    |
 | 6   | Package: `FileDrop`, `DeviceFrame` (bezel only), the icons, the canvas tokens and `animate-fade-in`; gallery `editor-parts`                                                                                                                                                                                                                                                                                                                                                                                                                             | 1              | A    |
 | 7   | Route and states: `studio/layout.tsx` (404, the Studio's half of #1390) with `studio/load.ts` (one cached read of the workspaces and the dashboard for layout and page), `studio/loading.tsx` (the frame's skeleton), `studio/error.tsx` (#1396), `studio/not-found.tsx`; `tv/loading.tsx` and `tv/error.tsx` moved unchanged (no `tv/layout.tsx`); `dash/loading.tsx` and `dash/error.tsx` deleted; the page's reads split into essential and degradable; `StudioContext` and `use-studio-catalogs.ts`; the `studio` visual suite, its seed and CI job | 3, 4           | C    |
 | 8   | Frame and session: `StudioEditor` on `StageFrame`; the bar; the state chip; `use-unsaved-work` with pending edits, unfinished texts, the history guard and its messages (#1035 item 2); `track` notifies on start; `use-studio-shortcuts` (#848); the banner slot and its priorities; notices; `StudioProblems`; the old rail and inspector wrapped in `.studio-page` until rebuilt; the guard journey                                                                                                                                                  | 2, 4, 5, 7     | C    |
 | 9   | The `tv.css` exception, change 1: the overlay's rules (`.editor-overlay` to `.editor-empty`) out of `tv.css`, the `.editor-canvas` frame rule and variable block kept; `editor-overlay.tsx` in tokens, light and dark; the canvas box wrapper with the unchanged `.editor-canvas` and the overlay as its sibling, clipped to the same corner; `tv-safety` byte-identical (eleven images)                                                                                                                                                                | 2, 6, 8        | C    |
-| 10  | Rail: full and compact rows with today's reorder code (`use-slide-reorder.ts`), row menu, add slide, the add-widget palette and popover with per-type reasons, drag to place                                                                                                                                                                                                                                                                                                                                                                            | 6, 8           | C    |
+| 10  | Rail: full and compact rows with today's reorder code (`use-slide-reorder.ts`), row menu, add slide, the add-widget palette (docked from 1,440 px) and popover (below) with per-type reasons, drag to place                                                                                                                                                                                                                                                                                                                                             | 6, 8           | C    |
 | 11  | Stage: format tabs (names from the shared `dashboards.formatNames`, `studio.formats.names` deleted, #1220's naming item), `use-stage-fit` on the canvas box wrapper (the `.editor-canvas` inline sizing kept), the canvas line, status line and clipboard group, empty-slide state, the canvas keys and the stage-scoped Escape                                                                                                                                                                                                                         | 9, 10          | C    |
 | 12  | Previews and custom formats: `DeviceFrame` bezels around today's `.device-screen` and `.device-viewport` markup, the three screen rules moved unchanged into the kept "Device screens" section of `globals.css`, device choice and pages, all formats, custom format head, pages, hidden list, review line, Back to auto with Undo, Make primary with blockers and Move overflow; the device images byte-identical                                                                                                                                      | 11             | C    |
 | 13  | Inspector: `InspectorPanel` widget inspector (head, title, tabs, footer), `widget-tabs.ts`, Type `Combobox` with reasons, Layout tab, the slide inspector and Slide tab (scope with the per-filter parts), `ImageField` and the Choose image flyout (#1035 item 1), the removal pattern with Undo notices, the unfinished-text registry replacing `reportInvalidFormat`                                                                                                                                                                                 | 5, 8           | B    |
@@ -2392,8 +2421,8 @@ overruled.
 - **`StageFrame` in the package (calls list 1).** Overruled toward an
   app component: the same code in `web/components/`, no gallery page;
   small.
-- **Region sizes (2).** Overruled: constants in `StageFrame`; the
-  page baselines are retaken.
+- **Region sizes (2).** Decided by the owner on 2026-12-23. The
+  `xwide` token name at 1,440 px is mine; renaming it is one line.
 - **Tabs, not stacked sections (3).** Reason: a 352 px column cannot
   hold a rows widget's thousand lines readably; tabs cut it into three
   and Title stays in sight. Overruled toward sections: the tabs become
@@ -2404,9 +2433,8 @@ overruled.
   panning; about a task.
 - **Format switcher in the stage head (6).** Overruled toward the bar:
   the tabs move; the bar wraps on laptops; small.
-- **No question on delete, Undo instead (7).** Reason: the draft is
-  undoable and nothing reaches a screen before Save. Overruled: the
-  questions come back through `useConfirmation`; small.
+- **No question on delete, Undo instead (7).** Decided by the owner on
+  2026-12-23.
 - **No "still being checked" banner (8).** Overruled: banner priority 3
   again; small.
 - **Banner priority (9).** Overruled: the order is one array.
@@ -2417,7 +2445,9 @@ overruled.
 - **One catalog for format names, 3:4 is "Tablet" (12).** Overruled
   toward "Tablet portrait": one string in `dashboards.formatNames`, and
   New dashboard's 3:4 card changes with it (its baselines retaken).
-- **Docked add palette and the popover (13).** Overruled toward a popover
+- **Docked add palette from 1,440 px and the popover below (13).**
+  Reason: the docked tiles need the 208 px rail, which starts at
+  1,440 px, and leave the canvas about 764 px there. Overruled toward a popover
   everywhere: the palette goes, drag to place goes with it.
 - **The harness as a gallery page (14).** Overruled toward a workspace
   route: the page moves; the tests change their address.
@@ -2464,8 +2494,8 @@ overruled.
 - **Escape only on the stage (30).** Overruled toward Escape anywhere:
   a document handler that must skip fields and layers; small but the
   risk #848 names.
-- **Back to auto without a question (31).** Overruled: it asks again;
-  one line.
+- **Back to auto without a question (31).** Decided by the owner on
+  2026-12-23.
 - **No sortable list part (32).** Overruled toward a package part:
   about a task, and drag reorder for rows columns would be new.
 
