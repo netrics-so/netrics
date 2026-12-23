@@ -7,7 +7,6 @@ import { IconButton } from "@netrics/ui/components/icon-button";
 import { Input } from "@netrics/ui/components/input";
 import {
   StageFrame,
-  useStageFrameLayout,
   type StageSheet,
 } from "@netrics/ui/components/stage-frame";
 import {
@@ -23,21 +22,21 @@ import { useT } from "@/lib/i18n/client";
 
 export type DemoSheet = StageSheet;
 
-/** Twelve slides; the third is the one on the stage. */
+/** Twelve slides (their names in the catalog); the third is on the stage. */
 const SLIDES = [
-  "Overview",
-  "Revenue by channel",
-  "Revenue by sales channel and country",
-  "Subscriptions",
-  "Trials started",
-  "Churn",
-  "App ratings",
-  "Support replies",
-  "Ad spend",
-  "Search Console clicks",
-  "Goals for the quarter",
-  "Thank you",
-];
+  "s1",
+  "s2",
+  "s3",
+  "s4",
+  "s5",
+  "s6",
+  "s7",
+  "s8",
+  "s9",
+  "s10",
+  "s11",
+  "s12",
+] as const;
 const CURRENT = 2;
 
 /** The thumbnails in the admin theme's own colours. */
@@ -58,22 +57,24 @@ const STUBS: readonly (readonly SlideStub[])[] = [
   ],
 ];
 
-/** The inspector's fields: label key, value. */
+/** The inspector's fields: the label's key and the sample value's. */
 const FIELDS = [
-  ["fieldTitle", "Revenue by sales channel and country"],
-  ["fieldSubtitle", "Last 7 days, in euros"],
-  ["fieldMetric", "Revenue"],
-  ["fieldCompare", "The 7 days before"],
-  ["fieldGoal", "120,000 € a week"],
-  ["fieldUnit", "€"],
-  ["fieldDecimals", "0"],
-  ["fieldEmpty", "No sales yet"],
+  ["fieldTitle", "values.title"],
+  ["fieldSubtitle", "values.subtitle"],
+  ["fieldMetric", "values.metric"],
+  ["fieldCompare", "values.compare"],
+  ["fieldGoal", "values.goal"],
+  ["fieldUnit", "values.unit"],
+  ["fieldDecimals", "values.decimals"],
+  ["fieldEmpty", "values.empty"],
 ] as const;
 
 /**
  * The gallery's picture editor in a StageFrame: its own state for the
  * collapsed panels, the inspector's width and the sheet, as an editor
- * keeps them.
+ * keeps them. What looks different per layout is drawn with CSS (the
+ * README's "Stage frame"): the rail rows by the rail's container, the
+ * collapse toggles by the breakpoints, so the first paint is right.
  */
 export function StageFrameDemo({ firstSheet }: { firstSheet: DemoSheet }) {
   const t = useT("gallery.stageFrame");
@@ -112,7 +113,7 @@ export function StageFrameDemo({ firstSheet }: { firstSheet: DemoSheet }) {
       inspectorWidthLimits={[304, 480]}
       sheet={sheet}
       onSheetChange={setSheet}
-      sheetTitle={t("selection")}
+      sheetTitle={t("values.title")}
       labels={{
         divider: t("divider"),
         sheetHandle: t("sheetHandle"),
@@ -130,12 +131,10 @@ function DemoBar(props: {
   onInspectorCollapsedChange: (collapsed: boolean) => void;
 }) {
   const t = useT("gallery.stageFrame");
-  const { layout } = useStageFrameLayout();
-  // The panels collapse from 1,020 px only.
-  const toggles = layout === "wide" || layout === "narrow";
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 py-2">
-      {toggles ? (
+      {/* The panels collapse from 1,020 px only. */}
+      <span className="contents max-narrow:hidden">
         <IconButton
           variant="ghost"
           icon={props.railCollapsed ? "menu-expand" : "menu-minimize"}
@@ -143,7 +142,7 @@ function DemoBar(props: {
           aria-pressed={!props.railCollapsed}
           onClick={() => props.onRailCollapsedChange(!props.railCollapsed)}
         />
-      ) : null}
+      </span>
       <h1 className="m-0 flex w-0 min-w-40 flex-1 text-base leading-6 font-semibold text-ink">
         <Truncate>{t("title")}</Truncate>
       </h1>
@@ -152,7 +151,7 @@ function DemoBar(props: {
           {t("preview")}
         </Button>
         <Button size="small">{t("save")}</Button>
-        {toggles ? (
+        <span className="contents max-narrow:hidden">
           <IconButton
             variant="ghost"
             icon={props.inspectorCollapsed ? "chevron-left" : "chevron-right"}
@@ -164,7 +163,7 @@ function DemoBar(props: {
               props.onInspectorCollapsedChange(!props.inspectorCollapsed)
             }
           />
-        ) : null}
+        </span>
       </div>
     </div>
   );
@@ -172,21 +171,21 @@ function DemoBar(props: {
 
 function DemoRail() {
   const t = useT("gallery.stageFrame");
-  const { compactRail } = useStageFrameLayout();
   return (
     <ol className="m-0 flex list-none flex-col gap-1 p-2">
-      {SLIDES.map((name, index) => {
-        const label = t("slide", { number: index + 1, name });
+      {SLIDES.map((key, index) => {
+        const name = t(`slides.${key}`);
         return (
-          <li key={name}>
+          <li key={key}>
             <button
               type="button"
               aria-current={index === CURRENT ? "true" : undefined}
-              aria-label={compactRail ? label : undefined}
               className={cn(
                 "flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-small p-1.5 text-start text-[13px] text-ink outline-none",
                 "hover:bg-fill focus-visible:focus-ring aria-[current]:bg-subtle aria-[current]:font-semibold",
-                compactRail && "flex-col gap-1",
+                // Compact by the rail's own width (88 px or 208 px), not
+                // by JS: right at first paint and when the frame squeezes.
+                "@max-[159px]/stage-rail:flex-col @max-[159px]/stage-rail:gap-1",
               )}
             >
               <span
@@ -197,7 +196,7 @@ function DemoRail() {
               </span>
               <span
                 aria-hidden="true"
-                className={cn("shrink-0", compactRail ? "w-14" : "w-12")}
+                className="w-12 shrink-0 @max-[159px]/stage-rail:w-14"
               >
                 <SlideThumbnail
                   aspectRatio={16 / 9}
@@ -205,7 +204,10 @@ function DemoRail() {
                   stubs={STUBS[index % STUBS.length]!}
                 />
               </span>
-              {compactRail ? null : <Truncate>{name}</Truncate>}
+              {/* Compact: the name names the row, out of sight. */}
+              <span className="flex min-w-0 flex-1 @max-[159px]/stage-rail:sr-only">
+                <Truncate>{name}</Truncate>
+              </span>
             </button>
           </li>
         );
@@ -247,7 +249,7 @@ function DemoInspector() {
         </h2>
         {FIELDS.map(([key, value]) => (
           <Field key={key} label={t(key)}>
-            <Input defaultValue={value} />
+            <Input defaultValue={t(value)} />
           </Field>
         ))}
         <Field label={t("fieldNote")}>

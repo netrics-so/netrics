@@ -748,11 +748,13 @@ function entryFrameTest(v: Variant): void {
  * slides, a 16:9 box and a long inspector form with a pinned footer, in
  * the layout of each width (phone: one column; tablet: the compact rail
  * and the sheet at half; laptop: the compact rail and the 304 px
- * inspector; wide: the 208 px rail and the 352 px inspector). The
- * reduced set of a rebuilt page (forEachPageVariant's: every size and
- * theme in English in Chromium, the laptop in WebKit and Firefox, 10
- * images), each with axe and the 320 px check. CSS and test-id locators
- * only (Firefox, see above).
+ * inspector; wide: the 208 px rail and the 352 px inspector). Ten
+ * images, each with axe and the 320 px check: in Chromium every size and
+ * theme in English but the dark phone (the one-column fallback the
+ * Studio never shows; the light phone has its layout), and the laptop in
+ * German, light (the long German labels in the bar, the rail and the
+ * 304 px inspector); in WebKit and Firefox the laptop, light, English.
+ * CSS and test-id locators only (Firefox, see above).
  */
 const STAGE_FRAME_LAYOUTS = {
   phone: "stack",
@@ -766,7 +768,8 @@ function stageFrameTest(v: Variant): void {
     test.skip(!wanted("stage-frame"), "not in NETRICS_VISUAL_SECTIONS");
     const chromium = testInfo.project.name === "chromium";
     const taken =
-      (chromium && v.locale === "en") ||
+      (chromium && v.locale === "en" && v.id !== "phone-en-dark") ||
+      (chromium && v.id === "laptop-de-light") ||
       (!chromium && v.id === PAGE_VARIANT_OTHER_ENGINES);
     test.skip(!taken, "not in the stage frame's reduced set");
     await useSize(page, v);

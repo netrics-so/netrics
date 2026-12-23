@@ -71,11 +71,16 @@ test.describe("stage frame", () => {
     page,
   }, testInfo) => {
     const locale = testInfo.project.name as Locale;
-    const { rail, inspector, divider } = await openFrame(page, locale, {
+    const { rail, stage, inspector, divider } = await openFrame(page, locale, {
       width: 1920,
       height: 1080,
     });
     expect((await box(rail)).width).toBe(208);
+    // The divider lies over the inspector's edge: the stage keeps the
+    // spec's worked width (1,920 less the menu's 68, 208 and 352: a
+    // 1,292 px stage, 1,244 px inside its padding).
+    expect((await box(stage)).width).toBe(1292);
+    expect(await stageContentWidth(stage)).toBe(1244);
     expect((await box(inspector)).width).toBe(352);
     await expect(rail).not.toHaveAttribute("data-compact");
     await expect(divider).toBeVisible();
@@ -89,6 +94,20 @@ test.describe("stage frame", () => {
     await page.keyboard.press("Home");
     await expect(divider).toHaveAttribute("aria-valuenow", "304");
     expect((await box(inspector)).width).toBe(304);
+  });
+
+  test("at 1,440 px the stage's content is 764 px wide, the divider over the inspector's edge", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const { stage, inspector, divider } = await openFrame(page, locale, {
+      width: 1440,
+      height: 900,
+    });
+    expect(await stageContentWidth(stage)).toBe(764);
+    const edge = (await box(inspector)).x;
+    const grip = await box(divider);
+    expect(grip.x + grip.width / 2).toBe(edge);
   });
 
   test("at 1,280 px the rail is 88 and the inspector 304", async ({
@@ -155,6 +174,20 @@ test.describe("stage frame", () => {
       height: 1024,
     });
     const handle = page.getByRole("button", { name: t.sheetHandle });
+    // The bar's long title is cut, its buttons stay in the window.
+    const title = page.getByTestId("stage-frame").getByRole("heading", {
+      level: 1,
+    });
+    const cut = title.locator('[data-slot="truncate"]');
+    expect(
+      await cut.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+    ).toBe(true);
+    for (const name of [t.preview, t.save])
+      await expect(page.getByRole("button", { name })).toBeInViewport({
+        ratio: 1,
+      });
     await expect(handle).toHaveAttribute("aria-expanded", "true");
     const sheet = await box(inspector);
     const frame = await box(page.getByTestId("stage-frame"));

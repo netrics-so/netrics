@@ -113,8 +113,6 @@ export type StageFrameProps = NativeAttributes & {
 /** The rail's widths in px: from 1,440 px, and compact. */
 const RAIL_WIDE = 208;
 const RAIL_COMPACT = 88;
-/** The divider's own width between the stage and the inspector. */
-const DIVIDER = 16;
 /** The stage's least content width, and its padding from 1,440 px. */
 const STAGE_MIN = 360;
 const STAGE_PAD_WIDE = 24;
@@ -155,9 +153,12 @@ type LayoutValue = { layout: StageFrameLayout; compactRail: boolean };
 const LayoutContext = createContext<LayoutValue | null>(null);
 
 /**
- * The frame's layout, for the regions' content: a shorter rail row when
- * `compactRail` (the rail also carries `data-compact`), a popover
- * instead of a palette, review mode below 720 px. Inside a StageFrame.
+ * The frame's layout, for the regions' behaviour (where the focus goes,
+ * which popover opens, review mode below 720 px), inside a StageFrame.
+ * Right only after hydration (the server renders "wide"): what looks
+ * different per layout is drawn with CSS, by the named containers
+ * `stage-rail`, `stage-bar` and `stage-inspector` and the breakpoints
+ * (README "Stage frame").
  */
 export function useStageFrameLayout(): LayoutValue {
   const value = useContext(LayoutContext);
@@ -189,9 +190,9 @@ export function StageFrame(props: StageFrameProps): ReactElement {
     stageLabel,
     inspectorLabel,
     railCollapsed,
-    onRailCollapsedChange: _onRailCollapsedChange,
+    onRailCollapsedChange,
     inspectorCollapsed,
-    onInspectorCollapsedChange: _onInspectorCollapsedChange,
+    onInspectorCollapsedChange,
     inspectorWidth,
     onInspectorWidthChange,
     inspectorWidthLimits: limits,
@@ -210,6 +211,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const asideRef = useRef<HTMLElement>(null);
+  const railRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
   const inspectorId = useId();
@@ -234,7 +236,8 @@ export function StageFrame(props: StageFrameProps): ReactElement {
   const [min, max] = limits;
   const railRoom = railCollapsed ? 0 : RAIL_WIDE;
   const stageRoom = STAGE_MIN + 2 * STAGE_PAD_WIDE;
-  const inspectorRoom = inspectorCollapsed ? 0 : DIVIDER + min;
+  // The divider lies over the inspector's edge: it takes no width.
+  const inspectorRoom = inspectorCollapsed ? 0 : min;
   // From 1,440 px: too narrow for the wide rail, the narrowest inspector
   // and the stage, the rail goes compact (the inspector stays at its
   // minimum).
@@ -248,7 +251,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
     ? min
     : frameWidth === null
       ? max
-      : clampWidth(frameWidth - railRoom - DIVIDER - stageRoom, [min, max]);
+      : clampWidth(frameWidth - railRoom - stageRoom, [min, max]);
   const shownWidth = clampWidth(inspectorWidth, [min, widest]);
   const sheetLayout = layout === "sheet";
   const peeking = sheetLayout && sheet === "peek";
@@ -256,7 +259,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
   // CSS does the same sum for the first paint (before measuring).
   const inspectorCss = squeezed
     ? `${min}px`
-    : `clamp(${min}px, calc(100cqw - ${railRoom + DIVIDER + stageRoom}px), ${clampWidth(inspectorWidth, limits)}px)`;
+    : `clamp(${min}px, calc(100cqw - ${railRoom + stageRoom}px), ${clampWidth(inspectorWidth, limits)}px)`;
   const style = {
     "--stage-rail": `${squeezed ? RAIL_COMPACT : RAIL_WIDE}px`,
     "--stage-inspector-min": `${min}px`,
@@ -264,6 +267,36 @@ export function StageFrame(props: StageFrameProps): ReactElement {
   } as CSSProperties;
 
   const value = useMemo(() => ({ layout, compactRail }), [layout, compactRail]);
+
+  // A region the frame hides as the window crosses a breakpoint never
+  // takes the focus (and a half-typed field) with it: a collapsed rail or
+  // inspector holding the focus opens again (the tablet showed it, the
+  // sheet has no collapsed state), and a focused divider below 1,440 px
+  // hands the focus to the inspector.
+  const shown = useRef(layout);
+  useLayoutEffect(() => {
+    if (shown.current === layout) return;
+    shown.current = layout;
+    const active = document.activeElement;
+    if (!active || active === document.body) return;
+    if (
+      layout !== "wide" &&
+      active.getAttribute("data-slot") === "stage-frame-handle" &&
+      asideRef.current?.contains(active)
+    )
+      asideRef.current.focus();
+    if (layout !== "wide" && layout !== "narrow") return;
+    if (railCollapsed && railRef.current?.contains(active))
+      onRailCollapsedChange(false);
+    if (inspectorCollapsed && asideRef.current?.contains(active))
+      onInspectorCollapsedChange(false);
+  }, [
+    layout,
+    railCollapsed,
+    inspectorCollapsed,
+    onRailCollapsedChange,
+    onInspectorCollapsedChange,
+  ]);
 
   // A peeking sheet's content is inert: the focus inside it goes to the
   // handle instead of being lost (Escape does this too).
@@ -280,11 +313,12 @@ export function StageFrame(props: StageFrameProps): ReactElement {
       "--stage-inspector",
       px === shownWidth ? inspectorCss : `${px}px`,
     );
-  const widthAt = (centre: number, divider: HTMLElement) => {
+  const widthAt = (centre: number) => {
     const aside = asideRef.current;
     if (!aside) return null;
     const right = aside.getBoundingClientRect().right;
-    return clampWidth(right - centre - divider.offsetWidth / 2, [min, widest]);
+    // The divider is centred on the inspector's start edge.
+    return clampWidth(right - centre, [min, widest]);
   };
 
   /* The sheet's handle: Enter, Space and a click cycle; a drag settles. */
@@ -403,7 +437,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
       >
         <div
           data-slot="stage-frame-bar"
-          className="flex min-h-14 min-w-0 shrink-0 items-center border-b border-line-soft px-3 phone:px-4"
+          className="@container/stage-bar flex min-h-14 min-w-0 shrink-0 items-center border-b border-line bg-surface px-3 phone:px-4"
         >
           {bar}
         </div>
@@ -426,13 +460,16 @@ export function StageFrame(props: StageFrameProps): ReactElement {
           )}
         >
           <nav
+            ref={railRef}
             aria-label={railLabel}
             data-slot="stage-frame-rail"
             data-compact={compactRail || undefined}
             data-collapsed={railCollapsed || undefined}
             inert={busy}
             className={cn(
-              "flex min-h-0 min-w-0 shrink-0 flex-col overflow-auto overscroll-contain bg-surface",
+              // A named container: rows draw their compact form by its
+              // width (`@max-[159px]/stage-rail:`), right at first paint.
+              "@container/stage-rail flex min-h-0 min-w-0 shrink-0 flex-col overflow-auto overscroll-contain bg-surface",
               "max-phone:overflow-visible max-phone:border-b max-phone:border-line-soft",
               "phone:w-22 phone:border-e phone:border-line-soft xwide:w-(--stage-rail)",
               // Collapsible from 1,020 px; the tablet keeps its rail.
@@ -451,31 +488,12 @@ export function StageFrame(props: StageFrameProps): ReactElement {
               "max-phone:flex-none max-phone:overflow-visible",
               // Over the sheet: it ends at the sheet's top edge, at full
               // it keeps half's size behind it.
-              "phone:max-narrow:mb-18 phone:max-narrow:data-[sheet=full]:mb-[50cqh] phone:max-narrow:data-[sheet=half]:mb-[50cqh]",
+              "phone:max-narrow:mb-[calc(4.5rem+env(safe-area-inset-bottom))] phone:max-narrow:data-[sheet=full]:mb-[50cqh] phone:max-narrow:data-[sheet=half]:mb-[50cqh]",
               "phone:max-narrow:transition-[margin] phone:max-narrow:duration-base phone:max-narrow:ease-standard",
             )}
           >
             {stage}
           </section>
-          <PaneDivider
-            slotPrefix="stage-frame"
-            label={labels.divider}
-            controls={inspectorId}
-            value={shownWidth}
-            valueMin={min}
-            valueMax={widest}
-            announce={(px) => ({ now: px, text: `${px} px` })}
-            valueAfterKey={(px, key) => widthAfterKey(px, key, [min, widest])}
-            valueAtPointer={widthAt}
-            resetValue={clampWidth(INSPECTOR_DEFAULT, [min, widest])}
-            onPreview={previewWidth}
-            onDraggingChange={(on) =>
-              rootRef.current?.toggleAttribute("data-dragging", on)
-            }
-            onCommit={onInspectorWidthChange}
-            inert={busy}
-            className={cn("hidden", !inspectorCollapsed && "xwide:flex")}
-          />
           <aside
             ref={asideRef}
             id={inspectorId}
@@ -485,21 +503,45 @@ export function StageFrame(props: StageFrameProps): ReactElement {
             data-sheet={sheet}
             data-collapsed={inspectorCollapsed || undefined}
             inert={busy}
+            tabIndex={-1}
             onKeyDown={onInspectorKeyDown}
             className={cn(
-              "flex min-h-0 min-w-0 flex-col bg-surface",
+              // A named container for the inspector's content.
+              "@container/stage-inspector relative flex min-h-0 min-w-0 flex-col bg-surface outline-none",
               "max-phone:shrink-0 max-phone:border-t max-phone:border-line-soft",
               // 720 to 1,019 px: a sheet over the stage's lower part, the
               // rail beside it.
               "phone:max-narrow:absolute phone:max-narrow:right-0 phone:max-narrow:bottom-0 phone:max-narrow:left-22 phone:max-narrow:z-10",
-              "phone:max-narrow:rounded-t-layer phone:max-narrow:border-t phone:max-narrow:border-line phone:max-narrow:shadow-layer",
-              "phone:max-narrow:h-18 phone:max-narrow:data-[sheet=half]:h-[50cqh] phone:max-narrow:data-[sheet=full]:h-[min(calc(100cqh-112px),calc(100%-56px))]",
+              // Its shadow only above it, never on the rail beside it.
+              "phone:max-narrow:rounded-t-layer phone:max-narrow:border-t phone:max-narrow:border-line phone:max-narrow:shadow-layer phone:max-narrow:[clip-path:inset(-32px_0_0_0)]",
+              "phone:max-narrow:pb-[env(safe-area-inset-bottom)] phone:max-narrow:h-[calc(4.5rem+env(safe-area-inset-bottom))] phone:max-narrow:data-[sheet=half]:h-[50cqh] phone:max-narrow:data-[sheet=full]:h-[min(calc(100cqh-112px),calc(100%-56px))]",
               "phone:max-narrow:transition-[height] phone:max-narrow:duration-base phone:max-narrow:ease-standard data-dragging:transition-none",
               // Docked from 1,020 px.
-              "narrow:shrink-0 narrow:border-s narrow:border-line-soft narrow:w-(--stage-inspector-min) xwide:w-(--stage-inspector) xwide:border-s-0",
+              "narrow:shrink-0 narrow:border-s narrow:border-line-soft narrow:w-(--stage-inspector-min) xwide:w-(--stage-inspector)",
               "narrow:data-collapsed:hidden",
             )}
           >
+            <PaneDivider
+              slotPrefix="stage-frame"
+              label={labels.divider}
+              controls={inspectorId}
+              value={shownWidth}
+              valueMin={min}
+              valueMax={widest}
+              announce={(px) => ({ now: px, text: `${px} px` })}
+              valueAfterKey={(px, key) => widthAfterKey(px, key, [min, widest])}
+              valueAtPointer={widthAt}
+              resetValue={clampWidth(INSPECTOR_DEFAULT, [min, widest])}
+              onPreview={previewWidth}
+              onDraggingChange={(on) =>
+                rootRef.current?.toggleAttribute("data-dragging", on)
+              }
+              onCommit={onInspectorWidthChange}
+              overlay
+              // Over the inspector's start edge, straddling it: no width of
+              // its own, so the stage keeps every pixel.
+              className="absolute inset-y-0 -left-[9px] z-10 hidden xwide:flex"
+            />
             <div
               data-slot="stage-frame-sheet-head"
               className="hidden shrink-0 flex-col phone:max-narrow:flex"
@@ -519,7 +561,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
                 onPointerCancel={() => endSheetDrag(false)}
                 onLostPointerCapture={() => endSheetDrag(true)}
                 className={cn(
-                  "group/sheet-handle flex h-5 w-full cursor-grab touch-none items-end justify-center rounded-t-layer outline-none select-none",
+                  "group/sheet-handle flex h-6 w-full cursor-grab touch-none items-end justify-center rounded-t-layer outline-none select-none",
                   "focus-visible:focus-ring-inset active:cursor-grabbing",
                 )}
               >
@@ -528,7 +570,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
                   className="h-1 w-9 rounded-full bg-ink-faint transition-colors duration-fast ease-standard group-hover/sheet-handle:bg-ink-muted group-focus-visible/sheet-handle:bg-ink-muted"
                 />
               </button>
-              <div className="flex min-h-11 min-w-0 items-center gap-2 ps-4 pe-2 pb-2">
+              <div className="flex min-h-11 min-w-0 items-center gap-2 ps-4 pe-2 pb-1">
                 <div className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
                   {sheetTitle}
                 </div>

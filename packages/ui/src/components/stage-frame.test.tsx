@@ -210,10 +210,10 @@ describe("useStageFrameLayout", () => {
 
   it("says the rail is compact in a frame too narrow for the wide panels and a 360 px stage", async () => {
     await mount(frame());
-    // 208 + 16 + 304 + 360 + 2 × 24 = 936.
-    await resizeFrame(936);
+    // 208 + 304 + 360 + 2 × 24 = 920 (the divider takes no width).
+    await resizeFrame(920);
     expect(probe()).toBe("wide full");
-    await resizeFrame(935);
+    await resizeFrame(919);
     expect(probe()).toBe("wide compact");
     expect(rail().hasAttribute("data-compact")).toBe(true);
     // The inspector at its minimum, the divider's room with it.
@@ -223,11 +223,26 @@ describe("useStageFrameLayout", () => {
 
   it("shrinks the inspector before the rail goes compact", async () => {
     await mount(frame({ inspectorWidth: 480 }));
-    // Room for 1000 - 208 - 16 - 408 = 368 px of inspector.
+    // Room for 1000 - 208 - 408 = 384 px of inspector.
     await resizeFrame(1000);
     expect(probe()).toBe("wide full");
-    expect(divider().getAttribute("aria-valuenow")).toBe("368");
-    expect(divider().getAttribute("aria-valuemax")).toBe("368");
+    expect(divider().getAttribute("aria-valuenow")).toBe("384");
+    expect(divider().getAttribute("aria-valuemax")).toBe("384");
+  });
+
+  it("renders on the server as wide, without data-compact: draw visible differences with CSS", () => {
+    const html = renderToStaticMarkup(frame());
+    expect(html).toContain('data-layout="wide"');
+    expect(html).not.toContain("data-compact");
+    // The named containers a region's content draws its forms by, right
+    // at first paint.
+    const tag = (slot: string) =>
+      new RegExp(`<[a-z]+[^>]*data-slot="${slot}"[^>]*>`).exec(html)?.[0] ?? "";
+    expect(tag("stage-frame-bar")).toContain("@container/stage-bar");
+    expect(tag("stage-frame-rail")).toContain("@container/stage-rail");
+    expect(tag("stage-frame-inspector")).toContain(
+      "@container/stage-inspector",
+    );
   });
 
   it("is only for the parts of a frame", () => {
@@ -286,7 +301,7 @@ describe("StageFrame regions", () => {
     expect(rail().hasAttribute("inert")).toBe(true);
     expect(stage().hasAttribute("inert")).toBe(true);
     expect(inspector().hasAttribute("inert")).toBe(true);
-    expect(divider().hasAttribute("inert")).toBe(true);
+    expect(divider().closest("[inert]")).toBe(inspector());
     expect(q('[data-slot="stage-frame-bar"]').closest("[inert]")).toBeNull();
     expect(q('[data-slot="stage-frame-banner"]').closest("[inert]")).toBeNull();
     expect(q('[data-slot="stage-frame"]').getAttribute("aria-busy")).toBe(
@@ -530,5 +545,86 @@ describe("the inspector across breakpoints (Review Focus 1)", () => {
     await resizeWindow(1920);
     expect(counter()).toBe(first);
     expect(counter().textContent).toBe("Count 3");
+  });
+});
+
+describe("the divider takes no width", () => {
+  it("lies over the inspector's start edge, inside the aside", async () => {
+    await mount(frame());
+    expect(inspector().contains(divider())).toBe(true);
+    expect(divider().className).toContain("absolute");
+    // Centred on the inspector's 1 px border (its outer edge).
+    expect(divider().className).toContain("-left-[9px]");
+  });
+});
+
+describe("focus in a region the frame hides (Review Focus 1)", () => {
+  /** A text field that keeps what was typed (a stateful child). */
+  function Field({ label }: { label: string }) {
+    const [value, setValue] = useState("");
+    return (
+      <input
+        aria-label={label}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+      />
+    );
+  }
+
+  it("opens a collapsed inspector that holds the focus when the sheet becomes docked again", async () => {
+    width = 768;
+    const onInspectorCollapsedChange = vi.fn();
+    await mount(
+      frame({
+        inspector: <Field label="Title" />,
+        inspectorCollapsed: true,
+        onInspectorCollapsedChange,
+      }),
+    );
+    const input = q<HTMLInputElement>('input[aria-label="Title"]');
+    input.focus();
+    await resizeWindow(1024);
+    expect(onInspectorCollapsedChange).toHaveBeenCalledWith(false);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("opens a collapsed rail that holds the focus", async () => {
+    width = 768;
+    const onRailCollapsedChange = vi.fn();
+    await mount(
+      frame({
+        rail: <Field label="Slide name" />,
+        railCollapsed: true,
+        onRailCollapsedChange,
+      }),
+    );
+    q<HTMLInputElement>('input[aria-label="Slide name"]').focus();
+    await resizeWindow(1280);
+    expect(onRailCollapsedChange).toHaveBeenCalledWith(false);
+  });
+
+  it("leaves collapsed regions alone when the focus is elsewhere", async () => {
+    width = 768;
+    const onInspectorCollapsedChange = vi.fn();
+    const onRailCollapsedChange = vi.fn();
+    await mount(
+      frame({
+        inspectorCollapsed: true,
+        railCollapsed: true,
+        onInspectorCollapsedChange,
+        onRailCollapsedChange,
+      }),
+    );
+    q<HTMLButtonElement>('[data-slot="stage-frame-bar"] button').focus();
+    await resizeWindow(1280);
+    expect(onInspectorCollapsedChange).not.toHaveBeenCalled();
+    expect(onRailCollapsedChange).not.toHaveBeenCalled();
+  });
+
+  it("hands a focused divider's focus to the inspector below 1,440 px", async () => {
+    await mount(frame());
+    divider().focus();
+    await resizeWindow(1439);
+    expect(document.activeElement).toBe(inspector());
   });
 });

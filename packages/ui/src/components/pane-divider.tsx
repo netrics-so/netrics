@@ -53,6 +53,11 @@ export type PaneDividerProps = NativeAttributes & {
   onCommit: (value: number) => void;
   /** Out of use for now (a busy frame): no focus, no pointer. */
   inert?: boolean;
+  /**
+   * Laid over a pane's edge that draws its own line (StageFrame): the
+   * hairline and the grip show only on hover, focus and drag.
+   */
+  overlay?: boolean;
   className?: string;
 };
 
@@ -72,6 +77,7 @@ export function PaneDivider(props: PaneDividerProps) {
     onDraggingChange,
     onCommit,
     inert,
+    overlay = false,
     className,
     ...native
   } = props;
@@ -176,6 +182,7 @@ export function PaneDivider(props: PaneDividerProps) {
         data-slot={`${slotPrefix}-line`}
         className={cn(
           "absolute inset-y-0 w-px bg-line transition-colors duration-fast ease-standard",
+          overlay && "bg-transparent",
           "group-hover/handle:bg-line-strong group-focus-visible/handle:bg-line-strong group-data-dragging/handle:bg-accent",
         )}
       />
@@ -185,6 +192,8 @@ export function PaneDivider(props: PaneDividerProps) {
         className={cn(
           // --ink-faint: at least 3:1 on the surface in both themes.
           "relative h-8 w-1 self-center rounded-full bg-ink-faint transition-colors duration-fast ease-standard",
+          overlay &&
+            "opacity-0 transition-[background-color,opacity] group-hover/handle:opacity-100 group-focus-visible/handle:opacity-100 group-data-dragging/handle:opacity-100",
           "group-hover/handle:bg-ink-muted group-focus-visible/handle:bg-ink-muted group-data-dragging/handle:bg-accent",
         )}
       />
