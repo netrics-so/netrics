@@ -6,7 +6,7 @@ import { renderI18n } from "@/lib/i18n/test-render";
 
 import { formatRatio } from "@/lib/studio-formats";
 
-import { FormatAttention } from "./format-attention";
+import { FormatAttention } from "../format-attention";
 
 // The Studio header's readability summary (ADR 0017 section 6, #280).
 
