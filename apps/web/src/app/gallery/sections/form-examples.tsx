@@ -1041,7 +1041,7 @@ export function GroupedChoices() {
   const shop = t("grouped.shop");
   const manual = t("grouped.manual");
   return (
-    <div className="grid min-w-0 gap-x-10 gap-y-5 compact:grid-cols-2">
+    <div className="grid min-w-0 grid-cols-1 gap-x-10 gap-y-5 compact:grid-cols-2">
       <Field label={t("grouped.theme")}>
         <Select
           options={[

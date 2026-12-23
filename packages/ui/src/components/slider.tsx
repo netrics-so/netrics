@@ -86,12 +86,13 @@ export function Slider({
       disabled={disabled}
       thumbAlignment="edge"
       data-slot="slider"
-      className="flex min-w-0 flex-col gap-1.5 data-disabled:opacity-45"
+      className="flex min-w-0 flex-col gap-1.5"
     >
       <div className="flex min-w-0 items-baseline justify-between gap-3">
         <SliderPrimitive.Label
           data-slot="slider-label"
-          className={cn(FIELD_LABEL, "min-w-0")}
+          // Disabled: the label turns muted (still 4.5:1), the track fades.
+          className={cn(FIELD_LABEL, "min-w-0 data-disabled:text-ink-muted")}
         >
           {label}
         </SliderPrimitive.Label>
@@ -105,7 +106,7 @@ export function Slider({
       </div>
       <SliderPrimitive.Control
         data-slot="slider-control"
-        className="flex h-11 w-full touch-none items-center select-none phone:h-8 data-disabled:cursor-not-allowed"
+        className="flex h-11 w-full touch-none items-center select-none phone:h-8 data-disabled:cursor-not-allowed data-disabled:opacity-45"
       >
         <SliderPrimitive.Track className="relative h-1.5 w-full rounded-full bg-fill">
           <SliderPrimitive.Indicator className="rounded-full bg-ink" />

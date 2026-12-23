@@ -162,10 +162,10 @@ export default async function GalleryPage({
         <div className="narrow:col-span-2">
           <EditorPartsSection />
         </div>
-        <div className="narrow:col-span-2">
+        <div className="min-w-0 narrow:col-span-2">
           <InspectorPanelsSection />
         </div>
-        <div className="narrow:col-span-2">
+        <div className="min-w-0 narrow:col-span-2">
           <InspectorControlsSection />
         </div>
       </div>

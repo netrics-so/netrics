@@ -32,7 +32,10 @@ function useText() {
   return useT("gallery.inspector");
 }
 
-/** The region the Studio gives the panel: a fixed width, a fixed height. */
+/**
+ * The region the Studio gives the panel: a fixed width (304 or 480 px,
+ * less where the screen is narrower), a fixed height.
+ */
 function Region({
   width,
   children,
@@ -44,8 +47,8 @@ function Region({
     <div
       className={
         width === "narrow"
-          ? "h-[34rem] w-76 max-w-full overflow-hidden rounded-card ring-1 ring-line"
-          : "h-[34rem] w-120 max-w-full overflow-hidden rounded-card ring-1 ring-line"
+          ? "h-[34rem] w-full max-w-76 overflow-hidden rounded-card ring-1 ring-line"
+          : "h-[34rem] w-full max-w-120 overflow-hidden rounded-card ring-1 ring-line"
       }
     >
       {children}

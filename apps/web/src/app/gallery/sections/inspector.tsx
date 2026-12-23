@@ -14,15 +14,21 @@ export async function InspectorPanelsSection() {
   return (
     <GallerySection name="inspector" heading={t("heading")}>
       <div className="flex min-w-0 flex-wrap items-start gap-x-8 gap-y-8">
-        <GalleryGroup label={t("short")}>
-          <ShortPanel />
-        </GalleryGroup>
-        <GalleryGroup label={t("long")}>
-          <LongPanel />
-        </GalleryGroup>
-        <GalleryGroup label={t("wide")}>
-          <SectionsPanel />
-        </GalleryGroup>
+        <div className="w-full max-w-76">
+          <GalleryGroup label={t("short")}>
+            <ShortPanel />
+          </GalleryGroup>
+        </div>
+        <div className="w-full max-w-76">
+          <GalleryGroup label={t("long")}>
+            <LongPanel />
+          </GalleryGroup>
+        </div>
+        <div className="w-full max-w-120">
+          <GalleryGroup label={t("wide")}>
+            <SectionsPanel />
+          </GalleryGroup>
+        </div>
       </div>
     </GallerySection>
   );

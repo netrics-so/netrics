@@ -81,7 +81,7 @@ function NumberExample({
 export function NumberFieldStates() {
   const t = useText();
   return (
-    <div className="grid min-w-0 gap-x-6 gap-y-6 phone:grid-cols-2 narrow:grid-cols-3">
+    <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-6 phone:grid-cols-2 narrow:grid-cols-3">
       <GalleryState caption={t("empty")}>
         <NumberExample
           label={t("duration")}
@@ -138,7 +138,7 @@ export function SliderStates() {
   const [logo, setLogo] = useState(64);
   const percent = (value: number) => t("percent", { value });
   return (
-    <div className="grid min-w-0 gap-x-6 gap-y-6 phone:grid-cols-2 narrow:grid-cols-3">
+    <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-6 phone:grid-cols-2 narrow:grid-cols-3">
       <Slider
         label={t("dim")}
         value={dim}
@@ -185,7 +185,7 @@ export function SegmentStates() {
   const [theme, setTheme] = useState<string | null>("system");
   const [display, setDisplay] = useState<string | null>("screen");
   return (
-    <div className="grid min-w-0 gap-x-6 gap-y-6 phone:grid-cols-2 narrow:grid-cols-3">
+    <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-6 phone:grid-cols-2 narrow:grid-cols-3">
       <GalleryState caption={t("iconsOnly")}>
         <SegmentedControl
           label={t("view")}
