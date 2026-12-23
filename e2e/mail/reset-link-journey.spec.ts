@@ -142,7 +142,7 @@ test("the mailed link opens /reset-password with a token; a new password is set;
   expect((await page.request.get("/v1/me")).status()).toBe(200);
 });
 
-test("GET /reset-password, /setup, /invite/x and /confirm-email answer with Referrer-Policy: no-referrer and Cache-Control: no-store", async ({
+test("GET and POST /reset-password, /setup, /invite/x, /confirm-email and /login (with an invitation in next) answer with Referrer-Policy: no-referrer and Cache-Control: no-store", async ({
   page,
 }) => {
   // Their URLs hold single-use tokens (spec "One change to the web
@@ -165,6 +165,9 @@ test("GET /reset-password, /setup, /invite/x and /confirm-email answer with Refe
     "/setup?token=header-check",
     "/invite/header-check",
     "/confirm-email?token=header-check",
+    // Sign-in carries an invitation's address in `next`.
+    "/login?next=%2Finvite%2Fheader-check",
+    "/login",
   ]) {
     expectTokenHeaders(
       await page.request.get(path, { maxRedirects: 0 }),
@@ -177,6 +180,7 @@ test("GET /reset-password, /setup, /invite/x and /confirm-email answer with Refe
     "/reset-password?token=header-check",
     "/setup?token=header-check",
     "/confirm-email?token=header-check",
+    "/login?next=%2Finvite%2Fheader-check",
   ]) {
     expectTokenHeaders(
       await page.request.post(path, {
@@ -187,8 +191,10 @@ test("GET /reset-password, /setup, /invite/x and /confirm-email answer with Refe
     );
   }
   // And a page without a token keeps the site's policy.
-  const login = await page.request.get("/login", { maxRedirects: 0 });
-  expect(login.headers()["referrer-policy"]).toBe(
+  const forgot = await page.request.get("/forgot-password", {
+    maxRedirects: 0,
+  });
+  expect(forgot.headers()["referrer-policy"]).toBe(
     "strict-origin-when-cross-origin",
   );
 });

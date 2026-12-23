@@ -27,9 +27,10 @@ export function SettingsView({
   automaticLanguage: string;
   /**
    * Whether the installation fetches exchange rates: without them the
-   * stored currency is not used, and amounts show per currency.
+   * stored currency is not used, and amounts show per currency. Null when
+   * that could not be read: the stored choice, without the "off" line.
    */
-  ratesEnabled: boolean;
+  ratesEnabled: boolean | null;
 }) {
   const t = useT("workspaceSettings");
   return (
@@ -73,7 +74,7 @@ export function SettingsView({
                 {
                   id: "currency",
                   term: t("currency.label"),
-                  ...(ratesEnabled
+                  ...(ratesEnabled !== false
                     ? {
                         value: workspace.displayCurrency
                           ? t("currency.convertedTo", {

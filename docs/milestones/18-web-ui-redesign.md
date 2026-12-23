@@ -640,11 +640,14 @@ one more (#1205) the API's behaviour:
   link (204 also for a confirmed account and without mail, nothing sent
   then); `PATCH /v1/me/email` moves an unconfirmed account to another
   address, the login record and the app's user row in one transaction with
-  the installation audit event `auth.email_changed`, and mails the new
+  the installation audit event `auth.email_changed` (the same transaction
+  deletes the account's outstanding password-reset links), and mails the new
   address (403 `email_confirmation_off` without mail, 403
   `email_already_confirmed`, one 400 `email_unusable`). Both draw on one
   budget in `email_confirmation_sends`: 5 mails in 15 minutes per account
-  and per client address, sign-up's own mail counted as the first (429
+  and per client address, sign-up's own mail counted as the first but never
+  refused (sign-ups themselves are bounded only by the sign-up rate limit,
+  20 in 10 minutes per client address) (429
   `email_send_limit`), and at most 3 changes per account in 24 hours, an
   attempt refused as taken included (429 `email_change_limit`); a mail
   that is not delivered answers 502 `email_delivery_failed`. The library's
@@ -1203,14 +1206,24 @@ its drawing, which the probe does not read), the order follows the page
 it, the primary button, the quiet links, the footer; in the shell the skip
 link first), and the table rows show their focus on the row. In that German
 pass focus left all three flyouts it opened (member, invite, project) after
-their last control. A dedicated check afterwards, on a quiet stack, found
-focus contained in every case: the member, invite, project and new-workspace
-flyouts, English and German, at 1,280 and 375 px, two full cycles of Tab and
-of Shift+Tab each (22 to 42 presses per flyout), plus a replay of the first
-pass's timing; focus never left a flyout. The first pass read focus
-immediately after each press, while the full journey suite ran on the same
-servers at a load average near 100; the escape is taken to be an artefact of
-that run, its cause not proven. The first run once per language at 375 px
+their last control: Tab put it on the flyout's focus guard, then on the page
+(`body`), then on the shell's skip link behind the flyout, where it rested
+for two presses before it came back to "Close" (#1399). The pass ran while
+the full journey suite used the same servers. A dedicated check afterwards,
+on a quiet stack, found focus contained in every case (the member, invite,
+project and new-workspace flyouts, English and German, at 1,280 and 375 px,
+two full cycles of Tab and of Shift+Tab each), but with time between the
+presses it could not show the cause. The cause is the library's: Base UI
+(1.9) moves the focus from a guard at the layer's edge to the first or last
+control in the next animation frame, and it marked the page behind only
+`aria-hidden`, not `inert`; a second Tab inside that frame, which a busy
+machine or key repeat makes likely, reached the first control of the page
+behind. Fixed in the stage's fix wave: while a Flyout, Modal, Drawer or the
+command palette is open, everything behind it is `inert`
+(`packages/ui/src/lib/inert-outside.ts`), so the browser never puts the
+focus there, whatever the timing; a journey presses Tab twice inside one
+held frame at both edges of a flyout and never lands behind it
+(`e2e/shell-layers-trap.spec.ts`). The first run once per language at 375 px
 through the pages (create account, name your workspace, the Overview): no
 overflow. On the `mail` stack, once per language at 1,280 and 375 px (52
 screenshots): sign-up with the terms box (refused unticked, with the box's
@@ -1249,12 +1262,12 @@ error strip with "Try again" and "Back to your workspaces", #1396).
 | The first run: "Get started", demo data, Hide                              | Met; the chips "Next step" and "Demo data added" look alike (owner)                                                                                                    | Owner               |
 | Team: members, invitations, member and invite flyouts                      | Met; three-line rows on phones, as corrected                                                                                                                           | –                   |
 | Projects: tiles, table, flyout, archived                                   | Met                                                                                                                                                                    | –                   |
-| Settings: one form, danger card                                            | Met; the only workspace's disabled delete has no visible reason at rest (owner)                                                                                        | Owner               |
+| Settings: one form, danger card                                            | Met; the only workspace's disabled delete says its reason in the card (fix wave)                                                                                       | –                   |
 | The site frame: Account, Status, not found, `/devices/approve`             | Met                                                                                                                                                                    | –                   |
 | Not found and errors outside the shell; the global error                   | Met; as a member the TV, Studio and kiosk 404s and the TV error line are bare; the Studio's error is the old strip; the global error is English on a failed first load | #1393, #1390, #1396 |
 | Notices outside the shell and the deployment notice                        | Met in the `mail` walk (resend notice in the bottom bar); the deployment notice by its baselines and journeys                                                          | –                   |
 | No horizontal scrolling at 320 px                                          | Met on every walked page, both themes and languages                                                                                                                    | –                   |
-| Keyboard only                                                              | Met                                                                                                                                                                    | –                   |
+| Keyboard only                                                              | Met; the flyouts' focus trap held only with time between presses until the fix wave made the page behind an open layer inert                                           | #1399               |
 | TV, kiosk and Studio canvas baselines unchanged                            | Met: byte-identical to the stage's start                                                                                                                               | –                   |
 
 Not done, for the owner (a headless browser cannot):
@@ -1285,26 +1298,25 @@ Open issues of the stage, one line each, with the stage that owns them:
 - #1372 (stage 5): two Data area helpers still read `DataTable`'s markup
   instead of its `ref`.
 - #1373 (CI): walk first setup through the web page in the `selfhost` job.
-- #1378 (final review's fix wave): a list refresh while a URL-state
-  flyout is open breaks opening by URL after Back.
 - #1383 (CI): a guard that the `netrics-tv` path filter covers every file
   the Swift tests read.
 - #1390 (stage 5): TV mode and the Studio answer an unknown dashboard
   with 200 instead of 404.
 - #1392 (CI): the one-off failures of this stage that passed on a re-run,
   to de-flake together.
-- #1393 (final review's fix wave or stage 5): the global error page is
-  English for a German person when the first load fails.
+- #1393 (stage 5): the global error page is English for a German person
+  when the first load fails.
 - #1396 (stage 5): the Studio's render error is still the old unstyled
   strip.
 - #1397 (server): `POST …/demo` adds a second demo when the workspace
   already has one.
-- #1398 (stage 5 or the final review's fix wave): the Overview's header
-  shows the role in lowercase ("Your role: owner") in English.
 - #1220 (package): small items from the reviews; this stage's deferred
   review findings go to the stage's final review.
 
-Filed at the close-out: #1392, #1393, #1396, #1397 and #1398 (above).
+Filed at the close-out: #1392, #1393, #1396, #1397, #1398 and #1399. The
+stage's fix wave closed #1378 (a refresh while a URL-state flyout is open),
+#1398 (the Overview's role in lowercase) and #1399 (the flyouts' focus
+trap under load).
 
 The stage 1 known gaps owned by stage 4 (tokens outside the root layout,
 the account page's sign-out error) are closed and removed above.
@@ -1585,6 +1597,11 @@ protection and no ruleset today). As a ruleset on the default branch
   `e2e` and `visual` are the aggregating jobs (green only when every
   shard and engine is); `docker` reports one check per architecture, so
   both are named.
+- Require branches to be up to date before merging: two pull requests
+  green against an older `main` can otherwise combine into a red `main`,
+  and a `main` push deploys (it happened once on the integration branch,
+  where no run follows a merge). `main` merges are rare, so the extra run
+  a behind pull request needs costs little there.
 - `netrics-tv`: proposed as required. On a pull request that changes
   none of its four paths (`apps/netrics-tv`, `packages/domain/test-vectors`,
   `apps/server/src/devices/fixtures/compare-legacy-payloads.json`,

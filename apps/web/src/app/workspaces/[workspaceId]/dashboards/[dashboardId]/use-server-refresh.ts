@@ -1,7 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 
 /** How long the reachability probe may take before it counts as offline. */
 export const PROBE_TIMEOUT_MS = 5_000;
@@ -33,6 +34,8 @@ export async function webReachable(
  * Re-renders the page's server components on an interval while the tab is
  * visible, so connection health (stale markers) and, on a TV, the
  * dashboard's tiles stay current. Client state (an open editor) is kept.
+ * A tick while a URL-state flyout is open ("Show on screens") is skipped
+ * (useRouteRefresh): the next one after it closes reads the page.
  *
  * Only when the web app answers: a refresh whose server request fails makes
  * Next.js fall back to a full browser navigation, which on a wall screen
@@ -43,7 +46,7 @@ export async function webReachable(
  * Returns whether the last probe reached the web app (true until one fails).
  */
 export function useServerRefresh(intervalMs = 60_000): boolean {
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const [reachable, setReachable] = useState(true);
   useEffect(() => {
     let alive = true;
@@ -55,7 +58,7 @@ export function useServerRefresh(intervalMs = 60_000): boolean {
         .then((ok) => {
           if (!alive) return;
           setReachable(ok);
-          if (ok) router.refresh();
+          if (ok) refreshRoute({ periodic: true });
         })
         .finally(() => {
           running = false;
@@ -69,6 +72,6 @@ export function useServerRefresh(intervalMs = 60_000): boolean {
       clearInterval(timer);
       window.removeEventListener("online", tick);
     };
-  }, [router, intervalMs]);
+  }, [refreshRoute, intervalMs]);
   return reachable;
 }

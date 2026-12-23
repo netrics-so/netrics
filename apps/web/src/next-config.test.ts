@@ -4,8 +4,9 @@ import nextConfig from "../next.config";
 
 /*
  * The web server's own headers (spec "One change to the web server's own
- * headers", Review Focus 5): the four entry pages whose URLs hold a
- * single-use token are served with no referrer and no store, as the
+ * headers", Review Focus 5): the entry pages whose URLs hold a
+ * single-use token, sign-in included (its `next` can hold an invitation's
+ * link), are served with no referrer and no store, as the
  * OAuth callbacks are. Next applies every matching entry in order and a
  * later one wins for the same header, so each must come after the
  * catch-all that sets `strict-origin-when-cross-origin`.
@@ -16,10 +17,11 @@ const TOKEN_PAGES = [
   "/setup",
   "/invite/:path*",
   "/confirm-email",
+  "/login",
 ];
 
 describe("next.config headers", () => {
-  it("each of the four sources carries Referrer-Policy no-referrer and Cache-Control no-store, and comes after the catch-all entry", async () => {
+  it("each token page carries Referrer-Policy no-referrer and Cache-Control no-store, and comes after the catch-all entry", async () => {
     const entries = await nextConfig.headers!();
     const catchAll = entries.findIndex((entry) => entry.source === "/:path*");
     expect(catchAll).toBeGreaterThanOrEqual(0);

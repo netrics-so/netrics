@@ -75,8 +75,10 @@ export function ConfirmStep({ email: serverEmail }: { email: string }) {
     void step.resend();
   }
 
-  const message =
-    last === "resend" ? (error ?? form.formError) : (form.formError ?? error);
+  // After a resend only its own outcome shows: a change's earlier failure
+  // ("could not be sent") would contradict "Sent again". A change clears
+  // the resend's failure itself (useAddressConfirmation).
+  const message = last === "resend" ? error : (form.formError ?? error);
   const waiting = step.cooldown > 0;
   return (
     <EntryBlock

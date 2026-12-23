@@ -47,12 +47,13 @@ async function open(
     kind: "changed",
   }),
   member: Member = dana,
+  onlyOwner = false,
 ) {
   ({ unmount } = await mountI18n(
     <MemberFlyout
       member={member}
       actor={{ userId: ID(99), role: actorRole }}
-      onlyOwner={false}
+      onlyOwner={onlyOwner}
       busy={false}
       onOpenChange={() => {}}
       onChangeRole={change}
@@ -123,6 +124,28 @@ describe("MemberFlyout", () => {
     await open("admin", undefined, { ...dana, role: "owner" });
     expect(radios()).toHaveLength(0);
     expect(flyout().textContent).toContain(t.flyout.readOnlyOwner);
+  });
+
+  it("the own row says who could change the role: another owner or admin, another owner, or for the only owner how to get one", async () => {
+    const self = (role: WorkspaceRole): Member => ({
+      ...dana,
+      userId: ID(99),
+      role,
+    });
+    for (const [role, onlyOwner, line] of [
+      ["editor", false, t.flyout.readOnlySelf],
+      ["admin", false, t.flyout.readOnlySelf],
+      ["owner", false, t.flyout.readOnlySelfOwner],
+      ["owner", true, t.onlyOwner],
+    ] as const) {
+      await open(role, undefined, self(role), onlyOwner);
+      expect(flyout().textContent, `${role} ${onlyOwner}`).toContain(line);
+      if (role === "owner")
+        expect(flyout().textContent).not.toContain(t.flyout.readOnlySelf);
+      await unmount?.();
+      unmount = null;
+      document.body.innerHTML = "";
+    }
   });
 
   it("only roleOptionsForTarget's roles are offered, each with its sentence", async () => {

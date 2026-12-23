@@ -9,9 +9,9 @@ import { Icon, type IconName } from "@netrics/ui/components/icon";
 import { Section } from "@netrics/ui/components/section";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import {
   appPortfolioHref,
   developerPortfolioHref,
@@ -105,7 +105,7 @@ export function TemplateCards({
   const t = useT("templatesPage");
   const storesT = useT("storeTemplate");
   const developerT = useT("developerTemplate");
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const [retrying, startRetry] = useTransition();
 
   const cards: {
@@ -159,7 +159,7 @@ export function TemplateCards({
               size="small"
               icon="refresh"
               loading={retrying}
-              onClick={() => startRetry(() => router.refresh())}
+              onClick={() => startRetry(() => refreshRoute())}
             >
               {t("retry")}
             </Button>

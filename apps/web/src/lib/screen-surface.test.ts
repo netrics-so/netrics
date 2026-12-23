@@ -14,8 +14,9 @@ describe("screenSurface", () => {
     ["", "unknown"],
     [null, "unknown"],
     [undefined, "unknown"],
-    ["/kiosk", null],
-    ["/kiosk/", null],
+    ["/kiosk", "kiosk"],
+    ["/kiosk/", "kiosk"],
+    ["/kiosks", null],
     ["/workspaces/w1/dashboards/d1", null],
     ["/workspaces/w1/dashboards/d1/tvx", null],
     ["/workspaces/w1/dashboards/tv", null],
@@ -29,9 +30,11 @@ describe("screenSurface", () => {
   it("a wall is TV mode, a kiosk address, or an address that could not be read", () => {
     expect(isWallScreen("/workspaces/w1/dashboards/d1/tv")).toBe(true);
     expect(isWallScreen("/kiosk/nope")).toBe(true);
+    expect(isWallScreen("/kiosk")).toBe(true);
     expect(isWallScreen("")).toBe(true);
     expect(isWallScreen(null)).toBe(true);
     expect(isWallScreen("/workspaces/w1/dashboards/d1/studio")).toBe(false);
     expect(isWallScreen("/workspaces/w1/dashboards/d1")).toBe(false);
+    expect(isWallScreen("/workspaces/1")).toBe(false);
   });
 });

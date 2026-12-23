@@ -118,17 +118,20 @@ describe("DeployWatcher", () => {
     expect(view.current?.notice.title).toBe(t("deployNotice.waiting"));
   });
 
-  it("on a kiosk path nothing is pushed", async () => {
-    stubLocation("/kiosk");
-    const options = await mount();
-    await act(async () => options.deferToNavigation());
-    expect(view.current).toBeNull();
-    // reloadWithNotice is deploy-skew's choice for the app, never the
-    // kiosk's; were it called there, it reloads without a word.
-    await act(async () => options.reloadWithNotice());
-    expect(reload).toHaveBeenCalledOnce();
-    expect(view.current).toBeNull();
-  });
+  it.each(["/kiosk", "/workspaces/w1/dashboards/d1/tv"])(
+    "on a wall screen (%s) nothing is pushed",
+    async (path) => {
+      stubLocation(path);
+      const options = await mount();
+      await act(async () => options.deferToNavigation());
+      expect(view.current).toBeNull();
+      // reloadWithNotice is deploy-skew's choice for the app, never a
+      // wall's; were it called there, it reloads without a word.
+      await act(async () => options.reloadWithNotice());
+      expect(reload).toHaveBeenCalledOnce();
+      expect(view.current).toBeNull();
+    },
+  );
 });
 
 describe("deploy notice", () => {

@@ -34,7 +34,7 @@ export function EntryAccount({ email }: { email: string }) {
         {t("signOut")}
       </Button>
       {failed ? (
-        <span role="status" className="basis-full text-bad">
+        <span role="alert" className="basis-full text-bad">
           {t("signOutFailed")}
         </span>
       ) : null}

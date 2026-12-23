@@ -1039,7 +1039,7 @@ test("an admin cannot replace an owner invitation: the field says why, nothing i
 // The states without a baseline (plan "Global Constraints"), each checked
 // by axe in the light and the dark theme and at 320 px: the invite flyout
 // with a field error, its "shown once" state, the empty invitations
-// state, the revoke question (Task 21), and Task 20's role, remove and
+// state, the revoke and replace questions (Task 21), and Task 20's role, remove and
 // leave questions and the member flyout with a refusal.
 test("axe: the invite flyout with an error, the shown link, the empty invitations, and the questions of the Team page, light and dark", async ({
   page,
@@ -1141,6 +1141,28 @@ test("axe: the invite flyout with an error, the shown link, the empty invitation
     await expect(page.getByRole("alertdialog")).toBeVisible();
     await check(dialog);
     await closeQuestion();
+
+    // The replace question (Task 21): the same address invited again,
+    // opened over the invite flyout as at "replacing an open invitation".
+    const again = await openInviteFlyout(page, locale, workspaceId!);
+    await again.getByLabel(t.email, { exact: true }).fill(invitee);
+    await again
+      .getByRole("button", { name: words.invite, exact: true })
+      .click();
+    await expect(
+      page.getByRole("alertdialog", {
+        name: fill(t.replaceTitle, { email: invitee }),
+      }),
+    ).toBeVisible();
+    await check(dialog);
+    await closeQuestion();
+    // The typed address is unsaved: closing asks, Discard closes.
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: common(locale).discard, exact: true })
+      .click();
+    await expect(again).toHaveCount(0);
 
     // Task 20's questions: change role (lower), remove, leave.
     // (Also after the shown link closed: the list is read again only

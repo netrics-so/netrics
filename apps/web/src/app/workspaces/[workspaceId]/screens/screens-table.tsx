@@ -24,7 +24,6 @@ import {
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import { sortRows } from "@netrics/ui/lib/sort-rows";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -40,6 +39,7 @@ import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
 import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { useUrlState } from "@/components/page/use-url-state";
 import { apiErrorMessage, revokeDevice } from "@/lib/api";
 import { dashboardHref } from "@/lib/build-links";
@@ -262,7 +262,7 @@ export function ScreensTable({
   const t = useT("screens");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const confirm = useConfirmation();
   const canManage = manageReason === null;
@@ -393,7 +393,7 @@ export function ScreensTable({
     moveFocusAfter(row.id, next?.id ?? null);
     markRevoked(row.id);
     notify({ kind: "success", title: t("revoked", { name: row.name }) });
-    router.refresh();
+    refreshRoute();
   }
 
   /**
@@ -623,7 +623,7 @@ export function ScreensTable({
           initial={pairInitial}
           onPaired={(screen) => {
             setPairedHere(screen.deviceId);
-            router.refresh();
+            refreshRoute();
           }}
         />
       ) : null}

@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
+
 /** Where to go after the change; without it the page stays. */
 export type SourcesChangedNext = { href: string; replace?: boolean };
 
@@ -12,7 +14,7 @@ export type SourcesChangedNext = { href: string; replace?: boolean };
  * or its settings saved. The bell and the Data badge (`failingSources`)
  * come from the workspace layout, and a client navigation between pages
  * under that layout renders only the page, so the layout's list would
- * stay as it was until a reload. `router.refresh()` renders the layout
+ * stay as it was until a reload. `refreshRoute()` renders the layout
  * again with the page.
  *
  * Every mutation of a source calls it once it succeeded, with the page to
@@ -24,6 +26,7 @@ export type SourcesChangedNext = { href: string; replace?: boolean };
  */
 export function useSourcesChanged(): (next?: SourcesChangedNext) => void {
   const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   return useCallback(
     (next?: SourcesChangedNext) => {
       const navigated = next
@@ -31,9 +34,9 @@ export function useSourcesChanged(): (next?: SourcesChangedNext) => void {
           ? router.replace(next.href)
           : router.push(next.href)
         : undefined;
-      router.refresh();
+      refreshRoute();
       return navigated;
     },
-    [router],
+    [router, refreshRoute],
   );
 }

@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { ApiError, setActiveProject } from "@/lib/api";
 
 /** How a project switch ended. */
@@ -59,11 +59,23 @@ export interface ProjectSwitch {
  * instance and hands it to the switchers (rail and drawer) and the
  * palette, and a lock refuses a second call even in the same tick.
  */
+/**
+ * AppShell's instance, for a page that switches too (Projects' "Show only
+ * this project"): one lock for the shell's switchers, the palette and the
+ * page, and the switcher shows the page's switch as pending.
+ */
+export const ShellProjectSwitch = createContext<ProjectSwitch | null>(null);
+
+/** AppShell's project switch; null outside the shell. */
+export function useShellProjectSwitch(): ProjectSwitch | null {
+  return useContext(ShellProjectSwitch);
+}
+
 export function useProjectSwitch(
   workspaceId: string,
   storedId: string | null,
 ): ProjectSwitch {
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const [activeId, setActiveId] = useState(storedId);
   const [pending, setPending] = useState<string | null>(null);
   const [failed, setFailed] = useState<ProjectSwitch["failed"]>(null);
@@ -90,7 +102,7 @@ export function useProjectSwitch(
       let outcome: ProjectSwitchOutcome;
       try {
         outcome = await switchProject(workspaceId, projectId, () =>
-          router.refresh(),
+          refreshRoute(),
         );
       } finally {
         running.current = false;

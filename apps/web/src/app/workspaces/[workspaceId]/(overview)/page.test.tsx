@@ -177,6 +177,12 @@ describe("the Overview page", () => {
     });
   });
 
+  it("names the role capitalised in its header line, as Team and Settings do (#1398)", async () => {
+    const html = await render();
+    expect(html).toMatch(/ · Your role: Owner</);
+    expect(html).not.toContain("Your role: owner");
+  });
+
   it("with a project, lists only the screens that show its dashboards", async () => {
     const html = await render();
     expect(html).toContain("Lobby TV");

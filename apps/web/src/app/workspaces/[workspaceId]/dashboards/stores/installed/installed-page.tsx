@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
 import type {
@@ -21,6 +20,7 @@ import { PageState } from "@netrics/ui/components/page-state";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 
 import { RouteTabs } from "@/components/page/route-tabs";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import {
   INSTALL_TABS,
@@ -139,7 +139,7 @@ export function InstalledPage({
   const status = useT("templatesPage");
   const updates = useT("storeUpdate");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const [retrying, startRetry] = useTransition();
   const tab: InstallTab = data.tab;
 
@@ -214,7 +214,7 @@ export function InstalledPage({
             <Button
               icon="refresh"
               loading={retrying}
-              onClick={() => startRetry(() => router.refresh())}
+              onClick={() => startRetry(() => refreshRoute())}
             >
               {t("retry")}
             </Button>

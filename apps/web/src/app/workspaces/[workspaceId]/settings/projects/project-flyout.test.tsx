@@ -7,7 +7,7 @@ import type { Locale } from "@netrics/domain";
 
 import { ApiError } from "@/lib/api";
 import { mountI18n } from "@/lib/i18n/test-render";
-import { typeInto } from "@/test/interact";
+import { settle, typeInto } from "@/test/interact";
 import { commonEn } from "@/messages/common/en";
 import { settingsDe } from "@/messages/settings/de";
 import { settingsEn } from "@/messages/settings/en";
@@ -135,6 +135,15 @@ describe("ProjectFlyout", () => {
       kind: "success",
       title: "Renamed to Mobile.",
     });
+  });
+
+  it("spaces added at the ends are no change: closing asks nothing", async () => {
+    await open(apps);
+    await typeInto(field(), "Mobile apps ");
+    await act(async () => button(commonEn.common.cancel)!.click());
+    await settle();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("a failure is the form's Banner, and the name is kept", async () => {

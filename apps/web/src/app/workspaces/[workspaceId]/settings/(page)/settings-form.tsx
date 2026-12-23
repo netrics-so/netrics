@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { ZodError } from "zod";
 
@@ -16,8 +15,10 @@ import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { PageHeader } from "@netrics/ui/components/page-header";
 import { Select } from "@netrics/ui/components/select";
+import { isComposing } from "@netrics/ui/lib/composing";
 
 import { FormFailure, useUnchangedReason } from "@/components/form-flyout";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { ApiError, apiErrorMessage, updateWorkspace } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
@@ -78,7 +79,7 @@ export function SettingsForm({
   const t = useT("workspaceSettings");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const ids = useId();
   const fieldId = (field: keyof SettingsDraft) => `${ids}-${field}`;
@@ -163,7 +164,7 @@ export function SettingsForm({
       // the request ran stays a change.
       setStored(settingsDraft(saved.workspace));
       notify({ kind: "success", title: t("saved") });
-      router.refresh();
+      refreshRoute();
     } catch (cause) {
       const code =
         cause instanceof ApiError
@@ -251,7 +252,12 @@ export function SettingsForm({
                     onChange={(event) => change({ name: event.target.value })}
                     onKeyDown={(event) => {
                       // Enter saves, as in any form; the Save is the header's.
-                      if (event.key !== "Enter") return;
+                      // Not the Enter that ends an input method's composition.
+                      if (
+                        event.key !== "Enter" ||
+                        isComposing(event.nativeEvent)
+                      )
+                        return;
                       event.preventDefault();
                       void save();
                     }}

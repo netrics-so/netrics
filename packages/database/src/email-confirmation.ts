@@ -1,4 +1,4 @@
-import { and, count, eq, gte, lt, sql } from "drizzle-orm";
+import { and, count, eq, gte, like, lt, sql } from "drizzle-orm";
 
 import { hasSqlstate, type Db } from "./context.js";
 import * as authSchema from "./auth-schema.js";
@@ -144,7 +144,9 @@ const UNIQUE_VIOLATION = "23505";
  * - "confirmed": the login record is confirmed (or gone); nothing changes.
  * - "unusable": either table already holds the address; everything is
  *   rolled back.
- * - "changed": both rows hold `email`, and the event is written.
+ * - "changed": both rows hold `email`, the event is written, and every
+ *   outstanding password-reset token of the account is deleted: a reset
+ *   link mailed to the old address must not outlive the address.
  *
  * `email` must be lower-cased and checked by the caller.
  */
@@ -185,6 +187,18 @@ export async function changeUnconfirmedEmail(
         .update(schema.users)
         .set({ email: input.email })
         .where(eq(schema.users.id, input.userId));
+      // better-auth stores a reset as identifier `reset-password:<token>`
+      // with the login record's id as value, and resolves the account by
+      // that id alone. Identifiers are stored plain (no storeIdentifier in
+      // auth/index.ts).
+      await tx
+        .delete(authSchema.verification)
+        .where(
+          and(
+            like(authSchema.verification.identifier, "reset-password:%"),
+            eq(authSchema.verification.value, input.authUserId),
+          ),
+        );
       await insertAuditEvent(tx, {
         workspaceId: null,
         actorUserId: input.userId,

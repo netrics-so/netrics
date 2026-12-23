@@ -1,6 +1,7 @@
 import type { IconName } from "@netrics/ui/components/icon";
 
 import { displayHealth, type DisplayHealth } from "./connection-health";
+import { screenSurface } from "./screen-surface";
 
 /**
  * The workspace shell's navigation model (ADR 0018 section 4, web UI
@@ -35,17 +36,14 @@ export function workspacePath(workspaceId: string, area = ""): string {
 /**
  * How the shell frames a page: the full left menu, the Studio's forced
  * minimized menu, or no chrome at all for TV mode (it covers the screen).
+ * Decided by the one rule for screen surfaces (lib/screen-surface.ts).
  */
 export type ShellVariant = "full" | "forced-minimized" | "none";
 
 export function shellVariant(pathname: string): ShellVariant {
-  const path = pathname.replace(/\/+$/, "");
-  if (/\/dashboards\/[^/]+\/tv$/.test(path)) {
-    return "none";
-  }
-  if (/\/dashboards\/[^/]+\/studio$/.test(path)) {
-    return "forced-minimized";
-  }
+  const surface = screenSurface(pathname);
+  if (surface === "tv") return "none";
+  if (surface === "studio") return "forced-minimized";
   return "full";
 }
 

@@ -380,7 +380,16 @@ test("an overflow link item navigates", async ({ page }, testInfo) => {
     .getByRole("menu")
     .getByRole("menuitem", { name: t.openGallery });
   await expect(link).toHaveAttribute("href", "/gallery");
-  // By keyboard: the arrow keys reach it, Enter follows it.
+  // By keyboard: the arrow keys reach it, Enter follows it. Base UI
+  // moves the focus into the menu a frame after it opens: wait for it,
+  // or the key goes to the page.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.activeElement?.closest('[role="menu"]') !== null,
+      ),
+    )
+    .toBe(true);
   await page.keyboard.press("Home");
   await expect(link).toBeFocused();
   await page.keyboard.press("Enter");

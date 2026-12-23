@@ -9,6 +9,11 @@
  * `takeEmailSend`), per account and per client address (`request.clientIp`,
  * never a header the client controls). It has no off switch and no test
  * path; NETRICS_AUTH_RATE_LIMIT (the library's limiter) does not touch it.
+ *
+ * Sign-up's own mail is recorded, never refused: it counts against the
+ * resends and changes that follow, but how many sign-ups (and so their
+ * mails) one client address makes is bounded only by the sign-up rate
+ * limit (auth/rate-limit.ts, 20 in 10 minutes).
  */
 
 /** 5 sends in 15 minutes, per account and per client address. */

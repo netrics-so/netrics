@@ -25,10 +25,10 @@ import { EntryBanner, EntryBlock } from "@/components/entry/entry-block";
 import { useEntryForm } from "@/components/entry/use-entry-form";
 import { overviewHref } from "@/lib/admin-links";
 import { acceptInvitation, ApiError, apiErrorMessage } from "@/lib/api";
-import { signOut, signUp } from "@/lib/auth";
+import { signUp } from "@/lib/auth";
 import { homeHref, inviteHref, loginHref } from "@/lib/entry-links";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { endNoticeSession } from "@/lib/notify/notify-provider";
+import { useSignOut } from "@/lib/use-sign-out";
 
 // Must match INVITATION_TOKEN_HEADER in apps/server/src/auth/index.ts.
 const INVITATION_TOKEN_HEADER = "x-netrics-invitation-token";
@@ -354,24 +354,12 @@ function OtherAccountBlock({
 }) {
   const t = useT("invite");
   const entry = useT("entryFrame");
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // The one sign-out (lib/use-sign-out), staying on this page: the
+  // signed-out block takes this one's place, no page to wait for.
+  const { pending, failed, signOut } = useSignOut();
 
   async function signOutHere() {
-    setPending(true);
-    setFailed(false);
-    try {
-      const result = (await signOut()) as { error?: unknown } | undefined;
-      if (result?.error) throw result.error;
-    } catch {
-      setPending(false);
-      setFailed(true);
-      return;
-    }
-    // The session's notices go with it (as useSignOut does), and the
-    // signed-out block takes this one's place: no page to wait for.
-    endNoticeSession();
-    onSignedOut();
+    if ((await signOut({ stay: true })) === "signed-out") onSignedOut();
   }
 
   return (

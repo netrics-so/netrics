@@ -115,4 +115,20 @@ describe("AccountBlock", () => {
     expect(created).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(input("email"));
   });
+
+  it("a password longer than the server takes is the field's error, nothing is sent (as on setup and reset)", async () => {
+    const sender = vi.fn<AccountSender>(async () => ({ error: null }));
+    await open(
+      sender,
+      vi.fn(async () => null),
+      null,
+    );
+    input("name").value = "Dana";
+    input("email").value = "dana@example.org";
+    input("password").value = "x".repeat(200);
+    await send();
+    expect(sender).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(input("password"));
+    expect(input("password").getAttribute("aria-invalid")).toBe("true");
+  });
 });

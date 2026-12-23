@@ -9,6 +9,7 @@ import { PAGE_SCROLL_CONTAINER } from "@netrics/ui/components/page";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { SignedOutVisit } from "@/components/shell/session-notices";
 import { ShellBar, ShellContent } from "@/components/shell/shell-frame";
+import { SkipLink } from "@/components/shell/skip-link";
 import { homeHref, loginHref } from "@/lib/entry-links";
 import { getT } from "@/lib/i18n/server";
 
@@ -64,6 +65,7 @@ export async function SiteFrame({
       data-testid="site-frame"
       className="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden bg-background font-sans text-sm text-ink antialiased [--menu-width:232px]"
     >
+      <SkipLink label={shell("skipToContent")} />
       <ShellBar>
         <div className="flex min-w-0 items-center pl-5 max-phone:pl-0">
           {/* The lockup at the shell's size, the symbol on phones (the

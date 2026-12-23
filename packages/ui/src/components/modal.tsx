@@ -8,6 +8,7 @@ import type { NativeAttributes } from "#lib/native";
 import { containEvents } from "#lib/contain-events";
 import { FOOTER_TOUCH_TARGETS } from "#lib/focusable";
 import { useFinalFocus } from "#lib/final-focus";
+import { useInertOutsideRef } from "#lib/inert-outside";
 import { useLayer } from "#lib/layer-stack";
 
 import { Icon, type IconName } from "./icon";
@@ -80,6 +81,8 @@ export function Modal({
 }: ModalProps) {
   const ignores = useLayer(open);
   const popup = useRef<HTMLDivElement>(null);
+  // Everything behind it is inert while it is open (#1399).
+  const popupRef = useInertOutsideRef(open, popup);
   const finalFocus = useFinalFocus(popup, open, returnFocusTo);
   return (
     <Dialog.Root
@@ -111,7 +114,7 @@ export function Modal({
             data-slot="modal"
             data-tone={tone}
             role={tone === "danger" ? "alertdialog" : "dialog"}
-            ref={popup}
+            ref={popupRef}
             initialFocus={initialFocus}
             finalFocus={finalFocus}
             {...containEvents}

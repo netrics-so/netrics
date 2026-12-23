@@ -344,9 +344,10 @@ test("a screen revoked in another window meanwhile: Save says so, nothing is lef
     t.flyout.revokedElsewhere,
   );
   expect(sent).toHaveLength(1);
-  // Nothing is left to save: the settings are gone, the list was read
-  // again and the flyout's line under the title says Revoked; the one
-  // notice stays the alert (in place of the revoked notice).
+  // Nothing is left to save: the settings are gone and the flyout's line
+  // under the title says Revoked (the list behind is read again once the
+  // flyout has closed, #1378); the one notice stays the alert (in place
+  // of the revoked notice).
   await expect(f.name).toHaveCount(0);
   await expect(f.save).toHaveCount(0);
   await expect(

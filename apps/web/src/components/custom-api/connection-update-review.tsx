@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
 import { Actions } from "@netrics/ui/components/actions";
@@ -24,6 +23,7 @@ import type {
   CustomApiVariable,
 } from "@netrics/contracts";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { apiErrorMessage } from "@/lib/api";
 import { PLAIN_CREDENTIALS } from "@/lib/custom-api-builder";
 import {
@@ -203,7 +203,7 @@ export function ConnectionUpdateReview({
   const login = useT("customApi.login");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const sourcesChanged = useSourcesChanged();
   const changeText = useChangeText();
   const [plan, setPlan] = useState(initialPlan);
@@ -297,7 +297,7 @@ export function ConnectionUpdateReview({
           result.plan ??
           (await client.getConnectionUpdate(workspaceId, connectionId));
         if (fresh) setPlan(fresh);
-        else router.refresh();
+        else refreshRoute();
       } else {
         // The review page has nothing left to show once the update ran
         // (#834): the connection's page confirms it.

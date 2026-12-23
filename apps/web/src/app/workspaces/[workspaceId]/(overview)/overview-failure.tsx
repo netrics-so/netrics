@@ -2,9 +2,9 @@
 
 import { Banner } from "@netrics/ui/components/banner";
 import { Button } from "@netrics/ui/components/button";
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { useT } from "@/lib/i18n/client";
 
 /**
@@ -23,7 +23,7 @@ export function OverviewFailure({
   "data-testid"?: string;
 }) {
   const t = useT("workspace.home.failed");
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const [pending, startTransition] = useTransition();
   return (
     <Banner
@@ -36,7 +36,7 @@ export function OverviewFailure({
           size="small"
           icon="refresh"
           loading={pending}
-          onClick={() => startTransition(() => router.refresh())}
+          onClick={() => startTransition(() => refreshRoute())}
         >
           {t("retry")}
         </Button>
@@ -64,7 +64,7 @@ export function OverviewNotLoaded({
   "data-testid"?: string;
 }) {
   const t = useT("workspace.home.failed");
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const [pending, startTransition] = useTransition();
   return (
     <p
@@ -78,7 +78,7 @@ export function OverviewNotLoaded({
           size="small"
           icon="refresh"
           loading={pending}
-          onClick={() => startTransition(() => router.refresh())}
+          onClick={() => startTransition(() => refreshRoute())}
         >
           {t("retry")}
         </Button>

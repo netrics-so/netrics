@@ -24,6 +24,7 @@ import { StatusChip } from "@netrics/ui/components/status-chip";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { EditorFrame } from "@/components/data/editor/editor-frame";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { ThemePreviewFrame } from "@/components/theme-preview-frame";
 import { apiErrorMessage, deleteTheme } from "@/lib/api";
 import { themesHref } from "@/lib/build-links";
@@ -100,13 +101,14 @@ export function ThemeEditor({
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const confirm = useConfirmation();
   const editor = useThemeEditor(workspaceId, theme, {
     // "Save mine anyway" after a save conflict: as after Save.
     onSaved: (saved) => {
       notify({ kind: "success", title: t("saved", { name: saved.name }) });
-      router.refresh();
+      refreshRoute();
     },
     // The theme deleted meanwhile: the page's own way back (its leave
     // guard asks about the unsaved draft).
@@ -156,7 +158,7 @@ export function ThemeEditor({
     const name = draft.name.trim();
     if (!(await editor.save())) return;
     notify({ kind: "success", title: t("saved", { name }) });
-    router.refresh();
+    refreshRoute();
   }
 
   async function remove() {

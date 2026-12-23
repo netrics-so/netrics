@@ -301,10 +301,13 @@ export async function expectNoA11yViolations(
   exclude: string[] = [],
   /** Only these parts (CSS selectors); the whole page when empty. */
   include: string[] = [],
+  /** Rules that do not apply to the state (say why at the call). */
+  disable: string[] = [],
 ): Promise<void> {
   let builder = new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .exclude("[data-base-ui-focus-guard]");
+  if (disable.length > 0) builder = builder.disableRules(disable);
   for (const selector of exclude) builder = builder.exclude(selector);
   for (const selector of include) builder = builder.include(selector);
   const results = await builder.analyze();

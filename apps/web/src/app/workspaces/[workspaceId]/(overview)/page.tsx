@@ -183,7 +183,8 @@ export default async function OverviewPage({
   ] = await Promise.all([
     getLocale(),
     getT("workspace.home"),
-    getT("common.roles"),
+    // A role as a name of its own, as in Team's and Settings' header line.
+    getT("workspace.team.roleNames"),
     getT("workspace.viewerHint"),
     getT("screens"),
     getT("devices"),

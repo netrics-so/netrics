@@ -184,9 +184,16 @@ export async function checkAreaPage(
       await part.evaluate((element, attribute) => {
         element.setAttribute(attribute, "");
       }, AXE_PART);
-    await expectNoA11yViolations(page, options.axeExclude ?? [], [
-      `[${AXE_PART}]`,
-    ]);
+    // Behind an open layer the page is inert (packages/ui
+    // lib/inert-outside.ts, #1399): a scrolled content container then holds
+    // nothing focusable on purpose. The page is checked without the layer
+    // in its own state.
+    await expectNoA11yViolations(
+      page,
+      options.axeExclude ?? [],
+      [`[${AXE_PART}]`],
+      options.layer ? ["scrollable-region-focusable"] : [],
+    );
     for (const part of parts)
       await part.evaluate((element, attribute) => {
         element.removeAttribute(attribute);

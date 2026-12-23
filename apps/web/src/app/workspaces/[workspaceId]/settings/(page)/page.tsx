@@ -46,10 +46,13 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
     await requireMembership(workspaceId);
   const role = membership.role;
   const canEdit = can(role, "workspace:rename");
+  const conversionRead = getCurrencyConversion(forwarded, workspaceId);
   const [found, conversion, roles] = await Promise.all([
     getWorkspace(forwarded, workspaceId),
     // Every role: the read-only view says what dashboards do with amounts.
-    getCurrencyConversion(forwarded, workspaceId),
+    // The form needs it to offer the currencies; the view, which only
+    // reads, does without it (null) when it cannot be read.
+    canEdit ? conversionRead : conversionRead.catch(() => null),
     // A role as a name of its own, as in Team's header line.
     getT("workspace.team.roleNames"),
   ]);
@@ -66,7 +69,7 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
         }}
       />
       <HashFocus ids={[DELETE_CARD_ID]} />
-      {canEdit ? (
+      {canEdit && conversion ? (
         <SettingsForm
           workspace={workspace}
           roleName={roles(role)}
@@ -83,7 +86,7 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
           workspace={workspace}
           roleName={roles(role)}
           automaticLanguage={automaticLanguage}
-          ratesEnabled={conversion.enabled}
+          ratesEnabled={conversion?.enabled ?? null}
         />
       )}
     </Page>

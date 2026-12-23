@@ -43,7 +43,9 @@ integration branch `redesign/web-ui` (a squash merge) runs only `check`.
 `e2e (mail)`, also under `e2e`) on a stack of their own whose API mails
 to an in-memory sink on 127.0.0.1 (`e2e/support/mail-sink.ts`), so the
 address confirmation's gate is on there and nowhere else, and which names
-invented terms, so every sign-up there shows and needs the terms box.
+invented terms, so every sign-up there shows and needs the terms box. The
+sink's SMTP port is fixed by `NETRICS_E2E_MAIL_PORT` (default 3225), so
+two checkouts running it at once each set their own.
 
 ### Web UI
 
@@ -96,7 +98,8 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
   baseline. Delete those images and run it again to take them.
 - Like `pnpm e2e`, it uses `DATABASE_URL` and moves its ports with
   `NETRICS_E2E_WEB_PORT`, `NETRICS_E2E_API_PORT` and
-  `NETRICS_VISUAL_PORT`; its API runs with `NETRICS_EXCHANGE_RATES=off`,
+  `NETRICS_VISUAL_PORT` (the `admin` suite's mail sink also with
+  `NETRICS_E2E_MAIL_PORT`); its API runs with `NETRICS_EXCHANGE_RATES=off`,
   as CI's does (`playwright.visual.config.ts`; set `ecb` to override);
   `NETRICS_VISUAL_WORKERS` sets the parallel
   workers (default 4). Tests run fully parallel (one test per
@@ -133,7 +136,8 @@ mode, a kiosk and the Studio canvas (Chromium) with the baselines in
    covers the journeys in `e2e/`; extend it when a flow changes), built
    images for deploy changes.
 6. Squash-merge after CI is green (`check`, `docker`, `e2e`, `migrations`,
-   `selfhost`, `visual`, `web-build-env`). A merge to `main` publishes
+   `selfhost`, `visual`, `web-build-env`, and `netrics-tv` when it runs).
+   A merge to `main` publishes
    images and deploys the hosted service; confirm the new commit on
    `/health/live`.
 

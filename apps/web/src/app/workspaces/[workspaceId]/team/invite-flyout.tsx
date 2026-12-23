@@ -9,7 +9,6 @@ import { Icon } from "@netrics/ui/components/icon";
 import { Input } from "@netrics/ui/components/input";
 import { Verbatim } from "@netrics/ui/components/verbatim";
 import { afterFocusReturn } from "@netrics/ui/lib/final-focus";
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import {
@@ -18,6 +17,7 @@ import {
   useOpenings,
 } from "@/components/form-flyout";
 import { GuardedFlyout } from "@/components/guarded-flyout";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { useT } from "@/lib/i18n/client";
 import { rolesGrantableBy } from "@/lib/team";
 
@@ -56,33 +56,20 @@ export type InviteFlyoutProps = {
 };
 
 export function InviteFlyout(props: InviteFlyoutProps) {
-  const router = useRouter();
+  // The list may have changed while it was open (useInvite's onChanged):
+  // the route's refresh waits until the flyout has closed
+  // (useRouteRefresh).
+  const refreshRoute = useRouteRefresh();
   const opening = useOpenings(props.open);
   // The opening whose flyout has closed and given the focus back: its
   // panel, and the link in it, leave then.
   const [ended, setEnded] = useState(0);
-  // The list may have changed while it was open (useInvite's onChanged):
-  // read again once it has closed (see use-invite.ts on why not before).
-  const owed = useRef(false);
   useEffect(() => {
     if (props.open || opening === 0) return;
-    return afterFocusReturn(() => {
-      setEnded(opening);
-      if (!owed.current) return;
-      owed.current = false;
-      router.refresh();
-    });
-  }, [props.open, opening, router]);
+    return afterFocusReturn(() => setEnded(opening));
+  }, [props.open, opening]);
   if (opening === 0 || ended === opening) return null;
-  return (
-    <InvitePanel
-      key={opening}
-      {...props}
-      onChanged={() => {
-        owed.current = true;
-      }}
-    />
-  );
+  return <InvitePanel key={opening} {...props} onChanged={refreshRoute} />;
 }
 
 function InvitePanel({

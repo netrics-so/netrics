@@ -35,10 +35,10 @@ import {
  * It is mounted once, in the root layout, so every route can say a result
  * (spec "Notices outside the shell"), and it draws nothing itself. Who
  * draws: inside the workspace shell the shell's views (it calls
- * `useShellNotices()` while mounted); everywhere else (the entry and site
- * pages, TV mode opened in a browser) `OutsideShellNotices`
- * (components/shell), the shell's bottom bar at every width, only while a
- * notice exists. The two never both draw.
+ * `useShellNotices()` while mounted); on the entry and site pages
+ * `OutsideShellNotices` (components/shell), the shell's bottom bar at
+ * every width, only while a notice exists. The two never both draw, and
+ * nothing draws on a wall screen (TV mode, the kiosk).
  *
  * Timing: a success, error or info notice shows for NOTICE_MS; a progress
  * or sticky notice until it is updated or dismissed (`timesOut`); an

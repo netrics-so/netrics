@@ -1,3 +1,5 @@
+import { format } from "node:util";
+
 import type { FastifyInstance, InjectOptions } from "fastify";
 import pino from "pino";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -70,7 +72,10 @@ async function createInstance(opts: { delivers: boolean }): Promise<Instance> {
     delivers: opts.delivers,
     async sendVerificationEmail({ to, url }) {
       if (failing.verification) {
-        throw new Error("SMTP unreachable");
+        // As a transport's error is: it names the recipient.
+        throw Object.assign(new Error(`SMTP refused ${to}`), {
+          rejected: [to],
+        });
       }
       mails.push({ kind: "verification", to, url });
     },
@@ -104,7 +109,8 @@ const consoleMethods = ["log", "info", "warn", "error", "debug"] as const;
 beforeAll(() => {
   for (const method of consoleMethods) {
     vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-      logs.push(args.map((arg) => String(arg)).join(" "));
+      // As the console prints them: an error with its whole cause chain.
+      logs.push(format(...args));
     });
   }
 });
@@ -710,6 +716,51 @@ describe("PATCH /v1/me/email", () => {
     expect(await isConfirmed(mail, account.authUserId)).toBe(true);
   });
 
+  it("a reset link mailed to the old address is dead after the change; one asked for afterwards works", async () => {
+    const account = await newAccount(mail, "change-reset");
+    const requestReset = (email: string) =>
+      call(mail, "POST", "/api/auth/request-password-reset", {
+        remoteAddress: nextClientAddress(),
+        headers: { origin: WEB_ORIGIN },
+        payload: { email, redirectTo: `${WEB_ORIGIN}/reset-password` },
+      });
+    const resetMail = async (to: string) =>
+      vi.waitFor(() => {
+        const found = mail.mails.find(
+          (m) => m.kind === "password-reset" && m.to === to,
+        );
+        if (!found) throw new Error(`no reset mail to ${to} yet`);
+        return found;
+      });
+    const resetToken = (m: Mail) => new URL(m.url).pathname.split("/").pop()!;
+    const resetPassword = (token: string, newPassword: string) =>
+      call(mail, "POST", "/api/auth/reset-password", {
+        remoteAddress: nextClientAddress(),
+        headers: { origin: WEB_ORIGIN },
+        payload: { token, newPassword },
+      });
+
+    expect((await requestReset(account.email)).statusCode).toBe(200);
+    const oldToken = resetToken(await resetMail(account.email));
+
+    const to = nextEmail("change-reset-to");
+    expect(
+      (await change(mail, account.cookie, nextClientAddress(), { email: to }))
+        .statusCode,
+    ).toBe(200);
+
+    const dead = await resetPassword(oldToken, "stranger-password-1");
+    expect(dead.statusCode).toBe(400);
+    expect(dead.json()).toMatchObject({ code: "INVALID_TOKEN" });
+
+    expect((await requestReset(to)).statusCode).toBe(200);
+    const fresh = await resetPassword(
+      resetToken(await resetMail(to)),
+      "owner-password-2",
+    );
+    expect(fresh.statusCode).toBe(200);
+  });
+
   it("a change after the account was confirmed in between writes nothing", async () => {
     const account = await newAccount(mail, "change-between");
     const [signupMail] = verificationMails(mail, account.email);
@@ -751,6 +802,32 @@ describe("PATCH /v1/me/email", () => {
       (await resend(mail, account.cookie, nextClientAddress())).statusCode,
     ).toBe(204);
     expect(verificationMails(mail, to)).toHaveLength(1);
+  });
+});
+
+describe("a sign-up whose confirmation mail fails", () => {
+  it("logs no line that names the recipient", async () => {
+    const email = nextEmail("signup-fails");
+    const before = logs.length;
+    mail.failing.verification = true;
+    try {
+      const response = await call(mail, "POST", "/api/auth/sign-up/email", {
+        remoteAddress: nextClientAddress(),
+        payload: { name: "signup", email, password: PASSWORD },
+      });
+      expect(response.statusCode).toBeLessThan(500);
+      // The library runs the hook in the background: wait for its line.
+      await vi.waitFor(() => {
+        expect(
+          logs
+            .slice(before)
+            .some((line) => line.includes("EmailDeliveryError")),
+        ).toBe(true);
+      });
+    } finally {
+      mail.failing.verification = false;
+    }
+    for (const line of logs.slice(before)) expect(line).not.toContain(email);
   });
 });
 

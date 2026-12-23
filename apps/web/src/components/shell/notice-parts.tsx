@@ -14,7 +14,7 @@ import { SpinnerMark } from "@netrics/ui/components/spinner";
 import { cn } from "@netrics/ui/lib/cn";
 
 import { useT } from "@/lib/i18n/client";
-import type { NoticeKind, QueueEntry } from "@/lib/notify/notice-queue";
+import type { Notice, NoticeKind, QueueEntry } from "@/lib/notify/notice-queue";
 import { useNoticeView } from "@/lib/notify/notify-provider";
 
 /*
@@ -135,6 +135,12 @@ export function useNoticeDisplay(): {
 }
 
 /**
+ * The notices read out already, by any announcer of the page (the
+ * shell's, or the one outside it): each notice object once.
+ */
+const announced = new WeakSet<Notice>();
+
+/**
  * Reads notices out (spec: a polite live region; errors assertive), once
  * for both views: the pill and the bottom bar show the same notice at
  * different widths. Two regions that are always in the page, so the
@@ -154,18 +160,38 @@ export function NoticeAnnouncer({
   const current = silent ? null : view.current;
   const notice = current?.notice;
   const error = notice?.kind === "error";
+  // Said once: a notice already read out (a sticky one coming back after
+  // a result, or handed from the shell's announcer to the one outside it)
+  // stays in the bar but is not read again. An update in place is a new
+  // notice and is heard.
+  const [decided, setDecided] = useState<{
+    notice: Notice | undefined;
+    say: boolean;
+  }>({ notice: undefined, say: false });
+  if (decided.notice !== notice)
+    setDecided({ notice, say: notice !== undefined && !announced.has(notice) });
+  const say = decided.notice === notice && decided.say;
+  useEffect(() => {
+    if (notice && say) announced.add(notice);
+  }, [notice, say]);
   // Each notice is new content (keyed by its entry), so the same text
   // twice in a row is still heard; an update in place changes the text.
-  const said = current ? (
-    <span key={current.id}>
-      {[current.notice.title, current.notice.detail].filter(Boolean).join(" ")}
-    </span>
-  ) : null;
+  const said =
+    current && say ? (
+      <span key={current.id}>
+        {[current.notice.title, current.notice.detail]
+          .filter(Boolean)
+          .join(" ")}
+      </span>
+    ) : null;
   return (
     <>
       <div
         data-testid="notice-announcer-polite"
         role="status"
+        // Explicit, so an open layer leaves it heard and usable: Base UI's
+        // aria-hidden and the package's inert keep [aria-live] regions.
+        aria-live="polite"
         className="sr-only"
       >
         {error ? null : said}
@@ -173,6 +199,7 @@ export function NoticeAnnouncer({
       <div
         data-testid="notice-announcer-assertive"
         role="alert"
+        aria-live="assertive"
         className="sr-only"
       >
         {error ? said : null}

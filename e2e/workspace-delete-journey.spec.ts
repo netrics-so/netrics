@@ -279,7 +279,9 @@ test("with unsaved changes, a delete asks nothing more, and the next page says o
     .workspace.id;
 
   await openSettings(page, locale, workspaceId);
-  // Unsaved: the leave guard holds a change of the name.
+  const entries = await page.evaluate(() => window.history.length);
+  // Unsaved: the leave guard holds a change of the name (and its history
+  // entry).
   await page.getByLabel(t.general.name, exact).fill("Not saved");
   await deleteButton(page, locale).click();
   const question = page.getByRole("alertdialog", {
@@ -295,6 +297,9 @@ test("with unsaved changes, a delete asks nothing more, and the next page says o
   // No question on the way out (neither the app's nor the browser's).
   await expect(page).toHaveURL(`${ORIGIN}/workspaces/${otherId}`);
   expect(native).toEqual([]);
+  // No leftover entry of the guard: the load of / is the one entry
+  // added, and one Back leads to the Settings page it left.
+  expect(await page.evaluate(() => window.history.length)).toBe(entries + 1);
   const said = fill(t.deletion.deleted, { workspace: name });
   const announcer = page.getByTestId("notice-announcer-polite");
   await expect(announcer).toContainText(said);
@@ -312,4 +317,6 @@ test("with unsaved changes, a delete asks nothing more, and the next page says o
       window.sessionStorage.getItem("netrics.deletedWorkspace"),
     ),
   ).toBeNull();
+  await page.goBack();
+  await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}/settings`);
 });

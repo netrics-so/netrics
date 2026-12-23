@@ -19,6 +19,7 @@ import {
   type NavGroupKey,
   type NavKey,
 } from "./app-nav";
+import { isWallScreen, screenSurface } from "./screen-surface";
 
 const W = "11111111-2222-3333-4444-555555555555";
 const ALL = { viewDevices: true, createConnections: true };
@@ -339,6 +340,29 @@ describe("shellVariant (web UI redesign)", () => {
     expect(shellVariant(at("/dashboards/d1/studio"))).toBe("forced-minimized");
     expect(shellVariant(at("/dashboards/d1/studio/"))).toBe("forced-minimized");
     expect(shellVariant(at("/dashboards/d1/tv"))).toBe("none");
+  });
+
+  it("agrees with the one rule for screen surfaces", () => {
+    for (const path of [
+      at(),
+      at("/dashboards/d1"),
+      at("/dashboards/d1/tv"),
+      at("/dashboards/d1/tv/"),
+      at("/dashboards/d1/studio"),
+      at("/dashboards/d1/tvx"),
+      at("/dashboards/tv"),
+    ]) {
+      const surface = screenSurface(path);
+      expect(shellVariant(path), path).toBe(
+        surface === "tv"
+          ? "none"
+          : surface === "studio"
+            ? "forced-minimized"
+            : "full",
+      );
+      // TV mode, the one wall screen under the shell, gets no chrome.
+      expect(shellVariant(path) === "none", path).toBe(isWallScreen(path));
+    }
   });
 });
 

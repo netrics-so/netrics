@@ -210,7 +210,25 @@ describe("invitations table", () => {
     expect(document.activeElement).toBe(revokeOf(viewer.email));
   });
 
-  it("404: the invitation changed elsewhere, told and read again", async () => {
+  it("404: the invitation changed elsewhere, told and read again; the focus moves on once its row has left", async () => {
+    revokeInvitation.mockRejectedValue(
+      new ApiError(404, "invitation_not_found"),
+    );
+    await mount("owner");
+    await act(async () => revokeOf(editor.email)!.click());
+    await settle();
+    await act(async () =>
+      buttonIn(question()!, t.questions.revokeConfirm).click(),
+    );
+    await settle(300);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // Not left on the page's body: the next row's Revoke.
+    await act(async () => setList([owner, viewer]));
+    await settle(300);
+    expect(document.activeElement).toBe(revokeOf(viewer.email));
+  });
+
+  it("404 on the last row: told and read again", async () => {
     revokeInvitation.mockRejectedValue(
       new ApiError(404, "invitation_not_found"),
     );

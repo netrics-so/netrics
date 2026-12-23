@@ -110,6 +110,32 @@ describe("ConfirmStep", () => {
     expect(document.activeElement).toBe(banner);
   });
 
+  it("a change whose mail failed, then a resend that is sent: no Banner beside the notice", async () => {
+    await open();
+    const t = authEn.confirmAddress;
+    await act(async () => document.querySelector("summary")!.click());
+    await settle();
+    const input = document.querySelector<HTMLInputElement>(
+      'input[name="email"]',
+    )!;
+    changeUnconfirmedEmail.mockRejectedValueOnce(
+      new ApiError(502, "email_delivery_failed"),
+    );
+    input.value = "new@example.org";
+    await act(async () => input.closest("form")!.requestSubmit());
+    await settle();
+    const banner = () => document.querySelector('[data-testid="entry-banner"]');
+    expect(banner()?.textContent).toBe(t.sendFailed);
+
+    await act(async () => button(t.resend).click());
+    await settle();
+    expect(resendConfirmation).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "success" }),
+    );
+    expect(banner()).toBeNull();
+  });
+
   it("Wrong address? selects the address; a refusal is the field's error; a change names the new one", async () => {
     await open();
     const t = authEn.confirmAddress;

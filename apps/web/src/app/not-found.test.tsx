@@ -162,6 +162,9 @@ describe("not-found", () => {
       "/workspaces/w1/dashboards/d1/tv",
       "/workspaces/w1/dashboards/d1/studio",
       "/kiosk/nope",
+      // The kiosk's own address is a wall too (lib/screen-surface.ts),
+      // though the page there is never not found.
+      "/kiosk",
       // No address could be read: fail towards no chrome.
       "",
     ]) {
@@ -181,7 +184,7 @@ describe("not-found", () => {
       "/workspaces/w1",
       "/workspaces/w1/no-such-thing",
       "/workspaces/w1/dashboards/d1",
-      "/kiosk",
+      "/kiosks",
     ]) {
       state.pathname = path;
       const result = await mount(SIGNED_IN);

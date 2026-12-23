@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -26,6 +25,7 @@ import {
   errorDetail,
   type ErrorDetail,
 } from "@/components/page/load-error-banner";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import {
   ApiError,
   apiErrorMessage,
@@ -93,7 +93,7 @@ export function SearchConsoleSettings({
   const locale = useLocale();
   const t = useT("connections.searchConsole");
   const common = useT("common");
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const sourcesChanged = useSourcesChanged();
   const notify = useNotify();
   const maxRows = new Intl.NumberFormat(locale).format(MAX_ROW_LIMIT);
@@ -128,11 +128,11 @@ export function SearchConsoleSettings({
 
   const needsReconnect = connection.state.authState === "needs_reauthorization";
 
-  // The router only refreshes the page here: not a reason to load again.
-  const routerRef = useRef(router);
+  // Only refreshes the page here: not a reason to load again.
+  const refreshRef = useRef(refreshRoute);
   useEffect(() => {
-    routerRef.current = router;
-  }, [router]);
+    refreshRef.current = refreshRoute;
+  }, [refreshRoute]);
   // The latest load wins; none lands after the card is gone.
   const loads = useRef(0);
   const load = useCallback(() => {
@@ -166,7 +166,7 @@ export function SearchConsoleSettings({
           reconnect,
         });
         // The page shows the reconnect problem for the new state.
-        if (reconnect) routerRef.current.refresh();
+        if (reconnect) refreshRef.current();
       });
   }, [workspaceId, connection.id, needsReconnect, locale]);
 

@@ -337,31 +337,44 @@ describe("Checkbox", () => {
       expect(box.getAttribute("aria-checked")).toBe("true");
     });
 
-    it("a click on the description or the error line does not tick the box; the label text does", async () => {
+    it("a click on the error line does not tick the box; the label text does", async () => {
       const onCheckedChange = vi.fn();
       await mount(
         <Checkbox
           checked={false}
           onCheckedChange={onCheckedChange}
           label="I agree"
-          description="Read them first"
           error="Tick the box to go on."
         />,
       );
       const box = document.querySelector<HTMLElement>('[role="checkbox"]')!;
-      const [labelId, ...described] = [
-        box.getAttribute("aria-labelledby")!,
-        ...box.getAttribute("aria-describedby")!.split(" "),
-      ];
-      for (const id of described) {
-        await click(document.getElementById(id)!);
-        await click(
-          document.getElementById(id)!.querySelector("span") ??
-            document.getElementById(id)!,
-        );
-      }
+      const error = document.getElementById(
+        box.getAttribute("aria-describedby")!,
+      )!;
+      expect(error.dataset.slot).toBe("checkbox-error");
+      await click(error);
+      await click(error.querySelector("span") ?? error);
       expect(onCheckedChange).not.toHaveBeenCalled();
-      await click(document.getElementById(labelId!)!);
+      await click(
+        document.getElementById(box.getAttribute("aria-labelledby")!)!,
+      );
+      expect(onCheckedChange).toHaveBeenCalledWith(true);
+    });
+
+    it("a click on the description ticks the box, as the label's text does (list rows)", async () => {
+      const onCheckedChange = vi.fn();
+      await mount(
+        <Checkbox
+          checked={false}
+          onCheckedChange={onCheckedChange}
+          label="Lobby"
+          description="Ground floor"
+        />,
+      );
+      const box = document.querySelector<HTMLElement>('[role="checkbox"]')!;
+      await click(
+        document.getElementById(box.getAttribute("aria-describedby")!)!,
+      );
       expect(onCheckedChange).toHaveBeenCalledWith(true);
     });
   });

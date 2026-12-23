@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
 import type {
@@ -26,6 +25,7 @@ import {
   type ErrorDetail,
 } from "@/components/page/load-error-banner";
 import { GuardedFlyout } from "@/components/guarded-flyout";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { apiErrorMessage } from "@/lib/api";
 import { getVersion, listVersions, restoreVersion } from "@/lib/custom-api";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -105,7 +105,7 @@ export function VersionHistory({
   const common = useT("common");
   const locale = useLocale();
   const zone = useViewerTimeZone();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const { ask, dialog } = useConfirmation();
   const [page, setPage] = useState<CustomApiVersionHistory>(initial);
@@ -191,7 +191,7 @@ export function VersionHistory({
         title: t("restored", { version, current: result.currentVersion }),
       });
       // The page reloads with the new version (its history starts over).
-      router.refresh();
+      refreshRoute();
     } catch (cause) {
       notify({ kind: "error", title: apiErrorMessage(cause, locale) });
     } finally {

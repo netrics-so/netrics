@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { act, useState } from "react";
+import { act, useEffect, useState, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { InvitationResponse, WorkspaceRole } from "@netrics/contracts";
 
+import { holdRouteRefresh } from "@/components/page/use-route-refresh";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { subscribePageState } from "@/lib/leave-guard";
 import { settle, typeInto } from "@/test/interact";
 import { workspaceEn } from "@/messages/workspace/en";
 
@@ -18,8 +20,21 @@ vi.mock("@/lib/api", async (original) => ({
 }));
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
-  usePathname: () => window.location.pathname,
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  // As Next has them: they follow the history's writes and traversals.
+  usePathname: () =>
+    useSyncExternalStore(
+      subscribePageState,
+      () => window.location.pathname,
+      () => "/",
+    ),
+  useSearchParams: () =>
+    new URLSearchParams(
+      useSyncExternalStore(
+        subscribePageState,
+        () => window.location.search,
+        () => "",
+      ),
+    ),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh }),
 }));
 vi.mock("@/lib/notify/notify-provider", async (original) => ({
@@ -49,6 +64,9 @@ let setOpen: (open: boolean) => void = () => {};
 function Harness({ role }: { role: WorkspaceRole }) {
   const [open, set] = useState(true);
   setOpen = set;
+  // URL state on the Team page (useFlyoutParam): while it is open, the
+  // route's refreshes wait (useRouteRefresh).
+  useEffect(() => (open ? holdRouteRefresh() : undefined), [open]);
   return (
     <InviteFlyout
       workspaceId={WORKSPACE}

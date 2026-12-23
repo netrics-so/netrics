@@ -31,7 +31,7 @@ import {
   type StatusTone,
 } from "@netrics/ui/components/status-chip";
 import { Toolbar } from "@netrics/ui/components/toolbar";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useDeferredValue, useMemo, useRef, type ReactNode } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
@@ -39,6 +39,7 @@ import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
 import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import type { StudioCurrency } from "@/components/studio-editor/widget-panel";
 import { apiErrorMessage, deleteGoal } from "@/lib/api";
 import {
@@ -389,7 +390,7 @@ export function GoalsList({
   const page = useT("goals");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const confirm = useConfirmation();
   const canPick = goalMetrics(metrics).length > 0;
@@ -493,7 +494,7 @@ export function GoalsList({
       // must not take its id in the URL for one that is gone.
       deletedHere.current.add(goal.id);
       notify({ kind: "success", title: t("deleted", { name: goal.name }) });
-      router.refresh();
+      refreshRoute();
       return true;
     } catch (cause) {
       notify({ kind: "error", title: apiErrorMessage(cause, locale) });
@@ -676,7 +677,7 @@ export function GoalsList({
               : t("saved", { name: goal.name }),
           });
           // The flyout closes itself once clean (Back, no entry left).
-          router.refresh();
+          refreshRoute();
         }}
         onDelete={remove}
       />

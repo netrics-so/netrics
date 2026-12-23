@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from "react";
+import { act, useState, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Device } from "@netrics/contracts";
@@ -7,6 +7,7 @@ import type { Device } from "@netrics/contracts";
 import { ApiError } from "@/lib/api";
 import { pairHref } from "@/lib/build-links";
 import { mountI18n } from "@/lib/i18n/test-render";
+import { subscribePageState } from "@/lib/leave-guard";
 import type { ScreenState } from "@/lib/screens";
 import { screensDe } from "@/messages/screens/de";
 import { screensEn } from "@/messages/screens/en";
@@ -19,8 +20,21 @@ import { ScreensTable } from "./screens-table";
 const push = vi.fn();
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
-  usePathname: () => window.location.pathname,
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  // As Next has them: they follow the history's writes and traversals.
+  usePathname: () =>
+    useSyncExternalStore(
+      subscribePageState,
+      () => window.location.pathname,
+      () => "/",
+    ),
+  useSearchParams: () =>
+    new URLSearchParams(
+      useSyncExternalStore(
+        subscribePageState,
+        () => window.location.search,
+        () => "",
+      ),
+    ),
   useRouter: () => ({ push, replace: vi.fn(), refresh }),
 }));
 
@@ -615,10 +629,20 @@ describe("ScreensTable", () => {
     );
     await settle();
     expect(updateDevice).toHaveBeenCalledTimes(1);
-    expect(refresh).toHaveBeenCalledTimes(1);
+    // The list is read again once the flyout has closed (#1378), not
+    // while `?screen=` stays open.
+    expect(refresh).not.toHaveBeenCalled();
+    // The flyout's line says Revoked at once.
+    expect(flyout()!.textContent).toContain(t.status.revoked);
     // Not revoked here: no notice, nothing sent to revoke.
     expect(notify).not.toHaveBeenCalled();
     expect(revokeDevice).not.toHaveBeenCalled();
+    await act(async () =>
+      buttonNamed(flyout()!, commonEn.common.close)!.click(),
+    );
+    await settle(400);
+    expect(window.location.search).toBe("");
+    expect(refresh).toHaveBeenCalledTimes(1);
     // The page reads the screens again: Lobby TV is revoked and leaves All.
     const reread = ROWS.map((r) =>
       r.id === "d1" ? row("d1", "Lobby TV", "revoked") : r,
@@ -626,13 +650,6 @@ describe("ScreensTable", () => {
     await act(async () => serve(reread));
     await settle();
     expect(names()).not.toContain("Lobby TV");
-    await act(async () =>
-      buttonNamed(flyout()!, commonEn.common.close)!.click(),
-    );
-    // The harness's search params follow the URL on the next render.
-    await act(async () => serve([...reread]));
-    await settle(400);
-    expect(window.location.search).toBe("");
     // Not lost on the page's body: the next row's link.
     expect(document.activeElement).toBe(
       linkOf(bodyRows().find((r) => nameOf(r) === "Sales iPad")!),

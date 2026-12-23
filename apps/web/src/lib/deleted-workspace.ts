@@ -43,6 +43,19 @@ export function keepDeletedWorkspace(
 }
 
 /**
+ * Drops a kept name unread: signing out ends the person's use of the tab
+ * (useSignOut, the invitation's sign-out), so the name of a workspace
+ * they deleted does not stay in its storage for whoever comes next.
+ */
+export function forgetDeletedWorkspace(): void {
+  try {
+    storage()?.removeItem(KEY);
+  } catch {
+    // No storage: nothing kept.
+  }
+}
+
+/**
  * The deleted workspace's name for `userId`, once: the value is removed
  * whoever reads it. Null when there is none, it is someone else's, or it
  * waited too long.

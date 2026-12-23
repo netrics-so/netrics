@@ -18,7 +18,7 @@ import {
 } from "@netrics/ui/components/stat-tile";
 import { Toolbar } from "@netrics/ui/components/toolbar";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   useDeferredValue,
   useEffect,
@@ -34,6 +34,7 @@ import { ShallowLink } from "@/components/page/shallow-link";
 import { useFlyoutParam } from "@/components/page/use-flyout-param";
 import { useFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
 import { useListQuery } from "@/components/page/use-list-query";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { workspacePath } from "@/lib/app-nav";
 import {
   dashboardHref,
@@ -160,7 +161,7 @@ export function DashboardsGrid({
   const updatesT = useT("storeUpdate");
   const screensT = useT("showOnScreens");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const actions = useDashboardActions(workspaceId);
 
   const { query, change, type } = useListQuery(
@@ -538,7 +539,7 @@ export function DashboardsGrid({
           onScreensOf ? { id: onScreensOf.id, name: onScreensOf.name } : null
         }
         onOpenChange={(open) => (open ? undefined : onScreens.close())}
-        onSaved={() => router.refresh()}
+        onSaved={() => refreshRoute()}
       />
       {actions.dialog}
     </>

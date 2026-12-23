@@ -1,10 +1,10 @@
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import type { StoreTemplatePlan } from "@netrics/contracts";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { usePublishImpact } from "@/components/page/publish-impact";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import {
   ApiError,
   apiErrorMessage,
@@ -82,7 +82,7 @@ export function useStoreUpdate({
 }: StoreUpdateReviewProps) {
   const t = useT("storeUpdate"),
     locale = useLocale(),
-    router = useRouter();
+    refreshRoute = useRouteRefresh();
   const [install, setInstall] = useState(initialInstall);
   const [plan, setPlan] = useState<StoreTemplatePlan | null>(null),
     [planError, setPlanError] = useState<string | null>(null),
@@ -115,7 +115,7 @@ export function useStoreUpdate({
       (candidate) => candidate.requestId === requestId,
     );
     if (next) setInstall(next);
-    router.refresh();
+    refreshRoute();
   }
 
   async function loadPlan() {

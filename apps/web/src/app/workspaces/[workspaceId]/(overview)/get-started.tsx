@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { addDemoContent } from "@/lib/api";
 import { dashboardHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
@@ -82,6 +83,7 @@ export function GetStarted({
 }) {
   const t = useT("workspace.home.getStarted");
   const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const [exploring, setExploring] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -123,7 +125,7 @@ export function GetStarted({
     setHidden(true);
     // Said politely: where it went, for a reader who did not see it go.
     notify({ kind: "info", title: t("hidden") });
-    router.refresh();
+    refreshRoute();
   }
 
   if (hidden) return null;

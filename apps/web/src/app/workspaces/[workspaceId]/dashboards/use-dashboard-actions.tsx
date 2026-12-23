@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import {
   apiErrorMessage,
   deleteDashboard,
@@ -56,6 +57,7 @@ export function useDashboardActions(workspaceId: string): {
   const common = useT("common");
   const locale = useLocale();
   const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const confirm = useConfirmation();
   const busy = useRef(false);
@@ -96,7 +98,7 @@ export function useDashboardActions(workspaceId: string): {
           onAction: () => router.push(dashboardHref(workspaceId, copy.id)),
         },
       });
-      router.refresh();
+      refreshRoute();
     } catch (cause) {
       notice.update({ kind: "error", title: apiErrorMessage(cause, locale) });
     } finally {
@@ -143,7 +145,7 @@ export function useDashboardActions(workspaceId: string): {
         title: t("deleted", { name: dashboard.name }),
       });
       if (after === "refresh") {
-        router.refresh();
+        refreshRoute();
       } else {
         // Busy until the page leaves: nothing in `finally` frees it.
         leaving = true;

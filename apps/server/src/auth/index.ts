@@ -298,9 +298,12 @@ export function createAuthService(
             url: confirmEmailUrl(config.webOrigin, token),
             locale,
           });
-        } catch (error) {
-          // The mailer logged it without the mail's body (the link).
-          throw new EmailDeliveryError({ cause: error });
+        } catch {
+          // The mailer logged it without the mail's body (the link). No
+          // cause: on sign-up the library logs a thrown error with its
+          // whole chain, and the transport's error names the recipient
+          // and quotes the server's reply.
+          throw new EmailDeliveryError();
         }
       },
     },

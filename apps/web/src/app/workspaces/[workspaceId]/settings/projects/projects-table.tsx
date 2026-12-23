@@ -167,6 +167,7 @@ export function ProjectsList({
   can: ProjectPermissions;
 }) {
   const t = useT("projectsPage");
+  const team = useT("workspace.team");
   const locale = useLocale();
   const tileId = useId();
   const tileIds = {
@@ -281,38 +282,41 @@ export function ProjectsList({
         rowLink: (row, content) => (
           <ShallowLink href={href(row.project.id)}>{content}</ShallowLink>
         ),
-        rowMenu: ({ project, shownNow }) => (
-          <>
-            <DropdownMenuItem
-              icon="pencil"
-              onClick={() => flyout.open(project.id)}
-            >
-              {t("rename")}
-            </DropdownMenuItem>
-            {project.archivedAt === null && !shownNow ? (
+        // An archived row's one action, Unarchive, is visible in the
+        // row; its name opens Rename. No menu of one item.
+        rowMenu: ({ project, shownNow }) =>
+          project.archivedAt !== null ? null : (
+            <>
               <DropdownMenuItem
-                icon="show"
-                onClick={() => void actions.showOnly(project)}
+                icon="pencil"
+                onClick={() => flyout.open(project.id)}
               >
-                {t("showOnly")}
+                {t("rename")}
               </DropdownMenuItem>
-            ) : null}
-            {project.archivedAt === null ? (
-              <DropdownMenuItem
-                icon="hide"
-                onClick={() =>
-                  void actions.archive(
-                    project,
-                    contents.get(project.id) ?? null,
-                    shownNow,
-                  )
-                }
-              >
-                {t("archive")}
-              </DropdownMenuItem>
-            ) : null}
-          </>
-        ),
+              {project.archivedAt === null && !shownNow ? (
+                <DropdownMenuItem
+                  icon="show"
+                  onClick={() => void actions.showOnly(project)}
+                >
+                  {t("showOnly")}
+                </DropdownMenuItem>
+              ) : null}
+              {project.archivedAt === null ? (
+                <DropdownMenuItem
+                  icon="hide"
+                  onClick={() =>
+                    void actions.archive(
+                      project,
+                      contents.get(project.id) ?? null,
+                      shownNow,
+                    )
+                  }
+                >
+                  {t("archive")}
+                </DropdownMenuItem>
+              ) : null}
+            </>
+          ),
         rowMenuLabel: ({ project }) => t("menuLabel", { name: project.name }),
       }
     : {};
@@ -364,6 +368,12 @@ export function ProjectsList({
             rows={rows}
             rowKey={(row) => row.project.id}
             locale={locale}
+            // "Created" can still be sorted once its column gives way.
+            sortByLabels={{
+              label: team("sortBy.label"),
+              ascending: team("sortBy.ascending"),
+              descending: team("sortBy.descending"),
+            }}
             {...rowProps}
             empty={
               <EmptyState

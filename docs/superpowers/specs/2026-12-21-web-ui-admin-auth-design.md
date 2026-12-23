@@ -1140,8 +1140,8 @@ Layout: the settings page pattern.
   only workspace: the button is disabled with "This is your only
   workspace. Create another one first." as its reason (the package's
   `disabledReason`: a tooltip on hover and keyboard focus, shown when the
-  button is pressed, and its accessible description; no line in the card
-  at rest) and the card offers "New
+  button is pressed, and its accessible description), the same sentence
+  is a line in the card at rest, above the buttons, and the card offers "New
   workspace" (the shell's flyout, below). 409 `workspace_busy` and
   `workspace_last` are said in the card as its error line and as a notice.
 
@@ -1291,10 +1291,13 @@ New:
   nothing by itself.
 - Inside the shell nothing changes: the search pill, and the bottom bar
   below 900 px.
-- Outside the shell (entry frame, site frame, and TV mode opened in a
-  browser) one component, `OutsideShellNotices`, draws the shell's bottom
-  bar at every width, only while a notice exists. The shell tells the
-  provider it is mounted, so the two never both draw.
+- Outside the shell (entry frame, site frame) one component,
+  `OutsideShellNotices`, draws the shell's bottom bar at every width, only
+  while a notice exists. The shell tells the provider it is mounted, so
+  the two never both draw. A wall screen (TV mode, also opened in a
+  browser, and the kiosk: `lib/screen-surface.ts`) never shows a notice:
+  there it draws nothing, whatever is queued. The Studio is an editing
+  tool inside the shell and keeps the shell's notices.
 - The notice API gains one kind and one flag in the app (`kind: "info"`,
   `sticky: true`: it stays until replaced or dismissed).
 - `DeployWatcher` keeps every rule of `web/lib/deploy-skew.ts` and says
@@ -1302,7 +1305,7 @@ New:
   …" (progress, for the 2.5 s before the reload) and "A new version is
   ready. It loads with your next page." (info, sticky, with the action
   "Reload now", which reloads through the leave guard's question). On a
-  kiosk it still reloads without a word.
+  wall screen (TV mode, the kiosk) it reloads without a word.
   The two notices are built by a pure function (`deployNotices()` in
   `web/lib/deploy-notices.ts`), so they can be shown without a deployment:
   the watcher does nothing in a build without a real commit, which is
@@ -1590,7 +1593,8 @@ telling that an address has an account.
   record (`auth.user.email`) and to the app's `users.email` (which
   invitations and the session identity read) **in one database
   transaction**, with an installation audit event (`auth.email_changed`,
-  old and new address) in the same transaction; then a link is sent to
+  old and new address) in the same transaction, which also deletes the
+  account's outstanding password-reset links; then a link is sent to
   the new address. An address that has an account, on either table, or
   that is no address, is refused with one code (`email_unusable`, 400)
   and nothing changes. The library's route is not used for this: its
@@ -1624,7 +1628,8 @@ telling that an address has an account.
   minute would let one unconfirmed account send about 7,200 mails a day
   to strangers from the product's sending domain). Both draw on one
   budget: **5 sends in 15 minutes, counted per account and per client
-  address**, the sign-up's own mail counted as the first; and **at most
+  address**, the sign-up's own mail counted as the first (recorded, never
+  refused: sign-ups are bounded by the sign-up rate limit); and **at most
   3 address changes per account in 24 hours**. Past either: 429
   (`email_send_limit`, `email_change_limit`). The reason is the sender's
   reputation: every one of these mails goes to an address nobody has
@@ -1725,9 +1730,11 @@ email_verified = false`, forward-only, with the 5 s `lock_timeout` of
 ### One change to the web server's own headers
 
 `apps/web/next.config.ts`: `/reset-password`, `/setup`,
-`/invite/:path*` and `/confirm-email` get `Referrer-Policy: no-referrer`
-and `Cache-Control: no-store`, as `/oauth/:path*` has, because their URLs
-hold single-use tokens. It adds no build-time value and loosens nothing.
+`/invite/:path*`, `/confirm-email` and `/login` get `Referrer-Policy:
+no-referrer` and `Cache-Control: no-store`, as `/oauth/:path*` has,
+because their URLs hold single-use tokens (`/login` through `next`, which
+carries an invitation's link). It adds no build-time value and loosens
+nothing.
 
 ### What the rest of the stage uses, unchanged
 
@@ -2581,3 +2588,31 @@ above, where its statement lives; this list says what changed.
   render error at a TV-mode address shows one line the same way
   (`[dashboardId]/error.tsx`, `lib/screen-surface.ts`); the Studio keeps
   its Retry and its way back (Task 19's fix round 1).
+
+### After the final review (stage 4 fix wave)
+
+- An address change also deletes the account's outstanding
+  password-reset links, in the same transaction: a link mailed to the old
+  address does not outlive it (server review I1).
+- `/login` gets the token pages' two headers too: its `next` can carry an
+  invitation's link (entry review I1).
+- Notices never draw on a wall screen: `OutsideShellNotices` draws
+  nothing in TV mode (also opened in a browser) or on the kiosk, and the
+  deployment watcher reloads TV mode without a word as it does the kiosk;
+  "{workspace} was deleted." waits for the next workspace page that is
+  not TV mode. One rule decides what is a wall screen
+  (`lib/screen-surface.ts`), also for the shell's variant; the Studio is
+  an editing tool and keeps the shell's notices (UI review I2, admin
+  review M11). This replaces "TV mode opened in a browser" in "Notices
+  outside the shell".
+- The only workspace's disabled "Delete workspace" also says its reason
+  as a line in the danger card at rest, not only as the button's tooltip
+  and description (admin review M13).
+- Sign-up's own confirmation mail counts against the budget but is never
+  refused by it; how many sign-ups one client address makes is bounded
+  only by the sign-up rate limit (server review M3).
+- The global error page has no journey and no axe run of its own: it is
+  reached only when the root layout's own reads fail, which a journey on
+  the running stack cannot cause without a test path in the product. Its
+  component test and the close-out's walk (forced on a production build,
+  both languages and schemes) stand for it (tests review M4).

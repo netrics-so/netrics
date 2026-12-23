@@ -173,6 +173,18 @@ describe("ConfirmDialog", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(button(dialog, "Delete").disabled).toBe(false);
+    // The Enter that ends an input method's composition confirms nothing.
+    for (const init of [{ isComposing: true }, { keyCode: 229 }])
+      await act(async () => {
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true,
+            ...init,
+          }),
+        );
+      });
+    expect(onConfirm).not.toHaveBeenCalled();
     await enter();
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });

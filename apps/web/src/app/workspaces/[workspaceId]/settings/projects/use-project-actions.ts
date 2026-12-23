@@ -2,12 +2,15 @@
 
 import type { Project } from "@netrics/contracts";
 import type { DataTableHandle } from "@netrics/ui/components/data-table";
-import { useRouter } from "next/navigation";
-import { useRef, type ReactNode, type RefObject } from "react";
+import { useMemo, useRef, type ReactNode, type RefObject } from "react";
 
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useRowFocusAfterRemoval } from "@/components/page/use-focus-after-removal";
-import { useProjectSwitch } from "@/components/shell/use-project-switch";
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
+import {
+  useProjectSwitch,
+  useShellProjectSwitch,
+} from "@/components/shell/use-project-switch";
 import {
   ApiError,
   apiErrorMessage,
@@ -79,14 +82,26 @@ export function useProjectActions({
   const t = useT("projectsPage");
   const common = useT("common");
   const locale = useLocale();
-  const router = useRouter();
+  const refreshRoute = useRouteRefresh();
   const notify = useNotify();
   const confirm = useConfirmation();
-  const projectSwitch = useProjectSwitch(workspaceId, activeProjectId);
+  // The shell's one switch (its lock and pending row); a page outside the
+  // shell (tests) has its own.
+  const own = useProjectSwitch(workspaceId, activeProjectId);
+  const projectSwitch = useShellProjectSwitch() ?? own;
   const busy = useRef(false);
 
-  const active = projects.filter((project) => project.archivedAt === null);
-  const archived = projects.filter((project) => project.archivedAt !== null);
+  // Stable while the list is: a re-render between an answer and the
+  // refresh must not cancel the focus move after Archive or Unarchive
+  // (useRowFocusAfterRemoval drops it when the array still holds the row).
+  const active = useMemo(
+    () => projects.filter((project) => project.archivedAt === null),
+    [projects],
+  );
+  const archived = useMemo(
+    () => projects.filter((project) => project.archivedAt !== null),
+    [projects],
+  );
   const afterArchive = useRowFocusAfterRemoval({
     table,
     items: active,
@@ -108,18 +123,18 @@ export function useProjectActions({
         kind: "error",
         title: t("failed.gone", { name: project.name }),
       });
-      router.refresh();
+      refreshRoute();
       return;
     }
     if (cause instanceof ApiError && cause.status === 403) {
       notify({ kind: "error", title: t("failed.forbidden") });
-      router.refresh();
+      refreshRoute();
       return;
     }
     notify({ kind: "error", title: apiErrorMessage(cause, locale) });
     // No answer (the connection dropped): the change may have landed, so
     // the list is read again rather than left as it may no longer be.
-    if (!(cause instanceof ApiError)) router.refresh();
+    if (!(cause instanceof ApiError)) refreshRoute();
   }
 
   /** Unarchives at once; `moveFocus` when it was the row's own button. */
@@ -134,7 +149,7 @@ export function useProjectActions({
         kind: "success",
         title: t("done.unarchived", { name: project.name }),
       });
-      router.refresh();
+      refreshRoute();
     } catch (cause) {
       refused(cause, project);
     } finally {
@@ -177,7 +192,7 @@ export function useProjectActions({
           onAction: () => void sendUnarchive(project, false),
         },
       });
-      router.refresh();
+      refreshRoute();
     } catch (cause) {
       refused(cause, project);
     } finally {

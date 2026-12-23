@@ -69,6 +69,15 @@ canvas do not use this package.
   <Flyout open={editing} returnFocusTo={more} …>
   ```
 
+- Behind an open Modal, Flyout, Drawer or command palette everything is
+  `inert` (`lib/inert-outside.ts`): no control behind it can take the
+  focus, whatever the timing of the layer's focus guards (#1399). What
+  stays usable: the layer's own portal with the portals nested in it (a
+  Select, menu or Combobox opened from inside, a question over it), a
+  portal opened later, and every `[aria-live]` region (give a notice
+  region `aria-live`, not only a role). Each element counts the layers
+  that made it inert; it is released when the last one closes, in any
+  order, and on unmount.
 - After the layers close: `afterFocusReturn(then)` (`lib/final-focus.ts`)
   calls `then` once every Modal, Flyout and Drawer open or closing at
   the call has closed and given the focus back (at once when none is),
@@ -565,9 +574,9 @@ container and how baselines are made.
 - Checkbox rows: a list of things to tick, each with a second line (the
   sources of an install, the screens to show a dashboard on), is a
   `FieldGroup` whose rows are `Checkbox`es with `description`. The row
-  is the label (at least 44 px): the box and the label's text are the
-  target; the description and an error line are read with the box but a
-  click on them does not tick it. Status chips go in `badges`, at the
+  is the label (at least 44 px): the box, the label's text and the
+  description are the target; an error line is read with the box but a
+  click on it does not tick it. Status chips go in `badges`, at the
   row's end (a screen's "Online"): read after the description, never
   focusable, a tap on them ticks the row; never controls. A limit
   ("Choose at most 5") is the group's `error`. A row that cannot be
