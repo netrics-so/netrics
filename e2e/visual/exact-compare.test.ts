@@ -108,13 +108,26 @@ describe("compareExact", () => {
       copy.data[pixel(copy, x, y)] =
         (baseline.data[pixel(baseline, x, y)]! + 60) % 256;
     expect(compareExact(baseline, copy, 1, [mask]).count).toBe(0);
-    // One pixel past the edge is compared.
-    copy.data[pixel(copy, 358, 10)] =
-      (baseline.data[pixel(baseline, 358, 10)]! + 60) % 256;
-    expect(compareExact(baseline, copy, 1, [mask])).toMatchObject({
-      count: 1,
-      pixels: [[358, 10, 60]],
-    });
+    // One pixel past the edge is compared, on every side.
+    const past = [
+      [358, 10],
+      [401, 10],
+      [380, 3],
+      [380, 21],
+    ] as const;
+    for (const [x, y] of past)
+      copy.data[pixel(copy, x, y)] =
+        (baseline.data[pixel(baseline, x, y)]! + 60) % 256;
+    const difference = compareExact(baseline, copy, 1, [mask]);
+    expect(difference.count).toBe(4);
+    expect(
+      difference.pixels.map(([x, y]) => [x, y]).sort((a, b) => a[0]! - b[0]!),
+    ).toEqual([
+      [358, 10],
+      [380, 3],
+      [380, 21],
+      [401, 10],
+    ]);
   });
 
   it("fails another size", () => {
