@@ -9,6 +9,8 @@ import type { ChoiceValueProps } from "#lib/choice";
 import type { NativeAttributes } from "#lib/native";
 
 import { FIELD_LABEL, useFieldMessages } from "./field-message";
+import { Icon, type IconName } from "./icon";
+import { Tooltip } from "./tooltip";
 
 /*
  * Hand-built on Base UI's RadioGroup (the registry has no segmented
@@ -29,12 +31,29 @@ import { FIELD_LABEL, useFieldMessages } from "./field-message";
  *
  * Read-only: the choice stays fully legible on a quieter track with a
  * hairline (as a read-only Input), focusable, but cannot be changed.
+ *
+ * `width="full"`: below the phone breakpoint the control takes its
+ * container's whole width and the segments share it equally (a page's
+ * view switch on a phone, #1303); from the breakpoint up it keeps its own
+ * width, as "auto".
+ *
+ * A segment may carry an `icon` before its label. With `labelHidden` it
+ * shows the icon alone (an alignment, a chart view): the label is still
+ * its name (`aria-label`) and shows as a Tooltip on hover and keyboard
+ * focus, never as a native title.
  */
 
 export type SegmentedOption = {
   value: string;
   label: string;
   disabled?: boolean;
+  /** A glyph before the label. */
+  icon?: IconName;
+  /**
+   * With `icon`: the icon alone is shown; the label names the segment and
+   * is its tooltip.
+   */
+  labelHidden?: boolean;
 };
 
 export type SegmentedControlProps = ChoiceValueProps &
@@ -58,6 +77,11 @@ export type SegmentedControlProps = ChoiceValueProps &
     readOnly?: boolean;
     /** For form submission (one hidden radio input per option). */
     name?: string;
+    /**
+     * "auto" (default): as wide as its segments need. "full": the whole
+     * width below the phone breakpoint, segments sharing it (#1303).
+     */
+    width?: "auto" | "full";
     className?: string;
   };
 
@@ -74,6 +98,7 @@ export function SegmentedControl({
   disabled,
   readOnly,
   name,
+  width = "auto",
   className,
   "aria-describedby": ownDescribedBy,
   ...native
@@ -91,7 +116,11 @@ export function SegmentedControl({
   return (
     <div
       data-slot="segmented-field"
-      className={cn("flex min-w-0 flex-col items-start gap-1.5", className)}
+      className={cn(
+        "flex min-w-0 flex-col items-start gap-1.5",
+        width === "full" && "max-phone:items-stretch max-phone:self-stretch",
+        className,
+      )}
     >
       <div
         id={labelId}
@@ -117,33 +146,53 @@ export function SegmentedControl({
         data-slot="segmented-control"
         className={cn(
           "inline-grid max-w-full auto-cols-[minmax(0,1fr)] grid-flow-col gap-0.5 rounded-control bg-fill p-[3px]",
+          width === "full" && "max-phone:grid max-phone:w-full",
           "data-disabled:opacity-45",
           "data-readonly:bg-subtle data-readonly:shadow-[inset_0_0_0_1px_var(--line)]",
           invalid && "shadow-[inset_0_0_0_1.5px_var(--bad)]",
         )}
       >
-        {options.map((option) => (
-          <RadioPrimitive.Root
-            key={option.value}
-            value={option.value}
-            disabled={option.disabled}
-            title={option.label}
-            data-slot="segment"
-            className={cn(
-              // A finger's 44 px on phones (as every Button and the menu
-              // rows); 34 px from the phone breakpoint up.
-              "flex min-h-[34px] min-w-0 cursor-pointer items-center justify-center rounded-small px-2.5 py-1 text-sm leading-[18px] font-[540] whitespace-nowrap text-ink-muted select-none max-phone:min-h-11 phone:px-3.5",
-              "transition-[background-color,color,box-shadow] duration-fast ease-standard hover:text-ink",
-              "data-checked:bg-surface data-checked:text-ink data-checked:shadow-raised",
-              // A single disabled option fades itself; a disabled group fades as a whole.
-              "data-disabled:cursor-not-allowed data-disabled:hover:text-ink-muted in-[[data-slot=segmented-control]:not([data-disabled])]:data-disabled:opacity-45",
-              "data-readonly:cursor-default data-readonly:hover:text-ink-muted data-readonly:data-checked:hover:text-ink",
-              "outline-none focus-visible:focus-ring focus-visible:outline-offset-0",
-            )}
-          >
-            <span className="min-w-0 truncate">{option.label}</span>
-          </RadioPrimitive.Root>
-        ))}
+        {options.map((option) => {
+          // The icon alone, named by the label and its tooltip.
+          const iconOnly = Boolean(option.icon && option.labelHidden);
+          const segment = (
+            <RadioPrimitive.Root
+              key={option.value}
+              value={option.value}
+              disabled={option.disabled}
+              {...(iconOnly
+                ? { "aria-label": option.label }
+                : { title: option.label })}
+              data-slot="segment"
+              className={cn(
+                // A finger's 44 px on phones (as every Button and the menu
+                // rows); 34 px from the phone breakpoint up.
+                "flex min-h-[34px] min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-small px-2.5 py-1 text-sm leading-[18px] font-[540] whitespace-nowrap text-ink-muted select-none max-phone:min-h-11 phone:px-3.5",
+                iconOnly && "min-w-[34px] px-2 phone:px-2.5",
+                "transition-[background-color,color,box-shadow] duration-fast ease-standard hover:text-ink",
+                "data-checked:bg-surface data-checked:text-ink data-checked:shadow-raised",
+                // A single disabled option fades itself; a disabled group fades as a whole.
+                "data-disabled:cursor-not-allowed data-disabled:hover:text-ink-muted in-[[data-slot=segmented-control]:not([data-disabled])]:data-disabled:opacity-45",
+                "data-readonly:cursor-default data-readonly:hover:text-ink-muted data-readonly:data-checked:hover:text-ink",
+                "outline-none focus-visible:focus-ring focus-visible:outline-offset-0",
+              )}
+            >
+              {option.icon ? (
+                <Icon name={option.icon} size={16} className="shrink-0" />
+              ) : null}
+              {iconOnly ? null : (
+                <span className="min-w-0 truncate">{option.label}</span>
+              )}
+            </RadioPrimitive.Root>
+          );
+          return iconOnly ? (
+            <Tooltip key={option.value} content={option.label}>
+              {segment}
+            </Tooltip>
+          ) : (
+            segment
+          );
+        })}
       </RadioGroupPrimitive>
       {messages}
     </div>

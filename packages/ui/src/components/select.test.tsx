@@ -159,3 +159,138 @@ describe("Select", () => {
       expect(item.className.split(/\s+/)).toContain("max-phone:min-h-11");
   });
 });
+
+describe("Select groups and load errors", () => {
+  const THEMES = [
+    { value: "light", label: "Light", group: "Built-in" },
+    { value: "dark", label: "Dark", group: "Built-in" },
+    { value: "brand", label: "Acme brand", group: "Custom" },
+    { value: "night", label: "Night shift", group: "Custom" },
+  ];
+  const open = async () => {
+    await click(
+      document.querySelector<HTMLElement>('[data-slot="select-trigger"]')!,
+    );
+    await settle(20);
+  };
+
+  it("options with one group render under its label", async () => {
+    await mount(
+      <Select
+        options={THEMES}
+        value="brand"
+        onValueChange={noop}
+        aria-label="Theme"
+      />,
+    );
+    await open();
+    const groups = [
+      ...document.querySelectorAll<HTMLElement>('[role="group"]'),
+    ];
+    expect(groups).toHaveLength(2);
+    const named = groups.map((group) => {
+      const label = document.getElementById(
+        group.getAttribute("aria-labelledby")!,
+      );
+      const items = [...group.querySelectorAll('[role="option"]')].map(
+        (item) => item.textContent,
+      );
+      return [label?.textContent, items];
+    });
+    expect(named).toEqual([
+      ["Built-in", ["Light", "Dark"]],
+      ["Custom", ["Acme brand", "Night shift"]],
+    ]);
+    // The labels are headings of the list, not options.
+    expect(
+      [...document.querySelectorAll('[role="option"]')].map(
+        (o) => o.textContent,
+      ),
+    ).toEqual(["Light", "Dark", "Acme brand", "Night shift"]);
+  });
+
+  it("without groups the list renders as before: no group, no label", async () => {
+    await mount(
+      <Select
+        options={OPTIONS}
+        value="daily"
+        onValueChange={noop}
+        aria-label="Interval"
+      />,
+    );
+    await open();
+    expect(document.querySelector('[role="group"]')).toBeNull();
+    expect(
+      document.querySelector('[data-slot="select-group-label"]'),
+    ).toBeNull();
+  });
+
+  it("loadError replaces the options with the message and Try again calls onRetry", async () => {
+    let retries = 0;
+    await mount(
+      <Select
+        options={THEMES}
+        value="light"
+        onValueChange={noop}
+        aria-label="Theme"
+        loadError={{
+          label: "The themes could not be loaded.",
+          retryLabel: "Try again",
+          onRetry: () => (retries += 1),
+        }}
+      />,
+    );
+    // Closed, the trigger already says it: a mark, and the message as
+    // its description.
+    const closed = document.querySelector<HTMLElement>(
+      '[data-slot="select-trigger"]',
+    )!;
+    expect(
+      closed.querySelector('[data-slot="select-load-error-mark"]'),
+    ).not.toBeNull();
+    const described = closed
+      .getAttribute("aria-describedby")!
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent);
+    expect(described).toContain("The themes could not be loaded.");
+    await open();
+    const popup = document.querySelector<HTMLElement>(
+      '[data-slot="select-content"]',
+    )!;
+    expect(popup.querySelectorAll('[role="option"]')).toHaveLength(0);
+    // No options: not a listbox but a dialog named by what failed, the
+    // focus on its retry.
+    expect(popup.getAttribute("role")).toBe("dialog");
+    expect(
+      document.getElementById(popup.getAttribute("aria-labelledby")!)
+        ?.textContent,
+    ).toBe("The themes could not be loaded.");
+    const message = popup.querySelector('[data-slot="select-load-error"]')!;
+    expect(message.textContent).toBe("The themes could not be loaded.");
+    const retry = [...popup.querySelectorAll("button")].find(
+      (b) => b.textContent === "Try again",
+    )!;
+    expect(retry).toBeTruthy();
+    expect(document.activeElement).toBe(retry);
+    await click(retry);
+    expect(retries).toBe(1);
+  });
+
+  it("loadError without onRetry offers no retry", async () => {
+    await mount(
+      <Select
+        options={[]}
+        value={null}
+        onValueChange={noop}
+        aria-label="Theme"
+        loadError={{ label: "You may not read the themes." }}
+      />,
+    );
+    await open();
+    const popup = document.querySelector<HTMLElement>(
+      '[data-slot="select-content"]',
+    )!;
+    expect(popup.textContent).toContain("You may not read the themes.");
+    expect(popup.querySelector("button")).toBeNull();
+  });
+});

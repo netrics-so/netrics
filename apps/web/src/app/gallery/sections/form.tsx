@@ -6,6 +6,7 @@ import {
   ChoiceStates,
   FieldStates,
   FormParts,
+  GroupedChoices,
   LongText,
   PairingCodes,
   ReadOnlyStates,
@@ -20,8 +21,8 @@ import {
  * The form components in one section, as a create flyout would use them:
  * the same form empty and filled in side by side, then the field states,
  * the choice controls, the secret fields, the form parts, the pairing
- * code, checkbox rows, and long text in
- * a narrow box.
+ * code, checkbox rows, grouped options and a failed read, and long text
+ * in a narrow box.
  */
 export async function FormSection() {
   const t = await getT("gallery.form");
@@ -55,6 +56,9 @@ export async function FormSection() {
       </GalleryGroup>
       <GalleryGroup label={t("checkboxRows")}>
         <CheckboxRows />
+      </GalleryGroup>
+      <GalleryGroup label={t("grouped.heading")}>
+        <GroupedChoices />
       </GalleryGroup>
       <LongText />
     </GallerySection>

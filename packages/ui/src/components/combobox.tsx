@@ -1,9 +1,10 @@
 "use client";
 
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
+import { groupRuns } from "#lib/group-runs";
 import { useLayer } from "#lib/layer-stack";
 import type { ChoiceValueProps } from "#lib/choice";
 import type { NativeAttributes } from "#lib/native";
@@ -107,6 +108,19 @@ export type ComboboxOption = {
   /** A second, quieter line (where the option comes from). */
   description?: string;
   disabled?: boolean;
+  /**
+   * The heading of the options it belongs to ("Models", "Tables"):
+   * consecutive options with one group are listed under its label, a
+   * search keeps each match under it and leaves out a group with none.
+   */
+  group?: string;
+  /**
+   * A mark before the label (a source's ConnectorMark), in a 28 px slot:
+   * decorative (`aria-hidden`), so the label must say what it is. Shown
+   * on the trigger with the chosen option too. When any option has one,
+   * every row keeps the slot, so the labels line up.
+   */
+  leading?: ReactNode;
 };
 
 /** Single: one value, or null for none (the placeholder shows). */
@@ -251,11 +265,26 @@ function useStableOptions(options: ComboboxOption[]): ComboboxOption[] {
   const key = options
     .map(
       (option) =>
-        `${option.value}\u0001${option.label}\u0001${option.description ?? ""}\u0001${option.disabled ? 1 : 0}`,
+        `${option.value}\u0001${option.label}\u0001${option.description ?? ""}\u0001${option.disabled ? 1 : 0}\u0001${option.group ?? ""}\u0001${option.leading ? 1 : 0}`,
     )
     .join("\u0002");
   // Keyed on the content, not the array's identity: callers may rebuild it.
+  // A leading mark is a node the caller rebuilds with the list: the first
+  // one of the same content is kept.
   return useMemo(() => options, [key]);
+}
+
+/** An option's mark: a 28 px slot before the label, decorative. */
+function Leading({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-slot="combobox-item-leading"
+      className="-my-1 flex size-7 shrink-0 items-center justify-center"
+    >
+      {children}
+    </span>
+  );
 }
 
 export function Combobox(props: ComboboxProps) {
@@ -350,6 +379,31 @@ export function Combobox(props: ComboboxProps) {
       .map(([item]) => item);
   }, [values, searchable, query, search]);
   const listed = searching ? [] : offered ? [...shown, offered.value] : shown;
+  // Grouped: Base UI takes the items and the shown ones as groups of
+  // consecutive options with one group (a created option has none).
+  const grouped = useMemo(
+    () => options.some((option) => option.group !== undefined),
+    [options],
+  );
+  const marked = useMemo(
+    () => options.some((option) => option.leading !== undefined),
+    [options],
+  );
+  const inGroups = (items: string[]) =>
+    groupRuns(
+      items.map((item) => ({
+        item,
+        group: item === offered?.value ? undefined : byValue.get(item)?.group,
+      })),
+    ).map((run) => ({
+      value: run.group ?? "",
+      items: run.entries.map((entry) => entry.item),
+    }));
+  const allItems = searching
+    ? []
+    : offered
+      ? [...values, offered.value]
+      : values;
   // What "Select all shown" and "Clear shown" change: a disabled option
   // (taken elsewhere, locked) keeps its state, as it does under a click.
   const changeable = shown.filter((item) => !byValue.get(item)?.disabled);
@@ -415,11 +469,60 @@ export function Combobox(props: ComboboxProps) {
       : (loading || more?.loading) && loadingLabel
         ? loadingLabel
         : (statusLabel ?? null);
+  /** An option's row: its mark, label and second line, and the tick. */
+  const row = (item: string, index: number | undefined) => {
+    const option = optionOf(item);
+    const isCreated = item === offered?.value;
+    return (
+      <ComboboxPrimitive.Item
+        key={item}
+        value={item}
+        index={index}
+        disabled={option.disabled}
+        data-slot="combobox-item"
+        data-created={isCreated || undefined}
+        className={ROW}
+      >
+        {marked ? (
+          <Leading>
+            {isCreated ? (
+              <Icon name="plus" size={16} className="text-ink-muted" />
+            ) : (
+              option.leading
+            )}
+          </Leading>
+        ) : isCreated ? (
+          <Icon name="plus" size={16} className="shrink-0 text-ink-muted" />
+        ) : null}
+        {/* Named by both lines, as shown (the space between
+                        them is for the name; the column ignores it). */}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span
+            data-slot="combobox-item-label"
+            className="break-words hyphens-auto"
+          >
+            {isCreated ? createLabel!(option.label) : option.label}
+          </span>{" "}
+          {option.description ? (
+            <span
+              data-slot="combobox-item-description"
+              className="text-[13px] font-normal break-words hyphens-auto text-ink-muted"
+            >
+              {option.description}
+            </span>
+          ) : null}
+        </span>
+        <ComboboxPrimitive.ItemIndicator className="flex shrink-0">
+          <Icon name="check" size={16} />
+        </ComboboxPrimitive.ItemIndicator>
+      </ComboboxPrimitive.Item>
+    );
+  };
   return (
     <ComboboxPrimitive.Root<string, boolean | undefined>
       multiple={multiple}
-      items={searching ? [] : offered ? [...values, offered.value] : values}
-      filteredItems={listed}
+      items={grouped ? inGroups(allItems) : allItems}
+      filteredItems={grouped ? inGroups(listed) : listed}
       itemToStringLabel={(item: string) =>
         (item === offered?.value ? offered : byValue.get(item))?.label ?? item
       }
@@ -476,6 +579,9 @@ export function Combobox(props: ComboboxProps) {
           className,
         )}
       >
+        {single !== null && byValue.get(single)?.leading !== undefined ? (
+          <Leading>{byValue.get(single)!.leading}</Leading>
+        ) : null}
         <span
           data-slot="combobox-value"
           data-placeholder={label === null || undefined}
@@ -587,50 +693,28 @@ export function Combobox(props: ComboboxProps) {
               {search && (loading || loadError) ? null : emptyLabel}
             </ComboboxPrimitive.Empty>
             <ComboboxPrimitive.List className="max-h-[min(var(--available-height),20rem)] min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:hidden">
-              {(item: string, index: number) => {
-                const option = optionOf(item);
-                const isCreated = item === offered?.value;
-                return (
-                  <ComboboxPrimitive.Item
-                    key={item}
-                    value={item}
-                    index={index}
-                    disabled={option.disabled}
-                    data-slot="combobox-item"
-                    data-created={isCreated || undefined}
-                    className={ROW}
-                  >
-                    {isCreated ? (
-                      <Icon
-                        name="plus"
-                        size={16}
-                        className="shrink-0 text-ink-muted"
-                      />
-                    ) : null}
-                    {/* Named by both lines, as shown (the space between
-                        them is for the name; the column ignores it). */}
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span
-                        data-slot="combobox-item-label"
-                        className="break-words hyphens-auto"
-                      >
-                        {isCreated ? createLabel!(option.label) : option.label}
-                      </span>{" "}
-                      {option.description ? (
-                        <span
-                          data-slot="combobox-item-description"
-                          className="text-[13px] font-normal break-words hyphens-auto text-ink-muted"
+              {grouped
+                ? (group: { value: string; items: string[] }, at: number) => (
+                    <ComboboxPrimitive.Group
+                      key={`${at}:${group.value}`}
+                      items={group.items}
+                      data-slot="combobox-group"
+                      className="not-first:mt-1 not-first:border-t not-first:border-line-soft not-first:pt-1"
+                    >
+                      {group.value ? (
+                        <ComboboxPrimitive.GroupLabel
+                          data-slot="combobox-group-label"
+                          className="eyebrow px-3 pt-2 pb-1 leading-4 break-words text-ink-muted select-none"
                         >
-                          {option.description}
-                        </span>
+                          {group.value}
+                        </ComboboxPrimitive.GroupLabel>
                       ) : null}
-                    </span>
-                    <ComboboxPrimitive.ItemIndicator className="flex shrink-0">
-                      <Icon name="check" size={16} />
-                    </ComboboxPrimitive.ItemIndicator>
-                  </ComboboxPrimitive.Item>
-                );
-              }}
+                      <ComboboxPrimitive.Collection>
+                        {(item: string) => row(item, undefined)}
+                      </ComboboxPrimitive.Collection>
+                    </ComboboxPrimitive.Group>
+                  )
+                : (item: string, index: number) => row(item, index)}
             </ComboboxPrimitive.List>
             {searching && shown.length > 0 ? (
               // The last answer's rows while a new search is read: in
@@ -654,6 +738,7 @@ export function Combobox(props: ComboboxProps) {
                       data-selected={ticked || undefined}
                       className={cn(ROW, "cursor-default")}
                     >
+                      {marked ? <Leading>{option.leading}</Leading> : null}
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="break-words hyphens-auto">
                           {option.label}

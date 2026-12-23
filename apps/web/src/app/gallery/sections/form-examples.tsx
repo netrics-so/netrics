@@ -21,6 +21,7 @@ import { Switch } from "@netrics/ui/components/switch";
 import { Textarea } from "@netrics/ui/components/textarea";
 import { useEffect, useRef, useState } from "react";
 
+import { ConnectorMark } from "@/components/data-area/connector-mark";
 import { useT } from "@/lib/i18n/client";
 
 import { GalleryNarrow, GalleryState } from "../section";
@@ -1014,6 +1015,115 @@ export function RemoteChoices() {
             text.trim() ? { value: text.trim(), label: text.trim() } : null
           }
           createLabel={(label) => t("remote.use", { value: label })}
+        />
+      </Field>
+    </div>
+  );
+}
+
+/**
+ * Options under their group's label, and a list that failed to load: a
+ * theme chosen among built-in and custom ones (Select groups), the
+ * projects that could not be read (Select's load error, with its retry),
+ * and a source among models and tables, each with its connector's mark
+ * (Combobox groups with leading marks), as the Studio's inspector uses
+ * them.
+ */
+export function GroupedChoices() {
+  const t = useText();
+  const [theme, setTheme] = useState<string | null>("brand");
+  const [project, setProject] = useState<string | null>(null);
+  const [source, setSource] = useState<string | null>("orders");
+  const [attempts, setAttempts] = useState(0);
+  // Connector names are names, not words: the same in every language.
+  const mark = (name: string) => <ConnectorMark name={name} />;
+  const website = t("grouped.website");
+  const shop = t("grouped.shop");
+  const manual = t("grouped.manual");
+  return (
+    <div className="grid min-w-0 gap-x-10 gap-y-5 compact:grid-cols-2">
+      <Field label={t("grouped.theme")}>
+        <Select
+          options={[
+            {
+              value: "light",
+              label: t("grouped.light"),
+              group: t("grouped.builtIn"),
+            },
+            {
+              value: "dark",
+              label: t("grouped.dark"),
+              group: t("grouped.builtIn"),
+            },
+            {
+              value: "contrast",
+              label: t("grouped.contrast"),
+              group: t("grouped.builtIn"),
+            },
+            {
+              value: "brand",
+              label: t("grouped.brand"),
+              group: t("grouped.custom"),
+            },
+            {
+              value: "night",
+              label: t("grouped.night"),
+              group: t("grouped.custom"),
+            },
+          ]}
+          value={theme}
+          onValueChange={setTheme}
+        />
+      </Field>
+      <Field label={t("grouped.project")}>
+        <Select
+          options={[{ value: "none", label: t("grouped.noProject") }]}
+          value={project}
+          onValueChange={setProject}
+          placeholder={t("grouped.noProject")}
+          loadError={{
+            label: t("grouped.projectsFailed"),
+            retryLabel: t("grouped.retry"),
+            onRetry: () => setAttempts(attempts + 1),
+          }}
+        />
+      </Field>
+      <Field label={t("grouped.source")}>
+        <Combobox
+          options={[
+            {
+              value: "sales",
+              label: t("grouped.sales"),
+              description: shop,
+              group: t("grouped.models"),
+              leading: mark("Northwind Shop"),
+            },
+            {
+              value: "traffic",
+              label: t("grouped.traffic"),
+              description: website,
+              group: t("grouped.models"),
+              leading: mark("Web Stats"),
+            },
+            {
+              value: "orders",
+              label: t("grouped.orders"),
+              description: t("grouped.prepared"),
+              group: t("grouped.tables"),
+              leading: mark("Northwind Shop"),
+            },
+            {
+              value: "targets",
+              label: t("grouped.targets"),
+              description: manual,
+              group: t("grouped.tables"),
+              leading: mark("Table Upload"),
+            },
+          ]}
+          value={source}
+          onValueChange={setSource}
+          searchLabel={t("grouped.searchSources")}
+          emptyLabel={t("grouped.noSource")}
         />
       </Field>
     </div>

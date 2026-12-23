@@ -1059,3 +1059,102 @@ describe("Combobox", () => {
     expect(trigger().hasAttribute("data-unavailable")).toBe(true);
   });
 });
+
+describe("Combobox groups and leading marks", () => {
+  const SOURCES: ComboboxOption[] = [
+    {
+      value: "m-sales",
+      label: "Sales",
+      group: "Models",
+      leading: <span data-testid="mark-sales">SH</span>,
+    },
+    {
+      value: "m-traffic",
+      label: "Traffic",
+      group: "Models",
+      leading: <span>WA</span>,
+    },
+    {
+      value: "t-orders",
+      label: "Orders",
+      description: "Prepared",
+      group: "Tables",
+      leading: <span>SH</span>,
+    },
+    { value: "t-targets", label: "Targets", group: "Tables" },
+  ];
+
+  function Sources() {
+    const [value, setValue] = useState<string | null>("m-sales");
+    return (
+      <Combobox
+        options={SOURCES}
+        value={value}
+        onValueChange={setValue}
+        searchLabel="Search sources"
+        emptyLabel="No source matches."
+        aria-label="Source"
+      />
+    );
+  }
+
+  const groupsShown = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="group"]')].map(
+      (group) => [
+        document.getElementById(group.getAttribute("aria-labelledby")!)
+          ?.textContent,
+        [...group.querySelectorAll<HTMLElement>('[role="option"]')].map(
+          (option) => nameOf(option),
+        ),
+      ],
+    );
+
+  it("groups: consecutive options of one group under its label, filtered with them", async () => {
+    await mount(<Sources />);
+    await click(trigger());
+    expect(groupsShown()).toEqual([
+      ["Models", ["Sales", "Traffic"]],
+      ["Tables", ["Orders", "Targets"]],
+    ]);
+    // A search keeps each match under its group and drops empty groups.
+    await type(search()!, "or");
+    expect(groupsShown()).toEqual([["Tables", ["Orders"]]]);
+    await type(search()!, "");
+    // The keyboard walks the options across groups, never onto a label.
+    search()!.focus();
+    await press("ArrowDown");
+    await press("ArrowDown");
+    await press("ArrowDown");
+    await press("Enter");
+    expect(trigger().textContent).toContain("Orders");
+  });
+
+  it("leading is aria-hidden, on the option and on the trigger", async () => {
+    await mount(<Sources />);
+    // The chosen option's mark on the trigger, out of its name.
+    const onTrigger = trigger().querySelector(
+      '[data-slot="combobox-item-leading"]',
+    )!;
+    expect(onTrigger.getAttribute("aria-hidden")).toBe("true");
+    expect(onTrigger.textContent).toBe("SH");
+    await click(trigger());
+    const sales = options().find((option) => nameOf(option) === "Sales")!;
+    const mark = sales.querySelector('[data-slot="combobox-item-leading"]')!;
+    expect(mark.getAttribute("aria-hidden")).toBe("true");
+    expect(mark.querySelector('[data-testid="mark-sales"]')).not.toBeNull();
+    // An option without a mark keeps the column, so labels line up.
+    const targets = options().find((option) => nameOf(option) === "Targets")!;
+    expect(
+      targets.querySelector('[data-slot="combobox-item-leading"]'),
+    ).not.toBeNull();
+  });
+
+  it("without groups or marks nothing is added", async () => {
+    await mount(<Single />);
+    await click(trigger());
+    expect(document.querySelector('[role="group"]')).toBeNull();
+    expect(
+      document.querySelector('[data-slot="combobox-item-leading"]'),
+    ).toBeNull();
+  });
+});
