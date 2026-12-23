@@ -128,7 +128,8 @@ page `/gallery/studio-canvas`) with the baselines in
   Playwright's comparison and then an exact one
   (`e2e/visual/surface-snap.ts`, `exact-compare.ts`): every pixel within
   1 level per channel of the baseline, anti-aliased pixels included, no
-  share of pixels allowed to differ. The failure names the image, the
+  share of pixels allowed to differ (masked areas, such as the clock, and
+  their one-pixel edge are left out). The failure names the image, the
   number of pixels beyond 1 level, the largest difference and where.
   `pnpm visual:update` rewrites a `tv-safety` baseline only when
   Playwright's comparison fails; a change only the exact check sees fails
