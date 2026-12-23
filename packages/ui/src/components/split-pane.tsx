@@ -7,11 +7,10 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
-  type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
 } from "react";
 
+import { PaneDivider } from "#components/pane-divider";
 import { Tabs, TabsList, TabsTrigger } from "#components/tabs";
 import { BREAKPOINTS } from "#lib/breakpoints";
 import { cn } from "#lib/cn";
@@ -53,8 +52,6 @@ export type SplitPaneProps = {
   /** The user chose the other stacked pane (its tab). */
   onPaneChange?: (pane: "start" | "end") => void;
 } & NativeAttributes;
-
-const KEYS = new Set(["ArrowLeft", "ArrowRight", "Home", "End"]);
 
 const percent = (ratio: number) => Math.round(ratio * 100);
 /** The end pane's share, rounded like the start's. */
@@ -131,8 +128,6 @@ export function SplitPane(props: SplitPaneProps) {
   const stacked = useSyncExternalStore(subscribeNarrow, isStacked, () => false);
   const id = useId();
   const bodyRef = useRef<HTMLDivElement>(null);
-  const handleRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ offset: number; ratio: number } | null>(null);
 
   const commit = useCallback(
     (next: number) => {
@@ -148,62 +143,17 @@ export function SplitPane(props: SplitPaneProps) {
   const paint = (next: number) => {
     bodyRef.current?.style.setProperty("--split-start", String(next));
     bodyRef.current?.style.setProperty("--split-end", String(rest(next)));
-    handleRef.current?.setAttribute("aria-valuenow", String(percent(next)));
-    handleRef.current?.setAttribute("aria-valuetext", `${percent(next)} %`);
   };
 
-  const setDragging = (on: boolean) => {
-    bodyRef.current?.toggleAttribute("data-dragging", on);
-    handleRef.current?.toggleAttribute("data-dragging", on);
-  };
-
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || !event.isPrimary) return;
-    const handle = event.currentTarget;
-    // Not prevented: the press focuses the divider the native way, without
-    // the focus-visible ring a pointer user does not need. No text gets
-    // selected: the divider and, while dragging, the whole body are
-    // select-none, and the captured pointer reaches nothing else.
-    handle.setPointerCapture(event.pointerId);
-    const box = handle.getBoundingClientRect();
-    // Grabbed off-centre, the divider keeps that offset: no jump.
-    drag.current = {
-      offset: event.clientX - (box.left + box.width / 2),
-      ratio: current,
-    };
-    setDragging(true);
-  };
-
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const state = drag.current;
+  /** The share for the divider's centre at `centre` (client px). */
+  const ratioAt = (centre: number, handle: HTMLElement) => {
     const body = bodyRef.current;
-    const handle = handleRef.current;
-    if (!state || !body || !handle) return;
+    if (!body) return null;
     const box = body.getBoundingClientRect();
     const width = handle.offsetWidth;
     const room = box.width - width;
-    if (room <= 0) return;
-    const centre = event.clientX - state.offset - box.left - width / 2;
-    const next = clampRatio(centre / room);
-    if (next === state.ratio) return;
-    state.ratio = next;
-    paint(next);
-  };
-
-  const finish = (keep: boolean) => {
-    const state = drag.current;
-    if (!state) return;
-    drag.current = null;
-    setDragging(false);
-    // Back to what React rendered; the commit renders the new split.
-    paint(current);
-    if (keep) commit(state.ratio);
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!KEYS.has(event.key)) return;
-    event.preventDefault();
-    commit(ratioAfterKey(current, event.key));
+    if (room <= 0) return null;
+    return clampRatio((centre - box.left - width / 2) / room);
   };
 
   const tabId = (side: "start" | "end") => `${id}-${side}-tab`;
@@ -295,53 +245,28 @@ export function SplitPane(props: SplitPaneProps) {
         )}
       >
         {pane("start", start)}
-        <div
-          ref={handleRef}
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={label}
-          aria-valuemin={percent(SPLIT_MIN)}
-          aria-valuemax={percent(SPLIT_MAX)}
-          aria-valuenow={percent(current)}
-          aria-valuetext={`${percent(current)} %`}
-          aria-controls={paneId("start")}
-          tabIndex={0}
-          data-slot="split-pane-handle"
+        <PaneDivider
+          slotPrefix="split-pane"
+          label={label}
+          controls={paneId("start")}
+          value={current}
+          valueMin={percent(SPLIT_MIN)}
+          valueMax={percent(SPLIT_MAX)}
+          announce={(value) => ({
+            now: percent(value),
+            text: `${percent(value)} %`,
+          })}
+          valueAfterKey={ratioAfterKey}
+          valueAtPointer={ratioAt}
+          resetValue={0.5}
+          onPreview={paint}
+          onDraggingChange={(on) =>
+            bodyRef.current?.toggleAttribute("data-dragging", on)
+          }
+          onCommit={commit}
+          className="hidden narrow:flex"
           {...native}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={() => finish(true)}
-          onPointerCancel={() => finish(false)}
-          onLostPointerCapture={() => finish(true)}
-          onKeyDown={onKeyDown}
-          onDoubleClick={() => commit(0.5)}
-          className={cn(
-            "group/handle relative hidden w-4 shrink-0 cursor-col-resize touch-none justify-center rounded-small outline-none select-none narrow:flex",
-            "focus-visible:focus-ring focus-visible:outline-offset-[-2px]",
-            // A wider grip for a finger, never over a pane's scrollbar
-            // for a mouse.
-            "pointer-coarse:before:absolute pointer-coarse:before:inset-y-0 pointer-coarse:before:-inset-x-2 pointer-coarse:before:content-['']",
-          )}
-        >
-          {/* The hairline, and a quiet grip in the middle of it. */}
-          <span
-            aria-hidden="true"
-            data-slot="split-pane-line"
-            className={cn(
-              "absolute inset-y-0 w-px bg-line transition-colors duration-fast ease-standard",
-              "group-hover/handle:bg-line-strong group-focus-visible/handle:bg-line-strong group-data-dragging/handle:bg-accent",
-            )}
-          />
-          <span
-            aria-hidden="true"
-            data-slot="split-pane-grip"
-            className={cn(
-              // --ink-faint: at least 3:1 on the surface in both themes.
-              "relative h-8 w-1 self-center rounded-full bg-ink-faint transition-colors duration-fast ease-standard",
-              "group-hover/handle:bg-ink-muted group-focus-visible/handle:bg-ink-muted group-data-dragging/handle:bg-accent",
-            )}
-          />
-        </div>
+        />
         {pane("end", end)}
       </div>
     </Tabs>

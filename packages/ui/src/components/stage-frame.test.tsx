@@ -1,0 +1,534 @@
+// @vitest-environment jsdom
+import { act, useState } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { cleanup, mount, press } from "../test/dom";
+
+import {
+  StageFrame,
+  useStageFrameLayout,
+  type StageFrameProps,
+  type StageSheet,
+} from "./stage-frame";
+
+/*
+ * jsdom has no layout and no matchMedia: the window's width is `width`
+ * below, `(min-width: Npx)` follows it, and a change of width tells the
+ * listeners as a browser would. The frame's own width comes from a
+ * ResizeObserver, called by hand (`resizeFrame`).
+ */
+let width = 1920;
+const listeners = new Set<() => void>();
+const observers = new Set<ResizeObserverCallback>();
+
+beforeAll(() => {
+  window.matchMedia = ((query: string) => {
+    const min = Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0);
+    return {
+      get matches() {
+        return width >= min;
+      },
+      media: query,
+      onchange: null,
+      addEventListener: (_: string, listener: () => void) =>
+        listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) =>
+        listeners.delete(listener),
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    };
+  }) as unknown as typeof window.matchMedia;
+  globalThis.ResizeObserver = class {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe() {
+      observers.add(this.callback);
+    }
+    unobserve() {}
+    disconnect() {
+      observers.delete(this.callback);
+    }
+  } as unknown as typeof ResizeObserver;
+});
+
+afterEach(async () => {
+  width = 1920;
+  await cleanup();
+  listeners.clear();
+  observers.clear();
+});
+
+/** The window is now `px` wide. */
+async function resizeWindow(px: number) {
+  width = px;
+  await act(async () => {
+    for (const listener of [...listeners]) listener();
+  });
+}
+
+/** The frame's own box is now `px` wide (its container). */
+async function resizeFrame(px: number) {
+  await act(async () => {
+    for (const callback of [...observers])
+      callback(
+        [{ contentRect: { width: px } } as ResizeObserverEntry],
+        {} as ResizeObserver,
+      );
+  });
+}
+
+/** What the hook says, inside the frame. */
+function Probe() {
+  const { layout, compactRail } = useStageFrameLayout();
+  return (
+    <span data-testid="probe">
+      {layout} {compactRail ? "compact" : "full"}
+    </span>
+  );
+}
+
+/** A stateful child: a counter that remounting would reset. */
+function Counter() {
+  const [count, setCount] = useState(0);
+  return (
+    <button type="button" onClick={() => setCount((value) => value + 1)}>
+      Count {count}
+    </button>
+  );
+}
+
+const LABELS = {
+  divider: "Resize the inspector",
+  sheetHandle: "Inspector height",
+  sheetExpand: "Expand the inspector",
+  sheetCollapse: "Collapse the inspector",
+};
+
+function frame(props: Partial<StageFrameProps> = {}) {
+  return (
+    <StageFrame
+      bar={<button type="button">Save</button>}
+      rail={<Probe />}
+      stage={<p>Canvas</p>}
+      inspector={<Counter />}
+      railLabel="Slides"
+      stageLabel="Slide"
+      inspectorLabel="Inspector"
+      railCollapsed={false}
+      onRailCollapsedChange={() => {}}
+      inspectorCollapsed={false}
+      onInspectorCollapsedChange={() => {}}
+      inspectorWidth={352}
+      onInspectorWidthChange={() => {}}
+      inspectorWidthLimits={[304, 480]}
+      sheet="half"
+      onSheetChange={() => {}}
+      sheetTitle="Revenue"
+      labels={LABELS}
+      {...props}
+    />
+  );
+}
+
+const q = <T extends Element = HTMLElement>(selector: string) =>
+  document.querySelector<T>(selector)!;
+const rail = () => q("nav");
+const stage = () => q("section");
+const inspector = () => q("aside");
+const divider = () => q('[role="separator"]');
+const handle = () =>
+  q<HTMLButtonElement>(`button[aria-label="${LABELS.sheetHandle}"]`);
+const probe = () => q('[data-testid="probe"]').textContent;
+
+/** A pointer event (jsdom may lack PointerEvent), bubbling like React needs. */
+async function pointer(
+  target: Element,
+  type: string,
+  at: { clientX?: number; clientY?: number },
+) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: at.clientX ?? 0,
+    clientY: at.clientY ?? 0,
+    button: 0,
+  });
+  Object.defineProperty(event, "pointerId", { value: 1 });
+  Object.defineProperty(event, "isPrimary", { value: true });
+  await act(async () => {
+    target.dispatchEvent(event);
+  });
+}
+
+const box = (rect: Partial<DOMRect>) => () =>
+  ({
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    width: 0,
+    height: 0,
+    x: 0,
+    y: 0,
+    ...rect,
+  }) as DOMRect;
+
+describe("useStageFrameLayout", () => {
+  it.each([
+    [719, "stack full", "column"],
+    [720, "sheet compact", "sheet"],
+    [1019, "sheet compact", "sheet"],
+    [1020, "narrow compact", "docked"],
+    [1439, "narrow compact", "docked"],
+    [1440, "wide full", "docked"],
+    [1920, "wide full", "docked"],
+  ])("at %i px says %s, the inspector %s", async (px, said, inspectorAs) => {
+    width = px;
+    await mount(frame());
+    expect(probe()).toBe(said);
+    const [layout, compact] = said.split(" ");
+    expect(rail().hasAttribute("data-compact")).toBe(compact === "compact");
+    expect(q('[data-slot="stage-frame"]').getAttribute("data-layout")).toBe(
+      layout,
+    );
+    // The sheet's handle exists in every layout (its place in the
+    // tree never changes); only the sheet's is shown and named.
+    expect(handle()).not.toBeNull();
+    expect(inspector().getAttribute("data-placement")).toBe(inspectorAs);
+  });
+
+  it("follows the window across a breakpoint", async () => {
+    width = 1439;
+    await mount(frame());
+    expect(probe()).toBe("narrow compact");
+    await resizeWindow(1440);
+    expect(probe()).toBe("wide full");
+    await resizeWindow(1019);
+    expect(probe()).toBe("sheet compact");
+  });
+
+  it("says the rail is compact in a frame too narrow for the wide panels and a 360 px stage", async () => {
+    await mount(frame());
+    // 208 + 16 + 304 + 360 + 2 × 24 = 936.
+    await resizeFrame(936);
+    expect(probe()).toBe("wide full");
+    await resizeFrame(935);
+    expect(probe()).toBe("wide compact");
+    expect(rail().hasAttribute("data-compact")).toBe(true);
+    // The inspector at its minimum, the divider's room with it.
+    expect(divider().getAttribute("aria-valuenow")).toBe("304");
+    expect(divider().getAttribute("aria-valuemax")).toBe("304");
+  });
+
+  it("shrinks the inspector before the rail goes compact", async () => {
+    await mount(frame({ inspectorWidth: 480 }));
+    // Room for 1000 - 208 - 16 - 408 = 368 px of inspector.
+    await resizeFrame(1000);
+    expect(probe()).toBe("wide full");
+    expect(divider().getAttribute("aria-valuenow")).toBe("368");
+    expect(divider().getAttribute("aria-valuemax")).toBe("368");
+  });
+
+  it("is only for the parts of a frame", () => {
+    expect(() => renderToStaticMarkup(<Probe />)).toThrow(
+      /inside a StageFrame/,
+    );
+  });
+});
+
+describe("StageFrame regions", () => {
+  it("has the three landmarks with their labels, and the bar above them", async () => {
+    await mount(frame());
+    expect(rail().getAttribute("aria-label")).toBe("Slides");
+    expect(stage().getAttribute("aria-label")).toBe("Slide");
+    expect(inspector().getAttribute("aria-label")).toBe("Inspector");
+    expect(q('[data-slot="stage-frame-bar"]').textContent).toBe("Save");
+    // No main: the shell owns the page's.
+    expect(document.querySelector("main")).toBeNull();
+  });
+
+  it("shows one banner between the bar and the regions", async () => {
+    const { rerender } = await mount(frame());
+    expect(
+      document.querySelector('[data-slot="stage-frame-banner"]'),
+    ).toBeNull();
+    await rerender(frame({ banner: <p>Someone else saved</p> }));
+    const banner = q('[data-slot="stage-frame-banner"]');
+    expect(banner.textContent).toBe("Someone else saved");
+    expect(banner.previousElementSibling?.getAttribute("data-slot")).toBe(
+      "stage-frame-bar",
+    );
+  });
+
+  it("passes native attributes on to its root", async () => {
+    await mount(
+      frame({ "data-testid": "studio", "aria-describedby": "why", id: "f" }),
+    );
+    const root = q('[data-slot="stage-frame"]');
+    expect(root.getAttribute("data-testid")).toBe("studio");
+    expect(root.getAttribute("aria-describedby")).toBe("why");
+    expect(root.id).toBe("f");
+  });
+
+  it("marks collapsed panels, keeping their content mounted", async () => {
+    await mount(frame({ railCollapsed: true, inspectorCollapsed: true }));
+    expect(rail().hasAttribute("data-collapsed")).toBe(true);
+    expect(inspector().hasAttribute("data-collapsed")).toBe(true);
+    expect(rail().textContent).toBe("wide full");
+    expect(inspector().textContent).toContain("Count 0");
+  });
+
+  it("busy makes rail, stage and inspector inert, not the bar or the banner", async () => {
+    const { rerender } = await mount(frame({ banner: <p>Saving</p> }));
+    expect(stage().hasAttribute("inert")).toBe(false);
+    await rerender(frame({ banner: <p>Saving</p>, busy: true }));
+    expect(rail().hasAttribute("inert")).toBe(true);
+    expect(stage().hasAttribute("inert")).toBe(true);
+    expect(inspector().hasAttribute("inert")).toBe(true);
+    expect(divider().hasAttribute("inert")).toBe(true);
+    expect(q('[data-slot="stage-frame-bar"]').closest("[inert]")).toBeNull();
+    expect(q('[data-slot="stage-frame-banner"]').closest("[inert]")).toBeNull();
+    expect(q('[data-slot="stage-frame"]').getAttribute("aria-busy")).toBe(
+      "true",
+    );
+  });
+});
+
+describe("the inspector's divider", () => {
+  it("names the inspector, in px, between its limits", async () => {
+    await mount(frame());
+    const element = divider();
+    expect(element.getAttribute("aria-label")).toBe(LABELS.divider);
+    expect(element.getAttribute("aria-valuenow")).toBe("352");
+    expect(element.getAttribute("aria-valuemin")).toBe("304");
+    expect(element.getAttribute("aria-valuemax")).toBe("480");
+    expect(element.getAttribute("aria-valuetext")).toBe("352 px");
+    expect(element.getAttribute("aria-controls")).toBe(inspector().id);
+  });
+
+  it("the divider keeps 304 to 480 and calls onInspectorWidthChange once per key, once per double click, once per finished drag, never per move", async () => {
+    const onInspectorWidthChange = vi.fn();
+    const { rerender } = await mount(frame({ onInspectorWidthChange }));
+    const element = divider();
+    element.focus();
+    await press("ArrowLeft");
+    expect(onInspectorWidthChange.mock.calls).toEqual([[368]]);
+    await rerender(frame({ onInspectorWidthChange, inspectorWidth: 480 }));
+    await press("ArrowLeft");
+    await press("End");
+    expect(onInspectorWidthChange).toHaveBeenCalledTimes(1);
+    await press("Home");
+    expect(onInspectorWidthChange).toHaveBeenLastCalledWith(304);
+    await rerender(frame({ onInspectorWidthChange, inspectorWidth: 304 }));
+    await press("ArrowRight");
+    expect(onInspectorWidthChange).toHaveBeenCalledTimes(2);
+
+    // A double click: the default width.
+    await act(async () => {
+      element.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    expect(onInspectorWidthChange).toHaveBeenLastCalledWith(352);
+    expect(onInspectorWidthChange).toHaveBeenCalledTimes(3);
+
+    // A drag: the inspector's right edge at 1900, the divider (16 px)
+    // centred 8 px left of its start edge.
+    await rerender(frame({ onInspectorWidthChange, inspectorWidth: 352 }));
+    inspector().getBoundingClientRect = box({ right: 1900 });
+    element.setPointerCapture = vi.fn();
+    element.getBoundingClientRect = box({ left: 1540, width: 16 });
+    Object.defineProperty(element, "offsetWidth", { value: 16 });
+    await pointer(element, "pointerdown", { clientX: 1548 });
+    await pointer(element, "pointermove", { clientX: 1500 });
+    await pointer(element, "pointermove", { clientX: 1300 });
+    await pointer(element, "pointermove", { clientX: 1000 });
+    expect(onInspectorWidthChange).toHaveBeenCalledTimes(3);
+    // Shown during the drag, at its limit.
+    expect(element.getAttribute("aria-valuenow")).toBe("480");
+    await pointer(element, "pointerup", { clientX: 1000 });
+    expect(onInspectorWidthChange).toHaveBeenCalledTimes(4);
+    expect(onInspectorWidthChange).toHaveBeenLastCalledWith(480);
+  });
+});
+
+describe("the sheet (720 to 1,019 px)", () => {
+  /** A frame that keeps its sheet, as the Studio does. */
+  function Sheeted({ onChange }: { onChange: (sheet: StageSheet) => void }) {
+    const [sheet, setSheet] = useState<StageSheet>("peek");
+    return frame({
+      sheet,
+      onSheetChange: (next) => {
+        onChange(next);
+        setSheet(next);
+      },
+    });
+  }
+
+  it("the sheet's detents by Enter: peek, half, full, half, peek", async () => {
+    width = 768;
+    const onChange = vi.fn();
+    await mount(<Sheeted onChange={onChange} />);
+    handle().focus();
+    for (let index = 0; index < 4; index++) {
+      const event = await press("Enter");
+      expect(event.defaultPrevented).toBe(true);
+    }
+    expect(onChange.mock.calls.flat()).toEqual([
+      "half",
+      "full",
+      "half",
+      "peek",
+    ]);
+    await press(" ");
+    expect(onChange).toHaveBeenLastCalledWith("half");
+  });
+
+  it("the expand button opens a peeking sheet to half, collapse goes back to peek", async () => {
+    width = 768;
+    const onChange = vi.fn();
+    await mount(<Sheeted onChange={onChange} />);
+    const expand = q<HTMLButtonElement>(
+      `button[aria-label="${LABELS.sheetExpand}"]`,
+    );
+    await act(async () => expand.click());
+    expect(onChange).toHaveBeenLastCalledWith("half");
+    const collapse = q<HTMLButtonElement>(
+      `button[aria-label="${LABELS.sheetCollapse}"]`,
+    );
+    await act(async () => collapse.click());
+    expect(onChange).toHaveBeenLastCalledWith("peek");
+  });
+
+  it("the sheet's detents by a drag past 4 px, settling on the nearest", async () => {
+    width = 768;
+    const onSheetChange = vi.fn();
+    await mount(frame({ sheet: "peek", onSheetChange }));
+    // The frame 900 px high, its regions 844 (under the 56 px bar):
+    // peek 72, half 450, full 788.
+    q('[data-slot="stage-frame"]').getBoundingClientRect = box({ height: 900 });
+    q('[data-slot="stage-frame-body"]').getBoundingClientRect = box({
+      height: 844,
+    });
+    inspector().getBoundingClientRect = box({ height: 72 });
+    const element = handle();
+    element.setPointerCapture = vi.fn();
+
+    // 3 px: not a drag, and the click that follows cycles.
+    await pointer(element, "pointerdown", { clientY: 800 });
+    await pointer(element, "pointermove", { clientY: 797 });
+    expect(inspector().style.height).toBe("");
+    await pointer(element, "pointerup", { clientY: 797 });
+    expect(onSheetChange).not.toHaveBeenCalled();
+
+    // Up by 300 px: 372 px high, nearest to half (450).
+    await pointer(element, "pointerdown", { clientY: 800 });
+    await pointer(element, "pointermove", { clientY: 500 });
+    expect(inspector().style.height).toBe("372px");
+    await pointer(element, "pointerup", { clientY: 500 });
+    // The click after a drag does not cycle.
+    await act(async () => element.click());
+    expect(onSheetChange.mock.calls).toEqual([["half"]]);
+    expect(inspector().style.height).toBe("");
+
+    // Up by 650 px: 722, nearest to full (788); beyond it, held at full.
+    await pointer(element, "pointerdown", { clientY: 800 });
+    await pointer(element, "pointermove", { clientY: 150 });
+    await pointer(element, "pointerup", { clientY: 150 });
+    expect(onSheetChange).toHaveBeenLastCalledWith("full");
+    await pointer(element, "pointerdown", { clientY: 800 });
+    await pointer(element, "pointermove", { clientY: -400 });
+    expect(inspector().style.height).toBe("788px");
+    await pointer(element, "pointercancel", { clientY: -400 });
+    expect(inspector().style.height).toBe("");
+    expect(onSheetChange).toHaveBeenCalledTimes(2);
+  });
+
+  it("Escape in the sheet goes to peek and focuses the handle", async () => {
+    width = 768;
+    const onSheetChange = vi.fn();
+    await mount(frame({ sheet: "half", onSheetChange }));
+    const counter = inspector().querySelector("button:not([aria-label])")!;
+    (counter as HTMLElement).focus();
+    await press("Escape");
+    expect(onSheetChange).toHaveBeenCalledWith("peek");
+    expect(document.activeElement).toBe(handle());
+  });
+
+  it("Escape in a docked inspector does nothing of the sheet's", async () => {
+    const onSheetChange = vi.fn();
+    await mount(frame({ onSheetChange }));
+    (
+      inspector().querySelector("button:not([aria-label])") as HTMLElement
+    ).focus();
+    await press("Escape");
+    expect(onSheetChange).not.toHaveBeenCalled();
+  });
+
+  it("nothing behind the sheet is inert at half; the stage is inert at full", async () => {
+    width = 768;
+    const { rerender } = await mount(frame({ sheet: "half" }));
+    expect(document.querySelectorAll("[inert]")).toHaveLength(0);
+    expect(inspector().getAttribute("data-sheet")).toBe("half");
+    await rerender(frame({ sheet: "full" }));
+    expect(stage().hasAttribute("inert")).toBe(true);
+    expect(rail().hasAttribute("inert")).toBe(false);
+    expect(q('[data-slot="stage-frame-bar"]').closest("[inert]")).toBeNull();
+    // Docked, a sheet of full means nothing.
+    await resizeWindow(1280);
+    expect(stage().hasAttribute("inert")).toBe(false);
+  });
+
+  it("a peeking sheet's content is out of reach, its handle and title in it", async () => {
+    width = 768;
+    await mount(frame({ sheet: "peek" }));
+    const content = q('[data-slot="stage-frame-inspector-body"]');
+    expect(content.hasAttribute("inert")).toBe(true);
+    expect(handle().closest("[inert]")).toBeNull();
+    expect(q('[data-slot="stage-frame-sheet-head"]').textContent).toContain(
+      "Revenue",
+    );
+    expect(handle().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("moves the focus to the handle when the sheet it was in goes to peek", async () => {
+    width = 768;
+    const { rerender } = await mount(frame({ sheet: "half" }));
+    const counter = inspector().querySelector(
+      "button:not([aria-label])",
+    ) as HTMLElement;
+    counter.focus();
+    await rerender(frame({ sheet: "peek" }));
+    expect(document.activeElement).toBe(handle());
+  });
+});
+
+describe("the inspector across breakpoints (Review Focus 1)", () => {
+  it("a stateful child of inspector keeps its state from 1,439 to 1,440 and from 1,020 to 1,019", async () => {
+    width = 1439;
+    await mount(frame());
+    const counter = () =>
+      inspector().querySelector<HTMLButtonElement>("button:not([aria-label])")!;
+    const first = counter();
+    await act(async () => first.click());
+    await act(async () => first.click());
+    expect(first.textContent).toBe("Count 2");
+
+    await resizeWindow(1440);
+    expect(probe()).toBe("wide full");
+    expect(counter()).toBe(first);
+    expect(counter().textContent).toBe("Count 2");
+
+    await resizeWindow(1020);
+    await act(async () => counter().click());
+    await resizeWindow(1019);
+    expect(probe()).toBe("sheet compact");
+    expect(counter()).toBe(first);
+    expect(counter().textContent).toBe("Count 3");
+
+    // And down to one column and back.
+    await resizeWindow(500);
+    await resizeWindow(1920);
+    expect(counter()).toBe(first);
+    expect(counter().textContent).toBe("Count 3");
+  });
+});
