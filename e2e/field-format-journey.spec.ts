@@ -9,6 +9,7 @@ import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { choose, pick } from "./support/select.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { canvasWidget, openStudio, studioInspector } from "./support/studio.ts";
 import {
   applyItem,
   itemFlyout,
@@ -189,9 +190,7 @@ test("fields and widgets show numbers in their formats", async ({
     ],
   })) as { dashboard: { id: string } };
   const dashboardId = created.dashboard.id;
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
+  await openStudio(page, workspaceId, dashboardId);
   const tile = (name: string) =>
     page.locator("article.sw-measure").filter({
       has: page.getByRole("heading", { name, exact: true }),
@@ -205,8 +204,9 @@ test("fields and widgets show numbers in their formats", async ({
   await expect(tile("Share").locator(".sw-measure-value")).toHaveText(
     de ? "0,25" : "0.25",
   );
-  await page.locator('.editor-widget[aria-label*="Share"]').click();
-  const formats = page.locator(".measure-formats");
+  await canvasWidget(page, locale, /Share/).click();
+  // The widget's number formats, a disclosure in its inspector.
+  const formats = studioInspector(page);
   await formats.getByText(t.dashboard.numberFormats, { exact: true }).click();
   await pick(
     formats.getByRole("combobox", { name: "Share", exact: true }),

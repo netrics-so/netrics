@@ -135,13 +135,15 @@ test("a viewer sees only the fixed region, on the page and on TV", async ({
   await expect(widget).not.toContainText("Cascade Inc");
 
   const filters = page.getByRole("region", { name: t.sharedFilters });
+  // The filter's trigger: the bar's button that says whether it is
+  // expanded.
   await filters
-    .locator(".dashboard-filter-trigger", {
-      has: page.getByText("Customer", { exact: true }),
-    })
+    .getByRole("button", { expanded: false })
+    .filter({ has: page.getByText("Customer", { exact: true }) })
     .click();
   const popover = filters.getByRole("group", { name: "Customer", exact: true });
-  const options = popover.locator(".dashboard-filter-options button");
+  // The values listed to choose from (the chosen ones are buttons too).
+  const options = popover.getByRole("listitem").getByRole("button");
   // The fixed region's customers only.
   await expect(options).toHaveText(["Alpine GmbH", "Baltic Oy"]);
   await options.filter({ hasText: "Baltic Oy" }).click();

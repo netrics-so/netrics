@@ -4,7 +4,7 @@ import { sep } from "node:path";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { SHADOW_TOKENS } from "./eslint.config.mjs";
+import { LEGACY_WEB, SHADOW_TOKENS } from "./eslint.config.mjs";
 
 // The package layering rule in eslint.config.mjs (#39), exercised on source
 // text placed in each package.
@@ -440,9 +440,9 @@ describe("tokens only, outside the legacy parts", () => {
   });
 
   it.each([
-    "apps/web/src/app/workspaces/[workspaceId]/dashboards/[dashboardId]/studio/page.tsx",
-    "apps/web/src/components/sources/connector-icon.tsx",
-    "apps/web/src/components/goals/goal-form.tsx",
+    // Each path LEGACY_WEB lists, unescaped, while there is one: stage 5
+    // takes them off one by one.
+    ...LEGACY_WEB.map((path) => path.replaceAll("\\", "")),
     "apps/web/src/components/studio/x.ts",
     "apps/web/src/messages/settings/en.ts",
   ])("leaves the legacy, dashboard and catalog file %s alone", async (file) => {

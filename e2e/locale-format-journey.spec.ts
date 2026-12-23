@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import { createModel } from "./support/api.ts";
-import type { Locale } from "./support/labels.ts";
+import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -16,6 +16,7 @@ test("a ratings dashboard shows locale dates and rounded ratings", async ({
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const de = locale === "de";
+  const dashboardText = labels(locale).dashboard;
   const { workspaceId } = await startWorkspace(page, locale);
   const datasetId = await seedReferenceTable(page, workspaceId, {
     name: "Ratings",
@@ -148,7 +149,10 @@ test("a ratings dashboard shows locale dates and rounded ratings", async ({
   const range = de ? "01.01.2026 – 07.01.2026" : "Jan 1, 2026 – Jan 7, 2026";
   // The filter chip.
   await expect(
-    page.locator(".dashboard-filter-trigger").filter({ hasText: "Day" }),
+    page
+      .getByRole("region", { name: dashboardText.sharedFilters })
+      .getByRole("button", { expanded: false })
+      .filter({ hasText: "Day" }),
   ).toContainText(range);
   const table = page.getByRole("table");
   await expect(table.getByRole("row").nth(1)).toContainText(

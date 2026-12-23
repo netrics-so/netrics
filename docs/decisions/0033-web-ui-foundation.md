@@ -215,6 +215,9 @@ CSS of the pages it rebuilds.
 - The visual checks run WebKit, Firefox and Chromium in the pinned
   Playwright container (`scripts/visual.sh`), in CI and locally; nothing
   installs WebKit or Firefox on the machine itself.
-- Out of scope here: the Studio editor panels, the activity feed behind the
-  bell, search inside data, and the final logo, typeface and accent.
+- Out of scope here: the activity feed behind the bell, search inside data,
+  and the final logo, typeface and accent. The Studio editor's chrome
+  joined the scope on 2026-12-23 as stage 5 of milestone 18; its canvas
+  stays a dashboard surface, with one stated exception for its editing
+  overlay (the Studio's design).
 - Plan and issues: [milestone 18](../milestones/18-web-ui-redesign.md).

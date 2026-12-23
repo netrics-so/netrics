@@ -11,6 +11,12 @@ import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
+import {
+  openStudio,
+  stateText,
+  studioBar,
+  studioRail,
+} from "./support/studio.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { gotoReady } from "./support/ready.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
@@ -324,10 +330,7 @@ test("the Studio minimizes the menu without storing it, and still saves on Cmd/C
   await gotoReady(page, `/workspaces/${workspaceId}/dashboards`);
   await expect(menu(page)).toHaveAttribute("data-menu", "full");
 
-  await gotoReady(
-    page,
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
+  await openStudio(page, workspaceId, dashboardId);
   await expect(menu(page)).toHaveAttribute("data-menu", "minimized");
   // Forced: no toggles, and the shortcut does nothing.
   await expect(page.getByTestId("logo-toggle")).toHaveCount(0);
@@ -343,12 +346,10 @@ test("the Studio minimizes the menu without storing it, and still saves on Cmd/C
     if (request.method() !== "GET" && request.url().includes("/dashboards/"))
       writes.push(`${request.method()} ${request.url()}`);
   });
-  await page
+  await studioRail(page)
     .getByRole("button", { name: studio.rail.add, exact: true })
     .click();
-  await expect(
-    page.getByText(studio.editor.unsaved, { exact: true }),
-  ).toBeVisible();
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+b");
   await expect(menu(page)).toHaveAttribute("data-menu", "minimized");
   // The save's answer is held, so its in-flight moment is certain.
@@ -365,7 +366,7 @@ test("the Studio minimizes the menu without storing it, and still saves on Cmd/C
   await page.keyboard.press("ControlOrMeta+s");
   await expect.poll(() => writes.length).toBeGreaterThan(0);
   await expect(
-    page.getByRole("button", { name: common.saving, exact: true }),
+    studioBar(page).getByRole("button", { name: common.saving, exact: true }),
   ).toBeDisabled();
   expect(await menuCookie(page)).toBeUndefined();
   // While the save is in flight the changes are not saved yet: leaving
@@ -380,9 +381,7 @@ test("the Studio minimizes the menu without storing it, and still saves on Cmd/C
   await expect(leave).toHaveCount(0);
   release();
   // Saved: leaving goes straight on.
-  await expect(
-    page.getByText(studio.editor.saved, { exact: true }),
-  ).toBeVisible();
+  await expect(stateText(page, locale, "saved")).toBeVisible();
   await page.unroute(`**/v1/workspaces/${workspaceId}/dashboards/**`);
 
   // Leaving gives the user's own setting back.

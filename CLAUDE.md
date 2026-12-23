@@ -56,9 +56,12 @@ the package and its gallery first. `packages/ui/README.md` has the rules,
 the token list and how to add a component. The old CSS in
 `apps/web/src/app/styles/` and `globals.css` is removed page by page
 (milestone 18); TV mode, kiosks and the Studio canvas keep `tv.css` and
-are not touched. Lint holds all of `apps/web/src` to the tokens except
-the folders listed in `LEGACY_WEB` (pages not rebuilt yet; each stage
-removes its own) and `DASHBOARD_SURFACES_WEB` (`eslint.config.mjs`).
+are not touched; the one exception, the Studio's editing overlay and its
+root entry (stage 5), is stated in
+`docs/superpowers/specs/2026-12-23-web-ui-studio-design.md`. Lint holds
+all of `apps/web/src` to the tokens except the folders listed in
+`LEGACY_WEB` (pages not rebuilt yet; each stage removes its own) and
+`DASHBOARD_SURFACES_WEB` (`eslint.config.mjs`).
 Every dirty editor registers a leave guard (`lib/leave-guard.ts`); a
 flyout does it through `GuardedFlyout`, and a form in a flyout takes its
 lifecycle from `components/form-flyout.tsx` (a new form per opening, the

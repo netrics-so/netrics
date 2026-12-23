@@ -6,6 +6,12 @@ import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
+import {
+  openStudio,
+  stateText,
+  studioBar,
+  studioRail,
+} from "./support/studio.ts";
 
 /**
  * The Studio's keyboard shortcuts rest while a confirmation is open
@@ -48,16 +54,14 @@ test("Studio shortcuts rest while the discard question is open", async ({
   };
   const slidesBefore = await storedSlides();
 
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
-  const outside = page.locator(':not([data-slot="modal"] *)');
-  const discard = page
-    .getByRole("button", { name: t.discard, ...exact })
-    .and(outside);
-  const undo = page.getByRole("button", { name: t.undo, ...exact });
-  const redo = page.getByRole("button", { name: t.redo, ...exact });
-  const unsaved = page.getByText(t.unsaved, exact);
+  await openStudio(page, workspaceId, dashboardId);
+  const discard = studioBar(page).getByRole("button", {
+    name: t.discard,
+    ...exact,
+  });
+  const undo = studioBar(page).getByRole("button", { name: t.undo, ...exact });
+  const redo = studioBar(page).getByRole("button", { name: t.redo, ...exact });
+  const unsaved = stateText(page, locale, "unsaved");
   const question = page.getByRole("alertdialog", { name: t.discardConfirm });
   const cancel = question.getByRole("button", {
     name: common.cancel,
@@ -65,7 +69,9 @@ test("Studio shortcuts rest while the discard question is open", async ({
   });
 
   // An unsaved change: one more slide.
-  await page.getByRole("button", { name: studio.rail.add, ...exact }).click();
+  await studioRail(page)
+    .getByRole("button", { name: studio.rail.add, ...exact })
+    .click();
   await expect(unsaved).toBeVisible();
   await expect(undo).toBeEnabled();
   await expect(redo).toBeDisabled();
@@ -105,7 +111,9 @@ test("Studio shortcuts rest while the discard question is open", async ({
   await question.getByRole("button", { name: t.discard, ...exact }).click();
   await expect(question).toHaveCount(0);
   await expect(discard).toBeDisabled();
-  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await expect(
+    studioBar(page).getByRole("heading", { level: 1 }),
+  ).toBeFocused();
   expect(await storedSlides()).toBe(slidesBefore);
   expect(native).toEqual([]);
 });

@@ -256,7 +256,11 @@ export function SlideRail({
   }
 
   return (
-    <aside className="studio-rail" aria-label={t("title")}>
+    <aside
+      className="studio-rail"
+      data-testid="studio-rail"
+      aria-label={t("title")}
+    >
       <div className="rail-head">
         <div className="rail-head-title">
           <h2>{t("title")}</h2>

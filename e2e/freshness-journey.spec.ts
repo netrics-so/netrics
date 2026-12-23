@@ -13,6 +13,7 @@ import { type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { gotoReady } from "./support/ready.ts";
 import { startWorkspace } from "./support/session.ts";
+import { formatTab, openStudio } from "./support/studio.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
 // How far the numbers reach (ADR 0025 section 8, #705): a dashboard shows
@@ -624,9 +625,13 @@ async function journey(
   // shows: both are measured at the same width, whatever the scale.
   let footersSqueezed = 0;
   const previews = async (id: string) => {
-    await page.goto(`/workspaces/${workspaceId}/dashboards/${id}/studio`);
+    await openStudio(page, workspaceId, id);
     for (const target of ["21x9", "4x3"]) {
-      await page.locator(`[role="tab"][data-target="${target}"]`).click();
+      // The format's tab, named with its ratio ("21:9").
+      await formatTab(
+        page,
+        new RegExp(`\\b${target.replace("x", ":")}\\b`),
+      ).click();
       const viewport = page.locator(".device-viewport");
       await expect(viewport).toBeVisible();
       const scale = await viewport.evaluate(

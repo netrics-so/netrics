@@ -6,6 +6,7 @@ import { createModel } from "./support/api.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { canvasGroup, openStudio, studioInspector } from "./support/studio.ts";
 import { pick } from "./support/select.ts";
 
 /**
@@ -120,14 +121,15 @@ test("a timestamp grouped per day in Studio shows one row per day", async ({
   const dashboardId = ((await created.json()) as { dashboard: { id: string } })
     .dashboard.id;
 
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
+  await openStudio(page, workspaceId, dashboardId);
   const canvas = page.locator(".sw-measure").first();
   // A row per photo: each has its own second.
   await expect(canvas.locator("tbody tr")).toHaveCount(5);
-  await page.locator(".editor-widget").first().click();
-  const fields = page.locator(".measure-fields");
+  await canvasGroup(page, locale).getByRole("button").first().click();
+  const fields = studioInspector(page).getByRole("group", {
+    name: t.binding,
+    exact: true,
+  });
   const view = fields.getByRole("combobox", { name: t.view, exact: true });
   const group = fields.getByRole("group", { name: t.groupBy, exact: true });
   const grain = fields.getByRole("combobox", {

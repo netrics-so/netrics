@@ -7,7 +7,8 @@ component gallery at `/gallery` shows each of them in every state.
 The package holds no data fetching, no message catalogs and nothing about
 workspaces. Components take their text as props or children, so the
 calling page passes it from its catalog. TV mode, kiosks and the Studio
-canvas do not use this package.
+canvas do not use this package; the Studio's frame and its editing overlay
+around the canvas do.
 
 ## Using it
 

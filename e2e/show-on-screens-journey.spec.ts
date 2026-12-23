@@ -19,6 +19,7 @@ import {
   STORE_SCREEN_NAMES,
 } from "./support/screens.ts";
 import { startWorkspace } from "./support/session.ts";
+import { openStudio, studioBar } from "./support/studio.ts";
 
 /**
  * "Show on screens" (stage 3, plan Task 15; spec "Show on screens"): a
@@ -357,15 +358,12 @@ test('the Studio\'s "Show on screens" dialog still moves a screen, now a scoped 
   const locale = testInfo.project.name as Locale;
   const s = studio(locale);
   const { workspaceId, dashboardId, ids } = await setup(page, locale);
-  const open = page.getByRole("button", {
-    name: new RegExp(`^${escape(s.editor.showOnTvs)}`),
-  });
-  await gotoReady(
-    page,
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-    open,
-  );
-  await open.click();
+  await openStudio(page, workspaceId, dashboardId);
+  await studioBar(page)
+    .getByRole("button", {
+      name: new RegExp(`^${escape(s.editor.showOnTvs)}`),
+    })
+    .click();
   const dialog = page.getByRole("dialog", {
     name: fill(s.assignTvs.title, { name: "Lobby" }),
   });

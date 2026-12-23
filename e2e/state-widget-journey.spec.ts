@@ -12,6 +12,7 @@ import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { openStudio, studioInspector } from "./support/studio.ts";
 
 const catalogs = (locale: Locale) => {
   const de = locale === "de";
@@ -141,13 +142,14 @@ test("a state widget is added, configured and played on a screen", async ({
     .dashboard.id;
 
   // ── Studio: add, see the list, map, single item, save ─────────────────
-  await page.goto(
-    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
-  );
+  await openStudio(page, workspaceId, dashboardId);
   await page
     .getByRole("button", { name: addStateLabel(fill(t.addType, {})) })
     .click();
-  const fields = page.locator(".state-fields");
+  const fields = studioInspector(page).getByRole("group", {
+    name: t.fields.legend,
+    exact: true,
+  });
   await expect(fields).toBeVisible();
   await expect(
     fields.getByRole("combobox", { name: t.fields.model, exact: true }),

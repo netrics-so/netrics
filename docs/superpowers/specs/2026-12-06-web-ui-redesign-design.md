@@ -42,10 +42,11 @@ The owner wants:
 
 ## Non-goals
 
-- The Studio editor's own panels, and anything rendered on TV, kiosk or the
-  Studio canvas (`components/studio/*` widget renderers, `--t-*` theme
-  variables, `/tv`, `/kiosk`). These stay in step with tvOS and are not
-  touched.
+- Anything rendered on TV, kiosk or the Studio canvas
+  (`components/studio/*` widget renderers, `--t-*` theme variables, `/tv`,
+  `/kiosk`). These stay in step with tvOS and are not touched. (Until
+  2026-12-23 this bullet also excluded the Studio editor's own panels;
+  stage 5 rebuilds them, see `2026-12-23-web-ui-studio-design.md`.)
 - The activity feed behind the bell (see "Bell").
 - Full-text search inside data.
 - A final logo, typeface and accent colour (see "Theme options").
@@ -123,10 +124,12 @@ pages may look broken between stages; nobody sees that.
 2. **Data area** pages rebuilt on the components.
 3. **Build area** pages.
 4. **Admin area**, plus login, onboarding and account pages.
-5. **Cleanup and merge**: remove what is left of the old CSS, run the
+5. **Studio**: the Studio's chrome on the components.
+6. **Cleanup and merge**: remove what is left of the old CSS, run the
    full checks, merge to `main`.
 
-Separate later projects: the activity feed, and the Studio editor panels.
+Separate later project: the activity feed. (The Studio editor panels
+became stage 5 on 2026-12-23.)
 
 Page-level patterns that stage 1 does not settle (data table with sorting,
 filters, bulk selection and paging; card grid; detail page with tabs;
@@ -236,7 +239,8 @@ the current project switcher does.
   top bar; the left menu is forced to minimized while the Studio is open
   and returns to the user's setting on leaving (owner's choice). This
   replaces the `rail` variant of `shellVariant()`. The Studio's own UI is
-  not restyled.
+  rebuilt in stage 5 (its design of 2026-12-23); the menu rule above
+  stays.
 - **Dashboard viewer** (`dashboards/[id]`): keeps today's layout inside
   the content container (reduced padding, same width cap) **(call)**.
 - **TV mode** (`dashboards/[id]/tv`), `/welcome`, `(auth)`, `(site)`:
