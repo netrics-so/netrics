@@ -84,31 +84,56 @@ export function DeviceFrame({
         borderRadius: layout.radius,
       }}
     >
+      <DeviceScreen device={device} available={available} scroll={scroll}>
+        {children}
+      </DeviceScreen>
+    </div>
+  );
+}
+
+/**
+ * A device's screen without its frame: `.device-screen` at the size the
+ * frame gives it in `available`, and `children` rendered at the device's
+ * real screen size in `.device-viewport`, scaled to fit. The Studio's
+ * frame and the canvas harness (`/gallery/studio-canvas`) both draw it,
+ * so the harness's device pictures show this markup.
+ */
+export function DeviceScreen({
+  device,
+  available,
+  scroll = false,
+  children,
+}: {
+  device: PreviewDevice;
+  available: ScreenSize;
+  /** The screen scrolls (scroll view) instead of fitting (screen view). */
+  scroll?: boolean;
+  children: ReactNode;
+}) {
+  const layout = frameLayout(device, available);
+  return (
+    <div
+      className="device-screen"
+      style={{
+        width: layout.screen.width,
+        height: layout.screen.height,
+        borderRadius:
+          device.kind === "phone" || device.kind === "tablet"
+            ? layout.radius * 0.6
+            : 0,
+      }}
+    >
       <div
-        className="device-screen"
+        className={
+          scroll ? "device-viewport device-viewport--scroll" : "device-viewport"
+        }
         style={{
-          width: layout.screen.width,
-          height: layout.screen.height,
-          borderRadius:
-            device.kind === "phone" || device.kind === "tablet"
-              ? layout.radius * 0.6
-              : 0,
+          width: device.screen.width,
+          height: device.screen.height,
+          transform: `scale(${layout.scale})`,
         }}
       >
-        <div
-          className={
-            scroll
-              ? "device-viewport device-viewport--scroll"
-              : "device-viewport"
-          }
-          style={{
-            width: device.screen.width,
-            height: device.screen.height,
-            transform: `scale(${layout.scale})`,
-          }}
-        >
-          {children}
-        </div>
+        {children}
       </div>
     </div>
   );

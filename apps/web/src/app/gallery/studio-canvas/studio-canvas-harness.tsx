@@ -15,6 +15,7 @@ import { useUnreadableLabels } from "@/components/studio-editor/stage/use-unread
 import { useCanvasEnvironment } from "@/components/studio-editor/context/use-canvas-environment";
 import { EditorCanvas } from "@/components/studio-editor/editor-canvas";
 import {
+  DeviceScreen,
   PreviewScreen,
   availableFor,
 } from "@/components/studio-editor/format-preview";
@@ -26,7 +27,7 @@ import {
   primaryOf,
   selectedSlide,
 } from "@/lib/studio-document";
-import { PREVIEW_DEVICES, frameLayout } from "@/lib/studio-formats";
+import { PREVIEW_DEVICES } from "@/lib/studio-formats";
 import { resolveDashboardTheme } from "@/lib/studio-theme";
 import { toStudioImage, type StudioConnection } from "@/lib/studio-widgets";
 
@@ -46,7 +47,7 @@ const NO_TABLES = { tables: [] };
 
 /**
  * Today's Studio canvas (`EditorCanvas`, no selection, no drag) or a
- * device preview's screen (`PreviewScreen` in today's `.device-screen`,
+ * device preview's screen (`PreviewScreen` in the Studio's `DeviceScreen`,
  * without the bezel: only its fill and ring behind the screen's corners),
  * with the environment the Studio gives them (`useCanvasEnvironment`),
  * placed at `box` on its ground and in its layer (`boxes.ts`). No shell,
@@ -140,47 +141,24 @@ export function StudioCanvasHarness({
   const frame = HARNESS_BOXES[box];
   let surface = null;
   if (slide && isDeviceBox(box)) {
-    // As DeviceFrame (format-preview.tsx) draws the screen in today's
-    // preview, in the window the box was measured in.
+    // Today's preview's screen without its frame (DeviceScreen, which the
+    // Studio's DeviceFrame draws too), in the window the box was measured in.
     const { target, device: id } = HARNESS_DEVICES[box];
     const device = PREVIEW_DEVICES[id];
-    const layout = frameLayout(
-      device,
-      availableFor(frame.window, frame.window),
-    );
     surface = (
-      <div
-        className="device-screen"
-        style={{
-          width: layout.screen.width,
-          height: layout.screen.height,
-          borderRadius:
-            device.kind === "phone" || device.kind === "tablet"
-              ? layout.radius * 0.6
-              : 0,
-        }}
+      <DeviceScreen
+        device={device}
+        available={availableFor(frame.window, frame.window)}
+        scroll={target === "scroll"}
       >
-        <div
-          className={
-            target === "scroll"
-              ? "device-viewport device-viewport--scroll"
-              : "device-viewport"
-          }
-          style={{
-            width: device.screen.width,
-            height: device.screen.height,
-            transform: `scale(${layout.scale})`,
-          }}
-        >
-          <PreviewScreen
-            context={previewContext}
-            target={target}
-            device={device}
-            slideId={slide.id}
-            page={0}
-          />
-        </div>
-      </div>
+        <PreviewScreen
+          context={previewContext}
+          target={target}
+          device={device}
+          slideId={slide.id}
+          page={0}
+        />
+      </DeviceScreen>
     );
   } else if (slide) {
     surface = (
