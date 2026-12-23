@@ -511,5 +511,30 @@ describe("ColorField", () => {
       );
       expect(text().value).toBe("#000000");
     });
+
+    it("a colour it reported earlier, sent again by the page later, replaces the text", async () => {
+      let set: (value: string) => void = () => {};
+      function Page() {
+        const [value, setValue] = useState("#336699");
+        set = setValue;
+        return (
+          <ColorField
+            label="Accent"
+            pickerLabel="Pick Accent"
+            value={value}
+            onValueChange={setValue}
+          />
+        );
+      }
+      await mount(<Page />);
+      await setValue(text(), "#123456"); // reported, the page takes it
+      await act(async () => set("#abcdef")); // another theme chosen
+      await settle();
+      expect(text().value).toBe("#abcdef");
+      await act(async () => set("#123456")); // Undo: back to the first
+      await settle();
+      expect(text().value).toBe("#123456");
+      expect(swatchColor()).toBe("#123456");
+    });
   });
 });

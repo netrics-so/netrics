@@ -19,6 +19,8 @@ import {
 } from "./sections/form";
 import { IconButtonsSection } from "./sections/icon-buttons";
 import { IconsSection } from "./sections/icons";
+import { InspectorPanelsSection } from "./sections/inspector";
+import { InspectorControlsSection } from "./sections/inspector-controls";
 import { KbdSection } from "./sections/kbd";
 import { LayersSection } from "./sections/layers";
 import { MediaCardsSection } from "./sections/media-cards";
@@ -159,6 +161,12 @@ export default async function GalleryPage({
         </div>
         <div className="narrow:col-span-2">
           <EditorPartsSection />
+        </div>
+        <div className="min-w-0 narrow:col-span-2">
+          <InspectorPanelsSection />
+        </div>
+        <div className="min-w-0 narrow:col-span-2">
+          <InspectorControlsSection />
         </div>
       </div>
       {/* The pages of their own, after every section (nothing above moves). */}

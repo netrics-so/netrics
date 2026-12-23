@@ -53,6 +53,10 @@ import { WizardFrame } from "./wizard-frame";
 import { PageState } from "./page-state";
 import { StatTile, StatTileGroup } from "./stat-tile";
 import { LinkTab, LinkTabs } from "./tabs";
+import { InspectorPanel } from "./inspector-panel";
+import { InspectorSection } from "./inspector-section";
+import { NumberField } from "./number-field";
+import { Slider } from "./slider";
 
 /*
  * README "Rules": every component passes `data-*`, `aria-*` and `id` to
@@ -718,5 +722,59 @@ describe("the Studio's parts pass native attributes on", () => {
     expect(device.tagName).toBe("FIGURE");
     expect(device.getAttribute("aria-describedby")).toBe("why");
     expect(device.id).toBe("tv");
+  });
+});
+
+describe("the inspector parts pass native attributes on", () => {
+  it("InspectorPanel and InspectorSection: to their root; NumberField and Slider: to their input", async () => {
+    await mount(
+      <InspectorPanel
+        title="Bar chart"
+        data-testid="panel"
+        aria-describedby="why"
+        id="inspector"
+      >
+        <InspectorSection
+          title="Rotation"
+          data-testid="section"
+          aria-describedby="why"
+        >
+          <NumberField
+            aria-label="Duration"
+            labels={{ increment: "Increase", decrement: "Decrease" }}
+            value={15}
+            onValueChange={noop}
+            data-testid="duration"
+            aria-describedby="why"
+            id="duration"
+          />
+          <Slider
+            label="Dim"
+            value={40}
+            onValueChange={noop}
+            min={0}
+            max={80}
+            data-testid="dim"
+            data-row="2"
+            aria-describedby="why"
+          />
+        </InspectorSection>
+      </InspectorPanel>,
+    );
+    const panel = byTestId("panel", "inspector-panel");
+    expect(panel.getAttribute("aria-describedby")).toBe("why");
+    expect(panel.id).toBe("inspector");
+    expect(
+      byTestId("section", "inspector-section").getAttribute("aria-describedby"),
+    ).toBe("why");
+    const duration = byTestId("duration", "number-field-input");
+    expect(duration.tagName).toBe("INPUT");
+    expect(duration.id).toBe("duration");
+    expect(duration.getAttribute("aria-describedby")).toBe("why");
+    const dim = document.querySelector<HTMLElement>('[data-testid="dim"]')!;
+    expect(dim.tagName).toBe("INPUT");
+    expect(dim.getAttribute("type")).toBe("range");
+    expect(dim.getAttribute("data-row")).toBe("2");
+    expect(dim.getAttribute("aria-describedby")).toBe("why");
   });
 });

@@ -1,5 +1,8 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { cleanup, keyboardFocus, mount, waitFor } from "../test/dom";
 
 import { SegmentedControl } from "./segmented-control";
 
@@ -197,5 +200,123 @@ describe("SegmentedControl", () => {
       />
     );
     expect(both).toBeTruthy();
+  });
+});
+
+describe("SegmentedControl width and icon segments", () => {
+  afterEach(cleanup);
+
+  const ALIGN = [
+    {
+      value: "start",
+      label: "Align left",
+      icon: "chevron-left" as const,
+      labelHidden: true,
+    },
+    {
+      value: "center",
+      label: "Align centre",
+      icon: "menu" as const,
+      labelHidden: true,
+    },
+    {
+      value: "end",
+      label: "Align right",
+      icon: "chevron-right" as const,
+      labelHidden: true,
+    },
+  ];
+
+  const classesOf = (html: string, slot: string) =>
+    html
+      .match(new RegExp(`<[a-z]+[^>]*data-slot="${slot}"[^>]*>`))?.[0]
+      ?.match(/class="([^"]*)"/)?.[1]
+      ?.split(/\s+/) ?? [];
+
+  it("width full below 720 px: the field and its track take the whole width, segments share it", () => {
+    const full = renderToStaticMarkup(
+      <SegmentedControl
+        label="View"
+        options={OPTIONS}
+        value="daily"
+        onValueChange={noop}
+        width="full"
+      />,
+    );
+    expect(classesOf(full, "segmented-field")).toEqual(
+      expect.arrayContaining([
+        "max-phone:self-stretch",
+        "max-phone:items-stretch",
+      ]),
+    );
+    expect(classesOf(full, "segmented-control")).toEqual(
+      expect.arrayContaining(["max-phone:grid", "max-phone:w-full"]),
+    );
+    // From the phone breakpoint up it keeps its own width, as "auto".
+    expect(classesOf(full, "segmented-control")).toContain("inline-grid");
+    const auto = renderToStaticMarkup(
+      <SegmentedControl
+        label="View"
+        options={OPTIONS}
+        value="daily"
+        onValueChange={noop}
+      />,
+    );
+    expect(classesOf(auto, "segmented-control")).not.toContain(
+      "max-phone:w-full",
+    );
+    expect(classesOf(auto, "segmented-field")).not.toContain(
+      "max-phone:self-stretch",
+    );
+  });
+
+  it("an icon segment with labelHidden is named by its label and shows it as a tooltip", async () => {
+    await mount(
+      <SegmentedControl
+        label="Align"
+        options={ALIGN}
+        value="center"
+        onValueChange={noop}
+      />,
+    );
+    const radios = [
+      ...document.querySelectorAll<HTMLElement>('[role="radio"]'),
+    ];
+    expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
+      "Align left",
+      "Align centre",
+      "Align right",
+    ]);
+    for (const radio of radios) {
+      // The glyph only, hidden; no native title.
+      expect(radio.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+        "true",
+      );
+      expect(radio.textContent).toBe("");
+      expect(radio.hasAttribute("title")).toBe(false);
+    }
+    await keyboardFocus(radios[1]!);
+    await waitFor(
+      () =>
+        document.querySelector('[data-slot="tooltip-content"]')?.textContent ===
+        "Align centre",
+    );
+  });
+
+  it("an icon segment with its label shown keeps the label as its text", () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl
+        label="View"
+        options={[
+          { value: "value", label: "Value", icon: "dashboard" },
+          { value: "table", label: "Table", icon: "table" },
+        ]}
+        value="value"
+        onValueChange={noop}
+      />,
+    );
+    expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
+    expect(html).toMatch(/<span class="[^"]*\btruncate\b[^"]*">Value<\/span>/);
+    expect(html).not.toMatch(/role="radio"[^>]*aria-label=/);
   });
 });

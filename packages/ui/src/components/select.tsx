@@ -1,9 +1,10 @@
 "use client";
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
-import { useState } from "react";
+import { Fragment, useId, useState } from "react";
 
 import { cn } from "#lib/cn";
+import { groupRuns } from "#lib/group-runs";
 import type { ChoiceValueProps } from "#lib/choice";
 import type { NativeAttributes } from "#lib/native";
 import { useLayer } from "#lib/layer-stack";
@@ -29,6 +30,11 @@ export type SelectOption = {
   value: string;
   label: string;
   disabled?: boolean;
+  /**
+   * The heading of the options it belongs to ("Built-in", "Custom"):
+   * consecutive options with one group are listed under its label.
+   */
+  group?: string;
 };
 
 export type SelectProps = ChoiceValueProps &
@@ -57,6 +63,16 @@ export type SelectProps = ChoiceValueProps &
     "aria-invalid"?: boolean | "true" | "false";
     /** A name when no Field labels it. */
     "aria-label"?: string;
+    /**
+     * Reading the options failed: the trigger shows an error mark and is
+     * described by `label`; the popup says `label` in place of the
+     * options and, with `retryLabel` and `onRetry`, offers a retry button
+     * (focused as it opens); without them (a retry cannot mend it) there
+     * is none. The same shape as Combobox's.
+     */
+    loadError?:
+      | { label: string; retryLabel: string; onRetry: () => void }
+      | { label: string; retryLabel?: undefined; onRetry?: undefined };
     className?: string;
   };
 
@@ -73,6 +89,7 @@ export function Select({
   id,
   "aria-describedby": describedBy,
   "aria-invalid": invalid,
+  loadError,
   className,
   ...native
 }: SelectProps) {
@@ -80,6 +97,23 @@ export function Select({
   // does not also close the flyout or modal it sits in (lib/layer-stack).
   const [open, setOpen] = useState(false);
   const ignores = useLayer(open);
+  const errorId = useId();
+  const item = (option: SelectOption) => (
+    <SelectPrimitive.Item
+      key={option.value}
+      value={option.value}
+      disabled={option.disabled}
+      data-slot="select-item"
+      className="flex min-h-10 cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-base outline-none select-none max-phone:min-h-11 phone:text-sm data-highlighted:bg-fill data-selected:font-[560] data-disabled:cursor-not-allowed data-disabled:opacity-45"
+    >
+      <SelectPrimitive.ItemText className="min-w-0 flex-1 break-words hyphens-auto">
+        {option.label}
+      </SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemIndicator className="flex shrink-0">
+        <Icon name="check" size={16} />
+      </SelectPrimitive.ItemIndicator>
+    </SelectPrimitive.Item>
+  );
   return (
     <SelectPrimitive.Root
       // Base UI lets a read-only select open and be browsed; here it
@@ -104,8 +138,14 @@ export function Select({
       <SelectPrimitive.Trigger
         {...native}
         id={id}
-        aria-describedby={describedBy}
+        aria-describedby={
+          [describedBy, loadError ? `${errorId}trigger` : undefined]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
         aria-invalid={invalid === true || invalid === "true" || undefined}
+        // A failed read opens a small dialog, not a listbox.
+        {...(loadError ? { "aria-haspopup": "dialog" as const } : {})}
         data-slot="select-trigger"
         className={cn(
           FIELD_BOX,
@@ -121,10 +161,24 @@ export function Select({
           placeholder={placeholder}
           className="min-w-0 flex-1 truncate data-placeholder:text-ink-muted"
         />
+        {loadError ? (
+          <span
+            data-slot="select-load-error-mark"
+            className="flex shrink-0 text-bad"
+          >
+            <Icon name="error" size={16} />
+          </span>
+        ) : null}
         <SelectPrimitive.Icon className="flex shrink-0 in-data-readonly:hidden text-ink-muted transition-transform duration-fast ease-standard in-data-popup-open:rotate-180">
           <Icon name="chevron-down" size={16} />
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
+      {loadError ? (
+        // What failed describes the trigger while closed, too.
+        <span id={`${errorId}trigger`} hidden>
+          {loadError.label}
+        </span>
+      ) : null}
       <SelectPrimitive.Portal>
         <SelectPrimitive.Positioner
           alignItemWithTrigger={false}
@@ -134,30 +188,70 @@ export function Select({
           className="z-(--z-layer) outline-none"
         >
           <SelectPrimitive.Popup
+            // A failed read holds no options: not a listbox but a small
+            // dialog named by what failed, the focus on its retry.
+            {...(loadError
+              ? { role: "dialog", "aria-labelledby": errorId }
+              : {})}
             data-slot="select-content"
             className={cn(
               "w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-card bg-surface text-ink shadow-menu outline-none",
               "transition-[opacity,scale] duration-fast ease-standard data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0",
             )}
           >
-            <SelectPrimitive.List className="max-h-[min(var(--available-height),20rem)] scroll-py-1 overflow-y-auto overscroll-contain p-1">
-              {options.map((option) => (
-                <SelectPrimitive.Item
-                  key={option.value}
-                  value={option.value}
-                  disabled={option.disabled}
-                  data-slot="select-item"
-                  className="flex min-h-10 cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-base outline-none select-none max-phone:min-h-11 phone:text-sm data-highlighted:bg-fill data-selected:font-[560] data-disabled:cursor-not-allowed data-disabled:opacity-45"
+            {loadError ? (
+              <div className="flex flex-col gap-1 p-1">
+                <p
+                  id={errorId}
+                  data-slot="select-load-error"
+                  className="m-0 flex items-start gap-2 px-3 py-2 text-[13px] leading-5 font-[540] break-words text-bad"
                 >
-                  <SelectPrimitive.ItemText className="min-w-0 flex-1 break-words hyphens-auto">
-                    {option.label}
-                  </SelectPrimitive.ItemText>
-                  <SelectPrimitive.ItemIndicator className="flex shrink-0">
-                    <Icon name="check" size={16} />
-                  </SelectPrimitive.ItemIndicator>
-                </SelectPrimitive.Item>
-              ))}
-            </SelectPrimitive.List>
+                  <Icon name="error" size={16} className="mt-0.5 shrink-0" />
+                  <span className="min-w-0">{loadError.label}</span>
+                </p>
+                {loadError.onRetry ? (
+                  <button
+                    type="button"
+                    data-slot="select-retry"
+                    onClick={loadError.onRetry}
+                    className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-control px-3 py-2 text-left text-base font-[560] text-ink outline-none select-none max-phone:min-h-11 phone:text-sm hover:bg-fill focus-visible:bg-fill focus-visible:focus-ring"
+                  >
+                    <Icon
+                      name="refresh"
+                      size={16}
+                      className="shrink-0 text-ink-muted"
+                    />
+                    <span className="min-w-0 flex-1 break-words">
+                      {loadError.retryLabel}
+                    </span>
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <SelectPrimitive.List className="max-h-[min(var(--available-height),20rem)] scroll-py-1 overflow-y-auto overscroll-contain p-1">
+                {groupRuns(options).map((run, index) =>
+                  run.group === undefined ? (
+                    <Fragment key={`${index}:`}>
+                      {run.entries.map(item)}
+                    </Fragment>
+                  ) : (
+                    <SelectPrimitive.Group
+                      key={`${index}:${run.group}`}
+                      data-slot="select-group"
+                      className="not-first:mt-1 not-first:border-t not-first:border-line-soft not-first:pt-1"
+                    >
+                      <SelectPrimitive.GroupLabel
+                        data-slot="select-group-label"
+                        className="eyebrow px-3 pt-2 pb-1 leading-4 break-words text-ink-muted select-none"
+                      >
+                        {run.group}
+                      </SelectPrimitive.GroupLabel>
+                      {run.entries.map(item)}
+                    </SelectPrimitive.Group>
+                  ),
+                )}
+              </SelectPrimitive.List>
+            )}
           </SelectPrimitive.Popup>
         </SelectPrimitive.Positioner>
       </SelectPrimitive.Portal>
