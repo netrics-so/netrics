@@ -247,4 +247,150 @@ describe("NumberField", () => {
       "extra",
     );
   });
+
+  it("a number it reported earlier, sent again by the page later, replaces the text (I-1)", async () => {
+    let set: (value: number | null) => void = () => {};
+    const heard: (number | null)[] = [];
+    function Page() {
+      const [value, setValue] = useState<number | null>(4);
+      set = setValue;
+      return (
+        <NumberField
+          aria-label="Width"
+          labels={LABELS}
+          value={value}
+          onValueChange={(next) => {
+            heard.push(next);
+            setValue(next);
+          }}
+        />
+      );
+    }
+    await mount(<Page />);
+    input().focus();
+    await press("ArrowUp"); // reports 5, the page takes it
+    expect(input().value).toBe("5");
+    await act(async () => set(3)); // another widget selected
+    await settle();
+    expect(input().value).toBe("3");
+    await act(async () => set(5)); // the first widget again
+    await settle();
+    expect(input().value).toBe("5");
+    expect(input().getAttribute("aria-valuenow")).toBe("5");
+    await press("ArrowUp");
+    expect(heard).toEqual([5, 6]);
+  });
+
+  it("text kept by the page: an unfinished text survives a remount and is never a value", async () => {
+    const values: (number | null)[] = [];
+    let remount: () => void = () => {};
+    function Page() {
+      const [value, setValue] = useState<number | null>(4);
+      const [text, setText] = useState("4");
+      const [key, setKey] = useState(0);
+      remount = () => setKey((k) => k + 1);
+      return (
+        <NumberField
+          key={key}
+          aria-label="Column"
+          labels={LABELS}
+          min={1}
+          max={12}
+          value={value}
+          text={text}
+          onTextChange={(next) => setText(next)}
+          onValueChange={(next) => {
+            values.push(next);
+            setValue(next);
+          }}
+        />
+      );
+    }
+    await mount(<Page />);
+    await type("1,");
+    expect(input().value).toBe("1,");
+    await act(async () => remount());
+    await settle();
+    expect(input().value).toBe("1,");
+    expect(input().getAttribute("aria-invalid")).toBe("true");
+    expect(values).toEqual([]);
+  });
+
+  it("Home and End go to the limits; a number off the grid steps to it first", async () => {
+    const heard = fresh();
+    await mount(
+      <Controlled initial={12} min={5} max={60} step={5} heard={heard} />,
+    );
+    input().focus();
+    await press("ArrowUp");
+    expect(input().value).toBe("15");
+    await type("12");
+    await press("ArrowDown");
+    expect(input().value).toBe("10");
+    await press("End");
+    expect(input().value).toBe("60");
+    await press("Home");
+    expect(input().value).toBe("5");
+  });
+
+  it("keeps the decimal mark typed, says no unit for an unfinished text and refuses it in a form", async () => {
+    const heard = fresh();
+    await mount(<Controlled initial={2} step={0.5} unit="s" heard={heard} />);
+    input().focus();
+    await type("01,5");
+    await act(async () => input().blur());
+    expect(input().value).toBe("1,5");
+    expect(input().getAttribute("aria-valuetext")).toBe("1,5 s");
+    expect(input().validity.valid).toBe(true);
+    await type("1,");
+    expect(input().hasAttribute("aria-valuetext")).toBe(false);
+    expect(input().validity.valid).toBe(false);
+    input().focus();
+    // Stepped from what was typed, in the mark typed.
+    await press("ArrowUp");
+    expect(input().value).toBe("1,5");
+  });
+
+  it("touch: minus and plus IconButtons beside the box, shown for a coarse pointer and below 720 px", async () => {
+    const heard = fresh();
+    await mount(<Controlled initial={11} min={1} max={12} heard={heard} />);
+    const touch = document.querySelector<HTMLElement>(
+      '[data-slot="number-field-touch-steppers"]',
+    )!;
+    const compact = document.querySelector<HTMLElement>(
+      '[data-slot="number-field-steppers"]',
+    )!;
+    expect(touch.className.split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        "hidden",
+        "max-phone:flex",
+        "pointer-coarse:flex",
+      ]),
+    );
+    expect(compact.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["max-phone:hidden", "pointer-coarse:hidden"]),
+    );
+    // Beside the box, not in it.
+    const box = document.querySelector('[data-slot="number-field-box"]')!;
+    expect(box.contains(touch)).toBe(false);
+    const minus = touch.querySelector<HTMLButtonElement>(
+      '[data-slot="number-field-decrement"]',
+    )!;
+    const plus = touch.querySelector<HTMLButtonElement>(
+      '[data-slot="number-field-increment"]',
+    )!;
+    expect(minus.getAttribute("aria-label")).toBe("Decrease");
+    expect(plus.getAttribute("aria-label")).toBe("Increase");
+    expect(minus.querySelector("svg")).not.toBeNull();
+    expect(plus.tabIndex).toBe(-1);
+    // An IconButton: 44 px below 720 px, and on a coarse pointer too.
+    expect(plus.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["max-phone:size-11", "pointer-coarse:size-11"]),
+    );
+    await click(plus);
+    expect(input().value).toBe("12");
+    expect(plus.disabled).toBe(true);
+    await click(minus);
+    expect(heard.values).toEqual([12, 11]);
+  });
 });

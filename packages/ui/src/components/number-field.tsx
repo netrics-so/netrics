@@ -12,6 +12,7 @@ import {
 import { cn } from "#lib/cn";
 
 import { Icon } from "./icon";
+import { IconButton } from "./icon-button";
 import type { InputProps } from "./input";
 import { Tooltip } from "./tooltip";
 
@@ -28,29 +29,39 @@ export type NumberFieldTextChange = (
   value: number | null,
 ) => void;
 
+/**
+ * The text: kept by the field (leave `text` out; `onTextChange` still
+ * reports it), or by the page (`text` with `onTextChange`), so an
+ * unfinished text survives a remount (a tab switch, a reselection, a
+ * breakpoint change) and the page can put the stored number back after
+ * an unfinished edit, also when it equals `value`. ColorField's contract.
+ */
+type TextProps =
+  | { text: string; onTextChange: NumberFieldTextChange }
+  | { text?: undefined; onTextChange?: NumberFieldTextChange };
+
 export type NumberFieldProps = Omit<
   InputProps,
   "type" | "value" | "defaultValue" | "onChange" | "min" | "max" | "step"
-> & {
-  /** The number, or null for none (the field is empty, the placeholder shows). */
-  value: number | null;
-  /** Hears each number taken (in range, finished), and null when emptied. */
-  onValueChange: (value: number | null) => void;
-  /** Hears every change of the text; see NumberFieldTextChange. */
-  onTextChange?: NumberFieldTextChange;
-  min?: number;
-  max?: number;
-  /**
-   * What the arrows and the steppers add (default 1); PageUp and PageDown
-   * add ten times it. Its decimals are the most a typed number may have:
-   * a whole step takes whole numbers only.
-   */
-  step?: number;
-  /** A short unit after the number inside the field ("s", "%"). */
-  unit?: string;
-  /** The stepper buttons' names ("Increase", "Decrease"). */
-  labels: { increment: string; decrement: string };
-};
+> &
+  TextProps & {
+    /** The number, or null for none (the field is empty, the placeholder shows). */
+    value: number | null;
+    /** Hears each number taken (in range, finished), and null when emptied. */
+    onValueChange: (value: number | null) => void;
+    min?: number;
+    max?: number;
+    /**
+     * What the arrows and the steppers add (default 1); PageUp and PageDown
+     * add ten times it. Its decimals are the most a typed number may have:
+     * a whole step takes whole numbers only.
+     */
+    step?: number;
+    /** A short unit after the number inside the field ("s", "%"). */
+    unit?: string;
+    /** The stepper buttons' names ("Increase", "Decrease"). */
+    labels: { increment: string; decrement: string };
+  };
 
 /** How many decimals a number has as written ("0.25" → 2). */
 function decimalsOf(step: number): number {
@@ -81,9 +92,18 @@ function parse(
   return number;
 }
 
-const format = (value: number | null) => (value === null ? "" : String(value));
+/** The number as text, with the decimal mark the person used ("," or "."). */
+const format = (value: number | null, mark: "," | "." = ".") =>
+  value === null
+    ? ""
+    : mark === ","
+      ? String(value).replace(".", ",")
+      : String(value);
 
-/** The stepper buttons: a narrow column at the field's end. */
+/** The decimal mark a text uses: a comma when it has one. */
+const markOf = (text: string): "," | "." => (text.includes(",") ? "," : ".");
+
+/** The stepper buttons: a narrow column at the field's end (desktop). */
 const STEPPER =
   "flex min-h-0 flex-1 cursor-pointer items-center justify-center rounded-small text-ink-muted outline-none " +
   "transition-[background-color,color] duration-fast ease-standard hover:bg-fill hover:text-ink " +
@@ -91,33 +111,41 @@ const STEPPER =
 
 /**
  * A number typed or stepped: Input's 44 px box with an optional unit
- * inside it ("15 s") and two stepper buttons at its end.
+ * inside it ("15 s") and steppers.
  *
  * - A spin button (`role="spinbutton"`, `aria-valuenow`, `-min`, `-max`;
  *   with a unit, `aria-valuetext` says it: "15 s"). ArrowUp and ArrowDown
- *   add or take `step`, PageUp and PageDown ten steps, never past `min`
- *   or `max`; from an empty or unfinished text they start at the nearest
- *   limit (or 0).
- * - The steppers are named by `labels` and show it as a tooltip; they are
- *   not tab stops (the keys do the same), take no focus from the text,
- *   and are disabled at the limits.
+ *   add or take `step`, PageUp and PageDown ten steps, Home and End go to
+ *   `min` and `max`; never past them. A number off the step's grid steps
+ *   to the grid first (12 with step 5 goes up to 15). From an empty or
+ *   unfinished text the keys start at the nearest limit (or 0).
+ * - Steppers named by `labels` (and their tooltips), disabled at the
+ *   limits, not tab stops (the keys do the same), taking no focus from
+ *   the text: a compact column of two chevrons at the box's end for a
+ *   fine pointer; on a touch screen (coarse pointer) and below 720 px,
+ *   minus and plus IconButtons beside the box, 44 px targets.
  * - `onValueChange` hears only a finished number in range, as it is
  *   typed ("36" on the way to "360"), and null when the text is emptied.
  *   Anything else ("1,", "abc", 3601 above a max of 3600) stays in the
- *   field as typed, marked invalid, and is reported by `onTextChange`
- *   with null, never committed; leaving the field keeps it. A dot or a
- *   comma is the decimal mark.
+ *   field as typed, marked invalid (and refused by a native form), and
+ *   is reported by `onTextChange` with null, never committed; leaving
+ *   the field keeps it. A dot or a comma is the decimal mark; the one
+ *   the person typed is kept.
+ * - `text` with `onTextChange` keeps the text in the page (ColorField's
+ *   contract): an unfinished text survives a remount.
  * - A new, different `value` from the page replaces the text (heard by
- *   `onTextChange`); a late echo of the number reported last does not.
+ *   `onTextChange`); the page's echo of the number reported last does
+ *   not, once. A later return to that number is a new value.
  *
  * Field labels it like an Input: id, description and invalid state reach
  * the text field, and so do native attributes. `className` lays out the
- * box (its width), never its look.
+ * field (its width), never its look.
  */
 export function NumberField({
   value,
   onValueChange,
   onTextChange,
+  text: ownText,
   min,
   max,
   step = 1,
@@ -136,9 +164,26 @@ export function NumberField({
   const inputId = id ?? ownId;
   const decimals = decimalsOf(step);
   const limits = { min, max, decimals };
-  const [text, setText] = useState(() => format(value));
+  const named = (text: string) => {
+    const parsed = parse(text, limits);
+    return parsed === "empty" ? null : parsed;
+  };
+  const controlled = ownText !== undefined;
+  const [kept, setKept] = useState(() => format(value));
+  // A page that keeps the text but set only a new value: the value is
+  // shown until the page's text follows (onTextChange tells it to).
+  const [override, setOverride] = useState<string | null>(null);
+  const [seenText, setSeenText] = useState(ownText);
+  if (ownText !== seenText) {
+    setSeenText(ownText);
+    if (override !== null) setOverride(null);
+  }
+  const text = controlled ? (override ?? ownText) : kept;
   // A new value from the page replaces the text unless the text names it
-  // already or it is the echo of the number reported last (as ColorField).
+  // already or it is the page's echo of the number reported last. The
+  // echo is expected once: whatever value comes next, it is forgotten,
+  // so a later return to that number (a reselection, Undo then Redo)
+  // replaces the text like any other.
   const [shown, setShown] = useState(value);
   const [reported, setReported] = useState<number | null | undefined>(
     undefined,
@@ -146,16 +191,21 @@ export function NumberField({
   const [followed, setFollowed] = useState(0);
   if (value !== shown) {
     setShown(value);
-    const named = parse(text, limits);
-    if (value !== reported && (named === "empty" ? null : named) !== value) {
-      setText(format(value));
+    const echo = reported !== undefined && value === reported;
+    if (reported !== undefined) setReported(undefined);
+    if (!echo && named(text) !== value) {
+      const next = format(value, markOf(text));
+      if (controlled) setOverride(next);
+      else setKept(next);
       setFollowed((n) => n + 1);
     }
   }
   const report = useRef(onTextChange);
   report.current = onTextChange;
+  const shownText = useRef(text);
+  shownText.current = text;
   useEffect(() => {
-    if (followed > 0) report.current?.(format(value), value);
+    if (followed > 0) report.current?.(shownText.current, value);
     // Only when the page's value replaced the text (value is read then).
   }, [followed]);
 
@@ -163,6 +213,10 @@ export function NumberField({
   const unfinished = parsed === null;
   const current = parsed === "empty" ? null : parsed;
   const input = useRef<HTMLInputElement>(null);
+  // A native form refuses the field while its text names no number.
+  useEffect(() => {
+    input.current?.setCustomValidity(unfinished ? " " : "");
+  }, [unfinished]);
 
   function take(next: number | null) {
     if (next !== value) {
@@ -171,36 +225,50 @@ export function NumberField({
     }
   }
 
+  function write(next: string) {
+    if (controlled) setOverride(null);
+    else setKept(next);
+    onTextChange?.(next, named(next));
+  }
+
   function edit(next: string) {
-    setText(next);
-    const named = parse(next, limits);
-    const number = named === "empty" ? null : named;
-    onTextChange?.(next, number);
-    if (named !== null) take(number);
+    write(next);
+    if (parse(next, limits) !== null) take(named(next));
+  }
+
+  function set(next: number) {
+    if (min !== undefined) next = Math.max(min, next);
+    if (max !== undefined) next = Math.min(max, next);
+    next = Number(next.toFixed(decimals));
+    write(format(next, markOf(text)));
+    take(next);
   }
 
   /** Steps by `by` from the number shown, or from a limit when none. */
   function stepBy(by: number) {
     if (disabled || readOnly) return;
     const typed = Number(text.trim().replace(",", "."));
-    let next: number;
-    if (current !== null) next = current + by;
-    else if (text.trim() !== "" && Number.isFinite(typed))
+    if (current !== null) {
+      // Off the step's grid: to the grid first, in the step's direction.
+      const base = min ?? 0;
+      const units = Number(((current - base) / step).toFixed(9));
+      if (Number.isInteger(units)) set(current + by);
+      else
+        set(
+          by > 0
+            ? base + Math.ceil(units) * step + (by - step)
+            : base + Math.floor(units) * step + (by + step),
+        );
+    } else if (text.trim() !== "" && Number.isFinite(typed))
       // Out of range or too precise: from the limit it passed.
-      next =
+      set(
         max !== undefined && typed > max
           ? max
           : min !== undefined && typed < min
             ? min
-            : typed + by;
-    else next = by > 0 ? (min ?? 0) : (max ?? min ?? 0);
-    if (min !== undefined) next = Math.max(min, next);
-    if (max !== undefined) next = Math.min(max, next);
-    next = Number(next.toFixed(decimals));
-    const nextText = format(next);
-    setText(nextText);
-    onTextChange?.(nextText, next);
-    take(next);
+            : typed + by,
+      );
+    else set(by > 0 ? (min ?? 0) : (max ?? min ?? 0));
   }
 
   const atMax = max !== undefined && current !== null && current >= max;
@@ -208,132 +276,167 @@ export function NumberField({
   // The steppers never take the focus from the text (nor move it there).
   const keepFocus = (event: PointerEvent<HTMLButtonElement>) =>
     event.preventDefault();
+  const touchStepper = (direction: "decrement" | "increment") => (
+    <IconButton
+      icon={direction === "increment" ? "plus" : "minus"}
+      label={labels[direction]}
+      variant="surface"
+      tabIndex={-1}
+      aria-controls={inputId}
+      disabled={disabled || (direction === "increment" ? atMax : atMin)}
+      onPointerDown={keepFocus}
+      onClick={() => stepBy(direction === "increment" ? step : -step)}
+      data-slot={`number-field-${direction}`}
+      className="pointer-coarse:size-11"
+    />
+  );
 
   return (
     <div
       data-slot="number-field"
       data-invalid={unfinished || undefined}
       data-disabled={disabled || undefined}
-      className={cn(
-        "flex h-11 w-full min-w-0 items-center rounded-control bg-surface text-ink",
-        "shadow-[inset_0_0_0_1px_var(--line)] transition-[box-shadow,background-color] duration-fast ease-standard",
-        "hover:shadow-[inset_0_0_0_1px_var(--line-strong)]",
-        "has-[input:focus-visible]:field-focus has-[input[aria-invalid=true]]:field-invalid",
-        // Read-only: Input's quieter ground, no hover; disabled: faded.
-        "has-[input:read-only:enabled]:bg-subtle has-[input:read-only:enabled]:hover:shadow-[inset_0_0_0_1px_var(--line)]",
-        "has-[input:disabled]:cursor-not-allowed has-[input:disabled]:bg-subtle has-[input:disabled]:opacity-45",
-        className,
-      )}
+      className={cn("flex w-full min-w-0 items-center gap-2", className)}
     >
-      <input
-        {...props}
-        ref={input}
-        id={inputId}
-        type="text"
-        role="spinbutton"
-        inputMode={
-          min !== undefined && min >= 0
-            ? decimals > 0
-              ? "decimal"
-              : "numeric"
-            : "text"
-        }
-        autoComplete="off"
-        autoCorrect="off"
-        spellCheck={false}
-        value={text}
-        disabled={disabled}
-        readOnly={readOnly}
-        aria-valuenow={current ?? undefined}
-        aria-valuemin={min}
-        aria-valuemax={max}
-        aria-valuetext={
-          unit && text.trim() !== "" ? `${text} ${unit}` : undefined
-        }
-        aria-invalid={
-          unfinished ||
-          ownInvalid === true ||
-          ownInvalid === "true" ||
-          undefined
-        }
-        onChange={(event) => edit(event.target.value)}
-        onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-          onKeyDown?.(event);
-          if (event.defaultPrevented || event.altKey || event.metaKey) return;
-          const by =
-            event.key === "ArrowUp"
-              ? step
-              : event.key === "ArrowDown"
-                ? -step
-                : event.key === "PageUp"
-                  ? 10 * step
-                  : event.key === "PageDown"
-                    ? -10 * step
-                    : 0;
-          if (by === 0) return;
-          event.preventDefault();
-          stepBy(by);
-        }}
-        onBlur={(event) => {
-          onBlur?.(event);
-          // A finished number is written tidily ("05" → "5", "1,5" → "1.5");
-          // an unfinished text stays as typed.
-          if (current !== null && format(current) !== text) {
-            setText(format(current));
-            onTextChange?.(format(current), current);
-          }
-        }}
-        data-slot="number-field-input"
+      <div
+        data-slot="number-field-box"
         className={cn(
-          "h-full w-0 min-w-0 flex-1 bg-transparent pl-3.5 text-base text-ink tabular-nums outline-none phone:text-sm",
-          "placeholder:text-ink-muted disabled:cursor-not-allowed",
-          unit ? "pr-1" : "pr-2",
+          "flex h-11 w-0 min-w-0 flex-1 items-center rounded-control bg-surface text-ink",
+          "shadow-[inset_0_0_0_1px_var(--line)] transition-[box-shadow,background-color] duration-fast ease-standard",
+          "hover:shadow-[inset_0_0_0_1px_var(--line-strong)]",
+          "has-[input:focus-visible]:field-focus has-[input[aria-invalid=true]]:field-invalid",
+          // Read-only: Input's quieter ground, no hover; disabled: faded.
+          "has-[input:read-only:enabled]:bg-subtle has-[input:read-only:enabled]:hover:shadow-[inset_0_0_0_1px_var(--line)]",
+          "has-[input:disabled]:cursor-not-allowed has-[input:disabled]:bg-subtle has-[input:disabled]:opacity-45",
         )}
-      />
-      {unit ? (
-        <span
-          aria-hidden="true"
-          data-slot="number-field-unit"
-          className="shrink-0 pr-2 text-base text-ink-muted select-none phone:text-sm"
-        >
-          {unit}
-        </span>
-      ) : null}
-      {readOnly ? (
-        <span className="w-2 shrink-0" />
-      ) : (
+      >
+        <input
+          {...props}
+          ref={input}
+          id={inputId}
+          type="text"
+          role="spinbutton"
+          inputMode={
+            min !== undefined && min >= 0
+              ? decimals > 0
+                ? "decimal"
+                : "numeric"
+              : "text"
+          }
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          value={text}
+          disabled={disabled}
+          readOnly={readOnly}
+          aria-valuenow={current ?? undefined}
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuetext={
+            unit && current !== null ? `${text.trim()} ${unit}` : undefined
+          }
+          aria-invalid={
+            unfinished ||
+            ownInvalid === true ||
+            ownInvalid === "true" ||
+            undefined
+          }
+          onChange={(event) => edit(event.target.value)}
+          onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+            onKeyDown?.(event);
+            if (event.defaultPrevented || event.altKey || event.metaKey) return;
+            if (
+              (event.key === "Home" && min !== undefined) ||
+              (event.key === "End" && max !== undefined)
+            ) {
+              event.preventDefault();
+              if (!disabled && !readOnly)
+                set(event.key === "Home" ? min! : max!);
+              return;
+            }
+            const by =
+              event.key === "ArrowUp"
+                ? step
+                : event.key === "ArrowDown"
+                  ? -step
+                  : event.key === "PageUp"
+                    ? 10 * step
+                    : event.key === "PageDown"
+                      ? -10 * step
+                      : 0;
+            if (by === 0) return;
+            event.preventDefault();
+            stepBy(by);
+          }}
+          onBlur={(event) => {
+            onBlur?.(event);
+            // A finished number is written tidily ("05" → "5", " 1,50" →
+            // "1,5", the person's decimal mark kept); an unfinished text
+            // stays as typed.
+            const tidy = format(current, markOf(text));
+            if (current !== null && tidy !== text) write(tidy);
+          }}
+          data-slot="number-field-input"
+          className={cn(
+            "h-full w-0 min-w-0 flex-1 bg-transparent pl-3.5 text-base text-ink tabular-nums outline-none phone:text-sm",
+            "placeholder:text-ink-muted disabled:cursor-not-allowed",
+            unit ? "pr-1" : "pr-2",
+          )}
+        />
+        {unit ? (
+          <span
+            aria-hidden="true"
+            data-slot="number-field-unit"
+            className="shrink-0 pr-2 text-base text-ink-muted select-none phone:text-sm"
+          >
+            {unit}
+          </span>
+        ) : null}
+        {readOnly ? (
+          <span className="w-2 shrink-0" />
+        ) : (
+          <div
+            data-slot="number-field-steppers"
+            className="flex h-full w-8 shrink-0 flex-col gap-px py-1 pr-1 max-phone:hidden pointer-coarse:hidden"
+          >
+            <Tooltip content={labels.increment} side="top">
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={labels.increment}
+                aria-controls={inputId}
+                disabled={disabled || atMax}
+                onPointerDown={keepFocus}
+                onClick={() => stepBy(step)}
+                className={STEPPER}
+              >
+                <Icon name="chevron-down" size={14} className="rotate-180" />
+              </button>
+            </Tooltip>
+            <Tooltip content={labels.decrement} side="bottom">
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={labels.decrement}
+                aria-controls={inputId}
+                disabled={disabled || atMin}
+                onPointerDown={keepFocus}
+                onClick={() => stepBy(-step)}
+                className={STEPPER}
+              >
+                <Icon name="chevron-down" size={14} />
+              </button>
+            </Tooltip>
+          </div>
+        )}
+      </div>
+      {readOnly ? null : (
         <div
-          data-slot="number-field-steppers"
-          className="flex h-full w-8 shrink-0 flex-col gap-px py-1 pr-1"
+          data-slot="number-field-touch-steppers"
+          className="hidden shrink-0 items-center gap-2 max-phone:flex pointer-coarse:flex"
         >
-          <Tooltip content={labels.increment} side="top">
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={labels.increment}
-              aria-controls={inputId}
-              disabled={disabled || atMax}
-              onPointerDown={keepFocus}
-              onClick={() => stepBy(step)}
-              className={STEPPER}
-            >
-              <Icon name="chevron-down" size={14} className="rotate-180" />
-            </button>
-          </Tooltip>
-          <Tooltip content={labels.decrement} side="bottom">
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={labels.decrement}
-              aria-controls={inputId}
-              disabled={disabled || atMin}
-              onPointerDown={keepFocus}
-              onClick={() => stepBy(-step)}
-              className={STEPPER}
-            >
-              <Icon name="chevron-down" size={14} />
-            </button>
-          </Tooltip>
+          {touchStepper("decrement")}
+          {touchStepper("increment")}
         </div>
       )}
     </div>

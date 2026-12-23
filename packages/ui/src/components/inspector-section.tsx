@@ -108,7 +108,7 @@ export function InspectorSection({
         <div className="flex min-w-0 items-center gap-2">
           <h3
             id={collapsible ? undefined : titleId}
-            className="m-0 flex min-w-0 flex-1 text-[13px] leading-5 font-semibold text-ink"
+            className="m-0 flex min-w-0 flex-1 text-sm leading-5 font-semibold text-ink"
           >
             {collapsible ? (
               <button

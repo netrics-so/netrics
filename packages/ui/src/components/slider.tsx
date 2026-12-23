@@ -14,6 +14,11 @@ export type SliderProps = NativeAttributes & {
   value: number;
   /** Hears each value as the thumb moves (drag, track press, keys). */
   onValueChange: (value: number) => void;
+  /**
+   * Hears the value once a change is done: a drag let go, a track press,
+   * a key. An editor with undo records one step here, not per move.
+   */
+  onValueCommitted?: (value: number) => void;
   min: number;
   max: number;
   /** The arrows' step (default 1); PageUp and PageDown move ten steps. */
@@ -43,6 +48,7 @@ export function Slider({
   label,
   value,
   onValueChange,
+  onValueCommitted,
   min,
   max,
   step = 1,
@@ -78,6 +84,14 @@ export function Slider({
       value={value}
       onValueChange={(next) =>
         onValueChange(Array.isArray(next) ? next[0]! : (next as number))
+      }
+      onValueCommitted={
+        onValueCommitted
+          ? (next) =>
+              onValueCommitted(
+                Array.isArray(next) ? next[0]! : (next as number),
+              )
+          : undefined
       }
       min={min}
       max={max}

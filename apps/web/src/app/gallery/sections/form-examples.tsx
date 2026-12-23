@@ -1034,7 +1034,6 @@ export function GroupedChoices() {
   const [theme, setTheme] = useState<string | null>("brand");
   const [project, setProject] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>("orders");
-  const [attempts, setAttempts] = useState(0);
   // Connector names are names, not words: the same in every language.
   const mark = (name: string) => <ConnectorMark name={name} />;
   const website = t("grouped.website");
@@ -1084,7 +1083,8 @@ export function GroupedChoices() {
           loadError={{
             label: t("grouped.projectsFailed"),
             retryLabel: t("grouped.retry"),
-            onRetry: () => setAttempts(attempts + 1),
+            // The gallery has nothing to read again.
+            onRetry: () => {},
           }}
         />
       </Field>

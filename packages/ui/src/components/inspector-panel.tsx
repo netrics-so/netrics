@@ -1,4 +1,6 @@
-import { useId, type ReactNode } from "react";
+"use client";
+
+import { useId, useState, type ReactNode } from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -20,6 +22,12 @@ export type InspectorPanelProps = NativeAttributes & {
    * scrolls ("Content changes apply in every format.", problems).
    */
   notes?: ReactNode;
+  /**
+   * Controls that stay in sight above the scrolling body: the Title field
+   * and the TabsList (the tab panels go in the body; wrap the panel in
+   * `Tabs` with `className="h-full"`). 20 px at the sides, 16 px between.
+   */
+  pinned?: ReactNode;
   /** The fields, one under the other, at the panel's full width. */
   children: ReactNode;
   /** A band pinned to the panel's bottom ("Done", "Delete widget"). */
@@ -35,12 +43,16 @@ export type InspectorPanelProps = NativeAttributes & {
  * the notes and the footer stay in sight and only the body scrolls; in a
  * bottom sheet it fills the sheet.
  *
+ * - `pinned` (the Title field, the tabs) stays under the head and the
+ *   notes while the body scrolls.
  * - Head: `icon` (16 px, decorative), `title` as an h2 on one line (cut
  *   with an ellipsis, the whole title in its native title while cut),
  *   `description` under it, `actions` at the end.
  * - Body: 20 px at the sides, 16 px between its children, each at the
  *   panel's full width (the readable column is the panel itself); group
- *   fields with InspectorSection.
+ *   fields with InspectorSection. A hairline above it shows only while it
+ *   is scrolled (content has gone under the rows above), as the tab
+ *   list's edge fade shows only where there is more.
  * - The panel is a group named by its title and described by its
  *   description; native attributes reach it.
  *
@@ -52,6 +64,7 @@ export function InspectorPanel({
   icon,
   actions,
   notes,
+  pinned,
   children,
   footer,
   className,
@@ -61,6 +74,8 @@ export function InspectorPanel({
   const titleId = `${base}title`;
   const descriptionId = `${base}description`;
   const described = description !== undefined && description !== null;
+  // Whether the body is scrolled away from its top (the hairline above it).
+  const [scrolled, setScrolled] = useState(false);
   return (
     <div
       role="group"
@@ -115,9 +130,25 @@ export function InspectorPanel({
           {notes}
         </div>
       ) : null}
+      {pinned ? (
+        <div
+          data-slot="inspector-panel-pinned"
+          className="flex min-w-0 shrink-0 flex-col gap-4 px-5 pb-1"
+        >
+          {pinned}
+        </div>
+      ) : null}
       <div
         data-slot="inspector-panel-body"
-        className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain border-t border-line-soft px-5 pt-4 pb-6"
+        data-scrolled={scrolled || undefined}
+        onScroll={(event) => {
+          const next = event.currentTarget.scrollTop > 0;
+          if (next !== scrolled) setScrolled(next);
+        }}
+        className={cn(
+          "flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-4 pb-6",
+          "border-t border-transparent transition-[border-color] duration-fast ease-standard data-scrolled:border-line-soft",
+        )}
       >
         {children}
       </div>

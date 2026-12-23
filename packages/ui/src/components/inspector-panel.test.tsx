@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 
-import { cleanup, mount } from "../test/dom";
+import { act } from "react";
+
+import { cleanup, click, mount } from "../test/dom";
+
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs";
 
 import { InspectorPanel } from "./inspector-panel";
 
@@ -84,5 +88,65 @@ describe("InspectorPanel", () => {
     expect(slot("inspector-panel")!.hasAttribute("aria-describedby")).toBe(
       false,
     );
+  });
+
+  it("pinned stays above the scrolling body and holds the tabs of panels in the body", async () => {
+    await mount(
+      <Tabs defaultValue="data" className="h-full">
+        <InspectorPanel
+          title="Bar chart"
+          pinned={
+            <>
+              <input aria-label="Title" />
+              <TabsList aria-label="Widget settings">
+                <TabsTrigger value="data">Data</TabsTrigger>
+                <TabsTrigger value="style">Style</TabsTrigger>
+              </TabsList>
+            </>
+          }
+        >
+          <TabsContent value="data">Data fields</TabsContent>
+          <TabsContent value="style">Style fields</TabsContent>
+        </InspectorPanel>
+      </Tabs>,
+    );
+    const body = slot("inspector-panel-body")!;
+    const pinned = slot("inspector-panel-pinned")!;
+    expect(pinned.parentElement).toBe(slot("inspector-panel"));
+    expect(body.contains(pinned)).toBe(false);
+    expect(pinned.nextElementSibling).toBe(body);
+    expect(pinned.className.split(/\s+/)).toContain("shrink-0");
+    expect(pinned.querySelector('[role="tablist"]')).not.toBeNull();
+    // The tabs in the pinned row switch the panels in the body.
+    const style = [...document.querySelectorAll('[role="tab"]')].find(
+      (tab) => tab.textContent === "Style",
+    )!;
+    await click(style);
+    expect(
+      body.querySelector('[role="tabpanel"]:not([hidden])')?.textContent,
+    ).toBe("Style fields");
+  });
+
+  it("the hairline above the body shows only while the body is scrolled", async () => {
+    await mount(
+      <InspectorPanel title="Rows">
+        <p>Fields</p>
+      </InspectorPanel>,
+    );
+    const body = slot("inspector-panel-body")!;
+    expect(body.hasAttribute("data-scrolled")).toBe(false);
+    expect(body.className.split(/\s+/)).toContain(
+      "data-scrolled:border-line-soft",
+    );
+    await act(async () => {
+      body.scrollTop = 40;
+      body.dispatchEvent(new Event("scroll"));
+    });
+    expect(body.hasAttribute("data-scrolled")).toBe(true);
+    await act(async () => {
+      body.scrollTop = 0;
+      body.dispatchEvent(new Event("scroll"));
+    });
+    expect(body.hasAttribute("data-scrolled")).toBe(false);
   });
 });

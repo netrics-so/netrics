@@ -181,7 +181,7 @@ fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
 | A choice or field that cannot change                      | `disabled`, `readOnly`                                                                                  | `boolean`                                                                                                                                                                                                                                                                                                                                        | Input, Textarea (and SecretInput, SecretTextarea, PasswordInput), ColorField, Select, Combobox, Checkbox, Switch, RadioGroup, SegmentedControl, CardOptionGroup (disabled also FieldGroup)                                                                                                                                                                                                                                                                                                            |
 | A form value under a name                                 | `name`                                                                                                  | `string`                                                                                                                                                                                                                                                                                                                                         | the same controls; a group submits one hidden radio per option; ColorField submits the colour its text names, never the typed text, nothing while disabled, and the form is refused while the text names none                                                                                                                                                                                                                                                                                         |
 | A colour                                                  | `value` + `onValueChange`                                                                               | `#rrggbb` in lower case; `onValueChange` hears only a whole valid colour taken (`lib/hex-color.ts`)                                                                                                                                                                                                                                              | ColorField                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| A typed text that may not be a value yet                  | `onTextChange`, and `text` to keep it in the page                                                       | `(text, value \| null) => void` on every change of the text (null: it names no value: the field is invalid); `string`, only with `onTextChange`                                                                                                                                                                                                  | ColorField, NumberField (the page disables Save and counts it unsaved while null; with `text` it puts the stored colour back after an unfinished edit, also when it equals `value`). The pairs never disagree: a new, different `value` replaces the text, kept by the field or by the page                                                                                                                                                                                                           |
+| A typed text that may not be a value yet                  | `onTextChange`, and `text` to keep it in the page                                                       | `(text, value \| null) => void` on every change of the text (null: it names no value: the field is invalid); `string`, only with `onTextChange`                                                                                                                                                                                                  | ColorField, NumberField (the page disables Save and counts it unsaved while null; with `text` it puts the stored value back after an unfinished edit, also when it equals `value`, and an unfinished text survives a remount). The pairs never disagree: a new, different `value` replaces the text, kept by the field or by the page                                                                                                                                                                 |
 | A share of a whole                                        | `value`                                                                                                 | `number` from 0 to 1, `null` unknown; drawn clamped, announced as whole percent                                                                                                                                                                                                                                                                  | ProgressBar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | The value in words                                        | `valueText`                                                                                             | `string`                                                                                                                                                                                                                                                                                                                                         | StatTile (the title of a value that is an element), ProgressBar (shown beside the bar, `aria-valuetext`)                                                                                                                                                                                                                                                                                                                                                                                              |
 | A shape, width over height                                | `aspectRatio`                                                                                           | `number`                                                                                                                                                                                                                                                                                                                                         | SlideThumbnail, RatioGlyph (or `scroll` for the scroll view, which has no ratio)                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -216,6 +216,8 @@ fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
 | A decorative mark before an option's label                | `leading` (per option)                                                                                  | `ReactNode`, `aria-hidden` (a ConnectorMark)                                                                                                                                                                                                                                                                                                     | Combobox                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | A list that could not be read (not searched)              | `loadError`                                                                                             | `{ label, retryLabel?, onRetry? }`, as Combobox's                                                                                                                                                                                                                                                                                                | Select                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | How wide a control is below 720 px                        | `width`                                                                                                 | `"auto"` (default) or `"full"`                                                                                                                                                                                                                                                                                                                   | SegmentedControl (#1303)                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Controls that stay in sight above a scrolling body        | `pinned`                                                                                                | `ReactNode`                                                                                                                                                                                                                                                                                                                                      | InspectorPanel (the Title field and the TabsList)                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| A value done changing (one undo step)                     | `onValueCommitted`                                                                                      | `(value) => void`, once per drag let go, track press or key                                                                                                                                                                                                                                                                                      | Slider                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ## Tokens
 
@@ -1731,53 +1733,72 @@ them.
   `title`, an h2 on one line, cut with an ellipsis and whole in its
   title while cut; `description` under it; `actions` at its end, a
   menu's IconButton), optional `notes` (lines that stay in sight: "Content
-  changes apply in every format.", problems), the body (`children`) and
-  a `footer` pinned to the bottom ("Done", "Delete widget"). It fills
-  the height its region gives it and only the body scrolls. The body
-  has 20 px at the sides and 16 px between its children, each at the
-  panel's full width: the panel is the readable column, so there is no
-  "property row" with a label beside its control, only Fields under
-  each other (two short ones side by side in a `grid grid-cols-2 gap-3`).
-  It sets no width of its own. A group named by its title and described
-  by its description; native attributes reach it.
+  changes apply in every format.", problems), optional `pinned` (controls
+  that stay in sight above the body: the Title field and the TabsList),
+  the body (`children`) and a `footer` pinned to the bottom ("Done",
+  "Delete widget"). It fills the height its region gives it (the docked
+  pane or the tablet's sheet) and only the body scrolls; a hairline above
+  the body shows only while it is scrolled. Tabs across the two: wrap the
+  panel in `Tabs` with `className="h-full"` (layout only), put the
+  `TabsList` in `pinned` and the `TabsContent`s in the body. The body has
+  20 px at the sides and 16 px between its children, each at the panel's
+  full width: the panel is the readable column, so there is no "property
+  row" with a label beside its control, only Fields under each other (two
+  short ones side by side in a `grid grid-cols-2 gap-3`). It sets no
+  width of its own. A group named by its title and described by its
+  description; native attributes reach it.
 - `InspectorSection` is a titled group inside the body (a rows widget's
   column, a compare widget's two sides, a shared filter): an h3
-  `title`, a `description`, `actions` at the head's end, a hairline
-  above it when it follows other content. `collapsible` makes the title
-  a button in the h3 (`aria-expanded`, a chevron) with `open` and
-  `onOpenChange` (controlled: the caller keeps the state, per section
-  id, in `sessionStorage`) or `defaultOpen` (true); closed, its fields
-  stay mounted and hidden, so a typed text is kept. Its `actions` are
-  beside the toggle, never in it, and stay while it is closed. Not a
-  `Section` (a page's group) and not a `Disclosure` (text to read, no
-  head actions). Native attributes reach the group.
+  `title` (14 px, a step above the fields' 13 px labels), a
+  `description`, `actions` at the head's end, a hairline above it when
+  it follows other content. `collapsible` makes the title a button in
+  the h3 (`aria-expanded`, a chevron) with `open` and `onOpenChange`
+  (controlled: the caller keeps the state, per section id, in
+  `sessionStorage`) or `defaultOpen` (true); closed, its fields stay
+  mounted and hidden, so a typed text is kept. Its `actions` are beside
+  the toggle, never in it, and stay while it is closed. Not a `Section`
+  (a page's group) and not built on `Disclosure` (no head actions there;
+  a closed section's fields are not found by the browser's find in
+  page). Native attributes reach the group.
 - `NumberField` is a number typed or stepped, in a Field like an Input
-  (`Input`'s props but `type`, `value` and `onChange`): `value` (`number
-| null`, null for empty) with `onValueChange`, `min`, `max`, `step`
-  (1; its decimals are the most a typed number may have, so a whole
-  step takes whole numbers), `unit` inside the field after the number,
-  and two steppers at its end named by `labels` (`increment`,
-  `decrement`, also their tooltips), disabled at the limits, not tab
-  stops (the keys do the same) and taking no focus from the text. A
-  spin button: ArrowUp and ArrowDown by `step`, PageUp and PageDown by
-  ten steps, never past the limits (from an empty or unfinished text
-  they start at the nearest limit). `onValueChange` hears only a
-  finished number in range, as it is typed, and null when the text is
-  emptied; "1,", "abc" or 3,601 above a max of 3,600 stay as typed,
-  marked invalid, and are reported by `onTextChange(text, null)`, the
-  ColorField contract for a typed text that is not a value yet, so the
-  page counts it unsaved and refuses Save. A dot or a comma is the
-  decimal mark; leaving the field writes a finished number tidily. A
-  new, different `value` from the page replaces the text. Native
-  attributes reach the text field.
+  (`Input`'s props but `type`, `value` and `onChange`).
+  - `value` is a number, or null for an empty field, with
+    `onValueChange`; `min`, `max` and `step` (1; its decimals are the
+    most a typed number may have, so a whole step takes whole numbers);
+    `unit` inside the field after the number.
+  - Steppers named by `labels` (`increment`, `decrement`, also their
+    tooltips), disabled at the limits, not tab stops (the keys do the
+    same), taking no focus from the text: a compact column of two
+    chevrons at the box's end for a fine pointer; on a touch screen
+    (coarse pointer) and below 720 px, minus and plus IconButtons
+    beside the box, 44 px targets.
+  - A spin button: ArrowUp and ArrowDown by `step`, PageUp and PageDown
+    by ten steps, Home and End to `min` and `max`, never past them; a
+    number off the step's grid steps to it first; from an empty or
+    unfinished text the keys start at the nearest limit.
+  - `onValueChange` hears only a finished number in range, as it is
+    typed, and null when the text is emptied. "1,", "abc" or 3,601 above
+    a max of 3,600 stay as typed, marked invalid, refused by a native
+    form, and reported by `onTextChange(text, null)`, so the page counts
+    it unsaved and refuses Save.
+  - `text` with `onTextChange` keeps the text in the page (ColorField's
+    contract): an unfinished text survives a remount (a tab switch, a
+    reselection, a breakpoint change).
+  - A dot or a comma is the decimal mark; the one typed is kept when the
+    field is left or stepped. A new, different `value` from the page
+    replaces the text; the page's echo of the number it reported last
+    does not, once. Native attributes reach the text field.
 - `Slider` (Base UI) is a value on a scale: `label` (visible, it names
-  the slider), `value` with `onValueChange`, `min`, `max`, `step`,
+  the slider), `value` with `onValueChange` (each move), optional
+  `onValueCommitted` (once per finished change: a drag let go, a key; an
+  editor with undo records its step there), `min`, `max`, `step`,
   `valueText` (the value in words, "40 %": at the label row's end and
   the slider's `aria-valuetext`), `disabled`. The arrows move by
   `step`, PageUp and PageDown (and Shift with an arrow) by ten steps,
   Home and End to the limits; the thumb has a 44 px tall row on phones.
-  Native attributes reach its range input (an `id` names the thumb's
-  box: Base UI keeps the input's own, which its label points at).
+  Native attributes reach its range input after hydration (an `id` names
+  the thumb's box: Base UI keeps the input's own, which its label points
+  at).
 - `Select` options may carry a `group`: consecutive options with one
   group are listed under its label (small capitals, a hairline between
   groups); the arrows and type-ahead skip the labels. `loadError`
@@ -1791,9 +1812,9 @@ them.
   `leading` mark (a source's `ConnectorMark`) in a 28 px slot before the
   label, decorative (`aria-hidden`), also on the trigger with the
   chosen option; when any option has one, every row keeps the slot, so
-  the labels line up. The options are compared by content, the mark by
-  whether there is one: a list rebuilt with a new mark for the same
-  option keeps the first.
+  the labels line up. The marks are read from the latest options on
+  every render, so a new mark for the same option shows. While a search
+  is read, the old rows keep their group labels.
 - `SegmentedControl` options may carry an `icon` before the label; with
   `labelHidden` the icon shows alone (an alignment, a chart view) and
   the label is the segment's name and its Tooltip (never a native

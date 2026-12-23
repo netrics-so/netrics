@@ -97,4 +97,26 @@ describe("Slider", () => {
     await press("ArrowRight");
     expect(heard).toEqual([]);
   });
+
+  it("onValueCommitted hears a finished change once", async () => {
+    const committed: number[] = [];
+    function Committing() {
+      const [value, setValue] = useState(40);
+      return (
+        <Slider
+          label="Dim"
+          value={value}
+          onValueChange={setValue}
+          onValueCommitted={(next) => committed.push(next)}
+          min={0}
+          max={80}
+          step={5}
+        />
+      );
+    }
+    await mount(<Committing />);
+    range().focus();
+    await press("ArrowRight");
+    expect(committed).toEqual([45]);
+  });
 });

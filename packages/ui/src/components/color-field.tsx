@@ -146,8 +146,13 @@ export function ColorField({
   const [reported, setReported] = useState<string | null>(null);
   if (value !== shown) {
     setShown(value);
+    // The echo is expected once: whatever value comes next, the reported
+    // colour is forgotten, so a later return to it (Undo, another theme
+    // and back) replaces the text like any other new colour.
+    const echo = reported !== null && value === reported;
+    if (reported !== null) setReported(null);
     if (
-      value !== reported &&
+      !echo &&
       parseHex(controlled ? (override ?? ownText) : kept) !== value
     ) {
       if (controlled) setOverride(value);

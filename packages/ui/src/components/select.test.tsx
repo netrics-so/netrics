@@ -253,6 +253,7 @@ describe("Select groups and load errors", () => {
       .split(" ")
       .map((id) => document.getElementById(id)?.textContent);
     expect(described).toContain("The themes could not be loaded.");
+    expect(closed.getAttribute("aria-haspopup")).toBe("dialog");
     await open();
     const popup = document.querySelector<HTMLElement>(
       '[data-slot="select-content"]',

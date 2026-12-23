@@ -65,17 +65,21 @@ export function ShortPanel() {
   const [dim, setDim] = useState(40);
   return (
     <Region width="narrow">
-      <InspectorPanel
-        title={t("slide.title")}
-        description={t("slide.description")}
-        actions={<IconButton icon="more" variant="ghost" label={t("more")} />}
-      >
-        <Tabs defaultValue="slide">
-          <TabsList aria-label={t("slide.tabs")}>
-            <TabsTrigger value="slide">{t("slide.slide")}</TabsTrigger>
-            <TabsTrigger value="filters">{t("slide.filters")}</TabsTrigger>
-            <TabsTrigger value="dashboard">{t("slide.dashboard")}</TabsTrigger>
-          </TabsList>
+      <Tabs defaultValue="slide" className="h-full">
+        <InspectorPanel
+          title={t("slide.title")}
+          description={t("slide.description")}
+          actions={<IconButton icon="more" variant="ghost" label={t("more")} />}
+          pinned={
+            <TabsList aria-label={t("slide.tabs")}>
+              <TabsTrigger value="slide">{t("slide.slide")}</TabsTrigger>
+              <TabsTrigger value="filters">{t("slide.filters")}</TabsTrigger>
+              <TabsTrigger value="dashboard">
+                {t("slide.dashboard")}
+              </TabsTrigger>
+            </TabsList>
+          }
+        >
           <TabsContent value="slide" className="flex flex-col gap-4">
             <Field label={t("slide.name")}>
               <Input
@@ -116,16 +120,16 @@ export function ShortPanel() {
           </TabsContent>
           <TabsContent value="filters" />
           <TabsContent value="dashboard" />
-        </Tabs>
-      </InspectorPanel>
+        </InspectorPanel>
+      </Tabs>
     </Region>
   );
 }
 
 /**
  * A widget selected: a long title cut in the head, a note, the Title
- * above the tabs, more fields than fit (the body scrolls) and the
- * footer pinned under them.
+ * and the tabs pinned above the body, more fields than fit (the body
+ * scrolls under them) and the footer pinned under it.
  */
 export function LongPanel() {
   const t = useText();
@@ -140,41 +144,45 @@ export function LongPanel() {
   const steppers = { increment: t("increase"), decrement: t("decrease") };
   return (
     <Region width="narrow">
-      <InspectorPanel
-        icon="activity"
-        title={t("widget.title")}
-        description={t("widget.description")}
-        actions={<IconButton icon="more" variant="ghost" label={t("more")} />}
-        notes={<p className="m-0">{t("widget.notes")}</p>}
-        footer={
-          <>
-            <Button variant="secondary" size="small">
-              {t("widget.done")}
-            </Button>
-            <Button variant="ghost" size="small">
-              {t("widget.delete")}
-            </Button>
-          </>
-        }
-      >
-        <Field
-          label={t("widget.titleLabel")}
-          description={t("widget.titleDescription")}
+      <Tabs defaultValue="data" className="h-full">
+        <InspectorPanel
+          icon="activity"
+          title={t("widget.title")}
+          description={t("widget.description")}
+          actions={<IconButton icon="more" variant="ghost" label={t("more")} />}
+          notes={<p className="m-0">{t("widget.notes")}</p>}
+          footer={
+            <>
+              <Button variant="secondary" size="small">
+                {t("widget.done")}
+              </Button>
+              <Button variant="ghost" size="small">
+                {t("widget.delete")}
+              </Button>
+            </>
+          }
+          pinned={
+            <>
+              <Field
+                label={t("widget.titleLabel")}
+                description={t("widget.titleDescription")}
+              >
+                <Input
+                  value={title}
+                  placeholder={t("widget.title")}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              </Field>
+              <TabsList aria-label={t("widget.tabs")}>
+                <TabsTrigger value="data" problem={t("widget.dataProblem")}>
+                  {t("widget.data")}
+                </TabsTrigger>
+                <TabsTrigger value="style">{t("widget.style")}</TabsTrigger>
+                <TabsTrigger value="layout">{t("widget.layout")}</TabsTrigger>
+              </TabsList>
+            </>
+          }
         >
-          <Input
-            value={title}
-            placeholder={t("widget.title")}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </Field>
-        <Tabs defaultValue="data">
-          <TabsList aria-label={t("widget.tabs")}>
-            <TabsTrigger value="data" problem={t("widget.dataProblem")}>
-              {t("widget.data")}
-            </TabsTrigger>
-            <TabsTrigger value="style">{t("widget.style")}</TabsTrigger>
-            <TabsTrigger value="layout">{t("widget.layout")}</TabsTrigger>
-          </TabsList>
           <TabsContent value="data" className="flex flex-col gap-4">
             <Field label={t("widget.type")}>
               <Select
@@ -253,8 +261,8 @@ export function LongPanel() {
           </TabsContent>
           <TabsContent value="style" />
           <TabsContent value="layout" />
-        </Tabs>
-      </InspectorPanel>
+        </InspectorPanel>
+      </Tabs>
     </Region>
   );
 }

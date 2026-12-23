@@ -144,6 +144,8 @@ export function Select({
             .join(" ") || undefined
         }
         aria-invalid={invalid === true || invalid === "true" || undefined}
+        // A failed read opens a small dialog, not a listbox.
+        {...(loadError ? { "aria-haspopup": "dialog" as const } : {})}
         data-slot="select-trigger"
         className={cn(
           FIELD_BOX,
