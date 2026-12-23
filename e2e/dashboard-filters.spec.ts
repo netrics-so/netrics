@@ -107,6 +107,8 @@ test("dashboard filter popovers open one at a time", async ({
   );
   const app = trigger("App"),
     currency = trigger(currencyName);
+  // The bar's triggers, counted while every popover is closed.
+  const count = await triggers.count();
 
   // 1. Opening a filter moves focus into it; its values show at once,
   //    with a search field and no toggle that would close them.
@@ -128,6 +130,8 @@ test("dashboard filter popovers open one at a time", async ({
   await coversNoTrigger(popover("App"), triggers);
   await expect(currency).toHaveAttribute("aria-expanded", "false");
   await expect(popovers).toHaveCount(1);
+  // An open popover adds no trigger: none of its buttons is one.
+  await expect(triggers).toHaveCount(count);
 
   // 3. Its confirm button is the one pressed: it closes this popover,
   //    returns focus to its trigger and changes no filter.
