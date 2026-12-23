@@ -134,7 +134,12 @@ page `/gallery/studio-canvas`) with the baselines in
   Playwright's comparison fails; a change only the exact check sees fails
   the run and is not written. A passing run writes nothing, so a clean
   `git status` afterwards proves nothing by itself: the exact check is
-  the proof.
+  the proof. `--update-snapshots=all` or a deleted PNG does rewrite a
+  baseline without the exact check, and only `git status` shows it:
+  during the redesign a `tv-safety` retake needs the owner's consent,
+  also after a Playwright upgrade whose images fail only the exact check.
+  `e2e/visual/exact-pending.ts` lists the images the owner keeps pending
+  (each with its issue and its exact differing pixels).
 - `/gallery/studio-canvas` (the Studio canvas and two device previews at
   the box today's Studio gives them) exists only when
   `NETRICS_VISUAL_HARNESS=on`, read at request time; only the visual
