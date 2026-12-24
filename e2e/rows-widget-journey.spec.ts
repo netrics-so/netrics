@@ -32,6 +32,8 @@ const catalogs = (locale: Locale) => {
   return {
     addType: studio.addMenu.addType,
     widgetType: studio.widgetPanel.type,
+    dashboardName: studio.settings.name,
+    dashboardSettings: studio.settings.title,
     railItem: studio.rail.itemLabel,
     waiting: studio.bar.waiting,
     confirmedSave: studio.session.confirmedSave,
@@ -921,7 +923,12 @@ test("a save waits for a pending column check, and another slide drops a pending
   await railSlide(page, slideAt(t, 1)).click();
   await expect(type).toBeHidden();
   // Moot now: the held check no longer holds a save up, though its
-  // answer has not come yet (#1022).
+  // answer has not come yet (#1022). (An edit to save: Cmd/Ctrl+S saves
+  // nothing clean, as Save's reason says.)
+  await studioInspector(page)
+    .getByRole("region", { name: t.dashboardSettings, exact: true })
+    .getByLabel(t.dashboardName, { exact: true })
+    .fill("Teams board, checked");
   const before = puts.length;
   const savedMeanwhile = page.waitForResponse(
     (response) =>
