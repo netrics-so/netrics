@@ -35,6 +35,7 @@ export async function snapSurface(
   target: Locator | undefined,
   mask: Locator[] = [],
 ): Promise<void> {
+  await repaint(page);
   await snap(page, name, null, target, mask);
   const info = test.info();
   const file = `${name}.png`;
@@ -75,6 +76,34 @@ export async function snapSurface(
   if (message) {
     await attachActual(name, actual);
     throw new Error(`Exact comparison failed: ${message}`);
+  }
+}
+
+/**
+ * Draws the whole page anew before it is snapped (#1418). After a slide's
+ * enter motion the picture Chromium shows depended on its drawing history:
+ * which of the motion's frames it had drawn, which follows from how the
+ * paused clock's steps met the browser's real frames. The same page gave
+ * two pictures, up to 7 levels apart on a few anti-aliased pixels. A
+ * fresh drawing of the final state gives the same picture every time, the
+ * one a page without motion gets.
+ *
+ * The page is hidden for one frame and shown again. The frame is forced
+ * by a screenshot, not by waiting for two animation frames: the paused
+ * test clock fakes requestAnimationFrame, so that wait would never end.
+ * Nothing the page shows changes in between: its clock stands still, and
+ * CSS visibility changes neither layout nor the page's visibility state.
+ */
+async function repaint(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.documentElement.style.visibility = "hidden";
+  });
+  try {
+    await page.screenshot();
+  } finally {
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty("visibility");
+    });
   }
 }
 
