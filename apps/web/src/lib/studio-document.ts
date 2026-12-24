@@ -1702,8 +1702,10 @@ function studioReducerOf(newId: () => string) {
             version: action.dashboard.version,
             saved: document,
             draft: document,
-            // A save is not an edit: the history stays, so Undo goes back
-            // from the saved version (and the draft is unsaved again).
+            // Undo does not reach across a save: the server's copy has its
+            // own ids and may have re-based the primary format.
+            past: [],
+            future: [],
             lastEditKey: null,
             selectedSlideId: slide?.id ?? "",
             selectedWidgetId:

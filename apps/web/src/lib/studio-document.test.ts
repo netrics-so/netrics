@@ -297,9 +297,10 @@ describe("studio document reducer", () => {
     expect(state.version).toBe(4);
     expect(isDirty(state)).toBe(false);
     expect(state.selectedSlideId).toBe(ID(77));
-    // A save is not an edit: the history stays, so Undo (a notice's too)
-    // still goes back from the saved version (web UI redesign, stage 5).
-    expect(state.past).toHaveLength(1);
+    // Undo does not reach across a save (the server's ids, a re-based
+    // primary format).
+    expect(state.past).toEqual([]);
+    expect(state.future).toEqual([]);
   });
 
   it("revision advances on edit, undo, redo, discard, reload and saved, also with a full history", () => {

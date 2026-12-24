@@ -9,109 +9,135 @@ import type { StudioAction, StudioState } from "@/lib/studio-document";
 
 import { useStudioModelContext } from "../context/studio-model";
 
-/** One removal's notice and the step its Undo may take back. */
+/** What the notice reads of the Studio's state. */
+type Seen = Pick<StudioState, "revision" | "version" | "frozen">;
+
+/** One removal, from the call to its notice's end. */
 type Removal = {
-  /** The notice as shown, to take its action away. */
-  notice: Notice;
+  text: string;
+  /** The revision and version the call saw (before the deletion). */
+  before: Seen;
+  /** The revision the deletion made: null until its render is seen. */
+  revision: number | null;
   handle: NoticeHandle | null;
-  /**
-   * The revision the deletion made, and the history it left: null until
-   * the deletion's render is seen.
-   */
-  step: { revision: number; past: StudioState["past"] } | null;
-  /** The revision before the deletion (the one the call saw). */
-  before: number;
+  notice: Notice | null;
   done: boolean;
 };
 
 /**
  * The notice of a removal ("Widget deleted.", "Slide deleted.", Back to
- * auto, a filter) with Undo (spec "Consistency rules", call 7), on the
- * draft's revision counter, never on the history's length (capped at
- * 100). Call it right after the deletion's dispatch. The deletion's
- * revision is recorded once its render is seen; Undo dispatches `undo`
- * only while the draft is still at that revision (a save of it counts:
- * it keeps the history, so Undo goes back from the saved version and the
- * draft is unsaved again) and the Studio is mounted. Otherwise, after
- * another edit, an undo, a discard or leaving the Studio, the notice
- * loses its action (it reads the same, without Undo) and a late press
- * does nothing. One press only.
+ * auto, a filter) with Undo (spec "Consistency rules", call 7, Review
+ * Focus 2). Call it in the same event handler, right after the deletion's
+ * dispatch. The contract, for every caller (Tasks 10, 12, 13, 18):
+ *
+ * - A removal that changed nothing (the reducer refused it: the last
+ *   slide, any edit while a save runs) raises no notice at all.
+ * - The notice is bound to the revision its removal produced (the
+ *   reducer's counter, never the history's length, which is capped at
+ *   100). Its Undo dispatches `undo` only while that is still the latest
+ *   revision, the Studio is mounted and no save runs; one press only.
+ * - After another edit, an undo, a redo or Discard the notice stays but
+ *   its Undo is gone (it reads the same, without the action). After a
+ *   save or the saved version loaded (Undo does not reach across them)
+ *   the notice is dismissed. Leaving the Studio takes its Undo away.
+ * - Two removals in a row: only the last one's Undo is live.
+ *
+ * The deletion's render is seen in an effect; a removal whose render has
+ * not come by the next task (a dispatch that changed nothing) is dropped.
  */
 export function useRemovalNoticeFor(
-  state: Pick<StudioState, "revision" | "past">,
+  state: Seen,
   dispatch: (action: StudioAction) => void,
   notify: (notice: Notice) => NoticeHandle,
 ): (input: { text: string }) => void {
   const t = useT("studio.session");
   const removals = useRef(new Set<Removal>());
-  const seen = useRef(state);
+  const seen = useRef<Seen>(state);
   const mounted = useRef(true);
 
-  const expire = useCallback((removal: Removal) => {
+  /** Ends a removal: dropped (no notice yet), quieted or dismissed. */
+  const end = useCallback((removal: Removal, how: "quiet" | "dismiss") => {
     if (removal.done) return;
     removal.done = true;
     removals.current.delete(removal);
-    const { action: _action, ...quiet } = removal.notice;
-    removal.handle?.update(quiet);
+    if (!removal.handle) return;
+    if (how === "dismiss") removal.handle.dismiss();
+    else removal.handle.update({ kind: "success", title: removal.text });
   }, []);
 
-  useEffect(() => {
-    seen.current = state;
-    for (const removal of [...removals.current]) {
-      if (removal.step === null) {
-        // The deletion's own render: one revision on from the call's.
-        if (state.revision === removal.before + 1)
-          removal.step = { revision: state.revision, past: state.past };
-        else if (state.revision !== removal.before) expire(removal);
-        continue;
-      }
-      if (state.revision === removal.step.revision) continue;
-      // A save's answer keeps the history: the step is still the last.
-      if (state.past === removal.step.past)
-        removal.step = { ...removal.step, revision: state.revision };
-      else expire(removal);
-    }
-  }, [state, expire]);
-
-  useEffect(() => {
-    mounted.current = true;
-    const open = removals.current;
-    return () => {
-      mounted.current = false;
-      for (const removal of [...open]) expire(removal);
-    };
-  }, [expire]);
-
-  return useCallback(
-    ({ text }: { text: string }) => {
-      const removal: Removal = {
-        notice: { kind: "success", title: text },
-        handle: null,
-        step: null,
-        before: seen.current.revision,
-        done: false,
-      };
-      removal.notice = {
-        ...removal.notice,
+  const show = useCallback(
+    (removal: Removal) => {
+      const notice: Notice = {
+        kind: "success",
+        title: removal.text,
         action: {
           label: t("undo"),
           onAction: () => {
-            const current = seen.current;
+            const now = seen.current;
             const valid =
               !removal.done &&
               mounted.current &&
-              removal.step !== null &&
-              current.revision === removal.step.revision;
+              !now.frozen &&
+              now.revision === removal.revision;
             removal.done = true;
             removals.current.delete(removal);
             if (valid) dispatch({ type: "undo" });
           },
         },
       };
-      removals.current.add(removal);
-      removal.handle = notify(removal.notice);
+      removal.notice = notice;
+      removal.handle = notify(notice);
     },
     [dispatch, notify, t],
+  );
+
+  const { revision, version, frozen } = state;
+  useEffect(() => {
+    seen.current = { revision, version, frozen };
+    for (const removal of [...removals.current]) {
+      if (removal.revision === null) {
+        // The deletion's own render: exactly one revision on, same version.
+        if (
+          revision === removal.before.revision + 1 &&
+          version === removal.before.version
+        ) {
+          removal.revision = revision;
+          show(removal);
+        } else if (revision !== removal.before.revision) end(removal, "quiet");
+        continue;
+      }
+      if (revision === removal.revision) continue;
+      // A save or the saved version loaded: the history is gone.
+      end(removal, version !== removal.before.version ? "dismiss" : "quiet");
+    }
+  }, [revision, version, frozen, show, end]);
+
+  useEffect(() => {
+    mounted.current = true;
+    const open = removals.current;
+    return () => {
+      mounted.current = false;
+      for (const removal of [...open]) end(removal, "quiet");
+    };
+  }, [end]);
+
+  return useCallback(
+    ({ text }: { text: string }) => {
+      const removal: Removal = {
+        text,
+        before: seen.current,
+        revision: null,
+        handle: null,
+        notice: null,
+        done: false,
+      };
+      removals.current.add(removal);
+      // A dispatch that changed nothing renders nothing: no notice.
+      setTimeout(() => {
+        if (removal.revision === null) end(removal, "quiet");
+      }, 0);
+    },
+    [end],
   );
 }
 

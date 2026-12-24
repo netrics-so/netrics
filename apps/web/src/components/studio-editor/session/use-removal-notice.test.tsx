@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useReducer } from "react";
+import { act, useReducer } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { Dashboard, DashboardWidget } from "@netrics/contracts";
@@ -74,24 +74,36 @@ const dashboard = {
 let next = 1000;
 const reducer = createStudioReducer(() => ID(next++));
 
-/** The notices shown, with every update a notice got since. */
-type Shown = { notice: Notice; updates: Notice[] };
+/** The notices shown, with every update and the dismissal each got. */
+type Shown = { notice: Notice; updates: Notice[]; dismissed: boolean };
 let shown: Shown[] = [];
 const notify = (notice: Notice) => {
-  const entry: Shown = { notice, updates: [] };
+  const entry: Shown = { notice, updates: [], dismissed: false };
   shown.push(entry);
   return {
     update: (changed: Notice) => entry.updates.push(changed),
-    dismiss: () => {},
+    dismiss: () => {
+      entry.dismissed = true;
+    },
   };
 };
 
+/** Every action the hook dispatches (its Undo), beside the editor's own. */
+const fromNotice: StudioAction[] = [];
+
 function useEditor() {
-  const [state, dispatch] = useReducer(reducer, dashboard, (initial) =>
+  const [state, apply] = useReducer(reducer, dashboard, (initial) =>
     initialStudioState(initial, "en"),
   );
-  const removed = useRemovalNoticeFor(state, dispatch, notify);
-  return { state, dispatch, removed };
+  const removed = useRemovalNoticeFor(
+    state,
+    (action) => {
+      fromNotice.push(action);
+      apply(action);
+    },
+    notify,
+  );
+  return { state, dispatch: apply, removed };
 }
 
 let view: Awaited<ReturnType<typeof mount>> | null = null;
@@ -102,37 +114,56 @@ const mount = async () => {
 };
 beforeEach(() => {
   shown = [];
+  fromNotice.length = 0;
 });
 afterEach(async () => {
   await view?.unmount();
   view = null;
 });
 
-const widgets = (hook: Awaited<ReturnType<typeof mount>>) =>
+type Hook = Awaited<ReturnType<typeof mount>>;
+
+const widgets = (hook: Hook) =>
   hook.current().state.draft.slides[0]!.widgets.map((entry) => entry.id);
 
-/** Deletes widget 11 and says so with the notice. */
-async function deleteWidget(hook: Awaited<ReturnType<typeof mount>>) {
-  await hook.run(() => {
-    hook.current().dispatch({ type: "deleteWidget", widgetId: ID(11) });
-    hook.current().removed({ text: "Widget deleted." });
+/** Removes with `action` and says so, in one event; the notice or null. */
+async function remove(hook: Hook, action: StudioAction, text: string) {
+  const before = shown.length;
+  // One event, as a click handler: React renders it before any timer.
+  act(() => {
+    hook.current().dispatch(action);
+    hook.current().removed({ text });
   });
-  expect(widgets(hook)).toEqual([ID(12)]);
-  return shown.at(-1)!;
+  await hook.flush();
+  return shown.length > before ? shown.at(-1)! : null;
+}
+
+/** Deletes widget 11 and says so with the notice. */
+async function deleteWidget(hook: Hook, id = 11) {
+  const entry = await remove(
+    hook,
+    { type: "deleteWidget", widgetId: ID(id) },
+    "Widget deleted.",
+  );
+  expect(entry).not.toBeNull();
+  return entry!;
 }
 
 /** Presses the notice's Undo, as the search pill does. */
-async function press(hook: Awaited<ReturnType<typeof mount>>, entry: Shown) {
+async function press(hook: Hook, entry: Shown) {
   await hook.run(() => entry.notice.action!.onAction());
 }
 
-const edit = (hook: Awaited<ReturnType<typeof mount>>, action: StudioAction) =>
+const edit = (hook: Hook, action: StudioAction) =>
   hook.run(() => hook.current().dispatch(action));
+
+const quiet = { kind: "success", title: "Widget deleted." };
 
 describe("useRemovalNotice", () => {
   it("Undo undoes exactly the deletion", async () => {
     const hook = await mount();
     const entry = await deleteWidget(hook);
+    expect(widgets(hook)).toEqual([ID(12)]);
     expect(entry.notice).toMatchObject({
       kind: "success",
       title: "Widget deleted.",
@@ -143,16 +174,43 @@ describe("useRemovalNotice", () => {
     expect(isDirty(hook.current().state)).toBe(false);
   });
 
-  it("after another edit the action is disabled", async () => {
+  it("a removal that changed nothing raises no notice", async () => {
+    const hook = await mount();
+    // The only slide cannot be deleted: the reducer refuses it.
+    const entry = await remove(
+      hook,
+      { type: "deleteSlide", slideId: ID(2) },
+      "Slide deleted.",
+    );
+    expect(entry).toBeNull();
+    // The next edit is not taken for its step.
+    await edit(hook, { type: "rename", name: "Other" });
+    expect(shown).toEqual([]);
+  });
+
+  it("a removal during a save raises no notice", async () => {
+    const hook = await mount();
+    await edit(hook, { type: "freeze", frozen: true });
+    const entry = await remove(
+      hook,
+      { type: "deleteWidget", widgetId: ID(11) },
+      "Widget deleted.",
+    );
+    expect(entry).toBeNull();
+    expect(widgets(hook)).toEqual([ID(11), ID(12)]);
+    await edit(hook, { type: "freeze", frozen: false });
+    await edit(hook, { type: "rename", name: "Other" });
+    expect(shown).toEqual([]);
+  });
+
+  it("after another edit the action is gone and a late press does nothing", async () => {
     const hook = await mount();
     const entry = await deleteWidget(hook);
     await edit(hook, { type: "rename", name: "Other" });
-    // The notice shows no Undo any more.
-    expect(entry.updates.at(-1)).toEqual({
-      kind: "success",
-      title: "Widget deleted.",
-    });
+    expect(entry.updates.at(-1)).toEqual(quiet);
+    expect(entry.dismissed).toBe(false);
     await press(hook, entry);
+    expect(fromNotice).toEqual([]);
     expect(widgets(hook)).toEqual([ID(12)]);
     expect(hook.current().state.draft.name).toBe("Other");
   });
@@ -164,11 +222,43 @@ describe("useRemovalNotice", () => {
     await press(hook, entry);
     expect(widgets(hook)).toEqual([ID(11), ID(12)]);
     await press(hook, entry);
-    // The rename before it stays.
+    expect(fromNotice).toEqual([{ type: "undo" }]);
     expect(hook.current().state.draft.name).toBe("Before");
   });
 
-  it("after Save it still undoes and the draft is dirty again", async () => {
+  it("two removals in a row: only the last one's Undo is live", async () => {
+    const hook = await mount();
+    const first = await deleteWidget(hook, 11);
+    const second = await deleteWidget(hook, 12);
+    expect(first.updates.at(-1)).toEqual(quiet);
+    await press(hook, first);
+    expect(fromNotice).toEqual([]);
+    await press(hook, second);
+    expect(fromNotice).toEqual([{ type: "undo" }]);
+    expect(widgets(hook)).toEqual([ID(12)]);
+  });
+
+  it("after Save the notice is gone and Undo is disabled", async () => {
+    const hook = await mount();
+    const entry = await deleteWidget(hook);
+    await edit(hook, { type: "freeze", frozen: true });
+    // Pressed while the save runs: nothing (the draft waits for the answer).
+    await press(hook, entry);
+    expect(fromNotice).toEqual([]);
+    await edit(hook, {
+      type: "saved",
+      dashboard: {
+        ...dashboard,
+        version: 4,
+        slides: [{ ...dashboard.slides[0]!, widgets: [widget(12)] }],
+      },
+    });
+    await edit(hook, { type: "freeze", frozen: false });
+    expect(hook.current().state.past).toEqual([]);
+    expect(isDirty(hook.current().state)).toBe(false);
+  });
+
+  it("a save dismisses a notice that is still showing", async () => {
     const hook = await mount();
     const entry = await deleteWidget(hook);
     await edit(hook, { type: "freeze", frozen: true });
@@ -181,25 +271,20 @@ describe("useRemovalNotice", () => {
       },
     });
     await edit(hook, { type: "freeze", frozen: false });
-    expect(hook.current().state.version).toBe(4);
-    expect(isDirty(hook.current().state)).toBe(false);
-    expect(entry.updates).toEqual([]);
+    expect(entry.dismissed).toBe(true);
+    // The pill may still deliver a press: it does nothing.
     await press(hook, entry);
-    expect(widgets(hook)).toEqual([ID(11), ID(12)]);
-    expect(isDirty(hook.current().state)).toBe(true);
+    expect(fromNotice).toEqual([]);
   });
 
-  it("after the Studio unmounts the action is disabled and dispatches nothing", async () => {
+  it("after the Studio unmounts the action is gone and dispatches nothing", async () => {
     const hook = await mount();
     const entry = await deleteWidget(hook);
     await hook.unmount();
     view = null;
-    expect(entry.updates.at(-1)).toEqual({
-      kind: "success",
-      title: "Widget deleted.",
-    });
-    // A late press from the pill (the notice outlived the Studio).
-    expect(() => entry.notice.action!.onAction()).not.toThrow();
+    expect(entry.updates.at(-1)).toEqual(quiet);
+    entry.notice.action!.onAction();
+    expect(fromNotice).toEqual([]);
   });
 
   it("with a full history (100 steps) another edit disables Undo", async () => {
@@ -216,6 +301,7 @@ describe("useRemovalNotice", () => {
     // The history's length did not change; the revision did.
     expect(hook.current().state.past).toHaveLength(100);
     await press(hook, entry);
+    expect(fromNotice).toEqual([]);
     expect(widgets(hook)).toEqual([ID(12)]);
     expect(hook.current().state.draft.name).toBe("After");
   });
