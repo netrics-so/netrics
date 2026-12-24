@@ -12,7 +12,12 @@ import {
   studioVariants,
   SURFACE_AXE_EXCLUDE,
 } from "./studio-page.ts";
-import { stateText, studioBanner, studioRail } from "../support/studio.ts";
+import {
+  stateText,
+  studioBanner,
+  studioInspector,
+  studioRail,
+} from "../support/studio.ts";
 import type { Variant } from "./variants.ts";
 
 /*
@@ -28,13 +33,37 @@ import type { Variant } from "./variants.ts";
 const studio = (v: Variant) =>
   (v.locale === "de" ? studioDe : studioEn).studio as typeof studioEn.studio;
 
-/** What the frame's picture hides: the regions other tasks rebuild. */
-const masks = (page: Page) => [
+/**
+ * What the frame's picture hides: the regions other tasks rebuild. The
+ * stage by its landmark (with its padding): today's format chips reach
+ * past their wrapper's edge.
+ */
+const masks = (page: Page, v: Variant) => [
   page.locator(RAIL),
   page.locator(STAGE),
+  page.getByRole("region", { name: studio(v).editor.stage, exact: true }),
   page.locator(INSPECTOR),
   ...studioMasks(page),
 ];
+
+/**
+ * The paused clock of openStudioState stops the page's timers, and axe
+ * waits on them: where axe runs it runs again, for the picture and the
+ * checks. What moves with time (the canvas's clock and data) is masked.
+ */
+async function resumeForChecks(page: Page, v: Variant) {
+  // Only where axe runs (Chromium at laptop size): elsewhere the picture
+  // stays on the paused clock.
+  if (test.info().project.name === "chromium" && v.size.name === "laptop")
+    await page.clock.resume();
+}
+
+/**
+ * What axe leaves out: the surfaces, and the masked regions, whose old
+ * components Tasks 10 to 13 rebuild and check (the frame, the bar and the
+ * banner are checked here).
+ */
+const AXE_EXCLUDE = [...SURFACE_AXE_EXCLUDE, RAIL, STAGE, INSPECTOR];
 
 /** Saves by its key (no pointer resting on the bar), answered. */
 async function saveAnswered(page: Page, dashboardId: string, status: number) {
@@ -63,10 +92,11 @@ test.describe("studio-conflict", () => {
       const banner = studioBanner(page, t.editor.conflict);
       await expect(banner).toBeVisible();
       await expect(banner).toBeFocused();
+      await resumeForChecks(page, v);
       await checkAreaPage(page, "studio-conflict", v, {
         window: true,
-        mask: masks(page),
-        axeExclude: SURFACE_AXE_EXCLUDE,
+        mask: masks(page, v),
+        axeExclude: AXE_EXCLUDE,
       });
     });
   });
@@ -77,7 +107,24 @@ test.describe("studio-save-refused", () => {
     test(`studio-save-refused ${v.id}`, async ({ page }) => {
       const t = studio(v);
       // The first slide's duration under the least: a problem Save shows.
-      await openStudioState(page, v, { problems: true });
+      // Typed here, not by the seed's `problems`: on a tablet the
+      // inspector is a sheet that peeks (its fields inert) until opened.
+      await openStudioState(page, v);
+      const sheet = page.getByRole("button", {
+        name: t.bar.sheetHandle,
+        exact: true,
+      });
+      const tablet = v.size.name === "tablet";
+      if (tablet) await sheet.click();
+      await studioInspector(page)
+        .getByRole("spinbutton", { name: t.rail.duration, exact: true })
+        .first()
+        .fill("1");
+      // Escape in the sheet puts it back to peek (the tablet's start).
+      if (tablet) {
+        await page.keyboard.press("Escape");
+        await expect(sheet).toHaveAttribute("aria-expanded", "false");
+      }
       await expect(stateText(page, v.locale, "unsaved")).toBeVisible();
       await page.keyboard.press("ControlOrMeta+s");
       const banner = studioBanner(page, t.banner.refusedTitle);
@@ -86,10 +133,11 @@ test.describe("studio-save-refused", () => {
       await expect(
         banner.getByRole("group", { name: t.banner.refusedText }),
       ).toBeVisible();
+      await resumeForChecks(page, v);
       await checkAreaPage(page, "studio-save-refused", v, {
         window: true,
-        mask: masks(page),
-        axeExclude: SURFACE_AXE_EXCLUDE,
+        mask: masks(page, v),
+        axeExclude: AXE_EXCLUDE,
       });
     });
   });
