@@ -115,4 +115,30 @@ describe("IconButton", () => {
     const tooltip = document.querySelector('[data-slot="tooltip-content"]')!;
     expect(tooltip.textContent).toBe("Undo⌘Z");
   });
+
+  it("keeps the focus while it becomes disabled with a reason and enabled again", async () => {
+    const view = (state: "on" | "off") => (
+      <IconButton
+        icon="undo"
+        label="Undo"
+        data-testid="b"
+        disabled={state !== "on"}
+        disabledReason="Saving…"
+      />
+    );
+    const { rerender } = await mount(view("on"));
+    const first = document.querySelector<HTMLElement>('[data-testid="b"]')!;
+    first.focus();
+    expect(document.activeElement).toBe(first);
+    await rerender(view("off"));
+    const disabled = document.querySelector<HTMLElement>('[data-testid="b"]')!;
+    // The same element, still focused, now disabled with its reason.
+    expect(disabled).toBe(first);
+    expect(document.activeElement).toBe(first);
+    expect(disabled.getAttribute("aria-disabled")).toBe("true");
+    await rerender(view("on"));
+    expect(document.querySelector('[data-testid="b"]')).toBe(first);
+    expect(document.activeElement).toBe(first);
+    expect(first.hasAttribute("aria-disabled")).toBe(false);
+  });
 });

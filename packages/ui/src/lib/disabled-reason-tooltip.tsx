@@ -38,11 +38,20 @@ import { Tooltip } from "#components/tooltip";
  */
 
 export type DisabledReasonProps = {
-  reason: string;
+  /**
+   * Why the control is disabled; undefined while it is enabled. The
+   * control stays the same element either way (its tooltip, if any, is
+   * `content`), so a control that becomes disabled with a reason keeps
+   * the focus.
+   */
+  reason: string | undefined;
   /** The id of the reason's hidden description (the control names it). */
   id: string;
   side?: "top" | "left";
-  /** The tooltip's content; the reason by default. */
+  /**
+   * The tooltip's content: the reason by default while disabled; while
+   * enabled, nothing unless given.
+   */
   content?: ReactElement | string;
   /** The control: one element that takes a ref and props. */
   children: ReactElement<Record<string, unknown>>;
@@ -82,43 +91,58 @@ export function DisabledReason({
     setOpen(false);
     setAnnounced(0);
   };
-  const control = cloneElement(children, {
-    onClick: show,
-    onPointerDown: (event: PointerEvent) => {
-      pointer.current = event.pointerType;
-      stop(event);
-    },
-    onMouseDown: stop,
-    onKeyDown: (event: KeyboardEvent) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      pointer.current = null;
-      show(event);
-    },
-    // A native button clicks on Space's keyup.
-    onKeyUp: (event: KeyboardEvent) => {
-      if (event.key === " ") event.preventDefault();
-    },
-    onBlur: close,
-  });
+  const active = reason !== undefined;
+  // Enabled again (or disabled anew): a reason's tooltip does not linger.
+  useEffect(() => {
+    setOpen(false);
+    setAnnounced(0);
+  }, [active]);
+  const control = cloneElement(
+    children,
+    active
+      ? {
+          onClick: show,
+          onPointerDown: (event: PointerEvent) => {
+            pointer.current = event.pointerType;
+            stop(event);
+          },
+          onMouseDown: stop,
+          onKeyDown: (event: KeyboardEvent) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            pointer.current = null;
+            show(event);
+          },
+          // A native button clicks on Space's keyup.
+          onKeyUp: (event: KeyboardEvent) => {
+            if (event.key === " ") event.preventDefault();
+          },
+          onBlur: close,
+        }
+      : {},
+  );
+  const shown = content ?? reason;
   return (
     <>
       <Tooltip
-        content={content ?? reason}
+        content={shown}
         side={side}
+        disabled={shown === undefined}
         open={open}
-        onOpenChange={(next, reason) => {
+        onOpenChange={(next, why) => {
           if (next) return setOpen(true);
-          if (reason === "trigger-hover" && byTouch.current) return;
+          if (active && why === "trigger-hover" && byTouch.current) return;
           close();
         }}
-        closeOnClick={false}
+        closeOnClick={!active}
       >
         {control}
       </Tooltip>
-      <span id={id} hidden>
-        {reason}
-      </span>
-      {mounted
+      {active ? (
+        <span id={id} hidden>
+          {reason}
+        </span>
+      ) : null}
+      {active && mounted
         ? createPortal(
             <span
               data-slot="disabled-reason-live"

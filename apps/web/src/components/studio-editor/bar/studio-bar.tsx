@@ -16,7 +16,6 @@ import {
   IconButton,
   iconButtonClasses,
 } from "@netrics/ui/components/icon-button";
-import { Kbd } from "@netrics/ui/components/kbd";
 import { Popover, PopoverContent } from "@netrics/ui/components/popover";
 import { useStageFrameLayout } from "@netrics/ui/components/stage-frame";
 import {
@@ -122,6 +121,7 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
       disabled={saveReason !== null}
       disabledReason={saveReason ?? undefined}
       aria-keyshortcuts="Control+S Meta+S"
+      shortcut={keys?.save}
       className="shrink-0"
     >
       {common("save")}
@@ -252,20 +252,7 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
         disabledReason={t("noScreensRole")}
         className="max-narrow:hidden @min-[85rem]/stage-bar:hidden"
       />
-      {saveReason === null ? (
-        <Tooltip
-          content={
-            <>
-              {common("save")}
-              {keys ? <Kbd>{keys.save}</Kbd> : null}
-            </>
-          }
-        >
-          {save}
-        </Tooltip>
-      ) : (
-        save
-      )}
+      {save}
       <DropdownMenu>
         <DropdownMenuTrigger
           ref={more}

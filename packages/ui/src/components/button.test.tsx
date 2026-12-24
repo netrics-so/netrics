@@ -346,4 +346,30 @@ describe("mergeChildProps", () => {
     expect(mergeChildProps({}, { onFocus }).onFocus).toBe(onFocus);
     expect(mergeChildProps({ onFocus }, {}).onFocus).toBe(onFocus);
   });
+
+  it("keeps the focus while it becomes disabled with a reason and enabled again", async () => {
+    const view = (state: "on" | "off") => (
+      <Button
+        data-testid="b"
+        disabled={state !== "on"}
+        disabledReason="Saving…"
+      >
+        Save
+      </Button>
+    );
+    const { rerender } = await mount(view("on"));
+    const first = document.querySelector<HTMLElement>('[data-testid="b"]')!;
+    first.focus();
+    expect(document.activeElement).toBe(first);
+    await rerender(view("off"));
+    const disabled = document.querySelector<HTMLElement>('[data-testid="b"]')!;
+    // The same element, still focused, now disabled with its reason.
+    expect(disabled).toBe(first);
+    expect(document.activeElement).toBe(first);
+    expect(disabled.getAttribute("aria-disabled")).toBe("true");
+    await rerender(view("on"));
+    expect(document.querySelector('[data-testid="b"]')).toBe(first);
+    expect(document.activeElement).toBe(first);
+    expect(first.hasAttribute("aria-disabled")).toBe(false);
+  });
 });
