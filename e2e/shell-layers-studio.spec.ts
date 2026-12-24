@@ -9,6 +9,7 @@ import { startWorkspace } from "./support/session.ts";
 import {
   canvasGroup,
   discardChanges,
+  openMore,
   openStudio,
   railSlide,
   stateText,
@@ -188,6 +189,17 @@ test("Ctrl/Cmd+S, Z and the clipboard keys do nothing behind a question", async 
   await expect(slides).toHaveCount(2);
   await expect(widgets).toHaveCount(1);
   await expect(stateText(page, locale, "unsaved")).toBeVisible();
+
+  // Not behind a menu either (not modal: nothing behind it is inert).
+  const menu = await openMore(page, locale);
+  for (const key of ["s", "z", "d", "v"])
+    await page.keyboard.press(`ControlOrMeta+${key}`);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  expect(writes).toEqual([]);
+  await expect(slides).toHaveCount(2);
+  await expect(widgets).toHaveCount(1);
   await widgets.first().focus();
   await page.keyboard.press("ControlOrMeta+d");
   await expect(widgets).toHaveCount(2);
