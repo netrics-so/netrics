@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { studioEn } from "../../apps/web/src/messages/studio/en.ts";
+import { workspaceEn } from "../../apps/web/src/messages/workspace/en.ts";
 import { hydrated } from "../support/hydrated.ts";
 import { checkAreaPage, openAreaPage } from "./area-page.ts";
 import { SURFACE_AXE_EXCLUDE } from "./studio-page.ts";
@@ -62,7 +63,10 @@ test.describe("studio-error", () => {
       await expect(
         root.getByRole("heading", { level: 1, name: t.errorTitle }),
       ).toBeVisible();
-      const retry = root.getByRole("button", { name: t.retry, exact: true });
+      const retry = root.getByRole("button", {
+        name: workspaceEn.workspace.routeStates.retry,
+        exact: true,
+      });
       await hydrated(retry);
       await expect(
         root.getByRole("link", { name: t.backToDashboard, exact: true }),

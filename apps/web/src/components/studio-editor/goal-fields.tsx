@@ -8,7 +8,10 @@ import { goalPercent, type Locale } from "@netrics/domain";
 
 import { GoalForm } from "@/components/goals/goal-form";
 
-import { CatalogLoadError } from "./context/studio-context";
+import {
+  CatalogLoadError,
+  useCatalogLoadError,
+} from "./context/studio-context";
 import { workspacePath } from "@/lib/app-nav";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
@@ -55,6 +58,8 @@ export function GoalFields({
   const dialog = useRef<HTMLDialogElement>(null);
   const [creating, setCreating] = useState(false);
   const missing = widget.goalId === null;
+  // Goals that could not be loaded are not "no goals yet" (spec "States").
+  const goalsError = useCatalogLoadError("goals");
 
   useEffect(() => {
     const element = dialog.current;
@@ -104,7 +109,7 @@ export function GoalFields({
         >
           {missing
             ? t("goalDeletedHelp")
-            : goals.length === 0
+            : goals.length === 0 && !goalsError
               ? t("noGoals")
               : t("goalHelp")}
         </p>

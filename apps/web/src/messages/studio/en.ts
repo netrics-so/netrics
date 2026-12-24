@@ -735,7 +735,6 @@ export const studioEn = {
       backToDashboards: "Back to dashboards",
       errorTitle: "The Studio could not be opened",
       backToDashboard: "Back to the dashboard",
-      retry: "Try again",
       projectsFailed: "Projects could not be loaded.",
       currentProject: "Current project",
       devicesFailed: "Screens could not be loaded.",

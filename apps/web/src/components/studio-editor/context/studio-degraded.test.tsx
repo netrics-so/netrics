@@ -11,7 +11,9 @@ import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import { initialStudioState } from "@/lib/studio-document";
 import type { GaugeWidget } from "@/lib/studio-gauge";
 import { studioEn } from "@/messages/studio/en";
+import { workspaceEn } from "@/messages/workspace/en";
 
+import { AddWidgetMenu } from "../add-widget-menu";
 import { AssignTvs } from "../assign-tvs";
 import { GoalFields } from "../goal-fields";
 import { DashboardSettingsPanel } from "../inspector";
@@ -31,6 +33,7 @@ import {
  */
 
 const t = studioEn.studio.states;
+const retryText = workspaceEn.workspace.routeStates.retry;
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const noop = () => undefined;
@@ -143,7 +146,7 @@ describe("the editor renders and the control shows its load error", () => {
     const error = globalThis.document.querySelector('[role="status"]');
     expect(error?.textContent).toContain(t.projectsFailed);
     const retry = [...globalThis.document.querySelectorAll("button")].find(
-      (button) => button.textContent === t.retry,
+      (button) => button.textContent === retryText,
     );
     await act(async () => retry?.click());
     expect(value.catalogs.projects.retry).toHaveBeenCalledOnce();
@@ -189,7 +192,7 @@ describe("the editor renders and the control shows its load error", () => {
       ),
     );
     expect(html).toContain(t.devicesFailed);
-    expect(html).toContain(`>${t.retry}</button>`);
+    expect(html).toContain(`>${retryText}</button>`);
     // Nothing to apply while the screens are unknown.
     expect(html).toMatch(/<button type="submit" class="primary" disabled="">/);
   });
@@ -233,6 +236,109 @@ describe("the editor renders and the control shows its load error", () => {
     expect(html).toContain(t.currencyFailed);
   });
 
+  it("currency: a widget converted into a currency keeps it while the conversion list cannot be read, and gets the full list back with Try again", async () => {
+    // The widget's currencies load (USD and JPY); the conversion options
+    // do not. Stored: converted into USD.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              currencies: [
+                { currency: "USD", total: 120000 },
+                { currency: "JPY", total: 9000 },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+      ),
+    );
+    const converted = {
+      type: "metric",
+      id: ID(12),
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 3,
+      title: null,
+      connectionId: ID(9),
+      metricKey: "proceeds",
+      aggregation: "sum",
+      period: "last_30_days",
+      dimensions: {},
+      displayCurrency: "USD",
+      resourceName: null,
+      allResourcesName: "All apps",
+      options: { showSparkline: true, showChange: false },
+    } as DashboardWidget;
+    const dispatch = vi.fn();
+    const failedValue = degraded();
+    const panel = (value: StudioContextValue, convertible: string[]) =>
+      inStudio(
+        value,
+        <WidgetPanel
+          widget={converted}
+          workspaceId={ID(3)}
+          metrics={[proceeds]}
+          images={[]}
+          problems={[]}
+          timeZone="UTC"
+          currency={{ displayCurrency: "EUR", convertible }}
+          dispatch={dispatch}
+        />,
+      );
+    ({ unmount } = await mountI18n(panel(failedValue, [])));
+    const select = () =>
+      globalThis.document.querySelector<HTMLSelectElement>("#widget-currency")!;
+    const options = () =>
+      [...select().options].map((option) => [option.value, option.text]);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    // The currencies are in: the exact ones are offered.
+    expect(options()).toContainEqual([
+      "only:JPY",
+      expect.stringContaining("JPY"),
+    ]);
+    expect(select().value).toBe("convert:USD");
+    expect(options()).toEqual([
+      ["", "Workspace: converted to EUR (≈)"],
+      ["convert:USD", "Converted to USD"],
+      ["only:USD", expect.stringContaining("USD")],
+      ["only:JPY", expect.stringContaining("JPY")],
+    ]);
+    expect(globalThis.document.body.textContent).toContain(t.currencyFailed);
+    // Opening it writes nothing about the currency.
+    for (const [action] of dispatch.mock.calls)
+      expect(JSON.stringify(action)).not.toMatch(/displayCurrency|currency/);
+
+    // Try again read the list: every conversion, the same selection.
+    const readValue = degraded();
+    readValue.catalogs.currency = {
+      value: { displayCurrency: "EUR", convertible: ["EUR", "USD"] },
+      loadError: null,
+      retry: noop,
+    };
+    await unmount!();
+    ({ unmount } = await mountI18n(panel(readValue, ["EUR", "USD"])));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(select().value).toBe("convert:USD");
+    expect(options().map(([value]) => value)).toEqual([
+      "",
+      "convert:EUR",
+      "convert:USD",
+      "only:USD",
+      "only:JPY",
+    ]);
+    expect(globalThis.document.body.textContent).not.toContain(
+      t.currencyFailed,
+    );
+    vi.unstubAllGlobals();
+  });
+
   it("goals: the Goal field keeps the bound goal's name and says the goals could not be loaded", () => {
     const gauge = {
       type: "gauge",
@@ -263,6 +369,53 @@ describe("the editor renders and the control shows its load error", () => {
       `<option value="${ID(30)}" selected="">Monthly downloads</option>`,
     );
     expect(html).toContain(t.goalsFailed);
+  });
+
+  it('goals: failed goals are not "no goals yet", in the Goal field and in the add menu', () => {
+    const words = studioEn.studio;
+    const gauge = {
+      type: "gauge",
+      id: ID(22),
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 3,
+      title: null,
+      goalId: ID(31),
+      goalName: "Signups",
+      options: {},
+    } as unknown as GaugeWidget;
+    const field = renderI18n(
+      inStudio(
+        degraded(),
+        <GoalFields
+          widget={gauge}
+          workspaceId={ID(3)}
+          goals={[]}
+          metrics={[]}
+          canCreateGoals
+          dispatch={noop}
+        />,
+      ),
+    );
+    expect(field).toContain(t.goalsFailed);
+    expect(field).not.toContain(words.widgetPanel.noGoals);
+    const draft = document(null);
+    const menu = renderI18n(
+      inStudio(
+        degraded(),
+        <AddWidgetMenu
+          document={draft}
+          slide={draft.slides[0]!}
+          metrics={[]}
+          imageIds={[]}
+          goals={[]}
+          dispatch={noop}
+        />,
+      ),
+    );
+    expect(menu).toContain(`(${t.goalsFailed})`);
+    expect(menu).not.toContain(words.newWidget.noGoals);
   });
 
   it("outside the Studio a control shows no load error", () => {

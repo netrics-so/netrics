@@ -92,6 +92,34 @@ test('an unknown dashboard in the Studio answers 404 and shows "This dashboard d
   await expect(page.getByText("Their wall")).toHaveCount(0);
 });
 
+test("a viewer opening an unknown dashboard's Studio address gets the same 404 page as an owner; so does an id that is not one", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = states(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const unknown = randomUUID();
+  /** Status and the content's words at a Studio address. */
+  const answer = async (dashboardId: string) => {
+    const response = await page.goto(studioPath(workspaceId, dashboardId));
+    expect(response?.status(), dashboardId).toBe(404);
+    const content = page.getByTestId("content");
+    await expect(
+      content.getByRole("heading", {
+        level: 1,
+        name: t.notFoundTitle,
+        exact: true,
+      }),
+    ).toBeVisible();
+    return content.innerText();
+  };
+  const asOwner = await answer(unknown);
+  // Typed by hand: not even a dashboard id. Unknown, not a failure.
+  expect(await answer("not-a-dashboard")).toEqual(asOwner);
+  await becomeViewer(workspaceId);
+  expect(await answer(unknown)).toEqual(asOwner);
+});
+
 test("TV mode's unknown dashboard still shows its one line", async ({
   page,
 }, testInfo) => {

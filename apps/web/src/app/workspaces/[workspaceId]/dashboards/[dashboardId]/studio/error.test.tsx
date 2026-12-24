@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { studioDe } from "@/messages/studio/de";
 import { studioEn } from "@/messages/studio/en";
+import { workspaceDe } from "@/messages/workspace/de";
+import { workspaceEn } from "@/messages/workspace/en";
 
 import StudioError from "./error";
 import { STUDIO_UNREAD_DIGEST } from "./unread";
@@ -68,7 +70,9 @@ describe("studio/error", () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toContain(
       t.errorTitle,
     );
-    expect(buttons().map((button) => button.textContent)).toEqual([t.retry]);
+    expect(buttons().map((button) => button.textContent)).toEqual([
+      workspaceEn.workspace.routeStates.retry,
+    ]);
     expect(links().map((link) => link.textContent)).toEqual([
       t.backToDashboard,
     ]);
@@ -100,7 +104,9 @@ describe("studio/error", () => {
     ));
     const t = studioDe.studio.states;
     expect(title()?.textContent).toBe(t.errorTitle);
-    expect(buttons().map((button) => button.textContent)).toEqual([t.retry]);
+    expect(buttons().map((button) => button.textContent)).toEqual([
+      workspaceDe.workspace.routeStates.retry,
+    ]);
     expect(links().map((link) => link.textContent)).toEqual([
       t.backToDashboards,
     ]);

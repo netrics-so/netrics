@@ -542,36 +542,76 @@ export function StudioEditor({
     dispatch({ type: "selectWidget", widgetId });
   }
 
-  // What the regions work with (spec "Architecture", StudioContext): one
-  // value per render, as the editor itself.
+  // What the regions work with (spec "Architecture", StudioContext): a new
+  // value only when one of its parts changes, so a region that reads it
+  // re-renders with what it reads.
   const trackEdit = useCallback(
     <T,>(work: Promise<T>, isCurrent?: () => boolean): Promise<T> =>
       pending.track(work, isCurrent),
     [pending],
   );
-  const studio: StudioContextValue = {
-    workspaceId,
-    dashboardId: dashboard.id,
-    locale,
-    timeZone,
-    can,
-    dispatch,
-    trackEdit,
-    catalogs: {
+  const { manageDevices, createGoals, publishData } = can;
+  const { models, error: modelsError, retry: retryModels } = catalog;
+  const { tables, error: tablesError, retry: retryTables } = tableCatalog;
+  const { apps: productApps, known: knownProductApps } = products;
+  const {
+    projects: projectsCatalog,
+    devices: devicesCatalog,
+    currency: currencyCatalog,
+    goals: goalsCatalog,
+  } = degradable;
+  const studio = useMemo(
+    (): StudioContextValue => ({
+      workspaceId,
+      dashboardId: dashboard.id,
+      locale,
+      timeZone,
+      can: { manageDevices, createGoals, publishData },
+      dispatch,
+      trackEdit,
+      catalogs: {
+        metrics,
+        connections,
+        themes,
+        images,
+        models: { models, error: modelsError, retry: retryModels },
+        tables: { tables, error: tablesError, retry: retryTables },
+        productApps: { apps: productApps, known: knownProductApps },
+        storeUpdate,
+        projects: projectsCatalog,
+        devices: devicesCatalog,
+        currency: currencyCatalog,
+        goals: goalsCatalog,
+      },
+    }),
+    [
+      workspaceId,
+      dashboard.id,
+      locale,
+      timeZone,
+      manageDevices,
+      createGoals,
+      publishData,
+      trackEdit,
       metrics,
       connections,
       themes,
       images,
-      models: catalog,
-      tables: tableCatalog,
-      productApps: products,
+      models,
+      modelsError,
+      retryModels,
+      tables,
+      tablesError,
+      retryTables,
+      productApps,
+      knownProductApps,
       storeUpdate,
-      projects: degradable.projects,
-      devices: degradable.devices,
-      currency: degradable.currency,
-      goals: degradable.goals,
-    },
-  };
+      projectsCatalog,
+      devicesCatalog,
+      currencyCatalog,
+      goalsCatalog,
+    ],
+  );
 
   // Checks whose answer changes the draft count as pending edits (#1022).
   const editor = (

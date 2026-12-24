@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
@@ -55,10 +59,12 @@ vi.mock("next/navigation", () => navigation);
 
 const load = await import("./load");
 
+const D1 = "00000000-0000-4000-8000-000000000001";
+
 const member = (role: string) => ({
   workspaces: [{ id: "w1", name: "W", role, activeProjectId: null }],
 });
-const dashboard = { dashboard: { id: "d1", name: "Sales", archivedAt: null } };
+const dashboard = { dashboard: { id: D1, name: "Sales", archivedAt: null } };
 
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
@@ -91,29 +97,38 @@ describe("the Studio's reads", () => {
       role: "editor",
     });
     await expect(load.loadStudioMembership("w2")).resolves.toBe(null);
-    await expect(load.loadStudioDashboard("w1", "d1")).resolves.toBe(dashboard);
+    await expect(load.loadStudioDashboard("w1", D1)).resolves.toBe(dashboard);
+  });
+
+  it("an id that is not a UUID is an unknown dashboard, not a failed read", async () => {
+    api.listWorkspaces.mockResolvedValue(member("owner"));
+    await expect(load.loadStudioDashboard("w1", "foo")).resolves.toBe(null);
+    expect(api.getDashboard).not.toHaveBeenCalled();
+    await expect(load.openStudio("w1", "foo")).rejects.toThrow(
+      "NEXT_NOT_FOUND",
+    );
   });
 
   it("answers not found for an unknown dashboard and for a non-member", async () => {
     api.listWorkspaces.mockResolvedValue(member("owner"));
     api.getDashboard.mockResolvedValue(null);
-    await expect(load.openStudio("w1", "d1")).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(load.openStudio("w1", D1)).rejects.toThrow("NEXT_NOT_FOUND");
     api.getDashboard.mockResolvedValue(dashboard);
-    await expect(load.openStudio("w2", "d1")).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(load.openStudio("w2", D1)).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   it("sends a role without dashboards:update to the dashboard page", async () => {
     api.listWorkspaces.mockResolvedValue(member("viewer"));
     api.getDashboard.mockResolvedValue(dashboard);
-    await expect(load.openStudio("w1", "d1")).rejects.toThrow(
-      "NEXT_REDIRECT /workspaces/w1/dashboards/d1",
+    await expect(load.openStudio("w1", D1)).rejects.toThrow(
+      `NEXT_REDIRECT /workspaces/w1/dashboards/${D1}`,
     );
   });
 
   it("marks a failed read of the dashboard, so the error state leads to Dashboards", async () => {
     api.listWorkspaces.mockResolvedValue(member("owner"));
     api.getDashboard.mockRejectedValue(new Error("api down"));
-    const thrown = await load.openStudio("w1", "d1").catch((error) => error);
+    const thrown = await load.openStudio("w1", D1).catch((error) => error);
     expect(thrown).toBeInstanceOf(Error);
     expect((thrown as { digest: string }).digest).toMatch(/^studio-unread-/);
     expect((thrown as Error).cause).toEqual(new Error("api down"));
@@ -124,15 +139,15 @@ describe("the Studio's reads", () => {
     api.getDashboard.mockResolvedValue({
       dashboard: { ...dashboard.dashboard, archivedAt: "2026-12-14T10:00:00Z" },
     });
-    await expect(load.openStudio("w1", "d1")).rejects.toThrow(
-      "NEXT_REDIRECT /workspaces/w1/dashboards/d1",
+    await expect(load.openStudio("w1", D1)).rejects.toThrow(
+      `NEXT_REDIRECT /workspaces/w1/dashboards/${D1}`,
     );
   });
 
   it("opens the Studio for an editor", async () => {
     api.listWorkspaces.mockResolvedValue(member("editor"));
     api.getDashboard.mockResolvedValue(dashboard);
-    await expect(load.openStudio("w1", "d1")).resolves.toEqual({
+    await expect(load.openStudio("w1", D1)).resolves.toEqual({
       membership: member("editor").workspaces[0],
       dashboard,
     });
@@ -200,5 +215,34 @@ describe("the page's lists (Review Focus 5)", () => {
       currencies: ["EUR"],
     });
     expect((await read()).convertible).toEqual([]);
+  });
+});
+
+/*
+ * The once-per-request read holds only while the gate and the page both
+ * read through `openStudio` (the cached wrappers). A page or layout that
+ * read the dashboard or the workspaces itself would read twice. The HTTP
+ * count is measured by hand (a server read never passes the browser, so a
+ * journey cannot count it; see the PR).
+ */
+describe("the Studio's route reads through the cached wrappers", () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const source = (file: string) => readFileSync(join(here, file), "utf8");
+
+  it.each(["(editor)/layout.tsx", "(editor)/page.tsx"])(
+    "%s calls openStudio and reads neither the dashboard nor the workspaces itself",
+    (file) => {
+      const text = source(file);
+      expect(text).toMatch(/\bopenStudio\(/);
+      expect(text).not.toMatch(/\b(getDashboard|listWorkspaces)\b/);
+    },
+  );
+
+  it("the page's lists read neither the dashboard nor the workspaces", () => {
+    const text = source("load.ts");
+    const lists = text.slice(
+      text.indexOf("export async function loadStudioLists"),
+    );
+    expect(lists).not.toMatch(/\b(getDashboard|listWorkspaces)\(/);
   });
 });

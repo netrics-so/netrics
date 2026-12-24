@@ -125,6 +125,19 @@ export async function openStudioState(
   const { names } = seeded;
   const slide = (name: string) =>
     railSlide(page, new RegExp(`\\b${name}\\b`)).first();
+  if (seed.problems) {
+    // First, on the first slide (selected on open, nothing else selected):
+    // its duration under the least (5 seconds). The slide's field comes
+    // before the dashboard's default duration. The selection the other
+    // options ask for follows, so every option combines with this one.
+    await studioInspector(page)
+      .getByRole("spinbutton", {
+        name: studioCatalog(v.locale).rail.duration,
+        exact: true,
+      })
+      .first()
+      .fill("1");
+  }
   if (seed.slides === "empty-slide") await slide(names.empty).click();
   if (seed.widget && seed.widget !== "rows") {
     await slide(names.details).click();
@@ -138,22 +151,6 @@ export async function openStudioState(
   }
   if (seed.widget === "rows")
     await canvasWidget(page, v.locale, widgetName(names.rows)).click();
-  if (seed.problems) {
-    // On the first slide: its duration under the least (5 seconds). The
-    // slide's field comes before the dashboard's default duration.
-    if (
-      seed.slides === "empty-slide" ||
-      (seed.widget && seed.widget !== "rows")
-    )
-      await slide(names.overview).click();
-    await studioInspector(page)
-      .getByRole("spinbutton", {
-        name: studioCatalog(v.locale).rail.duration,
-        exact: true,
-      })
-      .first()
-      .fill("1");
-  }
   if (seed.widget || seed.slides === "empty-slide" || seed.problems)
     await tick(1_500);
   if (seed.conflict) {

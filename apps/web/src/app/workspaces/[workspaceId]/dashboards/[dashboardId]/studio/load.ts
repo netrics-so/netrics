@@ -49,12 +49,21 @@ export const loadStudioMembership = cache(
   },
 );
 
-/** The dashboard, or null when the API does not know it in this workspace. */
+/** A dashboard id as the API takes it (a UUID); anything else is unknown. */
+const DASHBOARD_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The dashboard, or null when the API does not know it in this workspace.
+ * An id that is not a UUID (typed by hand) is unknown too: the API would
+ * refuse it as a bad request, which is not the Studio failing.
+ */
 export const loadStudioDashboard = cache(
   async (
     workspaceId: string,
     dashboardId: string,
   ): Promise<DashboardResponse | null> => {
+    if (!DASHBOARD_ID.test(dashboardId)) return null;
     const { forwarded } = await requireSession();
     return getDashboard(forwarded, workspaceId, dashboardId);
   },

@@ -4,6 +4,8 @@ import { Page } from "@netrics/ui/components/page";
 import { Skeleton } from "@netrics/ui/components/skeleton";
 import { StageFrame } from "@netrics/ui/components/stage-frame";
 
+import { useId } from "react";
+
 import { useT } from "@/lib/i18n/client";
 
 /** Nothing to change while the Studio loads: the frame's state is fixed. */
@@ -31,21 +33,28 @@ function FieldShape() {
  * picture in the stage, the inspector's title and four fields. Below
  * 720 px the review mode's shape (Task 20): the bar, the note, the format,
  * the preview and three slide rows. One busy region named "Loading the
- * Studio"; nothing in it takes the focus. It streams after
+ * Studio" by its one heading (visually hidden); nothing in it takes the
+ * focus. It streams after
  * `layout.tsx` has answered (a 404 never shows it).
  */
 export default function StudioLoading() {
   const t = useT("studio.states");
   const editor = useT("studio.editor");
   const rail = useT("studio.rail");
+  const heading = useId();
   return (
     <Page width="full" fill>
       <div
         aria-busy="true"
-        aria-label={t("loading")}
+        aria-labelledby={heading}
         role="region"
         className="flex min-h-0 flex-1 flex-col"
       >
+        {/* The page's one heading while it loads, for screen readers (the
+            dashboard's name, the editor's heading, is not known yet). */}
+        <h1 id={heading} className="sr-only">
+          {t("loading")}
+        </h1>
         <div inert className="flex min-h-0 flex-1 flex-col max-phone:hidden">
           <StageFrame
             bar={

@@ -298,6 +298,10 @@ describe("the dashboard surfaces' boundaries", () => {
   });
 
   it("tv: its own error and loading, the app's not-found", () => {
+    // No layout reads on TV mode's path (spec call 27): one in `tv/` or at
+    // `[dashboardId]/` would delay or remove its loading state on a wall.
+    expect(existsSync(join(SURFACES.tv, "layout.tsx"))).toBe(false);
+    expect(existsSync(join(DASHBOARD, "layout.tsx"))).toBe(false);
     const own = relative(APP, SURFACES.tv);
     expect(nearest(SURFACES.tv, "error.tsx")).toBe(join(own, "error.tsx"));
     expect(nearest(SURFACES.tv, "loading.tsx")).toBe(join(own, "loading.tsx"));

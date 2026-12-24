@@ -7,8 +7,9 @@ import { StudioErrorState } from "./studio-error-state";
  * 7), for the `studio` visual suite: both come from the Studio's server
  * reads inside the document's own response, which a test cannot hold or
  * fail on its own, so this page renders the real exports,
- * `(editor)/loading.tsx` and `studio/error.tsx`, in a box the size of the
- * shell's content: `?state=loading` (default) or `?state=error`. No text
+ * `(editor)/loading.tsx` and `studio/error.tsx`, filling the viewport (no
+ * shell around them: no top bar, no menu; in the app they fill the
+ * shell's content): `?state=loading` (default) or `?state=error`. No text
  * of its own, not in the gallery's index; `noindex` from its layout.
  */
 export default async function StudioStatesPage({

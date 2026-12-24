@@ -748,7 +748,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       backToDashboards: "Zurück zu den Dashboards",
       errorTitle: "Das Studio konnte nicht geöffnet werden",
       backToDashboard: "Zurück zum Dashboard",
-      retry: "Erneut versuchen",
       projectsFailed: "Die Projekte konnten nicht geladen werden.",
       currentProject: "Aktuelles Projekt",
       devicesFailed: "Die Bildschirme konnten nicht geladen werden.",

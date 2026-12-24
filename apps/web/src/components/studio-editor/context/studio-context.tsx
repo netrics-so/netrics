@@ -87,6 +87,16 @@ export function useStudio(): StudioContextValue {
 }
 
 /**
+ * A degradable list's load error inside the Studio, null while it is
+ * there (and outside the Studio), for a control that words itself by it.
+ */
+export function useCatalogLoadError(
+  catalog: keyof StudioDegradableCatalogs,
+): string | null {
+  return useContext(StudioContext)?.catalogs[catalog].loadError ?? null;
+}
+
+/**
  * A degradable list's load error, where the control that needs it is
  * (spec "States": the Project field, Show on screens, the Currency field,
  * the Goal field), with "Try again". Nothing outside the Studio (a control
@@ -101,7 +111,8 @@ export function CatalogLoadError({
   catalog: keyof StudioDegradableCatalogs;
 }) {
   const studio = useContext(StudioContext);
-  const t = useT("studio.states");
+  // The routes' "Try again" (RouteError's), one wording for every retry.
+  const t = useT("workspace.routeStates");
   const entry: StudioCatalog<unknown> | undefined = studio?.catalogs[catalog];
   if (!entry?.loadError) return null;
   return (

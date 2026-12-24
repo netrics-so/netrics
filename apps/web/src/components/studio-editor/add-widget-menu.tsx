@@ -7,6 +7,7 @@ import {
   useAddWidgetDrag,
   type AddWidgetMenuProps,
 } from "./rail/use-add-widget-drag";
+import { useCatalogLoadError } from "./context/studio-context";
 
 /**
  * "Add" buttons for every widget type. A click (or Enter) puts the new
@@ -29,6 +30,8 @@ export function AddWidgetMenu(props: AddWidgetMenuProps) {
   } = props;
   const locale = useLocale();
   const t = useT("studio.addMenu");
+  // Goals that could not be loaded are not "no goals yet" (spec "States").
+  const goalsError = useCatalogLoadError("goals");
   const {
     dialog,
     prepare,
@@ -58,7 +61,9 @@ export function AddWidgetMenu(props: AddWidgetMenuProps) {
         });
         const reason =
           "reason" in made
-            ? made.reason
+            ? type === "gauge" && goalsError
+              ? goalsError
+              : made.reason
             : addWidgetBlocker(document, slide, type, locale);
         return (
           <button
