@@ -49,4 +49,19 @@ describe("StatusChip", () => {
     expect(html).toMatch(/<span class="[^"]*\[overflow-wrap:break-word\]/);
     expect(html).not.toContain("overflow-wrap:anywhere");
   });
+
+  it("busy: a spinning ring in place of the dot, the words kept", () => {
+    const html = renderToStaticMarkup(
+      <StatusChip tone="neutral" busy>
+        Saving…
+      </StatusChip>,
+    );
+    expect(html).toContain('data-busy="true"');
+    expect(html).toContain('data-slot="spinner-mark"');
+    expect(html).toContain("before:hidden");
+    expect(html).toContain("Saving…");
+    expect(
+      renderToStaticMarkup(<StatusChip tone="neutral">Saved</StatusChip>),
+    ).not.toContain("spinner-mark");
+  });
 });

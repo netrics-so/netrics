@@ -12,6 +12,7 @@ import {
 } from "#lib/phone-target";
 
 import { Icon, type IconName } from "./icon";
+import { Kbd } from "./kbd";
 import { Tooltip } from "./tooltip";
 
 export type IconButtonVariant = "surface" | "ghost";
@@ -44,6 +45,11 @@ export type IconButtonProps = Omit<
    * to 44 px (a dense row's button).
    */
   phoneTarget?: PhoneTarget;
+  /**
+   * Its keyboard shortcut as the system writes it ("⌘Z", "Ctrl+Z"), shown
+   * after the label in its tooltip (a `Kbd`). The caller handles the key.
+   */
+  shortcut?: string | null;
 };
 
 /** The classes of an IconButton (for a stand-in with the same look). */
@@ -77,6 +83,7 @@ export function IconButton({
   type = "button",
   disabled,
   disabledReason,
+  shortcut,
   onClick,
   "aria-describedby": ownDescribedBy,
   ...props
@@ -112,7 +119,18 @@ export function IconButton({
       </DisabledReason>
     );
   return (
-    <Tooltip content={label}>
+    <Tooltip
+      content={
+        shortcut ? (
+          <>
+            {label}
+            <Kbd>{shortcut}</Kbd>
+          </>
+        ) : (
+          label
+        )
+      }
+    >
       <button
         type={type}
         aria-label={label}

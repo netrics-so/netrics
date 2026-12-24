@@ -6,8 +6,10 @@ import {
   cleanup,
   click,
   expectDisabledWithReason,
+  keyboardFocus,
   mount,
   press,
+  waitFor,
 } from "../test/dom";
 
 import { IconButton } from "./icon-button";
@@ -95,5 +97,22 @@ describe("IconButton", () => {
     await press("Enter", {}, button);
     expect(onClick).not.toHaveBeenCalled();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("shows its shortcut after the label in the tooltip", async () => {
+    await mount(
+      <IconButton icon="undo" label="Undo" shortcut="⌘Z" data-testid="undo" />,
+    );
+    const button = document.querySelector<HTMLElement>('[data-testid="undo"]')!;
+    expect(button.getAttribute("aria-label")).toBe("Undo");
+    await keyboardFocus(button);
+    await waitFor(
+      () =>
+        document.querySelector(
+          '[data-slot="tooltip-content"] [data-slot="kbd"]',
+        ) !== null,
+    );
+    const tooltip = document.querySelector('[data-slot="tooltip-content"]')!;
+    expect(tooltip.textContent).toBe("Undo⌘Z");
   });
 });
