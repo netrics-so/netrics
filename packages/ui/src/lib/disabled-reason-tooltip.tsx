@@ -97,10 +97,23 @@ export function DisabledReason({
     setOpen(false);
     setAnnounced(0);
   }, [active]);
+  const shown = content ?? reason;
+  // Nothing to show: the trigger keeps the control as it was without a
+  // tooltip (Base UI's trigger id and disabled mark are left off), so an
+  // enabled control renders as it always did.
+  const bare =
+    shown === undefined
+      ? {
+          id: children.props.id,
+          "data-trigger-disabled": undefined,
+          "data-base-ui-tooltip-trigger": undefined,
+        }
+      : {};
   const control = cloneElement(
     children,
     active
       ? {
+          ...bare,
           onClick: show,
           onPointerDown: (event: PointerEvent) => {
             pointer.current = event.pointerType;
@@ -118,9 +131,8 @@ export function DisabledReason({
           },
           onBlur: close,
         }
-      : {},
+      : bare,
   );
-  const shown = content ?? reason;
   return (
     <>
       <Tooltip

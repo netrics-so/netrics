@@ -18,6 +18,12 @@ afterEach(cleanup);
 const render = (node: React.ReactNode) => renderToStaticMarkup(node);
 
 describe("Button", () => {
+  it("renders an enabled button without a tooltip as before: no trigger id or mark", () => {
+    const html = render(<Button>Save</Button>);
+    expect(html).not.toContain("base-ui-");
+    expect(html).not.toContain("data-trigger-disabled");
+  });
+
   it("is a primary, default-size <button type=button> by default", () => {
     const html = render(<Button>Save</Button>);
     expect(html).toMatch(/^<button/);
