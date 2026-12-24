@@ -14,10 +14,21 @@ import {
 } from "@/lib/studio-document";
 
 import { renderHook } from "../test-hook";
+import { mountI18n } from "@/lib/i18n/test-render";
+
+import {
+  StudioProvider,
+  type StudioContextValue,
+} from "../context/studio-context";
+import {
+  StudioModelProvider,
+  type StudioModelValue,
+} from "../context/studio-model";
 import {
   BANNER_PRIORITY,
   StoreUpdateBanner,
   pickBanner,
+  useStudioBanner,
   type BannerKind,
 } from "./studio-banner";
 import { unfinishedTexts } from "./unfinished-texts";
@@ -249,4 +260,102 @@ describe("store-template updates in the Studio (11E)", () => {
     expect(archived).toContain("Archived while its updated copy");
     expect(archived).toMatch(/>Open the update<\/a>/);
   });
+});
+
+describe("the conflict banner says what its own buttons met (review A-I1)", () => {
+  function Probe() {
+    return <>{useStudioBanner()}</>;
+  }
+  const cases = [
+    {
+      name: "a copy that could not reach netrics",
+      session: { failedAction: "copy", unreachable: true, refused: null },
+      text: "Could not reach netrics. The copy was not saved.",
+    },
+    {
+      name: "a copy the server refused",
+      session: {
+        failedAction: "copy",
+        unreachable: false,
+        refused: { kind: "server", message: "Your role cannot do this." },
+      },
+      text: "The copy was not saved: Your role cannot do this.",
+    },
+    {
+      name: "a copy refused for an unfinished text",
+      session: {
+        failedAction: "copy",
+        unreachable: false,
+        refused: { kind: "problems" },
+      },
+      text: "Finish or clear “Rows”.",
+    },
+    {
+      name: "a failed Load theirs",
+      session: {
+        failedAction: "reload",
+        unreachable: false,
+        refused: { kind: "server", message: "Not found." },
+      },
+      text: "The saved version could not be loaded: Not found.",
+    },
+  ] as const;
+  for (const entry of cases)
+    it(entry.name, async () => {
+      const unfinished = unfinishedTexts();
+      unfinished.set({
+        key: "field:w1:limit",
+        widgetId: "w1",
+        slideId: "s1",
+        tab: "style",
+        fieldId: "w1-limit",
+        text: "1.",
+        label: "Rows",
+      });
+      const studio = {
+        catalogs: { storeUpdate: null },
+        unfinished,
+        dispatch: () => {},
+        setInspectorTab: () => {},
+        sheet: "peek",
+        setSheet: () => {},
+      } as unknown as StudioContextValue;
+      const model = {
+        session: {
+          conflict: true,
+          saving: false,
+          waiting: false,
+          attempt: 0,
+          loadTheirs: () => {},
+          saveAsCopy: () => {},
+          save: () => {},
+          ...entry.session,
+        },
+        problems: [],
+        state: {
+          draft: { slides: [{ widgets: [{ id: "w1", type: "rows" }] }] },
+        },
+        catalog: { error: null },
+        tableCatalog: { error: null },
+      } as unknown as StudioModelValue;
+      const { unmount } = await mountI18n(
+        <StudioProvider value={studio}>
+          <StudioModelProvider value={model}>
+            <Probe />
+          </StudioModelProvider>
+        </StudioProvider>,
+      );
+      try {
+        const alert = document.querySelector('[role="alert"]')!;
+        expect(alert.textContent).toContain(
+          "Someone else saved this dashboard",
+        );
+        expect(alert.textContent).toContain(entry.text);
+        // Its buttons are usable again.
+        for (const button of alert.querySelectorAll("button"))
+          expect(button.hasAttribute("aria-disabled")).toBe(false);
+      } finally {
+        await unmount();
+      }
+    });
 });

@@ -23,7 +23,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       conflict: "Jemand anderes hat dieses Dashboard gespeichert",
       loadTheirsConfirm: "Die gespeicherte Version laden?",
       loadTheirsConfirmText: "Deine ungespeicherten Änderungen gehen verloren.",
-      loadTheirs: "Gespeicherte laden",
+      loadTheirs: "Gespeicherte Version laden",
       saveCopy: "Meine als Kopie speichern",
       stage: "Folie",
       inspector: "Eigenschaften",
@@ -799,6 +799,14 @@ export const studioDe: Catalog<typeof studioEn> = {
       listsTitle: "Einige Daten konnten nicht aufgelistet werden",
       listsText:
         "Felder, die ein Modell oder eine Tabelle wählen, sind vielleicht leer.",
+      copyRefused: "Die Kopie wurde nicht gespeichert: {message}",
+      copyUnreachable:
+        "netrics ist nicht erreichbar. Die Kopie wurde nicht gespeichert.",
+      copyFixFirst: "Behebe zuerst, dann speichere die Kopie:",
+      reloadRefused:
+        "Die gespeicherte Version konnte nicht geladen werden: {message}",
+      reloadUnreachable:
+        "netrics ist nicht erreichbar. Die gespeicherte Version wurde nicht geladen.",
     },
     session: {
       leaveSaving:
@@ -813,7 +821,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       confirmedCopy:
         "Bestätigt. Wähle noch einmal „Meine als Kopie speichern“.",
       undo: "Rückgängig",
-      unfinished: "Schließ {label} ab oder leere es.",
+      unfinished: "Schließ „{label}“ ab oder leere das Feld.",
       unfinishedFormula:
         "Übernimm die Filterformel von {label} oder verwirf sie.",
       problems: "Probleme",

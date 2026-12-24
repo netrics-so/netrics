@@ -13,6 +13,7 @@ import { useStudio, type StudioStoreUpdate } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
 import { StudioProblems } from "../inspector/studio-problems";
 import { liveUnfinished, unfinishedIssues } from "./unfinished-texts";
+import { STUDIO_BANNER } from "./use-studio-save";
 
 /** What competes for the Studio's one banner (spec "The banner slot"). */
 export type BannerKind =
@@ -150,8 +151,31 @@ export function useStudioBanner(): ReactNode {
     tone: "error" as const,
     role: "alert",
     tabIndex: -1,
+    [STUDIO_BANNER]: "",
     className: "outline-none focus-visible:focus-ring",
   };
+  // What went wrong with one of the conflict banner's own buttons: said
+  // inside it, which keeps the slot (review A-I1).
+  const ownAction =
+    save.failedAction === "copy" || save.failedAction === "reload"
+      ? save.failedAction
+      : null;
+  const ownFailure =
+    kind !== "conflict" || !ownAction ? null : save.unreachable ? (
+      <p className="m-0 mt-1 font-semibold">
+        {t(ownAction === "copy" ? "copyUnreachable" : "reloadUnreachable")}
+      </p>
+    ) : save.refused?.kind === "server" ? (
+      <p className="m-0 mt-1 font-semibold">
+        {t(ownAction === "copy" ? "copyRefused" : "reloadRefused", {
+          message: save.refused.message,
+        })}
+      </p>
+    ) : save.refused?.kind === "problems" && extra.length > 0 ? (
+      <div className="mt-2 flex flex-col gap-2 text-ink">
+        <StudioProblems problems={[]} extra={extra} title={t("copyFixFirst")} />
+      </div>
+    ) : null;
   if (kind === "conflict")
     return (
       <Banner
@@ -180,6 +204,7 @@ export function useStudioBanner(): ReactNode {
         }
       >
         {t("conflictText")}
+        {ownFailure}
       </Banner>
     );
   if (kind === "unreachable")

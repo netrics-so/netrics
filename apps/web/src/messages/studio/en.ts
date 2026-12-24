@@ -785,6 +785,12 @@ export const studioEn = {
       tryAgain: "Try again",
       listsTitle: "Some data could not be listed",
       listsText: "Fields that choose a model or table may be empty.",
+      copyRefused: "The copy was not saved: {message}",
+      copyUnreachable: "Could not reach netrics. The copy was not saved.",
+      copyFixFirst: "Fix these first, then save the copy:",
+      reloadRefused: "The saved version could not be loaded: {message}",
+      reloadUnreachable:
+        "Could not reach netrics. The saved version was not loaded.",
     },
     // Saving, leaving and the results of both (stage 5, Task 8).
     session: {
@@ -799,7 +805,7 @@ export const studioEn = {
       confirmedSave: "Confirmed. Save again.",
       confirmedCopy: "Confirmed. Choose Save mine as a copy again.",
       undo: "Undo",
-      unfinished: "Finish or clear {label}.",
+      unfinished: "Finish or clear “{label}”.",
       unfinishedFormula: "Apply or cancel the filter formula of {label}.",
       problems: "Problems",
     },
