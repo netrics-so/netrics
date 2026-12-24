@@ -29,7 +29,7 @@ if (!wsEndpoint) {
 
 /**
  * CI splits the checks in suites that each get their own shards
- * (NETRICS_VISUAL_SUITE: `gallery`, `build`, `admin` or `pages`;
+ * (NETRICS_VISUAL_SUITE: `gallery`, `build`, `admin`, `studio` or `pages`;
  * e2e/visual/suite.ts).
  * Unset (a local run) is every suite of the default stack; scripts/visual.sh
  * runs `admin` after it.

@@ -370,7 +370,7 @@ interface ConnectionSeed {
  * read them. Rows are written to the database, as the connection pages'
  * journeys do, without a sync.
  */
-async function seedConnections(
+export async function seedConnections(
   page: Page,
   workspaceId: string,
 ): Promise<ConnectionSeed> {

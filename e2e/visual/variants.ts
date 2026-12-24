@@ -145,10 +145,16 @@ export function checksOnlyNow(): boolean {
  * in Chromium that opens the state the same way and runs only the checks
  * (snap() takes no picture there), so axe and the 320 px check never
  * depend on which variants are snapped.
+ *
+ * `checks`: the check variants of a state that exists at some sizes only
+ * (the Studio's editing states have no phone: below 720 px it is review
+ * mode), given as ids and taken as they are; by default CHECK_VARIANTS,
+ * in the snapped variants' language when that is one other than English.
  */
 export function pageVariants(
   ids: readonly string[],
   body: (v: Variant) => void,
+  options: { checks?: readonly string[] } = {},
 ): void {
   for (const id of ids) {
     const v = variantById(id);
@@ -164,8 +170,10 @@ export function pageVariants(
   // A state snapped in one other language only is checked in it.
   const locales = new Set(ids.map((id) => variantById(id).locale));
   const locale = locales.size === 1 ? [...locales][0]! : "en";
-  for (const check of CHECK_VARIANTS) {
-    const id = check.replace("-en-", `-${locale}-`);
+  const checks =
+    options.checks ??
+    CHECK_VARIANTS.map((check) => check.replace("-en-", `-${locale}-`));
+  for (const id of checks) {
     if (ids.includes(id)) continue;
     const v = variantById(id);
     test.describe(`${v.id} checks`, () => {

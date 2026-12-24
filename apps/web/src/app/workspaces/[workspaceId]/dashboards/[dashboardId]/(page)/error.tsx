@@ -7,7 +7,7 @@ import { RouteError } from "@/components/page/route-states";
  * Next's `retry` fetches the page's server components again (its data
  * comes from the API there); `reset` alone would show the failure again.
  * A widget's own failure stays inside its card. In `(page)`, so it is this
- * page's alone: TV mode and the Studio keep `[dashboardId]/error.tsx`.
+ * page's alone: TV mode and the Studio have their own (`tv/`, `studio/`).
  */
 export default function DashboardError({
   error,

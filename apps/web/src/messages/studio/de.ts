@@ -741,6 +741,20 @@ export const studioDe: Catalog<typeof studioEn> = {
           "Auf Seite {page} sind noch Widgets: Verschieb sie zuerst auf eine andere Seite oder blende sie aus.",
       },
     },
+    states: {
+      loading: "Studio wird geladen",
+      notFoundTitle: "Dieses Dashboard gibt es nicht",
+      notFoundDescription: "Vielleicht wurde es gelöscht.",
+      backToDashboards: "Zurück zu den Dashboards",
+      errorTitle: "Das Studio konnte nicht geöffnet werden",
+      backToDashboard: "Zurück zum Dashboard",
+      projectsFailed: "Die Projekte konnten nicht geladen werden.",
+      currentProject: "Aktuelles Projekt",
+      devicesFailed: "Die Bildschirme konnten nicht geladen werden.",
+      currencyFailed:
+        "Umgerechnete Währungen konnten nicht geladen werden: Es gibt nur die Anzeigewährung und genaue Währungen.",
+      goalsFailed: "Die Ziele konnten nicht geladen werden.",
+    },
   },
   dashboard: {
     slideShow: "Diashow",

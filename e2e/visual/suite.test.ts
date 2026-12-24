@@ -63,7 +63,7 @@ describe("suiteSpecs", () => {
     ).toBe(false);
   });
 
-  it('"pages" ignores gallery, build and admin', () => {
+  it('"pages" ignores gallery, build, admin and studio', () => {
     expect(run("pages")).toEqual(
       SPECS.filter(
         (file) =>
@@ -71,14 +71,38 @@ describe("suiteSpecs", () => {
             "gallery.visual.spec.ts",
             "build.visual.spec.ts",
             "admin.visual.spec.ts",
-          ].includes(file) && !file.startsWith("admin-"),
+          ].includes(file) &&
+          !file.startsWith("admin-") &&
+          !file.startsWith("studio"),
       ),
     );
     expect(run("pages")).toContain("tv-safety.visual.spec.ts");
+    expect(run("pages")).not.toContain("studio-states.visual.spec.ts");
+  });
+
+  it('"studio" matches studio-states.visual.spec.ts and not tv-safety', () => {
+    const studio = SPECS.filter((file) =>
+      /^studio(-[\w-]+)?\.visual\.spec\.ts$/.test(file),
+    );
+    expect(studio).toContain("studio-states.visual.spec.ts");
+    expect(run("studio")).toEqual(studio);
+    // tv-safety snaps the Studio canvas, but it is the wall's suite.
+    expect(run("studio")).not.toContain("tv-safety.visual.spec.ts");
+    // Matched by its own name: "studio" inside another name is not.
+    expect(
+      matchesGlob(
+        "e2e/visual/gallery-studio.visual.spec.ts",
+        suiteSpecs("studio").testMatch,
+      ),
+    ).toBe(false);
   });
 
   it('"gallery" matches only the gallery', () => {
     expect(run("gallery")).toEqual(["gallery.visual.spec.ts"]);
+  });
+
+  it("unset runs the studio suite's specs (only admin waits for its own stack)", () => {
+    expect(run(undefined)).toContain("studio-states.visual.spec.ts");
   });
 
   it("unset ignores the admin suite's specs", () => {

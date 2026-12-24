@@ -1,4 +1,8 @@
 "use client";
+import {
+  CatalogLoadError,
+  useCatalogLoadError,
+} from "./context/studio-context";
 import { ItemsFields } from "./items-fields";
 import { RowsFields } from "./rows-fields";
 import { StateFields } from "./state-fields";
@@ -873,13 +877,21 @@ export function DataFields({
     resourceId,
   );
   const conversion = currency ?? { displayCurrency: null, convertible: [] };
+  // The conversion options could not be loaded (spec "States"): the
+  // workspace option still names the display currency, and a widget
+  // converted into a currency keeps showing it until the list is back.
+  const conversionUnknown = useCatalogLoadError("currency") !== null;
   const workspaceCurrency =
-    conversion.convertible.length > 0 ? conversion.displayCurrency : null;
+    conversion.convertible.length > 0 || conversionUnknown
+      ? conversion.displayCurrency
+      : null;
   const saved = currencyChoiceOf(widget);
+  const keptConversion =
+    conversionUnknown && saved.kind === "convert" ? saved : null;
   // A saved choice stays selectable while its options load; a goal keeps
   // its currency even in a period without amounts in it yet.
   const choice =
-    goal || currencies.totals === null
+    goal || currencies.totals === null || keptConversion
       ? saved
       : effectiveChoice(
           choiceValue(saved),
@@ -1088,6 +1100,13 @@ export function DataFields({
                   )}
                 </option>
               )}
+              {keptConversion ? (
+                <optgroup label={t("convertedGroup")}>
+                  <option value={choiceValue(keptConversion)}>
+                    {t("convertedTo", { currency: keptConversion.currency })}
+                  </option>
+                </optgroup>
+              ) : null}
               {conversion.convertible.length > 0 ? (
                 <optgroup label={t("convertedGroup")}>
                   {conversion.convertible.map((code) => (
@@ -1128,6 +1147,7 @@ export function DataFields({
                         ? t("approximate")
                         : t("largestCurrency")}
             </p>
+            <CatalogLoadError catalog="currency" />
           </div>
         ) : null}
         {metric ? (

@@ -340,18 +340,9 @@ const noNavigatorClipboard = {
  * with it empty. Never add a folder to it for new code.
  */
 export const LEGACY_WEB = [
-  // The legacy parts of a workspace, so that its layout, its Overview and
-  // every new folder under it are covered. A glob reads `[workspaceId]` as
-  // a character class unless the brackets are escaped.
-  ...[
-    // The Build area was rebuilt in stage 3. What is left: the Studio's
-    // page (stage 5), and TV mode's and the Studio's own boundaries (the
-    // dashboard page has its own in (page)/), which go when tv/ and
-    // studio/ get theirs. TV mode's files pass the token rules as they are.
-    "dashboards/\\[dashboardId\\]/error.tsx", // with tv/ and studio/
-    "dashboards/\\[dashboardId\\]/loading.tsx", // with tv/ and studio/
-    "dashboards/\\[dashboardId\\]/studio/page.tsx", // stage 5
-  ].map((path) => `apps/web/src/app/workspaces/\\[workspaceId\\]/${path}`),
+  // Nothing of a workspace's pages is left: the Build area was rebuilt in
+  // stage 3, the Studio's route in stage 5 (Task 7; TV mode's boundaries
+  // moved to tv/, a dashboard surface below).
   // The Data area's editors are rebuilt (stage 2). Still legacy, file by
   // file, for their callers outside it (Finding 8 of the stage 2 plan):
   // the Studio's row filter and format fields keep the old expression
@@ -397,6 +388,10 @@ export const DASHBOARD_SURFACES_WEB = [
   "apps/web/src/lib/dominant-color.ts",
   // The canvas harness (stage 5): the grounds today's Studio draws.
   "apps/web/src/app/gallery/studio-canvas/boxes.ts",
+  // TV mode's loading and error, moved unchanged from [dashboardId]/ to
+  // tv/ (stage 5, Task 7): what a wall shows while loading or failing.
+  "apps/web/src/app/workspaces/\\[workspaceId\\]/dashboards/\\[dashboardId\\]/tv/loading.tsx",
+  "apps/web/src/app/workspaces/\\[workspaceId\\]/dashboards/\\[dashboardId\\]/tv/error.tsx",
 ];
 
 /**

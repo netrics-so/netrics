@@ -10,7 +10,7 @@ import { getT } from "@/lib/i18n/server";
  * yet) between skeletons of the breadcrumb and the line under it, then the
  * view switch's and a 16:9 skeleton of the surface, shaped like the page
  * so nothing jumps when it arrives. In the route group `(page)`, so it is
- * this page's alone: TV mode and the Studio keep `[dashboardId]/loading.tsx`.
+ * this page's alone: TV mode and the Studio have their own (`tv/`, `studio/`).
  */
 export default async function DashboardLoading() {
   const t = await getT("dashboard");

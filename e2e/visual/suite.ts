@@ -6,27 +6,31 @@
  * outside the shell (stage 4): `admin.visual.spec.ts` and a spec of a
  * task's own named `admin-<name>.visual.spec.ts` (`admin-account`), so
  * parallel tasks do not all append to one file; on a stack of its own that sends mail
- * (playwright.visual.config.ts); `pages` is every other spec, so a new
- * spec is run without a change in CI. Unset (a local run) is every spec
+ * (playwright.visual.config.ts); `studio` is the Studio's states (stage
+ * 5): `studio-<name>.visual.spec.ts`, a spec per task, run in its own
+ * jobs (Chromium in shards, `.github/workflows/ci.yml`); `pages` is every
+ * other spec, so a new spec is run without a change in CI. Unset (a local run) is every spec
  * of the default stack, so all but `admin`: scripts/visual.sh runs that
  * one after it on its own stack. Pure: read by playwright.visual.config.ts
  * and its test.
  */
-export type VisualSuite = "gallery" | "pages" | "build" | "admin";
+export type VisualSuite = "gallery" | "pages" | "build" | "admin" | "studio";
 
 const EVERY_SPEC = "**/*.visual.spec.ts";
 const GALLERY_SPEC = "**/gallery.visual.spec.ts";
 const BUILD_SPEC = "**/build.visual.spec.ts";
 const ADMIN_SPEC = "**/admin*.visual.spec.ts";
+const STUDIO_SPEC = "**/studio*.visual.spec.ts";
 
 const SUITES: Record<VisualSuite, { testMatch: string; testIgnore: string[] }> =
   {
     gallery: { testMatch: GALLERY_SPEC, testIgnore: [] },
     build: { testMatch: BUILD_SPEC, testIgnore: [] },
     admin: { testMatch: ADMIN_SPEC, testIgnore: [] },
+    studio: { testMatch: STUDIO_SPEC, testIgnore: [] },
     pages: {
       testMatch: EVERY_SPEC,
-      testIgnore: [GALLERY_SPEC, BUILD_SPEC, ADMIN_SPEC],
+      testIgnore: [GALLERY_SPEC, BUILD_SPEC, ADMIN_SPEC, STUDIO_SPEC],
     },
   };
 

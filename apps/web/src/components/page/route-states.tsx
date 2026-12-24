@@ -4,7 +4,7 @@ import { WORKSPACE_ROLES, type WorkspaceRole } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import { PageState } from "@netrics/ui/components/page-state";
 import Link from "next/link";
-import { useId, useLayoutEffect } from "react";
+import { useId, useLayoutEffect, type ReactNode } from "react";
 
 import { useT } from "@/lib/i18n/client";
 
@@ -32,16 +32,22 @@ let retrying = false;
 /**
  * What failed, "Try again" and the error's digest. Pass Next's `retry`
  * from error.tsx: it fetches the route's server components again, where
- * `reset` would only re-render the failed result.
+ * `reset` would only re-render the failed result. A route that names what
+ * failed passes its own `title` (the Studio's "The Studio could not be
+ * opened"), and a way back as `secondaryAction`.
  */
 export function RouteError({
   retry,
   digest,
   headingLevel = 1,
+  title,
+  secondaryAction,
 }: {
   retry: () => void;
   digest?: string;
   headingLevel?: HeadingLevel;
+  title?: string;
+  secondaryAction?: ReactNode;
 }) {
   const t = useT("workspace.routeStates");
   const id = useId();
@@ -65,7 +71,7 @@ export function RouteError({
     <PageState
       id={id}
       kind="error"
-      title={t("errorTitle")}
+      title={title ?? t("errorTitle")}
       description={t("errorDescription")}
       headingLevel={headingLevel}
       action={
@@ -79,6 +85,7 @@ export function RouteError({
           {t("retry")}
         </Button>
       }
+      secondaryAction={secondaryAction}
       detailLabel={digest ? t("errorDetailLabel") : undefined}
       detail={digest}
     />

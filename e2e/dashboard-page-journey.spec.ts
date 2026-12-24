@@ -301,15 +301,18 @@ test("an unknown id shows not-found with the way back", async ({
 
 /**
  * The page's not-found state is its own (`(page)/not-found.tsx`): a
- * deleted dashboard opened at its TV mode or Studio address keeps Next's
- * own 404, never the admin page state with its way back, so a wall screen
- * shows no admin chrome.
+ * deleted dashboard opened at its TV mode address keeps the bare 404,
+ * never the admin page state with its way back, so a wall screen shows no
+ * admin chrome. At its Studio address it is the Studio's own not-found
+ * (stage 5, Task 7: answered 404 inside the shell), not the page's.
  */
-test("a deleted dashboard at its TV mode and Studio address shows no admin chrome", async ({
+test("a deleted dashboard: TV mode shows no admin chrome, the Studio its own not-found", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = text(locale).workspace.routeStates;
+  const studioStates = (locale === "de" ? studioDe : studioEn).studio
+    .states as (typeof studioEn)["studio"]["states"];
   const { workspaceId } = await startWorkspace(page, locale);
   const id = await textDashboard(page, workspaceId, "Lobby wall");
   const removed = await page.request.delete(
@@ -317,17 +320,28 @@ test("a deleted dashboard at its TV mode and Studio address shows no admin chrom
     { headers: { origin: ORIGIN } },
   );
   expect(removed.status(), await removed.text()).toBeLessThan(300);
-  for (const surface of ["tv", "studio"]) {
-    // Streamed after the loading boundary: the status is already sent,
-    // so the page itself is checked.
-    await page.goto(`/workspaces/${workspaceId}/dashboards/${id}/${surface}`);
-    await expect(page.getByRole("heading", { name: "404" })).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: t.notFoundTitle }),
-    ).toHaveCount(0);
-    await expect(page.getByRole("link", { name: t.back })).toHaveCount(0);
-    await expect(page.getByTestId("content")).toHaveCount(0);
-  }
+  // TV mode: streamed after its loading boundary, so the status is
+  // already sent and the page itself is checked.
+  await page.goto(`/workspaces/${workspaceId}/dashboards/${id}/tv`);
+  await expect(page.getByRole("heading", { name: "404" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: t.notFoundTitle }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("link", { name: t.back })).toHaveCount(0);
+  await expect(page.getByTestId("content")).toHaveCount(0);
+  // The Studio: its own not-found, inside the shell, with status 404.
+  const studio = await page.goto(
+    `/workspaces/${workspaceId}/dashboards/${id}/studio`,
+  );
+  expect(studio?.status()).toBe(404);
+  await expect(
+    page
+      .getByTestId("content")
+      .getByRole("heading", { level: 1, name: studioStates.notFoundTitle }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: t.notFoundTitle }),
+  ).toHaveCount(0);
 });
 
 test("the view switch is remembered per browser and is not in the URL", async ({
