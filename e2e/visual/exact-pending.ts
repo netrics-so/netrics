@@ -17,33 +17,12 @@ export interface PendingEntry {
 
 /**
  * Only the owner adds or removes an entry, each with its issue
- * (`exact-pending.test.ts` holds the list to exactly these keys).
+ * (`exact-pending.test.ts` holds the list to exactly these keys). Empty
+ * since #1418: tv-mode-widgets' drift was Chromium's drawing history after
+ * the enter motion, and every picture is now taken after a fresh drawing
+ * (surface-snap.ts, repaint).
  */
-export const EXACT_PENDING: Readonly<Record<string, PendingEntry>> = {
-  // #1418: the Visitors line chart's vertices render slightly differently
-  // depending on when the page hydrates. Owner, 2026-12-23: find the cause
-  // first; until then pending at exactly this difference (measured on the
-  // unchanged app, the same in four runs); then it matches again or is
-  // retaken with the owner's consent. A run that matches exactly passes
-  // with a note.
-  "tv-mode-widgets": {
-    issue: 1418,
-    decision:
-      "2026-12-23: find the cause first; pending at exactly this difference",
-    pixels: [
-      [461, 296, 3],
-      [338, 298, 3],
-      [459, 298, 3],
-      [306, 299, 6],
-      [337, 299, 3],
-      [352, 299, 2],
-      [354, 299, 2],
-      [369, 299, 2],
-      [458, 299, 3],
-      [325, 305, 7],
-    ],
-  },
-};
+export const EXACT_PENDING: Readonly<Record<string, PendingEntry>> = {};
 
 /** What a pending image's exact comparison means. */
 export type PendingVerdict =
