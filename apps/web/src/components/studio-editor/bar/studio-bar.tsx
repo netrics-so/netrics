@@ -24,6 +24,7 @@ import {
 } from "@netrics/ui/components/status-chip";
 import { Tooltip } from "@netrics/ui/components/tooltip";
 import { Truncate } from "@netrics/ui/components/truncate";
+import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 
 import { workspacePath } from "@/lib/app-nav";
 import { useT } from "@/lib/i18n/client";
@@ -34,6 +35,31 @@ import type { UnsavedChip } from "../session/use-unsaved-work";
 import { FormatAttention } from "./format-attention";
 import { LiveIndicator, useLiveLine } from "./live-indicator";
 import { ShortcutList, useKeys } from "./shortcut-list";
+
+/** Whether the window is at least `wide` (1,280 px): the live chip shows. */
+function wideWindow(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia(`(min-width: ${BREAKPOINTS.wide}px)`).matches
+  );
+}
+
+/**
+ * More's first item below 1,280 px, where the bar has no live chip: the
+ * line, not interactive. Rendered only while the menu is open, so the
+ * window's width is read then.
+ */
+function LiveMenuLine({ text, separate }: { text: string; separate: boolean }) {
+  if (wideWindow()) return null;
+  return (
+    <>
+      <DropdownMenuItem disabled icon="screen">
+        {text}
+      </DropdownMenuItem>
+      {separate ? <DropdownMenuSeparator /> : null}
+    </>
+  );
+}
 
 /** What the state chip says and how (spec "The top bar", item 4). */
 const CHIP: Record<UnsavedChip, { tone: StatusTone; busy: boolean }> = {
@@ -259,13 +285,13 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
           render={<IconButton variant="ghost" icon="more" label={t("more")} />}
         />
         <DropdownMenuContent>
+          {/* Below 1,280 px the bar has no live chip: its line is More's
+              first item. Read when the menu opens (it renders then only). */}
+          {liveScreens ? (
+            <LiveMenuLine text={live.names || live.text} separate={!compact} />
+          ) : null}
           {compact ? (
             <>
-              {liveScreens ? (
-                <DropdownMenuItem disabled icon="screen">
-                  {live.names || live.text}
-                </DropdownMenuItem>
-              ) : null}
               <DropdownMenuItem
                 icon="play"
                 disabled={!playable}

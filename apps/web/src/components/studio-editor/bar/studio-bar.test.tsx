@@ -37,14 +37,18 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
+/** The window's width the frame and the bar read (matchMedia). */
+let windowWidth = 1280;
+
 beforeEach(() => {
+  windowWidth = 1280;
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => new Response("{}", { status: 503 })),
   );
   // A 1,280 px laptop for the frame's layout.
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0) <= 1280,
+    matches: Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0) <= windowWidth,
     media: query,
     addEventListener() {},
     removeEventListener() {},
@@ -74,6 +78,7 @@ type Bar = {
   future?: number;
   manageDevices?: boolean;
   name?: string;
+  liveScreens?: string[] | null;
 };
 
 /** The bar in a frame, on contexts made for the case. */
@@ -86,6 +91,7 @@ async function mountBar({
   future = 0,
   manageDevices = true,
   name = "Sales",
+  liveScreens = null,
 }: Bar = {}) {
   const studio = {
     workspaceId: ID(3),
@@ -97,7 +103,7 @@ async function mountBar({
     state: { past: Array(past).fill({}), future: Array(future).fill({}) },
     draft: { name },
     savedSlides: [],
-    liveScreens: null,
+    liveScreens,
     session: { saving, waiting, save: vi.fn(), discard: vi.fn() },
     heading: createRef(),
     format: { selectTarget: vi.fn() },
@@ -326,5 +332,41 @@ describe("while saving (#9)", () => {
     expect(
       frameBar.querySelector('[data-slot="status-chip"]')?.textContent,
     ).toBe("Saving…");
+  });
+});
+
+describe("the live line in More (review B-I1)", () => {
+  async function moreItems() {
+    const more = [...bar().querySelectorAll("button")].find(
+      (button) => button.getAttribute("aria-label") === "More",
+    )!;
+    await act(async () => {
+      more.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+      );
+      more.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      more.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    return [...document.querySelectorAll('[role="menuitem"]')].map(
+      (item) => item.textContent,
+    );
+  }
+
+  it("is More's first item at 1,100 px, where the bar has no live chip", async () => {
+    windowWidth = 1100;
+    await mountBar({ liveScreens: ["Lobby", "Front desk"] });
+    const items = await moreItems();
+    expect(items[0]).toBe("Live on Lobby and Front desk");
+    // Play and Show on screens stay in the bar from 1,020 px.
+    expect(items).not.toContain("Play");
+  });
+
+  it("is not in More from 1,280 px, where the chip shows it", async () => {
+    await mountBar({ liveScreens: ["Lobby"] });
+    const items = await moreItems();
+    expect(items.some((item) => item?.startsWith("Live on"))).toBe(false);
   });
 });
