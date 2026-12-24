@@ -256,6 +256,10 @@ for (const width of [1020, 1280]) {
       return text.scrollWidth > text.clientWidth;
     });
     expect(cut).toBe(true);
+    // A mouse user reads the whole name in the cut text's native title.
+    const text = heading.locator(":scope > span");
+    await text.hover();
+    await expect(text).toHaveAttribute("title", name);
     await expect(saveButton(page, locale)).toBeInViewport({ ratio: 1 });
     await expect(moreButton(page, locale)).toBeInViewport({ ratio: 1 });
     // Nothing sideways: not the page, not the bar.

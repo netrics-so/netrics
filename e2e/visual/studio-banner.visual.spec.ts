@@ -63,7 +63,12 @@ async function resumeForChecks(page: Page, v: Variant) {
  * components Tasks 10 to 13 rebuild and check (the frame, the bar and the
  * banner are checked here).
  */
-const AXE_EXCLUDE = [...SURFACE_AXE_EXCLUDE, RAIL, STAGE, INSPECTOR];
+const AXE_EXCLUDE = [
+  ...SURFACE_AXE_EXCLUDE,
+  RAIL,
+  STAGE,
+  `${INSPECTOR} .studio-page`,
+];
 
 /** Saves by its key (no pointer resting on the bar), answered. */
 async function saveAnswered(page: Page, dashboardId: string, status: number) {
