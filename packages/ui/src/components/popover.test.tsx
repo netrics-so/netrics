@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
+import { createRef, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { cleanup, click, mount, press, settle } from "../test/dom";
@@ -51,5 +52,38 @@ describe("Popover", () => {
     await settle(20);
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger());
+  });
+
+  it("opens beside an anchor of the caller's when no trigger of its own opened it", async () => {
+    const anchor = createRef<HTMLButtonElement>();
+    function Anchored() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" ref={anchor} data-testid="more">
+            More
+          </button>
+          <button
+            type="button"
+            data-testid="open"
+            onClick={() => setOpen(true)}
+          >
+            Shortcuts
+          </button>
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverContent anchor={anchor} aria-label="Keyboard shortcuts">
+              <p>Save ⌘S</p>
+            </PopoverContent>
+          </Popover>
+        </>
+      );
+    }
+    await mount(<Anchored />);
+    expect(content()).toBeNull();
+    await click(document.querySelector('[data-testid="open"]')!);
+    expect(content()?.getAttribute("aria-label")).toBe("Keyboard shortcuts");
+    await press("Escape");
+    await settle(20);
+    expect(content()).toBeNull();
   });
 });

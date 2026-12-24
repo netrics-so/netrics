@@ -18,7 +18,8 @@ export async function IconButtonsSection() {
       <GalleryGroup label={t("surface")}>
         <GalleryRow>
           <IconButton icon="pencil" label={t("edit")} />
-          <IconButton icon="refresh" label={t("refresh")} />
+          {/* With its shortcut in the tooltip (shortcut). */}
+          <IconButton icon="refresh" label={t("refresh")} shortcut="⌘R" />
           <IconButton icon="settings" label={t("settings")} />
         </GalleryRow>
       </GalleryGroup>

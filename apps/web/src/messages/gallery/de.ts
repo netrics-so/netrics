@@ -114,6 +114,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       warning: "Verzögert",
       error: "Fehlgeschlagen",
       neutral: "Pausiert",
+      busy: "Wird gespeichert…",
       long: "Warten, bis der Anbieter den ersten Import abgeschlossen hat",
     },
     banners: {
