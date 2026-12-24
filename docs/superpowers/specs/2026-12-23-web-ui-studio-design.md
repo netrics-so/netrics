@@ -2216,7 +2216,7 @@ allowance and the sum is 339:
 | 19   | Play's controls; Show on screens with the unsaved note                                                                                       | 20    |
 | 20   | the tablet sheet at full (tablet light and dark); review mode's slide sheet (phone light and dark, and `phone-de-light`)                     | 5     |
 |      | Retaken, not new: the dashboard page's states in `build.visual.spec` (Task 18, the filter bar and tabs), the icons, tokens and form sections | –     |
-|      | `tv-safety`: nine byte-identical; retaken only `studio-canvas-empty`, `-values` (2026-12-23), `kiosk-widgets`, `studio-canvas-empty` (#1418) | 0     |
+|      | `tv-safety`: all 11 exact; retaken `studio-canvas-empty`, `-values` (Task 2), `kiosk-widgets`, `studio-canvas-empty` (#1418)                 | 0     |
 |      | **Sum**                                                                                                                                      | 339   |
 
 Every engine's job stays under the budget in `ci.yml` (about 15 of its
