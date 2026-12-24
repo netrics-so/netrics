@@ -231,7 +231,7 @@ export function DropdownMenuItem({
     // reason: aria-disabled, the menu stays open, DisabledReason
     // neutralises the item and shows the reason on the left.
     return (
-      <DisabledReason reason={reason} id={reasonId} side="left">
+      <DisabledReason reason={reason} reasonId={reasonId} side="left">
         <Menu.Item
           {...(withoutHandlers(props) as Menu.Item.Props)}
           {...shared}

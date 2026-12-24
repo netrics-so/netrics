@@ -233,7 +233,7 @@ export function Button({
         </span>
       );
       return reason ? (
-        <DisabledReason reason={reason} id={reasonId}>
+        <DisabledReason reason={reason} reasonId={reasonId}>
           {span}
         </DisabledReason>
       ) : (
@@ -250,7 +250,7 @@ export function Button({
   return (
     <DisabledReason
       reason={reason}
-      id={reasonId}
+      reasonId={reasonId}
       content={
         !reason && shortcut ? (
           <>

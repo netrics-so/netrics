@@ -95,7 +95,7 @@ export function IconButton({
   return (
     <DisabledReason
       reason={reason}
-      id={reasonId}
+      reasonId={reasonId}
       content={
         reason ? (
           <span className="flex flex-col">
