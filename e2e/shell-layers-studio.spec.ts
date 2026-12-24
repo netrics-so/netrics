@@ -7,9 +7,11 @@ import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
+  canvasGroup,
+  discardChanges,
   openStudio,
+  railSlide,
   stateText,
-  studioBar,
   studioRail,
 } from "./support/studio.ts";
 
@@ -47,9 +49,7 @@ test("Studio shortcuts do not save behind an open confirmation", async ({
     .click();
   await expect(stateText(page, locale, "unsaved")).toBeVisible();
   writes.length = 0;
-  await studioBar(page)
-    .getByRole("button", { name: studio.editor.discard, exact: true })
-    .click();
+  await discardChanges(page, locale);
   const question = page.getByRole("alertdialog", {
     name: studio.editor.discardConfirm,
   });
@@ -102,4 +102,93 @@ test("Ctrl/Cmd+B in the Studio leaves the menu minimized", async ({
   await page.keyboard.press("ControlOrMeta+z");
   await expect(stateText(page, locale, "saved")).toBeVisible();
   await expect(menu).toHaveAttribute("data-menu", "minimized");
+});
+
+// Task 8 (#848): the Studio's shortcuts are one document listener that
+// rests while any layer is open.
+test("Ctrl/Cmd+S, Z and the clipboard keys do nothing behind a question", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const de = locale === "de";
+  const common = (de ? commonDe : commonEn).common as typeof commonEn.common;
+  const studio = (de ? studioDe : studioEn).studio as typeof studioEn.studio;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        name: "Keys board",
+        slides: [
+          {
+            widgets: [
+              {
+                type: "text",
+                x: 0,
+                y: 0,
+                w: 4,
+                h: 2,
+                title: "Notes",
+                text: "Hello",
+                options: { size: "body", align: "start" },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  const widgets = canvasGroup(page, locale).getByRole("button");
+  await expect(widgets).toHaveCount(1);
+
+  // The widget selected and copied, one change made: every key has work.
+  await widgets.first().click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await studioRail(page)
+    .getByRole("button", { name: studio.rail.add, exact: true })
+    .click();
+  await railSlide(page, /^1\b/).click();
+  await widgets.first().click();
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && request.url().includes("/dashboards/"))
+      writes.push(`${request.method()} ${request.url()}`);
+  });
+  const slides = studioRail(page).getByRole("button", {
+    name: /^\d+ \S+ \d+: /,
+  });
+  await expect(slides).toHaveCount(2);
+
+  await discardChanges(page, locale);
+  const question = page.getByRole("alertdialog", {
+    name: studio.editor.discardConfirm,
+  });
+  const cancel = question.getByRole("button", {
+    name: common.cancel,
+    exact: true,
+  });
+  await expect(cancel).toBeFocused();
+  for (const key of ["s", "z", "y", "c", "v", "d"])
+    await page.keyboard.press(`ControlOrMeta+${key}`);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(question).toBeVisible();
+  expect(writes).toEqual([]);
+
+  // Closed: nothing happened behind it (no save, the edit kept, no widget
+  // added), and the keys work again (Cmd/Ctrl+D duplicates the widget).
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  expect(writes).toEqual([]);
+  await expect(slides).toHaveCount(2);
+  await expect(widgets).toHaveCount(1);
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  await widgets.first().focus();
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect(widgets).toHaveCount(2);
 });

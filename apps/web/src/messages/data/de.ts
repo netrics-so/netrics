@@ -229,8 +229,6 @@ export const dataDe: Catalog<typeof dataEn> = {
           "{list} {count, plural, one {ist als personenbezogen eingestuft} other {sind als personenbezogen eingestuft}}. Jeder TV und Kiosk, der dieses Dashboard zeigt, zeigt {count, plural, one {es} other {sie}} allen im Raum. Bestätige nur, wenn das für die Betroffenen in Ordnung ist.",
         personalTextUnknown:
           "Die Spalten dieses Modells können als personenbezogen eingestufte Felder lesen. Jeder TV und Kiosk, der dieses Dashboard zeigt, zeigt sie allen im Raum. Bestätige nur, wenn das für die Betroffenen in Ordnung ist.",
-        personalSaveAgain:
-          "Bestätigt. Speichere erneut, um sie auf Bildschirmen zu zeigen.",
         personalConfirm: "Auf Bildschirmen zeigen",
         personalCancel: "Abbrechen",
         distinct: "Unterschiedliche Kombinationen",
@@ -328,7 +326,6 @@ export const dataDe: Catalog<typeof dataEn> = {
         "{name}: Ein Klick kann den Filter {filter} nicht setzen. Gruppiere Diagramm oder Tabelle nach der Dimension, der der Filter zugeordnet ist, nimm den Filter nicht mehr aus oder schalte die Interaktion aus.",
       interactionHint: "Wähle einen Wert, um nach {filter} zu filtern.",
       interactionChoice: "Nach {filter} filtern: {value}",
-      catalogFailed: "Veröffentlichte Modelle konnten nicht geladen werden.",
       retry: "Erneut versuchen",
       staleModel:
         "Letzte gültige Daten werden angezeigt. Prüfe das Modell und seine Quellen.",

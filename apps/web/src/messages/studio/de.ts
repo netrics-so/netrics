@@ -12,16 +12,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       imageUploaded: "Bild „{name}“ hochgeladen.",
       iconAdded: "App-Icon „{name}“ hinzugefügt.",
       imageDeleted: "Bild gelöscht.",
-      fixProblems:
-        "Behebe die auf den Folien markierten Probleme, bevor du speicherst. Es wurde nichts gespeichert.",
-      editsPending:
-        "Eine Änderung wird noch geprüft. Warte, bis die Prüfung fertig ist, und versuche es dann noch einmal.",
-      breadcrumb: "Brotkrümelnavigation",
-      dashboards: "Dashboards",
-      history: "Rückgängig und Wiederholen",
       untitled: "Ohne Namen",
-      unsaved: "Ungespeicherte Änderungen",
-      saved: "Gespeichert",
       undo: "Rückgängig",
       redo: "Wiederholen",
       discardConfirm: "Alle ungespeicherten Änderungen verwerfen?",
@@ -29,11 +20,10 @@ export const studioDe: Catalog<typeof studioEn> = {
       play: "Abspielen",
       showOnTvs: "Auf Bildschirmen zeigen",
       showOnTvsCount: "Auf Bildschirmen zeigen ({count})",
-      conflict:
-        "Jemand anderes hat dieses Dashboard gespeichert, während du es bearbeitet hast. Deine Änderungen sind nicht gespeichert.",
+      conflict: "Jemand anderes hat dieses Dashboard gespeichert",
       loadTheirsConfirm: "Die gespeicherte Version laden?",
       loadTheirsConfirmText: "Deine ungespeicherten Änderungen gehen verloren.",
-      loadTheirs: "Ihre Version laden",
+      loadTheirs: "Gespeicherte laden",
       saveCopy: "Meine als Kopie speichern",
       stage: "Folie",
       inspector: "Eigenschaften",
@@ -177,7 +167,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       contrastWarn:
         "Kontrast {ratio} zur Widget-Fläche: aus der Entfernung schwer zu lesen (4,5:1 empfohlen).",
       contrastOk: "Kontrast {ratio} zur Widget-Fläche: gut lesbar.",
-      problems: "Probleme",
       title: "Dashboard",
       name: "Name",
       look: "Aussehen",
@@ -546,8 +535,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       textCut: "Der Text wird auf TVs abgeschnitten. Kürze den Text.",
       labelWarning:
         "Auf einem TV braucht diese Beschriftung bei dieser Breite {lines} Zeilen und würde abgeschnitten (höchstens {max}). Kürze den Titel oder mach das Widget breiter.",
-      formatsAttention:
-        "{count, plural, one {# Format braucht Aufmerksamkeit} other {# Formate brauchen Aufmerksamkeit}}",
       formatsAttentionTitle:
         "Im gespeicherten Stand, in {formats}: Eine Beschriftung oder ein Text wird abgeschnitten, der Name passt nicht in die Kopfzeile oder Widgets warten auf deine Prüfung.",
     },
@@ -754,6 +741,82 @@ export const studioDe: Catalog<typeof studioEn> = {
       currencyFailed:
         "Umgerechnete Währungen konnten nicht geladen werden: Es gibt nur die Anzeigewährung und genaue Währungen.",
       goalsFailed: "Die Ziele konnten nicht geladen werden.",
+    },
+    bar: {
+      label: "Studio",
+      hideSlides: "Folien ausblenden",
+      showSlides: "Folien einblenden",
+      hideInspector: "Eigenschaften ausblenden",
+      showInspector: "Eigenschaften einblenden",
+      back: "Dashboards",
+      untitled: "Ohne Namen",
+      saved: "Gespeichert",
+      unsaved: "Ungespeicherte Änderungen",
+      checking: "Wird geprüft…",
+      offline: "Offline",
+      formatsToCheck:
+        "{count, plural, one {# Format zu prüfen} other {# Formate zu prüfen}}",
+      liveCount:
+        "{count, plural, one {Live auf # Bildschirm} other {Live auf # Bildschirmen}}",
+      noScreensRole: "Deine Rolle kann keine Bildschirme wählen.",
+      noChanges: "Keine Änderungen zum Speichern.",
+      waiting: "Wartet, bis eine Prüfung fertig ist.",
+      offlineReason:
+        "Du bist offline. Deine Änderungen bleiben hier, bis du speicherst.",
+      more: "Mehr",
+      discard: "Änderungen verwerfen",
+      nothingToDiscard: "Keine Änderungen zum Verwerfen.",
+      shortcuts: "Tastenkürzel",
+      openPage: "Dashboard-Seite öffnen",
+      templateUpdate: "Vorlagen-Update prüfen",
+      inspectorWidth: "Breite der Eigenschaften",
+      sheetHandle: "Eigenschaften: nach oben oder unten schieben",
+      sheetExpand: "Mehr von den Eigenschaften zeigen",
+      sheetCollapse: "Weniger von den Eigenschaften zeigen",
+      keys: {
+        save: "Speichern",
+        undo: "Rückgängig",
+        redo: "Wiederholen",
+        copy: "Widget kopieren",
+        paste: "Widget einfügen",
+        duplicate: "Widget duplizieren",
+        move: "Widget verschieben",
+        resize: "Widgetgröße ändern",
+        delete: "Widget löschen",
+        deselect: "Auswahl aufheben (auf der Folie)",
+        moveSlide: "Folie verschieben (in der Folienliste)",
+      },
+    },
+    banner: {
+      conflictText:
+        "Deine Änderungen sind noch da. Speichere sie als Kopie oder lade die gespeicherte Version.",
+      refusedTitle: "Nicht gespeichert",
+      refusedText: "Behebe zuerst:",
+      unreachableTitle: "netrics ist nicht erreichbar",
+      unreachableText:
+        "Es wurde nichts gespeichert. Deine Änderungen sind noch da.",
+      tryAgain: "Erneut versuchen",
+      listsTitle: "Einige Daten konnten nicht aufgelistet werden",
+      listsText:
+        "Felder, die ein Modell oder eine Tabelle wählen, sind vielleicht leer.",
+    },
+    session: {
+      leaveSaving:
+        "Deine Änderungen werden gespeichert. Trotzdem verlassen? Das Speichern läuft von selbst zu Ende.",
+      leaveChecking:
+        "Eine Prüfung läuft noch. Wenn du jetzt gehst, geht ihr Ergebnis verloren.",
+      saved: "Gespeichert.",
+      savedCopy: "Als Kopie gespeichert.",
+      discarded: "Änderungen verworfen.",
+      reloaded: "Die gespeicherte Version wurde geladen.",
+      confirmedSave: "Bestätigt. Speichere noch einmal.",
+      confirmedCopy:
+        "Bestätigt. Wähle noch einmal „Meine als Kopie speichern“.",
+      undo: "Rückgängig",
+      unfinished: "Schließ {label} ab oder leere es.",
+      unfinishedFormula:
+        "Übernimm die Filterformel von {label} oder verwirf sie.",
+      problems: "Probleme",
     },
   },
   dashboard: {

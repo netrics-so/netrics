@@ -20,8 +20,8 @@ import { gotoReady } from "./support/ready.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
 import {
   openStudio,
+  discardChanges,
   stateText,
-  studioBar,
   studioRail,
 } from "./support/studio.ts";
 import { installWithConnections, ownerUrl } from "./support/store-template.ts";
@@ -807,9 +807,7 @@ test("Cmd/Ctrl+K while a confirmation is open opens the palette above it; Escape
   const common = commonText(locale);
   const { unsaved } = await dirtyStudio(page, locale);
   // The Studio's discard question: a Modal (alertdialog) of @netrics/ui.
-  await studioBar(page)
-    .getByRole("button", { name: studio.editor.discard, exact: true })
-    .click();
+  await discardChanges(page, locale);
   const question = page.getByRole("alertdialog", {
     name: studio.editor.discardConfirm,
   });

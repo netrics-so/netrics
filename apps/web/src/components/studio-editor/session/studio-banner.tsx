@@ -1,0 +1,221 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+
+import { Banner } from "@netrics/ui/components/banner";
+import { Button } from "@netrics/ui/components/button";
+import { TextLink } from "@netrics/ui/components/text-link";
+
+import { useT } from "@/lib/i18n/client";
+
+import { useStudio, type StudioStoreUpdate } from "../context/studio-context";
+import { useStudioModelContext } from "../context/studio-model";
+import { StudioProblems } from "../inspector/studio-problems";
+import { liveUnfinished, unfinishedIssues } from "./unfinished-texts";
+
+/** What competes for the Studio's one banner (spec "The banner slot"). */
+export type BannerKind =
+  "conflict" | "refused" | "unreachable" | "lists" | "store-update";
+
+/**
+ * The slot shows the first of these that applies (call 9); a lower one
+ * shows when the higher clears. Nothing is stacked, nothing is lost: each
+ * lower item has a second home (the inspector's problems, the state chip,
+ * the fields' own load errors, the bar's More menu).
+ */
+export const BANNER_PRIORITY: readonly BannerKind[] = [
+  "conflict",
+  "refused",
+  "unreachable",
+  "lists",
+  "store-update",
+];
+
+/** The banner the slot shows, or null. */
+export function pickBanner(active: ReadonlySet<BannerKind>): BannerKind | null {
+  return BANNER_PRIORITY.find((kind) => active.has(kind)) ?? null;
+}
+
+/** A store-template update's words (11E), the banner's and the menu's. */
+export function useStoreUpdateWords(update: StudioStoreUpdate) {
+  const t = useT("storeUpdate");
+  const { kind } = update;
+  return {
+    text: t(
+      kind === "available"
+        ? "studioAvailable"
+        : kind === "copy"
+          ? "studioCopy"
+          : kind === "archived"
+            ? "studioArchived"
+            : "studioArchivedCopy",
+    ),
+    link: t(kind === "available" ? "review" : "openUpdate"),
+  };
+}
+
+/** Priority 5: a store-template update concerns this dashboard (11E). */
+export function StoreUpdateBanner({ update }: { update: StudioStoreUpdate }) {
+  const words = useStoreUpdateWords(update);
+  return (
+    <Banner
+      tone="info"
+      role="status"
+      title={words.text}
+      action={
+        <TextLink size="small" asChild>
+          <Link href={update.href}>{words.link}</Link>
+        </TextLink>
+      }
+    />
+  );
+}
+
+const noItems: readonly never[] = [];
+
+/**
+ * The Studio's one banner (spec "One banner slot"), for `StageFrame`'s
+ * `banner` (null when none applies, so the frame keeps no room for it): the version conflict, a refused save with what to fix first,
+ * a save that could not reach netrics, lists that could not be loaded,
+ * a store-template update; by `BANNER_PRIORITY`. The first three answer
+ * Save: they take the focus as they appear (their title, as a form's
+ * failure does) and are alerts.
+ */
+export function useStudioBanner(): ReactNode {
+  const t = useT("studio.banner");
+  const editor = useT("studio.editor");
+  const session = useT("studio.session");
+  const bar = useT("studio.bar");
+  const common = useT("common");
+  const { catalogs, unfinished } = useStudio();
+  const model = useStudioModelContext();
+  const { session: save, problems, state, catalog, tableCatalog } = model;
+  const items = useSyncExternalStore(
+    unfinished.subscribe,
+    () => unfinished.items,
+    () => noItems,
+  );
+  const extra = unfinishedIssues(
+    liveUnfinished(items, state.draft.slides),
+    session,
+  );
+  const refusedProblems =
+    save.refused?.kind === "problems" &&
+    (problems.length > 0 || extra.length > 0);
+  const active = new Set<BannerKind>();
+  if (save.conflict) active.add("conflict");
+  if (refusedProblems || save.refused?.kind === "server") active.add("refused");
+  if (save.unreachable) active.add("unreachable");
+  if (catalog.error || tableCatalog.error) active.add("lists");
+  if (catalogs.storeUpdate) active.add("store-update");
+  const kind = pickBanner(active);
+
+  // Priorities 1 to 3 answer Save: the focus goes to them.
+  const banner = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (save.attempt > 0) banner.current?.focus();
+  }, [save.attempt]);
+
+  if (kind === null) return null;
+  if (kind === "store-update" && catalogs.storeUpdate)
+    return <StoreUpdateBanner update={catalogs.storeUpdate} />;
+  if (kind === "lists")
+    return (
+      <Banner
+        tone="warning"
+        role="status"
+        title={t("listsTitle")}
+        action={
+          <Button
+            size="small"
+            variant="secondary"
+            onClick={() => {
+              if (catalog.error) catalog.retry();
+              if (tableCatalog.error) tableCatalog.retry();
+            }}
+          >
+            {t("tryAgain")}
+          </Button>
+        }
+      >
+        {t("listsText")}
+      </Banner>
+    );
+  const busy = save.saving || save.waiting;
+  // Why the banner's buttons wait (call 8): a running save or check.
+  const reason = save.saving ? common("saving") : bar("waiting");
+  const shared = {
+    ref: banner,
+    tone: "error" as const,
+    role: "alert",
+    tabIndex: -1,
+    className: "outline-none focus-visible:focus-ring",
+  };
+  if (kind === "conflict")
+    return (
+      <Banner
+        {...shared}
+        title={editor("conflict")}
+        action={
+          <>
+            <Button
+              size="small"
+              variant="secondary"
+              onClick={() => void save.loadTheirs()}
+              disabled={busy}
+              disabledReason={reason}
+            >
+              {editor("loadTheirs")}
+            </Button>
+            <Button
+              size="small"
+              onClick={() => void save.saveAsCopy()}
+              disabled={busy}
+              disabledReason={reason}
+            >
+              {editor("saveCopy")}
+            </Button>
+          </>
+        }
+      >
+        {t("conflictText")}
+      </Banner>
+    );
+  if (kind === "unreachable")
+    return (
+      <Banner
+        {...shared}
+        title={t("unreachableTitle")}
+        action={
+          <Button
+            size="small"
+            variant="secondary"
+            onClick={() => void save.save()}
+            disabled={busy}
+            disabledReason={reason}
+          >
+            {t("tryAgain")}
+          </Button>
+        }
+      >
+        {t("unreachableText")}
+      </Banner>
+    );
+  // Refused: the server's word, or what to fix first.
+  return (
+    <Banner {...shared} title={t("refusedTitle")}>
+      {save.refused?.kind === "server" ? (
+        save.refused.message
+      ) : (
+        <div className="mt-2 flex flex-col gap-2 text-ink">
+          <StudioProblems
+            problems={problems}
+            extra={extra}
+            title={t("refusedText")}
+          />
+        </div>
+      )}
+    </Banner>
+  );
+}

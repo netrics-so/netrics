@@ -189,7 +189,6 @@ describe("inspector", () => {
       baseTokens={dark}
       projects={[]}
       images={[]}
-      problems={[]}
       themesHref="/themes"
       dispatch={noop}
     />
@@ -227,13 +226,11 @@ describe("inspector", () => {
         workspaceId={ID(3)}
         metrics={[]}
         images={[]}
-        problems={[{ slideId: ID(2), widgetId: ID(21), message: "Overlaps." }]}
         dispatch={noop}
       />,
     );
     expect(html).toContain('<label for="widget-title">Title</label>');
     expect(html).toContain('<label for="widget-text">Text</label>');
-    expect(html).toContain("Overlaps.");
     expect(html).toContain("Delete widget");
   });
 

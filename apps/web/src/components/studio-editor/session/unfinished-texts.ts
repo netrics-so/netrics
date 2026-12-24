@@ -1,0 +1,168 @@
+"use client";
+
+import { useCallback } from "react";
+
+import type { IssueListItem } from "@netrics/ui/components/issue-list";
+import { WIDGET_TYPES } from "@netrics/domain";
+
+import { formulaDraftKey } from "@/lib/studio-document";
+
+import { useUnfinishedRegistry } from "../context/studio-context";
+
+/*
+ * The Studio's unfinished texts (spec "Validation by state", my call 24):
+ * what a field holds that is not a value yet (a partial currency code, a
+ * typed number the field does not take, a filter formula not applied).
+ * Kept in state per widget and field, not read from the page's markup, so
+ * Save refuses while one is held (its banner lists them, and each item
+ * leads to its field), the leave guard asks, and nothing is lost when the
+ * field unmounts (another widget selected, the sheet collapsed, review
+ * mode). A filter formula's draft lives here under its widget's
+ * `formulaDraftKey`; every other entry's key starts with `field:`.
+ */
+
+/** The inspector's tabs (spec "The inspector"), where a field sits. */
+export type InspectorTab =
+  "data" | "style" | "layout" | "slide" | "filters" | "dashboard";
+
+export type UnfinishedText = {
+  /** `formulaDraftKey(widget)` for a formula, else `field:…`. */
+  key: string;
+  widgetId: string | null;
+  slideId: string | null;
+  tab: InspectorTab;
+  /** The field's element id: the issue's link focuses it ("" for none). */
+  fieldId: string;
+  /** What the field holds. */
+  text: string;
+  /** The field's label, or for a formula the widget's name. */
+  label: string;
+};
+
+export type UnfinishedTexts = {
+  set(entry: UnfinishedText): void;
+  clear(key: string): void;
+  /** Every entry of a widget (it was removed for good). */
+  clearWidget(widgetId: string): void;
+  readonly items: readonly UnfinishedText[];
+  /** Called on every change; returns the unsubscribe. */
+  subscribe(listener: () => void): () => void;
+};
+
+/** A new, empty registry (one per Studio). */
+export function unfinishedTexts(): UnfinishedTexts {
+  let items: readonly UnfinishedText[] = [];
+  const listeners = new Set<() => void>();
+  const change = (next: readonly UnfinishedText[]) => {
+    if (next === items) return;
+    items = next;
+    for (const listener of [...listeners]) listener();
+  };
+  return {
+    set(entry) {
+      const index = items.findIndex((item) => item.key === entry.key);
+      const before = index >= 0 ? items[index]! : null;
+      if (
+        before &&
+        (Object.keys(entry) as (keyof UnfinishedText)[]).every(
+          (name) => before[name] === entry[name],
+        )
+      )
+        return;
+      change(
+        index >= 0
+          ? items.map((item, at) => (at === index ? entry : item))
+          : [...items, entry],
+      );
+    },
+    clear(key) {
+      if (items.some((item) => item.key === key))
+        change(items.filter((item) => item.key !== key));
+    },
+    clearWidget(widgetId) {
+      if (items.some((item) => item.widgetId === widgetId))
+        change(items.filter((item) => item.widgetId !== widgetId));
+    },
+    get items() {
+      return items;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+const TYPES: ReadonlySet<string> = new Set(WIDGET_TYPES);
+
+/** Whether an entry is a filter formula's draft (its key is the widget's). */
+export function isFormulaDraft(entry: UnfinishedText): boolean {
+  const [id, type, ...rest] = entry.key.split(":");
+  return rest.length === 0 && id === entry.widgetId && TYPES.has(type ?? "");
+}
+
+/**
+ * The entries that still count: those of a widget the draft still has
+ * (with the type a formula was typed for), and those of no widget.
+ */
+export function liveUnfinished(
+  items: readonly UnfinishedText[],
+  slides: readonly { widgets: readonly { id: string; type: string }[] }[],
+): UnfinishedText[] {
+  const widgets = new Set(
+    slides.flatMap((slide) => slide.widgets.map((widget) => widget.id)),
+  );
+  const formulas = new Set(
+    slides.flatMap((slide) => slide.widgets.map(formulaDraftKey)),
+  );
+  return items.filter((item) =>
+    item.widgetId === null
+      ? true
+      : isFormulaDraft(item)
+        ? formulas.has(item.key)
+        : widgets.has(item.widgetId),
+  );
+}
+
+/** The words an issue item takes ("studio.session"). */
+type IssueWords = (
+  key: "unfinished" | "unfinishedFormula",
+  values: { label: string },
+) => string;
+
+/** The registry's entries as IssueList items: each leads to its field. */
+export function unfinishedIssues(
+  items: readonly UnfinishedText[],
+  t: IssueWords,
+): IssueListItem[] {
+  return items.map((item) => ({
+    id: `unfinished:${item.key}`,
+    label: t(isFormulaDraft(item) ? "unfinishedFormula" : "unfinished", {
+      label: item.label,
+    }),
+    ...(item.fieldId ? { target: item.fieldId } : {}),
+  }));
+}
+
+/**
+ * A field's handle on the registry: `report(entry)` holds its unfinished
+ * text (call it with every change of the text, synchronously), `null`
+ * clears it. Unmounting keeps it: the text stays held until the field
+ * clears it or its widget goes. Outside the Studio it does nothing.
+ */
+export function useUnfinishedText(key: string): {
+  report(entry: Omit<UnfinishedText, "key"> | null): void;
+} {
+  const registry = useUnfinishedRegistry();
+  const report = useCallback(
+    (entry: Omit<UnfinishedText, "key"> | null) => {
+      if (!registry) return;
+      if (entry) registry.set({ ...entry, key });
+      else registry.clear(key);
+    },
+    [registry, key],
+  );
+  return { report };
+}

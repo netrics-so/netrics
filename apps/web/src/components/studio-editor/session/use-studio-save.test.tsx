@@ -14,6 +14,7 @@ import {
 import type { BindableTable } from "@/lib/studio-tables";
 
 import { deferred, renderHook } from "../test-hook";
+import { unfinishedTexts } from "./unfinished-texts";
 import { useStudioSave } from "./use-studio-save";
 
 // The Studio's session (web UI redesign, stage 5, Task 3): save, save as a
@@ -34,6 +35,13 @@ const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const asked = vi.hoisted(() => ({
   questions: [] as Array<{ title: string; resolve: (yes: boolean) => void }>,
+}));
+const notices = vi.hoisted(() => ({ titles: [] as string[] }));
+vi.mock("@/lib/notify/notify-provider", () => ({
+  useNotify: () => (notice: { title: string }) => {
+    notices.titles.push(notice.title);
+    return { update: () => {}, dismiss: () => {} };
+  },
 }));
 vi.mock("@/components/confirm-dialog", () => ({
   useConfirmation: () => ({
@@ -151,17 +159,14 @@ function useEditor() {
     actions.push(action);
     apply(action);
   }, []);
-  const [formulaDrafts, setFormulaDrafts] = useState<Record<string, string>>(
-    {},
-  );
+  const [unfinished] = useState(unfinishedTexts);
   const heading = useRef<HTMLHeadingElement>(null);
   const session = useStudioSave({
     workspaceId: WS,
     state,
     dispatch,
     problems: [],
-    formulaDrafts,
-    setFormulaDrafts,
+    unfinished,
     setSavedSlides: () => undefined,
     catalog: { models: [] },
     tableCatalog: { tables },
@@ -177,6 +182,7 @@ const mount = () => renderHook(useEditor, undefined);
 beforeEach(() => {
   actions.length = 0;
   asked.questions.length = 0;
+  notices.titles.length = 0;
   vi.clearAllMocks();
 });
 afterEach(async () => {
@@ -215,7 +221,7 @@ describe("useStudioSave", () => {
     await view.run(() => view.current().session.save());
     expect(api.saveDashboard).toHaveBeenCalledOnce();
     expect(view.current().session.conflict).toBe(true);
-    expect(view.current().session.error).toBeNull();
+    expect(view.current().session.refused).toBeNull();
     expect(view.current().state.draft.name).toBe("Renamed");
     expect(view.current().state.version).toBe(3);
     expect(actions.some((action) => action.type === "saved")).toBe(false);
@@ -244,9 +250,13 @@ describe("useStudioSave", () => {
         "phone",
         "email",
       ]);
-      expect(view.current().session.error).toBe(
-        "Confirmed. Save again to show them on screens.",
-      );
+      // Not a banner: a notice says what to do (#1035 item 4).
+      expect(view.current().session.refused).toBeNull();
+      expect(notices.titles).toEqual([
+        request === "save"
+          ? "Confirmed. Save again."
+          : "Confirmed. Choose Save mine as a copy again.",
+      ]);
       expect(router.push).not.toHaveBeenCalled();
     });
 
@@ -276,7 +286,8 @@ describe("useStudioSave", () => {
       expect(rowsOf(view.current().state).binding.personalFields).toEqual([
         "phone",
       ]);
-      expect(view.current().session.error).toContain(
+      const refused = view.current().session.refused;
+      expect(refused?.kind === "server" ? refused.message : null).toContain(
         "This widget shows personal fields.",
       );
     });
@@ -316,14 +327,16 @@ describe("useStudioSave", () => {
     expect(view.current().state.frozen).toBe(false);
     expect(view.current().session.saving).toBe(false);
     expect(view.current().state.draft.name).toBe("Again");
-    expect(view.current().session.error).not.toBeNull();
+    expect(view.current().session.refused).toMatchObject({ kind: "server" });
   });
 
   it("a pending check refuses Save, Discard, Load theirs and the copy (#1022)", async () => {
     const view = await edited();
     const check = deferred<void>();
-    void view.current().session.pending.track(check.promise);
-    expect(view.current().session.showPendingNote).toBe(false);
+    // The chip hears the check start (#1035 item 2).
+    expect(view.current().session.waiting).toBe(false);
+    await view.run(() => view.current().session.pending.track(check.promise));
+    expect(view.current().session.waiting).toBe(true);
     for (const action of [
       "save",
       "saveAsCopy",
@@ -342,10 +355,11 @@ describe("useStudioSave", () => {
     expect(api.loadDashboard).not.toHaveBeenCalled();
     expect(actions.some((action) => action.type === "discard")).toBe(false);
     expect(view.current().state.draft.name).toBe("Renamed");
-    expect(view.current().session.showPendingNote).toBe(true);
-    // Answered: the note goes, and Save goes through.
+    // Nothing said beyond Save's reason and the chip: no banner.
+    expect(view.current().session.refused).toBeNull();
+    // Answered: Save goes through.
     await view.run(() => check.resolve());
-    expect(view.current().session.showPendingNote).toBe(false);
+    expect(view.current().session.waiting).toBe(false);
     api.saveDashboard.mockResolvedValue({
       dashboard: { ...dashboard, name: "Renamed", version: 4 },
     });

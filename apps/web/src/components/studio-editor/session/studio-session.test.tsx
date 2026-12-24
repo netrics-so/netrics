@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { leavesPage } from "@/lib/leave-guard";
 
 // The Studio's session (web UI redesign, stage 5, Task 3: the session
-// cases of studio-editor.test.tsx, unchanged). Rewritten with the session
-// (Task 8).
+// cases of studio-editor.test.tsx, unchanged): which links the leave
+// guard asks for. Task 8's guard (useUnsavedWork, with the browser's Back)
+// is tested in use-unsaved-work.test.tsx and studio-guard-journey.
 
 describe("leave guard", () => {
   const location = {

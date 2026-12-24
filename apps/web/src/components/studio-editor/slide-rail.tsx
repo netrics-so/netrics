@@ -1,4 +1,5 @@
 "use client";
+import { slideTargetId } from "./studio-targets";
 import { useId, type ReactNode } from "react";
 import {
   SCREEN_FORMATS,
@@ -163,11 +164,8 @@ export function SlideRail({
   const selected = slides[selectedIndex];
 
   return (
-    <aside
-      className="studio-rail"
-      data-testid="studio-rail"
-      aria-label={t("title")}
-    >
+    // Inside the frame's rail (<nav>, stage 5): a group, not a landmark.
+    <div className="studio-rail" role="group" aria-label={t("title")}>
       <div className="rail-head">
         <div className="rail-head-title">
           <h2>{t("title")}</h2>
@@ -244,6 +242,7 @@ export function SlideRail({
               </span>
               <button
                 type="button"
+                id={slideTargetId(slide.id)}
                 className="rail-select"
                 ref={(element) => {
                   if (element) buttons.current.set(slide.id, element);
@@ -306,6 +305,6 @@ export function SlideRail({
       </ol>
 
       {children ? <div className="rail-foot">{children}</div> : null}
-    </aside>
+    </div>
   );
 }

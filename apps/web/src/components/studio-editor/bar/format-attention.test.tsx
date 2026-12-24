@@ -6,9 +6,12 @@ import { renderI18n } from "@/lib/i18n/test-render";
 
 import { formatRatio } from "@/lib/studio-formats";
 
-import { FormatAttention } from "../format-attention";
+import { FormatAttention } from "./format-attention";
 
-// The Studio header's readability summary (ADR 0017 section 6, #280).
+// The Studio bar's readability summary (ADR 0017 section 6, #280; web UI
+// redesign, stage 5, Task 8: a quiet button that shows the first format).
+
+const pick = () => {};
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
@@ -38,11 +41,17 @@ const slides = [
 
 describe("FormatAttention", () => {
   it("counts the formats that need attention, in English and German", () => {
-    const en = renderI18n(<FormatAttention slides={slides} />, "en");
-    expect(en).toContain("3 formats need attention");
+    const en = renderI18n(
+      <FormatAttention slides={slides} onSelect={pick} />,
+      "en",
+    );
+    expect(en).toContain("3 formats to check");
     expect(en).toContain("21:9, 4:3, and 9:16");
-    const de = renderI18n(<FormatAttention slides={slides} />, "de");
-    expect(de).toContain("3 Formate brauchen Aufmerksamkeit");
+    const de = renderI18n(
+      <FormatAttention slides={slides} onSelect={pick} />,
+      "de",
+    );
+    expect(de).toContain("3 Formate zu prüfen");
     expect(de).toContain("21:9, 4:3 und 9:16");
   });
 
@@ -50,12 +59,12 @@ describe("FormatAttention", () => {
     const one = [
       { formatWarnings: [warning("9x16", "label_cut", "attention")] },
     ];
-    expect(renderI18n(<FormatAttention slides={one} />, "en")).toContain(
-      "1 format needs attention",
-    );
-    expect(renderI18n(<FormatAttention slides={one} />, "de")).toContain(
-      "1 Format braucht Aufmerksamkeit",
-    );
+    expect(
+      renderI18n(<FormatAttention slides={one} onSelect={pick} />, "en"),
+    ).toContain("1 format to check");
+    expect(
+      renderI18n(<FormatAttention slides={one} onSelect={pick} />, "de"),
+    ).toContain("1 Format zu prüfen");
   });
 
   it("shows nothing for information only (continuation pages, hidden widgets)", () => {
@@ -67,8 +76,12 @@ describe("FormatAttention", () => {
         ],
       },
     ];
-    expect(renderI18n(<FormatAttention slides={info} />, "en")).toBe("");
-    expect(renderI18n(<FormatAttention slides={[]} />, "en")).toBe("");
+    expect(
+      renderI18n(<FormatAttention slides={info} onSelect={pick} />, "en"),
+    ).toBe("");
+    expect(
+      renderI18n(<FormatAttention slides={[]} onSelect={pick} />, "en"),
+    ).toBe("");
   });
 
   it("writes formats as ratios", () => {

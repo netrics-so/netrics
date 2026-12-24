@@ -365,16 +365,18 @@ test("the Studio minimizes the menu without storing it, and still saves on Cmd/C
   writes.length = 0;
   await page.keyboard.press("ControlOrMeta+s");
   await expect.poll(() => writes.length).toBeGreaterThan(0);
+  await expect(stateText(page, locale, "saving")).toBeVisible();
   await expect(
-    studioBar(page).getByRole("button", { name: common.saving, exact: true }),
-  ).toBeDisabled();
+    studioBar(page).getByRole("button", { name: common.save, exact: true }),
+  ).toHaveAttribute("aria-disabled", "true");
   expect(await menuCookie(page)).toBeUndefined();
   // While the save is in flight the changes are not saved yet: leaving
-  // asks, and Stay keeps the Studio (the CI failure was the test clicking
-  // here and waiting for the URL behind this question).
+  // asks (the save finishes on its own), and Stay keeps the Studio (the CI
+  // failure was the test clicking here and waiting for the URL behind
+  // this question).
   await page.getByTestId("nav-dashboards").click();
   const leave = page.getByRole("alertdialog", {
-    name: studio.editor.leaveConfirm,
+    name: studio.session.leaveSaving,
   });
   await expect(leave).toBeVisible();
   await leave.getByRole("button", { name: common.stay, exact: true }).click();
