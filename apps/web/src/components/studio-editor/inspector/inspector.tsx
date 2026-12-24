@@ -2,8 +2,6 @@
 
 import { useSyncExternalStore } from "react";
 
-import { InspectorPanel } from "@netrics/ui/components/inspector-panel";
-
 import { pinnedTableVersions } from "@/lib/dashboard-data-api";
 import { useT } from "@/lib/i18n/client";
 import { formatRatio } from "@/lib/studio-formats";
@@ -29,12 +27,14 @@ export function useInspectorTitle(): string {
 }
 
 /**
- * The frame's inspector (web UI redesign, stage 5, Task 8): an
- * `InspectorPanel` named by what it edits (so the tablet's sheet has a
- * head), its problems in the panel's notes, and today's widget panel or
- * slide, filter and dashboard settings, read from the Studio's contexts,
- * inside the legacy wrapper (`.studio-page`, `.studio`) until Task 13
- * rebuilds them (plan "Surface roots, task by task").
+ * The frame's inspector (web UI redesign, stage 5, Task 8): its problems
+ * on top, then today's widget panel or slide, filter and dashboard
+ * settings, read from the Studio's contexts, inside the legacy wrapper
+ * (`.studio-page`, `.studio`) until Task 13 rebuilds them (plan "Surface
+ * roots, task by task") in an `InspectorPanel`. Until then the old panels
+ * carry the one title (the frame's sheet names the selection only while
+ * it peeks), and the old `.studio-inspector` keeps its own padding but
+ * not its edge, which the frame draws.
  */
 export function InspectorRegion() {
   const formatsT = useT("studio.formats");
@@ -70,7 +70,6 @@ export function InspectorRegion() {
     setFilterValues,
     format,
   } = model;
-  const title = useInspectorTitle();
   const entries = useSyncExternalStore(
     unfinished.subscribe,
     () => unfinished.items,
@@ -86,17 +85,25 @@ export function InspectorRegion() {
     : undefined;
 
   return (
-    <InspectorPanel
-      title={title}
+    <div
       data-testid="studio-inspector"
-      notes={
-        own.length > 0 ? (
-          <StudioProblems problems={own} title={session("problems")} />
-        ) : undefined
-      }
+      className="flex h-full min-h-0 flex-col"
     >
-      <div className="studio-page studio">
-        <div className="studio-inspector">
+      {own.length > 0 ? (
+        <div className="shrink-0 px-4 pt-4">
+          <StudioProblems problems={own} title={session("problems")} />
+        </div>
+      ) : null}
+      {/* studio.css makes the wrapper its parent's height: it takes the
+          room the problems leave. */}
+      <div
+        className="studio-page studio min-h-0 flex-1"
+        style={{ height: "auto", minHeight: 0 }}
+      >
+        <div
+          className="studio-inspector min-h-0 flex-1"
+          style={{ border: 0 }}
+        >
           {widget && customFormat ? (
             <p className="help format-scope-note">
               {formatsT("contentEverywhere", {
@@ -199,6 +206,6 @@ export function InspectorRegion() {
           )}
         </div>
       </div>
-    </InspectorPanel>
+    </div>
   );
 }

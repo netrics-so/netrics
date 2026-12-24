@@ -270,7 +270,9 @@ function StudioFrame() {
         inspectorWidthLimits={INSPECTOR_LIMITS}
         sheet={sheet}
         onSheetChange={onSheetChange}
-        sheetTitle={title}
+        // One title in the sheet: while it peeks the frame's; above that
+        // today's inspector shows its own heading (until Task 13).
+        sheetTitle={sheet === "peek" ? title : null}
         labels={{
           divider: bar("inspectorWidth"),
           sheetHandle: bar("sheetHandle"),
@@ -278,6 +280,9 @@ function StudioFrame() {
           sheetCollapse: bar("sheetCollapse"),
         }}
         busy={session.saving}
+        // Today's rail (inside the legacy wrapper) has no compact form: it
+        // keeps 208 px at every width until Task 10 rebuilds it.
+        compactRail={false}
       />
       {unsaved.dialog}
       {session.confirmation.dialog}

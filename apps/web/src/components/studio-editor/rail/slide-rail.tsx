@@ -31,7 +31,8 @@ export function RailRegion() {
     goals,
   } = useStudioModelContext();
   return (
-    <div className="studio-page studio" data-testid="studio-rail">
+    // The old rail's panel fills the region (one surface, until Task 10).
+    <div className="studio-page studio flex-1" data-testid="studio-rail">
       <SlideRail
         slides={draft.slides}
         primaryFormat={primaryFormat}

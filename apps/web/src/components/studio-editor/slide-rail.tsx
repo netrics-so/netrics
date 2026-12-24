@@ -165,7 +165,7 @@ export function SlideRail({
 
   return (
     // Inside the frame's rail (<nav>, stage 5): a group, not a landmark.
-    <div className="studio-rail" role="group" aria-label={t("title")}>
+    <div className="studio-rail flex-1" role="group" aria-label={t("title")}>
       <div className="rail-head">
         <div className="rail-head-title">
           <h2>{t("title")}</h2>

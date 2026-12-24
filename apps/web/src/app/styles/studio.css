@@ -297,21 +297,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .studio-rail {
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .studio-rail .rail-list {
-    flex-direction: row;
-    overflow-x: auto;
-    padding: 4px 4px 8px;
-  }
-
-  .studio-rail .rail-item {
-    flex: none;
-    width: 148px;
-  }
+  /* The slide rail keeps its column in the Studio's frame (stage 5,
+     Task 8): the strip it became in the old one-column layout is gone. */
 
   .studio-inspector {
     border-left: none;

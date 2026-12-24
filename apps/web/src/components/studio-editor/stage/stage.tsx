@@ -86,7 +86,9 @@ export function StageRegion() {
       {/* studio.css makes the wrapper at least its parent's height: it
           takes the room the filter bar leaves instead. */}
       <div
-        className="studio-page studio flex-1 gap-2.5"
+        // One light panel with a clean edge in either theme: the old
+        // components inside are light-styled (until Tasks 11 and 12).
+        className="studio-page studio flex-1 gap-2.5 rounded-card p-3"
         style={{ height: "auto", minHeight: 0 }}
         data-testid="studio-stage"
       >
