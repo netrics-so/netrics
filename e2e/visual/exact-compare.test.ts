@@ -7,6 +7,9 @@ import {
   compareExact,
   decodePng,
   exactMismatch,
+  MAX_MASKED_SHARE,
+  maskBoxes,
+  maskProblem,
   maskRect,
 } from "./exact-compare.ts";
 
@@ -108,13 +111,26 @@ describe("compareExact", () => {
       copy.data[pixel(copy, x, y)] =
         (baseline.data[pixel(baseline, x, y)]! + 60) % 256;
     expect(compareExact(baseline, copy, 1, [mask]).count).toBe(0);
-    // One pixel past the edge is compared.
-    copy.data[pixel(copy, 358, 10)] =
-      (baseline.data[pixel(baseline, 358, 10)]! + 60) % 256;
-    expect(compareExact(baseline, copy, 1, [mask])).toMatchObject({
-      count: 1,
-      pixels: [[358, 10, 60]],
-    });
+    // One pixel past the edge is compared, on every side.
+    const past = [
+      [358, 10],
+      [401, 10],
+      [380, 3],
+      [380, 21],
+    ] as const;
+    for (const [x, y] of past)
+      copy.data[pixel(copy, x, y)] =
+        (baseline.data[pixel(baseline, x, y)]! + 60) % 256;
+    const difference = compareExact(baseline, copy, 1, [mask]);
+    expect(difference.count).toBe(4);
+    expect(
+      difference.pixels.map(([x, y]) => [x, y]).sort((a, b) => a[0]! - b[0]!),
+    ).toEqual([
+      [358, 10],
+      [380, 3],
+      [380, 21],
+      [401, 10],
+    ]);
   });
 
   it("fails another size", () => {
@@ -122,6 +138,70 @@ describe("compareExact", () => {
     const other = read("studio-canvas-empty-chromium.png");
     expect(exactMismatch("values.png", compareExact(baseline, other))).toBe(
       "values.png: size 1364 × 768, baseline 1364 × 769",
+    );
+  });
+});
+
+/** A blank image with the mask colour on the given inclusive boxes. */
+function masked(
+  width: number,
+  height: number,
+  boxes: Array<[number, number, number, number]>,
+) {
+  const data = new Uint8Array(width * height * 4).fill(20);
+  for (const [left, top, right, bottom] of boxes)
+    for (let y = top; y <= bottom; y++)
+      for (let x = left; x <= right; x++)
+        data.set([255, 0, 255, 255], (y * width + x) * 4);
+  return { width, height, data };
+}
+
+describe("maskBoxes", () => {
+  it("finds each masked element's box in a committed image", () => {
+    expect(maskBoxes(read("tv-mode-widgets-chromium.png"))).toEqual([
+      { left: 2407, top: 21, right: 2487, bottom: 54 },
+      { left: 731, top: 884, right: 1016, bottom: 988 },
+    ]);
+    expect(maskBoxes(read("kiosk-widgets-chromium.png"))).toEqual([]);
+  });
+});
+
+describe("maskProblem", () => {
+  // The baseline's box 100–139 × 10–29; the run measured the element at
+  // x 99.6, y 10, 40 × 20: maskRect gives 98–140 × 9–30.
+  const baseline = masked(400, 200, [[100, 10, 139, 29]]);
+  const measured = maskRect({ x: 99.6, y: 10, width: 40, height: 20 });
+
+  it("passes masks that leave out the baseline's boxes and their edge", () => {
+    expect(maskProblem("a.png", baseline, [measured])).toBeNull();
+  });
+
+  it("fails a mask larger than the baseline's box", () => {
+    const wider = maskRect({ x: 99.6, y: 10, width: 60, height: 20 });
+    expect(maskProblem("a.png", baseline, [wider])).toBe(
+      "a.png: a mask leaves out x 98–160, y 9–30, which is not one of the baseline's masked boxes (x 100–139, y 10–29) and its edge",
+    );
+  });
+
+  it("fails a mask the baseline does not have, or one it misses", () => {
+    expect(
+      maskProblem("a.png", baseline, [
+        measured,
+        maskRect({ x: 300, y: 100, width: 10, height: 10 }),
+      ]),
+    ).toBe("a.png: 2 masks in this run, 1 masked boxes in the baseline");
+    expect(maskProblem("a.png", baseline, [])).toBe(
+      "a.png: 0 masks in this run, 1 masked boxes in the baseline",
+    );
+  });
+
+  it("fails masks that leave out more than the cap of the image", () => {
+    // 200 × 100 of a 400 × 200 image: a quarter, over MAX_MASKED_SHARE.
+    const large = masked(400, 200, [[0, 0, 199, 99]]);
+    const rect = maskRect({ x: 0, y: 0, width: 200, height: 100 });
+    expect(MAX_MASKED_SHARE).toBe(0.02);
+    expect(maskProblem("a.png", large, [rect])).toBe(
+      "a.png: the masks leave out 25.4 % of the image, more than 2 %",
     );
   });
 });

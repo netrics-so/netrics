@@ -1,9 +1,34 @@
 import { describe, expect, it } from "vitest";
 
 import type { ExactDifference } from "./exact-compare.ts";
-import { EXACT_PENDING, pendingVerdict } from "./exact-pending.ts";
+import {
+  EXACT_PENDING,
+  pendingVerdict,
+  type PendingEntry,
+} from "./exact-pending.ts";
 
-const ENTRY = EXACT_PENDING["tv-mode-widgets"]!;
+/**
+ * A pending entry as the owner would record one: #1418's ten pixels of
+ * tv-mode-widgets (the list itself is empty since #1418 was fixed), so
+ * the verdict stays tested for the next one.
+ */
+const ENTRY: PendingEntry = {
+  issue: 1418,
+  decision:
+    "2026-12-23: find the cause first; pending at exactly this difference",
+  pixels: [
+    [461, 296, 3],
+    [338, 298, 3],
+    [459, 298, 3],
+    [306, 299, 6],
+    [337, 299, 3],
+    [352, 299, 2],
+    [354, 299, 2],
+    [369, 299, 2],
+    [458, 299, 3],
+    [325, 305, 7],
+  ],
+};
 const FILE = "tv-mode-widgets.png";
 
 /** The difference a run measures, from its pixels beyond 1 level. */
@@ -22,15 +47,13 @@ const RECORDED = ENTRY.pixels.map(
 );
 
 describe("EXACT_PENDING", () => {
-  it("holds exactly the entries the owner decided, each with its issue", () => {
+  it("holds exactly the entries the owner decided (none since #1418), each with its issue", () => {
     // Adding an entry needs the owner's decision and an issue that finds
     // the cause; record both in the entry and change this list with them.
     expect(
       Object.keys(EXACT_PENDING),
       "an entry needs the owner's decision and an issue",
-    ).toEqual(["tv-mode-widgets"]);
-    expect(ENTRY.issue).toBe(1418);
-    expect(ENTRY.pixels).toHaveLength(10);
+    ).toEqual([]);
   });
 });
 

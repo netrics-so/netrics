@@ -6,6 +6,7 @@ import {
   compareExact,
   decodePng,
   exactMismatch,
+  maskProblem,
   maskRect,
   type PixelRect,
 } from "./exact-compare.ts";
@@ -20,7 +21,10 @@ import { snap } from "./variants.ts";
  *
  * The exact check compares a second screenshot, taken with the same
  * options right after Playwright's comparison found two equal ones in a
- * row, with the baseline file. `pnpm visual:update` rewrites a baseline
+ * row, with the baseline file. The masks' pixels and their one-pixel edge
+ * are left out, and first held to the baseline: each must be one of its
+ * masked boxes, and together at most MAX_MASKED_SHARE of the image
+ * (exact-compare.ts, maskProblem). `pnpm visual:update` rewrites a baseline
  * only when Playwright's comparison fails (it then compares with the image
  * just written); a change that only the exact check sees fails the run and
  * is never written. On a failure the actual image is attached.
@@ -31,6 +35,7 @@ export async function snapSurface(
   target: Locator | undefined,
   mask: Locator[] = [],
 ): Promise<void> {
+  await repaint(page);
   await snap(page, name, null, target, mask);
   const info = test.info();
   const file = `${name}.png`;
@@ -44,12 +49,15 @@ export async function snapSurface(
   const actual = target
     ? await target.screenshot(options)
     : await page.screenshot(options);
-  const difference = compareExact(
-    decodePng(readFileSync(baseline)),
-    decodePng(actual),
-    1,
-    await maskedPixels(target, mask),
-  );
+  const expected = decodePng(readFileSync(baseline));
+  const ignore = await maskedPixels(target, mask);
+  // What the masks leave out is what the baseline shows masked, no more.
+  const masks = maskProblem(file, expected, ignore);
+  if (masks) {
+    await attachActual(name, actual);
+    throw new Error(`Exact comparison failed: ${masks}`);
+  }
+  const difference = compareExact(expected, decodePng(actual), 1, ignore);
   const pending = EXACT_PENDING[name];
   if (pending) {
     // An image the owner keeps pending (exact-pending.ts): only its
@@ -71,6 +79,34 @@ export async function snapSurface(
   }
 }
 
+/**
+ * Draws the whole page anew before it is snapped (#1418). After a slide's
+ * enter motion the picture Chromium shows depended on its drawing history:
+ * which of the motion's frames it had drawn, which follows from how the
+ * paused clock's steps met the browser's real frames. The same page gave
+ * two pictures, up to 7 levels apart on a few anti-aliased pixels. A
+ * fresh drawing of the final state gives the same picture every time, the
+ * one a page without motion gets.
+ *
+ * The page is hidden for one frame and shown again. The frame is forced
+ * by a screenshot, not by waiting for two animation frames: the paused
+ * test clock fakes requestAnimationFrame, so that wait would never end.
+ * Nothing the page shows changes in between: its clock stands still, and
+ * CSS visibility changes neither layout nor the page's visibility state.
+ */
+async function repaint(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.documentElement.style.visibility = "hidden";
+  });
+  try {
+    await page.screenshot();
+  } finally {
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty("visibility");
+    });
+  }
+}
+
 /** The picture the exact check saw, in the report beside the baseline. */
 async function attachActual(name: string, actual: Buffer): Promise<void> {
   const info = test.info();
@@ -82,7 +118,8 @@ async function attachActual(name: string, actual: Buffer): Promise<void> {
 /**
  * Where the masks lie in the picture (the target's box is cut on whole
  * pixels from its top-left): their pixels and their edge are not
- * compared, since a mask's size follows what it hides (the clock's digits).
+ * compared, since the clock's digits change from run to run and their ink
+ * reaches one pixel past the masked box (maskRect).
  */
 async function maskedPixels(
   target: Locator | undefined,
