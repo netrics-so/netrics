@@ -129,8 +129,13 @@ page `/gallery/studio-canvas`) with the baselines in
   (`e2e/visual/surface-snap.ts`, `exact-compare.ts`): every pixel within
   1 level per channel of the baseline, anti-aliased pixels included, no
   share of pixels allowed to differ (masked areas, such as the clock, and
-  their one-pixel edge are left out). The failure names the image, the
-  number of pixels beyond 1 level, the largest difference and where.
+  their one-pixel edge are left out; each mask must match a masked box of
+  the baseline, and all of them cover at most 2 % of the image). The
+  failure names the image, the number of pixels beyond 1 level, the
+  largest difference and where. Each picture is taken after the page is
+  drawn anew (`surface-snap.ts`, `repaint`), so it shows the settled
+  frame, not what a slide's enter motion left in Chromium's tiles (#1418):
+  the wall check is 11 images, all exact, the same in every run.
   `pnpm visual:update` rewrites a `tv-safety` baseline only when
   Playwright's comparison fails; a change only the exact check sees fails
   the run and is not written. A passing run writes nothing, so a clean
@@ -139,10 +144,9 @@ page `/gallery/studio-canvas`) with the baselines in
   baseline without the exact check, and only `git status` shows it:
   during the redesign a `tv-safety` retake needs the owner's consent,
   also after a Playwright upgrade whose images fail only the exact check.
-  `e2e/visual/exact-pending.ts` lists the images the owner keeps pending
-  (each with its issue and its exact differing pixels): any other pixel
-  or a larger difference fails; an exact match passes with a note, since
-  the drift depends on timing; the issue removes the entry.
+  `e2e/visual/exact-pending.ts` would list an image the owner keeps
+  pending (with its issue and its exact differing pixels); it is empty,
+  and only the owner adds an entry.
 - `/gallery/studio-canvas` (the Studio canvas and two device previews at
   the box today's Studio gives them) exists only when
   `NETRICS_VISUAL_HARNESS=on`, read at request time; only the visual

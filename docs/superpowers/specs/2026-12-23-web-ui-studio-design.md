@@ -495,20 +495,22 @@ eleven images in all. Wherever this document says "byte-identical" for a
 comparison, every pixel within 1 level per channel of the committed
 baseline, anti-aliased pixels included, no share of pixels allowed to
 differ, masked areas (the clock) and their one-pixel edge left out (`e2e/visual/surface-snap.ts`, from Task 2 on; the 1 level
-absorbs the raster noise one build shows between runs). One image is
-pending: `tv-mode-widgets` differs from its baseline on the unchanged app
-in exactly ten pixels of a line chart (largest 7 levels). By the owner's
-decision of 2026-12-23 the cause is found first (#1418); until then it
-passes only with those ten pixels, each within its recorded difference
-(`e2e/visual/exact-pending.ts`): any other pixel or a larger difference
-fails, and a run in which it matches exactly passes with a note; #1418
-then makes it match again or the owner consents to a retake.
+absorbs the raster noise one build shows between runs). Each picture is
+taken after the page is drawn anew (`surface-snap.ts`, `repaint`):
+after the enter motion the picture depended on Chromium's drawing
+history, so `tv-mode-widgets` and `kiosk-widgets` showed one of two
+pictures of the same page, up to 7 levels apart on ten pixels of a line
+chart (#1418). A fresh drawing gives one picture in every run; all
+eleven images are exact, and no image is pending
+(`e2e/visual/exact-pending.ts` is empty).
 Playwright's own comparison alone (threshold 0.2, anti-aliased pixels
 skipped) is not this check, and a clean `git status` after a passing run
 proves nothing by itself: a passing run writes no image. The owner had
 `studio-canvas-empty` and `studio-canvas-values` retaken once in Task 2
 (2026-12-23), from the unchanged Studio, because the images of
-2026-12-06 were no longer reproduced by it; no other retake.
+2026-12-06 were no longer reproduced by it, and `kiosk-widgets` and
+`studio-canvas-empty` once more for #1418 (2026-12-24), from the fresh
+drawing; no other retake.
 
 Inside the Studio these are the surface, and their markup, classes,
 inline styles and the CSS rules they read do not change:
@@ -2214,7 +2216,7 @@ allowance and the sum is 339:
 | 19   | Play's controls; Show on screens with the unsaved note                                                                                       | 20    |
 | 20   | the tablet sheet at full (tablet light and dark); review mode's slide sheet (phone light and dark, and `phone-de-light`)                     | 5     |
 |      | Retaken, not new: the dashboard page's states in `build.visual.spec` (Task 18, the filter bar and tabs), the icons, tokens and form sections | –     |
-|      | `tv-safety`: the nine existing images byte-identical; only `studio-canvas-empty` and `-values` retaken (owner, 2026-12-23)                   | 0     |
+|      | `tv-safety`: nine byte-identical; retaken only `studio-canvas-empty`, `-values` (2026-12-23), `kiosk-widgets`, `studio-canvas-empty` (#1418) | 0     |
 |      | **Sum**                                                                                                                                      | 339   |
 
 Every engine's job stays under the budget in `ci.yml` (about 15 of its
