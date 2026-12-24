@@ -25,6 +25,21 @@ describe("pending edits", () => {
     expect(pending.count).toBe(0);
   });
 
+  it("a subscriber hears the start of tracked work", async () => {
+    // The state chip says "Checking…" as soon as a check starts (#1035).
+    const pending = pendingEdits();
+    const heard: number[] = [];
+    pending.subscribe(() => heard.push(pending.count));
+    let answer!: () => void;
+    const work = pending.track(
+      new Promise<void>((resolve) => (answer = resolve)),
+    );
+    expect(heard).toEqual([1]);
+    answer();
+    await work;
+    expect(heard).toEqual([1, 0]);
+  });
+
   it("stops counting work made moot, though its request is still out", async () => {
     const pending = pendingEdits();
     let current = true;
