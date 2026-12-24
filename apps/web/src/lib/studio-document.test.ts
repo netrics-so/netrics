@@ -297,7 +297,46 @@ describe("studio document reducer", () => {
     expect(state.version).toBe(4);
     expect(isDirty(state)).toBe(false);
     expect(state.selectedSlideId).toBe(ID(77));
-    expect(state.past).toEqual([]);
+    // A save is not an edit: the history stays, so Undo (a notice's too)
+    // still goes back from the saved version (web UI redesign, stage 5).
+    expect(state.past).toHaveLength(1);
+  });
+
+  it("revision advances on edit, undo, redo, discard, reload and saved, also with a full history", () => {
+    let state = initialStudioState(dashboard(), "en");
+    expect(state.revision).toBe(0);
+    const step = (action: StudioAction) => {
+      const before = state.revision;
+      state = run(state, action);
+      return state.revision - before;
+    };
+    // Selection and announcements are no change of the draft or history.
+    expect(step({ type: "selectSlide", slideId: ID(2) })).toBe(0);
+    expect(step({ type: "announce", text: "Hello" })).toBe(0);
+    // A full history (100 steps): the count is capped, the revision never.
+    for (let n = 0; n < 120; n += 1)
+      expect(
+        step({ type: "setProject", projectId: n % 2 === 0 ? ID(5) : null }),
+      ).toBe(1);
+    expect(state.past).toHaveLength(100);
+    expect(state.revision).toBe(120);
+    expect(step({ type: "rename", name: "Another" })).toBe(1);
+    expect(step({ type: "rename", name: "Another one" })).toBe(1);
+    expect(state.past).toHaveLength(100);
+    expect(step({ type: "undo" })).toBe(1);
+    expect(step({ type: "redo" })).toBe(1);
+    // Typing with one key undoes as one, but each keystroke is a change.
+    expect(step({ type: "rename", name: "A" })).toBe(1);
+    expect(step({ type: "discard" })).toBe(1);
+    expect(step({ type: "rename", name: "B" })).toBe(1);
+    expect(step({ type: "saved", dashboard: dashboard({ name: "B" }) })).toBe(
+      1,
+    );
+    expect(step({ type: "reload", dashboard: dashboard({ version: 9 }) })).toBe(
+      1,
+    );
+    // Nothing to undo: no change.
+    expect(step({ type: "undo" })).toBe(0);
   });
 
   it("reloads the server copy after a conflict", () => {
