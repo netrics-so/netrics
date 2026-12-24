@@ -100,10 +100,7 @@ export function InspectorRegion() {
         className="studio-page studio min-h-0 flex-1"
         style={{ height: "auto", minHeight: 0 }}
       >
-        <div
-          className="studio-inspector min-h-0 flex-1"
-          style={{ border: 0 }}
-        >
+        <div className="studio-inspector min-h-0 flex-1" style={{ border: 0 }}>
           {widget && customFormat ? (
             <p className="help format-scope-note">
               {formatsT("contentEverywhere", {
