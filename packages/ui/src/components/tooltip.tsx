@@ -4,6 +4,7 @@ import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import type { ReactElement, ReactNode } from "react";
 
 import type { NativeAttributes } from "#lib/native";
+import { usePortalContainer } from "#lib/portal-container";
 
 /*
  * Registry item (shadcn base-nova "tooltip", Base UI), restyled: an ink
@@ -47,6 +48,9 @@ export function Tooltip({
   closeOnClick,
   ...native
 }: TooltipProps) {
+  // Drawn on the body, or where a PortalContainer says (a full-screen
+  // layer's own subtree).
+  const container = usePortalContainer();
   return (
     <TooltipPrimitive.Root
       disabled={disabled}
@@ -62,7 +66,7 @@ export function Tooltip({
         closeOnClick={closeOnClick}
         render={children}
       />
-      <TooltipPrimitive.Portal>
+      <TooltipPrimitive.Portal container={container ?? undefined}>
         <TooltipPrimitive.Positioner
           side={side}
           sideOffset={8}

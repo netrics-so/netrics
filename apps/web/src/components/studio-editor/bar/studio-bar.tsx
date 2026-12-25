@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@netrics/ui/components/button";
 import {
@@ -63,6 +63,35 @@ function LiveMenuLine({ text, separate }: { text: string; separate: boolean }) {
   );
 }
 
+/**
+ * More's first items below 1,280 px when the devices read failed: the
+ * load error, and "Try again", which reads them again.
+ */
+function ScreensUnknownItems({
+  text,
+  retry,
+  retryText,
+  separate,
+}: {
+  text: string;
+  retry: () => void;
+  retryText: string;
+  separate: boolean;
+}) {
+  if (wideWindow()) return null;
+  return (
+    <>
+      <DropdownMenuItem disabled icon="screen">
+        {text}
+      </DropdownMenuItem>
+      <DropdownMenuItem icon="reset" onClick={retry}>
+        {retryText}
+      </DropdownMenuItem>
+      {separate ? <DropdownMenuSeparator /> : null}
+    </>
+  );
+}
+
 /** What the state chip says and how (spec "The top bar", item 4). */
 const CHIP: Record<UnsavedChip, { tone: StatusTone; busy: boolean }> = {
   saved: { tone: "neutral", busy: false },
@@ -108,6 +137,11 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
   const [shortcuts, setShortcuts] = useState(false);
   const live = useLiveLine(liveScreens ?? []);
   const storeUpdate = catalogs.storeUpdate;
+  // The devices read failed: the screens are unknown, said as such (not
+  // just no count and no live chip, which reads as "on no screen").
+  const devices = can.manageDevices ? catalogs.devices : null;
+  const screensUnknown = devices?.loadError ?? null;
+  const retryText = useT("workspace.routeStates")("retry");
 
   const saving = session.saving;
   const name = draft.name.trim() || t("untitled");
@@ -212,7 +246,19 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
         />
       )}
       <span className="min-w-2 flex-1" />
-      {liveScreens ? (
+      {screensUnknown && devices ? (
+        <span className="flex min-w-0 shrink items-center gap-1 max-wide:hidden">
+          <Tooltip content={screensUnknown}>
+            <StatusChip tone="warning">
+              {t("screensUnknown")}
+              <span className="sr-only">: {screensUnknown}</span>
+            </StatusChip>
+          </Tooltip>
+          <Button variant="ghost" size="small" onClick={devices.retry}>
+            {retryText}
+          </Button>
+        </span>
+      ) : liveScreens ? (
         <span className="flex min-w-0 shrink max-wide:hidden">
           <LiveIndicator screens={liveScreens} />
         </span>
@@ -289,7 +335,14 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
         <DropdownMenuContent>
           {/* Below 1,280 px the bar has no live chip: its line is More's
               first item. Read when the menu opens (it renders then only). */}
-          {liveScreens ? (
+          {screensUnknown && devices ? (
+            <ScreensUnknownItems
+              text={screensUnknown}
+              retry={devices.retry}
+              retryText={retryText}
+              separate={!compact}
+            />
+          ) : liveScreens ? (
             <LiveMenuLine text={live.names || live.text} separate={!compact} />
           ) : null}
           {compact ? (
@@ -404,6 +457,14 @@ export function StudioLayers() {
     dirty,
   } = useStudioModelContext();
   const stopPlaying = useCallback(() => setPlaying(false), [setPlaying]);
+  // The Studio's devices list failed to load: opening Show on screens
+  // (which reads its own) reads it again too, so the bar's count and live
+  // chip come back with it.
+  const devicesFailed = degradable.devices.loadError !== null;
+  const retryDevices = degradable.devices.retry;
+  useEffect(() => {
+    if (assigning && devicesFailed) retryDevices();
+  }, [assigning, devicesFailed, retryDevices]);
   return (
     <>
       {playing && slide ? (

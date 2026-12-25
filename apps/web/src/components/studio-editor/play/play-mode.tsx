@@ -18,6 +18,7 @@ import { Kbd } from "@netrics/ui/components/kbd";
 import { cn } from "@netrics/ui/lib/cn";
 import { useFinalFocus } from "@netrics/ui/lib/final-focus";
 import { inertOutside } from "@netrics/ui/lib/inert-outside";
+import { PortalContainer } from "@netrics/ui/lib/portal-container";
 import { useLayer } from "@netrics/ui/lib/layer-stack";
 
 import { LiveWidget } from "@/components/studio/slide-canvas";
@@ -36,7 +37,7 @@ import { useWakeLock } from "@/lib/use-screen";
 /** The Escape key as a key cap writes it (as the shortcut list does). */
 const ESCAPE_KEY = "Esc";
 
-/** How long the controls stay after the opening or a pointer move. */
+/** How long the controls stay after the opening, a pointer move, a tap or a key. */
 export const CONTROLS_SHOWN_MS = 3_000;
 
 /** Whether the person asked for reduced motion (read once, at opening). */
@@ -52,18 +53,22 @@ function prefersReducedMotion(): boolean {
 
 /**
  * Whether the controls show (spec "Play"): for 3 s after the opening and
- * after each pointer move, and while they hold the focus; with reduced
- * motion always (nothing fades).
+ * after each pointer move, tap or key, and while the pointer rests on
+ * them or they hold the focus; with reduced motion always (nothing
+ * fades).
  */
 function useControlsShown(): {
   shown: boolean;
   reveal: () => void;
   focusIn: () => void;
   focusOut: () => void;
+  hoverIn: () => void;
+  hoverOut: () => void;
 } {
   const [reduced] = useState(prefersReducedMotion);
   const [recent, setRecent] = useState(true);
   const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reveal = useCallback(() => {
     setRecent(true);
@@ -77,11 +82,16 @@ function useControlsShown(): {
     };
   }, [reveal]);
   return {
-    shown: reduced || recent || focused,
+    shown: reduced || recent || focused || hovered,
     reveal,
     focusIn: useCallback(() => setFocused(true), []),
     focusOut: useCallback(() => {
       setFocused(false);
+      reveal();
+    }, [reveal]),
+    hoverIn: useCallback(() => setHovered(true), []),
+    hoverOut: useCallback(() => {
+      setHovered(false);
       reveal();
     }, [reveal]),
   };
@@ -180,6 +190,7 @@ export function PlayMode({
 }) {
   const t = useT("studio.play");
   const root = useRef<HTMLDivElement>(null);
+  const controlsGroup = useRef<HTMLDivElement>(null);
   const controls = useRef<SlidePlayerControls | null>(null);
   const { settings } = document;
   const slides = useMemo(
@@ -240,6 +251,7 @@ export function PlayMode({
   // Arrows step, Space pauses, Escape ends. A focused control's own Space
   // presses it (and Enter, which is not handled here).
   const onKey = (event: KeyboardEvent) => {
+    bar.reveal();
     const onButton =
       event.target instanceof HTMLElement &&
       event.target.closest("button") !== null;
@@ -280,6 +292,13 @@ export function PlayMode({
   const stillReason =
     count === 0 ? t("noneShown") : count === 1 ? t("onlyOne") : null;
 
+  // A tap on the faded bar only shows it: the control under the finger
+  // (it takes no pointer while faded) does not also run.
+  const swallowClick = useRef(false);
+  // Where the controls' tooltips draw: inside the layer, since full
+  // screen shows only its subtree (PortalContainer).
+  const [tooltipHost, setTooltipHost] = useState<HTMLElement | null>(null);
+
   const layer = (
     <div
       ref={root}
@@ -289,6 +308,13 @@ export function PlayMode({
       tabIndex={-1}
       className="fixed inset-0 z-(--z-layer) outline-none"
       onPointerMove={bar.reveal}
+      onPointerDownCapture={(event) => {
+        const inBar =
+          event.target instanceof Node &&
+          controlsGroup.current?.contains(event.target) === true;
+        swallowClick.current = !bar.shown && inBar;
+        bar.reveal();
+      }}
       onKeyDown={(event) => onKey(event.nativeEvent)}
     >
       <div className="play-mode">
@@ -315,70 +341,88 @@ export function PlayMode({
           />
         </div>
       </div>
+      <PortalContainer value={tooltipHost}>
+        <div
+          ref={controlsGroup}
+          role="group"
+          aria-label={t("controls")}
+          onPointerEnter={bar.hoverIn}
+          onPointerLeave={bar.hoverOut}
+          onClickCapture={(event) => {
+            if (!swallowClick.current) return;
+            swallowClick.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onFocus={bar.focusIn}
+          onBlur={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null)
+            )
+              bar.focusOut();
+          }}
+          // Faded out, it stays in the page: read out, reached by Tab (which
+          // shows it again).
+          data-hidden={bar.shown ? undefined : ""}
+          className={cn(
+            // Above the player's root (tv.css gives `.play-mode` z-index 100).
+            "fixed bottom-6 left-1/2 z-[101] flex h-12 max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 rounded-full bg-surface/90 py-1 pr-1 pl-4 text-sm text-ink shadow-layer",
+            "transition-opacity duration-base ease-standard data-hidden:pointer-events-none data-hidden:opacity-0",
+          )}
+        >
+          <span
+            aria-live="polite"
+            className="mr-1 min-w-0 truncate whitespace-nowrap tabular-nums"
+          >
+            {count > 0
+              ? t("position", {
+                  number: Math.min(index, count - 1) + 1,
+                  count,
+                  paused: paused && count > 1 ? "yes" : "no",
+                })
+              : ""}
+          </span>
+          <IconButton
+            variant="ghost"
+            icon="chevron-left"
+            label={t("previous")}
+            onClick={() => step(-1)}
+            disabled={stillReason !== null}
+            disabledReason={stillReason ?? undefined}
+          />
+          <IconButton
+            variant="ghost"
+            icon={paused ? "play" : "pause"}
+            label={paused ? t("resume") : t("pause")}
+            onClick={() => setPaused((value) => !value)}
+            disabled={stillReason !== null}
+            disabledReason={stillReason ?? undefined}
+          />
+          <IconButton
+            variant="ghost"
+            icon="chevron-right"
+            label={t("next")}
+            onClick={() => step(1)}
+            disabled={stillReason !== null}
+            disabledReason={stillReason ?? undefined}
+          />
+          <Button
+            variant="secondary"
+            size="small"
+            onClick={onClose}
+            aria-keyshortcuts="Escape"
+            className="ml-1 shrink-0"
+          >
+            {t("exit")}
+            <Kbd aria-hidden="true">{ESCAPE_KEY}</Kbd>
+          </Button>
+        </div>
+      </PortalContainer>
+      {/* The controls' tooltips and disabled reasons, above the player. */}
       <div
-        role="group"
-        aria-label={t("controls")}
-        onFocus={bar.focusIn}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-            bar.focusOut();
-        }}
-        // Faded out, it stays in the page: read out, reached by Tab (which
-        // shows it again).
-        data-hidden={bar.shown ? undefined : ""}
-        className={cn(
-          // Above the player's root (tv.css gives `.play-mode` z-index 100).
-          "fixed bottom-6 left-1/2 z-[101] flex h-12 max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 rounded-full bg-surface/90 py-1 pr-1 pl-4 text-sm text-ink shadow-layer",
-          "transition-opacity duration-base ease-standard data-hidden:pointer-events-none data-hidden:opacity-0",
-        )}
-      >
-        <span
-          aria-live="polite"
-          className="mr-1 min-w-0 truncate whitespace-nowrap tabular-nums"
-        >
-          {count > 0
-            ? t("position", {
-                number: Math.min(index, count - 1) + 1,
-                count,
-                paused: paused && count > 1 ? "yes" : "no",
-              })
-            : ""}
-        </span>
-        <IconButton
-          variant="ghost"
-          icon="chevron-left"
-          label={t("previous")}
-          onClick={() => step(-1)}
-          disabled={stillReason !== null}
-          disabledReason={stillReason ?? undefined}
-        />
-        <IconButton
-          variant="ghost"
-          icon={paused ? "play" : "pause"}
-          label={paused ? t("resume") : t("pause")}
-          onClick={() => setPaused((value) => !value)}
-          disabled={stillReason !== null}
-          disabledReason={stillReason ?? undefined}
-        />
-        <IconButton
-          variant="ghost"
-          icon="chevron-right"
-          label={t("next")}
-          onClick={() => step(1)}
-          disabled={stillReason !== null}
-          disabledReason={stillReason ?? undefined}
-        />
-        <Button
-          variant="secondary"
-          size="small"
-          onClick={onClose}
-          aria-keyshortcuts="Escape"
-          className="ml-1 shrink-0"
-        >
-          {t("exit")}
-          <Kbd aria-hidden="true">{ESCAPE_KEY}</Kbd>
-        </Button>
-      </div>
+        ref={setTooltipHost}
+        className="pointer-events-none fixed inset-0 z-[102]"
+      />
     </div>
   );
   return createPortal(layer, window.document.body);

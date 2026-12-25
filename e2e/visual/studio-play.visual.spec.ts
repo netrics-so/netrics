@@ -45,6 +45,9 @@ const flyoutText = (v: Variant) =>
   (v.locale === "de" ? dashboardsDe : dashboardsEn)
     .showOnScreens as typeof dashboardsEn.showOnScreens;
 
+// Task 22 lifts the hiding of the rail, stage, inspector and bar, but
+// must keep `.play-mode .play-stage` hidden (or masked as a surface): it
+// is the live player (clock, live data), tv-safety's to check.
 const BEHIND_LAYER = `${RAIL}, ${STAGE}, aside:has(${INSPECTOR}), [data-testid="studio-bar"], .play-mode .play-stage, .play-mode .play-stage * { visibility: hidden !important; }`;
 
 const AXE_EXCLUDE = [...SURFACE_AXE_EXCLUDE, `${INSPECTOR} .studio-page`];
@@ -106,7 +109,8 @@ test.describe("studio-play-controls", () => {
         name: t.play.controls,
         exact: true,
       });
-      // "Slide 1 of 4": the position line is filled in.
+      // "Slide 2 of 2" (the second slide selected): the position line is
+      // filled in.
       await expect(controls).toContainText(/\d/);
       await snapLayer(page, v, "studio-play-controls", layer);
     });

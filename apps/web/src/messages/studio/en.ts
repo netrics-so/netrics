@@ -746,6 +746,7 @@ export const studioEn = {
         "{count, plural, one {# format to check} other {# formats to check}}",
       liveCount:
         "{count, plural, one {Live on # screen} other {Live on # screens}}",
+      screensUnknown: "Screens unknown",
       noScreensRole: "Your role cannot choose screens.",
       noChanges: "No changes to save.",
       waiting: "Waiting for a check to finish.",

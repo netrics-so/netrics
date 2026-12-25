@@ -164,10 +164,11 @@ describe("useStudioCatalogs", () => {
     expect(api.fetchDevices).not.toHaveBeenCalled();
   });
 
-  it("after onSaved the devices are read again and the live indicator follows", async () => {
+  it("reloadDevices reads the devices again, once more after a read that was running", async () => {
     // Show on screens saved (stage 5, Task 19): the Studio reads the
-    // devices again, so the screens that show this dashboard (the live
-    // indicator, the count on Show on screens) are the server's.
+    // devices again (StudioLayers calls this from the flyout's onSaved,
+    // studio-layers.test.tsx); the bar's count and live chip read the
+    // list (show-on-screens-journey: "(3)" becomes "(4)").
     const lobby = { ...device, dashboardId: "d2" } as Device;
     const hook = await mount({ ...FAILED, devices: [lobby] });
     const showing = () =>

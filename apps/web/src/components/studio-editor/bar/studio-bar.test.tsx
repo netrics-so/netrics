@@ -79,6 +79,8 @@ type Bar = {
   manageDevices?: boolean;
   name?: string;
   liveScreens?: string[] | null;
+  /** The Studio's devices read failed (with devices:manage). */
+  devicesFailed?: boolean;
 };
 
 /** The bar in a frame, on contexts made for the case. */
@@ -92,12 +94,21 @@ async function mountBar({
   manageDevices = true,
   name = "Sales",
   liveScreens = null,
+  devicesFailed = false,
 }: Bar = {}) {
+  const retryDevices = vi.fn();
   const studio = {
     workspaceId: ID(3),
     dashboardId: ID(4),
     can: { manageDevices, createGoals: true, publishData: true },
-    catalogs: { storeUpdate: null },
+    catalogs: {
+      storeUpdate: null,
+      devices: {
+        value: devicesFailed ? null : [],
+        loadError: devicesFailed ? "Screens could not be loaded." : null,
+        retry: retryDevices,
+      },
+    },
   } as unknown as StudioContextValue;
   const model = {
     state: { past: Array(past).fill({}), future: Array(future).fill({}) },
@@ -149,7 +160,7 @@ async function mountBar({
       </StudioModelProvider>
     </StudioProvider>,
   ));
-  return model;
+  return Object.assign(model, { retryDevices });
 }
 
 const bar = () =>
@@ -229,6 +240,24 @@ describe("the Studio's bar", () => {
     const show = button("Show on screens");
     expect(show.getAttribute("aria-disabled")).toBe("true");
     expect(reason(show)).toBe("Your role cannot choose screens.");
+  });
+
+  it("a failed devices read says the screens are unknown, with Try again", async () => {
+    // Not just absent: no count and no live chip could read as "on no
+    // screen" (Task 19, the old dialog's load error).
+    const model = await mountBar({ devicesFailed: true });
+    const unknown = [
+      ...bar().querySelectorAll('[data-slot="status-chip"]'),
+    ].find((chip) => chip.textContent?.startsWith("Screens unknown"));
+    expect(unknown?.getAttribute("data-tone")).toBe("warning");
+    expect(unknown?.textContent).toContain("Screens could not be loaded.");
+    await act(async () => button("Try again").click());
+    expect(model.retryDevices).toHaveBeenCalledOnce();
+    await unmount!();
+    // Read: no such line.
+    await mountBar({ liveScreens: [] });
+    expect(bar().textContent).not.toContain("Screens unknown");
+    expect(button("Try again")).toBeUndefined();
   });
 
   it("says the state in a polite chip", async () => {

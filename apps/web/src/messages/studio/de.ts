@@ -758,6 +758,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         "{count, plural, one {# Format zu prüfen} other {# Formate zu prüfen}}",
       liveCount:
         "{count, plural, one {Live auf # Bildschirm} other {Live auf # Bildschirmen}}",
+      screensUnknown: "Bildschirme unbekannt",
       noScreensRole: "Deine Rolle kann keine Bildschirme wählen.",
       noChanges: "Keine Änderungen zum Speichern.",
       waiting: "Wartet, bis eine Prüfung fertig ist.",

@@ -100,6 +100,8 @@ async function play(document: StudioDocument, start = ID(1)) {
 }
 const dialog = () =>
   window.document.querySelector<HTMLElement>('[role="dialog"]')!;
+/** The player's root (a tap lands on the player). */
+const root = () => window.document.querySelector<HTMLElement>(".play-mode")!;
 const position = () =>
   window.document.querySelector('[role="dialog"] [aria-live="polite"]')!
     .textContent;
@@ -250,6 +252,87 @@ describe("Play", () => {
       dialog().dispatchEvent(new Event("pointermove", { bubbles: true }));
     });
     expect(controls().hasAttribute("data-hidden")).toBe(false);
+  });
+
+  /** A pointer event of `type` (jsdom has no PointerEvent). */
+  const pointer = (
+    type: string,
+    target: Element,
+    pointerType = "touch",
+    relatedTarget: Element | null = null,
+  ) =>
+    act(async () => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        relatedTarget,
+      });
+      Object.defineProperty(event, "pointerType", { value: pointerType });
+      target.dispatchEvent(event);
+    });
+
+  it("a tap shows the faded controls again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await play(document_([slide(1), slide(2)]));
+    await act(async () => vi.advanceTimersByTime(3_000));
+    expect(controls().hasAttribute("data-hidden")).toBe(true);
+    // A tap that does not move: pointerdown, no pointermove.
+    await pointer("pointerdown", root());
+    expect(controls().hasAttribute("data-hidden")).toBe(false);
+  });
+
+  it("the first tap on the faded bar only shows it: the control under the finger does nothing", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await play(document_([slide(1), slide(2)]));
+    await act(async () => vi.advanceTimersByTime(3_000));
+    const next = control(t.next)!;
+    await pointer("pointerdown", next);
+    await act(async () => next.click());
+    expect(position()).toBe("Slide 1 of 2");
+    expect(controls().hasAttribute("data-hidden")).toBe(false);
+    // Shown, the next tap is Next's.
+    await pointer("pointerdown", next);
+    await act(async () => next.click());
+    expect(position()).toBe("Slide 2 of 2");
+  });
+
+  it("a key shows the faded controls again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await play(document_([slide(1), slide(2)]));
+    await act(async () => vi.advanceTimersByTime(3_000));
+    await press("Shift");
+    expect(controls().hasAttribute("data-hidden")).toBe(false);
+  });
+
+  it("the controls stay while the pointer rests on them", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await play(document_([slide(1), slide(2)]));
+    // React derives enter from the "out" of what the pointer left.
+    await pointer("pointerout", dialog(), "mouse", control(t.next)!);
+    await act(async () => vi.advanceTimersByTime(10_000));
+    expect(controls().hasAttribute("data-hidden")).toBe(false);
+    // Off them, the bar fades 3 s later.
+    await pointer("pointerout", control(t.next)!, "mouse", root());
+    await act(async () => vi.advanceTimersByTime(3_000));
+    expect(controls().hasAttribute("data-hidden")).toBe(true);
+  });
+
+  it("a disabled control's reason is drawn inside the layer (full screen shows only it)", async () => {
+    await play(document_([slide(1), slide(2)], false));
+    const next = control(t.next)!;
+    await act(async () => {
+      next.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const tip = window.document.querySelector('[data-slot="tooltip-content"]');
+    expect(tip?.textContent).toContain(t.onlyOne);
+    expect(dialog().contains(tip)).toBe(true);
   });
 
   it("the controls stay while they hold the focus", async () => {
