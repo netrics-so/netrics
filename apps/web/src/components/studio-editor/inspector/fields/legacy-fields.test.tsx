@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
+import type { DashboardWidget } from "@netrics/contracts";
 
 import { ImageLibrary } from "../../image-picker";
 import { WIDGET_TYPES } from "@netrics/domain";
@@ -23,56 +23,12 @@ import { renderI18n } from "@/lib/i18n/test-render";
 // rendered through legacy-fields.tsx (the Data and Style parts). The
 // frame's cases (the head, the Title, the fit check) are in
 // ../widget-inspector.test.tsx. Each family's rebuild (Tasks 14 to 17)
-// moves its cases to its own test.
+// moves its cases to its own test (Task 14: the metric family's to
+// metric-fields.test.tsx).
 
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const noop = () => undefined;
-
-const downloads = {
-  connectionId: ID(9),
-  connectionName: "App Store",
-  key: "downloads",
-  name: "Downloads",
-  description: "First-time downloads.",
-  kind: "counter",
-  unit: "count",
-  granularity: "day",
-  dimensions: ["resource", "territory"],
-  aggregations: ["sum", "avg"],
-  better: "higher",
-  role: "primary",
-} as WorkspaceMetric;
-const proceeds = {
-  ...downloads,
-  key: "proceeds",
-  name: "Proceeds",
-  unit: "currency_minor",
-  dimensions: ["resource", "currency"],
-  aggregations: ["sum"],
-} as WorkspaceMetric;
-const rating = {
-  ...downloads,
-  key: "rating",
-  name: "Average rating",
-  kind: "gauge",
-  dimensions: [],
-  aggregations: ["last"],
-} as WorkspaceMetric;
-
-const binding = {
-  title: null,
-  connectionId: ID(9),
-  metricKey: "downloads",
-  aggregation: "sum" as const,
-  period: "last_30_days" as const,
-  dimensions: {},
-  displayCurrency: null,
-  resourceName: null,
-  allResourcesName: "All apps",
-};
-
-const place = { x: 0, y: 0, w: 4, h: 3 };
 
 function render(
   widget: DashboardWidget,
@@ -81,7 +37,7 @@ function render(
   const props: WidgetPanelProps = {
     widget,
     workspaceId: ID(3),
-    metrics: [downloads, proceeds, rating],
+    metrics: [],
     images: [
       {
         id: ID(50),
@@ -105,100 +61,6 @@ function render(
 }
 
 describe("the families\u2019 old fields", () => {
-  it("binds a metric widget to a connection, metric, aggregation and period", () => {
-    const html = render({
-      type: "metric",
-      id: ID(11),
-      ...place,
-      ...binding,
-      options: { showSparkline: true, showChange: false },
-    });
-    expect(html).toContain('<label for="widget-connection">Connection</label>');
-    expect(html).toContain('<label for="widget-metric">Metric</label>');
-    expect(html).toContain("Downloads (per territory)");
-    expect(html).toContain('<option value="avg">Average</option>');
-    expect(html).toContain(
-      '<option value="last_90_days">Last 90 days</option>',
-    );
-    // Periods to date sit before the rolling period of their length.
-    expect(html).toMatch(
-      /value="this_week">This week<\/option><option value="last_7_days">/,
-    );
-    expect(html).toContain(
-      '<option value="this_quarter">This quarter</option>',
-    );
-    expect(html).toContain('<option value="this_year">This year</option>');
-    expect(html).toContain("Sparkline");
-    expect(html).toMatch(/<input type="checkbox" checked=""\/>Sparkline/);
-    expect(html).toMatch(
-      /<input type="checkbox"\/>Change against the previous period/,
-    );
-    // The other dimension can be filtered; the description helps.
-    expect(html).toContain(
-      '<label for="widget-filter-territory">Territory</label>',
-    );
-    expect(html).toContain("First-time downloads.");
-    // A gauge without dimensions cannot become a bar: the type says why.
-    expect(html).not.toContain("cannot be broken down");
-    // The source with its colour square; period and aggregation side by side.
-    expect(html).toMatch(
-      /<span class="field-swatch-row"><span class="field-swatch" aria-hidden="true"><\/span><select id="widget-connection"/,
-    );
-    expect(html).toMatch(
-      /<div class="field-pair"><div class="field"><label for="widget-period">/,
-    );
-  });
-
-  it("offers currencies for amounts: workspace, converted or exact", () => {
-    const html = render({
-      type: "metric",
-      id: ID(11),
-      ...place,
-      ...binding,
-      metricKey: "proceeds",
-      dimensions: { currency: "JPY" },
-      options: { showSparkline: true, showChange: true },
-    });
-    expect(html).toContain('<label for="widget-currency">Currency</label>');
-    expect(html).toContain("Workspace: converted to EUR (≈)");
-    expect(html).toContain(
-      '<option value="convert:USD">Converted to USD</option>',
-    );
-    expect(html).toContain('<option value="only:JPY" selected="">JPY</option>');
-  });
-
-  it("groups a bar by the metric's dimensions with a bar count", () => {
-    const html = render({
-      type: "bar",
-      id: ID(11),
-      ...place,
-      ...binding,
-      options: { groupBy: "territory", limit: 7 },
-    });
-    expect(html).toContain('<label for="widget-group-by">Group by</label>');
-    expect(html).toContain('<option value="resource">Resource</option>');
-    expect(html).toContain(
-      '<option value="territory" selected="">Territory</option>',
-    );
-    expect(html).toContain("Bars shown: 7");
-    // It does not filter on what it groups by.
-    expect(html).not.toContain("widget-filter-territory");
-    // Only metrics that can be broken down are listed.
-    expect(html).not.toContain("Average rating");
-  });
-
-  it("toggles the previous period and axis of a line", () => {
-    const html = render({
-      type: "line",
-      id: ID(11),
-      ...place,
-      ...binding,
-      options: { showPrevious: false, showAxis: true },
-    });
-    expect(html).toMatch(/<input type="checkbox"\/>Previous period \(dashed\)/);
-    expect(html).toMatch(/<input type="checkbox" checked=""\/>Axis labels/);
-  });
-
   it("edits a clock's time zone, hours and date", () => {
     const html = render({
       type: "clock",
@@ -282,23 +144,6 @@ describe("the families\u2019 old fields", () => {
       '<option value="cover" selected="">Fill the widget, cropped (cover)</option>',
     );
     expect(html).toContain("Workspace images (1)");
-  });
-
-  it("shows filters as removable chips with + add", () => {
-    const html = render({
-      type: "metric",
-      id: ID(11),
-      ...place,
-      ...binding,
-      dimensions: { territory: "DE" },
-      options: { showSparkline: true, showChange: false },
-    });
-    expect(html).toContain('<span class="filter-chip">Territory = DE');
-    expect(html).toContain('aria-label="Remove the filter on Territory"');
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain(">+ add</button>");
-    // The pickers wait for + add while a filter is set.
-    expect(html).not.toContain("widget-filter-territory");
   });
 
   it("never offers to delete an image the draft uses", () => {

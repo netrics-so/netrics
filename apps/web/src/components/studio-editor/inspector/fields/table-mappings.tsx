@@ -1,17 +1,10 @@
 "use client";
 
-import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Field } from "@netrics/ui/components/field";
 import { Select } from "@netrics/ui/components/select";
 import { FieldGroup } from "@netrics/ui/components/field-group";
-import { Input } from "@netrics/ui/components/input";
-import { Fragment } from "react";
 
-import {
-  tableRefKey,
-  type DashboardDataFilter,
-  type DashboardFilterExclusion,
-} from "@netrics/domain";
+import { tableRefKey, type DashboardDataFilter } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
 import type { BindableTable } from "@/lib/studio-tables";
@@ -19,8 +12,8 @@ import type { BindableTable } from "@/lib/studio-tables";
 /*
  * How the dashboard's shared filters meet a measure widget (spec "Per
  * type", the measure rows; web UI redesign, stage 5, Task 15): the field
- * each filter narrows on a bound table (#947, ADR 0032 §4), and which
- * filters apply to the widget, with the reason one does not.
+ * each filter narrows on a bound table (#947, ADR 0032 §4). Which
+ * filters apply to the widget is `FilterExclusions` (Task 14).
  */
 
 /** "Not mapped" as a Select value (never ""). */
@@ -30,7 +23,7 @@ const NONE = ":none";
  * The shared filters on the bound table: per filter a `Select` of the
  * table's fields of the filter's type. Proposals made when the table was
  * chosen show here as chosen; a filter without a field needs one, or is
- * turned off for the widget with a reason (`MeasureExclusions`). A mapped
+ * turned off for the widget with a reason (`FilterExclusions`). A mapped
  * field the table lost stays listed, so the mapping can be removed.
  */
 export function TableFilterMappings({
@@ -109,78 +102,6 @@ export function TableFilterMappings({
               }
             />
           </Field>
-        );
-      })}
-    </FieldGroup>
-  );
-}
-
-/**
- * Which shared filters apply to the widget: a `Checkbox` per filter (a
- * fixed scope always applies), and for one turned off the reason, which
- * starts as "Independent total; this filter does not apply.".
- */
-export function MeasureExclusions({
-  filters,
-  exclusions,
-  onChange,
-}: {
-  filters: readonly DashboardDataFilter[];
-  exclusions: readonly DashboardFilterExclusion[];
-  onChange: (value: DashboardFilterExclusion[]) => void;
-}) {
-  const t = useT("data.dashboard");
-  const fields = useT("studio.fields.measure");
-  if (!filters.length) return null;
-  return (
-    <FieldGroup label={t("applicability")} description={t("applicabilityHint")}>
-      {filters.map((filter) => {
-        const excluded = exclusions.find(
-          (exclusion) => exclusion.filterId === filter.id,
-        );
-        return (
-          <Fragment key={filter.id}>
-            <Checkbox
-              label={filter.name}
-              checked={!excluded}
-              disabled={
-                filter.fixedValue !== undefined && filter.fixedValue !== null
-              }
-              disabledReason={fields("fixedScope")}
-              onCheckedChange={(checked) =>
-                onChange(
-                  checked
-                    ? exclusions.filter(
-                        (exclusion) => exclusion.filterId !== filter.id,
-                      )
-                    : [
-                        ...exclusions,
-                        {
-                          filterId: filter.id,
-                          reason: t("independentTotal"),
-                        },
-                      ],
-                )
-              }
-            />
-            {excluded ? (
-              <Field label={t("exclusionReason", { name: filter.name })}>
-                <Input
-                  value={excluded.reason}
-                  maxLength={200}
-                  onChange={(event) =>
-                    onChange(
-                      exclusions.map((exclusion) =>
-                        exclusion.filterId === filter.id
-                          ? { ...exclusion, reason: event.target.value }
-                          : exclusion,
-                      ),
-                    )
-                  }
-                />
-              </Field>
-            ) : null}
-          </Fragment>
         );
       })}
     </FieldGroup>

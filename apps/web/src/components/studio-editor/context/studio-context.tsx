@@ -119,6 +119,22 @@ export function useCatalogLoadError(
 }
 
 /**
+ * A degradable list's load error with its retry inside the Studio, null
+ * while the list is there (and outside the Studio): for a rebuilt control
+ * that shows the error itself, as a package field's line with "Try
+ * again" (web UI redesign, stage 5, Task 14: the Currency field).
+ */
+export function useCatalogFailure(
+  catalog: keyof StudioDegradableCatalogs,
+): { loadError: string; retry: () => void } | null {
+  const entry: StudioCatalog<unknown> | undefined =
+    useContext(StudioContext)?.catalogs[catalog];
+  return entry?.loadError
+    ? { loadError: entry.loadError, retry: entry.retry }
+    : null;
+}
+
+/**
  * A degradable list's load error, where the control that needs it is
  * (spec "States": the Project field, Show on screens, the Currency field,
  * the Goal field), with "Try again". Nothing outside the Studio (a control

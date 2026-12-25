@@ -17,8 +17,6 @@ import {
   timeDimensions,
 } from "@/lib/studio-items";
 
-import { FilterExclusions } from "./inspector/fields/filter-exclusions";
-
 type ItemsWidget = Extract<DashboardWidget, { type: "items" }>;
 
 /**
@@ -229,11 +227,6 @@ export function ItemsFields({
         />
         {t("showTime")}
       </label>
-      <FilterExclusions
-        filters={filters}
-        exclusions={widget.binding.exclusions}
-        onChange={(exclusions) => update({ exclusions })}
-      />
     </fieldset>
   );
 }

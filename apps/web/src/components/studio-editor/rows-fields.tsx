@@ -55,7 +55,6 @@ import {
   usePreparationVersions,
   type PreparationVersion,
 } from "@/lib/use-preparation-versions";
-import { FilterExclusions } from "./inspector/fields/filter-exclusions";
 import {
   MeasureSourcePicker,
   TableFilterMappings,
@@ -636,11 +635,6 @@ export function RowsFields({
               }
             />
           ) : null}
-          <FilterExclusions
-            filters={filters}
-            exclusions={binding.exclusions}
-            onChange={(exclusions) => update({ exclusions })}
-          />
         </>
       )}
     </fieldset>

@@ -4,11 +4,27 @@ import { Fragment, type ReactNode } from "react";
 
 import type { WidgetType } from "@netrics/domain";
 
+import type { DashboardWidget } from "@netrics/contracts";
+
 import { useStudioModelContext } from "../../context/studio-model";
+import { findMetric, type CompareWidget } from "@/lib/studio-inspector";
 import { isTableMeasureWidget } from "@/lib/studio-tables";
+import type { DataWidget } from "@/lib/studio-widgets";
 
 import { WIDGET_TABS, type FieldGroup } from "../widget-tabs";
+import {
+  CompareDataFields,
+  CompareFormatFields,
+  CompareSaveMeasure,
+  CompareStyleFields,
+} from "./compare-fields";
+import { WidgetExclusions } from "./filter-exclusions";
 import { MeasureFormats } from "./measure-formats";
+import {
+  MetricDataFields,
+  MetricGrouping,
+  MetricStyleFields,
+} from "./metric-fields";
 import {
   MeasureSourceField,
   ModelMeasureDataFields,
@@ -156,12 +172,102 @@ function MeasureFormatsGroup({ props }: { props: WidgetPanelProps }) {
   );
 }
 
+/** Task 14: the metric family's binding with its filters. */
+function MetricData({ props }: { props: WidgetPanelProps }) {
+  const widget = props.widget as DataWidget;
+  return (
+    <MetricDataFields
+      widget={widget}
+      metric={findMetric(props.metrics, widget)}
+      metrics={props.metrics}
+      workspaceId={props.workspaceId}
+      currency={props.currency}
+      connections={props.connections}
+      dispatch={props.dispatch}
+    />
+  );
+}
+
+/** Task 14: a bar's or table's grouping. */
+function Grouping({ props }: { props: WidgetPanelProps }) {
+  const { slide } = useStudioModelContext();
+  const { widget } = props;
+  if (widget.type !== "bar" && widget.type !== "table") return null;
+  return (
+    <MetricGrouping
+      widget={widget}
+      metric={findMetric(props.metrics, widget as DataWidget)}
+      workspaceId={props.workspaceId}
+      slideId={slide?.id ?? null}
+      dispatch={props.dispatch}
+    />
+  );
+}
+
+type Of<T extends DashboardWidget["type"]> = Extract<
+  DashboardWidget,
+  { type: T }
+>;
+
+/** The metric family's groups (each type draws those its tabs list). */
+const METRIC_FAMILY: Family = {
+  binding: (props) => <MetricData key={props.widget.id} props={props} />,
+  grouping: (props) => <Grouping key={props.widget.id} props={props} />,
+  exclusions: (props) => (
+    <WidgetExclusions key={props.widget.id} props={props} />
+  ),
+  style: (props) => (
+    <MetricStyleFields
+      key={props.widget.id}
+      widget={props.widget as Of<"metric" | "line" | "bar" | "table">}
+      dispatch={props.dispatch}
+    />
+  ),
+};
+
+/** A compare widget's groups. */
+const COMPARE: Family = {
+  compare: (props) => (
+    <CompareDataFields
+      key={props.widget.id}
+      {...props}
+      widget={props.widget as CompareWidget}
+    />
+  ),
+  compareFormat: (props) => (
+    <CompareFormatFields
+      key={props.widget.id}
+      {...props}
+      widget={props.widget as CompareWidget}
+    />
+  ),
+  exclusions: (props) => (
+    <WidgetExclusions key={props.widget.id} props={props} />
+  ),
+  saveMeasure: (props) => (
+    <CompareSaveMeasure {...props} widget={props.widget as CompareWidget} />
+  ),
+  compareChange: (props) => (
+    <CompareStyleFields
+      key={props.widget.id}
+      {...props}
+      widget={props.widget as CompareWidget}
+    />
+  ),
+};
+
 /** A rebuilt family: what each of its field groups draws. */
 type Family = Partial<
   Record<FieldGroup, (props: WidgetPanelProps) => ReactNode>
 >;
 
 const FAMILIES: Partial<Record<WidgetType, Family>> = {
+  // Task 14: the metric family and compare.
+  metric: METRIC_FAMILY,
+  line: METRIC_FAMILY,
+  bar: METRIC_FAMILY,
+  table: METRIC_FAMILY,
+  compare: COMPARE,
   // Task 15: measures, bound to a model or to a table.
   measure: {
     measure: (props) => <MeasureData key={props.widget.id} props={props} />,

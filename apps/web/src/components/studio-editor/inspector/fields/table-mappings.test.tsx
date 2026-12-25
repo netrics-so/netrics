@@ -1,14 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 
-import type {
-  DashboardDataFilter,
-  DashboardFilterExclusion,
-} from "@netrics/domain";
+import type { DashboardDataFilter } from "@netrics/domain";
 
 import { mountI18n } from "@/lib/i18n/test-render";
-import { click } from "@/test/interact";
-import { accessibleDescription, byRole, queryByRole } from "@/test/roles";
+import { byRole, queryByRole } from "@/test/roles";
 
 import {
   choicesOf,
@@ -17,11 +13,11 @@ import {
   tables,
   tableWidget as widget,
 } from "./measure-fixtures";
-import { MeasureExclusions, TableFilterMappings } from "./table-mappings";
+import { TableFilterMappings } from "./table-mappings";
 
 // Moved from table-measure-fields.test.tsx (web UI redesign, stage 5,
-// Task 15): shared filters on a table (#947, ADR 0032 §4), and which of
-// them apply.
+// Task 15): shared filters on a table (#947, ADR 0032 §4). Which of them
+// apply: filter-exclusions.test.tsx.
 
 let mounted: { unmount(): Promise<void> } | null = null;
 afterEach(async () => {
@@ -113,57 +109,5 @@ describe("shared filters on a table (#947, ADR 0032 §4)", () => {
     expect(byRole("combobox", "Region").textContent).toContain(
       "region (not in the table)",
     );
-  });
-});
-
-describe("which shared filters apply", () => {
-  it("a fixed scope cannot be turned off, and says why", async () => {
-    mounted = await mountI18n(
-      <MeasureExclusions
-        filters={[
-          { ...filters[0]!, fixedValue: { kind: "values", values: ["DE"] } },
-        ]}
-        exclusions={[]}
-        onChange={() => {}}
-      />,
-    );
-    const country = byRole("checkbox", "Country");
-    expect(
-      country.getAttribute("aria-disabled") ??
-        country.getAttribute("data-disabled"),
-    ).not.toBeNull();
-    expect(accessibleDescription(country)).toContain(
-      "A fixed scope always applies.",
-    );
-  });
-
-  it("turns one off with a reason, and back on", async () => {
-    let exclusions: DashboardFilterExclusion[] = [];
-    mounted = await mountI18n(
-      <MeasureExclusions
-        filters={filters}
-        exclusions={exclusions}
-        onChange={(next) => (exclusions = next)}
-      />,
-    );
-    const group = byRole("group", "Shared filter applicability");
-    await click(byRole("checkbox", "Day", group));
-    expect(exclusions).toEqual([
-      {
-        filterId: "day",
-        reason: "Independent total; this filter does not apply.",
-      },
-    ]);
-    await mounted.unmount();
-    mounted = await mountI18n(
-      <MeasureExclusions
-        filters={filters}
-        exclusions={exclusions}
-        onChange={(next) => (exclusions = next)}
-      />,
-    );
-    expect(queryByRole("textbox", "Why Day does not apply")).not.toBeNull();
-    await click(byRole("checkbox", "Day"));
-    expect(exclusions).toEqual([]);
   });
 });

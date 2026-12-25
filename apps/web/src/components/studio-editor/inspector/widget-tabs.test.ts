@@ -32,13 +32,18 @@ const TODAY: Record<WidgetType, readonly FieldGroup[]> = {
     "exclusions",
     "style",
   ],
+  // Today's compare options drew the format, the ratio label and the
+  // change, and its fields "Save as measure": Task 14 makes them groups
+  // of their own.
   compare: [
     "type",
     "position",
     "fitCheck",
     "compare",
+    "compareFormat",
     "exclusions",
-    "compareOptions",
+    "saveMeasure",
+    "compareChange",
   ],
   gauge: ["type", "position", "fitCheck", "goal", "exclusions", "style"],
   review: [
@@ -54,9 +59,11 @@ const TODAY: Record<WidgetType, readonly FieldGroup[]> = {
   // Today's measure fieldset also drew the view and the number formats:
   // Task 15 makes them groups of their own.
   measure: ["type", "position", "fitCheck", "measure", "view", "formats"],
-  items: ["type", "position", "fitCheck", "items"],
-  rows: ["type", "position", "fitCheck", "rows"],
-  state: ["type", "position", "fitCheck", "state"],
+  // Today's items, rows and state fieldsets also drew FilterExclusions:
+  // Task 14 makes it a group of its own.
+  items: ["type", "position", "fitCheck", "items", "exclusions"],
+  rows: ["type", "position", "fitCheck", "rows", "exclusions"],
+  state: ["type", "position", "fitCheck", "state", "exclusions"],
   text: ["type", "position", "fitCheck", "text"],
   clock: ["type", "position", "fitCheck", "clock"],
   countdown: ["type", "position", "fitCheck", "countdown"],

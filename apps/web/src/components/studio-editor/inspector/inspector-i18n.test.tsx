@@ -112,16 +112,14 @@ describe("the Studio in German", () => {
     expect(byRole("combobox", "Typ", inspector()).textContent).toContain(
       "Metrik",
     );
-    // Done in the footer (the metric's old filter pickers have their own).
-    expect(allByRole("button", "Fertig", inspector()).length).toBeGreaterThan(
-      0,
-    );
+    expect(byRole("button", "Fertig", inspector())).toBeDefined();
     expect(byRole("button", "Widget löschen", inspector())).toBeDefined();
     expect(byRole("button", "Widget-Aktionen", inspector())).toBeDefined();
-    // The old fields, in German too (until Task 14).
-    expect(inspector().textContent).toContain("Verbindung");
+    // The metric's fields, in German too (Task 14).
+    expect(byRole("combobox", "Quelle", inspector())).toBeDefined();
+    expect(byRole("combobox", "Zeitraum", inspector())).toBeDefined();
     expect(inspector().textContent).not.toMatch(
-      /Connection|Period|Delete widget|Content changes/,
+      /Connection|Source|Period|Delete widget|Content changes/,
     );
   });
 });

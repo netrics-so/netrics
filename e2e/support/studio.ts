@@ -594,3 +594,37 @@ export function filterSourceField(
     })
     .getByRole("combobox", { name: source, exact: true });
 }
+
+// ── Task 14: the metric family's and a compare widget's fields ─────────
+
+/** A field of the metric binding (Data tab) by its catalog name. */
+export function metricField(
+  page: Page,
+  locale: Locale,
+  name: "source" | "metric" | "aggregation" | "period" | "currency",
+): Locator {
+  return inspectorFields(page).getByRole("combobox", {
+    name: studio(locale).fields.metric[name],
+    exact: true,
+  });
+}
+
+/** A compare widget's side: the section "Top" or "Bottom". */
+export function compareSide(
+  page: Page,
+  locale: Locale,
+  side: "top" | "bottom",
+): Locator {
+  return inspectorFields(page).getByRole("group", {
+    name: studio(locale).fields.compare[side],
+    exact: true,
+  });
+}
+
+/** A compare widget's "Save as measure" section. */
+export function saveAsMeasure(page: Page, locale: Locale): Locator {
+  return inspectorFields(page).getByRole("group", {
+    name: studio(locale).fields.compare.saveTitle,
+    exact: true,
+  });
+}

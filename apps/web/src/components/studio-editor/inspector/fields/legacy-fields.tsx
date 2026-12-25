@@ -5,19 +5,14 @@ import { Fragment, type ReactNode } from "react";
 import type { DashboardWidget } from "@netrics/contracts";
 import type { WidgetType } from "@netrics/domain";
 
-import { findMetric } from "@/lib/studio-inspector";
-import type { DataWidget } from "@/lib/studio-widgets";
-
 import { ItemsFields } from "../../items-fields";
 import { RowsFields } from "../../rows-fields";
 import { StateFields } from "../../state-fields";
 import { ClockStyleFields } from "./clock-fields";
-import { CompareDataFields, CompareStyleFields } from "./compare-fields";
 import { CountdownStyleFields } from "./countdown-fields";
-import { FilterExclusions } from "./filter-exclusions";
+import { WidgetExclusions } from "./filter-exclusions";
 import { GaugeDataFields, GaugeStyleFields } from "./gauge-fields";
 import { ImageWidgetStyleFields } from "./image-widget-fields";
-import { DataFields, MetricStyleFields } from "./metric-fields";
 import { ReviewDataFields } from "./review-fields";
 import { StatusStyleFields } from "./status-fields";
 import { TextStyleFields } from "./text-fields";
@@ -61,94 +56,28 @@ type Of<T extends WidgetType> = WidgetPanelProps & {
  * it sits in is the one `WIDGET_TABS` gives those groups, so the table is
  * what the screen renders from. A part that draws several groups needs
  * them in one tab until its family is rebuilt (`legacy-fields.test.tsx`).
+ * A part already rebuilt on the package that an old family shares
+ * (`rebuilt`, the exclusions) is drawn outside the legacy wrapper.
  */
 export type LegacyPart = {
   groups: readonly FieldGroup[];
   render: (props: WidgetPanelProps) => ReactNode;
+  rebuilt?: true;
 };
 
-/** Which shared filters apply: after a data widget's own fields. */
-function exclusions(props: WidgetPanelProps) {
-  const { widget, dispatch } = props;
-  return (
-    <FilterExclusions
-      filters={props.dataFilters ?? []}
-      exclusions={widget.filterExclusions ?? []}
-      onChange={(filterExclusions) =>
-        dispatch({
-          type: "updateWidget",
-          widgetId: widget.id,
-          patch: { filterExclusions },
-        })
-      }
-    />
-  );
-}
-
-/** Shared by the metric family, compare, gauge and review (Tasks 14, 17). */
-const EXCLUSIONS: LegacyPart = { groups: ["exclusions"], render: exclusions };
-
-function metricData(props: WidgetPanelProps) {
-  const widget = props.widget as DataWidget;
-  return (
-    <DataFields
-      {...props}
-      widget={widget}
-      metric={findMetric(props.metrics, widget)}
-    />
-  );
-}
-
-/** The metric family's style (a bar chart has none). */
-const METRIC_STYLE: LegacyPart = {
-  groups: ["style"],
-  render: (props) => (
-    <MetricStyleFields
-      {...(props as Of<"metric" | "line" | "bar" | "table">)}
-    />
-  ),
+/**
+ * Which shared filters apply: one component for every family (Task 14,
+ * `filter-exclusions.tsx`), outside the wrapper.
+ */
+const EXCLUSIONS: LegacyPart = {
+  groups: ["exclusions"],
+  render: (props) => <WidgetExclusions props={props} />,
+  rebuilt: true,
 };
 
 /** The families' old fields, by type. */
 export const LEGACY_FIELDS: Partial<Record<WidgetType, readonly LegacyPart[]>> =
   {
-    // Task 14: the metric family and compare.
-    metric: [
-      { groups: ["binding"], render: metricData },
-      EXCLUSIONS,
-      METRIC_STYLE,
-    ],
-    line: [
-      { groups: ["binding"], render: metricData },
-      EXCLUSIONS,
-      METRIC_STYLE,
-    ],
-    bar: [{ groups: ["binding", "grouping"], render: metricData }, EXCLUSIONS],
-    table: [
-      { groups: ["binding", "grouping"], render: metricData },
-      EXCLUSIONS,
-      METRIC_STYLE,
-    ],
-    compare: [
-      {
-        groups: ["compare"],
-        render: (props) => {
-          const widget = props.widget as Of<"compare">["widget"];
-          return (
-            <CompareDataFields
-              {...props}
-              widget={widget}
-              metric={findMetric(props.metrics, widget)}
-            />
-          );
-        },
-      },
-      EXCLUSIONS,
-      {
-        groups: ["compareOptions"],
-        render: (props) => <CompareStyleFields {...(props as Of<"compare">)} />,
-      },
-    ],
     // Task 16: rows, items and state.
     rows: [
       {
@@ -172,6 +101,7 @@ export const LEGACY_FIELDS: Partial<Record<WidgetType, readonly LegacyPart[]>> =
           );
         },
       },
+      EXCLUSIONS,
     ],
     items: [
       {
@@ -190,6 +120,7 @@ export const LEGACY_FIELDS: Partial<Record<WidgetType, readonly LegacyPart[]>> =
           );
         },
       },
+      EXCLUSIONS,
     ],
     state: [
       {
@@ -208,6 +139,7 @@ export const LEGACY_FIELDS: Partial<Record<WidgetType, readonly LegacyPart[]>> =
           );
         },
       },
+      EXCLUSIONS,
     ],
     // Task 17: gauge, review, status, text, clock, countdown and image.
     gauge: [
@@ -296,12 +228,27 @@ export function LegacyFields({
 }) {
   const parts = legacyPartsIn(props.widget.type, tab);
   if (parts.length === 0) return null;
+  // Consecutive old parts share one wrapper; a rebuilt part sits outside.
+  const runs: LegacyPart[][] = [];
+  for (const part of parts) {
+    const last = runs.at(-1);
+    if (last && !last[0]!.rebuilt && !part.rebuilt) last.push(part);
+    else runs.push([part]);
+  }
   return (
-    <Legacy>
-      {parts.map((part) => (
-        <Fragment key={part.groups.join(",")}>{part.render(props)}</Fragment>
-      ))}
-    </Legacy>
+    <>
+      {runs.map((run) => {
+        const key = run.map((part) => part.groups.join(",")).join(";");
+        const drawn = run.map((part) => (
+          <Fragment key={part.groups.join(",")}>{part.render(props)}</Fragment>
+        ));
+        return run[0]!.rebuilt ? (
+          <Fragment key={key}>{drawn}</Fragment>
+        ) : (
+          <Legacy key={key}>{drawn}</Legacy>
+        );
+      })}
+    </>
   );
 }
 

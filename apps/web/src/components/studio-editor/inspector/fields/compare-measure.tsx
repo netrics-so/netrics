@@ -1,0 +1,412 @@
+"use client";
+
+import { Actions } from "@netrics/ui/components/actions";
+import { Button } from "@netrics/ui/components/button";
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
+import { InspectorSection } from "@netrics/ui/components/inspector-section";
+import { Select } from "@netrics/ui/components/select";
+import { TextLink } from "@netrics/ui/components/text-link";
+import type { ReactNode } from "react";
+
+import { modelHref, type BoundMeasure } from "@/lib/compare-measure";
+import { useLocale, useT } from "@/lib/i18n/client";
+
+import {
+  offersPin,
+  useCompareMeasureBound,
+  useCompareMeasureSave,
+  type CompareMeasureBoundInput,
+  type CompareMeasureSaveInput,
+  type SaveFlow,
+} from "./use-compare-measure";
+
+/*
+ * "Save as measure" and the measure binding of a compare widget (#508;
+ * spec "Per type", the compare row; web UI redesign, stage 5, Task 14:
+ * moved from `se/compare-measure-fields.tsx` and rebuilt on the
+ * package). The author sees what would be created (or why not), creates
+ * the generated preparation and a draft model, publishes the model in
+ * Data & measures (the existing flow, `data:publish`), and binds the
+ * widget to it as a normal widget edit, which can be undone. The views
+ * take their state as props; the hooks (`use-compare-measure.ts`, Task 3)
+ * hold it, unchanged.
+ */
+
+export interface CompareMeasureSaveViewProps {
+  flow: SaveFlow;
+  name: string;
+  /** Whether the author may create and publish models (data:publish). */
+  canPublish: boolean;
+  workspaceId: string;
+  /** The published model a draft became, when it is published. */
+  published: { modelName: string } | null;
+  /** Currencies to pin for compare_currency_unpinned; null: loading. */
+  currencies: string[] | null;
+  /** Why the currencies could not load; null when they did or are loading. */
+  currencyError?: string | null;
+  onReloadCurrencies?: () => void;
+  pin: string;
+  onName: (name: string) => void;
+  onPreview: (currency: string | null) => void;
+  onPin: (currency: string) => void;
+  onCreate: () => void;
+  onBack: () => void;
+  /** Forgets a compiled draft, to start again (another name or currency). */
+  onStartOver?: () => void;
+  onCheckAgain: () => void;
+  onBind: () => void;
+}
+
+/** A quiet line of the section (its help, a note). */
+function Note({
+  children,
+  role,
+}: {
+  children: ReactNode;
+  role?: "status" | "note";
+}) {
+  return (
+    <p className="m-0 text-[13px] leading-5 text-ink-muted" role={role}>
+      {children}
+    </p>
+  );
+}
+
+/** A line that names a step's result ("Draft model … created"). */
+function Headline({
+  children,
+  role,
+}: {
+  children: ReactNode;
+  role?: "status";
+}) {
+  return (
+    <p className="m-0 text-sm leading-5 font-[560] text-ink" role={role}>
+      {children}
+    </p>
+  );
+}
+
+/** The "Save as measure" section of an unbound compare widget. */
+export function CompareMeasureSaveView(props: CompareMeasureSaveViewProps) {
+  const t = useT("studio.compareMeasure");
+  const fields = useT("studio.fields.compare");
+  const { flow } = props;
+  const section = (children: ReactNode) => (
+    <InspectorSection title={fields("saveTitle")} description={t("intro")}>
+      {children}
+    </InspectorSection>
+  );
+  if (flow.step === "draft") {
+    if (props.published)
+      return section(
+        <>
+          <Headline role="status">
+            {t("publishedTitle", { name: props.published.modelName })}
+          </Headline>
+          <Note>{t("publishedHelp")}</Note>
+          <Actions>
+            <Button size="small" onClick={props.onBind}>
+              {t("bind")}
+            </Button>
+            <Button
+              size="small"
+              variant="secondary"
+              onClick={props.onStartOver}
+            >
+              {t("startOver")}
+            </Button>
+          </Actions>
+          <Note>{t("startOverHelp")}</Note>
+        </>,
+      );
+    return section(
+      <>
+        <Headline role="status">
+          {t("draftTitle", { name: flow.saved.name })}
+        </Headline>
+        {props.canPublish ? (
+          <>
+            <Note>{t("draftHelp")}</Note>
+            <Actions>
+              <Button size="small" icon="external-link" asChild>
+                <a
+                  href={modelHref(props.workspaceId, flow.saved.modelId)}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  {t("openModel")}
+                </a>
+              </Button>
+              <Button
+                size="small"
+                variant="secondary"
+                onClick={props.onCheckAgain}
+              >
+                {t("checkAgain")}
+              </Button>
+              <Button
+                size="small"
+                variant="secondary"
+                onClick={props.onStartOver}
+              >
+                {t("startOver")}
+              </Button>
+            </Actions>
+            <Note>{t("startOverHelp")}</Note>
+            {flow.stillDraft ? (
+              <Note role="status">{t("stillDraft")}</Note>
+            ) : null}
+          </>
+        ) : (
+          <Note role="note">
+            {t("publishBlocked", { name: flow.saved.name })}
+          </Note>
+        )}
+      </>,
+    );
+  }
+  if (!props.canPublish)
+    return section(
+      <div>
+        <Button
+          size="small"
+          variant="secondary"
+          disabled
+          disabledReason={fields("noPublish")}
+        >
+          {t("preview")}
+        </Button>
+      </div>,
+    );
+  if (flow.step === "preview")
+    return section(<PreviewList {...props} flow={flow} />);
+  const busy = flow.step === "checking";
+  const unnamed = props.name.trim() === "";
+  return section(
+    <>
+      <Field label={t("nameLabel")} description={t("nameHelp")}>
+        <Input
+          maxLength={100}
+          value={props.name}
+          readOnly={busy}
+          onChange={(event) => props.onName(event.target.value)}
+        />
+      </Field>
+      {flow.step === "refused" ? (
+        <Refusal {...props} flow={flow} />
+      ) : flow.step === "failed" ? (
+        <p className="m-0 text-[13px] leading-5 text-bad" role="alert">
+          {t("refusals.other", { message: flow.message })}
+        </p>
+      ) : null}
+      {flow.step === "refused" && offersPin(flow) ? null : (
+        <div>
+          <Button
+            size="small"
+            variant="secondary"
+            loading={busy}
+            disabled={unnamed}
+            {...(unnamed ? { disabledReason: fields("nameFirst") } : {})}
+            onClick={() =>
+              props.onPreview(flow.step === "refused" ? flow.currency : null)
+            }
+          >
+            {busy ? t("previewing") : t("preview")}
+          </Button>
+        </div>
+      )}
+    </>,
+  );
+}
+
+/** What creating would make, before anything is made. */
+function PreviewList(
+  props: CompareMeasureSaveViewProps & {
+    flow: Extract<SaveFlow, { step: "preview" }>;
+  },
+) {
+  const t = useT("studio.compareMeasure");
+  const locale = useLocale();
+  const { preview, creating = false } = props.flow;
+  const names = new Intl.ListFormat(locale, { type: "conjunction" }).format(
+    [
+      preview.measures.numerator,
+      preview.measures.denominator,
+      preview.measures.ratio,
+      preview.measures.previous,
+      preview.measures.change,
+    ].map((measure) => measure.name),
+  );
+  return (
+    <>
+      <Headline>{t("willCreate")}</Headline>
+      <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[13px] leading-5 text-ink">
+        <li>
+          {t("preparationLine", {
+            name: preview.preparation.name,
+            steps: preview.preparation.steps.length,
+          })}
+        </li>
+        <li>{t("modelLine", { name: preview.model.name })}</li>
+        <li>{t("measuresLine", { names })}</li>
+      </ul>
+      <Note>{t("allPeriods")}</Note>
+      {preview.currency ? (
+        <Note>{t("pinnedNote", { currency: preview.currency })}</Note>
+      ) : null}
+      <Actions>
+        <Button size="small" loading={creating} onClick={props.onCreate}>
+          {creating ? t("creating") : t("create")}
+        </Button>
+        {creating ? null : (
+          <Button size="small" variant="secondary" onClick={props.onBack}>
+            {t("back")}
+          </Button>
+        )}
+      </Actions>
+    </>
+  );
+}
+
+/** Why the server refused, and for an amount the currency to count. */
+function Refusal(
+  props: CompareMeasureSaveViewProps & {
+    flow: Extract<SaveFlow, { step: "refused" }>;
+  },
+) {
+  const t = useT("studio.compareMeasure");
+  const { code } = props.flow;
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div role="alert" className="flex min-w-0 flex-col gap-1">
+        <Headline>{t("refusedTitle")}</Headline>
+        <p className="m-0 text-[13px] leading-5 text-ink">
+          {t(`refusals.${code}`)}
+        </p>
+      </div>
+      {offersPin(props.flow) ? (
+        props.currencyError ? (
+          <>
+            <Note>{props.currencyError}</Note>
+            <div>
+              <Button
+                size="small"
+                variant="secondary"
+                onClick={props.onReloadCurrencies}
+              >
+                {t("pinReload")}
+              </Button>
+            </div>
+          </>
+        ) : props.currencies === null ? (
+          <Note role="status">{t("pinLoading")}</Note>
+        ) : props.currencies.length === 0 ? (
+          <Note>{t("pinNone")}</Note>
+        ) : (
+          <>
+            <Field label={t("pinLabel")}>
+              <Select
+                options={props.currencies.map((currency) => ({
+                  value: currency,
+                  label: currency,
+                }))}
+                value={props.pin === "" ? null : props.pin}
+                onValueChange={props.onPin}
+              />
+            </Field>
+            <div>
+              <Button
+                size="small"
+                variant="secondary"
+                onClick={() => props.onPreview(props.pin)}
+              >
+                {t("retry", { currency: props.pin })}
+              </Button>
+            </div>
+          </>
+        )
+      ) : null}
+    </div>
+  );
+}
+
+/** Holds the flow of an unbound compare widget's "Save as measure". */
+export function CompareMeasureSave(props: CompareMeasureSaveInput) {
+  return <CompareMeasureSaveView {...useCompareMeasureSave(props)} />;
+}
+
+export interface CompareMeasureBoundViewProps {
+  workspaceId: string;
+  modelId: string;
+  bound: BoundMeasure;
+  /** The reading's typed error, worded; null when it reads. */
+  error: string | null;
+  /** The inline definition kept next to the binding. */
+  kept: { numerator: string; denominator: string };
+  onUnbind: () => void;
+}
+
+/** A bound compare widget: which measure, its errors, and the way back. */
+export function CompareMeasureBoundView(props: CompareMeasureBoundViewProps) {
+  const t = useT("studio.compareMeasure");
+  const fields = useT("studio.fields.compare");
+  const { bound } = props;
+  const problem =
+    bound.kind === "unpublished"
+      ? t("errors.unpublished")
+      : bound.kind === "removed"
+        ? t("errors.measureRemoved")
+        : null;
+  // The reading's own error is the specific one; the catalog's is a guess
+  // while the reading loads.
+  const message = props.error ?? problem;
+  const href = modelHref(props.workspaceId, props.modelId);
+  return (
+    <InspectorSection title={fields("boundTitle")}>
+      {bound.kind === "unpublished" ? null : (
+        <p className="m-0 text-sm leading-5 text-ink">
+          {t.rich("boundAs", {
+            measure: <strong key="measure">{bound.measureName}</strong>,
+            model: (
+              <TextLink key="model" href={href} target="_blank" rel="noopener">
+                {bound.modelName}
+              </TextLink>
+            ),
+          })}
+        </p>
+      )}
+      {message ? (
+        <p className="m-0 text-[13px] leading-5 text-bad" role="alert">
+          {message}
+        </p>
+      ) : null}
+      {bound.kind === "unpublished" ? (
+        <p className="m-0 text-sm leading-5">
+          <TextLink href={href} target="_blank" rel="noopener">
+            {t("openBoundModel")}
+          </TextLink>
+        </p>
+      ) : null}
+      <Note>{t("boundHelp")}</Note>
+      <Note>
+        {t("keptDefinition", {
+          numerator: props.kept.numerator,
+          denominator: props.kept.denominator,
+        })}
+      </Note>
+      <div>
+        <Button size="small" variant="secondary" onClick={props.onUnbind}>
+          {t("unbind")}
+        </Button>
+      </div>
+      <Note>{t("unbindHelp")}</Note>
+    </InspectorSection>
+  );
+}
+
+/** Reads the bound widget's measures (shared with the canvas) for its errors. */
+export function CompareMeasureBound(props: CompareMeasureBoundInput) {
+  return <CompareMeasureBoundView {...useCompareMeasureBound(props)} />;
+}
