@@ -206,24 +206,20 @@ describe("useTablePick", () => {
       ]),
     );
     await view.run(() => view.current().pickTable(tables[0]!));
-    expect(actions.map((action) => action.type)).toEqual([
-      "updateWidget",
-      "updateSettings",
-    ]);
+    // One action carries both, so one Undo takes both back (#1016).
+    expect(actions.map((action) => action.type)).toEqual(["updateWidget"]);
     expect(lastBinding().table).toEqual({ ref: ORDERS });
-    expect(actions[1]).toEqual({
-      type: "updateSettings",
-      patch: {
-        dataFilters: [
-          {
-            ...countryFilter,
-            mappings: [
-              ...countryFilter.mappings,
-              { table: ORDERS, fieldId: "country" },
-            ],
-          },
-        ],
-      },
+    expect(actions[0]).toMatchObject({
+      type: "updateWidget",
+      dataFilters: [
+        {
+          ...countryFilter,
+          mappings: [
+            ...countryFilter.mappings,
+            { table: ORDERS, fieldId: "country" },
+          ],
+        },
+      ],
     });
   });
 
@@ -231,6 +227,7 @@ describe("useTablePick", () => {
     const view = await mount(input(widget(), [countryFilter]));
     await view.run(() => view.current().pickTable(tables[1]!));
     expect(actions.map((action) => action.type)).toEqual(["updateWidget"]);
+    expect(actions[0]).not.toHaveProperty("dataFilters");
   });
 
   it("field types from the answer are recorded: the server's copy carries them and an unrelated edit keeps them (#947)", async () => {

@@ -124,9 +124,15 @@ export function useTablePick({
     });
   const setFilters = (dataFilters: DashboardDataFilter[]) =>
     dispatch({ type: "updateSettings", patch: { dataFilters } });
-  /** Binds the widget to `next`, with the mappings proposed for it. */
+  /**
+   * Binds the widget to `next`, with the mappings proposed for it: one
+   * edit, so one Undo takes both back (#1016).
+   */
   const pickTable = (next: BindableTable) => {
     const made = tableBindingFor(next, filters, models);
+    const proposed = made.filters.some(
+      (filter, index) => filter !== filters[index],
+    );
     dispatch({
       type: "updateWidget",
       widgetId: widget.id,
@@ -134,9 +140,8 @@ export function useTablePick({
         binding: made.binding,
         options: optionsForTable(widget.options),
       },
+      ...(proposed ? { dataFilters: made.filters } : {}),
     });
-    if (made.filters.some((filter, index) => filter !== filters[index]))
-      setFilters(made.filters);
   };
   return {
     binding,

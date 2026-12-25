@@ -391,12 +391,11 @@ export function MeasureFields({
               // No own period, nor its window or zone (#947 review).
               options: optionsForTable(widget.options),
             },
+            // One edit with the proposed mappings: one undo step (#1016).
+            ...(made.filters.some((filter, index) => filter !== filters[index])
+              ? { dataFilters: made.filters }
+              : {}),
           });
-          if (made.filters.some((filter, index) => filter !== filters[index]))
-            dispatch({
-              type: "updateSettings",
-              patch: { dataFilters: made.filters },
-            });
         }}
       />
       <p className="help">
