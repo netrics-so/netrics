@@ -369,6 +369,9 @@ test("a metric's filter rows work by keyboard and keep the focus", async ({
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(value).toContainText(chosen);
+  // The list closes and gives the focus back to the value.
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await expect(value).toBeFocused();
   await expect(stateText(page, locale, "unsaved")).toBeVisible();
 
   // Remove: no row is left, the focus is on Add filter.
