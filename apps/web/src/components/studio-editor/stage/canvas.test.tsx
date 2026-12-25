@@ -15,12 +15,11 @@ import type { CanvasDrag } from "../studio-types";
 import { renderI18n } from "@/lib/i18n/test-render";
 import type { UnreadableLabel } from "@/lib/studio-readability";
 import { incomingLabel } from "../rail/use-add-widget-drag";
-import { WidgetClipboardBar } from "../canvas-extras";
 
 // The canvas and its overlay (web UI redesign, stage 5, Task 3:
 // editor-canvas.test.tsx and the canvas cases of studio-editor.test.tsx
-// and canvas-extras.test.tsx, unchanged). Rewritten with the stage (Tasks
-// 9 and 11).
+// and canvas-extras.test.tsx; the clipboard buttons' case moved to
+// status-line.test.tsx with the stage, Task 11).
 
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -488,31 +487,6 @@ describe("canvas additions (#241)", () => {
       expect(clipboardKey(key("c", { metaKey: true, shiftKey: true }))).toBe(
         null,
       );
-    });
-
-    it("offers buttons with their shortcuts, enabled when they apply", () => {
-      const none = renderI18n(
-        <WidgetClipboardBar
-          selected={null}
-          clipboard={null}
-          onCopy={noop}
-          onPaste={noop}
-          onDuplicate={noop}
-        />,
-      );
-      expect(none.match(/disabled=""/g)).toHaveLength(3);
-      const ready = renderI18n(
-        <WidgetClipboardBar
-          selected={text}
-          clipboard={text}
-          onCopy={noop}
-          onPaste={noop}
-          onDuplicate={noop}
-        />,
-      );
-      expect(ready).not.toContain("disabled");
-      expect(ready).toContain('aria-keyshortcuts="Control+D Meta+D"');
-      expect(ready).toContain('title="Paste Notes (text)"');
     });
   });
 });

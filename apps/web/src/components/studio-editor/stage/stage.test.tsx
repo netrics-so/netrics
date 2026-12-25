@@ -1,0 +1,278 @@
+// @vitest-environment jsdom
+import type { Dashboard, DashboardWidget } from "@netrics/contracts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { mountI18n } from "@/lib/i18n/test-render";
+import { studioEn } from "@/messages/studio/en";
+
+import { StudioEditor, type StudioLoad } from "../studio-editor";
+import { click, keyboardFocus, press, settle, waitFor } from "../rail/test-dom";
+
+/*
+ * The stage in the Studio (web UI redesign, stage 5, Task 11; spec "The
+ * stage", call 30): Escape deselects while the focus is in the stage
+ * only, the page stepper steps a preview's pages, another slide starts
+ * its formats on their first page (`formatViewReducer`, #77), and the
+ * empty slide's Add widget opens the rail's add list. The whole editor,
+ * at a 1,280 px laptop.
+ */
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/workspaces/w/dashboards/d/studio",
+  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({}),
+}));
+
+const t = studioEn.studio;
+const ID = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+/** Sixteen 3 × 2 text cards: 16:9 is full, portrait needs pages. */
+const cards: DashboardWidget[] = Array.from({ length: 16 }, (_, index) => ({
+  type: "text",
+  id: ID(100 + index),
+  x: (index % 4) * 3,
+  y: Math.floor(index / 4) * 2,
+  w: 3,
+  h: 2,
+  title: `Card ${index}`,
+  text: "Hello",
+  options: { size: "body", align: "start" },
+}));
+
+const slide = (n: number, name: string, widgets: DashboardWidget[]) => ({
+  id: ID(n),
+  position: n - 10,
+  name,
+  durationSeconds: null,
+  enabled: true,
+  background: null,
+  logoImageId: null,
+  scope: {},
+  widgets,
+  layouts: [],
+  formatWarnings: [],
+});
+
+const dashboard = (slides: ReturnType<typeof slide>[]): Dashboard =>
+  ({
+    id: ID(4),
+    name: "Sales",
+    projectId: null,
+    version: 1,
+    createdAt: "2026-10-01T00:00:00.000Z",
+    updatedAt: "2026-10-01T00:00:00.000Z",
+    archivedAt: null,
+    settings: {
+      showHeader: true,
+      autoAdvance: true,
+      defaultSlideSeconds: 20,
+      transition: "fade",
+      themeBuiltin: "netrics_dark",
+      themeId: null,
+      accentColor: null,
+      logoImageId: null,
+    },
+    primaryFormat: "16x9",
+    slides,
+    tiles: [],
+  }) as Dashboard;
+
+const load: StudioLoad = {
+  workspaceId: ID(3),
+  timeZone: "UTC",
+  activeProjectId: null,
+  can: { manageDevices: true, createGoals: true, publishData: true },
+  metrics: [],
+  connections: {},
+  themes: { builtins: [], custom: [] },
+  images: [],
+  displayCurrency: "EUR",
+  degradable: { projects: [], devices: [], convertible: [], goals: [] },
+  storeUpdate: null,
+  dashboardNames: {},
+};
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("{}", { status: 503 })),
+  );
+  // The frame's layout by the window (StageFrame): a 1,280 px laptop.
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0) <= 1280,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+});
+
+let unmount: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function open(slides: ReturnType<typeof slide>[]) {
+  ({ unmount } = await mountI18n(
+    <StudioEditor dashboard={dashboard(slides)} load={load} />,
+  ));
+  await settle(20);
+}
+
+const region = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+const overlay = () =>
+  region("studio-stage").querySelector<HTMLElement>(
+    `[role="group"][aria-label="${t.canvas.label}"]`,
+  )!;
+const widgetButton = (n: number) =>
+  overlay().querySelector<HTMLButtonElement>(
+    `button[data-widget-id="${ID(n)}"]`,
+  )!;
+const selected = () =>
+  overlay().querySelector<HTMLElement>("button[data-selected]")?.dataset
+    .widgetId ?? null;
+const tab = (start: string) =>
+  [
+    ...region("studio-stage").querySelectorAll<HTMLElement>('[role="tab"]'),
+  ].find((element) =>
+    (element.textContent ?? "").replace(/\s+/g, " ").trim().startsWith(start),
+  )!;
+const buttonIn = (root: ParentNode, name: string) =>
+  [...root.querySelectorAll<HTMLElement>("button")].find(
+    (button) =>
+      button.getAttribute("aria-label") === name || button.textContent === name,
+  )!;
+/** The text field the inspector labels `label`. */
+function inspectorField(label: string): HTMLInputElement {
+  const inspector = region("studio-inspector");
+  const own = [...inspector.querySelectorAll("label")].find(
+    (element) => element.textContent?.trim() === label,
+  )!;
+  return (own.control ??
+    document.getElementById(own.htmlFor)) as HTMLInputElement;
+}
+
+async function select(n: number) {
+  await click(widgetButton(n));
+  expect(selected()).toBe(ID(n));
+}
+
+describe("the stage", () => {
+  it("Escape deselects from the canvas and from a widget, not from the inspector's Title field, the rail or the bar", async () => {
+    await open([slide(10, "Alpha", cards.slice(0, 2)), slide(11, "Beta", [])]);
+
+    // From a widget: back to the slide, the focus on the canvas.
+    await select(100);
+    await keyboardFocus(widgetButton(100));
+    await press("Escape");
+    expect(selected()).toBeNull();
+    expect(document.activeElement).toBe(overlay());
+
+    // From the canvas itself (the overlay group has the focus).
+    await select(101);
+    await keyboardFocus(overlay());
+    await press("Escape");
+    expect(selected()).toBeNull();
+
+    // From the stage's own controls: a format tab.
+    await select(101);
+    await keyboardFocus(tab("TV 16:9"));
+    await press("Escape");
+    expect(selected()).toBeNull();
+
+    // From the inspector's Title field: the field's own, nothing else.
+    await select(100);
+    const title = inspectorField(t.widgetPanel.title);
+    await keyboardFocus(title);
+    await press("Escape");
+    expect(selected()).toBe(ID(100));
+
+    // From the rail and the bar: their own.
+    const rail = region("studio-rail").querySelector<HTMLElement>("button")!;
+    await keyboardFocus(rail);
+    await press("Escape");
+    expect(selected()).toBe(ID(100));
+    const bar = region("studio-bar").querySelector<HTMLElement>("button")!;
+    await keyboardFocus(bar);
+    await press("Escape");
+    expect(selected()).toBe(ID(100));
+  });
+
+  it("the page stepper steps the format's pages", async () => {
+    await open([slide(10, "Alpha", cards)]);
+    const stage = region("studio-stage");
+    // The primary format has one page: no stepper.
+    expect(buttonIn(stage, t.stage.nextPage)).toBeUndefined();
+    await click(tab("Portrait 9:16"));
+    const next = buttonIn(stage, t.stage.nextPage);
+    const previous = buttonIn(stage, t.stage.previousPage);
+    const shown = () => /Page \d+ of \d+/.exec(stage.textContent ?? "")?.[0];
+    const pages = Number(/of (\d+)/.exec(shown()!)?.[1]);
+    expect(pages).toBeGreaterThan(1);
+    expect(shown()).toBe(`Page 1 of ${pages}`);
+    expect(previous.getAttribute("aria-disabled")).toBe("true");
+    await click(next);
+    expect(shown()).toBe(`Page 2 of ${pages}`);
+    expect(previous.hasAttribute("aria-disabled")).toBe(false);
+    await click(previous);
+    expect(shown()).toBe(`Page 1 of ${pages}`);
+    for (let step = 1; step < pages; step += 1) await click(next);
+    expect(shown()).toBe(`Page ${pages} of ${pages}`);
+    // The last page: Next stays, disabled with its reason, and keeps focus.
+    expect(next.isConnected).toBe(true);
+    expect(next.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("selecting another slide starts its formats on their first page", async () => {
+    await open([slide(10, "Alpha", cards), slide(11, "Beta", cards)]);
+    const stage = region("studio-stage");
+    await click(tab("Portrait 9:16"));
+    await click(buttonIn(stage, t.stage.nextPage));
+    expect(stage.textContent).toMatch(/Page 2 of \d+/);
+    const beta = [
+      ...region("studio-rail").querySelectorAll<HTMLElement>("button"),
+    ].find((button) =>
+      button.getAttribute("aria-label")?.startsWith("2 of 2: Beta"),
+    )!;
+    await click(beta);
+    await waitFor(() => /Page 1 of \d+/.test(stage.textContent ?? ""));
+    // Still on the format chosen.
+    expect(tab("Portrait 9:16").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("an empty slide: the empty state's Add widget opens the rail's add list", async () => {
+    // Where the compact rail shows its Add widget button (jsdom lays out
+    // nothing: every element reports a box).
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([
+      new DOMRect(0, 0, 10, 10),
+    ] as unknown as DOMRectList);
+    await open([slide(10, "Empty", [])]);
+    const empty = overlay().querySelector<HTMLElement>(
+      '[data-slot="empty-state"]',
+    )!;
+    expect(empty.textContent).toContain(t.stage.emptyTitle);
+    expect(
+      document.querySelector(
+        `[role="dialog"][aria-label="${t.addMenu.group}"]`,
+      ),
+    ).toBeNull();
+    await click(buttonIn(empty, t.stage.addWidget));
+    await waitFor(
+      () =>
+        document.querySelector(
+          `[role="dialog"][aria-label="${t.addMenu.group}"]`,
+        ) !== null,
+    );
+  });
+});

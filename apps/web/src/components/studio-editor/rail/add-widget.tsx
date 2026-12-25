@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { WIDGET_TYPES, type WidgetType } from "@netrics/domain";
 import { Disclosure } from "@netrics/ui/components/disclosure";
@@ -19,6 +19,7 @@ import { addWidgetBlocker, widgetTypeName } from "@/lib/studio-document";
 import { newWidget } from "@/lib/studio-new-widget";
 
 import { useCatalogLoadError } from "../context/studio-context";
+import { onAddWidgetRequest } from "../stage/add-widget-request";
 import {
   useAddWidgetDrag,
   type AddWidgetMenuProps,
@@ -120,6 +121,23 @@ export function AddWidget(props: AddWidgetMenuProps) {
   const t = useT("studio.addMenu");
   const hintId = useId();
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const palette = useRef<HTMLDivElement>(null);
+  // The empty slide's "Add widget" on the stage (Task 11): the popover
+  // where the compact rail shows it, else the palette's first tile.
+  useEffect(
+    () =>
+      onAddWidgetRequest(() => {
+        if (trigger.current?.getClientRects().length) {
+          setOpen(true);
+          return;
+        }
+        palette.current
+          ?.querySelector<HTMLElement>("button:not([aria-disabled])")
+          ?.focus();
+      }),
+    [],
+  );
   // Goals that could not be loaded are not "no goals yet" (spec "States").
   const goalsError = useCatalogLoadError("goals");
   const drag = useAddWidgetDrag(props);
@@ -169,6 +187,7 @@ export function AddWidget(props: AddWidgetMenuProps) {
             {t("hint")}
           </p>
           <div
+            ref={palette}
             role="group"
             aria-label={t("group")}
             aria-describedby={hintId}
@@ -193,6 +212,7 @@ export function AddWidget(props: AddWidgetMenuProps) {
           <PopoverTrigger
             render={
               <button
+                ref={trigger}
                 type="button"
                 // As high as its words need: "Widget hinzufügen" takes
                 // two whole lines in the 88 px rail.

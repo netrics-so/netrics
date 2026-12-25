@@ -50,6 +50,7 @@ import {
   GridLine,
   OverlayBadge,
   OverlayEmpty,
+  OverlayEmptyState,
   OverlayHandle,
   OverlayWidget,
 } from "./editor-overlay";
@@ -90,6 +91,8 @@ export function EditorCanvas({
   format = primaryFormat,
   layout = null,
   pageLabel = null,
+  fit = null,
+  onAddWidget,
 }: {
   slide: StudioSlide;
   dashboardName: string;
@@ -113,6 +116,17 @@ export function EditorCanvas({
   layout?: CanvasLayoutPage | null;
   /** "1/2" in the header for a layout on several pages. */
   pageLabel?: string | null;
+  /**
+   * The canvas box's size in the stage (`useStageFit`, Task 11): set on
+   * the box, never on `.editor-canvas`. Without it the box takes the
+   * width it is given, as the harness and today's views give it.
+   */
+  fit?: { width: number; height: number } | null;
+  /**
+   * The empty slide's "Add widget" (the stage's): with it, an empty slide
+   * in the primary format shows the stage's empty state over the canvas.
+   */
+  onAddWidget?: () => void;
 }) {
   const locale = useLocale();
   const t = useT("studio.canvas");
@@ -265,8 +279,13 @@ export function EditorCanvas({
     }
     event.preventDefault();
     dispatch(action);
-    if (action.type === "deleteWidget" || action.type === "setWidgetHidden") {
-      // The widget's button goes away: keep focus on the canvas.
+    if (
+      action.type === "deleteWidget" ||
+      action.type === "setWidgetHidden" ||
+      action.type === "selectWidget"
+    ) {
+      // The widget's button goes away, or Escape went back to the slide:
+      // the focus is on the canvas.
       overlayRef.current?.focus();
     }
   }
@@ -285,13 +304,22 @@ export function EditorCanvas({
         marginInline: "auto",
       };
 
+  // The box's own size in the stage (Task 11): the fit's width; a format
+  // other than 16:9 keeps the canvas's height cap, so the box and the
+  // canvas stay one box where the cap is the smaller.
+  const box: CSSProperties = fit
+    ? classic
+      ? { width: fit.width }
+      : { width: fit.width, maxWidth: shape.maxWidth }
+    : shape;
+
   return (
     // The canvas box (web UI redesign, stage 5, Task 9): chrome around two
     // siblings, the unchanged surface (`.editor-canvas` with its class,
     // inline theme style and inline sizing) and the editing overlay over
     // it at exactly its box, so nothing of the overlay lies under a
     // surface root. Its sizing repeats the canvas's, so both have one box.
-    <div data-slot="canvas-box" className="relative flex-none" style={shape}>
+    <div data-slot="canvas-box" className="relative flex-none" style={box}>
       <div
         className="editor-canvas"
         data-format={format}
@@ -433,7 +461,9 @@ export function EditorCanvas({
         <p id={HELP_ID} className="sr-only">
           {custom ? t("keyboardHelpCustom") : t("keyboardHelp")}
         </p>
-        {widgets.length === 0 ? (
+        {widgets.length === 0 && onAddWidget && !custom ? (
+          <OverlayEmptyState onAddWidget={onAddWidget} />
+        ) : widgets.length === 0 ? (
           <OverlayEmpty>
             {custom
               ? slide.widgets.length === 0

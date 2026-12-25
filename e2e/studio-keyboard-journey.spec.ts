@@ -7,6 +7,7 @@ import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
   canvasGroup,
+  canvasWidgets,
   openStudio,
   railSlide,
   stateText,
@@ -88,7 +89,7 @@ test("without a pointer: Tab to a widget, arrows move it, Shift+Arrow resizes, D
   await expect(stateText(page, locale, "saved")).toBeVisible();
 
   // Tab reaches the widget: column 1, row 1, 4 by 2 cells.
-  const widgets = canvasGroup(page, locale).getByRole("button");
+  const widgets = canvasWidgets(page, locale);
   await expect(widgets).toHaveCount(1);
   const widget = widgets.first();
   const at = (column: number, w: number) =>
@@ -131,6 +132,15 @@ test("without a pointer: Tab to a widget, arrows move it, Shift+Arrow resizes, D
   await page.keyboard.press("ControlOrMeta+z");
   await expect(widgets).toHaveCount(1);
   await expect(widget).toHaveAccessibleName(at(2, 5));
+
+  // Enter selects it; Escape in the stage goes back to the slide, the
+  // focus on the canvas (Task 11, call 30).
+  await tabTo(page, widget);
+  await page.keyboard.press("Enter");
+  await expect(widget).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(widget).toHaveAttribute("aria-pressed", "false");
+  await expect(canvasGroup(page, locale)).toBeFocused();
 
   // Alt+ArrowDown on the selected slide moves it down: Alpha is second.
   const first = railSlide(page, /^1 \S+ 3: /);

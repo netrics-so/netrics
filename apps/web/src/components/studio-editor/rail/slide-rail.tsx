@@ -27,7 +27,7 @@ import {
 
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
-import { useTargetName } from "../format-switcher";
+import { useTargetName } from "../stage/format-tabs";
 import { useRemovalNotice } from "../session/use-removal-notice";
 import { reviewConnectionIds } from "../widget-panel";
 import { AddWidget } from "./add-widget";

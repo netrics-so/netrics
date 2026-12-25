@@ -39,7 +39,7 @@ import {
 import { useElementSize, useViewportSize } from "@/lib/use-screen";
 
 import { formatRatio } from "@/lib/studio-formats";
-import { useTargetName } from "./format-switcher";
+import { useTargetName } from "./stage/format-tabs";
 
 // Device-frame previews of the Studio (ADR 0017 section 10, #283): the
 // draft in a format, inside a CSS frame of a TV, monitor, tablet or phone,

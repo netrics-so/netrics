@@ -36,7 +36,7 @@ import { EditorCanvas } from "./stage/editor-canvas";
 import { LegacyStage } from "./stage/legacy-stage";
 import type { CanvasOutline } from "./studio-types";
 import { FormatWarningsList } from "./format-preview";
-import { useTargetName } from "./format-switcher";
+import { useTargetName } from "./stage/format-tabs";
 
 // Editing a slide in a format other than the primary (ADR 0017 section 4,
 // #284): the canvas on that format's grid, one page at a time, with pages,

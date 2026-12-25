@@ -1,61 +1,52 @@
-import { describe, expect, it } from "vitest";
-import { renderI18n } from "@/lib/i18n/test-render";
-import { freeCells } from "../stage/canvas-geometry";
-import { CanvasHead, StatusLine } from "./canvas-status";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
 
-// What the stage says around the canvas (design 3b; web UI redesign, stage
-// 5, Task 3: the CanvasHead, StatusLine and freeCells cases of
-// studio-status.test.tsx, unchanged). Rewritten with the stage (Task 11).
+import { mountI18n } from "@/lib/i18n/test-render";
+
+import { freeCells } from "./canvas-geometry";
+import { CanvasLine, StatusLine } from "./status-line";
+
+// What the stage says around the canvas (design 3b; web UI redesign,
+// stage 5: Task 3's cases of studio-status.test.tsx, rewritten on roles
+// with the stage, Task 11; the clipboard group: status-line.test.tsx).
+
+let view: { unmount(): Promise<void> } | null = null;
+afterEach(async () => {
+  await view?.unmount();
+  view = null;
+  document.body.innerHTML = "";
+});
 
 describe("studio status (design 3b)", () => {
-  it("says what the canvas shows and whether it reads well", () => {
-    const fine = renderI18n(
-      <CanvasHead
-        number={2}
-        name="Sales"
-        format="16x9"
-        hasProblems={false}
-        cutOff={0}
-      />,
+  it("says what the canvas shows and whether it reads well", async () => {
+    view = await mountI18n(
+      <CanvasLine number={2} name="Sales" hasProblems={false} cutOff={0} />,
     );
-    expect(fine).toContain("Slide 2 · Sales · 16:9 · 1920 × 1080 preview");
-    expect(fine).toContain(">Grid ✓</span>");
-    expect(fine).toContain(
-      'Readable at distance: <span class="canvas-check--ok">all labels fit</span>',
+    expect(document.body.textContent).toBe("Slide 2 · Sales");
+    expect(document.querySelector('[data-slot="status-chip"]')).toBeNull();
+    await view.unmount();
+    view = await mountI18n(
+      <CanvasLine number={1} name={null} hasProblems cutOff={2} />,
+      "de",
     );
-    const cut = renderI18n(
-      <CanvasHead
-        number={1}
-        name={null}
-        format="9x16"
-        hasProblems
-        cutOff={2}
-      />,
-    );
-    expect(cut).toContain("Slide 1 · 9:16 · 1080 × 1920 preview");
-    expect(cut).toContain(
-      '<span class="canvas-check--warn">2 labels cut</span>',
-    );
-    expect(cut).toContain("Check the placement");
+    expect(
+      [...document.querySelectorAll('[data-slot="status-chip"]')].map(
+        (chip) => chip.textContent,
+      ),
+    ).toEqual(["Prüfen", "2 abgeschnitten"]);
+    expect(document.body.textContent).toContain("Folie 1");
   });
 
-  it("lists theme, accent, header and keyboard hints below the canvas", () => {
-    const html = renderI18n(
+  it("lists theme, accent and header below the canvas, and its children", async () => {
+    view = await mountI18n(
       <StatusLine themeName="netrics Dark" accent="#e5572f" showHeader>
-        <button type="button" id="clipboard" />
+        <button type="button">Copy</button>
       </StatusLine>,
     );
-    expect(html).toContain("Theme <b>netrics Dark</b>");
-    expect(html).toContain("background:#e5572f");
-    expect(html).toContain("Header · Clock on");
-    expect(html).toContain('id="clipboard"');
-    expect(html).toContain("arrows move · ⇧ resize · ⌫ delete");
-    expect(
-      renderI18n(
-        <StatusLine themeName="Paper" accent="#000000" showHeader={false} />,
-        "de",
-      ),
-    ).toContain("Kopfzeile · Uhr aus");
+    expect(document.body.textContent).toBe(
+      "netrics Dark·accent #e5572fHeader onCopy",
+    );
+    expect(document.querySelectorAll("button")).toHaveLength(1);
   });
 
   it("draws grid lines only where no widget covers the grid", () => {
