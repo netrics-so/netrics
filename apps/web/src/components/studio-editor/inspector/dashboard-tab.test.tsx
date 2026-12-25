@@ -1,0 +1,300 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { BUILTIN_THEMES } from "@netrics/domain";
+
+import { accessibleDescription } from "@/test/roles";
+import { commonEn } from "@/messages/common/en";
+import { studioEn } from "@/messages/studio/en";
+import { workspaceEn } from "@/messages/workspace/en";
+
+import { accentHint, themeChoice } from "./dashboard-tab";
+import {
+  ID,
+  allByRole,
+  byRole,
+  click,
+  inspector,
+  mountStudio,
+  settle,
+  stubStudioBrowser,
+  testDashboard,
+  testLoad,
+  type,
+} from "./test-studio";
+
+/*
+ * The Dashboard tab (spec "The slide inspector", "Dashboard tab"; web UI
+ * redesign, stage 5, Task 18), in the real Studio with nothing selected:
+ * the name as an unfinished text, references that no longer resolve
+ * (Review Focus 5), the projects list that failed, the accent's contrast
+ * hint (#1327), the look and the rotation, and the dashboard's problems.
+ */
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/workspaces/w/dashboards/d/studio",
+  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({}),
+}));
+
+const t = studioEn.studio.dashboardTab;
+const words = studioEn.studio.inspector;
+const dark = BUILTIN_THEMES.netrics_dark.tokens;
+
+let unmount: (() => Promise<void>) | null = null;
+beforeEach(() => stubStudioBrowser());
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+
+const settings = {
+  showHeader: true,
+  autoAdvance: true,
+  defaultSlideSeconds: 20,
+  transition: "fade",
+  themeBuiltin: "netrics_dark",
+  themeId: null,
+  accentColor: null,
+  logoImageId: null,
+} as const;
+
+async function openDashboardTab() {
+  await click(byRole("tab", new RegExp(`^${words.dashboard}`), inspector()));
+  await settle(30);
+}
+
+/** The tab's panel. */
+const panel = () => byRole("tabpanel", undefined, inspector());
+
+const bar = () =>
+  document.querySelector<HTMLElement>('[data-testid="studio-bar"]')!;
+
+describe("the Dashboard tab", () => {
+  it("an empty name is an unfinished text", async () => {
+    ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
+    await openDashboardTab();
+    const name = byRole("textbox", t.name, panel());
+    expect((name as HTMLInputElement).value).toBe("Sales");
+    await type(name, "");
+    // Held, not taken: the draft keeps its name, the field says so and
+    // Save names it.
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(name)).toContain(t.nameMissing);
+    expect(bar().querySelector("h1")?.textContent).toBe("Sales");
+    await click(byRole("button", commonEn.common.save, bar()));
+    expect(document.body.textContent).toContain(
+      studioEn.studio.session.unfinished.replace("{label}", t.name),
+    );
+    // A name again: taken, and nothing held.
+    await type(name, "Revenue");
+    expect(name.getAttribute("aria-invalid")).toBeNull();
+    expect(bar().querySelector("h1")?.textContent).toBe("Revenue");
+  });
+
+  it("a deleted custom theme and an archived project are shown as unavailable and kept", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }], {
+        projectId: ID(70),
+        settings: { ...settings, themeBuiltin: null, themeId: ID(40) },
+      }),
+      testLoad({
+        themes: {
+          builtins: [
+            { key: "netrics_dark", name: "netrics Dark", tokens: dark },
+          ],
+          custom: [],
+        },
+        degradable: {
+          projects: [
+            {
+              id: ID(70),
+              name: "Old shop",
+              archivedAt: "2026-11-01T00:00:00Z",
+            },
+            { id: ID(71), name: "Shop", archivedAt: null },
+          ],
+          devices: [],
+          convertible: [],
+          goals: [],
+        },
+      } as never),
+    ));
+    await openDashboardTab();
+    const theme = byRole("combobox", t.theme, panel());
+    const project = byRole("combobox", t.project, panel());
+    expect(theme.textContent).toBe(t.themeUnavailable);
+    expect(accessibleDescription(theme)).toContain(t.themeUnavailableHint);
+    expect(project.textContent).toBe(t.archived.replace("{name}", "Old shop"));
+    // Another edit keeps both: nothing is silently replaced.
+    await click(byRole("switch", t.header, panel()));
+    expect(
+      byRole("switch", t.header, panel()).getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(byRole("combobox", t.theme, panel()).textContent).toBe(
+      t.themeUnavailable,
+    );
+    expect(byRole("combobox", t.project, panel()).textContent).toBe(
+      t.archived.replace("{name}", "Old shop"),
+    );
+  });
+
+  it("the projects list null: the current project and the load error", async () => {
+    const reads: string[] = [];
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }], { projectId: ID(7) }),
+      testLoad({
+        degradable: {
+          projects: null,
+          devices: [],
+          convertible: [],
+          goals: [],
+        },
+      } as never),
+    ));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        reads.push(String(input));
+        return new Response("{}", { status: 503 });
+      }),
+    );
+    await openDashboardTab();
+    const project = byRole("combobox", t.project, panel());
+    expect(project.textContent).toBe(t.currentProject);
+    expect(accessibleDescription(project)).toContain(
+      studioEn.studio.states.projectsFailed,
+    );
+    // Opening it says what failed and offers Try again, which reads the
+    // list again.
+    await click(project);
+    const popup = byRole("dialog", studioEn.studio.states.projectsFailed);
+    const retry = byRole(
+      "button",
+      workspaceEn.workspace.routeStates.retry,
+      popup,
+    );
+    await click(retry);
+    expect(
+      reads.some((url) => url.endsWith(`/workspaces/${ID(3)}/projects`)),
+    ).toBe(true);
+  });
+
+  it("the accent's contrast hint in its warning and error wording, and \"Use the theme's accent\" clears it", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }], {
+        settings: { ...settings, accentColor: "#20242c" },
+      }),
+    ));
+    await openDashboardTab();
+    const accent = () => byRole("textbox", t.accent, panel());
+    // Too low: the error wording, and the field is marked.
+    const fail = accentHint("#20242c", dark, "en");
+    expect(fail.level).toBe("fail");
+    expect(accent().getAttribute("aria-invalid")).toBe("true");
+    expect(accessibleDescription(accent())).toContain(fail.text);
+    // Hard to read: the warning wording, not an error.
+    await type(accent(), "#6b7280");
+    const warn = accentHint("#6b7280", dark, "en");
+    expect(warn.level).toBe("warn");
+    expect(accessibleDescription(accent())).toContain(warn.text);
+    expect(accent().getAttribute("aria-invalid")).toBeNull();
+    // "Use the theme's accent": no accent of its own, the theme's shown.
+    await click(byRole("button", t.useThemeAccent, panel()));
+    expect(accessibleDescription(accent())).toContain(t.accentTheme);
+    expect((accent() as HTMLInputElement).value).toBe(dark.accent);
+    expect(allByRole("button", t.useThemeAccent, panel())).toHaveLength(0);
+  });
+
+  it("Logo and Show header", async () => {
+    ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
+    await openDashboardTab();
+    const logo = byRole("group", t.logo, panel());
+    expect(logo.textContent).toContain(studioEn.studio.images.none);
+    const header = byRole("switch", t.header, panel());
+    expect(header.getAttribute("aria-checked")).toBe("true");
+    expect(accessibleDescription(header)).toContain(t.headerHelp);
+    await click(header);
+    expect(
+      byRole("switch", t.header, panel()).getAttribute("aria-checked"),
+    ).toBe("false");
+  });
+
+  it("Advance automatically off says only the first slide shows; Default duration; Transition Fade/None", async () => {
+    ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
+    await openDashboardTab();
+    const advance = byRole("switch", t.advance, panel());
+    expect(accessibleDescription(advance)).toContain(t.advanceHelp);
+    await click(advance);
+    expect(
+      byRole("switch", t.advance, panel()).getAttribute("aria-checked"),
+    ).toBe("false");
+    const duration = byRole("spinbutton", t.duration, panel());
+    expect(duration.getAttribute("aria-valuemin")).toBe("5");
+    expect(duration.getAttribute("aria-valuemax")).toBe("3600");
+    expect((duration as HTMLInputElement).value).toBe("20");
+    await type(duration, "45");
+    // The slide's head reads the new default.
+    expect(inspector().textContent).toContain("1 of 1 · 45 s");
+    const none = byRole("radio", t.none, panel());
+    expect(byRole("radio", t.fade, panel()).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    await click(none);
+    expect(byRole("radio", t.none, panel()).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+  });
+
+  it("the dashboard's problems at the top of the tab", async () => {
+    ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
+    await openDashboardTab();
+    const duration = byRole("spinbutton", t.duration, panel());
+    await type(duration, "3");
+    // The tab is marked, and its first item is the problems list.
+    expect(
+      byRole("tab", new RegExp(`^${words.dashboard}`), inspector()).textContent,
+    ).toContain(words.tabProblem);
+    const list = byRole("group", studioEn.studio.session.problems, panel());
+    const name = byRole("textbox", t.name, panel());
+    expect(
+      list.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(panel().textContent).toContain(
+      studioEn.studio.document.problems.defaultDuration
+        .replace("{min}", "5")
+        .replace("{max}", "3,600"),
+    );
+  });
+});
+
+describe("theme and accent (web UI redesign, stage 5, Task 3)", () => {
+  it("names a theme choice by builtin or custom id, the default when none", () => {
+    expect(themeChoice({ themeBuiltin: "paper", themeId: null })).toBe(
+      "builtin:paper",
+    );
+    expect(themeChoice({ themeBuiltin: null, themeId: null })).toBe(
+      "builtin:netrics_dark",
+    );
+    // A custom theme wins over a builtin left in the settings.
+    expect(themeChoice({ themeBuiltin: "paper", themeId: "t1" })).toBe(
+      "custom:t1",
+    );
+  });
+
+  it("judges an accent at each level, with its ratio in the language", () => {
+    expect(accentHint("#ffffff", dark, "en")).toEqual({
+      level: "pass",
+      text: "Contrast 18.44:1 against the widget surface: readable.",
+    });
+    const warn = accentHint("#6b7280", dark, "en");
+    expect(warn.level).toBe("warn");
+    expect(warn.text).toContain("3.81:1");
+    const fail = accentHint("#20242c", dark, "de");
+    expect(fail.level).toBe("fail");
+    expect(fail.text).toContain("1,18:1");
+  });
+});

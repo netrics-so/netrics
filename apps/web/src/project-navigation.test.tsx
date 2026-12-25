@@ -11,11 +11,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { screenDashboardOptions } from "@/app/workspaces/[workspaceId]/screens/use-screen-form";
 import { pairingDashboardOptions } from "@/components/build/pairing-form";
-import { ProjectSelect } from "@/components/project-select";
+import { projectOptions } from "@/components/studio-editor/inspector/dashboard-tab";
 import { listConnections, listDashboards } from "@/lib/api";
 import { loadPublishedModels } from "@/lib/dashboard-data-api";
 import { getDataSources, getDataWorkspace } from "@/lib/data-api";
-import { renderI18n } from "@/lib/i18n/test-render";
+import { webTranslator } from "@/lib/i18n/catalogs";
 import {
   boundMetricKeys,
   editorSources,
@@ -60,15 +60,6 @@ const byName = (name: string) => ITEMS.find((item) => item.name === name)!;
 /** What the server returns for pickerQuery (its own tests prove that). */
 function serverPicker(scope: ProjectScope) {
   return ITEMS.filter((item) => inPickerScope(item.projectId, scope));
-}
-
-/** Labels of the options with a value (placeholders like "None" aside). */
-function optionNames(html: string, selectId: string): string[] {
-  const start = html.indexOf(`id="${selectId}"`);
-  const select = html.slice(start, html.indexOf("</select>", start));
-  return [...select.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)</g)]
-    .filter(([, value]) => value !== "")
-    .map(([, , label]) => label ?? "");
 }
 
 interface PickerCase {
@@ -227,18 +218,14 @@ describe("project navigation checks: pickers (#573)", () => {
 });
 
 describe("project navigation checks: project selects (#573)", () => {
+  // The Dashboard tab's Project Select (web UI redesign, stage 5, Task
+  // 18): its options, as the tab gives them to the Select (the rendered
+  // Select is dashboard-tab.test.tsx's).
+  const t = webTranslator("en", "studio.dashboardTab");
   const render = (value: string | null) =>
-    optionNames(
-      renderI18n(
-        <ProjectSelect
-          id="project"
-          projects={projects}
-          value={value}
-          onChange={() => {}}
-        />,
-      ),
-      "project",
-    );
+    projectOptions(projects, value, t)
+      .filter((option) => option.value !== "")
+      .map((option) => option.label);
 
   it("offers projects that are not archived", () => {
     expect(render(A)).toEqual(["Alpha", "Gamma"]);
@@ -246,7 +233,18 @@ describe("project navigation checks: project selects (#573)", () => {
   });
 
   it("keeps an archived current project", () => {
-    expect(render(B)).toEqual(["Alpha", "Beta (Archived)", "Gamma"]);
+    expect(
+      projectOptions(projects, B, t).map((option) => option.value),
+    ).toEqual(["", A, B, C]);
+  });
+
+  it("names an archived current project as archived", () => {
+    expect(render(B)).toEqual(["Alpha", "Beta (archived)", "Gamma"]);
+    expect(
+      projectOptions(projects, B, webTranslator("de", "studio.dashboardTab"))
+        .map((option) => option.label)
+        .slice(1),
+    ).toEqual(["Alpha", "Beta (archiviert)", "Gamma"]);
   });
 });
 

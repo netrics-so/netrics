@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import { createModel } from "./support/api.ts";
-import { labels, type Locale } from "./support/labels.ts";
-import { filterTriggers } from "./support/filter-bar.ts";
+import type { Locale } from "./support/labels.ts";
+import { filterBar, filterButton } from "./support/filter-bar.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -17,7 +17,6 @@ test("a ratings dashboard shows locale dates and rounded ratings", async ({
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const de = locale === "de";
-  const dashboardText = labels(locale).dashboard;
   const { workspaceId } = await startWorkspace(page, locale);
   const datasetId = await seedReferenceTable(page, workspaceId, {
     name: "Ratings",
@@ -148,12 +147,10 @@ test("a ratings dashboard shows locale dates and rounded ratings", async ({
 
   await page.goto(`/workspaces/${workspaceId}/dashboards/${dashboardId}`);
   const range = de ? "01.01.2026 – 07.01.2026" : "Jan 1, 2026 – Jan 7, 2026";
-  // The filter chip.
-  await expect(
-    filterTriggers(
-      page.getByRole("region", { name: dashboardText.sharedFilters }),
-    ).filter({ hasText: "Day" }),
-  ).toContainText(range);
+  // The filter's button in the bar.
+  await expect(filterButton(filterBar(page, locale), "Day")).toContainText(
+    range,
+  );
   const table = page.getByRole("table");
   await expect(table.getByRole("row").nth(1)).toContainText(
     de ? "4,29 ★" : "4.29 ★",
@@ -163,5 +160,7 @@ test("a ratings dashboard shows locale dates and rounded ratings", async ({
   await expect(table).not.toContainText("4,2857");
   await expect(table).not.toContainText("2026-01-06");
   // The widget's footnote.
-  await expect(page.getByText(`Day: ${range}`)).toBeVisible();
+  await expect(
+    page.getByTestId("dashboard-surface").getByText(`Day: ${range}`),
+  ).toBeVisible();
 });

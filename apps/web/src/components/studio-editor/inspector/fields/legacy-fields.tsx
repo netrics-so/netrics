@@ -5,17 +5,12 @@ import { Fragment, type ReactNode } from "react";
 import type { DashboardWidget } from "@netrics/contracts";
 import type { WidgetType } from "@netrics/domain";
 
-import { pinnedTableVersions } from "@/lib/dashboard-data-api";
 import { findMetric } from "@/lib/studio-inspector";
 import type { DataWidget } from "@/lib/studio-widgets";
 
-import { useStudio } from "../../context/studio-context";
-import { useStudioModelContext } from "../../context/studio-model";
 import { ItemsFields } from "../../items-fields";
 import { RowsFields } from "../../rows-fields";
-import { SharedFilterEditor } from "../../shared-filters";
 import { StateFields } from "../../state-fields";
-import { DashboardSettingsPanel } from "../dashboard-settings";
 import { ClockStyleFields } from "./clock-fields";
 import { CompareDataFields, CompareStyleFields } from "./compare-fields";
 import { CountdownStyleFields } from "./countdown-fields";
@@ -313,49 +308,4 @@ export function LegacyFields({
 /** Whether the widget's family has old fields in `tab`. */
 export function hasLegacyFields(type: WidgetType, tab: "data" | "style") {
   return legacyPartsIn(type, tab).length > 0;
-}
-
-// Task 18: the slide inspector's Filters and Dashboard tabs.
-
-/** The Filters tab: today's shared filter editor. */
-export function LegacyFiltersTab() {
-  const { workspaceId } = useStudio();
-  const { draft, catalog, documentTables, dispatch, setFilterValues } =
-    useStudioModelContext();
-  return (
-    <Legacy>
-      <SharedFilterEditor
-        workspaceId={workspaceId}
-        valuesFrom={{ versions: pinnedTableVersions(draft.slides) }}
-        filters={draft.settings.dataFilters ?? []}
-        models={catalog.models}
-        tables={documentTables}
-        onChange={(dataFilters) => {
-          setFilterValues({});
-          dispatch({ type: "updateSettings", patch: { dataFilters } });
-        }}
-      />
-    </Legacy>
-  );
-}
-
-/** The Dashboard tab: today's dashboard settings. */
-export function LegacyDashboardTab() {
-  const { workspaceId, catalogs } = useStudio();
-  const { draft, baseTheme, projects, pickable, dispatch, onUploadImage } =
-    useStudioModelContext();
-  return (
-    <Legacy>
-      <DashboardSettingsPanel
-        document={draft}
-        themes={catalogs.themes}
-        baseTokens={baseTheme.tokens}
-        projects={projects}
-        images={pickable}
-        themesHref={`/workspaces/${workspaceId}/settings/themes`}
-        dispatch={dispatch}
-        onUploadImage={onUploadImage}
-      />
-    </Legacy>
-  );
 }

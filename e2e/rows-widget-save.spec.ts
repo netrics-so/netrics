@@ -7,11 +7,11 @@ import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import {
+  dashboardNameField,
   formatTab,
   openInspectorTab,
   openStudio,
   saveButton,
-  studioInspector,
 } from "./support/studio.ts";
 
 /**
@@ -27,16 +27,14 @@ const catalogs = (locale: Locale) => {
     dashboard: ((de ? dataDe : dataEn).data as typeof dataEn.data).dashboard,
     formats: ((de ? studioDe : studioEn).studio as typeof studioEn.studio)
       .formats,
-    settings: ((de ? studioDe : studioEn).studio as typeof studioEn.studio)
-      .settings,
+    filtersTab: ((de ? studioDe : studioEn).studio as typeof studioEn.studio)
+      .filtersTab,
   };
 };
 
-/** The dashboard's name field, in the inspector's Dashboard section. */
+/** The dashboard's name field, on the inspector's Dashboard tab. */
 const dashboardName = (page: Page, locale: Locale) =>
-  studioInspector(page)
-    .getByRole("region", { name: catalogs(locale).settings.title, exact: true })
-    .getByLabel(catalogs(locale).settings.name, { exact: true });
+  dashboardNameField(page, locale);
 
 async function setup(page: Page, locale: Locale, excluded: boolean) {
   const { workspaceId } = await startWorkspace(page, locale);
@@ -147,7 +145,7 @@ test("deleting a filter a rows widget excludes drops the exclusion on save", asy
   await openInspectorTab(page, locale, "filters");
   await page
     .getByRole("button", {
-      name: catalogs(locale).dashboard.removeFilter,
+      name: catalogs(locale).filtersTab.removeFilter,
       exact: true,
     })
     .click();

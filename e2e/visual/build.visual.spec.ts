@@ -1142,7 +1142,7 @@ async function openDashboardPage(
   const surface = page.getByTestId("dashboard-surface");
   await expect(surface).toBeVisible();
   // Every seeded dashboard here has shared filters: their bar draws once
-  // its client part runs, above the surface.
+  // its client part runs, above the surface (one button on a phone).
   await expect(
     page.getByTestId("dashboard-filters").getByRole("button").first(),
   ).toBeVisible();
@@ -1153,15 +1153,11 @@ async function openDashboardPage(
 }
 
 /**
- * What axe leaves out: the surface and the shared filter bar, both drawn
- * by tv.css in the dashboard's theme, not the admin tokens (dashboard
- * surfaces this stage does not restyle: the filter bar's quiet labels
- * fall below AA in a dark theme, #1302).
+ * What axe leaves out: the surface, drawn by tv.css in the dashboard's
+ * theme, not the admin tokens. The shared filter bar is chrome since
+ * stage 5 (Task 18, #1302) and is checked.
  */
-const SURFACE = [
-  '[data-testid="dashboard-surface"]',
-  '[data-testid="dashboard-filters"]',
-];
+const SURFACE = ['[data-testid="dashboard-surface"]'];
 
 test.describe("dashboard-page", () => {
   pageVariants(

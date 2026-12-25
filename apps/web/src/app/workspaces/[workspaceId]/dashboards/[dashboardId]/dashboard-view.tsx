@@ -10,7 +10,7 @@ import type { Dashboard, WorkspaceMetric } from "@netrics/contracts";
 import type { DashboardFilterValue, DisplayMode } from "@netrics/domain";
 
 import { DashboardDataProvider } from "@/components/studio/dashboard-data-provider";
-import { DashboardFilters } from "@/components/studio/shared-filters";
+import { DashboardFilterBar } from "@/components/filters/dashboard-filter-bar";
 import { ScrollView } from "@/components/scroll/scroll-view";
 import { LiveScrollWidget } from "@/components/scroll/scroll-widgets";
 import { workspacePath } from "@/lib/app-nav";
@@ -41,8 +41,9 @@ function metricId(metric: WorkspaceMetric) {
  * 0017, section 5), chosen in a row of their own: scroll view, a
  * responsive page with every slide as a section (phones and tablets by
  * default), and screen view, the slides on their canvas (desktops). Under
- * it the shared filter bar, then the surface. The surfaces (ScrollView,
- * SlideViewer, DashboardFilters) are drawn by tv.css as they are; the
+ * it the shared filter bar (DashboardFilterBar, chrome in the admin
+ * tokens since stage 5, Task 18), then the surface. The surfaces
+ * (ScrollView, SlideViewer's canvas) are drawn by tv.css as they are; the
  * scroll view comes without its toolbar and announces its name one level
  * below the page's <h1> (`headingLevel={2}`).
  *
@@ -211,22 +212,17 @@ export function DashboardView({
 
   return (
     <>
-      <div className="flex min-w-0 flex-wrap items-center gap-3">
+      {/* A column: below 720 px the switch stretches to its width (#1303). */}
+      <div className="flex min-w-0 flex-col items-start">
         <DisplayModeSwitch mode={mode} onChange={setMode} />
       </div>
-      {(dashboard.settings.dataFilters ?? []).length > 0 ? (
-        // The shared filter bar, drawn by tv.css like the surface (its
-        // contrast, phone wrapping and inset: #1302).
-        <div data-testid="dashboard-filters" className="min-w-0">
-          <DashboardFilters
-            workspaceId={workspaceId}
-            valuesFrom={{ dashboardId: dashboard.id }}
-            filters={dashboard.settings.dataFilters ?? []}
-            values={filterValues}
-            onChange={setFilterValues}
-          />
-        </div>
-      ) : null}
+      <DashboardFilterBar
+        workspaceId={workspaceId}
+        valuesFrom={{ dashboardId: dashboard.id }}
+        filters={dashboard.settings.dataFilters ?? []}
+        values={filterValues}
+        onValuesChange={setFilterValues}
+      />
       {mode === "scroll" ? (
         data(
           <ScrollView

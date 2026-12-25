@@ -37,6 +37,8 @@ const text = (locale: Locale) => ({
     .showOnScreens as typeof dashboardsEn.showOnScreens,
   view: (locale === "de" ? studioDe : studioEn)
     .dashboard as typeof studioEn.dashboard,
+  tabs: (locale === "de" ? dashboardsDe : dashboardsEn)
+    .slideTabs as typeof dashboardsEn.slideTabs,
   workspace: (locale === "de" ? workspaceDe : workspaceEn)
     .workspace as typeof workspaceEn.workspace,
 });
@@ -54,6 +56,8 @@ async function textDashboard(
   workspaceId: string,
   name: string,
   slides = 1,
+  /** The slides hidden from screens, by index. */
+  hidden: readonly number[] = [],
 ): Promise<string> {
   const created = await page.request.post(
     `/v1/workspaces/${workspaceId}/dashboards`,
@@ -63,6 +67,7 @@ async function textDashboard(
         name,
         slides: Array.from({ length: slides }, (_, n) => ({
           name: `Part ${n + 1}`,
+          ...(hidden.includes(n) ? { enabled: false } : {}),
           widgets: [
             {
               type: "text",
@@ -113,7 +118,6 @@ test("the page has one level-1 heading in scroll view and in screen view", async
   await open(page, `/workspaces/${workspaceId}/dashboards/${id}`, view.scroll);
 
   const surface = page.getByTestId("dashboard-surface");
-  const t = text(locale).view;
   const levelOne = async () =>
     (await axHeadings(page))
       .filter((heading) => heading.level === 1)
@@ -136,7 +140,7 @@ test("the page has one level-1 heading in scroll view and in screen view", async
   await view.screen.click();
   await expect(view.screen).toBeChecked();
   await expect(
-    surface.getByRole("region", { name: t.slides, exact: true }),
+    surface.getByRole("region", { name: text(locale).tabs.label, exact: true }),
   ).toBeVisible();
   await expect.poll(levelOne).toEqual(["Lobby wall"]);
 });
@@ -404,4 +408,62 @@ test("at 375 px the primary action is in the pinned bar and the others in the ov
   await page.mouse.wheel(0, 3000);
   await expect(bar).toHaveAttribute("data-pinned", "true");
   await expect(bar.getByRole("link", { name: t.menu.studio })).toBeVisible();
+});
+
+test("screen view: a tab per slide, the arrows choose, a hidden slide says so; Full screen is a toggle", async ({
+  page,
+}, testInfo) => {
+  // The slide tabs (spec "The slide tabs"; web UI redesign, stage 5, Task
+  // 18): the package's Tabs, the hidden slide's "(hidden)" on its second
+  // line, the full screen Button with aria-pressed.
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale).tabs;
+  const { workspaceId } = await startWorkspace(page, locale);
+  // Three slides, the second hidden from screens.
+  const id = await textDashboard(page, workspaceId, "Lobby wall", 3, [1]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const view = views(page, locale);
+  await open(page, `/workspaces/${workspaceId}/dashboards/${id}`, view.screen);
+  await expect(view.screen).toBeChecked();
+  const tabs = page
+    .getByTestId("dashboard-surface")
+    .getByRole("tablist", { name: t.label, exact: true })
+    .getByRole("tab");
+  await expect(tabs).toHaveText(["Part 1", `Part 2${t.hidden}`, "Part 3"]);
+  await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Hello 1")).toBeVisible();
+  // The arrows move the choice and the slide follows.
+  await tabs.nth(0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.nth(1)).toBeFocused();
+  await expect(page.getByText("Hello 2")).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Hello 3")).toBeVisible();
+  // Full screen: a button that says whether it is on.
+  const full = page.getByRole("button", { name: t.fullScreen, exact: true });
+  await expect(full).toHaveAttribute("aria-pressed", "false");
+});
+
+test("at 375 px the view switch takes the whole width (#1303)", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const id = await textDashboard(page, workspaceId, "Lobby wall");
+  await page.setViewportSize({ width: 375, height: 740 });
+  const view = views(page, locale);
+  await open(page, `/workspaces/${workspaceId}/dashboards/${id}`, view.scroll);
+  const surface = page.getByTestId("dashboard-surface");
+  await expect(surface).toBeVisible();
+  const track = await view.group.boundingBox();
+  const content = await surface.boundingBox();
+  expect(track).not.toBeNull();
+  expect(Math.round(track!.x)).toBe(Math.round(content!.x));
+  expect(Math.round(track!.width)).toBe(Math.round(content!.width));
+  // The two choices share it.
+  const scroll = (await view.scroll.boundingBox())!;
+  const screen = (await view.screen.boundingBox())!;
+  expect(Math.abs(scroll.width - screen.width)).toBeLessThanOrEqual(1);
 });

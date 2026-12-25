@@ -902,6 +902,32 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       text: "Die anderen sind aufgeführt. Versuche es gleich noch einmal.",
     },
   },
+  /** The dashboard page's and the Studio's shared filter bar (stage 5, Task 18). */
+  filterBar: {
+    label: "Filter",
+    summary: "{name}: {value}",
+    all: "Alle",
+    count: "{count, plural, one {# Wert} other {# Werte}}",
+    range: "{from} – {to}",
+    open: "…",
+    reset: "Filter zurücksetzen",
+    done: "Fertig",
+    filters: "Filter",
+    filtersSet: "Filter ({count})",
+    sheetDescription:
+      "Vorschauwerte: Sie ändern, was diese Seite zeigt, nicht das Dashboard.",
+    close: "Schließen",
+    fixedScope: "Eine feste Eingrenzung gilt außerdem.",
+    valuesOf: "Werte von {name}",
+  },
+  /** The dashboard page's slide tabs in screen view (stage 5, Task 18). */
+  slideTabs: {
+    label: "Folien",
+    hidden: "(ausgeblendet)",
+    fullScreen: "Vollbild",
+    exitFullScreen: "Vollbild beenden",
+    empty: "Diese Folie hat noch keine Widgets.",
+  },
   /**
    * A format's device, short enough for a card in two columns: New
    * dashboard's format cards and the Studio's format tabs (one source,

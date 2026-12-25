@@ -11,10 +11,8 @@ import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import { initialStudioState } from "@/lib/studio-document";
 import type { GaugeWidget } from "@/lib/studio-gauge";
 import { studioEn } from "@/messages/studio/en";
-import { workspaceEn } from "@/messages/workspace/en";
 
 import { GoalFields } from "../goal-fields";
-import { DashboardSettingsPanel } from "../inspector/dashboard-settings";
 import { LegacyFields } from "../inspector/fields/legacy-fields";
 import { AddWidget } from "../rail/add-widget";
 import {
@@ -33,7 +31,6 @@ import {
  */
 
 const t = studioEn.studio.states;
-const retryText = workspaceEn.workspace.routeStates.retry;
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const noop = () => undefined;
@@ -117,60 +114,9 @@ afterEach(async () => {
 });
 
 describe("the editor renders and the control shows its load error", () => {
-  it("projects: the Project field shows only the current project, and Try again reads the list again", async () => {
-    const value = degraded();
-    ({ unmount } = await mountI18n(
-      inStudio(
-        value,
-        <DashboardSettingsPanel
-          document={document(ID(7))}
-          themes={{ builtins: [], custom: [] }}
-          baseTokens={{} as never}
-          projects={null}
-          images={[]}
-          themesHref="/themes"
-          dispatch={noop}
-        />,
-      ),
-    ));
-    const select =
-      globalThis.document.querySelector<HTMLSelectElement>(
-        "#dashboard-project",
-      )!;
-    expect(select.disabled).toBe(true);
-    expect(select.value).toBe(ID(7));
-    expect([...select.options].map((option) => option.text)).toContain(
-      t.currentProject,
-    );
-    const error = globalThis.document.querySelector('[role="status"]');
-    expect(error?.textContent).toContain(t.projectsFailed);
-    const retry = [...globalThis.document.querySelectorAll("button")].find(
-      (button) => button.textContent === retryText,
-    );
-    await act(async () => retry?.click());
-    expect(value.catalogs.projects.retry).toHaveBeenCalledOnce();
-  });
-
-  it("projects that were read: no load error, every project offered", () => {
-    const value = degraded();
-    value.catalogs.projects = { value: [], loadError: null, retry: noop };
-    const html = renderI18n(
-      inStudio(
-        value,
-        <DashboardSettingsPanel
-          document={document(null)}
-          themes={{ builtins: [], custom: [] }}
-          baseTokens={{} as never}
-          projects={[{ id: ID(8), name: "Shop", archivedAt: null }]}
-          images={[]}
-          themesHref="/themes"
-          dispatch={noop}
-        />,
-      ),
-    );
-    expect(html).toContain(">Shop</option>");
-    expect(html).not.toContain(t.projectsFailed);
-  });
+  // The Project field's cases (the current project and the load error,
+  // the projects read) are the Dashboard tab's: dashboard-tab.test.tsx
+  // (Task 18).
 
   it("currency: the Currency field offers the workspace's and exact currencies only, with the load error", () => {
     const widget = {
