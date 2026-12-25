@@ -122,8 +122,9 @@ export function canvasWidget(
 }
 
 /**
- * A format in the stage's format choice by its accessible name: today's
- * chips are tabs already (`role="tab"` in the switcher's tablist).
+ * A format in the stage head's format tabs by its accessible name ("TV
+ * 16:9, Primary"): pass a RegExp such as `/\b9:16\b/` to take it by its
+ * ratio.
  */
 export function formatTab(page: Page, name: string | RegExp): Locator {
   return studioStage(page).getByRole("tab", { name });

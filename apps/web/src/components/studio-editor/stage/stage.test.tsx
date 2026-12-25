@@ -98,7 +98,6 @@ const load: StudioLoad = {
   displayCurrency: "EUR",
   degradable: { projects: [], devices: [], convertible: [], goals: [] },
   storeUpdate: null,
-  dashboardNames: {},
 };
 
 beforeEach(() => {
