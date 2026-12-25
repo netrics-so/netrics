@@ -323,6 +323,7 @@ export function StageRegion() {
                   announceTarget(target, next);
                 }}
                 notifyRemoval={removed}
+                onShowElsewhere={showWarning}
                 blockers={blockerList}
               />
             ) : editing ? (

@@ -58,7 +58,7 @@ const slide = (n: number, name: string, widgets: DashboardWidget[]) => ({
   logoImageId: null,
   scope: {},
   widgets,
-  layouts: [],
+  layouts: [] as Dashboard["slides"][number]["layouts"],
   formatWarnings: [],
 });
 
@@ -400,5 +400,89 @@ describe("previews in the stage (Task 12)", () => {
       () => tab("TV 16:9").getAttribute("aria-selected") === "true",
     );
     expect(selected()).toBe(ID(150));
+  });
+});
+
+describe("another slide's warning in a custom format (Task 12, review N1)", () => {
+  const panel = () =>
+    region("studio-stage").querySelector<HTMLElement>('[role="tabpanel"]')!;
+  /** A text too long for a 2 × 1 card in 9:16: a "text cut" warning. */
+  const long = (n: number) => ({
+    ...(cards[0] as Extract<DashboardWidget, { type: "text" }>),
+    id: ID(n),
+    x: 0,
+    y: 0,
+    w: 2,
+    h: 1,
+    text: "word ".repeat(400),
+  });
+  /** 9:16 arranged by hand, every widget placed by the layout's rules. */
+  const byHand = { format: "9x16" as const, pages: 1, placements: [] };
+  const warningLink = (slideName: string) =>
+    [...panel().querySelectorAll<HTMLAnchorElement>("a[href]")].find((anchor) =>
+      anchor.textContent?.startsWith(`${slideName}:`),
+    )!;
+
+  it("that slide laid out automatically here: the widget in the primary format", async () => {
+    await open([
+      { ...slide(10, "Alpha", [cards[0]!]), layouts: [byHand] },
+      slide(11, "Beta", [long(150)]),
+    ]);
+    await click(tab("Portrait 9:16"));
+    expect(panel().textContent).toContain(
+      t.formats.customHead.replace("{ratio}", "9:16"),
+    );
+    await click(warningLink("Beta"));
+    await waitFor(
+      () => tab("TV 16:9").getAttribute("aria-selected") === "true",
+    );
+    expect(selected()).toBe(ID(150));
+    await waitFor(() => document.activeElement === widgetButton(150));
+  });
+
+  it("that slide arranged by hand here: its custom format, on the widget's page", async () => {
+    const onPageTwo = {
+      format: "9x16" as const,
+      pages: 2,
+      placements: [
+        {
+          widgetId: ID(101),
+          page: 0,
+          x: 0,
+          y: 0,
+          w: 3,
+          h: 2,
+          hidden: false,
+          autoPlaced: false,
+        },
+        {
+          widgetId: ID(151),
+          page: 1,
+          x: 0,
+          y: 0,
+          w: 2,
+          h: 1,
+          hidden: false,
+          autoPlaced: false,
+        },
+      ],
+    };
+    await open([
+      { ...slide(10, "Alpha", [cards[0]!]), layouts: [byHand] },
+      { ...slide(11, "Beta", [cards[1]!, long(151)]), layouts: [onPageTwo] },
+    ]);
+    await click(tab("Portrait 9:16"));
+    await click(warningLink("Beta"));
+    // Still 9:16, arranged by hand, now Beta's, on page 2 of 2.
+    await waitFor(() =>
+      [...panel().querySelectorAll('[role="tab"]')].some(
+        (page) =>
+          page.getAttribute("aria-selected") === "true" &&
+          page.textContent === "Page 2 of 2",
+      ),
+    );
+    expect(tab("Portrait 9:16").getAttribute("aria-selected")).toBe("true");
+    expect(selected()).toBe(ID(151));
+    await waitFor(() => document.activeElement === widgetButton(151));
   });
 });

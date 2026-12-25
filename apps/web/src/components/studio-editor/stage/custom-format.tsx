@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 
 import type { DashboardSettings } from "@netrics/contracts";
 import {
@@ -71,6 +71,7 @@ export function CustomFormatEditor({
   dispatch,
   onPage,
   notifyRemoval,
+  onShowElsewhere,
   blockers = null,
   unreadable,
   incoming = null,
@@ -93,6 +94,11 @@ export function CustomFormatEditor({
   /** The Studio's removal notice with Undo (`useRemovalNotice`). */
   notifyRemoval: (input: { text: string }) => void;
   /**
+   * Shows a widget of another slide in the primary format (the stage's
+   * `showWarning`), for a slide laid out automatically in this format.
+   */
+  onShowElsewhere: (slideId: string, widgetId: string | null) => void;
+  /**
    * What keeps the format from becoming primary (`MakePrimaryBlockers`):
    * under the canvas, in the scrolling part, so the canvas keeps its room.
    */
@@ -104,6 +110,15 @@ export function CustomFormatEditor({
   const locale = useLocale();
   const room = useRef<HTMLDivElement>(null);
   const addPageId = useId();
+  /** The page another slide is opened on, once it shows (`showOnOtherSlide`). */
+  const pendingPage = useRef<{ slideId: string; page: number } | null>(null);
+  useEffect(() => {
+    const pending = pendingPage.current;
+    if (!pending || pending.slideId !== slide.id) return;
+    pendingPage.current = null;
+    // After the stage's own reset to the first page, in the same commit.
+    queueMicrotask(() => onPage(pending.page));
+  }, [slide.id, onPage]);
   const reference = SCREEN_FORMATS[format].reference;
   const fit = useStageFit(room, reference, reference);
   const custom = customLayoutOf(slide, primaryFormat, format);
@@ -138,6 +153,28 @@ export function CustomFormatEditor({
       page,
     );
     if (result.ok && result.placement) onPage(result.placement.page);
+  }
+
+  /**
+   * Another slide's warning. Arranged by hand in this format too: that
+   * slide, on the widget's page, with the widget selected (the page is
+   * asked for once the slide is shown: another slide starts on its first
+   * page, #77). Laid out automatically here: the stage's own way, the
+   * widget in the primary format (`onShowElsewhere`).
+   */
+  function showOnOtherSlide(slideId: string, widgetId: string | null) {
+    const other = document.slides.find((entry) => entry.id === slideId);
+    const layout = other ? customLayoutOf(other, primaryFormat, format) : null;
+    const placement = widgetId
+      ? layout?.placements.find((entry) => entry.id === widgetId)
+      : undefined;
+    if (!layout || (widgetId && (!placement || placement.hidden))) {
+      onShowElsewhere(slideId, widgetId);
+      return;
+    }
+    pendingPage.current = { slideId, page: placement?.page ?? 0 };
+    dispatch({ type: "selectSlide", slideId });
+    dispatch({ type: "selectWidget", widgetId });
   }
 
   function backToAuto() {
@@ -326,10 +363,8 @@ export function CustomFormatEditor({
             format={format}
             warnings={warnings}
             onShow={(slideId, widgetId) => {
-              // Another slide's warning: that slide, with its widget.
               if (slideId !== slide.id) {
-                dispatch({ type: "selectSlide", slideId });
-                dispatch({ type: "selectWidget", widgetId });
+                showOnOtherSlide(slideId, widgetId);
                 return;
               }
               if (!widgetId) return;

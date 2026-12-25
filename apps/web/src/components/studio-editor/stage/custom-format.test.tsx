@@ -165,6 +165,7 @@ function editor(
       dispatch={props.dispatch ?? noop}
       onPage={noop}
       notifyRemoval={props.notifyRemoval ?? noop}
+      onShowElsewhere={noop}
     />
   );
 }
@@ -235,6 +236,7 @@ describe("CustomFormatEditor", () => {
         dispatch={noop}
         onPage={noop}
         notifyRemoval={noop}
+        onShowElsewhere={noop}
       />,
     );
     expect(html).toBe("");
@@ -314,6 +316,7 @@ describe("CustomFormatEditor in a document", () => {
             dispatch={dispatch}
             onPage={noop}
             notifyRemoval={removed}
+            onShowElsewhere={noop}
           />
         ) : null}
       </>
@@ -391,6 +394,7 @@ describe("CustomFormatEditor in a document", () => {
         dispatch={dispatch}
         onPage={noop}
         notifyRemoval={noop}
+        onShowElsewhere={noop}
       />,
     ));
     const remove = buttonLabelled("Remove page 2")!;
@@ -406,7 +410,7 @@ describe("CustomFormatEditor in a document", () => {
     expect(document.activeElement).toBe(buttonLabelled("Add page"));
   });
 
-  it("another slide's warning selects that slide and its widget", async () => {
+  it("another slide's warning, that slide laid out automatically: the stage shows it elsewhere", async () => {
     const other: StudioSlide = {
       ...slide,
       id: ID(3),
@@ -415,6 +419,7 @@ describe("CustomFormatEditor in a document", () => {
       layouts: [],
     };
     const dispatch = vi.fn();
+    const elsewhere = vi.fn();
     ({ unmount } = await mountI18n(
       <CustomFormatEditor
         slide={slide}
@@ -448,16 +453,16 @@ describe("CustomFormatEditor in a document", () => {
         dispatch={dispatch}
         onPage={noop}
         notifyRemoval={noop}
+        onShowElsewhere={elsewhere}
       />,
     ));
     const link = [...document.querySelectorAll("a")].find((anchor) =>
       anchor.textContent?.startsWith("Costs:"),
     )!;
     await click(link);
-    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
-      { type: "selectSlide", slideId: ID(3) },
-      { type: "selectWidget", widgetId: ID(21) },
-    ]);
+    // Costs has no 9:16 of its own: the widget in the primary format.
+    expect(elsewhere).toHaveBeenCalledWith(ID(3), ID(21));
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it("Add page adds one and shows it", async () => {
@@ -480,6 +485,7 @@ describe("CustomFormatEditor in a document", () => {
         dispatch={dispatch}
         onPage={onPage}
         notifyRemoval={noop}
+        onShowElsewhere={noop}
       />,
     ));
     await click(buttonLabelled("Add page")!);

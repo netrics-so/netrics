@@ -301,6 +301,24 @@ describe("Button disabled with a reason", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("description with asChild: an error in development, nothing rendered for it", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const html = render(
+        <Button asChild description="Opens the guide">
+          <a href="/guide">Guide</a>
+        </Button>,
+      );
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("`description` does nothing with `asChild`"),
+      );
+      expect(html).not.toContain("Opens the guide");
+      expect(html).not.toContain("aria-describedby");
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it("description while disabled with a reason: the reason shows instead", async () => {
     await mount(
       <Button
