@@ -206,7 +206,7 @@ describe("the widget inspector", () => {
     await select([textWidget(11)], true);
     expect(inspector().textContent).not.toContain(t.contentEverywhere);
     const nine = allByRole("tab", /^9:16|9:16/).find((tab) =>
-      tab.getAttribute("aria-label")?.includes("9:16"),
+      tab.textContent?.includes("9:16"),
     )!;
     await click(nine);
     await click(document.getElementById(widgetTargetId(ID(11)))!);
@@ -264,9 +264,7 @@ describe("the widget inspector", () => {
   it("a held Layout number of a custom format is dropped when the stage leaves that format (fix round 1)", async () => {
     await select([textWidget(11), textWidget(12, { x: 6 })], true);
     const tab = (ratio: string) =>
-      allByRole("tab").find((entry) =>
-        entry.getAttribute("aria-label")?.includes(ratio),
-      )!;
+      allByRole("tab").find((entry) => entry.textContent?.includes(ratio))!;
     await click(tab("9:16"));
     await click(document.getElementById(widgetTargetId(ID(11)))!);
     await click(byRole("tab", t.layout, inspector()));
