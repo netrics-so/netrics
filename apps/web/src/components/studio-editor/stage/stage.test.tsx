@@ -62,10 +62,13 @@ const slide = (n: number, name: string, widgets: DashboardWidget[]) => ({
   formatWarnings: [],
 });
 
-const dashboard = (slides: ReturnType<typeof slide>[]): Dashboard =>
+const dashboard = (
+  slides: ReturnType<typeof slide>[],
+  name = "Sales",
+): Dashboard =>
   ({
     id: ID(4),
-    name: "Sales",
+    name,
     projectId: null,
     version: 1,
     createdAt: "2026-10-01T00:00:00.000Z",
@@ -128,9 +131,9 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function open(slides: ReturnType<typeof slide>[]) {
+async function open(slides: ReturnType<typeof slide>[], name?: string) {
   ({ unmount } = await mountI18n(
-    <StudioEditor dashboard={dashboard(slides)} load={load} />,
+    <StudioEditor dashboard={dashboard(slides, name)} load={load} />,
   ));
   await settle(20);
 }
@@ -333,5 +336,69 @@ describe("the stage", () => {
       await waitFor(() => details().open);
       await waitFor(() => document.activeElement === firstTile());
     });
+  });
+});
+
+describe("previews in the stage (Task 12)", () => {
+  /** The picture's panel: the tab panel the format tabs control. */
+  const panel = () =>
+    region("studio-stage").querySelector<HTMLElement>('[role="tabpanel"]')!;
+  const blockersList = () =>
+    [
+      ...region("studio-stage").querySelectorAll<HTMLElement>('[role="group"]'),
+    ].find((group) =>
+      group.textContent?.startsWith(
+        t.formats.makePrimaryBlocked.replace("{ratio}", "9:16"),
+      ),
+    ) ?? null;
+
+  it("many blocked slides: the list scrolls with the picture, so the device keeps the stage's room", async () => {
+    // Fifteen full slides: each continues on a second page in 9:16.
+    await open(
+      Array.from({ length: 15 }, (_, index) =>
+        slide(10 + index, `Slide ${index + 1}`, cards),
+      ),
+    );
+    await click(tab("Portrait 9:16"));
+    const list = blockersList()!;
+    expect(list).not.toBeNull();
+    expect(list.querySelectorAll("li")).toHaveLength(15);
+    // Inside the panel's scroller, after the device's room: the room is
+    // the panel's whole height, whatever the list holds.
+    const device = panel().querySelector("figure")!;
+    expect(panel().contains(list)).toBe(true);
+    expect(
+      device.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(device.parentElement!.className).toContain("h-full");
+  });
+
+  it("a warning's item opens the primary format with the widget selected", async () => {
+    // A text too long for its card in 9:16 (one column wide there).
+    const long: DashboardWidget = {
+      ...cards[0]!,
+      id: ID(150),
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 1,
+      text: "word ".repeat(400),
+    };
+    await open([slide(10, "Alpha", [long])]);
+    await click(tab("Portrait 9:16"));
+    const list = [
+      ...panel().querySelectorAll<HTMLElement>('[role="group"]'),
+    ].find((group) =>
+      group.textContent?.startsWith(
+        t.formats.warningsTitle.replace("{ratio}", "9:16"),
+      ),
+    )!;
+    const link = list.querySelector<HTMLAnchorElement>("a")!;
+    expect(link.getAttribute("href")).toBe(`#studio-widget-${ID(150)}`);
+    await click(link);
+    await waitFor(
+      () => tab("TV 16:9").getAttribute("aria-selected") === "true",
+    );
+    expect(selected()).toBe(ID(150));
   });
 });

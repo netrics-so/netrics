@@ -413,6 +413,7 @@ export function FormatPreview({
   warnings,
   panelId,
   onShowWarning,
+  blockers = null,
 }: {
   context: PreviewContext;
   view: FormatViewState;
@@ -421,6 +422,11 @@ export function FormatPreview({
   warnings: ReadonlyMap<string, readonly FormatWarningItem[]>;
   panelId: string;
   onShowWarning: (slideId: string, widgetId: string | null) => void;
+  /**
+   * What keeps the format from becoming primary (`MakePrimaryBlockers`):
+   * under the frame, in the panel's scroll, so the device keeps its room.
+   */
+  blockers?: ReactNode;
 }) {
   const t = useT("studio.formats");
   const target = view.target;
@@ -469,6 +475,7 @@ export function FormatPreview({
           />
         </PreviewFrame>
       </div>
+      {blockers ? <div className="shrink-0">{blockers}</div> : null}
       <p className="m-0 max-w-prose shrink-0 text-sm text-ink-muted">
         {target === "scroll"
           ? t("scrollNote")

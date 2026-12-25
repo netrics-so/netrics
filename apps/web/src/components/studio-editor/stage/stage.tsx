@@ -134,6 +134,21 @@ export function StageRegion() {
     (preview && TARGET_DEVICES[target].length > 1) ||
     (!!other && !formatView.overview) ||
     pages > 1;
+  // What keeps the shown format from becoming primary: in the picture's
+  // scroll (preview or custom format), under the device or the canvas.
+  const blockerList = other ? (
+    <MakePrimaryBlockers
+      key={other}
+      format={other}
+      document={draft}
+      blockers={blockers}
+      disabled={session.saving}
+      onMoveOverflow={() =>
+        dispatch({ type: "moveOverflowToSlides", format: other })
+      }
+      onShowSlide={(slideId) => dispatch({ type: "selectSlide", slideId })}
+    />
+  ) : null;
   /** The shown format's tab: where the focus goes when a view swaps. */
   function focusTab() {
     document.getElementById(`${stagePanelId}-tab-${target}`)?.focus();
@@ -283,21 +298,6 @@ export function StageRegion() {
                 ) : null}
               </div>
             ) : null}
-            {other && !formatView.overview ? (
-              <MakePrimaryBlockers
-                key={other}
-                format={other}
-                document={draft}
-                blockers={blockers}
-                disabled={session.saving}
-                onMoveOverflow={() =>
-                  dispatch({ type: "moveOverflowToSlides", format: other })
-                }
-                onShowSlide={(slideId) =>
-                  dispatch({ type: "selectSlide", slideId })
-                }
-              />
-            ) : null}
             {formatView.overview ? (
               <FormatOverview
                 context={previewContext}
@@ -327,6 +327,7 @@ export function StageRegion() {
                   announceTarget(target, next);
                 }}
                 notifyRemoval={removed}
+                blockers={blockerList}
               />
             ) : editing ? (
               <div
@@ -404,6 +405,7 @@ export function StageRegion() {
                 warnings={draftWarnings}
                 panelId={stagePanelId}
                 onShowWarning={showWarning}
+                blockers={blockerList}
               />
             )}
           </>

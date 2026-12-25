@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 
 import type { DashboardSettings } from "@netrics/contracts";
 import {
@@ -71,6 +71,7 @@ export function CustomFormatEditor({
   dispatch,
   onPage,
   notifyRemoval,
+  blockers = null,
   unreadable,
   incoming = null,
 }: {
@@ -91,6 +92,11 @@ export function CustomFormatEditor({
   onPage: (page: number) => void;
   /** The Studio's removal notice with Undo (`useRemovalNotice`). */
   notifyRemoval: (input: { text: string }) => void;
+  /**
+   * What keeps the format from becoming primary (`MakePrimaryBlockers`):
+   * under the canvas, in the scrolling part, so the canvas keeps its room.
+   */
+  blockers?: ReactNode;
   unreadable?: ReadonlyMap<string, UnreadableLabel>;
   incoming?: CanvasOutline | null;
 }) {
@@ -351,6 +357,7 @@ export function CustomFormatEditor({
           />
         </div>
         <div className="flex min-w-0 shrink-0 flex-col gap-3">
+          {blockers}
           {hidden.length > 0 ? (
             <section
               aria-label={t("hiddenTitle", { ratio })}
