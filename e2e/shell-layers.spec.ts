@@ -269,7 +269,7 @@ test.describe("layers in the gallery", () => {
     await expect(menu).toBeVisible();
     const items = menu.getByRole("menuitem");
     const highlighted = menu.locator('[role="menuitem"][data-highlighted]');
-    await expect(items).toHaveCount(5);
+    await expect(items).toHaveCount(6);
     await expect(highlighted).toHaveText(t.edit);
     await page.keyboard.press("ArrowDown");
     await expect(highlighted).toHaveText(t.sync);
@@ -302,6 +302,34 @@ test.describe("layers in the gallery", () => {
     await opened(menu);
     await page.keyboard.press("Enter");
     await opened(flyout(page));
+  });
+
+  test("a menu item opens a popover anchored to the menu's button, and closing it focuses that button (Task 8 re-review B-M3)", async ({
+    page,
+  }, testInfo) => {
+    const t = text(testInfo.project.name as Locale);
+    await openGallery(page, testInfo.project.name as Locale);
+    const trigger = page.getByTestId("gallery-layers-menu");
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    const popover = page.getByRole("dialog", { name: t.popoverTitle });
+    await expect(popover).toHaveCount(0);
+    await menu.getByRole("menuitem", { name: t.openPopover }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(popover).toBeVisible();
+    // Beside the menu's button, not at the page's corner: its end edge
+    // lines up with the button's (align="end"), below it.
+    const button = (await trigger.boundingBox())!;
+    const box = (await popover.boundingBox())!;
+    expect(
+      Math.abs(box.x + box.width - (button.x + button.width)),
+    ).toBeLessThanOrEqual(1);
+    expect(box.y).toBeGreaterThan(button.y + button.height);
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+    await expect(trigger).toBeFocused();
   });
 
   test("row menu → modal → cancel returns focus to the row's more button", async ({

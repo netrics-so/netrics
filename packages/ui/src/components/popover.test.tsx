@@ -79,9 +79,19 @@ describe("Popover", () => {
       );
     }
     await mount(<Anchored />);
+    // The anchor's box: 80 × 32 px at (300, 200).
+    anchor.current!.getBoundingClientRect = () =>
+      DOMRect.fromRect({ x: 300, y: 200, width: 80, height: 32 });
     expect(content()).toBeNull();
     await click(document.querySelector('[data-testid="open"]')!);
     expect(content()?.getAttribute("aria-label")).toBe("Keyboard shortcuts");
+    // Placed from the anchor's box, not left unanchored at the corner
+    // (Task 8 re-review B-M3): the anchor's size and its left edge.
+    await settle(20);
+    const positioner = content()!.parentElement!;
+    expect(positioner.style.getPropertyValue("--anchor-width")).toBe("80px");
+    expect(positioner.style.getPropertyValue("--anchor-height")).toBe("32px");
+    expect(positioner.style.transform).toMatch(/^translate\(300px, /);
     await press("Escape");
     await settle(20);
     expect(content()).toBeNull();

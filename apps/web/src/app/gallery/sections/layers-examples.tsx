@@ -43,7 +43,8 @@ import { SourceForm } from "./form-examples";
  * create and edit flyouts with the source form, the delete confirmation
  * opened from the edit flyout's footer, the discard question of a flyout
  * with unsaved changes, a row's action menu, a popover (with rows, as the
- * shell's menus have them) and a modal with long text. The modals are rendered beside the flyouts, not inside them,
+ * shell's menus have them), the same details from a menu item in a
+ * popover anchored to the menu's button, and a modal with long text. The modals are rendered beside the flyouts, not inside them,
  * as useConfirmation's dialog is on real pages: the layer stack still
  * closes the top one first.
  *
@@ -87,6 +88,10 @@ export function LayersExamples() {
   const keepEditing = useRef<HTMLButtonElement>(null);
   const cancelDelete = useRef<HTMLButtonElement>(null);
   const cancelLong = useRef<HTMLButtonElement>(null);
+  // The action menu's button: the anchor of the popover its "Sync
+  // details" item opens.
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const [details, setDetails] = useState(false);
 
   const open = (kind: FlyoutKind) => {
     setShown(kind);
@@ -157,6 +162,7 @@ export function LayersExamples() {
         </Popover>
         <DropdownMenu>
           <DropdownMenuTrigger
+            ref={menuButton}
             render={
               <IconButton
                 icon="more"
@@ -170,6 +176,9 @@ export function LayersExamples() {
               {t("edit")}
             </DropdownMenuItem>
             <DropdownMenuItem icon="refresh">{t("sync")}</DropdownMenuItem>
+            <DropdownMenuItem icon="info" onClick={() => setDetails(true)}>
+              {t("openPopover")}
+            </DropdownMenuItem>
             <DropdownMenuItem icon="external-link">
               {t("dashboards")}
             </DropdownMenuItem>
@@ -184,6 +193,25 @@ export function LayersExamples() {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {/* Opened from a menu item, so no trigger of its own: anchored to
+            the menu's button (PopoverContent `anchor`, as the Studio's
+            Keyboard shortcuts), which takes the focus back on close. */}
+        <Popover
+          open={details}
+          onOpenChange={(next) => {
+            setDetails(next);
+            if (!next) menuButton.current?.focus();
+          }}
+        >
+          <PopoverContent
+            anchor={menuButton}
+            align="end"
+            aria-label={t("popoverTitle")}
+          >
+            <h3 className="m-0 text-sm font-semibold">{t("popoverTitle")}</h3>
+            <p className="m-0 text-ink-muted">{t("popoverText")}</p>
+          </PopoverContent>
+        </Popover>
       </GalleryRow>
 
       <div
