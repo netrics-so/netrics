@@ -508,17 +508,16 @@ describe("a held code of a table's value follows its value (fix rounds 2, 3)", (
     expect(document.activeElement).toBe(boxOf("v2"));
   });
 
-  it("the first of two equal values removed, then Undo: the second keeps its code", async () => {
+  it("the first of two equal values removed, then Undo: the code stays with the value it was typed for", async () => {
     await open([{ op: "count" }, { op: "count" }]);
     await type(boxOf("v2")!, "eu");
     await click(byRole("tab", /^Data/, inspector()));
     await click(byRole("button", "Remove value 1", inspector()));
     await click(byRole("tab", /^Style/, inspector()));
-    // One count is left, the first of its kind: the second's code is
-    // dormant, neither shown nor holding Save up.
-    expect(boxOf("v1")!.value).toBe("USD");
+    // One count is left: the one the code was typed for, now first.
+    expect(boxOf("v1")!.value).toBe("EU");
     await save();
-    expect(heldLinks()).toHaveLength(0);
+    expect(heldLinks()).toHaveLength(1);
     await click(byRole("button", /^Undo/, bar()));
     expect(boxOf("v1")!.value).toBe("USD");
     expect(boxOf("v2")!.value).toBe("EU");
@@ -552,5 +551,56 @@ describe("a held code of a table's value follows its value (fix rounds 2, 3)", (
     await click(byRole("option", "Minimum"));
     await save();
     expect(heldLinks()).toHaveLength(0);
+  });
+
+  it("editing the equal sibling leaves the code in its own box, where Save and the link lead (round 4)", async () => {
+    await open([{ op: "count" }, { op: "count" }]);
+    await type(boxOf("v2")!, "eu");
+    // The first count becomes the sum of Amount.
+    await click(byRole("tab", /^Data/, inspector()));
+    await click(allByRole("combobox", "Field", inspector())[0]!);
+    await click(byRole("option", "Amount"));
+    await click(byRole("tab", /^Style/, inspector()));
+    expect(boxOf("v1")!.value).toBe("USD");
+    expect(boxOf("v2")!.value).toBe("EU");
+    await save();
+    const links = heldLinks();
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Finish or clear “Orders: currency code”.",
+    ]);
+    await click(links[0]!);
+    await settle(50);
+    expect(document.activeElement).toBe(boxOf("v2"));
+    // Undo of that edit: the code is still the second count's.
+    await click(byRole("button", /^Undo/, bar()));
+    expect(boxOf("v1")!.value).toBe("USD");
+    expect(boxOf("v2")!.value).toBe("EU");
+  });
+
+  it("the issue's label follows an edited value (Cost to Fee), and Undo makes the code dormant, Redo brings it back", async () => {
+    await open([
+      { op: "sum", fieldId: "amount" },
+      { op: "sum", fieldId: "cost" },
+    ]);
+    await type(boxOf("v2")!, "eu");
+    await click(byRole("tab", /^Data/, inspector()));
+    await click(allByRole("combobox", "Field", inspector())[1]!);
+    await click(byRole("option", "Fee"));
+    await click(byRole("tab", /^Style/, inspector()));
+    expect(boxOf("v2")!.value).toBe("EU");
+    await save();
+    expect(heldLinks().map((link) => link.textContent)).toEqual([
+      "Finish or clear “Fee: currency code”.",
+    ]);
+    // Undo: Cost is back, without the code typed after the edit's value
+    // took over: shown nowhere, holding nothing up.
+    await click(byRole("button", /^Undo/, bar()));
+    expect(boxOf("v1")!.value).toBe("USD");
+    expect(boxOf("v2")!.value).toBe("USD");
+    await save();
+    expect(heldLinks()).toHaveLength(0);
+    // Redo: Fee again, with its code.
+    await click(byRole("button", /^Redo/, bar()));
+    expect(boxOf("v2")!.value).toBe("EU");
   });
 });

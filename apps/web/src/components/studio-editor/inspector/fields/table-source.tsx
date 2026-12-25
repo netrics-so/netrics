@@ -150,6 +150,7 @@ export function TableMeasureDataFields({
   const { filters, dispatch } = props;
   const pick = useTablePickScope();
   const registry = useUnfinishedRegistry();
+  const fieldsT = useT("studio.fields.measure");
   const { binding, table, model, update, loaded } = pick;
   const view = widget.options.view;
   const at = { widgetId: widget.id, slideId: props.slideId };
@@ -209,15 +210,14 @@ export function TableMeasureDataFields({
               const values = binding.values.map((entry, position) =>
                 position === index ? next : entry,
               );
-              // A held currency code stays with its box while the edited
-              // value still takes a format.
+              // A held currency code follows the edited value.
               followEditedValue(
                 registry,
                 widget.id,
-                binding.values,
-                values,
-                index,
-                table?.fields,
+                binding.values[index],
+                next,
+                table,
+                (name) => fieldsT("currencyOf", { name }),
               );
               update(
                 { values },

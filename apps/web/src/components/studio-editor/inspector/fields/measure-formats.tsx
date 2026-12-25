@@ -32,42 +32,37 @@ const noItems: readonly UnfinishedText[] = [];
 const subscribeNone = () => () => undefined;
 
 /**
- * Who a table value is, for the code typed in its format: its aggregation
- * and field, and which of the equal values it is (two "Rows" counts are
- * the first and the second). Stable through removing another value, Undo
- * and Redo, and the same whatever order its keys are written in.
+ * Who a table value is, for the code typed in its format: the value
+ * object itself. The draft keeps it through removing another value, Undo
+ * and Redo (its history holds the same objects), and an edit makes a new
+ * one for the edited value only; two equal values ("Rows" counted twice)
+ * are two objects. So a held code never moves to another value's box.
  */
-export type ValueIdentity = { sign: string; nth: number };
+export type ValueIdentity = string;
 
-function signOf(value: unknown): string {
-  const entry = value as { op?: string; fieldId?: string };
-  return `${entry.op ?? ""}|${entry.fieldId ?? ""}`;
+const identities = new WeakMap<object, string>();
+let lastIdentity = 0;
+
+/** The identity of a table value (the same object, the same identity). */
+export function identityOf(value: unknown): ValueIdentity {
+  const key = value as object;
+  let identity = identities.get(key);
+  if (identity === undefined) {
+    lastIdentity += 1;
+    identity = String(lastIdentity);
+    identities.set(key, identity);
+  }
+  return identity;
 }
 
-/** The identity of the value at `index` among `values`. */
-export function valueIdentity(
-  values: readonly unknown[],
-  index: number,
-): ValueIdentity {
-  const sign = signOf(values[index]);
-  const nth = values
-    .slice(0, index)
-    .filter((value) => signOf(value) === sign).length;
-  return { sign, nth };
-}
-
-/** Where a value with `identity` is among `values`, or -1. */
+/** Where the value with `identity` is among `values`, or -1. */
 export function valueIndex(
   values: readonly unknown[],
   identity: ValueIdentity,
 ): number {
-  let seen = 0;
-  for (const [index, value] of values.entries()) {
-    if (signOf(value) !== identity.sign) continue;
-    if (seen === identity.nth) return index;
-    seen += 1;
-  }
-  return -1;
+  return values.findIndex(
+    (value) => identities.get(value as object) === identity,
+  );
 }
 
 /**
@@ -82,7 +77,7 @@ export function formatTextKey(
 ): string {
   return identity === undefined
     ? `field:${widgetId}:format:${measureId}`
-    : `field:${widgetId}:format:value:${identity.sign}#${identity.nth}`;
+    : `field:${widgetId}:format:value:${identity}`;
 }
 
 /** The id of a measure format's currency box (an issue leads to it). */
@@ -133,44 +128,46 @@ export function valueCurrencyBox(
 }
 
 /**
- * The held codes of a table-bound widget's values after the value at
- * `index` was edited (another field or aggregation). Its own code goes
- * with its box when the edited value still takes a currency, under the
- * value's new identity, else it is dropped with its issue; another value
- * whose identity the edit shifted (the second of two equal counts, when
- * the first became a sum) keeps its code too.
+ * The held code of the value at `index` after that value was edited
+ * (another field or aggregation; the edit is a new value object): it goes
+ * with the box when the edited value still takes a currency, under the
+ * new value's identity and name, else it is dropped with its issue. An
+ * Undo brings the old value back without the code (dormant), a Redo the
+ * new one with it; no other value's code moves.
  */
 export function followEditedValue(
   registry: UnfinishedTexts | null,
   widgetId: string,
-  before: readonly unknown[],
-  after: readonly unknown[],
-  index: number,
-  /** The table's fields: whether the edited value is still a number. */
-  fields: readonly { id: string; type: DataType }[] | undefined,
+  before: unknown,
+  after: unknown,
+  /** The table: whether the edited value is still a number, its name. */
+  table:
+    | {
+        name: string;
+        fields: readonly { id: string; name: string; type: DataType }[];
+      }
+    | undefined,
+  /** An issue's label for a value named `name` ("Fee: currency code"). */
+  labelOf: (name: string) => string,
 ): void {
   if (!registry) return;
-  const edited = after[index] as TableMeasureValue;
-  const type = tableValueType(
-    edited.op,
-    fields?.find((field) => field.id === edited.fieldId)?.type,
-  );
-  const takesCurrency = type !== undefined && fieldFits("value", { type });
-  const held = before.map((_, at) => {
-    const key = formatTextKey(widgetId, "", valueIdentity(before, at));
-    return registry.items.find((item) => item.key === key) ?? null;
-  });
-  held.forEach((entry) => {
-    if (entry) registry.clear(entry.key);
-  });
-  held.forEach((entry, at) => {
-    if (!entry || (at === index && !takesCurrency)) return;
-    const identity = valueIdentity(after, at);
-    registry.set({
-      ...entry,
-      key: formatTextKey(widgetId, "", identity),
-      live: (widget) => valueCurrencyBox(widget, identity),
-    });
+  const from = formatTextKey(widgetId, "", identityOf(before));
+  const entry = registry.items.find((item) => item.key === from);
+  if (!entry) return;
+  registry.clear(from);
+  const edited = after as TableMeasureValue;
+  const field = table?.fields.find((entry) => entry.id === edited.fieldId);
+  const type = tableValueType(edited.op, field?.type);
+  if (type === undefined || !fieldFits("value", { type })) return;
+  const identity = identityOf(after);
+  // A value is named after its field, a row count after its table.
+  const name =
+    (edited.fieldId !== undefined && field?.name) || (table?.name ?? "");
+  registry.set({
+    ...entry,
+    key: formatTextKey(widgetId, "", identity),
+    label: labelOf(name),
+    live: (widget) => valueCurrencyBox(widget, identity),
   });
 }
 
@@ -249,16 +246,16 @@ export function MeasureFormats({
       {numeric.map((measure) => {
         // A table value's code is kept by the value itself.
         const identity = values
-          ? valueIdentity(values, tableMeasureIds(values).indexOf(measure.id))
+          ? identityOf(values[tableMeasureIds(values).indexOf(measure.id)])
           : undefined;
         const key = formatTextKey(widgetId, measure.id, identity);
         const held = items.find((item) => item.key === key)?.text;
         const boxId = currencyBoxId(widgetId, measure.id);
         return (
           <FormatField
-            // A table value's box is its value's: a removed earlier value
-            // or an Undo gives the position another box, with its own text.
-            key={key}
+            // Its position and its value: a value whose identity changes
+            // (an edit, a removal, an Undo) gets a box of its own.
+            key={`${measure.id}:${key}`}
             label={measure.name}
             value={options.formats?.[measure.id] ?? null}
             noneLabel={
@@ -272,7 +269,9 @@ export function MeasureFormats({
             }
             currencyId={boxId}
             groupLabel={measure.name}
-            {...(held !== undefined ? { text: held } : {})}
+            // The registry is the one source of a held code: the box shows
+            // it, or the format's code when none is held.
+            {...(registry ? { text: held ?? null } : {})}
             onChange={(format) => {
               // Another kind has no code: nothing is left unfinished.
               if (format?.kind !== "currency") registry?.clear(key);
