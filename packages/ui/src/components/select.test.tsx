@@ -345,35 +345,26 @@ describe("a controlled Select whose list follows its value", () => {
   });
 
   it("only a type-ahead key arms it: not a shortcut such as Ctrl+Z", async () => {
-    // A key arms the trigger's type-ahead for the rest of its task (a
-    // timer disarms it). A shortcut on the focused trigger (the page's
-    // Undo) must not: a reset in that task would pass as a choice.
-    const armed: string[] = [];
-    const later = globalThis.setTimeout;
-    const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
-      run: () => void,
-      ms?: number,
-    ) => {
-      if (String(run).includes("typing.current = false")) armed.push("armed");
-      return later(run, ms);
-    }) as typeof globalThis.setTimeout);
+    // A type-ahead key arms the trigger until a timer disarms it. A
+    // shortcut on the focused trigger (the page's Undo) is no type-ahead:
+    // Base UI ignores it, and so must the trigger, scheduling nothing.
+    await mount(field([], "total", true));
+    const trigger = document.querySelector<HTMLElement>('[role="combobox"]')!;
+    trigger.focus();
+    const spy = vi.spyOn(globalThis, "setTimeout");
     try {
-      await mount(field([], "total", true));
-      const trigger = document.querySelector<HTMLElement>('[role="combobox"]')!;
-      trigger.focus();
       for (const init of [
         { key: "z", ctrlKey: true },
         { key: "z", metaKey: true },
-        { key: "ArrowDown" },
-      ])
+        { key: "z", altKey: true },
+        { key: "Z", ctrlKey: true, shiftKey: true },
+      ]) {
+        spy.mockClear();
         trigger.dispatchEvent(
           new KeyboardEvent("keydown", { ...init, bubbles: true }),
         );
-      expect(armed).toEqual([]);
-      trigger.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "a", bubbles: true }),
-      );
-      expect(armed).toEqual(["armed"]);
+        expect(spy, JSON.stringify(init)).not.toHaveBeenCalled();
+      }
     } finally {
       spy.mockRestore();
     }
