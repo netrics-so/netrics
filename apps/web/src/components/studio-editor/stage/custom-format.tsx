@@ -12,7 +12,6 @@ import {
 import { Button } from "@netrics/ui/components/button";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { RatioGlyph } from "@netrics/ui/components/ratio-glyph";
-import { Select } from "@netrics/ui/components/select";
 import { Tabs, TabsList, TabsTrigger } from "@netrics/ui/components/tabs";
 import { cn } from "@netrics/ui/lib/cn";
 
@@ -48,12 +47,13 @@ const MAX_PAGES = 8;
  * #284; web UI redesign, stage 5, Task 12; spec "Custom formats"): a head
  * ("9:16 arranged by hand for this slide", the page tabs with Add page
  * and Remove page, Back to auto, the review line with "Looks good for
- * all", the selected widget's own actions), the canvas box on the
- * format's grid fitted to the stage, one page at a time, then the widgets
+ * all"), the canvas box on the format's grid fitted to the stage, one
+ * page at a time, then the widgets
  * hidden in this format and its readability warnings. Back to auto asks
  * nothing: the reducer records it as one undo step (call 31), the notice
  * offers Undo. Widget content stays shared: the inspector edits the
- * widget in every format.
+ * widget in every format; a widget's page, Hide in and Looks good are
+ * its Layout tab's.
  */
 export function CustomFormatEditor({
   slide,
@@ -117,10 +117,6 @@ export function CustomFormatEditor({
   const widgetsById = new Map(
     slide.widgets.map((widget) => [widget.id, widget]),
   );
-  const selected = selectedWidgetId
-    ? custom.placements.find((placement) => placement.id === selectedWidgetId)
-    : undefined;
-  const selectedWidget = selected ? widgetsById.get(selected.id) : undefined;
 
   function show(widgetId: string) {
     const widget = widgetsById.get(widgetId);
@@ -250,72 +246,6 @@ export function CustomFormatEditor({
             >
               {t("looksGoodAll")}
             </Button>
-          </div>
-        ) : null}
-        {selected && selectedWidget && !selected.hidden ? (
-          // The selected widget's place in this format (until the
-          // inspector's Layout tab carries them, Task 13).
-          <div
-            role="group"
-            aria-label={widgetName(selectedWidget, locale)}
-            className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
-          >
-            <span className="min-w-0 truncate font-semibold text-ink">
-              {widgetName(selectedWidget, locale)}
-            </span>
-            {selected.autoPlaced ? (
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={() =>
-                  dispatch({
-                    type: "confirmPlacement",
-                    slideId: slide.id,
-                    format,
-                    widgetId: selected.id,
-                  })
-                }
-              >
-                {t("looksGood")}
-              </Button>
-            ) : null}
-            <Button
-              variant="ghost"
-              size="small"
-              icon="hide"
-              onClick={() =>
-                dispatch({
-                  type: "setWidgetHidden",
-                  widgetId: selected.id,
-                  format,
-                  hidden: true,
-                })
-              }
-            >
-              {t("hideIn", { ratio })}
-            </Button>
-            {pages > 1 ? (
-              <span className="w-32">
-                <Select
-                  aria-label={t("moveToPage")}
-                  options={Array.from({ length: pages }, (_, index) => ({
-                    value: String(index),
-                    label: t("page", { page: index + 1, pages }),
-                  }))}
-                  value={String(selected.page)}
-                  onValueChange={(value) => {
-                    const target = Number(value);
-                    dispatch({
-                      type: "moveWidgetToPage",
-                      widgetId: selected.id,
-                      format,
-                      page: target,
-                    });
-                    onPage(target);
-                  }}
-                />
-              </span>
-            ) : null}
           </div>
         ) : null}
       </div>

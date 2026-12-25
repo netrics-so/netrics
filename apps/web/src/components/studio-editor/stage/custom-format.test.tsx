@@ -32,7 +32,7 @@ import { EditorCanvas } from "./editor-canvas";
 // The custom layout editor of a format (ADR 0017 section 4, #284; web UI
 // redesign, stage 5, Task 12; spec "Custom formats"): its head, pages,
 // Back to auto with a notice and Undo (call 31), the review line, the
-// selected widget's actions and the hidden list, in English and German.
+// hidden list, in English and German.
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
@@ -185,16 +185,17 @@ describe("CustomFormatEditor", () => {
     expect(html).toContain("1/2");
   });
 
-  it("shows review flags, the selected widget's actions and hidden widgets", () => {
+  it("shows review flags and hidden widgets; the selected widget's place is the Layout tab's", () => {
     const html = renderI18n(editor("en"));
     expect(html).toContain("1 widget was placed for you. Check it.");
     expect(html).toContain(">Looks good for all<");
     expect(html).toContain('data-review="true"');
     expect(html).toContain("Placed automatically, to review");
     // Card 11 is selected and flagged.
-    expect(html).toContain(">Looks good<");
-    expect(html).toContain("Hide in 9:16");
-    expect(html).toContain('aria-label="Move to page"');
+    // Looks good, Hide in and the page of the selected widget are the
+    // inspector's Layout tab's (Task 13): not repeated here.
+    expect(html).not.toContain(">Looks good<");
+    expect(html).not.toContain('aria-label="Move to page"');
     expect(html).toContain('aria-label="Hidden in 9:16"');
     expect(html).toContain(
       'Show in 9:16<span class="sr-only">: Card 12 (text)</span>',
