@@ -906,47 +906,13 @@
   margin: 8px 0 0;
 }
 
-/* A compare widget saved as a measure, and its binding (#508). */
-.studio-inspector .compare-measure p {
-  margin: 0;
-}
-
-.studio-inspector .compare-measure-title {
-  font-weight: 600;
-}
-
-.studio-inspector .compare-measure-preview ul {
-  margin: 6px 0;
-  padding-left: 18px;
-  display: grid;
-  gap: 4px;
-}
-
-.studio-inspector .compare-measure-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.studio-inspector .compare-measure-refusal {
-  display: grid;
-  gap: 8px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 8px 10px;
-}
-
-.studio-inspector .compare-measure-blocked {
-  border-left: 3px solid var(--muted);
-  padding-left: 8px;
-}
-
 /* ─── Copied from data.css and sources.css when they were deleted (stage 2,
    Task 33; Finding 8 of the Data area plan), unchanged: the old expression
    builder and formula input that the Studio's row filter still renders
    (components/data/expression-editor.tsx and its parts). They leave with
    those files when the Studio is rebuilt (stage 5); the connector icon's
-   rules left with it (Task 15). ─── */
+   rules left with it (Task 15), the compare measure's with its fields
+   (Task 14). ─── */
 .data-form-actions {
   display: flex;
   flex-wrap: wrap;

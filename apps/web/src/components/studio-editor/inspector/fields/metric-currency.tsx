@@ -1,0 +1,159 @@
+"use client";
+
+import { Button } from "@netrics/ui/components/button";
+import { Field } from "@netrics/ui/components/field";
+import { Select, type SelectOption } from "@netrics/ui/components/select";
+
+import { RESOURCE_DIMENSION } from "@netrics/domain";
+
+import { useLocale, useT } from "@/lib/i18n/client";
+import type { WidgetPatch } from "@/lib/studio-document";
+import { currencyChoiceOf, currencyPatch } from "@/lib/studio-inspector";
+import {
+  choiceValue,
+  currencyOptionLabel,
+  effectiveChoice,
+  needsCurrency,
+  workspaceChoiceLabel,
+} from "@/lib/tile-currency";
+
+import { useCatalogFailure } from "../../context/studio-context";
+import type { MetricBindingProps } from "./metric-binding";
+import { useCurrencies } from "./use-metric-choices";
+
+/*
+ * A metric binding's Currency (spec "Per type", the metric row; web UI
+ * redesign, stage 5, Task 14): a `Select` of the display currency, the
+ * conversions and the exact currencies, for amounts. What a choice
+ * writes is the old field's (`currencyPatch`), unchanged.
+ */
+
+/** The workspace's display currency as a Select value (never ""). */
+const WORKSPACE = ":workspace";
+
+/**
+ * The currency of an amount: the workspace's display currency (converted,
+ * or the largest currency without one), a conversion into one currency,
+ * or one currency exactly. While the conversion options cannot be read
+ * (spec "States") the display currency and the exact ones are offered,
+ * the field says why with "Try again", and a widget converted into a
+ * currency keeps showing it.
+ */
+export function CurrencyField({
+  widget,
+  metric,
+  workspaceId,
+  currency,
+  update,
+}: MetricBindingProps & { update: (patch: WidgetPatch) => void }) {
+  const t = useT("studio.fields.metric");
+  const states = useT("workspace.routeStates");
+  const locale = useLocale();
+  const resourceId = widget.dimensions[RESOURCE_DIMENSION] ?? null;
+  const perCurrency = needsCurrency(metric);
+  const currencies = useCurrencies(
+    workspaceId,
+    perCurrency ? metric : undefined,
+    widget.period,
+    resourceId,
+  );
+  const failure = useCatalogFailure("currency");
+  if (!perCurrency) return null;
+  const conversion = currency ?? { displayCurrency: null, convertible: [] };
+  const conversionUnknown = failure !== null;
+  const workspaceCurrency =
+    conversion.convertible.length > 0 || conversionUnknown
+      ? conversion.displayCurrency
+      : null;
+  const saved = currencyChoiceOf(widget);
+  const keptConversion =
+    conversionUnknown && saved.kind === "convert" ? saved : null;
+  // A saved choice stays selectable while its options load.
+  const choice =
+    currencies.totals === null || keptConversion
+      ? saved
+      : effectiveChoice(
+          choiceValue(saved),
+          currencies.totals,
+          conversion.convertible,
+        );
+  const converted = t("convertedGroup");
+  const exact = t("exactGroup");
+  const options: SelectOption[] = [
+    {
+      value: WORKSPACE,
+      label: workspaceChoiceLabel(workspaceCurrency, currencies.totals, locale),
+    },
+    ...(keptConversion
+      ? [
+          {
+            value: choiceValue(keptConversion),
+            label: t("convertedTo", { currency: keptConversion.currency }),
+            group: converted,
+          },
+        ]
+      : []),
+    ...conversion.convertible.map((code) => ({
+      value: `convert:${code}`,
+      label: t("convertedTo", { currency: code }),
+      group: converted,
+    })),
+    ...(choice.kind === "only" &&
+    !currencies.totals?.some((option) => option.currency === choice.currency)
+      ? [{ value: choiceValue(choice), label: choice.currency, group: exact }]
+      : []),
+    ...(currencies.totals ?? []).map((option) => ({
+      value: `only:${option.currency}`,
+      label: currencyOptionLabel(option, locale),
+      group: exact,
+    })),
+  ];
+  const help = currencies.error
+    ? null
+    : !currencies.totals
+      ? t("loadingCurrencies")
+      : choice.kind === "only"
+        ? t("onlyCurrency", { currency: choice.currency })
+        : choice.kind === "convert" ||
+            (choice.kind === "workspace" && workspaceCurrency)
+          ? t("approximate")
+          : t("largestCurrency");
+  // The conversions' load error stays in sight whatever else is said.
+  const line = (...parts: (string | null)[]) =>
+    [failure?.loadError ?? null, ...parts].filter(Boolean).join(" ");
+  return (
+    <Field
+      label={t("currency")}
+      {...(currencies.error
+        ? { error: line(currencies.error) }
+        : help || failure
+          ? { description: line(help) }
+          : {})}
+      {...(failure
+        ? {
+            actions: (
+              <Button size="small" variant="ghost" onClick={failure.retry}>
+                {states("retry")}
+              </Button>
+            ),
+          }
+        : {})}
+    >
+      <Select
+        options={options}
+        value={choice.kind === "workspace" ? WORKSPACE : choiceValue(choice)}
+        onValueChange={(value) => {
+          const [kind, code] = value.split(":");
+          update(
+            currencyPatch(
+              widget,
+              (kind === "only" || kind === "convert") && code
+                ? { kind, currency: code }
+                : { kind: "workspace" },
+            ),
+          );
+        }}
+      />
+    </Field>
+  );
+}
