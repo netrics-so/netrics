@@ -164,6 +164,44 @@ describe("useStudioCatalogs", () => {
     expect(api.fetchDevices).not.toHaveBeenCalled();
   });
 
+  it("after onSaved the devices are read again and the live indicator follows", async () => {
+    // Show on screens saved (stage 5, Task 19): the Studio reads the
+    // devices again, so the screens that show this dashboard (the live
+    // indicator, the count on Show on screens) are the server's.
+    const lobby = { ...device, dashboardId: "d2" } as Device;
+    const hook = await mount({ ...FAILED, devices: [lobby] });
+    const showing = () =>
+      (hook.current().devices.value ?? [])
+        .filter((entry) => entry.dashboardId === "d1")
+        .map((entry) => entry.name);
+    expect(showing()).toEqual([]);
+    let answer: (devices: Device[]) => void = () => {};
+    api.fetchDevices.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = (devices) => resolve({ devices });
+        }),
+    );
+    await act(async () => hook.current().reloadDevices());
+    expect(api.fetchDevices).toHaveBeenCalledWith("w1");
+    // A second save while the first read runs reads once more after it,
+    // so the last answer is from after the last save.
+    await act(async () => hook.current().reloadDevices());
+    expect(api.fetchDevices).toHaveBeenCalledOnce();
+    await act(async () => answer([{ ...lobby, dashboardId: "d1" }]));
+    await hook.flush();
+    expect(api.fetchDevices).toHaveBeenCalledTimes(2);
+    await act(async () =>
+      answer([
+        { ...lobby, dashboardId: "d1" },
+        { ...device, id: "s2", name: "Hall", dashboardId: "d1" } as Device,
+      ]),
+    );
+    await hook.flush();
+    expect(showing()).toEqual(["Lobby", "Hall"]);
+    expect(hook.current().devices.loadError).toBe(null);
+  });
+
   it("the editor's changes to a list stay (a goal created)", async () => {
     const hook = await mount({ ...FAILED, goals: [] });
     await act(async () => hook.current().setGoals([goal]));

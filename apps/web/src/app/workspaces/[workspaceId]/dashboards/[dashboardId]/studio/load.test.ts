@@ -168,7 +168,6 @@ describe("the page's lists (Review Focus 5)", () => {
     ["listConnections"],
     ["getWorkspace"],
     ["listImages"],
-    ["listDashboards"],
   ] as const)("an essential list failing fails the page: %s", async (name) => {
     api[name].mockRejectedValue(new Error(`${name} down`));
     await expect(read()).rejects.toThrow(`${name} down`);
@@ -201,6 +200,12 @@ describe("the page's lists (Review Focus 5)", () => {
       connectors: [],
     });
     expect(lists.workspace?.timeZone).toBe("Europe/Berlin");
+  });
+
+  it("does not read the dashboards list: Show on screens reads its own names (Task 19)", async () => {
+    api.listDashboards.mockRejectedValue(new Error("dashboards down"));
+    await expect(read()).resolves.toBeDefined();
+    expect(api.listDashboards).not.toHaveBeenCalled();
   });
 
   it("reads devices only with devices:manage", async () => {

@@ -70,18 +70,9 @@ export const studioDe: Catalog<typeof studioEn> = {
       addType:
         "{type, select, measure {Kennzahl} items {Neueste Einträge} state {Dienststatus} rows {Zeilen} metric {Metrik} line {Liniendiagramm} bar {Balkendiagramm} table {Tabelle} review {Neueste Bewertung} compare {Vergleich} image {Bild} text {Text} clock {Uhr} status {Status} countdown {Countdown} gauge {Ziel} other {Widget}} hinzufügen",
     },
-    assignTvs: {
-      title: "„{name}“ auf TVs zeigen",
+    showOnScreens: {
       unsaved:
-        "TVs zeigen die gespeicherte Version. Speichere deine Änderungen, damit sie sie auch zeigen.",
-      none: "Mit diesem Workspace ist noch kein TV gekoppelt.",
-      connect: "TV verbinden",
-      showsThis: "zeigt dieses Dashboard",
-      showsOther: "zeigt {name}",
-      showsAnother: "zeigt ein anderes Dashboard",
-      showsNone: "zeigt kein Dashboard",
-      assigning: "Wird zugewiesen…",
-      apply: "Übernehmen",
+        "Bildschirme zeigen die gespeicherte Version. Ungespeicherte Änderungen erscheinen, sobald du speicherst.",
     },
     play: {
       label: "{name} wird abgespielt",
@@ -95,6 +86,9 @@ export const studioDe: Catalog<typeof studioEn> = {
       pause: "Pausieren",
       next: "Nächste Folie",
       exit: "Beenden",
+      controls: "Wiedergabe steuern",
+      onlyOne: "Es wird nur eine Folie gezeigt.",
+      noneShown: "Es wird keine Folie gezeigt.",
     },
     images: {
       wrongType: "Wähl ein PNG-, JPEG- oder WebP-Bild.",

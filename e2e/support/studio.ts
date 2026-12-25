@@ -237,3 +237,43 @@ export async function addWidget(
     .getByRole("button", { name, exact: true })
     .click();
 }
+
+// ── Task 19: Play and Show on screens ───────────────────────────────────
+
+const escapeRegExp = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The bar's "Show on screens" ("Show on screens (2)" while screens show
+ * the dashboard), from 1,020 px; `count` asks for that count's name.
+ */
+export function showOnScreensButton(
+  page: Page,
+  locale: Locale,
+  count?: number,
+): Locator {
+  const t = studio(locale).editor;
+  return studioBar(page).getByRole("button", {
+    name:
+      count === undefined
+        ? new RegExp(`^${escapeRegExp(t.showOnTvs)}`)
+        : t.showOnTvsCount.replace("{count}", String(count)),
+    exact: count !== undefined,
+  });
+}
+
+/** The bar's Play, from 1,020 px. */
+export function playButton(page: Page, locale: Locale): Locator {
+  return studioBar(page).getByRole("button", {
+    name: studio(locale).editor.play,
+    exact: true,
+  });
+}
+
+/** Play's layer, "Playing {name}". */
+export function playLayer(page: Page, locale: Locale, name: string): Locator {
+  return page.getByRole("dialog", {
+    name: studio(locale).play.label.replace("{name}", name),
+    exact: true,
+  });
+}

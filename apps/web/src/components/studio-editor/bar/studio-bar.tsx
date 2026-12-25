@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { Button } from "@netrics/ui/components/button";
 import {
@@ -26,11 +26,13 @@ import { Tooltip } from "@netrics/ui/components/tooltip";
 import { Truncate } from "@netrics/ui/components/truncate";
 import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 
+import { ShowOnScreensFlyout } from "@/components/build/show-on-screens-flyout";
 import { workspacePath } from "@/lib/app-nav";
 import { useT } from "@/lib/i18n/client";
 
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
+import { PlayMode } from "../play/play-mode";
 import type { UnsavedChip } from "../session/use-unsaved-work";
 import { FormatAttention } from "./format-attention";
 import { LiveIndicator, useLiveLine } from "./live-indicator";
@@ -370,5 +372,63 @@ function TemplateUpdateItem({ href }: { href: string }) {
     <DropdownMenuItem icon="template" render={<Link href={href} />}>
       {t("templateUpdate")}
     </DropdownMenuItem>
+  );
+}
+
+/**
+ * The layers the bar opens (spec "Layers"; web UI redesign, stage 5, Task
+ * 19): Play, full screen, and "Show on screens", the Build area's flyout
+ * with the Studio's dashboard (its saved name) and, while the draft is
+ * unsaved, the line that screens show the saved version. A save there
+ * reads the devices again, so the live indicator and the count follow.
+ * Rendered beside the frame, not in the bar: both are portalled, and
+ * events in them then bubble through no region's handlers.
+ */
+export function StudioLayers() {
+  const t = useT("studio.showOnScreens");
+  const { workspaceId, can } = useStudio();
+  const {
+    state,
+    draft,
+    slide,
+    theme,
+    env,
+    primaryFormat,
+    draftLayouts,
+    playing,
+    setPlaying,
+    assigning,
+    setAssigning,
+    degradable,
+    heading,
+    dirty,
+  } = useStudioModelContext();
+  const stopPlaying = useCallback(() => setPlaying(false), [setPlaying]);
+  return (
+    <>
+      {playing && slide ? (
+        <PlayMode
+          document={draft}
+          tokens={theme.tokens}
+          env={env}
+          primaryFormat={primaryFormat}
+          layouts={draftLayouts}
+          startSlideId={slide.id}
+          onClose={stopPlaying}
+          returnFocusTo={heading}
+        />
+      ) : null}
+      {can.manageDevices ? (
+        <ShowOnScreensFlyout
+          workspaceId={workspaceId}
+          dashboard={
+            assigning ? { id: state.dashboardId, name: state.saved.name } : null
+          }
+          {...(dirty ? { notice: t("unsaved") } : {})}
+          onOpenChange={(open) => setAssigning(open)}
+          onSaved={degradable.reloadDevices}
+        />
+      ) : null}
+    </>
   );
 }

@@ -289,7 +289,6 @@ describe("while saving (#9)", () => {
     displayCurrency: "EUR",
     degradable: { projects: [], devices: [], convertible: [], goals: [] },
     storeUpdate: null,
-    dashboardNames: {},
   };
 
   it("while saving, the rail, stage and inspector are inert and the bar is not", async () => {

@@ -13,12 +13,12 @@ import type { GaugeWidget } from "@/lib/studio-gauge";
 import { studioEn } from "@/messages/studio/en";
 import { workspaceEn } from "@/messages/workspace/en";
 
-import { AssignTvs } from "../assign-tvs";
 import { GoalFields } from "../goal-fields";
 import { DashboardSettingsPanel } from "../inspector";
 import { AddWidget } from "../rail/add-widget";
 import { WidgetPanel } from "../widget-panel";
 import {
+  CatalogLoadError,
   StudioProvider,
   type StudioCatalog,
   type StudioContextValue,
@@ -170,29 +170,6 @@ describe("the editor renders and the control shows its load error", () => {
     );
     expect(html).toContain(">Shop</option>");
     expect(html).not.toContain(t.projectsFailed);
-  });
-
-  it("devices: Show on screens opens and says the screens could not be loaded", () => {
-    const html = renderI18n(
-      inStudio(
-        degraded(),
-        <AssignTvs
-          open
-          workspaceId={ID(3)}
-          dashboardId={ID(4)}
-          dashboardName="Sales"
-          devices={null}
-          dashboardNames={new Map()}
-          unsaved={false}
-          onClose={noop}
-          onAssigned={noop}
-        />,
-      ),
-    );
-    expect(html).toContain(t.devicesFailed);
-    expect(html).toContain(`>${retryText}</button>`);
-    // Nothing to apply while the screens are unknown.
-    expect(html).toMatch(/<button type="submit" class="primary" disabled="">/);
   });
 
   it("currency: the Currency field offers the workspace's and exact currencies only, with the load error", () => {
@@ -419,19 +396,8 @@ describe("the editor renders and the control shows its load error", () => {
   });
 
   it("outside the Studio a control shows no load error", () => {
-    const html = renderI18n(
-      <AssignTvs
-        open
-        workspaceId={ID(3)}
-        dashboardId={ID(4)}
-        dashboardName="Sales"
-        devices={null}
-        dashboardNames={new Map()}
-        unsaved={false}
-        onClose={noop}
-        onAssigned={noop}
-      />,
-    );
+    const html = renderI18n(<CatalogLoadError catalog="devices" />);
     expect(html).not.toContain(t.devicesFailed);
+    expect(html).toBe("");
   });
 });
