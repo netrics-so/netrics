@@ -384,7 +384,7 @@ describe("a partial currency code in the Studio (spec call 24)", () => {
   });
 });
 
-describe("a held code of a table's value follows its value (fix round 2)", () => {
+describe("a held code of a table's value follows its value (fix rounds 2, 3)", () => {
   const TABLE = ID(40);
   const decimal = (id: string, name: string) => ({
     id,
@@ -393,34 +393,39 @@ describe("a held code of a table's value follows its value (fix round 2)", () =>
     nullable: false,
   });
   const usd = { kind: "currency", currency: "USD" };
-  const values = [
-    { op: "sum", fieldId: "amount" },
-    { op: "sum", fieldId: "cost" },
-    { op: "sum", fieldId: "fee" },
-  ];
-  const widget = {
-    type: "measure",
-    id: ID(12),
-    x: 0,
-    y: 0,
-    w: 6,
-    h: 3,
-    title: "Orders",
-    binding: { table: { ref: TABLE }, values, groupBy: [], exclusions: [] },
-    options: {
-      view: "table",
-      limit: 20,
-      formats: { v1: usd, v2: usd, v3: usd },
-    },
-  } as unknown as DashboardWidget;
+  const widgetOf = (values: object[]) =>
+    ({
+      type: "measure",
+      id: ID(12),
+      x: 0,
+      y: 0,
+      w: 6,
+      h: 3,
+      title: "Orders",
+      binding: { table: { ref: TABLE }, values, groupBy: [], exclusions: [] },
+      options: {
+        view: "table",
+        limit: 20,
+        formats: Object.fromEntries(values.map((_, at) => [`v${at + 1}`, usd])),
+      },
+    }) as unknown as DashboardWidget;
   const bar = () =>
     document.querySelector<HTMLElement>('[data-testid="studio-bar"]')!;
   const boxOf = (id: string) =>
     document.getElementById(
-      currencyBoxId(widget.id, id),
+      currencyBoxId(ID(12), id),
     ) as HTMLInputElement | null;
+  const save = async () => {
+    await click(byRole("button", "Save", bar()));
+    await settle();
+  };
+  const heldLinks = () =>
+    allByRole("link").filter((link) =>
+      /currency code/.test(link.textContent ?? ""),
+    );
 
-  it("removing an earlier value, then Undo: the code stays with its value and its issue leads there", async () => {
+  /** The Studio on a table-bound widget with `values`, on its Style tab. */
+  async function open(values: object[]) {
     // The Studio lists the tables in the browser: one manual table.
     vi.stubGlobal(
       "fetch",
@@ -437,6 +442,12 @@ describe("a held code of a table's value follows its value (fix round 2)", () =>
                       decimal("amount", "Amount"),
                       decimal("cost", "Cost"),
                       decimal("fee", "Fee"),
+                      {
+                        id: "region",
+                        name: "Region",
+                        type: "string",
+                        nullable: false,
+                      },
                     ],
                     generationId: null,
                     rowCount: 3,
@@ -453,11 +464,19 @@ describe("a held code of a table's value follows its value (fix round 2)", () =>
       ),
     );
     ({ unmount } = await mountStudio(
-      testDashboard([{ id: ID(2), widgets: [widget] }]),
+      testDashboard([{ id: ID(2), widgets: [widgetOf(values)] }]),
     ));
     await settle(20);
-    await click(document.getElementById(widgetTargetId(widget.id))!);
+    await click(document.getElementById(widgetTargetId(ID(12)))!);
     await click(byRole("tab", /^Style/, inspector()));
+  }
+
+  it("removing an earlier value, then Undo: the code stays with its value and its issue leads there", async () => {
+    await open([
+      { op: "sum", fieldId: "amount" },
+      { op: "sum", fieldId: "cost" },
+      { op: "sum", fieldId: "fee" },
+    ]);
     // A partial code on the second value (Cost).
     await type(boxOf("v2")!, "eu");
     // The first value goes: Cost is first now, with its code.
@@ -470,10 +489,68 @@ describe("a held code of a table's value follows its value (fix round 2)", () =>
     expect(boxOf("v1")!.value).toBe("USD");
     expect(boxOf("v2")!.value).toBe("EU");
     // Save names Cost, and its link leads to Cost's box.
-    await click(byRole("button", "Save", bar()));
-    await settle();
+    await save();
     await click(byRole("link", "Finish or clear “Cost: currency code”."));
     await settle(50);
     expect(document.activeElement).toBe(boxOf("v2"));
+  });
+
+  it("two equal values are two: a code held on the second stays there and blocks Save", async () => {
+    await open([{ op: "count" }, { op: "count" }]);
+    await type(boxOf("v2")!, "eu");
+    expect(boxOf("v1")!.value).toBe("USD");
+    expect(boxOf("v2")!.value).toBe("EU");
+    await save();
+    const links = heldLinks();
+    expect(links).toHaveLength(1);
+    await click(links[0]!);
+    await settle(50);
+    expect(document.activeElement).toBe(boxOf("v2"));
+  });
+
+  it("the first of two equal values removed, then Undo: the second keeps its code", async () => {
+    await open([{ op: "count" }, { op: "count" }]);
+    await type(boxOf("v2")!, "eu");
+    await click(byRole("tab", /^Data/, inspector()));
+    await click(byRole("button", "Remove value 1", inspector()));
+    await click(byRole("tab", /^Style/, inspector()));
+    // One count is left, the first of its kind: the second's code is
+    // dormant, neither shown nor holding Save up.
+    expect(boxOf("v1")!.value).toBe("USD");
+    await save();
+    expect(heldLinks()).toHaveLength(0);
+    await click(byRole("button", /^Undo/, bar()));
+    expect(boxOf("v1")!.value).toBe("USD");
+    expect(boxOf("v2")!.value).toBe("EU");
+    await save();
+    await click(heldLinks()[0]!);
+    await settle(50);
+    expect(document.activeElement).toBe(boxOf("v2"));
+  });
+
+  it("an edited value keeps its code while it takes a currency, and drops it with its issue when it does not", async () => {
+    await open([
+      { op: "sum", fieldId: "amount" },
+      { op: "sum", fieldId: "cost" },
+    ]);
+    await type(boxOf("v2")!, "eu");
+    // Cost's sum becomes its average: still an amount, the code stays.
+    await click(byRole("tab", /^Data/, inspector()));
+    const aggregation = allByRole("combobox", "Aggregation", inspector())[1]!;
+    await click(aggregation);
+    await click(byRole("option", "Average"));
+    await click(byRole("tab", /^Style/, inspector()));
+    expect(boxOf("v2")!.value).toBe("EU");
+    await save();
+    expect(heldLinks()).toHaveLength(1);
+    // Its field becomes Region and it reads the region's smallest: a text,
+    // no format: the code goes, and so does its issue.
+    await click(byRole("tab", /^Data/, inspector()));
+    await click(allByRole("combobox", "Field", inspector())[1]!);
+    await click(byRole("option", "Region"));
+    await click(allByRole("combobox", "Aggregation", inspector())[1]!);
+    await click(byRole("option", "Minimum"));
+    await save();
+    expect(heldLinks()).toHaveLength(0);
   });
 });

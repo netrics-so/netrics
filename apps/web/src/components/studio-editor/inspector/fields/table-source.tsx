@@ -28,6 +28,8 @@ import {
 } from "@/lib/studio-tables";
 import type { StudioConnection } from "@/lib/studio-widgets";
 
+import { useUnfinishedRegistry } from "../../context/studio-context";
+import { followEditedValue } from "./measure-formats";
 import { GroupByField, LimitField } from "./measure-query";
 import type { MeasureFieldsProps } from "./measure-source";
 import { InteractionField, limitForView, ViewField } from "./measure-view";
@@ -147,6 +149,7 @@ export function TableMeasureDataFields({
   const t = useT("data.dashboard");
   const { filters, dispatch } = props;
   const pick = useTablePickScope();
+  const registry = useUnfinishedRegistry();
   const { binding, table, model, update, loaded } = pick;
   const view = widget.options.view;
   const at = { widgetId: widget.id, slideId: props.slideId };
@@ -202,18 +205,27 @@ export function TableMeasureDataFields({
             view={view}
             values={binding.values}
             table={table}
-            onValue={(index, next) =>
+            onValue={(index, next) => {
+              const values = binding.values.map((entry, position) =>
+                position === index ? next : entry,
+              );
+              // A held currency code stays with its box while the edited
+              // value still takes a format.
+              followEditedValue(
+                registry,
+                widget.id,
+                binding.values,
+                values,
+                index,
+                table?.fields,
+              );
               update(
-                {
-                  values: binding.values.map((entry, position) =>
-                    position === index ? next : entry,
-                  ),
-                },
+                { values },
                 // The field chosen; one no longer read drops its type
                 // anyway, one still read elsewhere keeps it.
                 next.fieldId === undefined ? [] : [next.fieldId],
-              )
-            }
+              );
+            }}
             onAdd={() =>
               update({ values: [...binding.values, { op: "count" }] })
             }

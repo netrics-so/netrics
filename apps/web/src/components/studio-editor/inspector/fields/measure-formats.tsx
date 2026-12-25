@@ -9,6 +9,7 @@ import {
   tableMeasureIds,
   type DataType,
   type FieldFormat,
+  type TableMeasureValue,
 } from "@netrics/domain";
 
 import {
@@ -17,9 +18,13 @@ import {
 } from "@/components/data/fields/format-field";
 import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
+import { tableValueType } from "@/lib/studio-tables";
 
 import { useUnfinishedRegistry } from "../../context/studio-context";
-import type { UnfinishedText } from "../../session/unfinished-texts";
+import type {
+  UnfinishedText,
+  UnfinishedTexts,
+} from "../../session/unfinished-texts";
 
 type MeasureOptions = Extract<DashboardWidget, { type: "measure" }>["options"];
 
@@ -27,19 +32,57 @@ const noItems: readonly UnfinishedText[] = [];
 const subscribeNone = () => () => undefined;
 
 /**
+ * Who a table value is, for the code typed in its format: its aggregation
+ * and field, and which of the equal values it is (two "Rows" counts are
+ * the first and the second). Stable through removing another value, Undo
+ * and Redo, and the same whatever order its keys are written in.
+ */
+export type ValueIdentity = { sign: string; nth: number };
+
+function signOf(value: unknown): string {
+  const entry = value as { op?: string; fieldId?: string };
+  return `${entry.op ?? ""}|${entry.fieldId ?? ""}`;
+}
+
+/** The identity of the value at `index` among `values`. */
+export function valueIdentity(
+  values: readonly unknown[],
+  index: number,
+): ValueIdentity {
+  const sign = signOf(values[index]);
+  const nth = values
+    .slice(0, index)
+    .filter((value) => signOf(value) === sign).length;
+  return { sign, nth };
+}
+
+/** Where a value with `identity` is among `values`, or -1. */
+export function valueIndex(
+  values: readonly unknown[],
+  identity: ValueIdentity,
+): number {
+  let seen = 0;
+  for (const [index, value] of values.entries()) {
+    if (signOf(value) !== identity.sign) continue;
+    if (seen === identity.nth) return index;
+    seen += 1;
+  }
+  return -1;
+}
+
+/**
  * The registry key of a measure format's partial currency code: by the
- * model's measure id, or for a table value by the value itself (its field
- * and aggregation), so the code stays with the value it was typed for
- * whatever position the value has (a value removed before it, an Undo).
+ * model's measure id, or for a table value by the value's identity, so the
+ * code stays with the value it was typed for whatever position it has.
  */
 export function formatTextKey(
   widgetId: string,
   measureId: string,
-  value?: unknown,
+  identity?: ValueIdentity,
 ): string {
-  return value === undefined
+  return identity === undefined
     ? `field:${widgetId}:format:${measureId}`
-    : `field:${widgetId}:format:value:${JSON.stringify(value)}`;
+    : `field:${widgetId}:format:value:${identity.sign}#${identity.nth}`;
 }
 
 /** The id of a measure format's currency box (an issue leads to it). */
@@ -69,25 +112,66 @@ export function currencyShown(widget: unknown, measureId: string): boolean {
 }
 
 /**
- * Where a table value's currency box is now: the value's position among
- * the widget's values (`v1`…), while that value is there and its format
- * is an amount of money; false while it is not (removed, changed, or its
- * format another kind).
+ * Where a table value's currency box is now: the position of the value
+ * with `identity` among the widget's values (`v1`…), while it is there and
+ * its format is an amount of money; false while it is not (removed,
+ * changed, or its format another kind).
  */
 export function valueCurrencyBox(
   widget: unknown,
-  value: unknown,
+  identity: ValueIdentity,
 ): string | false {
   const measure = widget as MeasureShape;
   const values = measure.binding?.values;
   if (measure.type !== "measure" || !values || !measure.id) return false;
-  const json = JSON.stringify(value);
-  const at = values.findIndex((entry) => JSON.stringify(entry) === json);
+  const at = valueIndex(values, identity);
   if (at < 0) return false;
   const id = tableMeasureIds(values)[at]!;
   return measure.options?.formats?.[id]?.kind === "currency"
     ? currencyBoxId(measure.id, id)
     : false;
+}
+
+/**
+ * The held codes of a table-bound widget's values after the value at
+ * `index` was edited (another field or aggregation). Its own code goes
+ * with its box when the edited value still takes a currency, under the
+ * value's new identity, else it is dropped with its issue; another value
+ * whose identity the edit shifted (the second of two equal counts, when
+ * the first became a sum) keeps its code too.
+ */
+export function followEditedValue(
+  registry: UnfinishedTexts | null,
+  widgetId: string,
+  before: readonly unknown[],
+  after: readonly unknown[],
+  index: number,
+  /** The table's fields: whether the edited value is still a number. */
+  fields: readonly { id: string; type: DataType }[] | undefined,
+): void {
+  if (!registry) return;
+  const edited = after[index] as TableMeasureValue;
+  const type = tableValueType(
+    edited.op,
+    fields?.find((field) => field.id === edited.fieldId)?.type,
+  );
+  const takesCurrency = type !== undefined && fieldFits("value", { type });
+  const held = before.map((_, at) => {
+    const key = formatTextKey(widgetId, "", valueIdentity(before, at));
+    return registry.items.find((item) => item.key === key) ?? null;
+  });
+  held.forEach((entry) => {
+    if (entry) registry.clear(entry.key);
+  });
+  held.forEach((entry, at) => {
+    if (!entry || (at === index && !takesCurrency)) return;
+    const identity = valueIdentity(after, at);
+    registry.set({
+      ...entry,
+      key: formatTextKey(widgetId, "", identity),
+      live: (widget) => valueCurrencyBox(widget, identity),
+    });
+  });
 }
 
 /**
@@ -164,10 +248,10 @@ export function MeasureFormats({
     >
       {numeric.map((measure) => {
         // A table value's code is kept by the value itself.
-        const tableValue = values
-          ? values[tableMeasureIds(values).indexOf(measure.id)]
+        const identity = values
+          ? valueIdentity(values, tableMeasureIds(values).indexOf(measure.id))
           : undefined;
-        const key = formatTextKey(widgetId, measure.id, tableValue);
+        const key = formatTextKey(widgetId, measure.id, identity);
         const held = items.find((item) => item.key === key)?.text;
         const boxId = currencyBoxId(widgetId, measure.id);
         return (
@@ -207,9 +291,9 @@ export function MeasureFormats({
                   text,
                   label: fields("currencyOf", { name: measure.name }),
                   live:
-                    tableValue === undefined
+                    identity === undefined
                       ? (widget) => currencyShown(widget, measure.id)
-                      : (widget) => valueCurrencyBox(widget, tableValue),
+                      : (widget) => valueCurrencyBox(widget, identity),
                 });
             }}
           />
