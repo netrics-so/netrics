@@ -70,22 +70,33 @@ export function pendingEdits(): PendingEdits {
 /**
  * What an editor field edits now (a widget's or a slide's id), for answers
  * that come later (#1022): `isCurrent(target)` holds while the field still
- * shows that target; `show(null)` when the field is gone (the widget
- * deleted, the inspector closed).
+ * shows that target in the same showing; `show(null)` when the field is
+ * gone (the widget deleted, the inspector closed). Every change of target
+ * advances a generation, and `isCurrent` keeps the one it was asked in:
+ * a target shown again after another (slide A, then B, then A) is a new
+ * showing, so an answer started in the first is not applied (#1035).
+ * Showing the same target again (every render) changes nothing.
  */
 export function liveTargets() {
   let shown: string | null = null;
+  let generation = 0;
   return {
     show(target: string | null) {
+      if (target === shown) return;
       shown = target;
+      generation += 1;
     },
-    isCurrent: (target: string) => () => shown === target,
+    isCurrent: (target: string) => {
+      const at = generation;
+      return () => shown === target && generation === at;
+    },
   };
 }
 
 /**
  * `work`'s answer, applied only while `isCurrent` still holds, and a
- * pending edit only while so too (#1022).
+ * pending edit only while so too (#1022). With `liveTargets`' `isCurrent`
+ * that is the target and its generation (#1035).
  */
 export async function applyWhileCurrent<T>(
   track: <V>(work: Promise<V>, isCurrent?: () => boolean) => Promise<V>,

@@ -115,6 +115,33 @@ describe("uploads", () => {
     expect(view.current().uploading).toBe(false);
   });
 
+  it("an upload started on slide A, then B, then A again is not applied (#1035)", async () => {
+    const pending = pendingEdits();
+    const chosen: Array<string | null> = [];
+    const answer = deferred<string | null>();
+    const props = (target: string) => ({
+      target,
+      onChange: (id: string | null) => chosen.push(id),
+      onUpload: () => answer.promise,
+    });
+    const view = await renderHook(useImageUpload, props(ID(31)), {
+      wrap: (node) => (
+        <PendingEditsContext.Provider value={pending}>
+          {node}
+        </PendingEditsContext.Provider>
+      ),
+    });
+    hook = view;
+    await view.run(() => view.current().onFile(file("image/png")));
+    expect(pending.count).toBe(1);
+    await view.rerender(props(ID(32)));
+    await view.rerender(props(ID(31)));
+    // Slide A again: the upload belongs to the showing it was started in.
+    expect(pending.count).toBe(0);
+    await view.run(() => answer.resolve(PHOTO.id));
+    expect(chosen).toEqual([]);
+  });
+
   it("an upload for the target still shown is chosen", async () => {
     const chosen: Array<string | null> = [];
     const view = await renderHook(useImageUpload, {
