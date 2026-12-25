@@ -68,14 +68,13 @@ test("a Studio save reaches an open screen within seconds", async ({
 
     // A Studio edit: the slide renamed and saved.
     await openStudio(page, workspaceId, dashboardId);
-    // The selected slide's name (the dashboard has a "Name" field too).
-    const name = studioInspector(page)
-      .getByRole("region", {
-        name: studio.rail.slide.replace("{number}", "1"),
-        exact: true,
-      })
-      .getByLabel(studio.rail.name, { exact: true });
-    await expect(name).toHaveAccessibleName(studio.rail.name);
+    // The selected slide's name, on the inspector's Slide tab (the
+    // dashboard's Name is on its Dashboard tab).
+    const name = studioInspector(page).getByRole("textbox", {
+      name: studio.slideTab.name,
+      exact: true,
+    });
+    await expect(name).toHaveAccessibleName(studio.slideTab.name);
     await name.fill("Evening");
     // Save only while the screen's held request is under way: a
     // conditional dashboard request that asks to wait. That very request

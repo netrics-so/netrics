@@ -1,0 +1,117 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { studioDe } from "../../apps/web/src/messages/studio/de.ts";
+import { studioEn } from "../../apps/web/src/messages/studio/en.ts";
+import { checkAreaPage } from "./area-page.ts";
+import {
+  INSPECTOR,
+  openStudioState,
+  RAIL,
+  STAGE,
+  studioMasks,
+  studioVariants,
+  SURFACE_AXE_EXCLUDE,
+} from "./studio-page.ts";
+import {
+  chooseImageFlyout,
+  imageField,
+  openInspectorTab,
+} from "../support/studio.ts";
+import type { Variant } from "./variants.ts";
+
+/*
+ * The rebuilt inspector (web UI redesign, stage 5, Task 13): nothing
+ * selected (the slide inspector on its Slide tab), a metric widget's
+ * Layout tab, and the Choose image flyout over the Studio. A region state
+ * snaps the inspector (the sheet at tablet, on Task 8's rule: peek with
+ * nothing selected, half with a widget); the layer snaps the window with
+ * everything behind it that other tasks rebuild masked (the rail, the
+ * stage, the inspector and the bar; Task 22 lifts those masks).
+ */
+
+const studio = (v: Variant) =>
+  (v.locale === "de" ? studioDe : studioEn).studio as typeof studioEn.studio;
+
+/** axe leaves out the surfaces and the old fields Tasks 14 to 18 rebuild. */
+const AXE_EXCLUDE = [...SURFACE_AXE_EXCLUDE, `${INSPECTOR} .studio-page`];
+
+/** As studio-banner's: axe waits on timers the paused clock stops. */
+async function resumeForChecks(page: Page, v: Variant) {
+  if (test.info().project.name === "chromium" && v.size.name === "laptop")
+    await page.clock.resume();
+}
+
+test.describe("studio-slide-tab", () => {
+  studioVariants((v) => {
+    test(`studio-slide-tab ${v.id}`, async ({ page }) => {
+      await openStudioState(page, v);
+      await expect(
+        page
+          .locator(INSPECTOR)
+          .getByRole("tab", { name: studio(v).inspector.slide, exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+      await resumeForChecks(page, v);
+      await checkAreaPage(page, "studio-slide-tab", v, {
+        window: true,
+        target: page.locator(INSPECTOR),
+        mask: studioMasks(page),
+        axeExclude: AXE_EXCLUDE,
+      });
+    });
+  });
+});
+
+test.describe("studio-layout-tab", () => {
+  studioVariants((v) => {
+    test(`studio-layout-tab ${v.id}`, async ({ page }) => {
+      await openStudioState(page, v, { widget: "metric" });
+      await openInspectorTab(page, v.locale, "layout");
+      await expect(
+        page.locator(INSPECTOR).getByRole("spinbutton", {
+          name: studio(v).inspector.column,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await resumeForChecks(page, v);
+      await checkAreaPage(page, "studio-layout-tab", v, {
+        window: true,
+        target: page.locator(INSPECTOR),
+        mask: studioMasks(page),
+        axeExclude: AXE_EXCLUDE,
+      });
+    });
+  });
+});
+
+test.describe("studio-choose-image", () => {
+  studioVariants((v) => {
+    test(`studio-choose-image ${v.id}`, async ({ page }) => {
+      const t = studio(v);
+      await openStudioState(page, v);
+      // On a tablet the sheet peeks (its fields inert) until opened.
+      if (v.size.name === "tablet")
+        await page
+          .getByRole("button", { name: t.bar.sheetHandle, exact: true })
+          .click();
+      await imageField(page, t.slideTab.background)
+        .getByRole("button", { name: t.images.change, exact: true })
+        .click();
+      const flyout = chooseImageFlyout(page, v.locale);
+      await expect(flyout).toBeVisible();
+      await resumeForChecks(page, v);
+      await checkAreaPage(page, "studio-choose-image", v, {
+        layer: flyout,
+        target: flyout,
+        mask: [
+          page.locator(RAIL),
+          page.locator(STAGE),
+          page.getByRole("region", { name: t.editor.stage, exact: true }),
+          page.locator(INSPECTOR),
+          page.getByTestId("studio-bar"),
+          ...studioMasks(page),
+        ],
+        axeExclude: AXE_EXCLUDE,
+      });
+    });
+  });
+});

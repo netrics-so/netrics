@@ -8,6 +8,7 @@ import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
+  openInspectorTab,
   openStudio,
   saveButton,
   stateText,
@@ -71,6 +72,9 @@ async function twoStudios(page: Page, browser: Browser, locale: Locale) {
   const second = await context.newPage();
   await openStudio(page, workspaceId, dashboardId);
   await openStudio(second, workspaceId, dashboardId);
+  // The dashboard's name is on the inspector's Dashboard tab.
+  await openInspectorTab(page, locale, "dashboard");
+  await openInspectorTab(second, locale, "dashboard");
   return { workspaceId, dashboardId, second, context };
 }
 

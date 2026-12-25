@@ -2,7 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { filterTriggers } from "./support/filter-bar.ts";
 import { fill, labels, type Locale } from "./support/labels.ts";
 import { startWorkspace } from "./support/session.ts";
-import { openStudio, studioInspector } from "./support/studio.ts";
+import {
+  openInspectorTab,
+  openStudio,
+  studioInspector,
+} from "./support/studio.ts";
 import { installWithConnections } from "./support/store-template.ts";
 
 /**
@@ -243,6 +247,8 @@ test("adding a shared filter in the Studio leaves the page in place", async ({
   const { dashboardId } = await installWithConnections(page, workspaceId);
   await page.setViewportSize({ width: 1372, height: 900 });
   await openStudio(page, workspaceId, dashboardId);
+  // The shared filters are on the inspector's Filters tab.
+  await openInspectorTab(page, locale, "filters");
   const add = studioInspector(page).getByRole("button", {
     name: t.addFilter,
     exact: true,

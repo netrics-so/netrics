@@ -15,8 +15,8 @@ import { workspaceEn } from "@/messages/workspace/en";
 
 import { GoalFields } from "../goal-fields";
 import { DashboardSettingsPanel } from "../inspector/dashboard-settings";
+import { LegacyFields } from "../inspector/fields/legacy-fields";
 import { AddWidget } from "../rail/add-widget";
-import { WidgetPanel } from "../widget-panel";
 import {
   CatalogLoadError,
   StudioProvider,
@@ -194,14 +194,17 @@ describe("the editor renders and the control shows its load error", () => {
     const html = renderI18n(
       inStudio(
         degraded(),
-        <WidgetPanel
-          widget={widget}
-          workspaceId={ID(3)}
-          metrics={[proceeds]}
-          images={[]}
-          timeZone="UTC"
-          currency={{ displayCurrency: "EUR", convertible: [] }}
-          dispatch={noop}
+        <LegacyFields
+          tab="data"
+          props={{
+            widget: widget,
+            workspaceId: ID(3),
+            metrics: [proceeds],
+            images: [],
+            timeZone: "UTC",
+            currency: { displayCurrency: "EUR", convertible: [] },
+            dispatch: noop,
+          }}
         />,
       ),
     );
@@ -251,14 +254,17 @@ describe("the editor renders and the control shows its load error", () => {
     const panel = (value: StudioContextValue, convertible: string[]) =>
       inStudio(
         value,
-        <WidgetPanel
-          widget={converted}
-          workspaceId={ID(3)}
-          metrics={[proceeds]}
-          images={[]}
-          timeZone="UTC"
-          currency={{ displayCurrency: "EUR", convertible }}
-          dispatch={dispatch}
+        <LegacyFields
+          tab="data"
+          props={{
+            widget: converted,
+            workspaceId: ID(3),
+            metrics: [proceeds],
+            images: [],
+            timeZone: "UTC",
+            currency: { displayCurrency: "EUR", convertible },
+            dispatch: dispatch,
+          }}
         />,
       );
     ({ unmount } = await mountI18n(panel(failedValue, [])));

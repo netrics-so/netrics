@@ -4,7 +4,13 @@ import type {
   WorkspaceMetric,
 } from "@netrics/contracts";
 
-import type { StudioAction } from "@/lib/studio-document";
+import { useSyncExternalStore } from "react";
+
+import {
+  formulaDraftKey,
+  widgetName,
+  type StudioAction,
+} from "@/lib/studio-document";
 import type { UnreadableLabel } from "@/lib/studio-readability";
 import type { StudioConnection } from "@/lib/studio-widgets";
 
@@ -13,6 +19,9 @@ import type {
   PickableImage,
   StudioCurrency,
 } from "../../studio-types";
+import { useStudio } from "../../context/studio-context";
+import { useStudioModelContext } from "../../context/studio-model";
+import type { UnfinishedText } from "../../session/unfinished-texts";
 
 // What every family's fields read (web UI redesign, stage 5, Task 13):
 // moved unchanged from widget-panel.tsx.
@@ -75,4 +84,76 @@ export interface WidgetPanelProps {
   canPublishData?: boolean;
   /** Loads the published models again (after publishing elsewhere). */
   onRefreshModels?: () => void;
+}
+
+const noItems: readonly UnfinishedText[] = [];
+
+/**
+ * The selected widget's fields' props, read from the Studio's contexts
+ * (moved from the frame's interim inspector, Task 8): what the old field
+ * groups in `legacy-fields.tsx` and the type change take.
+ */
+export function useWidgetFieldsProps(
+  widget: DashboardWidget,
+): WidgetPanelProps {
+  const studio = useStudio();
+  const { workspaceId, locale, catalogs, unfinished, can } = studio;
+  const model = useStudioModelContext();
+  const entries = useSyncExternalStore(
+    unfinished.subscribe,
+    () => unfinished.items,
+    () => noItems,
+  );
+  const { draft, slide, format, degradable, load } = model;
+  const formulaKey = formulaDraftKey(widget);
+  const filterDraft = entries.find((entry) => entry.key === formulaKey)?.text;
+  return {
+    widget,
+    filterDraft,
+    onFilterDraftChange: (value) => {
+      // Kept per widget and type: another type's editor never reads it
+      // (#948 review).
+      if (value === undefined) unfinished.clear(formulaKey);
+      else
+        unfinished.set({
+          key: formulaKey,
+          widgetId: widget.id,
+          slideId: slide?.id ?? null,
+          tab: "data",
+          fieldId: "",
+          text: value,
+          label: widgetName(widget, locale),
+        });
+    },
+    models: model.catalog.models,
+    tables: model.tableCatalog.tables,
+    tablesFailed: model.tableCatalog.error,
+    dataFilters: draft.settings.dataFilters ?? [],
+    workspaceId,
+    metrics: model.pickerMetrics,
+    images: model.pickable,
+    imagesInUse: model.imagesInUse,
+    timeZone: studio.timeZone,
+    fontScale: model.theme.tokens.fontScale,
+    showHeader: draft.settings.showHeader,
+    ...(format.formatPlacement ? { placement: format.formatPlacement } : {}),
+    ...(model.unreadable.byWidget.get(widget.id)
+      ? { unreadable: model.unreadable.byWidget.get(widget.id) }
+      : {}),
+    currency: degradable.currency.value ?? {
+      displayCurrency: load.displayCurrency,
+      convertible: [],
+    },
+    connections: catalogs.connections,
+    ...(slide?.scope ? { slideScope: slide.scope } : {}),
+    productApps: model.products.apps,
+    dispatch: model.dispatch,
+    onUploadImage: model.onUploadImage,
+    onDeleteImage: model.onDeleteImage,
+    goals: model.goals,
+    canCreateGoals: can.createGoals,
+    onGoalCreated: model.onGoalCreated,
+    canPublishData: can.publishData,
+    onRefreshModels: model.catalog.retry,
+  };
 }

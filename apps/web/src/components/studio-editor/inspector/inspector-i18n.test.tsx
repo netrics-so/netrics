@@ -1,22 +1,40 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
-import { renderI18n } from "@/lib/i18n/test-render";
-import { WidgetPanel } from "../widget-panel";
+
+import { widgetTargetId } from "../studio-targets";
+import {
+  ID,
+  allByRole,
+  byRole,
+  click,
+  inspector,
+  mountStudio,
+  stubStudioBrowser,
+  testDashboard,
+  testLoad,
+} from "./test-studio";
 
 // Dashboards and the Studio in English and German (#253, ADR 0016; web UI
-// redesign, stage 5, Task 3: from studio-i18n.test.tsx, unchanged): the
-// inspector.
+// redesign, stage 5, Task 13: rewritten on roles with the inspector): the
+// inspector in German, by role and name.
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, refresh: () => {} }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/workspaces/w/dashboards/d/studio",
+  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({}),
 }));
 
-// Dashboards and the Studio in English and German (#253, ADR 0016).
-
-const ID = (n: number) =>
-  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-
-const noop = () => undefined;
+let unmount: (() => Promise<void>) | null = null;
+beforeEach(() => stubStudioBrowser());
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
 
 const downloads = {
   connectionId: ID(9),
@@ -34,7 +52,7 @@ const downloads = {
   role: "primary",
 } as WorkspaceMetric;
 
-const widget: DashboardWidget = {
+const widget = {
   type: "metric",
   id: ID(11),
   x: 0,
@@ -51,35 +69,59 @@ const widget: DashboardWidget = {
   resourceName: null,
   allResourcesName: "Alle Apps",
   options: { showSparkline: true, showChange: false },
-};
+} as DashboardWidget;
 
 describe("the Studio in German", () => {
-  it("labels the widget panel", () => {
-    const html = renderI18n(
-      <WidgetPanel
-        widget={widget}
-        workspaceId={ID(3)}
-        metrics={[downloads]}
-        images={[]}
-        timeZone="Europe/Berlin"
-        dispatch={noop}
-      />,
+  it("labels the inspector", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [widget] }]),
+      testLoad({
+        metrics: [downloads],
+        connections: {
+          [ID(9)]: { name: "App Store", connectorId: "appstore" },
+        },
+      } as never),
       "de",
+    ));
+    // Nothing selected: the slide's tabs.
+    expect(
+      allByRole("tab", undefined, inspector()).map((tab) => tab.textContent),
+    ).toEqual(["Folie", "Filter", "Dashboard"]);
+    expect(byRole("spinbutton", "Dauer", inspector())).toBeDefined();
+    expect(
+      byRole("switch", "Auf Bildschirmen zeigen", inspector()),
+    ).toBeDefined();
+    await click(document.getElementById(widgetTargetId(ID(11)))!);
+    const group = inspector().querySelector('[role="group"]')!;
+    expect(
+      document.getElementById(group.getAttribute("aria-labelledby")!)
+        ?.textContent,
+    ).toBe("Metrik");
+    expect(
+      document.getElementById(group.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toBe("Spalte 1, Zeile 1 · 4 × 3");
+    expect(
+      allByRole("tab", undefined, inspector()).map((tab) => tab.textContent),
+    ).toEqual(["Daten", "Stil", "Layout"]);
+    const title = byRole("textbox", "Titel (optional)", inspector());
+    expect(
+      document.getElementById(title.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toBe("Angezeigt als Downloads · Alle Apps");
+    expect(byRole("combobox", "Typ", inspector()).textContent).toContain(
+      "Metrik",
     );
-    expect(html).toContain(">Metrik</h2>");
-    expect(html).toContain("Sp. 1, Z. 1 · 4×3");
-    expect(html).toContain('<label for="widget-connection">Verbindung</label>');
-    expect(html).toContain('<option value="avg">Mittelwert</option>');
-    expect(html).toContain(
-      '<option value="last_90_days">Letzte 90 Tage</option>',
+    // Done in the footer (the metric's old filter pickers have their own).
+    expect(allByRole("button", "Fertig", inspector()).length).toBeGreaterThan(
+      0,
     );
-    expect(html).toContain('<option value="this_week">Diese Woche</option>');
-    expect(html).toContain(
-      "Angezeigt als <strong>Downloads · Alle Apps</strong>",
+    expect(byRole("button", "Widget löschen", inspector())).toBeDefined();
+    expect(byRole("button", "Widget-Aktionen", inspector())).toBeDefined();
+    // The old fields, in German too (until Task 14).
+    expect(inspector().textContent).toContain("Verbindung");
+    expect(inspector().textContent).not.toMatch(
+      /Connection|Period|Delete widget|Content changes/,
     );
-    expect(html).toContain("Downloads (pro Land)");
-    expect(html).toContain('<label for="widget-filter-territory">Land</label>');
-    expect(html).toContain(">Widget löschen</button>");
-    expect(html).not.toMatch(/>(Connection|Period|Delete widget)</);
   });
 });

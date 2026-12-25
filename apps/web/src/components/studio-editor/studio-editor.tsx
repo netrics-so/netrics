@@ -1,5 +1,11 @@
 "use client";
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type SetStateAction,
+} from "react";
 
 import type {
   Dashboard,
@@ -44,6 +50,7 @@ import {
 } from "./session/unfinished-texts";
 import { useSheetFollow } from "./session/use-sheet-follow";
 import { useStudioSave } from "./session/use-studio-save";
+import { useRemovalNoticeFor } from "./session/use-removal-notice";
 import { useStudioShortcuts } from "./session/use-studio-shortcuts";
 import { useUnsavedWork } from "./session/use-unsaved-work";
 import { StageRegion } from "./stage/stage";
@@ -134,9 +141,21 @@ export function StudioEditor({
   const format = useFormatView(model);
   const [playing, setPlaying] = useState(false);
   const [assigning, setAssigning] = useState(false);
-  const [confirmDeleteSlide, setConfirmDeleteSlide] = useState<string | null>(
-    null,
+  // A slide's Delete never asks (spec "Consistency rules", call 7): the
+  // rail's request (until Task 10 rebuilds it) deletes at once and the
+  // notice offers Undo, as the slide inspector's Delete does.
+  const removed = useRemovalNoticeFor(state, dispatch, notify);
+  const slideDeleted = useT("studio.inspector")("slideDeleted");
+  const setConfirmDeleteSlide = useCallback(
+    (request: SetStateAction<string | null>) => {
+      const slideId = typeof request === "function" ? request(null) : request;
+      if (!slideId) return;
+      dispatch({ type: "deleteSlide", slideId });
+      removed({ text: slideDeleted });
+    },
+    [dispatch, removed, slideDeleted],
   );
+  const confirmDeleteSlide = null;
   const [incoming, setIncoming] = useState<CanvasOutline | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("slide");
   const [sheet, setSheet] = useState<StageSheet>("peek");
@@ -274,9 +293,7 @@ function StudioFrame() {
         inspectorWidthLimits={INSPECTOR_LIMITS}
         sheet={sheet}
         onSheetChange={onSheetChange}
-        // One title in the sheet: while it peeks the frame's; above that
-        // today's inspector shows its own heading (until Task 13).
-        sheetTitle={sheet === "peek" ? title : null}
+        sheetTitle={title}
         labels={{
           divider: bar("inspectorWidth"),
           sheetHandle: bar("sheetHandle"),

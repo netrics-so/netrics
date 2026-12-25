@@ -841,7 +841,9 @@ container and how baselines are made.
   inspector's width in px; the arrow keys move it by 16 px (it follows
   the arrow: ArrowLeft widens), Home and End go to the limits, a double
   click to 352 px. `onInspectorWidthChange` fires once per key, double
-  click or finished drag, never per pointer move.
+  click or finished drag, never per pointer move. On a touch screen its
+  hit area reaches 16 px into the inspector, so the inspector's content
+  keeps at least 16 px at its start (`InspectorPanel`'s 20 px do).
 - The sheet is part of the frame, not a layer: not modal, nothing behind
   it inert. `peek` is 72 px (the handle, `sheetTitle` and an expand
   button) plus the bottom safe area, `half` half the frame's height (the

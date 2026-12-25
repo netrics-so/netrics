@@ -122,7 +122,7 @@ test.describe("studio-save-refused", () => {
       const tablet = v.size.name === "tablet";
       if (tablet) await sheet.click();
       await studioInspector(page)
-        .getByRole("spinbutton", { name: t.rail.duration, exact: true })
+        .getByRole("spinbutton", { name: t.slideTab.duration, exact: true })
         .first()
         .fill("1");
       // Escape in the sheet puts it back to peek (the tablet's start).

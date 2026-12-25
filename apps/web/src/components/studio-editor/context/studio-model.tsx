@@ -33,8 +33,12 @@ export type StudioModelValue = StudioModel & {
   setAssigning: Dispatch<SetStateAction<boolean>>;
   /** The bar's h1: Discard puts the focus there. */
   heading: RefObject<HTMLHeadingElement | null>;
-  /** The slide waiting for the delete confirmation in the inspector. */
-  confirmDeleteSlide: string | null;
+  /**
+   * The rail's slide deletion (until Task 10 rebuilds the rail): deleting
+   * never asks since Task 13, so nothing waits (always null) and the
+   * setter deletes the slide at once with the notice's Undo.
+   */
+  confirmDeleteSlide: null;
   setConfirmDeleteSlide: Dispatch<SetStateAction<string | null>>;
   /** The draft differs, or a formula or a text is unfinished. */
   dirty: boolean;

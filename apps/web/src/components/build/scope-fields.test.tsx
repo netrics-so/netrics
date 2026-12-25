@@ -26,15 +26,16 @@ type Answer = {
   total: number;
   offset: number;
 };
-const loads: { search: string; offset: number }[] = [];
+const loads: { search: string; offset: number; from?: unknown }[] = [];
 vi.mock("@/lib/dashboard-data-api", () => ({
   loadDimensionValues: async (
     _workspaceId: string,
     _mapping: unknown,
     search: string,
     offset: number,
+    from?: unknown,
   ): Promise<Answer> => {
-    loads.push({ search, offset });
+    loads.push({ search, offset, from });
     // A model dimension: codes with names, looked up by their text.
     const all = [
       { value: "DE", label: "Germany" },
@@ -80,9 +81,11 @@ let current: Record<string, DashboardFilterValue> = {};
 function Harness({
   filters,
   initial,
+  valuesFrom,
 }: {
   filters: DashboardDataFilter[];
   initial: Record<string, DashboardFilterValue>;
+  valuesFrom?: { versions: Record<string, number> };
 }) {
   const [value, setValue] = useState(initial);
   current = value;
@@ -90,6 +93,7 @@ function Harness({
     <ScopeFields
       workspaceId="w1"
       dashboardId="d1"
+      {...(valuesFrom ? { valuesFrom } : {})}
       filters={filters}
       value={value}
       onChange={(next) => {
@@ -104,9 +108,14 @@ let unmount: (() => Promise<void>) | null = null;
 async function mount(
   filters: DashboardDataFilter[],
   initial: Record<string, DashboardFilterValue> = {},
+  valuesFrom?: { versions: Record<string, number> },
 ) {
   ({ unmount } = await mountI18n(
-    <Harness filters={filters} initial={initial} />,
+    <Harness
+      filters={filters}
+      initial={initial}
+      {...(valuesFrom ? { valuesFrom } : {})}
+    />,
   ));
 }
 beforeEach(() => {
@@ -161,6 +170,24 @@ describe("ScopeFields", () => {
     await act(async () => checkbox("Country")!.click());
     expect(current).toEqual({});
     expect(combobox()).toBeNull();
+  });
+
+  it("reads the values from the saved dashboard's filter, or where the caller says (a draft's pinned versions)", async () => {
+    await mount([COUNTRY], { country: { kind: "values", values: ["DE"] } });
+    await settle();
+    expect(loads[0]?.from).toEqual({ dashboardId: "d1", filterId: "country" });
+    await unmount?.();
+    loads.length = 0;
+    await mount(
+      [COUNTRY],
+      { country: { kind: "values", values: ["DE"] } },
+      { versions: { orders: 3 } },
+    );
+    await settle();
+    expect(loads[0]?.from).toEqual({
+      versions: { orders: 3 },
+      filterId: "country",
+    });
   });
 
   it("a date range uses date inputs, a number range number inputs", async () => {

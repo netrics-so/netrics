@@ -132,7 +132,7 @@ export async function openStudioState(
     // options ask for follows, so every option combines with this one.
     await studioInspector(page)
       .getByRole("spinbutton", {
-        name: studioCatalog(v.locale).rail.duration,
+        name: studioCatalog(v.locale).slideTab.duration,
         exact: true,
       })
       .first()

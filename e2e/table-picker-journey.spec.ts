@@ -13,6 +13,7 @@ import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import {
   addWidget,
   canvasWidget,
+  openInspectorTab,
   openStudio,
   studioInspector,
 } from "./support/studio.ts";
@@ -319,6 +320,7 @@ test("widgets bind tables directly in the Studio", async ({
 
   // ── The dashboard's filter: a table no widget reads is unmapped ───────
   await page.getByRole("button", { name: t.done, exact: true }).click();
+  await openInspectorTab(page, locale, "filters");
   const targets = page.getByRole("combobox", { name: "Targets", exact: true });
   await expect(targets).toHaveValue("team");
   await targets.selectOption("");

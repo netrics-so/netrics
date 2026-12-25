@@ -1,0 +1,260 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
+
+import { webTranslator } from "@/lib/i18n/catalogs";
+import type { Notice } from "@/lib/notify/notice-queue";
+import { autoAsCustom, toSlideLayout } from "@/lib/studio-layouts";
+import { studioEn } from "@/messages/studio/en";
+
+import { widgetTargetId } from "../studio-targets";
+import {
+  ID,
+  allByRole,
+  byRole,
+  click,
+  inspector,
+  mountStudio,
+  settle,
+  stubStudioBrowser,
+  testDashboard,
+  testLoad,
+  textWidget,
+  type,
+} from "./test-studio";
+import { positionLine } from "./widget-inspector";
+
+/*
+ * The widget inspector (spec "The widget inspector"; web UI redesign,
+ * stage 5, Task 13), in the real Studio: its head, the Title with "Shown
+ * as …" and the fit warning, the widget's problems, the custom format's
+ * note, Done's refusal while a text is unfinished, and Delete without a
+ * question.
+ */
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/workspaces/w/dashboards/d/studio",
+  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({}),
+}));
+
+const notices = vi.hoisted(() => [] as Notice[]);
+vi.mock("@/lib/notify/notify-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/notify/notify-provider")>()),
+  useNotify: () => (notice: Notice) => {
+    notices.push(notice);
+    return { dismiss() {}, update() {} };
+  },
+}));
+
+const t = studioEn.studio.inspector;
+const layoutMarked = `${t.layout}${t.tabProblem}`;
+const panelT = studioEn.studio.widgetPanel;
+
+let unmount: (() => Promise<void>) | null = null;
+beforeEach(() => {
+  notices.length = 0;
+  stubStudioBrowser();
+});
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+
+const downloads = {
+  connectionId: ID(9),
+  connectionName: "App Store",
+  key: "downloads",
+  name: "Downloads",
+  description: "",
+  kind: "counter",
+  unit: "count",
+  granularity: "day",
+  dimensions: ["resource", "territory"],
+  aggregations: ["sum"],
+  better: "higher",
+  role: "primary",
+} as WorkspaceMetric;
+
+const metricWidget = (place: Partial<DashboardWidget> = {}) =>
+  ({
+    type: "metric",
+    id: ID(11),
+    x: 4,
+    y: 1,
+    w: 4,
+    h: 3,
+    title: null,
+    connectionId: ID(9),
+    metricKey: "downloads",
+    aggregation: "sum",
+    period: "last_30_days",
+    dimensions: {},
+    displayCurrency: null,
+    resourceName: null,
+    allResourcesName: "All apps",
+    options: { showSparkline: true, showChange: false },
+    ...place,
+  }) as DashboardWidget;
+
+/** Mounts the Studio on one slide with `widgets` and selects the first. */
+async function select(widgets: DashboardWidget[], layouts = false) {
+  const dashboard = testDashboard([
+    {
+      id: ID(2),
+      widgets,
+      ...(layouts
+        ? {
+            layouts: [
+              toSlideLayout("9x16", autoAsCustom({ widgets }, "16x9", "9x16")),
+            ],
+          }
+        : {}),
+    },
+  ]);
+  ({ unmount } = await mountStudio(
+    dashboard,
+    testLoad({
+      metrics: [downloads],
+      connections: { [ID(9)]: { name: "App Store", connectorId: "appstore" } },
+    } as never),
+  ));
+  await click(document.getElementById(widgetTargetId(widgets[0]!.id))!);
+}
+
+describe("the widget inspector", () => {
+  it('Title shows "Shown as …" and the fit warning as a status line', async () => {
+    await select([
+      metricWidget({
+        w: 3,
+        title:
+          "Downloads of every app in every territory over the whole period, combined",
+      }),
+    ]);
+    const title = byRole("textbox", panelT.titleOptional, inspector());
+    const described = (title.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(" ");
+    expect(described).toContain("Shown as Downloads of every app");
+    const status = allByRole("status", undefined, inspector()).find((entry) =>
+      entry.textContent?.includes("would be cut"),
+    );
+    expect(status).toBeDefined();
+    // A short title fits: no warning.
+    await type(title, "Downloads");
+    expect(
+      allByRole("status", undefined, inspector()).some((entry) =>
+        entry.textContent?.includes("would be cut"),
+      ),
+    ).toBe(false);
+  });
+
+  it('the head\'s description is the position line ("Column 5, row 2 · 4 × 3", and the page in a custom format)', async () => {
+    await select([metricWidget()]);
+    expect(byRole("heading", "Metric", inspector()).textContent).toBe("Metric");
+    const group = inspector().querySelector('[role="group"]')!;
+    const description = document.getElementById(
+      group.getAttribute("aria-describedby")!,
+    );
+    expect(description?.textContent).toBe("Column 5, row 2 · 4 × 3");
+    const en = webTranslator("en", "studio.inspector");
+    const inFormat = {
+      x: 2,
+      y: 5,
+      w: 6,
+      h: 4,
+      page: 1,
+      pages: 3,
+      hidden: false,
+      ratio: "9:16",
+    };
+    const place = { x: 0, y: 0, w: 4, h: 3 };
+    expect(positionLine(place, inFormat, en)).toBe(
+      "Column 3, row 6 · 6 × 4 · page 2 of 3 in 9:16",
+    );
+    expect(positionLine(place, { ...inFormat, pages: 1 }, en)).toBe(
+      "Column 3, row 6 · 6 × 4 in 9:16",
+    );
+    expect(positionLine(place, { ...inFormat, hidden: true }, en)).toBe(
+      "Hidden in 9:16",
+    );
+    expect(
+      positionLine(place, inFormat, webTranslator("de", "studio.inspector")),
+    ).toBe("Spalte 3, Zeile 6 · 6 × 4 · Seite 2 von 3 in 9:16");
+  });
+
+  it("the widget's problems are listed under the head", async () => {
+    await select([
+      textWidget(11, { text: " " } as never),
+      textWidget(12, { y: 4 }),
+    ]);
+    const problems = byRole("list", undefined, inspector());
+    expect(problems.textContent).toContain(
+      studioEn.studio.document.problems.textEmpty,
+    );
+    // Its problems only: the other widget has none, and it lists none.
+    await click(document.getElementById(widgetTargetId(ID(12)))!);
+    expect(allByRole("list", undefined, inspector())).toHaveLength(0);
+  });
+
+  it('in a custom format the note "Content changes apply in every format." shows', async () => {
+    await select([textWidget(11)], true);
+    expect(inspector().textContent).not.toContain(t.contentEverywhere);
+    const nine = allByRole("tab", /^9:16|9:16/).find((tab) =>
+      tab.getAttribute("aria-label")?.includes("9:16"),
+    )!;
+    await click(nine);
+    await click(document.getElementById(widgetTargetId(ID(11)))!);
+    expect(inspector().textContent).toContain(t.contentEverywhere);
+  });
+
+  it("Done refuses while the widget holds an unfinished text, shows its tab and focuses the field", async () => {
+    await select([textWidget(11)]);
+    await click(byRole("tab", t.layout, inspector()));
+    const column = byRole("spinbutton", t.column, inspector());
+    await type(column, "0");
+    // The tab holding it is marked ("Layout, needs attention").
+    expect(byRole("tab", layoutMarked, inspector())).toBeDefined();
+    await click(byRole("tab", t.content, inspector()));
+    expect(
+      byRole("tab", layoutMarked, inspector()).getAttribute("aria-selected"),
+    ).toBe("false");
+    await click(byRole("button", "Done", inspector()));
+    await settle();
+    // Still selected, on the Layout tab, the field focused with its text.
+    expect(
+      byRole("tab", layoutMarked, inspector()).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(document.activeElement).toBe(
+      byRole("spinbutton", t.column, inspector()),
+    );
+    expect((document.activeElement as HTMLInputElement).value).toBe("0");
+    // A finished number: Done deselects.
+    await type(byRole("spinbutton", t.column, inspector()), "2");
+    await click(byRole("button", "Done", inspector()));
+    expect(allByRole("tab", t.layout, inspector())).toHaveLength(0);
+  });
+
+  it("Delete removes the widget without a question, notifies with Undo and focuses the canvas group", async () => {
+    await select([textWidget(11), textWidget(12, { y: 4 })]);
+    await click(byRole("button", t.deleteWidget, inspector()));
+    expect(document.getElementById(widgetTargetId(ID(11)))).toBeNull();
+    expect(
+      document.querySelector('[role="alertdialog"], [role="dialog"]'),
+    ).toBeNull();
+    expect(notices.map((notice) => notice.title)).toEqual([t.widgetDeleted]);
+    expect(notices[0]!.action?.label).toBe(studioEn.studio.session.undo);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      studioEn.studio.canvas.label,
+    );
+    // Undo brings it back.
+    await (async () => notices[0]!.action!.onAction())();
+    await settle();
+    expect(document.getElementById(widgetTargetId(ID(11)))).not.toBeNull();
+  });
+});

@@ -1,209 +1,94 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState } from "react";
 
-import { pinnedTableVersions } from "@/lib/dashboard-data-api";
 import { useT } from "@/lib/i18n/client";
-import { formatRatio } from "@/lib/studio-formats";
-import { formulaDraftKey, widgetName } from "@/lib/studio-document";
-import { slideTitle } from "@/lib/studio-widgets";
+import { widgetTypeName } from "@/lib/studio-document";
 
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
-import { WidgetPanel } from "../widget-panel";
-import { DashboardSettingsPanel } from "./dashboard-settings";
-import type { UnfinishedText } from "../session/unfinished-texts";
-import { SharedFilterEditor } from "../shared-filters";
-import { SlideSettings } from "../slide-settings";
-import { StudioProblems } from "./studio-problems";
-
-const noItems: readonly UnfinishedText[] = [];
-
-/** What the inspector edits, by name: the widget, else the slide. */
-export function useInspectorTitle(): string {
-  const { locale } = useStudio();
-  const { widget, slide, slideIndex } = useStudioModelContext();
-  if (widget) return widgetName(widget, locale);
-  return slide ? slideTitle(slide, slideIndex, locale) : "";
-}
+import type { InspectorTab } from "../session/unfinished-texts";
+import { useRemovalNotice } from "../session/use-removal-notice";
+import { SlideInspector } from "./slide-inspector";
+import { WidgetInspector, type WidgetTab } from "./widget-inspector";
+import { familyOf } from "./widget-tabs";
 
 /**
- * The frame's inspector (web UI redesign, stage 5, Task 8): its problems
- * on top, then today's widget panel or slide, filter and dashboard
- * settings, read from the Studio's contexts, inside the legacy wrapper
- * (`.studio-page`, `.studio`) until Task 13 rebuilds them (plan "Surface
- * roots, task by task") in an `InspectorPanel`. Until then the old panels
- * carry the one title (the frame's sheet names the selection only while
- * it peeks), and the old `.studio-inspector` keeps its own padding but
- * not its edge, which the frame draws.
+ * The inspector's title, as its panel heads it: the widget's type, else
+ * the slide ("Slide 3"). The tablet's sheet shows it beside its handle.
+ */
+export function useInspectorTitle(): string {
+  const { locale } = useStudio();
+  const rail = useT("studio.rail");
+  const { widget, slide, slideIndex } = useStudioModelContext();
+  if (widget) return widgetTypeName(widget.type, locale);
+  return slide ? rail("slide", { number: Math.max(0, slideIndex) + 1 }) : "";
+}
+
+/** The widget inspector's tab for the Studio's tab, null for a slide's. */
+function widgetTab(tab: InspectorTab): WidgetTab | null {
+  return tab === "data" || tab === "style" || tab === "layout" ? tab : null;
+}
+
+/** The tab a family was left on, and the Studio's tab it was set from. */
+type Kept = { family: string | null; tab: WidgetTab; seen: InspectorTab };
+
+/**
+ * The frame's inspector (spec "The inspector"; web UI redesign, stage 5,
+ * Task 13), on the package's `InspectorPanel`: the widget inspector while
+ * a widget is selected, else the slide inspector (tabs Slide, Filters,
+ * Dashboard). Below 1,020 px the same panel is the sheet's content.
+ *
+ * The widget's tab is kept while another widget of the same family is
+ * selected and reset to the first tab for another family; a tab set from
+ * outside (a problem's link) is taken as it is. Kept here, where it
+ * outlives a selection.
  */
 export function InspectorRegion() {
-  const formatsT = useT("studio.formats");
-  const session = useT("studio.session");
-  const studio = useStudio();
-  const { workspaceId, locale, catalogs, unfinished, can } = studio;
-  const model = useStudioModelContext();
-  const {
-    draft,
-    slide,
-    widget,
-    dispatch,
-    problems,
-    catalog,
-    tableCatalog,
-    documentTables,
-    pickerMetrics,
-    pickable,
-    imagesInUse,
-    theme,
-    baseTheme,
-    unreadable,
-    degradable,
-    load,
-    products,
-    onUploadImage,
-    onDeleteImage,
-    goals,
-    onGoalCreated,
-    projects,
-    confirmDeleteSlide,
-    setConfirmDeleteSlide,
-    setFilterValues,
-    format,
-  } = model;
-  const entries = useSyncExternalStore(
-    unfinished.subscribe,
-    () => unfinished.items,
-    () => noItems,
-  );
-  const customFormat = format.customFormat;
-  const own = widget
-    ? problems.filter((problem) => problem.widgetId === widget.id)
-    : problems.filter((problem) => problem.slideId === null);
-  const formulaKey = widget ? formulaDraftKey(widget) : null;
-  const filterDraft = formulaKey
-    ? entries.find((entry) => entry.key === formulaKey)?.text
-    : undefined;
+  const { inspectorTab, setInspectorTab } = useStudio();
+  const { widget, slide } = useStudioModelContext();
+  // Here, where it outlives the widget it removes: its notice is shown
+  // once the removal's render is seen (use-removal-notice.ts).
+  const removed = useRemovalNotice();
+  const family = widget ? familyOf(widget.type) : null;
+  const [kept, setKept] = useState<Kept>({
+    family,
+    tab: widgetTab(inspectorTab) ?? "data",
+    seen: inspectorTab,
+  });
+  let current = kept;
+  if (inspectorTab !== kept.seen)
+    current = {
+      family: family ?? kept.family,
+      tab: widgetTab(inspectorTab) ?? "data",
+      seen: inspectorTab,
+    };
+  else if (family !== null && family !== kept.family)
+    current = {
+      family,
+      tab: kept.family === null ? kept.tab : "data",
+      seen: inspectorTab,
+    };
+  if (current !== kept) setKept(current);
 
   return (
     <div
       data-testid="studio-inspector"
       className="flex h-full min-h-0 flex-col"
     >
-      {own.length > 0 ? (
-        <div className="shrink-0 px-4 pt-4">
-          <StudioProblems problems={own} title={session("problems")} />
-        </div>
+      {widget ? (
+        <WidgetInspector
+          widget={widget}
+          tab={current.tab}
+          removed={removed}
+          onTab={(tab) => {
+            setKept({ family, tab, seen: tab });
+            setInspectorTab(tab);
+          }}
+        />
+      ) : slide ? (
+        <SlideInspector slide={slide} removed={removed} />
       ) : null}
-      {/* studio.css makes the wrapper its parent's height: it takes the
-          room the problems leave. */}
-      <div
-        className="studio-page studio min-h-0 flex-1"
-        style={{ height: "auto", minHeight: 0 }}
-      >
-        <div className="studio-inspector min-h-0 flex-1" style={{ border: 0 }}>
-          {widget && customFormat ? (
-            <p className="help format-scope-note">
-              {formatsT("contentEverywhere", {
-                ratio: formatRatio(customFormat),
-              })}
-            </p>
-          ) : null}
-          {widget ? (
-            <WidgetPanel
-              widget={widget}
-              filterDraft={filterDraft}
-              onFilterDraftChange={(value) => {
-                // Kept per widget and type: another type's editor never
-                // reads it (#948 review).
-                const key = formulaDraftKey(widget);
-                if (value === undefined) unfinished.clear(key);
-                else
-                  unfinished.set({
-                    key,
-                    widgetId: widget.id,
-                    slideId: slide?.id ?? null,
-                    tab: "data",
-                    fieldId: "",
-                    text: value,
-                    label: widgetName(widget, locale),
-                  });
-              }}
-              models={catalog.models}
-              tables={tableCatalog.tables}
-              tablesFailed={tableCatalog.error}
-              dataFilters={draft.settings.dataFilters ?? []}
-              workspaceId={workspaceId}
-              metrics={pickerMetrics}
-              images={pickable}
-              imagesInUse={imagesInUse}
-              timeZone={studio.timeZone}
-              fontScale={theme.tokens.fontScale}
-              showHeader={draft.settings.showHeader}
-              placement={format.formatPlacement}
-              unreadable={unreadable.byWidget.get(widget.id)}
-              currency={
-                degradable.currency.value ?? {
-                  displayCurrency: load.displayCurrency,
-                  convertible: [],
-                }
-              }
-              connections={catalogs.connections}
-              {...(slide?.scope ? { slideScope: slide.scope } : {})}
-              productApps={products.apps}
-              dispatch={dispatch}
-              onUploadImage={onUploadImage}
-              onDeleteImage={onDeleteImage}
-              goals={goals}
-              canCreateGoals={can.createGoals}
-              onGoalCreated={onGoalCreated}
-              canPublishData={can.publishData}
-              onRefreshModels={catalog.retry}
-            />
-          ) : (
-            <>
-              {slide ? (
-                <SlideSettings
-                  slides={draft.slides}
-                  selectedSlideId={slide.id}
-                  defaultSeconds={draft.settings.defaultSlideSeconds}
-                  images={pickable}
-                  dispatch={dispatch}
-                  onUploadImage={onUploadImage}
-                  confirmDelete={confirmDeleteSlide}
-                  onConfirmDelete={setConfirmDeleteSlide}
-                  filters={draft.settings.dataFilters ?? []}
-                  workspaceId={workspaceId}
-                />
-              ) : null}
-              <SharedFilterEditor
-                workspaceId={workspaceId}
-                valuesFrom={{ versions: pinnedTableVersions(draft.slides) }}
-                filters={draft.settings.dataFilters ?? []}
-                models={catalog.models}
-                tables={documentTables}
-                onChange={(dataFilters) => {
-                  setFilterValues({});
-                  dispatch({
-                    type: "updateSettings",
-                    patch: { dataFilters },
-                  });
-                }}
-              />
-              <DashboardSettingsPanel
-                document={draft}
-                themes={catalogs.themes}
-                baseTokens={baseTheme.tokens}
-                projects={projects}
-                images={pickable}
-                themesHref={`/workspaces/${workspaceId}/settings/themes`}
-                dispatch={dispatch}
-                onUploadImage={onUploadImage}
-              />
-            </>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

@@ -10,7 +10,9 @@ import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
   canvasGroup,
+  chooseImageFlyout,
   discardChanges,
+  imageField,
   openMore,
   openStudio,
   playButton,
@@ -18,6 +20,7 @@ import {
   railSlide,
   showOnScreensButton,
   stateText,
+  studioInspector,
   studioRail,
 } from "./support/studio.ts";
 
@@ -313,4 +316,51 @@ test("Ctrl/Cmd+S, Z and the clipboard keys do nothing behind Show on screens", a
   await widgets.first().focus();
   await page.keyboard.press("ControlOrMeta+d");
   await expect(widgets).toHaveCount(2);
+});
+
+// Task 13: the Choose image flyout is a layer too.
+test("Ctrl/Cmd+S does nothing behind the Choose image flyout", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const de = locale === "de";
+  const studio = (de ? studioDe : studioEn).studio as typeof studioEn.studio;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    { headers: { origin: ORIGIN }, data: { name: "Flyout board" } },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  const puts: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().includes("/dashboards/"))
+      puts.push(request.url());
+  });
+  // Something to save: the slide's name.
+  await studioInspector(page)
+    .getByRole("textbox", { name: studio.slideTab.name, exact: true })
+    .fill("Hall");
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  await imageField(page, studio.slideTab.background)
+    .getByRole("button", { name: studio.images.change, exact: true })
+    .click();
+  const flyout = chooseImageFlyout(page, locale);
+  await expect(flyout).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+s");
+  // Closed, the same key saves: one PUT, so the first sent none (a save
+  // behind the flyout would have left nothing to save now).
+  await page.keyboard.press("Escape");
+  await expect(flyout).toBeHidden();
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/dashboards/${dashboardId}`) &&
+      response.request().method() === "PUT",
+  );
+  await page.keyboard.press("ControlOrMeta+s");
+  expect((await saved).status()).toBe(200);
+  expect(puts).toHaveLength(1);
 });
