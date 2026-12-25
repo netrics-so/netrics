@@ -1,5 +1,4 @@
 "use client";
-import { widgetTargetId } from "./studio-targets";
 import {
   useMemo,
   useRef,
@@ -34,13 +33,26 @@ import { canvasGeometry } from "@/lib/screen-view";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { themeStyle } from "@/lib/studio-theme";
 import { scopedSlide, type StudioEnv } from "@/lib/studio-widgets";
-import { canvasKeyAction } from "./stage/canvas-keys";
-import { dragOutline, freeCells } from "./stage/canvas-geometry";
+
+import { widgetTargetId } from "../studio-targets";
 import type {
   CanvasDrag,
   CanvasLayoutPage,
   CanvasOutline,
-} from "./studio-types";
+} from "../studio-types";
+import { canvasKeyAction } from "./canvas-keys";
+import { dragOutline, freeCells } from "./canvas-geometry";
+import {
+  DropOutline,
+  EditorOverlay,
+  GridCell,
+  GridLayer,
+  GridLine,
+  OverlayBadge,
+  OverlayEmpty,
+  OverlayHandle,
+  OverlayWidget,
+} from "./editor-overlay";
 
 /** Pixels a pointer travels before a press becomes a drag (not a click). */
 const DRAG_THRESHOLD = 4;
@@ -274,47 +286,47 @@ export function EditorCanvas({
       };
 
   return (
-    <div
-      className="editor-canvas"
-      data-format={format}
-      style={{ ...themeStyle(tokens), ...shape }}
-    >
-      <SlideCanvas
-        // Widgets show the app their slide is scoped to (#707).
-        slide={scopedSlide(slide, env.productApps)}
-        tokens={tokens}
-        showHeader={settings.showHeader}
-        header={{
-          name: dashboardName.trim() || t("untitled"),
-          slideName: slide.name,
-          pageLabel,
-          logoImageId: settings.logoImageId,
-        }}
-        images={env.images}
-        renderWidget={(widget) => <LiveWidget widget={widget} env={env} />}
-        primaryFormat={primaryFormat}
-        format={format}
-        {...(custom ? { placements: layout.placements } : {})}
-        {...(classic
-          ? {}
-          : {
-              screen: { width: reference.width, height: reference.height },
-              style: {
-                aspectRatio: `${reference.width} / ${reference.height}`,
-              },
-            })}
-      />
+    // The canvas box (web UI redesign, stage 5, Task 9): chrome around two
+    // siblings, the unchanged surface (`.editor-canvas` with its class,
+    // inline theme style and inline sizing) and the editing overlay over
+    // it at exactly its box, so nothing of the overlay lies under a
+    // surface root. Its sizing repeats the canvas's, so both have one box.
+    <div data-slot="canvas-box" className="relative flex-none" style={shape}>
       <div
+        className="editor-canvas"
+        data-format={format}
+        style={{ ...themeStyle(tokens), ...shape }}
+      >
+        <SlideCanvas
+          // Widgets show the app their slide is scoped to (#707).
+          slide={scopedSlide(slide, env.productApps)}
+          tokens={tokens}
+          showHeader={settings.showHeader}
+          header={{
+            name: dashboardName.trim() || t("untitled"),
+            slideName: slide.name,
+            pageLabel,
+            logoImageId: settings.logoImageId,
+          }}
+          images={env.images}
+          renderWidget={(widget) => <LiveWidget widget={widget} env={env} />}
+          primaryFormat={primaryFormat}
+          format={format}
+          {...(custom ? { placements: layout.placements } : {})}
+          {...(classic
+            ? {}
+            : {
+                screen: { width: reference.width, height: reference.height },
+                style: {
+                  aspectRatio: `${reference.width} / ${reference.height}`,
+                },
+              })}
+        />
+      </div>
+      <EditorOverlay
         ref={overlayRef}
-        className={
-          drag?.moved
-            ? "editor-overlay editor-overlay--dragging"
-            : "editor-overlay"
-        }
-        data-editor-overlay=""
-        role="group"
-        tabIndex={-1}
-        aria-label={t("label")}
+        label={t("label")}
+        dragging={Boolean(drag?.moved)}
         onPointerDown={(event) => {
           if (event.target === event.currentTarget) {
             dispatch({ type: "selectWidget", widgetId: null });
@@ -325,57 +337,43 @@ export function EditorCanvas({
         onPointerCancel={(event) => endDrag(event, false)}
         onLostPointerCapture={(event) => endDrag(event, false)}
       >
-        {outline ? (
-          <div className="editor-grid" aria-hidden="true">
-            {Array.from({ length: grid.rows }, (_, y) =>
-              Array.from({ length: grid.columns }, (_, x) => (
-                <span
-                  key={`${x}-${y}`}
-                  className="editor-grid-cell"
-                  style={boxOf({ x, y, w: 1, h: 1 })}
-                />
-              )),
-            )}
-          </div>
-        ) : (
-          // The 12 × 8 grid, faintly, where no widget covers it (design 3b).
-          <div className="editor-gridlines" aria-hidden="true">
-            {freeCells(widgets, grid.columns, grid.rows).map(({ x, y }) => (
-              <span
-                key={`${x}-${y}`}
-                className="editor-gridline"
-                style={boxOf({ x, y, w: 1, h: 1 })}
-              />
-            ))}
-          </div>
-        )}
+        <GridLayer>
+          {outline
+            ? Array.from({ length: grid.rows }, (_, y) =>
+                Array.from({ length: grid.columns }, (_, x) => (
+                  <GridCell
+                    key={`${x}-${y}`}
+                    box={boxOf({ x, y, w: 1, h: 1 })}
+                  />
+                )),
+              )
+            : // The 12 × 8 grid, faintly, where no widget covers it (design 3b).
+              freeCells(widgets, grid.columns, grid.rows).map(({ x, y }) => (
+                <GridLine key={`${x}-${y}`} box={boxOf({ x, y, w: 1, h: 1 })} />
+              ))}
+        </GridLayer>
         {widgets.map((widget) => {
           const selected = widget.id === selectedWidgetId;
           const problem = widgetsWithProblems.has(widget.id);
-          const dragging = drag?.moved && drag.widgetId === widget.id;
+          const dragging = Boolean(drag?.moved && drag.widgetId === widget.id);
           // Label fit is measured on the primary canvas; a custom format
           // has its own warnings below the canvas.
           const cut = custom ? undefined : unreadable.get(widget.id);
           const toReview = review?.has(widget.id) ?? false;
           return (
-            <button
+            <OverlayWidget
               key={widget.id}
-              type="button"
               id={widgetTargetId(widget.id)}
-              data-widget-id={widget.id}
-              className={[
-                "editor-widget",
-                selected ? "editor-widget--selected" : "",
-                problem ? "editor-widget--problem" : "",
-                dragging ? "editor-widget--dragging" : "",
-                cut ? "editor-widget--unreadable" : "",
-                toReview ? "editor-widget--review" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              style={boxOf(widget)}
-              aria-pressed={selected}
-              aria-label={`${t("widgetLabel", {
+              widgetId={widget.id}
+              box={boxOf(widget)}
+              state={{
+                selected,
+                problem,
+                dragging,
+                cut: cut !== undefined,
+                review: toReview,
+              }}
+              label={`${t("widgetLabel", {
                 name: widgetName(widget, locale),
                 column: widget.x + 1,
                 row: widget.y + 1,
@@ -383,7 +381,7 @@ export function EditorCanvas({
                 h: widget.h,
                 problem: problem ? "yes" : "no",
               })}${cut ? `. ${cut.hint}` : ""}${toReview ? `. ${t("toReviewLabel")}` : ""}`}
-              aria-describedby={HELP_ID}
+              describedBy={HELP_ID}
               onClick={() =>
                 dispatch({ type: "selectWidget", widgetId: widget.id })
               }
@@ -391,71 +389,60 @@ export function EditorCanvas({
               onKeyDown={(event) => onKeyDown(event, widget.id)}
             >
               {cut ? (
-                <span
-                  className={
-                    selected
-                      ? `editor-badge editor-badge--hint editor-badge--${widget.y + widget.h > grid.rows - 2 ? "above" : "below"}`
-                      : "editor-badge"
-                  }
-                  title={cut.hint}
-                  aria-hidden="true"
-                >
-                  {selected
-                    ? cut.hint
-                    : cut.kind === "text"
+                selected ? (
+                  <OverlayBadge
+                    kind="hint"
+                    above={widget.y + widget.h > grid.rows - 2}
+                  >
+                    {cut.hint}
+                  </OverlayBadge>
+                ) : (
+                  <OverlayBadge kind="cut">
+                    {cut.kind === "text"
                       ? t("textCut")
                       : cut.kind === "rows"
                         ? t("rowsCut")
                         : t("labelCut")}
-                </span>
+                  </OverlayBadge>
+                )
               ) : null}
               {toReview ? (
-                <span className="editor-review" aria-hidden="true">
-                  {t("toReview")}
-                </span>
+                <OverlayBadge kind="review">{t("toReview")}</OverlayBadge>
               ) : null}
               {selected
                 ? RESIZE_HANDLES.map((handle) => (
-                    <span
+                    <OverlayHandle
                       key={handle}
-                      className={`editor-handle editor-handle--${handle}`}
-                      data-handle={handle}
-                      aria-hidden="true"
+                      handle={handle}
                       onPointerDown={(event) =>
                         beginDrag(event, widget, handle)
                       }
                     />
                   ))
                 : null}
-            </button>
+            </OverlayWidget>
           );
         })}
         {outline ? (
-          <div
-            className={
-              outline.blocked
-                ? "editor-outline editor-outline--blocked"
-                : "editor-outline"
-            }
-            style={boxOf(outline.placement)}
-            aria-hidden="true"
-          >
-            <span className="editor-readout">{outline.label}</span>
-          </div>
+          <DropOutline
+            box={boxOf(outline.placement)}
+            blocked={outline.blocked}
+            label={outline.label}
+          />
         ) : null}
-      </div>
-      <p id={HELP_ID} className="visually-hidden">
-        {custom ? t("keyboardHelpCustom") : t("keyboardHelp")}
-      </p>
-      {widgets.length === 0 ? (
-        <p className="editor-empty">
-          {custom
-            ? slide.widgets.length === 0
-              ? t("emptyCustomSlide")
-              : t("emptyPage")
-            : t("empty")}
+        <p id={HELP_ID} className="sr-only">
+          {custom ? t("keyboardHelpCustom") : t("keyboardHelp")}
         </p>
-      ) : null}
+        {widgets.length === 0 ? (
+          <OverlayEmpty>
+            {custom
+              ? slide.widgets.length === 0
+                ? t("emptyCustomSlide")
+                : t("emptyPage")
+              : t("empty")}
+          </OverlayEmpty>
+        ) : null}
+      </EditorOverlay>
     </div>
   );
 }

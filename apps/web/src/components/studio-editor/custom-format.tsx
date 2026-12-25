@@ -32,7 +32,8 @@ import { slideTitle, type StudioEnv } from "@/lib/studio-widgets";
 
 import { formatRatio } from "@/lib/studio-formats";
 
-import { EditorCanvas } from "./editor-canvas";
+import { EditorCanvas } from "./stage/editor-canvas";
+import { LegacyStage } from "./stage/legacy-stage";
 import type { CanvasOutline } from "./studio-types";
 import { FormatWarningsList } from "./format-preview";
 import { useTargetName } from "./format-switcher";
@@ -232,167 +233,176 @@ export function CustomFormatEditor({
       id={panelId}
       role="tabpanel"
       aria-labelledby={`${panelId}-tab-${format}`}
-      className="format-editor format-editor--custom"
+      // The old parts above and below the canvas each in the legacy
+      // wrapper (until Task 12); the canvas box between them, under no
+      // surface root (Task 9).
+      className="flex min-w-0 flex-col gap-2.5"
       data-format={format}
     >
-      <div className="format-preview-bar">
-        <div className="format-pages-group">
-          {pages > 1 ? (
-            <div
-              className="format-pages"
-              role="tablist"
-              aria-label={t("pages")}
-              onKeyDown={onPageKey}
-            >
-              {Array.from({ length: pages }, (_, index) => (
+      <LegacyStage>
+        <div className="format-preview-bar">
+          <div className="format-pages-group">
+            {pages > 1 ? (
+              <div
+                className="format-pages"
+                role="tablist"
+                aria-label={t("pages")}
+                onKeyDown={onPageKey}
+              >
+                {Array.from({ length: pages }, (_, index) => (
+                  <button
+                    key={index}
+                    ref={(element) => {
+                      pageTabs.current[index] = element;
+                    }}
+                    type="button"
+                    role="tab"
+                    aria-selected={index === page}
+                    tabIndex={index === page ? 0 : -1}
+                    onClick={() => onPage(index)}
+                  >
+                    {t("page", { page: index + 1, pages })}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <div className="format-layout-actions">
+              <button
+                type="button"
+                disabled={pages >= 8}
+                onClick={() => {
+                  dispatch({
+                    type: "addLayoutPage",
+                    slideId: slide.id,
+                    format,
+                  });
+                  onPage(pages);
+                }}
+              >
+                + {t("addPage")}
+              </button>
+              {pages > 1 ? (
                 <button
-                  key={index}
-                  ref={(element) => {
-                    pageTabs.current[index] = element;
-                  }}
                   type="button"
-                  role="tab"
-                  aria-selected={index === page}
-                  tabIndex={index === page ? 0 : -1}
-                  onClick={() => onPage(index)}
+                  disabled={shown.length > 0}
+                  title={shown.length > 0 ? t("pageEmpty") : undefined}
+                  onClick={() => {
+                    dispatch({
+                      type: "removeLayoutPage",
+                      slideId: slide.id,
+                      format,
+                      page,
+                    });
+                    onPage(Math.max(0, page - 1));
+                  }}
                 >
-                  {t("page", { page: index + 1, pages })}
+                  {t("removePage", { page: page + 1 })}
                 </button>
-              ))}
+              ) : null}
             </div>
-          ) : null}
+          </div>
           <div className="format-layout-actions">
             <button
               type="button"
-              disabled={pages >= 8}
-              onClick={() => {
-                dispatch({ type: "addLayoutPage", slideId: slide.id, format });
-                onPage(pages);
+              onClick={async () => {
+                const confirmed = await confirmation.ask({
+                  title: t("backToAutoConfirm", { ratio }),
+                  text: t("backToAutoConfirmText", { ratio }),
+                  confirm: t("backToAuto"),
+                  cancel: common("cancel"),
+                });
+                if (confirmed) {
+                  dispatch({ type: "resetFormat", slideId: slide.id, format });
+                }
               }}
             >
-              + {t("addPage")}
+              {t("backToAuto")}
             </button>
-            {pages > 1 ? (
-              <button
-                type="button"
-                disabled={shown.length > 0}
-                title={shown.length > 0 ? t("pageEmpty") : undefined}
-                onClick={() => {
-                  dispatch({
-                    type: "removeLayoutPage",
-                    slideId: slide.id,
-                    format,
-                    page,
-                  });
-                  onPage(Math.max(0, page - 1));
-                }}
-              >
-                {t("removePage", { page: page + 1 })}
-              </button>
-            ) : null}
+            {makePrimary}
           </div>
         </div>
-        <div className="format-layout-actions">
-          <button
-            type="button"
-            onClick={async () => {
-              const confirmed = await confirmation.ask({
-                title: t("backToAutoConfirm", { ratio }),
-                text: t("backToAutoConfirmText", { ratio }),
-                confirm: t("backToAuto"),
-                cancel: common("cancel"),
-              });
-              if (confirmed) {
-                dispatch({ type: "resetFormat", slideId: slide.id, format });
-              }
-            }}
-          >
-            {t("backToAuto")}
-          </button>
-          {makePrimary}
-        </div>
-      </div>
-      <p className="help">{t("customEditorNote", { ratio, primary })}</p>
-      {review.length > 0 ? (
-        <div className="format-review" role="status">
-          <span>{t("reviewNote", { count: review.length, primary })}</span>
-          <button
-            type="button"
-            onClick={() =>
-              dispatch({
-                type: "confirmPlacement",
-                slideId: slide.id,
-                format,
-                widgetId: null,
-              })
-            }
-          >
-            {t("looksGoodAll", { count: review.length })}
-          </button>
-        </div>
-      ) : null}
-      {selected && selectedWidget && !selected.hidden ? (
-        <div
-          className="format-widget-bar"
-          role="group"
-          aria-label={widgetName(selectedWidget, locale)}
-        >
-          <strong>{widgetName(selectedWidget, locale)}</strong>
-          {selected.autoPlaced ? (
+        <p className="help">{t("customEditorNote", { ratio, primary })}</p>
+        {review.length > 0 ? (
+          <div className="format-review" role="status">
+            <span>{t("reviewNote", { count: review.length, primary })}</span>
             <button
               type="button"
-              className="primary"
               onClick={() =>
                 dispatch({
                   type: "confirmPlacement",
                   slideId: slide.id,
                   format,
-                  widgetId: selected.id,
+                  widgetId: null,
                 })
               }
             >
-              {t("looksGood")}
+              {t("looksGoodAll", { count: review.length })}
             </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() =>
-              dispatch({
-                type: "setWidgetHidden",
-                widgetId: selected.id,
-                format,
-                hidden: true,
-              })
-            }
+          </div>
+        ) : null}
+        {selected && selectedWidget && !selected.hidden ? (
+          <div
+            className="format-widget-bar"
+            role="group"
+            aria-label={widgetName(selectedWidget, locale)}
           >
-            {t("hideIn", { ratio })}
-          </button>
-          {pages > 1 ? (
-            <label className="format-move-page">
-              {t("moveToPage")}{" "}
-              <select
-                value={selected.page}
-                onChange={(event) => {
-                  const target = Number(event.target.value);
+            <strong>{widgetName(selectedWidget, locale)}</strong>
+            {selected.autoPlaced ? (
+              <button
+                type="button"
+                className="primary"
+                onClick={() =>
                   dispatch({
-                    type: "moveWidgetToPage",
-                    widgetId: selected.id,
+                    type: "confirmPlacement",
+                    slideId: slide.id,
                     format,
-                    page: target,
-                  });
-                  onPage(target);
-                }}
+                    widgetId: selected.id,
+                  })
+                }
               >
-                {Array.from({ length: pages }, (_, index) => (
-                  <option key={index} value={index}>
-                    {index + 1}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-        </div>
-      ) : null}
+                {t("looksGood")}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({
+                  type: "setWidgetHidden",
+                  widgetId: selected.id,
+                  format,
+                  hidden: true,
+                })
+              }
+            >
+              {t("hideIn", { ratio })}
+            </button>
+            {pages > 1 ? (
+              <label className="format-move-page">
+                {t("moveToPage")}{" "}
+                <select
+                  value={selected.page}
+                  onChange={(event) => {
+                    const target = Number(event.target.value);
+                    dispatch({
+                      type: "moveWidgetToPage",
+                      widgetId: selected.id,
+                      format,
+                      page: target,
+                    });
+                    onPage(target);
+                  }}
+                >
+                  {Array.from({ length: pages }, (_, index) => (
+                    <option key={index} value={index}>
+                      {index + 1}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
+        ) : null}
+      </LegacyStage>
       <EditorCanvas
         slide={slide}
         dashboardName={document.name}
@@ -412,48 +422,50 @@ export function CustomFormatEditor({
         }}
         pageLabel={pageLabel(page, pages)}
       />
-      {hidden.length > 0 ? (
-        <section
-          className="format-hidden"
-          aria-label={t("hiddenTitle", { ratio })}
-        >
-          <h3>{t("hiddenTitle", { ratio })}</h3>
-          <ul>
-            {hidden.map((placement) => {
-              const widget = widgetsById.get(placement.id);
-              if (!widget) return null;
-              const name = widgetName(widget, locale);
-              return (
-                <li key={placement.id}>
-                  <span>{name}</span>
-                  <button
-                    type="button"
-                    aria-label={t("showInLabel", { name, ratio })}
-                    onClick={() => show(placement.id)}
-                  >
-                    {t("showIn")}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-      <FormatWarningsList
-        document={document}
-        format={format}
-        primaryFormat={format}
-        warnings={warnings}
-        onShow={(_slideId, widgetId) => {
-          if (!widgetId) return;
-          const placement = custom.placements.find(
-            (entry) => entry.id === widgetId,
-          );
-          if (placement && !placement.hidden) onPage(placement.page);
-          dispatch({ type: "selectWidget", widgetId });
-        }}
-      />
-      {confirmation.dialog}
+      <LegacyStage>
+        {hidden.length > 0 ? (
+          <section
+            className="format-hidden"
+            aria-label={t("hiddenTitle", { ratio })}
+          >
+            <h3>{t("hiddenTitle", { ratio })}</h3>
+            <ul>
+              {hidden.map((placement) => {
+                const widget = widgetsById.get(placement.id);
+                if (!widget) return null;
+                const name = widgetName(widget, locale);
+                return (
+                  <li key={placement.id}>
+                    <span>{name}</span>
+                    <button
+                      type="button"
+                      aria-label={t("showInLabel", { name, ratio })}
+                      onClick={() => show(placement.id)}
+                    >
+                      {t("showIn")}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
+        <FormatWarningsList
+          document={document}
+          format={format}
+          primaryFormat={format}
+          warnings={warnings}
+          onShow={(_slideId, widgetId) => {
+            if (!widgetId) return;
+            const placement = custom.placements.find(
+              (entry) => entry.id === widgetId,
+            );
+            if (placement && !placement.hidden) onPage(placement.page);
+            dispatch({ type: "selectWidget", widgetId });
+          }}
+        />
+        {confirmation.dialog}
+      </LegacyStage>
     </div>
   );
 }

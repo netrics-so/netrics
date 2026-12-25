@@ -8,7 +8,7 @@ import { BUILTIN_THEMES, STUDIO_GRID } from "@netrics/domain";
 import type { StudioSlide } from "@/lib/studio-document";
 import { gridMetrics } from "@/lib/studio-grid";
 import type { StudioEnv } from "@/lib/studio-widgets";
-import { EditorCanvas } from "../editor-canvas";
+import { EditorCanvas } from "./editor-canvas";
 import { dragOutline } from "../stage/canvas-geometry";
 import { canvasKeyAction, clipboardKey } from "../stage/canvas-keys";
 import type { CanvasDrag } from "../studio-types";
@@ -194,13 +194,13 @@ describe("editor canvas", () => {
     );
     expect(html).toContain('aria-describedby="editor-canvas-help"');
     expect(html).toContain("Arrow keys move the widget by one cell");
-    expect(html).not.toContain("editor-handle");
-    expect(html).not.toContain("editor-outline");
+    expect(html).not.toContain("data-handle");
+    expect(html).not.toContain('data-slot="canvas-drop"');
   });
 
   it("gives the selected widget eight resize handles", () => {
     const html = render(ID(21));
-    expect(html.match(/class="editor-handle /g)).toHaveLength(8);
+    expect(html.match(/data-handle="/g)).toHaveLength(8);
     for (const handle of ["n", "ne", "e", "se", "s", "sw", "w", "nw"]) {
       expect(html).toContain(`data-handle="${handle}"`);
     }
@@ -208,17 +208,17 @@ describe("editor canvas", () => {
 
   it("shows the grid and a live outline with the size while dragging", () => {
     const html = render(ID(21), drag({ x: 1, y: 3, w: 4, h: 2 }));
-    expect(html.match(/class="editor-grid-cell"/g)).toHaveLength(
+    expect(html.match(/data-slot="canvas-grid-cell"/g)).toHaveLength(
       STUDIO_GRID.columns * STUDIO_GRID.rows,
     );
-    expect(html).toContain('class="editor-outline"');
+    expect(html).toMatch(/data-slot="canvas-drop" aria-hidden/);
     expect(html).toContain("4 × 2 · column 2, row 4");
-    expect(html).toContain("editor-widget--dragging");
+    expect(html).toContain('data-dragging="true"');
   });
 
   it("draws the outline in the warning colour where it would overlap", () => {
     const html = render(ID(21), drag({ x: 4, y: 0, w: 4, h: 2 }));
-    expect(html).toContain('class="editor-outline editor-outline--blocked"');
+    expect(html).toContain('data-slot="canvas-drop" data-blocked="true"');
   });
 });
 
@@ -314,7 +314,7 @@ describe("the canvas in the Studio", () => {
         'aria-label="Text, column 1, row 1, 4 by 2 cells, has a problem"',
       );
       expect(html).toContain('aria-pressed="true"');
-      expect(html).toContain("editor-widget--problem");
+      expect(html).toContain('data-problem="true"');
       // The live renderer draws the widget underneath.
       expect(html).toContain("Hello");
     });
@@ -402,9 +402,9 @@ describe("canvas additions (#241)", () => {
   describe("readability badges", () => {
     it("marks a widget whose label is cut off and says why in its name", () => {
       const html = canvas({ unreadable: new Map([[ID(21), cut]]) });
-      expect(html).toContain("editor-widget--unreadable");
+      expect(html).toContain('data-cut="true"');
       expect(html).toContain(">Label cut off</span>");
-      expect(html).toContain(`title="${cut.hint}"`);
+      expect(html).toContain('data-kind="cut"');
       expect(html).toContain(
         `aria-label="Notes (text), column 1, row 1, 4 by 2 cells. ${cut.hint}"`,
       );
@@ -435,7 +435,7 @@ describe("canvas additions (#241)", () => {
     });
 
     it("shows no badge on readable widgets", () => {
-      expect(canvas()).not.toContain("editor-badge");
+      expect(canvas()).not.toContain('data-slot="canvas-badge"');
     });
   });
 
@@ -449,9 +449,9 @@ describe("canvas additions (#241)", () => {
           label: incomingLabel(placement, false, "en"),
         },
       });
-      expect(html).toContain('class="editor-outline"');
+      expect(html).toMatch(/data-slot="canvas-drop" aria-hidden/);
       expect(html).toContain("4 × 2 · column 5, row 4");
-      expect(html).toContain("editor-grid-cell");
+      expect(html).toContain('data-slot="canvas-grid-cell"');
       expect(html).toContain("data-editor-overlay");
     });
 
@@ -464,7 +464,7 @@ describe("canvas additions (#241)", () => {
           label: incomingLabel(placement, true, "en"),
         },
       });
-      expect(html).toContain("editor-outline--blocked");
+      expect(html).toContain('data-blocked="true"');
       expect(html).toContain("4 × 2 · no room here");
     });
   });

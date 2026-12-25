@@ -291,6 +291,17 @@ describe("the conflict banner says what its own buttons met (review A-I1)", () =
       text: "Finish or clear “Rows”.",
     },
     {
+      // Names what to fix first (Task 8 re-review N8).
+      name: "a copy refused for an unfinished text, in German",
+      locale: "de",
+      session: {
+        failedAction: "copy",
+        unreachable: false,
+        refused: { kind: "problems" },
+      },
+      text: "Behebe zuerst diese Punkte, dann speichere die Kopie:",
+    },
+    {
       name: "a failed Load theirs",
       session: {
         failedAction: "reload",
@@ -300,6 +311,10 @@ describe("the conflict banner says what its own buttons met (review A-I1)", () =
       text: "The saved version could not be loaded: Not found.",
     },
   ] as const;
+  const conflictTitle = {
+    en: "Someone else saved this dashboard",
+    de: "Jemand anderes hat dieses Dashboard gespeichert",
+  };
   for (const entry of cases)
     it(entry.name, async () => {
       const unfinished = unfinishedTexts();
@@ -344,11 +359,12 @@ describe("the conflict banner says what its own buttons met (review A-I1)", () =
             <Probe />
           </StudioModelProvider>
         </StudioProvider>,
+        "locale" in entry ? entry.locale : "en",
       );
       try {
         const alert = document.querySelector('[role="alert"]')!;
         expect(alert.textContent).toContain(
-          "Someone else saved this dashboard",
+          conflictTitle["locale" in entry ? entry.locale : "en"],
         );
         expect(alert.textContent).toContain(entry.text);
         // Its buttons are usable again.

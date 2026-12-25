@@ -297,6 +297,36 @@ describe("useStudioSave", () => {
     });
   }
 
+  for (const request of ["save", "saveAsCopy"] as const)
+    for (const earlier of ["unreachable", "server"] as const)
+      it(`a confirmed personal-field refusal clears an earlier ${earlier === "unreachable" ? "Could not reach netrics" : "server refusal"} banner (${request}, Task 8 re-review N1)`, async () => {
+        const view = await edited();
+        const first =
+          earlier === "unreachable"
+            ? new TypeError("Failed to fetch")
+            : new ApiError(403, "forbidden");
+        api.saveDashboard.mockRejectedValue(first);
+        api.createDashboard.mockRejectedValue(first);
+        await view.run(() => view.current().session[request]());
+        // The banner says what failed first.
+        if (earlier === "unreachable")
+          expect(view.current().session.unreachable).toBe(true);
+        else
+          expect(view.current().session.refused).toMatchObject({
+            kind: "server",
+          });
+        api.saveDashboard.mockRejectedValue(refusal());
+        api.createDashboard.mockRejectedValue(refusal());
+        await view.run(() => view.current().session[request]());
+        await view.run(() => asked.questions[0]!.resolve(true));
+        // Confirmed: the notice says what to do, and no banner says
+        // something that is no longer true.
+        expect(notices.titles).toHaveLength(1);
+        expect(view.current().session.unreachable).toBe(false);
+        expect(view.current().session.refused).toBeNull();
+        expect(view.current().session.conflict).toBe(false);
+      });
+
   it("the draft is frozen while saving and unfrozen after, on success and failure", async () => {
     const view = await edited();
     const answer = deferred<{ dashboard: Dashboard }>();
