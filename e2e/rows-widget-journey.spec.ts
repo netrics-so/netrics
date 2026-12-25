@@ -15,12 +15,13 @@ import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 import {
+  addWidget,
   canvasGroup,
   inspectorField,
   openStudio,
-  studioNotice,
   railSlide,
   studioInspector,
+  studioNotice,
 } from "./support/studio.ts";
 import { becomeViewer } from "./support/viewer.ts";
 
@@ -30,7 +31,6 @@ const catalogs = (locale: Locale) => {
     .studio as (typeof studioEn)["studio"];
   const data = (de ? dataDe : dataEn).data as (typeof dataEn)["data"];
   return {
-    addType: studio.addMenu.addType,
     widgetType: studio.widgetPanel.type,
     dashboardName: studio.settings.name,
     dashboardSettings: studio.settings.title,
@@ -51,15 +51,6 @@ const catalogs = (locale: Locale) => {
       .kiosk,
   };
 };
-
-/** "Add {type, select, … rows {rows} …}" for the rows type. */
-const addRowsLabel = (message: string) =>
-  message
-    .replace(
-      /\{type, select,.*\}\}/,
-      (select) => /rows \{([^}]*)\}/.exec(select)![1]!,
-    )
-    .trim();
 
 /** The rows widget's fields in the inspector: the group named "Rows". */
 const rowsFields = (page: Page, t: ReturnType<typeof catalogs>) =>
@@ -183,9 +174,7 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
 
   // ── Studio: add on the table, columns, a personal one, sort, limit ────
   await openStudio(page, workspaceId, dashboardId);
-  await page
-    .getByRole("button", { name: addRowsLabel(fill(t.addType, {})) })
-    .click();
+  await addWidget(page, locale, "rows");
   const fields = rowsFields(page, t);
   await expect(fields).toBeVisible();
   const canvas = page.locator(".sw-rows").first();
@@ -637,18 +626,16 @@ test("a column personal only upstream is confirmed before it is added", async ({
   // A new rows widget: the only source that needs no confirmation by the
   // catalogue is this output, whose name the server knows is personal.
   // It is asked for first; cancel adds nothing, confirm adds it.
-  const add = page.getByRole("button", {
-    name: addRowsLabel(fill(t.addType, {})),
-  });
+  const add = () => addWidget(page, locale, "rows");
   const placed = canvasGroup(page, locale).getByRole("button");
   await expect(placed).toHaveCount(1);
-  await add.click();
+  await add();
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Name");
   await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
   await expect(dialog).toBeHidden();
   await expect(placed).toHaveCount(1);
-  await add.click();
+  await add();
   await dialog.getByRole("button", { name: t.rows.personalConfirm }).click();
   await expect(placed).toHaveCount(2);
   // A slow answer for a slide no longer shown adds nothing, and asks
@@ -658,7 +645,7 @@ test("a column personal only upstream is confirmed before it is added", async ({
     await route.continue().catch(() => {});
   };
   await page.route(preview, slow);
-  await add.click();
+  await add();
   await railSlide(page, slideAt(t, 2)).click();
   await page.waitForTimeout(2500);
   await expect(dialog).toBeHidden();
@@ -1033,13 +1020,7 @@ test("saving a copy asks for an unconfirmed personal field", async ({
     await sql.end({ timeout: 5 });
   }
   // An edit here (a clock), saved: the conflict.
-  const clockLabel = fill(t.addType, {})
-    .replace(
-      /\{type, select,.*\}\}/,
-      (select) => /clock \{([^}]*)\}/.exec(select)![1]!,
-    )
-    .trim();
-  await page.getByRole("button", { name: clockLabel }).click();
+  await addWidget(page, locale, "clock");
   await expect(canvasGroup(page, locale).getByRole("button")).toHaveCount(2);
   const conflict = page.waitForResponse(
     (response) =>

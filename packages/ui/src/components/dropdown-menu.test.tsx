@@ -291,4 +291,62 @@ describe("DropdownMenu", () => {
     await waitFor(() => modal() === null);
     await waitFor(() => document.activeElement === trigger());
   });
+
+  it("opened by another control with its trigger hidden, it opens at its anchor, takes the focus and gives it back to that control", async () => {
+    function Anchored() {
+      const [open, setOpen] = useState(false);
+      const row = useRef<HTMLButtonElement>(null);
+      return (
+        <>
+          <button
+            ref={row}
+            type="button"
+            data-testid="row"
+            onKeyDown={(event) => {
+              if (event.key === "F10" && event.shiftKey) setOpen(true);
+            }}
+          >
+            Row
+          </button>
+          <DropdownMenu open={open} onOpenChange={setOpen}>
+            <DropdownMenuTrigger hidden data-testid="trigger">
+              Actions
+            </DropdownMenuTrigger>
+            <DropdownMenuContent anchor={row}>
+              <DropdownMenuItem>Duplicate</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
+      );
+    }
+    await mount(<Anchored />);
+    const row = document.querySelector<HTMLElement>('[data-testid="row"]')!;
+    // jsdom lays nothing out: the row stands at 300, 400 (40 px high).
+    row.getBoundingClientRect = () =>
+      ({
+        x: 300,
+        y: 400,
+        left: 300,
+        top: 400,
+        right: 400,
+        bottom: 440,
+        width: 100,
+        height: 40,
+        toJSON() {},
+      }) as DOMRect;
+    row.focus();
+    await press("F10", { shiftKey: true }, row);
+    await waitFor(() => Boolean(item("Duplicate")));
+    // Placed by the row (its anchor), not by the hidden trigger.
+    const positioner = menu()!.parentElement!;
+    await waitFor(() =>
+      positioner.getAttribute("style")!.includes("--anchor-width: 100px"),
+    );
+    expect(positioner.style.transform).toContain("300px");
+    // The focus moves into the menu, as when its trigger opened it.
+    await waitFor(() => menu()?.contains(document.activeElement) === true);
+    await press("Escape", {}, document.activeElement);
+    await waitFor(() => !item("Duplicate"));
+    await waitFor(() => document.activeElement === row);
+  });
 });

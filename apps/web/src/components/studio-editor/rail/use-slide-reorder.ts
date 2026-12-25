@@ -25,7 +25,9 @@ interface DragState {
  * The rail's order (ADR 0015 section 9): Alt+Arrow keys move the focused
  * slide, the drag handle moves it with a pointer to the gap it is dropped
  * in (`insertionIndex`, `reorderTarget`); the moved slide keeps focus.
- * Arrows, Home and End move the focus; Delete asks before deleting.
+ * Arrows, Home and End move the focus; Delete and Backspace select the
+ * slide and hand it to `onRequestDelete` (the rail deletes it with a
+ * notice that offers Undo, no question).
  */
 export function useSlideReorder({
   slides,
@@ -34,7 +36,7 @@ export function useSlideReorder({
 }: {
   slides: StudioSlide[];
   dispatch: (action: StudioAction) => void;
-  /** Delete or Backspace on a slide: ask before deleting it. */
+  /** Delete or Backspace on a slide (not the last one): delete it. */
   onRequestDelete?: (slideId: string) => void;
 }) {
   const items = useRef(new Map<string, HTMLLIElement>());

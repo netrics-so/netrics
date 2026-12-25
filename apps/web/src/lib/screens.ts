@@ -7,6 +7,7 @@ import type {
 import {
   SCREEN_FORMATS,
   type DashboardFilterValue,
+  type ScreenFormat,
   type WidgetType,
 } from "@netrics/domain";
 import type {
@@ -86,6 +87,36 @@ function stubOf(type: WidgetType | string): Pick<SlideStub, "kind" | "quiet"> {
 const percent = (part: number, whole: number) =>
   Math.round((part / whole) * 100_000) / 1000;
 
+/** A widget's place on its format's grid. */
+type Placed = { type: string; x: number; y: number; w: number; h: number };
+
+/**
+ * One slide's widgets, drawn as SlideThumbnail draws them: on the grid of
+ * `format` (missing or unknown: 16:9), in percent, in the given colours.
+ * The Studio's rail draws each slide of the draft with it; `slideStubs`
+ * draws a dashboard's first slide.
+ */
+export function slideDrawing(
+  format: ScreenFormat | string | undefined,
+  colors: SlideColors,
+  widgets: readonly Placed[],
+): SlideDrawing {
+  const grid =
+    SCREEN_FORMATS[(format ?? "16x9") as ScreenFormat] ??
+    SCREEN_FORMATS["16x9"];
+  return {
+    aspectRatio: grid.reference.width / grid.reference.height,
+    colors,
+    stubs: widgets.map((widget): SlideStub => ({
+      left: percent(widget.x, grid.columns),
+      top: percent(widget.y, grid.rows),
+      width: percent(widget.w, grid.columns),
+      height: percent(widget.h, grid.rows),
+      ...stubOf(widget.type),
+    })),
+  };
+}
+
 /**
  * The slide a dashboard starts with, drawn as SlideThumbnail draws it:
  * the widgets of its first enabled slide on its primary format's grid,
@@ -100,32 +131,14 @@ export function slideStubs(
   source: DashboardSummary | Dashboard,
   theme?: WorkspaceTheme | null,
 ): SlideDrawing | null {
-  const format = SCREEN_FORMATS[source.primaryFormat] ?? SCREEN_FORMATS["16x9"];
-  const aspectRatio = format.reference.width / format.reference.height;
-  const place = (
-    widgets: readonly {
-      type: string;
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-    }[],
-  ) =>
-    widgets.map((widget): SlideStub => ({
-      left: percent(widget.x, format.columns),
-      top: percent(widget.y, format.rows),
-      width: percent(widget.w, format.columns),
-      height: percent(widget.h, format.rows),
-      ...stubOf(widget.type),
-    }));
   if ("preview" in source) {
     if (source.slideCount === 0) return null;
     const { background, surface, border, widgets } = source.preview;
-    return {
-      aspectRatio,
-      colors: { background, surface, border, accent: source.accent },
-      stubs: place(widgets),
-    };
+    return slideDrawing(
+      source.primaryFormat,
+      { background, surface, border, accent: source.accent },
+      widgets,
+    );
   }
   if (source.slides.length === 0) return null;
   const custom = theme && source.settings.themeId === theme.id ? theme : null;
@@ -133,16 +146,16 @@ export function slideStubs(
   const first = source.slides
     .filter((slide) => slide.enabled)
     .toSorted((a, b) => a.position - b.position)[0];
-  return {
-    aspectRatio,
-    colors: {
+  return slideDrawing(
+    source.primaryFormat,
+    {
       background: tokens.background,
       surface: tokens.surface,
       border: tokens.border,
       accent: tokens.accent,
     },
-    stubs: place(first?.widgets ?? []),
-  };
+    first?.widgets ?? [],
+  );
 }
 
 /** The dashboards the active screens show, each once. */

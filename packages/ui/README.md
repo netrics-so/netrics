@@ -860,9 +860,6 @@ container and how baselines are made.
   after hydration.
 - `busy` (a save in flight) makes the rail, the stage and the inspector
   `inert`; the bar and the banner stay live.
-- `compactRail={false}` keeps the rail at its 208 px at every layout
-  that has a rail (from 720 px), for a rail without a compact form yet;
-  the tablet's sheet then starts beside it.
 - The gallery's page is `/gallery/stage-frame` (`?container=900` puts
   it in a 900 px box, `?sheet=` picks the sheet's first detent).
 
@@ -930,6 +927,15 @@ section `editor-parts` shows each state.
 - `isAnyLayerOpen()` (`#lib/layer-stack`) says whether a Flyout, Modal,
   menu, Popover or Select is open: a page's document shortcuts rest
   while one is, so no key acts behind it.
+
+### For the Studio's rail (stage 5, Task 10)
+
+- `DropdownMenuContent`'s `anchor` (a ref) places a menu that something
+  else than its trigger opened, such as a row's context menu key
+  (Shift+F10) while the row's trigger is hidden (the compact rail). The
+  caller controls `open`; the menu takes the focus as when its trigger
+  opens it, and gives it back to the control that had it when the
+  trigger cannot take it.
 
 ## Wizard
 

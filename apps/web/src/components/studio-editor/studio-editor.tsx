@@ -280,9 +280,6 @@ function StudioFrame() {
           sheetCollapse: bar("sheetCollapse"),
         }}
         busy={session.saving}
-        // Today's rail (inside the legacy wrapper) has no compact form: it
-        // keeps 208 px at every width until Task 10 rebuilds it.
-        compactRail={false}
       />
       {unsaved.dialog}
       {session.confirmation.dialog}

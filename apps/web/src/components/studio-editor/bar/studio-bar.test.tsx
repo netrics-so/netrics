@@ -308,7 +308,7 @@ describe("while saving (#9)", () => {
     ]);
     // A change, then Save by its key.
     const add = document.querySelector<HTMLButtonElement>(
-      '[data-testid="studio-rail"] .rail-add',
+      '[data-testid="studio-rail"] button[aria-label="Add slide"]',
     )!;
     await act(async () => add.click());
     await act(async () => {

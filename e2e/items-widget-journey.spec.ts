@@ -8,11 +8,11 @@ import { screenEn } from "../apps/web/src/messages/screen/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { createModel } from "./support/api.ts";
-import { fill, type Locale } from "./support/labels.ts";
+import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { openStudio, studioInspector } from "./support/studio.ts";
+import { addWidget, openStudio, studioInspector } from "./support/studio.ts";
 
 const catalogs = (locale: Locale) => {
   const de = locale === "de";
@@ -20,22 +20,12 @@ const catalogs = (locale: Locale) => {
     .studio as (typeof studioEn)["studio"];
   return {
     items: studio.items,
-    addType: studio.addMenu.addType,
     save: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
       .save,
     kiosk: ((de ? screenDe : screenEn).screen as (typeof screenEn)["screen"])
       .kiosk,
   };
 };
-
-/** "Add {type, select, … items {latest items} …}" for the items type. */
-const addItemsLabel = (message: string) =>
-  message
-    .replace(
-      /\{type, select,.*\}\}/,
-      (select) => /items \{([^}]*)\}/.exec(select)![1]!,
-    )
-    .trim();
 
 /**
  * The latest-items widget end to end (#810): added in the Studio from a
@@ -130,9 +120,7 @@ test("a latest items widget is added, configured and played on a screen", async 
 
   // ── Studio: add, configure, save ──────────────────────────────────────
   await openStudio(page, workspaceId, dashboardId);
-  await page
-    .getByRole("button", { name: addItemsLabel(fill(t.addType, {})) })
-    .click();
+  await addWidget(page, locale, "items");
   const fields = studioInspector(page).getByRole("group", {
     name: t.items.legend,
     exact: true,

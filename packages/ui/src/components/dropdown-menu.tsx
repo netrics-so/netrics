@@ -110,6 +110,13 @@ export type DropdownMenuContentProps = {
   side?: "top" | "bottom";
   /** Which edge of the trigger the menu lines up with. */
   align?: "start" | "center" | "end";
+  /**
+   * The element it opens beside when something else than its trigger
+   * opened it (a row's context menu key, with the trigger hidden): the
+   * trigger by default. When it closes, the focus goes back to the
+   * control that had it before it opened if the trigger cannot take it.
+   */
+  anchor?: RefObject<Element | null>;
   className?: string;
 } & NativeAttributes;
 
@@ -117,6 +124,7 @@ export function DropdownMenuContent({
   children,
   side = "bottom",
   align = "end",
+  anchor,
   className,
   ...native
 }: DropdownMenuContentProps) {
@@ -125,6 +133,7 @@ export function DropdownMenuContent({
       <Menu.Positioner
         side={side}
         align={align}
+        anchor={anchor}
         sideOffset={6}
         collisionPadding={8}
         className="z-(--z-layer) outline-none"

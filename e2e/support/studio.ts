@@ -190,3 +190,50 @@ export function studioNotice(page: Page, title: string): Locator {
     .getByText(title, { exact: true })
     .first();
 }
+
+// ── Task 10: the rail's Add slide and adding a widget ───────────────────
+
+/** The rail's "Add slide" button. */
+export function addSlideButton(page: Page, locale: Locale): Locator {
+  return studioRail(page).getByRole("button", {
+    name: studio(locale).rail.add,
+    exact: true,
+  });
+}
+
+/** "Add rows", "Zeilen hinzufügen": the add name of a widget type. */
+export function addWidgetLabel(locale: Locale, type: string): string {
+  return studio(locale)
+    .addMenu.addType.replace(
+      /\{type, select,(.*)\}\}/,
+      (_, cases: string) =>
+        new RegExp(`(?:^|\\s)${type} \\{([^}]*)\\}`).exec(cases)?.[1] ?? "",
+    )
+    .trim();
+}
+
+/**
+ * Adds a widget of `type` at the first free spot from the rail: its tile
+ * in the palette of the wide rail (from 1,440 px), else from the list the
+ * compact rail's "Add widget" button opens.
+ */
+export async function addWidget(
+  page: Page,
+  locale: Locale,
+  type: string,
+): Promise<void> {
+  const name = addWidgetLabel(locale, type);
+  const tile = studioRail(page).getByRole("button", { name, exact: true });
+  if (await tile.isVisible()) {
+    await tile.click();
+    return;
+  }
+  const t = studio(locale).addMenu;
+  await studioRail(page)
+    .getByRole("button", { name: t.add, exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: t.group, exact: true })
+    .getByRole("button", { name, exact: true })
+    .click();
+}

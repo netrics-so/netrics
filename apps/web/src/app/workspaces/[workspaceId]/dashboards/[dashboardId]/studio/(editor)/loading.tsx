@@ -126,8 +126,6 @@ export default function StudioLoading() {
             sheet="peek"
             onSheetChange={KEEP}
             sheetTitle={<Skeleton className="w-32" />}
-            // As the editor's frame: today's rail keeps 208 px (Task 10).
-            compactRail={false}
             labels={{
               divider: editor("inspector"),
               sheetHandle: editor("inspector"),
