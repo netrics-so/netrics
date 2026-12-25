@@ -540,8 +540,12 @@ test("the measure Data tab works by keyboard alone", async ({
   await expect(field).toBeFocused();
   await expect(field).toHaveText("Installs");
   await page.keyboard.press("Enter");
+  const rows = page.getByRole("option", { name: t.table.rows, exact: true });
+  await expect(rows).toBeVisible();
   await page.keyboard.press("Home");
+  await expect(rows).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(field).toHaveAttribute("aria-expanded", "false");
   await expect(field).toHaveText(t.table.rows);
   await expect(field).toBeFocused();
 
