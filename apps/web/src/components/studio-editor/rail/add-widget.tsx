@@ -19,7 +19,6 @@ import { addWidgetBlocker, widgetTypeName } from "@/lib/studio-document";
 import { newWidget } from "@/lib/studio-new-widget";
 
 import { useCatalogLoadError } from "../context/studio-context";
-import { onAddWidgetRequest } from "../stage/add-widget-request";
 import {
   useAddWidgetDrag,
   type AddWidgetMenuProps,
@@ -105,7 +104,18 @@ function Tile({
  * drag. A type that cannot be added says its own reason. Which of the two
  * shows is the rail's width (its container), so the first paint is right.
  */
-export function AddWidget(props: AddWidgetMenuProps) {
+export function AddWidget(
+  props: AddWidgetMenuProps & {
+    /**
+     * The stage's asks to open this list (the model's `addWidgetAsked`):
+     * each new count opens the popover in the compact rail, or opens the
+     * palette and focuses its first tile that can be added.
+     */
+    asked?: number;
+    /** The compact rail: the list is the popover. */
+    compact?: boolean;
+  },
+) {
   const {
     document,
     slide,
@@ -121,23 +131,34 @@ export function AddWidget(props: AddWidgetMenuProps) {
   const t = useT("studio.addMenu");
   const hintId = useId();
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const { asked = 0, compact = false } = props;
+  const [paletteOpen, setPaletteOpen] = useState(true);
   const palette = useRef<HTMLDivElement>(null);
-  // The empty slide's "Add widget" on the stage (Task 11): the popover
-  // where the compact rail shows it, else the palette's first tile.
-  useEffect(
-    () =>
-      onAddWidgetRequest(() => {
-        if (trigger.current?.getClientRects().length) {
-          setOpen(true);
-          return;
-        }
-        palette.current
-          ?.querySelector<HTMLElement>("button:not([aria-disabled])")
-          ?.focus();
-      }),
-    [],
-  );
+  const answered = useRef(asked);
+  const focusPending = useRef(false);
+  // The empty slide's "Add widget" on the stage (Task 11): the popover in
+  // the compact rail; else the palette (opened first if it was closed)
+  // and the focus on its first tile that can be added.
+  useEffect(() => {
+    const focusFirst = () =>
+      palette.current
+        ?.querySelector<HTMLElement>("button:not([aria-disabled])")
+        ?.focus();
+    if (asked !== answered.current) {
+      answered.current = asked;
+      if (compact) {
+        setOpen(true);
+      } else if (paletteOpen) {
+        focusFirst();
+      } else {
+        focusPending.current = true;
+        setPaletteOpen(true);
+      }
+    } else if (focusPending.current && paletteOpen) {
+      focusPending.current = false;
+      focusFirst();
+    }
+  }, [asked, compact, paletteOpen]);
   // Goals that could not be loaded are not "no goals yet" (spec "States").
   const goalsError = useCatalogLoadError("goals");
   const drag = useAddWidgetDrag(props);
@@ -182,7 +203,11 @@ export function AddWidget(props: AddWidgetMenuProps) {
     <>
       {dialog}
       <div className="@max-[159px]/stage-rail:hidden">
-        <Disclosure label={t("add")} defaultOpen>
+        <Disclosure
+          label={t("add")}
+          open={paletteOpen}
+          onOpenChange={setPaletteOpen}
+        >
           <p id={hintId} hidden>
             {t("hint")}
           </p>
@@ -212,7 +237,6 @@ export function AddWidget(props: AddWidgetMenuProps) {
           <PopoverTrigger
             render={
               <button
-                ref={trigger}
                 type="button"
                 // As high as its words need: "Widget hinzufügen" takes
                 // two whole lines in the 88 px rail.

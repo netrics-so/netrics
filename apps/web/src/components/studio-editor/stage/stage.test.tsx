@@ -6,7 +6,14 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import { studioEn } from "@/messages/studio/en";
 
 import { StudioEditor, type StudioLoad } from "../studio-editor";
-import { click, keyboardFocus, press, settle, waitFor } from "../rail/test-dom";
+import {
+  click,
+  keyboardFocus,
+  press,
+  settle,
+  tooltipText,
+  waitFor,
+} from "../rail/test-dom";
 
 /*
  * The stage in the Studio (web UI redesign, stage 5, Task 11; spec "The
@@ -191,6 +198,18 @@ describe("the stage", () => {
     await press("Escape");
     expect(selected()).toBeNull();
 
+    // From a clipboard button with its tooltip open: the first Escape
+    // closes the tooltip only, the next one goes back to the slide.
+    await select(101);
+    const copy = buttonIn(region("studio-stage"), t.stage.copy);
+    await keyboardFocus(copy);
+    await waitFor(() => tooltipText() !== null);
+    await press("Escape");
+    await waitFor(() => tooltipText() === null);
+    expect(selected()).toBe(ID(101));
+    await press("Escape");
+    expect(selected()).toBeNull();
+
     // From the inspector's Title field: the field's own, nothing else.
     await select(100);
     const title = inspectorField(t.widgetPanel.title);
@@ -251,28 +270,69 @@ describe("the stage", () => {
     expect(tab("Portrait 9:16").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("an empty slide: the empty state's Add widget opens the rail's add list", async () => {
-    // Where the compact rail shows its Add widget button (jsdom lays out
-    // nothing: every element reports a box).
-    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([
-      new DOMRect(0, 0, 10, 10),
-    ] as unknown as DOMRectList);
-    await open([slide(10, "Empty", [])]);
-    const empty = overlay().querySelector<HTMLElement>(
-      '[data-slot="empty-state"]',
-    )!;
-    expect(empty.textContent).toContain(t.stage.emptyTitle);
-    expect(
+  describe("an empty slide: the empty state's Add widget opens the rail's add list", () => {
+    /** The window's width the frame reads (matchMedia). */
+    const atWidth = (px: number) =>
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0) <= px,
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }));
+    const addInEmptyState = () =>
+      buttonIn(
+        overlay().querySelector<HTMLElement>('[data-slot="canvas-empty"]')!,
+        t.stage.addWidget,
+      );
+    const popover = () =>
       document.querySelector(
         `[role="dialog"][aria-label="${t.addMenu.group}"]`,
-      ),
-    ).toBeNull();
-    await click(buttonIn(empty, t.stage.addWidget));
-    await waitFor(
-      () =>
-        document.querySelector(
-          `[role="dialog"][aria-label="${t.addMenu.group}"]`,
-        ) !== null,
-    );
+      );
+    const palette = () =>
+      region("studio-rail").querySelector<HTMLElement>(
+        `[role="group"][aria-label="${t.addMenu.group}"]`,
+      )!;
+    const firstTile = () =>
+      palette().querySelector<HTMLElement>("button:not([aria-disabled])")!;
+    const details = () => palette().closest("details")!;
+
+    it("the compact rail (1,280 px): its popover opens", async () => {
+      atWidth(1280);
+      await open([slide(10, "Empty", [])]);
+      expect(popover()).toBeNull();
+      await click(addInEmptyState());
+      await waitFor(() => popover() !== null);
+    });
+
+    it("the wide rail (1,920 px): the focus goes to the first tile that can be added", async () => {
+      atWidth(1920);
+      await open([slide(10, "Empty", [])]);
+      await click(addInEmptyState());
+      await waitFor(() => document.activeElement === firstTile());
+      expect(popover()).toBeNull();
+    });
+
+    it("the rail collapsed: it opens, then the focus goes to the first tile", async () => {
+      atWidth(1920);
+      await open([slide(10, "Empty", [])]);
+      await click(buttonIn(region("studio-bar"), t.bar.hideSlides));
+      const rail = () =>
+        region("studio-rail").closest<HTMLElement>("[data-collapsed]");
+      expect(rail()).not.toBeNull();
+      await click(addInEmptyState());
+      await waitFor(() => rail() === null);
+      await waitFor(() => document.activeElement === firstTile());
+    });
+
+    it("the wide rail with its add list closed: the list opens, then the focus goes to the first tile", async () => {
+      atWidth(1920);
+      await open([slide(10, "Empty", [])]);
+      const summary = details().querySelector("summary")!;
+      await click(summary);
+      expect(details().open).toBe(false);
+      await click(addInEmptyState());
+      await waitFor(() => details().open);
+      await waitFor(() => document.activeElement === firstTile());
+    });
   });
 });

@@ -2,6 +2,7 @@
 
 import { Button } from "@netrics/ui/components/button";
 import { Icon } from "@netrics/ui/components/icon";
+import { IconButton } from "@netrics/ui/components/icon-button";
 import { RatioGlyph } from "@netrics/ui/components/ratio-glyph";
 import { Tabs, TabsList, TabsTrigger } from "@netrics/ui/components/tabs";
 import { Tooltip } from "@netrics/ui/components/tooltip";
@@ -74,9 +75,14 @@ export function FormatTabs({
       <Tabs
         value={overview ? null : selected}
         onValueChange={(value) => onSelect(value as PreviewTarget)}
-        className="min-w-0 basis-full gap-0 narrow:flex-1 narrow:basis-0"
+        className="min-w-0 flex-1 basis-0 gap-0"
       >
-        <TabsList activateOnFocus aria-label={t("formats")}>
+        {/* The arrows select a format (the tabs' keys), except while all
+            formats show: then a tab the focus lands on (Tab, Shift+Tab,
+            an arrow) selects nothing, and Enter, Space or a click opens
+            it. Otherwise a keyboard could not pass the tabs on its way to
+            the overview's cards without leaving the overview. */}
+        <TabsList activateOnFocus={!overview} aria-label={t("formats")}>
           {statuses.map((status) => {
             const { name, ratio } = nameOf(status.target);
             const layout =
@@ -105,7 +111,10 @@ export function FormatTabs({
                   <span className="flex flex-col items-start">
                     <span>
                       {name}
-                      <span className="sr-only"> {ratio}, </span>
+                      {/* Phone's ratio is its second line: once is enough. */}
+                      <span className="sr-only">
+                        {status.target === "scroll" ? ", " : ` ${ratio}, `}
+                      </span>
                     </span>
                     <span className="text-xs leading-4 font-normal text-ink-muted">
                       {layout}
@@ -136,15 +145,28 @@ export function FormatTabs({
           })}
         </TabsList>
       </Tabs>
-      <Button
-        variant={overview ? "secondary" : "ghost"}
-        size="small"
-        icon="grid"
-        aria-pressed={overview}
-        onClick={() => onOverview(!overview)}
-      >
-        {t("allFormats")}
-      </Button>
+      {/* Below 1,020 px the toggle is its icon, so the head stays one row
+          and the stage keeps its height for the canvas above the sheet. */}
+      <span className="shrink-0 max-narrow:hidden">
+        <Button
+          variant={overview ? "secondary" : "ghost"}
+          size="small"
+          icon="grid"
+          aria-pressed={overview}
+          onClick={() => onOverview(!overview)}
+        >
+          {t("allFormats")}
+        </Button>
+      </span>
+      <span className="shrink-0 narrow:hidden">
+        <IconButton
+          icon="grid"
+          variant={overview ? "surface" : "ghost"}
+          label={t("allFormats")}
+          aria-pressed={overview}
+          onClick={() => onOverview(!overview)}
+        />
+      </span>
     </>
   );
 }

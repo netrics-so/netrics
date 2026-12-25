@@ -18,7 +18,6 @@ import {
   FormatPreview,
   draftSlidePages,
 } from "../format-preview";
-import { requestAddWidget } from "./add-widget-request";
 import { EditorCanvas } from "./editor-canvas";
 import { FormatTabs } from "./format-tabs";
 import { LegacyStage } from "./legacy-stage";
@@ -92,8 +91,17 @@ export function StageRegion() {
   const fit = useStageFit(body, reference, reference, [above, below]);
   // The lines above and below take the box's width, so they align with it.
   // A canvas squeezed small (a short window) keeps room for their words.
+  // A format other than 16:9 keeps the canvas's 70vh height cap, which
+  // may make the canvas narrower than the fit: the lines follow it.
   const lineWidth = fit
-    ? { width: fit.width, minWidth: "min(100%, 20rem)", maxWidth: "100%" }
+    ? {
+        width:
+          primaryFormat === "16x9"
+            ? fit.width
+            : `min(${fit.width}px, calc(70vh * ${reference.width} / ${reference.height}))`,
+        minWidth: "min(100%, 20rem)",
+        maxWidth: "100%",
+      }
     : undefined;
 
   const makePrimary =
@@ -153,29 +161,19 @@ export function StageRegion() {
       ?.focus();
   }
 
-  function addWidget() {
-    if (model.railCollapsed) {
-      // The add list is the rail's: show the rail, then open it.
-      model.setRailCollapsed(false);
-      requestAnimationFrame(() => requestAddWidget());
-      return;
-    }
-    requestAddWidget();
-  }
-
   return (
     <>
       <StudioFilterBar />
       <div
         // The stage paints on the frame's stage region (the package's
         // tokens); the old views below keep their own paper (Task 12).
-        className="flex min-h-0 flex-1 flex-col gap-3"
+        className="flex min-h-0 flex-1 flex-col gap-2 narrow:gap-3"
         data-testid="studio-stage"
         onKeyDown={onKeyDown}
       >
         {slide ? (
           <>
-            <div className="flex min-h-12 min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="flex min-h-12 min-w-0 shrink-0 items-center gap-x-3">
               <FormatTabs
                 statuses={statuses}
                 selected={formatView.target}
@@ -194,6 +192,9 @@ export function StageRegion() {
                   }
                 }}
               />
+              {/* Interim (decided in Task 11's review): the preview's own
+                  "Pages" tabs below still step the same pages too, in
+                  step with this stepper; Task 12 removes them. */}
               {pages > 1 ? (
                 <div className="flex items-center gap-1 text-sm text-ink-muted">
                   <IconButton
@@ -264,7 +265,11 @@ export function StageRegion() {
                   fit ? "items-center" : "items-stretch",
                 )}
               >
-                <div ref={above} className="min-w-0 pb-2" style={lineWidth}>
+                <div
+                  ref={above}
+                  className="min-w-0 pb-1 narrow:pb-2"
+                  style={lineWidth}
+                >
                   <CanvasLine
                     number={slideIndex + 1}
                     name={slide.name?.trim() || null}
@@ -286,9 +291,13 @@ export function StageRegion() {
                   primaryFormat={primaryFormat}
                   format={primaryFormat}
                   fit={fit}
-                  onAddWidget={addWidget}
+                  onAddWidget={model.askAddWidget}
                 />
-                <div ref={below} className="min-w-0 pt-2" style={lineWidth}>
+                <div
+                  ref={below}
+                  className="min-w-0 pt-1 narrow:pt-2"
+                  style={lineWidth}
+                >
                   <StatusLine
                     themeName={
                       theme.builtin

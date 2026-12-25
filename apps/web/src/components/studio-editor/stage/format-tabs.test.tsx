@@ -10,7 +10,7 @@ import {
 } from "@/lib/studio-formats";
 import { studioEn } from "@/messages/studio/en";
 
-import { press, settle } from "../rail/test-dom";
+import { keyboardFocus, press, settle } from "../rail/test-dom";
 import { renderHook } from "../test-hook";
 import { FormatTabs, useTargetName } from "./format-tabs";
 
@@ -118,7 +118,7 @@ describe("format names", () => {
     view = de;
     expect(de.current()("3x4")).toEqual({ name: "Tablet", ratio: "3:4" });
     expect(de.current()("scroll")).toEqual({
-      name: "Telefon",
+      name: "Smartphone",
       ratio: "Scroll-Ansicht",
     });
   });
@@ -141,7 +141,7 @@ describe("the format tabs", () => {
       "Ultra-wide 21:9, Auto",
       "Classic 4:3, Auto",
       "Tablet 3:4, Auto",
-      "Phone Scroll view, Scroll view",
+      "Phone, Scroll view",
     ]);
     expect(tabs().map((tab) => tab.getAttribute("aria-selected"))).toEqual([
       "true",
@@ -206,7 +206,7 @@ describe("the format tabs", () => {
       "Ultrabreit 21:9, Automatisch",
       "Klassisch 4:3, Automatisch",
       "Tablet 3:4, Angepasst, zu prüfen: 2",
-      "Telefon Scroll-Ansicht, Scroll-Ansicht",
+      "Smartphone, Scroll-Ansicht",
     ]);
     expect(document.body.textContent).toContain("Alle Formate");
   });
@@ -233,6 +233,23 @@ describe("the format tabs", () => {
     expect(selected).toHaveLength(3);
   });
 
+  it("below 1,020 px all formats is its icon, so the head keeps one row", async () => {
+    await mount(plain, { overview: true });
+    const icon = [...document.querySelectorAll<HTMLElement>("button")].find(
+      (button) =>
+        button.getAttribute("aria-label") === studioEn.studio.stage.allFormats,
+    )!;
+    expect(icon.getAttribute("aria-pressed")).toBe("true");
+    // Each form shows on one side of the breakpoint only.
+    expect(icon.closest("span")!.className).toContain("narrow:hidden");
+    expect(allFormats().closest("span")!.className).toContain(
+      "max-narrow:hidden",
+    );
+    // The tabs take the rest of the row, never a row of their own.
+    const tabsRoot = document.querySelector('[data-slot="tabs"]')!;
+    expect(tabsRoot.className).not.toContain("basis-full");
+  });
+
   it("all formats: a pressed toggle, and no tab selected", async () => {
     const toggled: boolean[] = [];
     await mount(plain, {
@@ -246,6 +263,30 @@ describe("the format tabs", () => {
     allFormats().click();
     await settle();
     expect(toggled).toEqual([false]);
+  });
+
+  it("all formats stays on while the focus moves through the tabs; a press opens a format", async () => {
+    // Tab into the tabs from before them, Shift+Tab back from "All
+    // formats": the focus lands on a tab and selects nothing.
+    const selected: PreviewTarget[] = [];
+    await mount(plain, {
+      overview: true,
+      onSelect: (target) => selected.push(target),
+    });
+    const roving = tabs().find((tab) => tab.tabIndex === 0)!;
+    await keyboardFocus(roving);
+    await keyboardFocus(allFormats());
+    await keyboardFocus(roving);
+    expect(selected).toEqual([]);
+    // The arrows only move the focus while all formats show.
+    await press("ArrowRight");
+    expect(document.activeElement).not.toBe(roving);
+    expect(selected).toEqual([]);
+    // Enter and Space press the focused tab (a native button: a click;
+    // the browser journey presses the keys).
+    (document.activeElement as HTMLElement).click();
+    await settle();
+    expect(selected).toEqual(["9x16"]);
   });
 });
 

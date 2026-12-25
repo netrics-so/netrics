@@ -141,6 +141,30 @@ describe("the lines around the canvas", () => {
     expect(document.body.textContent).toContain("Slide 1");
   });
 
+  it("keeps one row: the theme gives way, the clipboard group never wraps", async () => {
+    view = await mountI18n(
+      <StatusLine
+        themeName="A very long custom theme name"
+        accent="#3b82f6"
+        showHeader
+      >
+        <button type="button">Copy</button>
+      </StatusLine>,
+    );
+    const line = document.querySelector<HTMLElement>("div")!
+      .firstElementChild as HTMLElement;
+    const classes = line.className.split(" ");
+    expect(classes).toContain("whitespace-nowrap");
+    expect(classes).not.toContain("flex-wrap");
+    // The clipboard group and the header never shrink; the theme does.
+    const [look, header, clipboard] = [...line.children] as HTMLElement[];
+    expect(look!.className.split(" ")).toEqual(
+      expect.arrayContaining(["min-w-0", "flex-1"]),
+    );
+    expect(header!.className.split(" ")).toContain("shrink-0");
+    expect(clipboard!.className.split(" ")).toContain("shrink-0");
+  });
+
   it("says the theme, its accent and the header, in both languages", async () => {
     view = await mountI18n(
       <StatusLine themeName="Midnight" accent="#3b82f6" showHeader />,

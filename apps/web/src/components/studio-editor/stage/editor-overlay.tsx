@@ -325,32 +325,43 @@ export function OverlayBadge({
  */
 export function OverlayEmptyState({
   onAddWidget,
+  compact = false,
 }: {
   onAddWidget: () => void;
+  /**
+   * The canvas is small (a short stage): the title and the button on one
+   * line, which fit inside it, instead of the whole empty state.
+   */
+  compact?: boolean;
 }) {
   const t = useT("studio.stage");
+  const add = (
+    <Button variant="secondary" size="small" icon="plus" onClick={onAddWidget}>
+      {t("addWidget")}
+    </Button>
+  );
   return (
     <div
       data-slot="canvas-empty"
-      className="pointer-events-none absolute inset-0 flex items-center justify-center p-4"
+      className="pointer-events-none absolute inset-0 flex items-center justify-center p-2"
     >
-      <div className="pointer-events-auto max-w-full rounded-card shadow-raised">
-        <EmptyState
-          icon="plus"
-          title={t("emptyTitle")}
-          description={t("emptyText")}
-          action={
-            <Button
-              variant="secondary"
-              size="small"
-              icon="plus"
-              onClick={onAddWidget}
-            >
-              {t("addWidget")}
-            </Button>
-          }
-        />
-      </div>
+      {compact ? (
+        <div className="pointer-events-auto flex max-w-full min-w-0 items-center gap-2 rounded-card bg-background py-1.5 ps-3 pe-1.5 text-sm shadow-raised">
+          <p className="m-0 min-w-0 truncate font-semibold text-ink">
+            {t("emptyTitle")}
+          </p>
+          {add}
+        </div>
+      ) : (
+        <div className="pointer-events-auto max-w-full rounded-card shadow-raised">
+          <EmptyState
+            icon="plus"
+            title={t("emptyTitle")}
+            description={t("emptyText")}
+            action={add}
+          />
+        </div>
+      )}
     </div>
   );
 }

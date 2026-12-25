@@ -913,7 +913,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
     "21x9": "Ultrabreit",
     "4x3": "Klassisch",
     "3x4": "Tablet",
-    scroll: "Telefon",
+    scroll: "Smartphone",
   },
   createDashboard: {
     inProject: "Startet in {project}",

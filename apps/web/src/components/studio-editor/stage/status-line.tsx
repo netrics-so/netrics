@@ -149,9 +149,14 @@ export function StatusLine({
 }) {
   const t = useT("studio.stage");
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
-      <span className="inline-flex min-w-0 items-center gap-1.5">
-        <span className="truncate font-medium text-ink">{themeName}</span>
+    // One row at every width, so its height is known (the canvas fits
+    // above it): the theme's name gives way first, then the accent's
+    // words (the swatch stays), never the clipboard group.
+    <div className="@container/status-line flex min-w-0 items-center gap-x-3 text-sm whitespace-nowrap text-ink-muted">
+      <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="min-w-0 truncate font-medium text-ink">
+          {themeName}
+        </span>
         <span aria-hidden="true">·</span>
         <span
           data-slot="accent-swatch"
@@ -159,10 +164,14 @@ export function StatusLine({
           style={{ background: accent }}
           aria-hidden="true"
         />
-        <span>{t("accent", { color: accent })}</span>
+        <span className="@max-[26rem]/status-line:sr-only">
+          {t("accent", { color: accent })}
+        </span>
       </span>
-      <span>{showHeader ? t("headerOn") : t("headerOff")}</span>
-      {children ? <div className="ms-auto">{children}</div> : null}
+      <span className="shrink-0">
+        {showHeader ? t("headerOn") : t("headerOff")}
+      </span>
+      {children ? <div className="shrink-0">{children}</div> : null}
     </div>
   );
 }

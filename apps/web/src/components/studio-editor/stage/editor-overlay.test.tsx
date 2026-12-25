@@ -351,6 +351,46 @@ describe("in the stage (Task 11)", () => {
     expect(asked).toBe(1);
   });
 
+  it("on a small canvas the empty state takes its short form, which fits inside it", async () => {
+    const group = await mount({
+      slide: slide([]),
+      fit: { width: 310, height: 174.375 },
+      onAddWidget: () => undefined,
+    });
+    const empty = group.querySelector<HTMLElement>(
+      '[data-slot="canvas-empty"]',
+    )!;
+    // No icon and no sentence: the title and the button, one line.
+    expect(empty.querySelector('[data-slot="empty-state"]')).toBeNull();
+    expect(empty.textContent).toBe("This slide is emptyAdd widget");
+    expect(
+      [...empty.querySelectorAll("button")].map((b) => b.textContent),
+    ).toEqual(["Add widget"]);
+    await unmount!();
+    // A canvas with room keeps the whole empty state.
+    const roomy = await mount({
+      slide: slide([]),
+      fit: { width: 1244, height: 699.75 },
+      onAddWidget: () => undefined,
+    });
+    expect(roomy.querySelector('[data-slot="empty-state"]')).not.toBeNull();
+  });
+
+  it("a widget dragged in over an empty slide: its outline shows, the empty state steps aside", async () => {
+    const placement = { x: 4, y: 3, w: 4, h: 2 };
+    const group = await mount({
+      slide: slide([]),
+      onAddWidget: () => undefined,
+      incoming: {
+        placement,
+        blocked: false,
+        label: "4 × 2 · column 5, row 4",
+      },
+    });
+    expect(group.querySelector('[data-slot="canvas-drop"]')).not.toBeNull();
+    expect(group.querySelector('[data-slot="canvas-empty"]')).toBeNull();
+  });
+
   it("a custom format's empty page keeps its own words, no button", async () => {
     const group = await mount({
       slide: slide([text(21, 0, 0)]),

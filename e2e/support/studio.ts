@@ -288,27 +288,6 @@ export function allFormatsToggle(page: Page, locale: Locale): Locator {
   });
 }
 
-/** The stage head's page stepper: "Previous page" or "Next page". */
-export function pageStepButton(
-  page: Page,
-  locale: Locale,
-  step: "previous" | "next",
-): Locator {
-  const t = studio(locale).stage;
-  return studioStage(page).getByRole("button", {
-    name: step === "next" ? t.nextPage : t.previousPage,
-    exact: true,
-  });
-}
-
-/** The status line's clipboard group ("Widget"). */
-export function clipboardGroup(page: Page, locale: Locale): Locator {
-  return studioStage(page).getByRole("group", {
-    name: studio(locale).stage.clipboard,
-    exact: true,
-  });
-}
-
 /**
  * Every widget on the canvas, by the name each widget's button has ("Share
  * (metric), column 1, row 1, 3 by 2 cells"), not the empty slide's "Add

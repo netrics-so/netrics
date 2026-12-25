@@ -875,10 +875,6 @@ export const dashboardsEn = {
     },
   },
   /**
-   * The "New dashboard" flyout of the Dashboards list (spec "Create
-   * dashboard"; the flyout's title is dashboardsPage.newDashboard).
-   */
-  /**
    * A format's device, short enough for a card in two columns: New
    * dashboard's format cards and the Studio's format tabs (one source,
    * #1220).
@@ -891,6 +887,10 @@ export const dashboardsEn = {
     "3x4": "Tablet",
     scroll: "Phone",
   },
+  /**
+   * The "New dashboard" flyout of the Dashboards list (spec "Create
+   * dashboard"; the flyout's title is dashboardsPage.newDashboard).
+   */
   createDashboard: {
     inProject: "Starts in {project}",
     startWith: "Start with",

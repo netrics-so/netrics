@@ -485,7 +485,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
             data-sheet={sheet}
             inert={busy || (sheetLayout && sheet === "full")}
             className={cn(
-              "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto overscroll-contain bg-background p-4 xwide:p-6",
+              "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto overscroll-contain bg-subtle p-4 xwide:p-6",
               "max-phone:flex-none max-phone:overflow-visible",
               // Over the sheet: it ends at the sheet's top edge, at full
               // it keeps half's size behind it.

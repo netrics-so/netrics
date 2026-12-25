@@ -6,8 +6,10 @@ import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
+  allFormatsToggle,
   canvasGroup,
   canvasWidgets,
+  formatTab,
   openStudio,
   railSlide,
   stateText,
@@ -141,6 +143,27 @@ test("without a pointer: Tab to a widget, arrows move it, Shift+Arrow resizes, D
   await page.keyboard.press("Escape");
   await expect(widget).toHaveAttribute("aria-pressed", "false");
   await expect(canvasGroup(page, locale)).toBeFocused();
+
+  // "All formats" by the keyboard, then Shift+Tab onto the format tabs and
+  // Tab back: the overview stays on (focus selects no format while it
+  // shows); Enter on a tab opens that format again.
+  const overview = allFormatsToggle(page, locale);
+  await tabTo(page, overview);
+  await page.keyboard.press("Enter");
+  await expect(overview).toHaveAttribute("aria-pressed", "true");
+  const tv = formatTab(page, /\b16:9\b/);
+  await page.keyboard.press("Shift+Tab");
+  await expect(tv).toBeFocused();
+  await expect(overview).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Tab");
+  await expect(overview).toBeFocused();
+  await expect(overview).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Shift+Tab");
+  await expect(tv).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(overview).toHaveAttribute("aria-pressed", "false");
+  await expect(tv).toHaveAttribute("aria-selected", "true");
+  await expect(canvasWidgets(page, locale)).toHaveCount(1);
 
   // Alt+ArrowDown on the selected slide moves it down: Alpha is second.
   const first = railSlide(page, /^1 \S+ 3: /);
