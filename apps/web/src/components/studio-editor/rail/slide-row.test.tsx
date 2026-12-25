@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Locale } from "@netrics/domain";
@@ -206,5 +207,45 @@ describe("SlideRow", () => {
     await waitFor(() => menuItem("Duplicate") !== null);
     // Neither key reached the rail's own keys.
     expect(onKeyDown).not.toHaveBeenCalled();
+  });
+
+  it("in the compact rail a touch on the row scrolls, never drags; the handle takes touch on coarse pointers", async () => {
+    const onPointerDown = vi.fn();
+    await mount({
+      compact: true,
+      drag: {
+        onPointerDown,
+        onPointerMove: noop,
+        onPointerUp: noop,
+        onPointerCancel: noop,
+      },
+    });
+    const press = async (target: Element, pointerType: string) => {
+      const event = new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+      });
+      Object.defineProperty(event, "pointerType", { value: pointerType });
+      Object.defineProperty(event, "pointerId", { value: 1 });
+      await act(async () => {
+        target.dispatchEvent(event);
+      });
+    };
+    const button = rowButton();
+    await press(button, "touch");
+    expect(onPointerDown).not.toHaveBeenCalled();
+    await press(button, "mouse");
+    expect(onPointerDown).toHaveBeenCalledOnce();
+    // The handle: hidden in the compact rail but on coarse pointers, and
+    // only it stops the touch from scrolling.
+    const handle = document.querySelector<HTMLElement>("li > span.touch-none")!;
+    expect(handle.className).toContain("@max-[159px]/stage-rail:hidden");
+    expect(handle.className).toContain(
+      "@max-[159px]/stage-rail:pointer-coarse:grid",
+    );
+    expect(button.className).not.toContain("touch-none");
+    await press(handle, "touch");
+    expect(onPointerDown).toHaveBeenCalledTimes(2);
   });
 });

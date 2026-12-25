@@ -860,9 +860,6 @@ container and how baselines are made.
   after hydration.
 - `busy` (a save in flight) makes the rail, the stage and the inspector
   `inert`; the bar and the banner stay live.
-- `compactRail={false}` keeps the rail at its 208 px at every layout
-  that has a rail (from 720 px), for a rail without a compact form yet;
-  the tablet's sheet then starts beside it.
 - The gallery's page is `/gallery/stage-frame` (`?container=900` puts
   it in a 900 px box, `?sheet=` picks the sheet's first detent).
 

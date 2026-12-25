@@ -7,6 +7,7 @@ import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
   addWidget,
+  addWidgetLabel,
   canvasGroup,
   openStudio,
   stateText,
@@ -78,6 +79,7 @@ async function openBoard(page: Page, locale: Locale) {
 }
 
 for (const size of [
+  { width: 1920, height: 1080 },
   { width: 1280, height: 800 },
   { width: 800, height: 1024 },
 ])
@@ -106,12 +108,13 @@ for (const size of [
     ).toHaveCount(2);
     await nothingCut(rail);
 
-    // A widget, from the compact rail's Add widget list (Task 10).
-    const addWidgetButton = studioRail(page).getByRole("button", {
-      name: t.addMenu.add,
+    // A widget (Task 10): from 1,440 px its tile in the rail's palette,
+    // below from the compact rail's Add widget list.
+    const addControl = studioRail(page).getByRole("button", {
+      name: size.width >= 1440 ? addWidgetLabel(locale, "text") : t.addMenu.add,
       exact: true,
     });
-    await whollyIn(addWidgetButton, rail);
+    await whollyIn(addControl, rail);
     await addWidget(page, locale, "text");
     const placed = canvasGroup(page, locale).getByRole("button");
     await expect(placed).toHaveCount(1);

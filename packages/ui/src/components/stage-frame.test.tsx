@@ -198,22 +198,6 @@ describe("useStageFrameLayout", () => {
     expect(inspector().getAttribute("data-placement")).toBe(inspectorAs);
   });
 
-  it.each([720, 1019, 1020, 1439])(
-    "with compactRail false the rail is never compact, at %i px too",
-    async (px) => {
-      width = px;
-      await mount(frame({ compactRail: false }));
-      expect(probe().split(" ")[1]).toBe("full");
-      expect(rail().hasAttribute("data-compact")).toBe(false);
-      // The rail keeps the wide width; the sheet starts beside it.
-      expect(rail().className).toContain("phone:w-(--stage-rail)");
-      expect(rail().className).not.toContain("phone:w-22");
-      expect(inspector().className).toContain(
-        "phone:max-narrow:left-(--stage-rail)",
-      );
-    },
-  );
-
   it("follows the window across a breakpoint", async () => {
     width = 1439;
     await mount(frame());

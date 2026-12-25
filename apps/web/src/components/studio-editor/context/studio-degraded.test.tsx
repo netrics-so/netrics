@@ -410,8 +410,11 @@ describe("the editor renders and the control shows its load error", () => {
         />,
       ),
     );
-    // The goal tile's own reason (its hidden description).
-    expect(menu).toContain(`>${t.goalsFailed}</span>`);
+    // The goal tile's own reason is its description.
+    const parsed = new DOMParser().parseFromString(menu, "text/html");
+    const goal = parsed.querySelector('button[aria-label="Add goal"]')!;
+    const reason = goal.getAttribute("aria-describedby")!;
+    expect(parsed.getElementById(reason)?.textContent).toBe(t.goalsFailed);
     expect(menu).not.toContain(words.newWidget.noGoals);
   });
 

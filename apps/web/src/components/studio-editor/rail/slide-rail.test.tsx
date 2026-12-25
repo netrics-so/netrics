@@ -24,6 +24,7 @@ import {
   descriptions,
   keyboardFocus,
   press,
+  settle,
   stubLayout,
   tooltipText,
   waitFor,
@@ -283,10 +284,13 @@ describe("the slides rail", () => {
     await waitFor(
       () => document.activeElement === buttonNamed("1 of 1: A, 20 seconds"),
     );
-    // The last slide stays: no deletion, no notice.
+    // The first deletion's notice, before the next key.
+    await waitFor(() => shown.length === 1);
+    // The last slide stays: no deletion, no second notice.
     await press("Delete", {}, document.activeElement);
     expect(rows()).toHaveLength(1);
-    await waitFor(() => shown.length === 1);
+    await settle(20);
+    expect(shown).toHaveLength(1);
   });
 });
 

@@ -172,7 +172,11 @@ export function SlideRow(props: SlideRowProps) {
         className={cn(
           "absolute start-0 top-1/2 z-1 grid h-8 w-5 -translate-y-1/2 cursor-grab touch-none place-items-center text-ink-muted select-none",
           "opacity-0 transition-opacity duration-fast ease-standard group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100",
+          // The compact rail drags by the whole row, but not by touch,
+          // which scrolls the rail: on coarse pointers the handle is a
+          // strip above the thumbnail, and only it takes the touch.
           "@max-[159px]/stage-rail:hidden",
+          "@max-[159px]/stage-rail:pointer-coarse:static @max-[159px]/stage-rail:pointer-coarse:grid @max-[159px]/stage-rail:pointer-coarse:h-6 @max-[159px]/stage-rail:pointer-coarse:w-full @max-[159px]/stage-rail:pointer-coarse:translate-y-0",
         )}
       >
         <Icon name="grip" size={14} />
@@ -200,8 +204,16 @@ export function SlideRow(props: SlideRowProps) {
             event.preventDefault();
             openFromRow();
           }}
-          // The compact row has no handle: the whole row is dragged.
-          {...(compact ? drag : {})}
+          // The compact row has no handle: the whole row is dragged by a
+          // mouse or a pen; a touch scrolls the rail (the handle above).
+          {...(compact
+            ? {
+                ...drag,
+                onPointerDown: (event: PointerEvent<HTMLElement>) => {
+                  if (event.pointerType !== "touch") drag.onPointerDown(event);
+                },
+              }
+            : {})}
           className={cn(
             "flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-small py-1.5 ps-5 pe-1.5 text-start text-ink outline-none",
             "hover:bg-fill focus-visible:focus-ring aria-[current]:bg-subtle",

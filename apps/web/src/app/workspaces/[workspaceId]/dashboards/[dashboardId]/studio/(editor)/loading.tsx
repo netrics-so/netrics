@@ -38,7 +38,7 @@ function FieldShape() {
 /**
  * The Studio while its lists load (spec "States", Loading): the frame's
  * own skeleton, so nothing jumps when the editor arrives: the bar with a
- * name and the buttons' shapes, the rail's head and three slide rows, a 16:9
+ * name and the buttons' shapes, a rail of three slide thumbnails, a 16:9
  * picture in the stage, the inspector's title and four fields. Below
  * 720 px the review mode's shape (Task 20): the bar, the note, the format,
  * the preview and three slide rows. One busy region named "Loading the
@@ -90,27 +90,12 @@ export default function StudioLoading() {
               </div>
             }
             rail={
-              // The rail's head and rows (rail/slide-rail.tsx), wide or
-              // compact by the rail's width as they are.
-              <div className="flex flex-col gap-1 px-2 pt-3">
-                <div className="flex items-center gap-2 px-1 pb-2 @max-[159px]/stage-rail:justify-center">
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.5 @max-[159px]/stage-rail:hidden">
-                    <Skeleton className="w-16" />
-                    <Skeleton className="h-3 w-20" />
-                  </div>
-                  <IconShape />
-                </div>
+              <div className="flex flex-col gap-3 p-3">
                 {[0, 1, 2].map((slide) => (
-                  <div
+                  <Skeleton
                     key={slide}
-                    className="flex items-start gap-2 py-1.5 ps-5 pe-1.5 @max-[159px]/stage-rail:p-1.5"
-                  >
-                    <Skeleton className="aspect-video h-auto w-16 shrink-0 rounded-small @max-[159px]/stage-rail:w-full" />
-                    <div className="flex min-w-0 flex-1 flex-col gap-1.5 @max-[159px]/stage-rail:hidden">
-                      <Skeleton className="w-3/4" />
-                      <Skeleton className="h-3 w-8" />
-                    </div>
-                  </div>
+                    className="aspect-video h-auto rounded-small"
+                  />
                 ))}
               </div>
             }
