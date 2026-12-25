@@ -77,21 +77,62 @@ function formatOf(
   }
 }
 
+/**
+ * The text of a format's box and the format it makes, or null while it
+ * makes none (a partial currency code): the ColorField contract.
+ */
+export type FormatTextChange = (
+  text: string,
+  value: FieldFormat | null,
+) => void;
+
 function CurrencyCode({
   value,
   onChange,
   disabled,
+  text: pageText,
+  onTextChange,
 }: {
   value: Extract<FieldFormat, { kind: "currency" }>;
   onChange: (format: FieldFormat) => void;
   disabled: boolean;
+  text: string | undefined;
+  onTextChange: FormatTextChange | undefined;
 }) {
   const t = useT("data"),
     input = useRef<HTMLInputElement>(null);
-  const [stored, setDraft] = useState(() => currencyDraft(value.currency));
-  // A code changed from outside resets the box (derived state).
-  const draft = syncCurrencyDraft(stored, value.currency);
-  if (draft !== stored) setDraft(draft);
+  const [stored, setDraft] = useState(() =>
+    pageText !== undefined
+      ? typeCurrencyDraft(pageText)
+      : currencyDraft(value.currency),
+  );
+  // Without onTextChange, as before: a code changed from outside resets
+  // the box (derived state), and every text is passed on as a format.
+  // With it, a partial code is passed on as text only: the format keeps
+  // its last code, so the box resets only when the code itself changes
+  // from outside (Undo, Reload), and the page hears that text too.
+  const [seen, setSeen] = useState(value.currency);
+  const [followed, setFollowed] = useState(0);
+  let draft = stored;
+  if (!onTextChange) {
+    draft = syncCurrencyDraft(stored, value.currency);
+    if (draft !== stored) setDraft(draft);
+  } else if (value.currency !== seen) {
+    setSeen(value.currency);
+    draft = syncCurrencyDraft(stored, value.currency);
+    if (draft !== stored) {
+      setDraft(draft);
+      setFollowed((n) => n + 1);
+    }
+  }
+  const report = useRef(onTextChange);
+  report.current = onTextChange;
+  const latest = useRef(value);
+  latest.current = value;
+  useEffect(() => {
+    if (followed > 0) report.current?.(draft.text, latest.current);
+    // Only when the code from outside replaced the text.
+  }, [followed]);
   // A partial code is no code (review of #1019): the box is invalid until
   // it is a whole ISO code or empty, so Done and Save stop and say why.
   const message = currencyDraftInvalid(draft)
@@ -119,7 +160,17 @@ function CurrencyCode({
           const next = typeCurrencyDraft(event.target.value);
           setDraft(next);
           const { currency: _currency, ...rest } = value;
-          onChange(next.given ? { ...rest, currency: next.given } : rest);
+          const format = next.given ? { ...rest, currency: next.given } : rest;
+          if (!onTextChange) {
+            onChange(format);
+            return;
+          }
+          const whole = !currencyDraftInvalid(next);
+          if (whole) {
+            setSeen(next.given);
+            onChange(format);
+          }
+          onTextChange(next.text, whole ? format : null);
         }}
       />
     </Field>
@@ -140,6 +191,8 @@ export function FormatField({
   noneLabel,
   disabled = false,
   description,
+  text,
+  onTextChange,
 }: {
   label?: string;
   value: FieldFormat | null | undefined;
@@ -149,6 +202,18 @@ export function FormatField({
   disabled?: boolean;
   /** One line under the format list, tied to it. */
   description?: string;
+  /**
+   * Every change of the currency box's text, with the format it makes or
+   * null for a partial code, which then does not reach `onChange` (the
+   * format keeps its last code). A code changed from outside is heard
+   * too. Unset: as before, every text reaches `onChange`.
+   */
+  onTextChange?: FormatTextChange;
+  /**
+   * The currency box's text when the page keeps it (an unfinished code
+   * it holds while the field is away): read as the box opens.
+   */
+  text?: string;
 }) {
   const t = useT("data");
   const choice = formatChoice(value);
@@ -205,7 +270,13 @@ export function FormatField({
         </Field>
       ) : null}
       {value?.kind === "currency" ? (
-        <CurrencyCode value={value} onChange={onChange} disabled={disabled} />
+        <CurrencyCode
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          text={text}
+          onTextChange={onTextChange}
+        />
       ) : null}
       {value?.kind === "duration" ? (
         <Field label={t("fieldFormat.durationUnit")}>

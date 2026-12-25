@@ -191,6 +191,32 @@ describe("FormatField", () => {
     expect(reportInvalidFormat(document)).toBe(false);
   });
 
+  it('"EU" reports onTextChange with null and keeps the last value', async () => {
+    const heard: [string, FieldFormat | null][] = [];
+    mounted = await mountI18n(
+      <Editor
+        initial={{ kind: "currency", currency: "USD", decimals: 2 }}
+        onTextChange={(text, value) => heard.push([text, value])}
+      />,
+    );
+    const box = byLabel("Currency") as HTMLInputElement;
+    await typeInto(box, "eu");
+    // A partial code is no value: the page hears the text, the format
+    // keeps its last code, and the box keeps what was typed.
+    expect(heard).toEqual([["EU", null]]);
+    expect(latest).toEqual({ kind: "currency", currency: "USD", decimals: 2 });
+    expect(box.value).toBe("EU");
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    await typeInto(box, "eur");
+    const eur = { kind: "currency", currency: "EUR", decimals: 2 };
+    expect(heard.at(-1)).toEqual(["EUR", eur]);
+    expect(latest).toEqual(eur);
+    // An empty box is a value: the code from the field's currency column.
+    await typeInto(box, "");
+    expect(heard.at(-1)).toEqual(["", { kind: "currency", decimals: 2 }]);
+    expect(latest).toEqual({ kind: "currency", decimals: 2 });
+  });
+
   it("is disabled as a whole", async () => {
     mounted = await mountI18n(
       <FormatField
