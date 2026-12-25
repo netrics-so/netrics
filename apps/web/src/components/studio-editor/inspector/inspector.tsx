@@ -10,7 +10,8 @@ import { slideTitle } from "@/lib/studio-widgets";
 
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
-import { DashboardSettingsPanel, WidgetPanel } from "../inspector";
+import { WidgetPanel } from "../widget-panel";
+import { DashboardSettingsPanel } from "./dashboard-settings";
 import type { UnfinishedText } from "../session/unfinished-texts";
 import { SharedFilterEditor } from "../shared-filters";
 import { SlideSettings } from "../slide-settings";

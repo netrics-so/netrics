@@ -3,11 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 
 import { ImageLibrary } from "../image-picker";
-import {
-  TextPreview,
-  WidgetPanel,
-  type WidgetPanelProps,
-} from "../widget-panel";
+import { TextPreview } from "./fields/text-fields";
+import type { WidgetPanelProps } from "./fields/widget-fields-props";
+import { WidgetPanel } from "../widget-panel";
 import { renderI18n } from "@/lib/i18n/test-render";
 
 const ID = (n: number) =>

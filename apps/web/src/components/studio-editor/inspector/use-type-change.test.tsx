@@ -14,7 +14,7 @@ import type { RowsServerNamed } from "@/lib/studio-rows";
 import type { BindableTable } from "@/lib/studio-tables";
 
 import { renderHook } from "../test-hook";
-import type { WidgetPanelProps } from "../widget-panel";
+import type { WidgetPanelProps } from "./fields/widget-fields-props";
 import { useTypeChange } from "./use-type-change";
 
 // A widget's type change (web UI redesign, stage 5, Task 3): a rows type

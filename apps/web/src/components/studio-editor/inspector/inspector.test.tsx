@@ -4,10 +4,10 @@ import { BUILTIN_THEMES } from "@netrics/domain";
 import { initialStudioState, type StudioSlide } from "@/lib/studio-document";
 import {
   DashboardSettingsPanel,
-  WidgetPanel,
   accentHint,
   themeChoice,
-} from "../inspector";
+} from "./dashboard-settings";
+import { WidgetPanel } from "../widget-panel";
 import { SlideSettings } from "../slide-settings";
 import { renderI18n } from "@/lib/i18n/test-render";
 

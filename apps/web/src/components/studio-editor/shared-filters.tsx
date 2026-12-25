@@ -6,7 +6,6 @@ import {
   isModelFilterMapping,
   tableRefKey,
   type DashboardDataFilter,
-  type DashboardFilterExclusion,
   type DashboardFilterValue,
 } from "@netrics/domain";
 import { newDataId } from "@/lib/data-editing";
@@ -19,73 +18,6 @@ import {
 } from "@/lib/studio-tables";
 import { usePreparationVersions } from "@/lib/use-preparation-versions";
 import { DashboardFilterInput } from "@/components/studio/shared-filters";
-export function FilterExclusions({
-  filters,
-  exclusions,
-  onChange,
-}: {
-  filters: DashboardDataFilter[];
-  exclusions: DashboardFilterExclusion[];
-  onChange: (value: DashboardFilterExclusion[]) => void;
-}) {
-  const t = useT("data.dashboard");
-  return filters.length ? (
-    <fieldset>
-      <legend>{t("applicability")}</legend>
-      <p className="help">{t("applicabilityHint")}</p>
-      {filters.map((filter) => {
-        const excluded = exclusions.find(
-          (exclusion) => exclusion.filterId === filter.id,
-        );
-        return (
-          <div className="field" key={filter.id}>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={!excluded}
-                disabled={
-                  filter.fixedValue !== undefined && filter.fixedValue !== null
-                }
-                onChange={(event) =>
-                  onChange(
-                    event.target.checked
-                      ? exclusions.filter(
-                          (exclusion) => exclusion.filterId !== filter.id,
-                        )
-                      : [
-                          ...exclusions,
-                          {
-                            filterId: filter.id,
-                            reason: t("independentTotal"),
-                          },
-                        ],
-                  )
-                }
-              />
-              {filter.name}
-            </label>
-            {excluded ? (
-              <input
-                aria-label={t("exclusionReason", { name: filter.name })}
-                value={excluded.reason}
-                maxLength={200}
-                onChange={(event) =>
-                  onChange(
-                    exclusions.map((exclusion) =>
-                      exclusion.filterId === filter.id
-                        ? { ...exclusion, reason: event.target.value }
-                        : exclusion,
-                    ),
-                  )
-                }
-              />
-            ) : null}
-          </div>
-        );
-      })}
-    </fieldset>
-  ) : null;
-}
 export function SharedFilterEditor({
   workspaceId,
   valuesFrom,

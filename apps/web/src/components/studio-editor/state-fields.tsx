@@ -26,7 +26,7 @@ import {
   withStateField,
 } from "@/lib/studio-state";
 
-import { FilterExclusions } from "./shared-filters";
+import { FilterExclusions } from "./inspector/fields/filter-exclusions";
 
 type StateWidget = Extract<DashboardWidget, { type: "state" }>;
 

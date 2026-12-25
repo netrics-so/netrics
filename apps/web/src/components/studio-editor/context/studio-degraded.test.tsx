@@ -14,7 +14,7 @@ import { studioEn } from "@/messages/studio/en";
 import { workspaceEn } from "@/messages/workspace/en";
 
 import { GoalFields } from "../goal-fields";
-import { DashboardSettingsPanel } from "../inspector";
+import { DashboardSettingsPanel } from "../inspector/dashboard-settings";
 import { AddWidget } from "../rail/add-widget";
 import { WidgetPanel } from "../widget-panel";
 import {

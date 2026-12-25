@@ -24,7 +24,7 @@ import { dataErrorKey } from "@/lib/data-editing";
 import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
 import { MeasureFormatFields } from "./measure-format-fields";
-import { FilterExclusions } from "./shared-filters";
+import { FilterExclusions } from "./inspector/fields/filter-exclusions";
 import { MeasureSourcePicker } from "./table-measure-fields";
 import {
   optionsForTable,

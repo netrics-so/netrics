@@ -17,7 +17,7 @@ import {
   timeDimensions,
 } from "@/lib/studio-items";
 
-import { FilterExclusions } from "./shared-filters";
+import { FilterExclusions } from "./inspector/fields/filter-exclusions";
 
 type ItemsWidget = Extract<DashboardWidget, { type: "items" }>;
 

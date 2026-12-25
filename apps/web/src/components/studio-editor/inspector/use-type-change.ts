@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { WIDGET_TYPES } from "@netrics/domain";
 import { useLocale } from "@/lib/i18n/client";
 import { convertWidget } from "@/lib/studio-inspector";
-import { reviewConnectionIds, type WidgetPanelProps } from "../widget-panel";
+import { reviewConnectionIds } from "./fields/review-fields";
+import type { WidgetPanelProps } from "./fields/widget-fields-props";
 
 /**
  * A widget's type change (#948 review, #1022): the types offered and why
