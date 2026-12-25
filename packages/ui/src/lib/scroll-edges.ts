@@ -43,11 +43,23 @@ export function revealScrollLeft(
  * (with the row's own layout: flex, gap), driven by `useScrollEdges`.
  */
 export const SCROLL_EDGES = [
-  "overflow-x-auto [scrollbar-width:none]",
+  // Positioned: the items' offsetLeft is measured from the row, the
+  // coordinates its scrollLeft uses.
+  "relative overflow-x-auto [scrollbar-width:none]",
   // A fade on each edge that hides more (set by useScrollEdges).
   "[--fade-end:0px] [--fade-start:0px] data-fade-end:[--fade-end:24px] data-fade-start:[--fade-start:24px]",
   "[mask-image:linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)]",
 ];
+
+/** Whether an element's focus is drawn (keyboard), not a pointer's. */
+function keyboardFocus(element: Element): boolean {
+  try {
+    return element.matches(":focus-visible");
+  } catch {
+    // A browser (or jsdom) without :focus-visible: reveal as before.
+    return true;
+  }
+}
 
 /** The row's child that holds `target` (the item a focus landed in). */
 function itemOf(list: HTMLElement, target: EventTarget | null) {
@@ -59,7 +71,8 @@ function itemOf(list: HTMLElement, target: EventTarget | null) {
 /**
  * Keeps the row's data-fade-start / data-fade-end in step with its scroll
  * position and size, and shows whole, clear of the fade: the item that
- * gets the keyboard focus, and, with `selected` (the attribute that marks
+ * gets the keyboard focus (`:focus-visible`; a pointer press scrolls
+ * nothing), and, with `selected` (the attribute that marks
  * a selected item: aria-selected for TabsList, aria-current for
  * LinkTabs), the selected one when the row mounts and when the selection
  * changes.
@@ -77,7 +90,11 @@ export function useScrollEdges<E extends HTMLElement>(
       list.toggleAttribute("data-fade-end", end);
     };
     const show = (item: HTMLElement | null) => {
-      if (item) list.scrollLeft = revealScrollLeft(list, item, FADE);
+      if (item)
+        list.scrollLeft = Math.min(
+          revealScrollLeft(list, item, FADE),
+          Math.max(0, list.scrollWidth - list.clientWidth),
+        );
       update();
     };
     const reveal = () =>
@@ -90,7 +107,14 @@ export function useScrollEdges<E extends HTMLElement>(
                 : '[aria-current="page"]',
             ),
       );
-    const focused = (event: FocusEvent) => show(itemOf(list, event.target));
+    // Keyboard focus only: a pointer press focuses its item on mousedown
+    // (Chromium, Firefox), and scrolling the row then would move the item
+    // from under the pointer before the click lands.
+    const focused = (event: FocusEvent) => {
+      if (event.target instanceof Element && !keyboardFocus(event.target))
+        return;
+      show(itemOf(list, event.target));
+    };
     reveal();
     list.addEventListener("scroll", update, { passive: true });
     list.addEventListener("focusin", focused);

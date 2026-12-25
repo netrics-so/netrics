@@ -30,14 +30,21 @@ const region: DashboardDataFilter = {
 };
 
 let reads: string[] = [];
+/** The labels the values read answers with (none: a table's values). */
+let labels: string[] | undefined;
 let mounted: { unmount(): Promise<void> } | null = null;
 beforeEach(() => {
   reads = [];
+  labels = undefined;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       reads.push(new URL(String(input), "http://localhost").pathname);
-      return Response.json({ values: ["EU", "US"], total: 2 });
+      return Response.json(
+        labels
+          ? { values: ["EU"], labels, total: 1, offset: 0 }
+          : { values: ["EU", "US"], total: 2, offset: 0 },
+      );
     }),
   );
 });
@@ -71,7 +78,26 @@ describe("FilterValueInput", () => {
     ]);
   });
 
-  it("a chosen value reads as it is without a read", async () => {
+  it("a chosen table value reads as it is, without a read", async () => {
+    mounted = await mountI18n(
+      <FilterValueInput
+        workspaceId={W}
+        filter={{
+          ...region,
+          mappings: [{ table: "manual:regions", fieldId: "region" }],
+        }}
+        label="Default selection"
+        value={{ kind: "values", values: ["EU"] }}
+        onChange={() => {}}
+      />,
+    );
+    await settle(300);
+    expect(reads).toEqual([]);
+    expect(byRole("combobox", "Default selection").textContent).toContain("EU");
+  });
+
+  it("a chosen model value is named by its label before the field is opened", async () => {
+    labels = ["Europe"];
     mounted = await mountI18n(
       <FilterValueInput
         workspaceId={W}
@@ -81,8 +107,10 @@ describe("FilterValueInput", () => {
         onChange={() => {}}
       />,
     );
-    await settle(300);
-    expect(reads).toEqual([]);
-    expect(byRole("combobox", "Default selection").textContent).toContain("EU");
+    await settle(500);
+    expect(reads.length).toBeGreaterThan(0);
+    const field = byRole("combobox", "Default selection");
+    expect(field.textContent).toContain("Europe");
+    expect(field.textContent).not.toContain("EU,");
   });
 });

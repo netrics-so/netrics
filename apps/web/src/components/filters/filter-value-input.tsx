@@ -4,7 +4,7 @@ import { Combobox } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 
 import type {
   DashboardDataFilter,
@@ -18,6 +18,7 @@ import {
 } from "@/components/build/use-filter-values";
 import type { FilterValuesFrom } from "@/lib/dashboard-data-api";
 import { enteredValue } from "@/lib/data-editing";
+import { hasValueLabels } from "@/lib/filter-values";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 /*
@@ -103,13 +104,19 @@ function ValuesInput({
     value?.kind === "values" ? value.values.map(filterValueKey) : [];
   // Nothing is read until the person reaches the field (its first focus
   // or press opens it): a tab or a sheet of several filters reads none
-  // of their values just by showing them. Until then a chosen value
-  // reads as it is.
+  // of their values just by showing them.
   const [wanted, setWanted] = useState(false);
+  // A chosen value of a model dimension has a label to look up (a
+  // table field's values are their own): read then too, so the field
+  // names it, not its key, before it is opened (lookups follow the first
+  // page). A field with nothing chosen reads nothing until reached.
+  const mapping = filter.mappings[0];
+  const labelled =
+    chosen.length > 0 && mapping !== undefined && hasValueLabels(mapping);
   const values = useFilterValues(workspaceId, filter, valuesFrom, {
     chosen,
     typedValues: true,
-    enabled: wanted,
+    enabled: wanted || labelled,
   });
   const number = new Intl.NumberFormat(locale);
   // A value the data does not have reads its own text, marked quietly.
@@ -202,6 +209,8 @@ function RangeInputs({
 }) {
   const t = useT("screens");
   const data = useT("data.dashboard");
+  /** The last value this field sent (its own change, not one from outside). */
+  const sent = useRef<string | null>(null);
   const type =
     filter.type === "date"
       ? "date"
@@ -216,10 +225,17 @@ function RangeInputs({
       : { kind: "range" as const, from: null, to: null };
   const text = (raw: unknown) =>
     raw === null || raw === undefined ? "" : String(raw);
-  // What was typed stays as typed ("1." on the way to "1.5") while it
-  // reads as the value held; a new value from outside (a reset) shows as
-  // that value.
+  // What was typed stays as typed ("1." on the way to "1.5", or a text
+  // that is no value yet) while the value held is the one this field
+  // sent; a new value from outside (Reset filters) drops every typed
+  // text and shows that value.
   const [typed, setTyped] = useState<{ from?: string; to?: string }>({});
+  const valueKey = JSON.stringify(value ?? null);
+  const [heldKey, setHeldKey] = useState(valueKey);
+  if (heldKey !== valueKey) {
+    setHeldKey(valueKey);
+    if (sent.current !== valueKey) setTyped({});
+  }
   /** The value a text stands for; undefined when it is none. */
   const read = (input: string): unknown => {
     if (input === "") return null;
@@ -257,10 +273,13 @@ function RangeInputs({
               onChange={(event) => {
                 const entry = event.target.value;
                 setTyped((before) => ({ ...before, [edge]: entry }));
-                const taken = read(entry);
-                if (taken === undefined) return;
-                const next = { ...range, [edge]: taken };
-                onChange(next.from === null && next.to === null ? null : next);
+                const entered = read(entry);
+                if (entered === undefined) return;
+                const next = { ...range, [edge]: entered };
+                const taken =
+                  next.from === null && next.to === null ? null : next;
+                sent.current = JSON.stringify(taken);
+                onChange(taken);
               }}
             />
           </Field>

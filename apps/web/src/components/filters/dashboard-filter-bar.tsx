@@ -25,7 +25,11 @@ import type {
 
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import type { FilterValuesFrom } from "@/lib/dashboard-data-api";
-import { filterValueText } from "@/lib/filter-values";
+import {
+  filterValueKey,
+  useFilterValues,
+} from "@/components/build/use-filter-values";
+import { filterValueText, hasValueLabels } from "@/lib/filter-values";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
@@ -113,8 +117,6 @@ export function DashboardFilterBar({
   valuesFrom?: Omit<FilterValuesFrom, "filterId">;
 } & NativeAttributes): ReactElement | null {
   const t = useT("filterBar");
-  const locale = useLocale();
-  const timeZone = useViewerTimeZone();
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetButton = useRef<HTMLButtonElement>(null);
 
@@ -176,10 +178,10 @@ export function DashboardFilterBar({
               {filters.map((filter) => (
                 <FilterButton
                   key={filter.id + JSON.stringify(filter.mappings[0] ?? null)}
-                  summary={filterSummary(filter, shown(filter), t, (raw) =>
-                    filterValueText(filter, raw, locale, timeZone),
-                  )}
-                  name={filter.name}
+                  workspaceId={workspaceId}
+                  filter={filter}
+                  value={shown(filter)}
+                  valuesFrom={valuesFrom}
                 >
                   {input(filter)}
                 </FilterButton>
@@ -248,19 +250,45 @@ export function DashboardFilterBar({
   );
 }
 
-/** A filter's Button and its Popover with the value and Done. */
+/**
+ * A filter's Button and its Popover with the value and Done. One chosen
+ * value of a model dimension is named by its label (looked up once);
+ * a table field's value is its own label.
+ */
 function FilterButton({
-  summary,
-  name,
+  workspaceId,
+  filter,
+  value,
+  valuesFrom,
   children,
 }: {
-  summary: string;
-  name: string;
+  workspaceId: string;
+  filter: DashboardDataFilter;
+  value: DashboardFilterValue;
+  valuesFrom: Omit<FilterValuesFrom, "filterId"> | undefined;
   children: ReactNode;
 }) {
   const t = useT("filterBar");
+  const locale = useLocale();
+  const timeZone = useViewerTimeZone();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const one =
+    value?.kind === "values" &&
+    value.values.length === 1 &&
+    value.values[0] !== null
+      ? filterValueKey(value.values[0])
+      : null;
+  const mapping = filter.mappings[0];
+  const labels = useFilterValues(workspaceId, filter, valuesFrom ?? {}, {
+    chosen: one === null ? [] : [one],
+    enabled: one !== null && mapping !== undefined && hasValueLabels(mapping),
+  });
+  const summary = filterSummary(filter, value, t, (raw) =>
+    one !== null && filterValueKey(raw) === one
+      ? (labels.labelOf(one) ?? filterValueText(filter, raw, locale, timeZone))
+      : filterValueText(filter, raw, locale, timeZone),
+  );
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -275,9 +303,8 @@ function FilterButton({
           </Button>
         }
       />
-      <PopoverContent align="start" aria-label={name}>
+      <PopoverContent align="start" aria-label={filter.name}>
         {children}
-
         <div className="flex justify-end">
           <Button
             variant="secondary"

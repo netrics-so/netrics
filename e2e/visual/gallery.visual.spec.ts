@@ -219,7 +219,7 @@ function galleryTest(v: Variant): void {
         .poll(() => picture.evaluate((img: HTMLImageElement) => img.complete))
         .toBe(true);
     const tabLists = page.locator(
-      '[data-slot="tabs-list"], [data-slot="link-tabs-list"]',
+      '[data-slot="tabs-list"], [data-slot="link-tabs-list"], [data-slot="scroll-row"]',
     );
     await expect
       .poll(() =>

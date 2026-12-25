@@ -11,7 +11,9 @@ import { webTranslator } from "@/lib/i18n/catalogs";
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import { dashboardsEn } from "@/messages/dashboards/en";
 import { byRole, queryByRole } from "@/test/roles";
-import { click, settle } from "@/test/interact";
+import { click, settle, typeInto } from "@/test/interact";
+import { dataEn } from "@/messages/data/en";
+import { screensEn } from "@/messages/screens/en";
 
 import { DashboardFilterBar, filterSummary } from "./dashboard-filter-bar";
 
@@ -23,6 +25,8 @@ import { DashboardFilterBar, filterSummary } from "./dashboard-filter-bar";
  */
 
 const t = dashboardsEn.filterBar;
+const screens = screensEn.screens.flyout;
+const invalid = dataEn.data.dashboard.invalidValue;
 const W = "00000000-0000-4000-8000-000000000001";
 const DASHBOARD = "00000000-0000-4000-8000-000000000004";
 
@@ -71,7 +75,7 @@ beforeEach(() => {
         path: new URL(String(input), "http://localhost").pathname,
         body: init?.body ? JSON.parse(String(init.body)) : null,
       });
-      return Response.json({ values: [], total: 0 });
+      return Response.json({ values: [], total: 0, offset: 0 });
     }),
   );
 });
@@ -211,6 +215,70 @@ describe("DashboardFilterBar", () => {
     const bar = byRole("search", t.label);
     expect(byRole("button", "Region: 2 values", bar)).toBeDefined();
     expect(byRole("button", "Store: All", bar)).toBeDefined();
+  });
+
+  it("one chosen model value is named by its label; nothing chosen reads nothing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({
+          method: init?.method ?? "GET",
+          path: new URL(String(input), "http://localhost").pathname,
+          body: init?.body ? JSON.parse(String(init.body)) : null,
+        });
+        return Response.json({
+          values: ["EU"],
+          labels: ["Europe"],
+          total: 1,
+          offset: 0,
+        });
+      }),
+    );
+    mounted = await mountI18n(
+      <Host
+        filters={[values("region", "Region"), values("store", "Store")]}
+        initial={{ region: { kind: "values", values: ["EU"] } }}
+      />,
+    );
+    await settle(500);
+    expect(byRole("button", "Region: Europe")).toBeDefined();
+    // Store has nothing chosen: none of its values were read.
+    expect(
+      requests.filter((request) => request.path.includes("/dimensions/store/")),
+    ).toEqual([]);
+  });
+
+  it("Reset filters also clears a range text that is no value", async () => {
+    // A whole-number range: "1.5" is a number but not a whole one.
+    const ordered: DashboardDataFilter = {
+      id: "at",
+      name: "Orders",
+      type: "integer",
+      mode: "range",
+      mappings: [],
+      defaultValue: null,
+    };
+    mounted = await mountI18n(
+      <Host
+        filters={[ordered]}
+        initial={{
+          at: { kind: "range", from: 2, to: null },
+        }}
+      />,
+    );
+    // In the sheet, which stays open across Reset.
+    await click(byRole("button", t.filtersSet.replace("{count}", "1")));
+    const sheet = byRole("dialog", t.filters);
+    const to = byRole("spinbutton", screens.scopeTo, sheet) as HTMLInputElement;
+    await typeInto(to, "1.5");
+    await settle();
+    expect(to.value).toBe("1.5");
+    expect(sheet.textContent).toContain(invalid);
+    await click(byRole("button", t.reset, sheet));
+    expect(
+      (byRole("spinbutton", screens.scopeTo, sheet) as HTMLInputElement).value,
+    ).toBe("");
+    expect(sheet.textContent).not.toContain(invalid);
   });
 
   it("Reset filters only while a value is set", async () => {

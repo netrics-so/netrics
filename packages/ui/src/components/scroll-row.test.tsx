@@ -41,8 +41,8 @@ describe("ScrollRow", () => {
     box(last!, { offsetLeft: 480, offsetWidth: 120 });
     row.scrollLeft = 0;
     await act(async () => last!.focus());
-    // Its right edge 24 px clear of the end fade: 600 + 24 - 300.
-    expect(row.scrollLeft).toBe(324);
+    // As far as the row scrolls (600 - 300): at the end, no end fade.
+    expect(row.scrollLeft).toBe(300);
     expect(row.hasAttribute("data-fade-start")).toBe(true);
   });
 
