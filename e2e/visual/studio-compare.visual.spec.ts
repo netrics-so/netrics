@@ -46,6 +46,28 @@ test.describe("studio-compare", () => {
       await openStudioState(page, v, { widget: "compare" });
       const t = studio(v);
       const inspector = page.locator(INSPECTOR);
+      // The seed's visitors are a gauge, read as the latest value, which
+      // a measure cannot be: the average is.
+      const bottom = inspector.getByRole("group", {
+        name: t.fields.compare.bottom,
+        exact: true,
+      });
+      await bottom
+        .getByRole("combobox", {
+          name: t.fields.metric.aggregation,
+          exact: true,
+        })
+        .click();
+      // The list opens and closes on the page's timers, which the paused
+      // clock holds.
+      await page.clock.runFor(500);
+      await page
+        .getByRole("option", {
+          name: v.locale === "de" ? "Mittelwert" : "Average",
+          exact: true,
+        })
+        .click();
+      await page.clock.runFor(500);
       const section = inspector.getByRole("group", {
         name: t.fields.compare.saveTitle,
         exact: true,
