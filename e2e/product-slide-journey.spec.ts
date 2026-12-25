@@ -10,6 +10,7 @@ import { choose } from "./support/select.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
+  filterSourceField,
   openInspectorTab,
   openStudio,
   scopeSlide,
@@ -169,10 +170,7 @@ test("a first App filter added in the Studio scopes a slide to a linked product"
     t.types.string,
   );
   await choose(
-    editor.getByRole("combobox", {
-      name: filtersTab.fieldIn.replace("{source}", model.modelName),
-      exact: true,
-    }),
+    filterSourceField(editor, locale, "model", model.modelName),
     dimension.name,
   );
   await editor

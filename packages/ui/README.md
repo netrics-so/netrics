@@ -1487,6 +1487,15 @@ anchors with `aria-disabled`.
 live region) and `actions` at the end. It wraps instead of cutting long
 labels; nothing in it has a fixed width.
 
+`ScrollRow` (stage 5, Task 18) keeps a row of controls on one line,
+for `filters` that must not wrap (the dashboard filter bar's buttons):
+what does not fit scrolls sideways with the Tabs' fade on each edge that
+hides more, and a control that gets the keyboard focus is scrolled whole
+into view, clear of the fade. It shares one implementation with the
+Tabs' list (`lib/scroll-edges.ts`: `useScrollEdges`, `SCROLL_EDGES`,
+`fadeEdges`, `revealScrollLeft`); the row keeps 4 px around its items
+for their focus ring. Gallery: the Tabs section's "A row that scrolls".
+
 ### Editable grid
 
 `EditableGrid` is a small table edited in place, like a spreadsheet (a

@@ -161,9 +161,7 @@ test("dashboard filter popovers open one at a time", async ({
   await done.click();
   await expect(popovers).toHaveCount(0);
   await expect(app).toHaveText(
-    t.summary
-      .replace("{name}", "App")
-      .replace("{value}", locale === "de" ? "1 Wert" : "1 value"),
+    t.summary.replace("{name}", "App").replace("{value}", "Example app"),
   );
   await bar.getByRole("button", { name: t.reset, exact: true }).click();
   await expect(app).toHaveText(all("App"));
@@ -200,6 +198,14 @@ test.describe("on a phone", () => {
     await open.click();
     const sheet = page.getByRole("dialog", { name: t.filters, exact: true });
     await expect(sheet).toBeVisible();
+    // On a touch screen the focus goes to the sheet, not into a field, so
+    // no on-screen keyboard covers the values (#624).
+    await expect.poll(() => holdsFocus(sheet)).toBe(true);
+    expect(
+      await page.evaluate(() =>
+        ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName ?? ""),
+      ),
+    ).toBe(false);
     await expect(filterValuesField(sheet, "App")).toBeVisible();
     await expect(filterValuesField(sheet, currencyName)).toBeVisible();
     // A value chosen counts on the button once the sheet closes.

@@ -1,0 +1,113 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+/*
+ * A row that scrolls sideways with a fade on each edge that hides more
+ * (the Tabs' list and ScrollRow share it; stage 5, Task 18). Only the row
+ * scrolls, never the page (no scrollIntoView); left-to-right only, like
+ * the admin interface.
+ */
+
+/** Width of the edge fade, and how far clear of it a revealed item sits. */
+export const FADE = 24;
+
+/** Which edges of a scrolling list hide more content (whole pixels only). */
+export function fadeEdges(list: {
+  scrollLeft: number;
+  scrollWidth: number;
+  clientWidth: number;
+}): { start: boolean; end: boolean } {
+  return {
+    start: list.scrollLeft > 1,
+    end: list.scrollWidth - list.clientWidth - list.scrollLeft > 1,
+  };
+}
+
+/** The scrollLeft that shows an item whole, clear of the fade by `pad`. */
+export function revealScrollLeft(
+  list: { scrollLeft: number; clientWidth: number },
+  item: { offsetLeft: number; offsetWidth: number },
+  pad: number,
+): number {
+  const right = item.offsetLeft + item.offsetWidth;
+  if (item.offsetLeft - pad < list.scrollLeft)
+    return Math.max(0, item.offsetLeft - pad);
+  if (right + pad > list.scrollLeft + list.clientWidth)
+    return right + pad - list.clientWidth;
+  return list.scrollLeft;
+}
+
+/**
+ * The row's scrolling and its edge fade: the classes the row takes
+ * (with the row's own layout: flex, gap), driven by `useScrollEdges`.
+ */
+export const SCROLL_EDGES = [
+  "overflow-x-auto [scrollbar-width:none]",
+  // A fade on each edge that hides more (set by useScrollEdges).
+  "[--fade-end:0px] [--fade-start:0px] data-fade-end:[--fade-end:24px] data-fade-start:[--fade-start:24px]",
+  "[mask-image:linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)]",
+];
+
+/** The row's child that holds `target` (the item a focus landed in). */
+function itemOf(list: HTMLElement, target: EventTarget | null) {
+  let at = target instanceof Node ? target : null;
+  while (at && at.parentNode !== list) at = at.parentNode;
+  return at instanceof HTMLElement ? at : null;
+}
+
+/**
+ * Keeps the row's data-fade-start / data-fade-end in step with its scroll
+ * position and size, and shows whole, clear of the fade: the item that
+ * gets the keyboard focus, and, with `selected` (the attribute that marks
+ * a selected item: aria-selected for TabsList, aria-current for
+ * LinkTabs), the selected one when the row mounts and when the selection
+ * changes.
+ */
+export function useScrollEdges<E extends HTMLElement>(
+  selected: "aria-selected" | "aria-current" | null = null,
+) {
+  const ref = useRef<E>(null);
+  useEffect(() => {
+    const list = ref.current;
+    if (!list) return;
+    const update = () => {
+      const { start, end } = fadeEdges(list);
+      list.toggleAttribute("data-fade-start", start);
+      list.toggleAttribute("data-fade-end", end);
+    };
+    const show = (item: HTMLElement | null) => {
+      if (item) list.scrollLeft = revealScrollLeft(list, item, FADE);
+      update();
+    };
+    const reveal = () =>
+      show(
+        selected === null
+          ? null
+          : list.querySelector<HTMLElement>(
+              selected === "aria-selected"
+                ? '[aria-selected="true"]'
+                : '[aria-current="page"]',
+            ),
+      );
+    const focused = (event: FocusEvent) => show(itemOf(list, event.target));
+    reveal();
+    list.addEventListener("scroll", update, { passive: true });
+    list.addEventListener("focusin", focused);
+    // Without ResizeObserver (old browsers, jsdom) the edges follow the
+    // scroll, the focus and the selection only.
+    const resize =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reveal);
+    resize?.observe(list);
+    for (const item of list.children) resize?.observe(item);
+    const selection = selected === null ? null : new MutationObserver(reveal);
+    selection?.observe(list, { subtree: true, attributeFilter: [selected!] });
+    return () => {
+      list.removeEventListener("scroll", update);
+      list.removeEventListener("focusin", focused);
+      resize?.disconnect();
+      selection?.disconnect();
+    };
+  }, [selected]);
+  return ref;
+}

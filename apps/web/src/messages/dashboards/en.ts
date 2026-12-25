@@ -890,7 +890,6 @@ export const dashboardsEn = {
       "Preview values: they change what this page shows, not the dashboard.",
     close: "Close",
     fixedScope: "A fixed scope also applies.",
-    valuesOf: "Values of {name}",
   },
   /** The dashboard page's slide tabs in screen view (stage 5, Task 18). */
   slideTabs: {

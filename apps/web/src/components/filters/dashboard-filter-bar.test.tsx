@@ -10,7 +10,7 @@ import type {
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import { dashboardsEn } from "@/messages/dashboards/en";
-import { allByRole, byRole, queryByRole } from "@/test/roles";
+import { byRole, queryByRole } from "@/test/roles";
 import { click, settle } from "@/test/interact";
 
 import { DashboardFilterBar, filterSummary } from "./dashboard-filter-bar";
@@ -52,23 +52,12 @@ const day: DashboardDataFilter = {
   defaultValue: null,
 };
 
-/** A window of `width` px (matchMedia's min-width queries answer by it). */
-function windowOf(width: number) {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0) <= width,
-    media: query,
-    addEventListener() {},
-    removeEventListener() {},
-  }));
-}
-
 /** Every request, by method, path and body. */
 let requests: { method: string; path: string; body: unknown }[] = [];
 
 let mounted: { unmount(): Promise<void> } | null = null;
 beforeEach(() => {
   requests = [];
-  windowOf(1280);
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -101,7 +90,7 @@ describe("filterSummary", () => {
     expect(filterSummary(region, null, words)).toBe("Region: All");
     expect(
       filterSummary(region, { kind: "values", values: ["EU"] }, words),
-    ).toBe("Region: 1 value");
+    ).toBe("Region: EU");
     expect(
       filterSummary(
         region,
@@ -178,7 +167,6 @@ function Host({
 
 describe("DashboardFilterBar", () => {
   it('below 720 px one "Filters" button with the count of set filters', async () => {
-    windowOf(375);
     mounted = await mountI18n(
       <Host
         filters={[values("region", "Region"), values("store", "Store"), day]}
@@ -189,13 +177,20 @@ describe("DashboardFilterBar", () => {
       />,
     );
     const bar = byRole("search", t.label);
-    // One button, no line per filter.
-    expect(
-      allByRole("button", undefined, bar).map((button) => button.textContent),
-    ).toEqual([t.filtersSet.replace("{count}", "2")]);
-    expect(queryByRole("button", /^Region:/)).toBeNull();
+    // Both forms are in the page from the first paint; CSS shows one at
+    // 720 px (the journey checks what a phone and a laptop see): below
+    // it the one button with the count, the row of filters hidden.
+    const open = byRole("button", t.filtersSet.replace("{count}", "2"), bar);
+    expect(open.className).toMatch(/(^| )phone:hidden( |$)/);
+    const row = byRole("button", "Region: EU", bar).closest(
+      '[data-slot="scroll-row"]',
+    )!;
+    expect(row.className).toMatch(/(^| )max-phone:hidden( |$)/);
+    expect(byRole("button", t.reset, bar).className).toMatch(
+      /(^| )max-phone:hidden( |$)/,
+    );
     // It opens the sheet with every filter as a field, Reset and Done.
-    await click(byRole("button", t.filtersSet.replace("{count}", "2"), bar));
+    await click(open);
     const sheet = byRole("dialog", t.filters);
     expect(byRole("combobox", "Region", sheet)).toBeDefined();
     expect(byRole("combobox", "Store", sheet)).toBeDefined();
@@ -216,10 +211,19 @@ describe("DashboardFilterBar", () => {
     const bar = byRole("search", t.label);
     expect(byRole("button", "Region: 2 values", bar)).toBeDefined();
     expect(byRole("button", "Store: All", bar)).toBeDefined();
-    expect(queryByRole("button", t.filters)).toBeNull();
   });
 
   it("Reset filters only while a value is set", async () => {
+    // Nothing set, or a value equal to the default: no Reset.
+    mounted = await mountI18n(
+      <Host
+        filters={[values("region", "Region")]}
+        initial={{ region: null }}
+      />,
+    );
+    expect(queryByRole("button", t.reset)).toBeNull();
+    await mounted.unmount();
+    document.body.innerHTML = "";
     const seen = vi.fn();
     mounted = await mountI18n(
       <Host
@@ -279,7 +283,7 @@ describe("DashboardFilterBar", () => {
         seen={seen}
       />,
     );
-    expect(byRole("button", "Region: 1 value")).toBeDefined();
+    expect(byRole("button", "Region: EU")).toBeDefined();
     expect(seen).not.toHaveBeenCalled();
     await click(byRole("button", "Add a filter"));
     expect(seen).toHaveBeenCalledWith({});

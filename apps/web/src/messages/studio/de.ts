@@ -844,7 +844,8 @@ export const studioDe: Catalog<typeof studioEn> = {
       values: "Werte",
       range: "Bereich",
       rangeBoolean: "Ein Wahr-/Falsch-Filter nimmt nur Werte.",
-      fieldIn: "Feld in {source}",
+      models: "Felder je Modell",
+      tables: "Felder je Tabelle",
       notUsed: "Nicht verwendet",
       missingField: "{name} (nicht in der Quelle)",
       noSources:

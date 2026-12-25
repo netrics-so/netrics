@@ -40,6 +40,7 @@ export function FilterValueInput({
   value,
   onChange,
   label,
+  description,
   valuesFrom = {},
 }: {
   workspaceId: string;
@@ -48,6 +49,8 @@ export function FilterValueInput({
   onChange(value: DashboardFilterValue | undefined): void;
   /** The field's name ("Region", "Default selection"). */
   label: string;
+  /** One line under the field saying what it is for. */
+  description?: string;
   /**
    * Where a values filter's values are read: the saved dashboard's
    * filter (`{ dashboardId }`, the dashboard page), or the model or table
@@ -60,6 +63,7 @@ export function FilterValueInput({
       filter={filter}
       value={value ?? null}
       label={label}
+      description={description}
       onChange={onChange}
     />
   ) : (
@@ -68,6 +72,7 @@ export function FilterValueInput({
       filter={filter}
       value={value ?? null}
       label={label}
+      description={description}
       valuesFrom={valuesFrom}
       onChange={onChange}
     />
@@ -79,6 +84,7 @@ function ValuesInput({
   filter,
   value,
   label,
+  description,
   valuesFrom,
   onChange,
 }: {
@@ -86,6 +92,7 @@ function ValuesInput({
   filter: DashboardDataFilter;
   value: DashboardFilterValue;
   label: string;
+  description: string | undefined;
   valuesFrom: Omit<FilterValuesFrom, "filterId">;
   onChange(value: DashboardFilterValue): void;
 }) {
@@ -94,9 +101,15 @@ function ValuesInput({
   const locale = useLocale();
   const chosen =
     value?.kind === "values" ? value.values.map(filterValueKey) : [];
+  // Nothing is read until the person reaches the field (its first focus
+  // or press opens it): a tab or a sheet of several filters reads none
+  // of their values just by showing them. Until then a chosen value
+  // reads as it is.
+  const [wanted, setWanted] = useState(false);
   const values = useFilterValues(workspaceId, filter, valuesFrom, {
     chosen,
     typedValues: true,
+    enabled: wanted,
   });
   const number = new Intl.NumberFormat(locale);
   // A value the data does not have reads its own text, marked quietly.
@@ -116,54 +129,61 @@ function ValuesInput({
             count: number.format(labels.length - 2),
           });
   return (
-    <Field label={label}>
-      <Combobox
-        multiple
-        options={values.options}
-        value={chosen}
-        onValueChange={(keys) =>
-          onChange(
-            keys.length === 0
-              ? null
-              : { kind: "values", values: keys.map(filterValueOfKey) },
-          )
-        }
-        summary={summary}
-        selectShownLabel={t("flyout.selectShown")}
-        clearShownLabel={t("flyout.clearShown")}
-        searchLabel={t("flyout.valuesSearch")}
-        emptyLabel={t("flyout.valuesNone")}
-        search={{ value: values.search, onValueChange: values.setSearch }}
-        loading={values.loading}
-        loadingLabel={t("flyout.valuesLoading")}
-        statusLabel={t("flyout.valuesShown", {
-          shown: number.format(values.options.length),
-          total: number.format(values.total),
-        })}
-        more={
-          values.hasMore
-            ? {
-                label: t("flyout.showMore"),
-                onLoad: values.loadMore,
-                loading: values.loadingMore,
-              }
-            : undefined
-        }
-        loadError={
-          values.error === null
-            ? undefined
-            : values.canRetry
+    // The first focus or press inside starts the reads.
+    <div
+      className="min-w-0"
+      onFocus={() => setWanted(true)}
+      onPointerDown={() => setWanted(true)}
+    >
+      <Field label={label} {...(description ? { description } : {})}>
+        <Combobox
+          multiple
+          options={values.options}
+          value={chosen}
+          onValueChange={(keys) =>
+            onChange(
+              keys.length === 0
+                ? null
+                : { kind: "values", values: keys.map(filterValueOfKey) },
+            )
+          }
+          summary={summary}
+          selectShownLabel={t("flyout.selectShown")}
+          clearShownLabel={t("flyout.clearShown")}
+          searchLabel={t("flyout.valuesSearch")}
+          emptyLabel={t("flyout.valuesNone")}
+          search={{ value: values.search, onValueChange: values.setSearch }}
+          loading={values.loading}
+          loadingLabel={t("flyout.valuesLoading")}
+          statusLabel={t("flyout.valuesShown", {
+            shown: number.format(values.options.length),
+            total: number.format(values.total),
+          })}
+          more={
+            values.hasMore
               ? {
-                  label: values.error,
-                  retryLabel: t("flyout.retry"),
-                  onRetry: values.retry,
+                  label: t("flyout.showMore"),
+                  onLoad: values.loadMore,
+                  loading: values.loadingMore,
                 }
-              : { label: values.error }
-        }
-        createOption={values.typed}
-        createLabel={(text) => t("flyout.useValue", { value: text })}
-      />
-    </Field>
+              : undefined
+          }
+          loadError={
+            values.error === null
+              ? undefined
+              : values.canRetry
+                ? {
+                    label: values.error,
+                    retryLabel: t("flyout.retry"),
+                    onRetry: values.retry,
+                  }
+                : { label: values.error }
+          }
+          createOption={values.typed}
+          createLabel={(text) => t("flyout.useValue", { value: text })}
+        />
+      </Field>
+    </div>
   );
 }
 
@@ -171,14 +191,17 @@ function RangeInputs({
   filter,
   value,
   label,
+  description,
   onChange,
 }: {
   filter: DashboardDataFilter;
   value: DashboardFilterValue;
   label: string;
+  description: string | undefined;
   onChange(value: DashboardFilterValue): void;
 }) {
   const t = useT("screens");
+  const data = useT("data.dashboard");
   const type =
     filter.type === "date"
       ? "date"
@@ -197,30 +220,36 @@ function RangeInputs({
   // reads as the value held; a new value from outside (a reset) shows as
   // that value.
   const [typed, setTyped] = useState<{ from?: string; to?: string }>({});
+  /** The value a text stands for; undefined when it is none. */
   const read = (input: string): unknown => {
     if (input === "") return null;
     try {
       return enteredValue(filter.type, input, false);
     } catch {
-      // The server says what is wrong with it.
-      return input;
+      return undefined;
     }
   };
   const shown = (edge: "from" | "to") => {
     const entry = typed[edge];
     return entry !== undefined &&
-      JSON.stringify(read(entry)) === JSON.stringify(range[edge] ?? null)
+      (read(entry) === undefined ||
+        JSON.stringify(read(entry)) === JSON.stringify(range[edge] ?? null))
       ? entry
       : text(range[edge]);
   };
   return (
     // Named by its label: two ranges each have a From and a To.
-    <FieldGroup label={label}>
+    <FieldGroup label={label} {...(description ? { description } : {})}>
       <div className="grid min-w-0 grid-cols-2 gap-3">
         {(["from", "to"] as const).map((edge) => (
           <Field
             key={edge}
             label={t(edge === "from" ? "flyout.scopeFrom" : "flyout.scopeTo")}
+            // A text that is no value of the filter's type stays as typed
+            // and is not taken.
+            {...(typed[edge] !== undefined && read(typed[edge]) === undefined
+              ? { error: data("invalidValue") }
+              : {})}
           >
             <Input
               type={type}
@@ -228,7 +257,9 @@ function RangeInputs({
               onChange={(event) => {
                 const entry = event.target.value;
                 setTyped((before) => ({ ...before, [edge]: entry }));
-                const next = { ...range, [edge]: read(entry) };
+                const taken = read(entry);
+                if (taken === undefined) return;
+                const next = { ...range, [edge]: taken };
                 onChange(next.from === null && next.to === null ? null : next);
               }}
             />

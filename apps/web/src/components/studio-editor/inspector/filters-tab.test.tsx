@@ -172,6 +172,14 @@ async function openFilters() {
   await settle(50);
 }
 
+/** The table fields of every filter section ("Fields in each table"). */
+const tableFields = (source: string) =>
+  [...inspector().querySelectorAll("fieldset")]
+    .filter((group) =>
+      group.querySelector("legend")?.textContent?.includes(t.tables),
+    )
+    .flatMap((group) => allByRole("combobox", source, group));
+
 const historyReads = () =>
   requests.filter((request) => request.includes("/history"));
 
@@ -193,11 +201,9 @@ describe("the Filters tab", () => {
       `GET /v1/workspaces/${ID(3)}/data/preparations/${PREPARATION}/history`,
     ]);
     // And the pinned version's fields are what each output offers.
-    for (const field of allByRole(
-      "combobox",
-      t.fieldIn.replace("{source}", SALES),
-    ))
-      expect(field.textContent).toBe("Region");
+    const fields = tableFields(SALES);
+    expect(fields).toHaveLength(2);
+    for (const field of fields) expect(field.textContent).toBe("Region");
   });
 
   it("Remove filter needs no question and notifies with Undo", async () => {
@@ -217,6 +223,10 @@ describe("the Filters tab", () => {
     expect(allByRole("dialog")).toHaveLength(0);
     expect(allByRole("alertdialog")).toHaveLength(0);
     expect(section()).toBeUndefined();
+    // The focus does not fall to the page: it is on Add filter.
+    expect(document.activeElement).toBe(
+      byRole("button", t.addFilter, inspector()),
+    );
     expect(notices.map((notice) => notice.title)).toEqual([t.removed]);
     expect(notices[0]!.action?.label).toBe(studioEn.studio.session.undo);
     // Undo brings it back.
@@ -238,9 +248,7 @@ describe("the Filters tab", () => {
     await openFilters();
     // No widget reads the table any more: no field to choose for it, its
     // mapping named with Remove.
-    expect(
-      allByRole("combobox", t.fieldIn.replace("{source}", gone)),
-    ).toHaveLength(0);
+    expect(tableFields(gone)).toHaveLength(0);
     const source = t.unknownSource;
     expect(inspector().textContent).toContain(
       t.orphaned.replace("{source}", source).replace("{field}", "area"),
@@ -256,8 +264,8 @@ describe("the Filters tab", () => {
       t.orphaned.replace("{source}", source).replace("{field}", "area"),
     );
     // The mapping the widgets use stays.
-    expect(
-      byRole("combobox", t.fieldIn.replace("{source}", SALES)).textContent,
-    ).toBe("Region");
+    expect(tableFields(SALES).map((field) => field.textContent)).toEqual([
+      "Region",
+    ]);
   });
 });

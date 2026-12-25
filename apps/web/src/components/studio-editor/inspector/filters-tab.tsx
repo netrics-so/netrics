@@ -2,11 +2,12 @@
 
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
+import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Select } from "@netrics/ui/components/select";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { PublishedModelCatalog } from "@netrics/contracts";
 import {
@@ -106,6 +107,8 @@ export function FiltersTab({
         .sort((a, b) => a.name.localeCompare(b.name, locale)),
     [documentTables, bound, locale],
   );
+
+  const addButton = useRef<HTMLButtonElement>(null);
 
   // One history read per pinned preparation and version (#1016).
   const pins = useMemo(() => {
@@ -221,11 +224,14 @@ export function FiltersTab({
           onRemove={() => {
             save(filters.filter((item) => item.id !== filter.id));
             removed({ text: t("removed") });
+            // The pressed button went with its section.
+            addButton.current?.focus();
           }}
         />
       ))}
       <div>
         <Button
+          ref={addButton}
           variant="secondary"
           icon="plus"
           disabled={!firstModel && !firstTable}
@@ -375,87 +381,101 @@ function FilterSection({
           {t("noSources")}
         </p>
       ) : null}
-      {models.map((model) => {
-        const mapped = filterMappingDimensions(filter, model)[0] ?? "";
-        return (
-          <Field
-            key={model.modelId}
-            label={t("fieldIn", { source: model.modelName })}
-          >
-            <Select
-              value={mapped}
-              options={[
-                { value: "", label: t("notUsed") },
-                ...model.dimensions
-                  .filter((dimension) => dimension.type === filter.type)
-                  .map((dimension) => ({
-                    value: dimension.id,
-                    label: dimension.name,
-                  })),
-              ]}
-              onValueChange={(value) =>
-                onChange({
-                  mappings: [
-                    ...withoutSource(
-                      (mapping) =>
-                        !isModelFilterMapping(mapping) ||
-                        mapping.modelId !== model.modelId,
-                    ),
-                    ...(value
-                      ? [{ modelId: model.modelId, dimensionId: value }]
-                      : []),
-                  ],
-                })
-              }
-            />
-          </Field>
-        );
-      })}
-      {tables.map((table) => {
-        const key = tableRefKey(table.id);
-        const fields = table.fields.filter(
-          (field) => field.type === filter.type,
-        );
-        const mapped =
-          filterMappingDimensions(filter, { table: { ref: table.id } })[0] ??
-          "";
-        return (
-          <Field key={key} label={t("fieldIn", { source: table.name })}>
-            <Select
-              value={mapped}
-              options={[
-                { value: "", label: t("notUsed") },
-                // A mapped field the table no longer has, so it can go.
-                ...(mapped !== "" &&
-                !fields.some((field) => field.id === mapped)
-                  ? [
-                      {
-                        value: mapped,
-                        label: t("missingField", { name: mapped }),
-                      },
-                    ]
-                  : []),
-                ...fields.map((field) => ({
-                  value: field.id,
-                  label: field.name,
-                })),
-              ]}
-              onValueChange={(value) =>
-                onChange({
-                  mappings: [
-                    ...withoutSource(
-                      (mapping) =>
-                        isModelFilterMapping(mapping) ||
-                        tableRefKey(mapping.table) !== key,
-                    ),
-                    ...(value ? [{ table: table.id, fieldId: value }] : []),
-                  ],
-                })
-              }
-            />
-          </Field>
-        );
-      })}
+      {/* Models and tables in a group each, as a model and a table may
+          share a name ("Services"): the group says which kind it is. */}
+      {models.length > 0 ? (
+        <FieldGroup label={t("models")}>
+          <div className="flex min-w-0 flex-col gap-4">
+            {models.map((model) => {
+              const mapped = filterMappingDimensions(filter, model)[0] ?? "";
+              return (
+                <Field key={model.modelId} label={model.modelName}>
+                  <Select
+                    value={mapped}
+                    options={[
+                      { value: "", label: t("notUsed") },
+                      ...model.dimensions
+                        .filter((dimension) => dimension.type === filter.type)
+                        .map((dimension) => ({
+                          value: dimension.id,
+                          label: dimension.name,
+                        })),
+                    ]}
+                    onValueChange={(value) =>
+                      onChange({
+                        mappings: [
+                          ...withoutSource(
+                            (mapping) =>
+                              !isModelFilterMapping(mapping) ||
+                              mapping.modelId !== model.modelId,
+                          ),
+                          ...(value
+                            ? [{ modelId: model.modelId, dimensionId: value }]
+                            : []),
+                        ],
+                      })
+                    }
+                  />
+                </Field>
+              );
+            })}
+          </div>
+        </FieldGroup>
+      ) : null}
+      {tables.length > 0 ? (
+        <FieldGroup label={t("tables")}>
+          <div className="flex min-w-0 flex-col gap-4">
+            {tables.map((table) => {
+              const key = tableRefKey(table.id);
+              const fields = table.fields.filter(
+                (field) => field.type === filter.type,
+              );
+              const mapped =
+                filterMappingDimensions(filter, {
+                  table: { ref: table.id },
+                })[0] ?? "";
+              return (
+                <Field key={key} label={table.name}>
+                  <Select
+                    value={mapped}
+                    options={[
+                      { value: "", label: t("notUsed") },
+                      // A mapped field the table no longer has, so it can go.
+                      ...(mapped !== "" &&
+                      !fields.some((field) => field.id === mapped)
+                        ? [
+                            {
+                              value: mapped,
+                              label: t("missingField", { name: mapped }),
+                            },
+                          ]
+                        : []),
+                      ...fields.map((field) => ({
+                        value: field.id,
+                        label: field.name,
+                      })),
+                    ]}
+                    onValueChange={(value) =>
+                      onChange({
+                        mappings: [
+                          ...withoutSource(
+                            (mapping) =>
+                              isModelFilterMapping(mapping) ||
+                              tableRefKey(mapping.table) !== key,
+                          ),
+                          ...(value
+                            ? [{ table: table.id, fieldId: value }]
+                            : []),
+                        ],
+                      })
+                    }
+                  />
+                </Field>
+              );
+            })}
+          </div>
+        </FieldGroup>
+      ) : null}
       {orphans.map((mapping) => {
         const { source, field } = orphanText(mapping);
         return (
@@ -492,23 +512,20 @@ function FilterSection({
         workspaceId={workspaceId}
         filter={filter}
         label={t("defaultValue")}
+        description={t("defaultValueHint")}
         valuesFrom={valuesFrom}
         value={filter.defaultValue}
         onChange={(value) => onChange({ defaultValue: value ?? null })}
       />
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <FilterValueInput
-          workspaceId={workspaceId}
-          filter={filter}
-          label={t("fixedScope")}
-          valuesFrom={valuesFrom}
-          value={filter.fixedValue ?? null}
-          onChange={(value) => onChange({ fixedValue: value ?? null })}
-        />
-        <p className="m-0 text-[13px] leading-5 text-ink-muted">
-          {t("fixedScopeHint")}
-        </p>
-      </div>
+      <FilterValueInput
+        workspaceId={workspaceId}
+        filter={filter}
+        label={t("fixedScope")}
+        description={t("fixedScopeHint")}
+        valuesFrom={valuesFrom}
+        value={filter.fixedValue ?? null}
+        onChange={(value) => onChange({ fixedValue: value ?? null })}
+      />
       <div>
         <Button variant="ghost" tone="danger" icon="trash" onClick={onRemove}>
           {t("removeFilter")}

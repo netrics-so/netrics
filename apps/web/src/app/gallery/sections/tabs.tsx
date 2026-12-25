@@ -6,6 +6,9 @@ import {
   TabsList,
   TabsTrigger,
 } from "@netrics/ui/components/tabs";
+import { Button } from "@netrics/ui/components/button";
+import { ScrollRow } from "@netrics/ui/components/scroll-row";
+import { Toolbar } from "@netrics/ui/components/toolbar";
 import Link from "next/link";
 
 import { tabFromParam } from "@/components/page/tab-param";
@@ -52,6 +55,10 @@ function galleryTabHref(query: GalleryQuery, tab: string): string {
  * shows overview too), so a tab link, reload and Back behave as in the
  * app. The history tab carries a count. Journeys:
  * e2e/shell-link-tabs.spec.ts.
+ *
+ * A row that scrolls (ScrollRow, stage 5, Task 18): a Toolbar's filter
+ * buttons kept on one line in a narrow box, so more than fit scroll
+ * sideways with the same edge fade as the tabs.
  */
 export async function TabsSection({ query }: { query: GalleryQuery }) {
   const t = await getT("gallery.tabs");
@@ -104,6 +111,29 @@ export async function TabsSection({ query }: { query: GalleryQuery }) {
           >
             {t(`${current}Text`)}
           </p>
+        </div>
+      </GalleryGroup>
+      <GalleryGroup label={t("scrollRow")}>
+        <div className="max-w-sm min-w-0">
+          <Toolbar
+            label={t("scrollRowLabel")}
+            filters={
+              <ScrollRow>
+                {(["region", "store", "channel", "plan"] as const).map(
+                  (filter) => (
+                    <Button
+                      key={filter}
+                      variant="secondary"
+                      size="small"
+                      className="shrink-0"
+                    >
+                      {t(`filter.${filter}`)}
+                    </Button>
+                  ),
+                )}
+              </ScrollRow>
+            }
+          />
         </div>
       </GalleryGroup>
     </GallerySection>

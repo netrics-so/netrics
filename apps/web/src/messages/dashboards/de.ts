@@ -918,7 +918,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       "Vorschauwerte: Sie ändern, was diese Seite zeigt, nicht das Dashboard.",
     close: "Schließen",
     fixedScope: "Eine feste Eingrenzung gilt außerdem.",
-    valuesOf: "Werte von {name}",
   },
   /** The dashboard page's slide tabs in screen view (stage 5, Task 18). */
   slideTabs: {

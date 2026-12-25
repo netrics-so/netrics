@@ -575,14 +575,22 @@ export function filterSection(
     });
 }
 
-/** A filter section's field for a source ("Field in Sales"). */
+/**
+ * A filter section's field for a source, inside its kind's group
+ * ("Fields in each model" / "Fields in each table"): a model and a table
+ * may share a name.
+ */
 export function filterSourceField(
   section: Locator,
   locale: Locale,
+  kind: "model" | "table",
   source: string,
 ): Locator {
-  return section.getByRole("combobox", {
-    name: studio(locale).filtersTab.fieldIn.replace("{source}", source),
-    exact: true,
-  });
+  const words = studio(locale).filtersTab;
+  return section
+    .getByRole("group", {
+      name: kind === "model" ? words.models : words.tables,
+      exact: true,
+    })
+    .getByRole("combobox", { name: source, exact: true });
 }

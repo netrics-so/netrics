@@ -829,7 +829,8 @@ export const studioEn = {
       values: "Values",
       range: "Range",
       rangeBoolean: "A true / false filter takes values only.",
-      fieldIn: "Field in {source}",
+      models: "Fields in each model",
+      tables: "Fields in each table",
       notUsed: "Not used",
       missingField: "{name} (not in the source)",
       noSources:

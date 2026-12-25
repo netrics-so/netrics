@@ -47,7 +47,8 @@ type Kept = { family: string | null; tab: WidgetTab; seen: InspectorTab };
  */
 export function InspectorRegion() {
   const { inspectorTab, setInspectorTab, unfinished } = useStudio();
-  const { widget, slide, format, primaryFormat } = useStudioModelContext();
+  const { widget, slide, format, primaryFormat, draft } =
+    useStudioModelContext();
   // A Layout number held in one format is not a draft value: when the
   // stage leaves that format its field is gone, and so is its text (it
   // could neither be seen nor cleared from the format shown).
@@ -60,6 +61,23 @@ export function InspectorRegion() {
     for (const item of unfinished.items)
       if (isLayoutTextIn(item.key, before)) unfinished.clear(item.key);
   }, [edited, unfinished]);
+  // The Dashboard tab's held texts (an emptied Name, a colour not yet a
+  // colour, a duration that is no number) never change the draft: a
+  // change of the value from elsewhere (Undo, Redo, Load theirs, a
+  // save's answer) is newer than the text, which goes (Task 18). Kept
+  // here, where it outlives the tab.
+  const dashboardValues: Record<string, unknown> = {
+    "field:dashboard:name": draft.name,
+    "field:dashboard:accent": draft.settings.accentColor,
+    "field:dashboard:duration": draft.settings.defaultSlideSeconds,
+  };
+  const shownValues = useRef(dashboardValues);
+  useEffect(() => {
+    const before = shownValues.current;
+    shownValues.current = dashboardValues;
+    for (const [key, value] of Object.entries(dashboardValues))
+      if (!Object.is(before[key], value)) unfinished.clear(key);
+  });
   // Here, where it outlives the widget it removes: its notice is shown
   // once the removal's render is seen (use-removal-notice.ts).
   const removed = useRemovalNotice();

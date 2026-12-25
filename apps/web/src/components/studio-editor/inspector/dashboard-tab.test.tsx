@@ -95,6 +95,32 @@ describe("the Dashboard tab", () => {
     expect(bar().querySelector("h1")?.textContent).toBe("Revenue");
   });
 
+  it("Undo and Discard clear an emptied Name", async () => {
+    ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
+    await openDashboardTab();
+    const name = () => byRole("textbox", t.name, panel());
+    const held = studioEn.studio.session.unfinished.replace("{label}", t.name);
+    // Renamed, then emptied: held. Undo takes the rename back, and the
+    // held text with it.
+    await type(name(), "Revenue");
+    await type(name(), "");
+    expect(name().getAttribute("aria-invalid")).toBe("true");
+    await click(byRole("button", studioEn.studio.editor.undo, bar()));
+    expect((name() as HTMLInputElement).value).toBe("Sales");
+    expect(name().getAttribute("aria-invalid")).toBeNull();
+    await click(byRole("button", commonEn.common.save, bar()));
+    expect(document.body.textContent).not.toContain(held);
+    // Emptied again, then Discard: gone too.
+    await type(name(), "");
+    expect(name().getAttribute("aria-invalid")).toBe("true");
+    await click(byRole("button", studioEn.studio.bar.more, bar()));
+    await click(byRole("menuitem", studioEn.studio.bar.discard));
+    const question = allByRole("alertdialog")[0] ?? allByRole("dialog")[0]!;
+    await click(byRole("button", studioEn.studio.editor.discard, question));
+    expect((name() as HTMLInputElement).value).toBe("Sales");
+    expect(name().getAttribute("aria-invalid")).toBeNull();
+  });
+
   it("a deleted custom theme and an archived project are shown as unavailable and kept", async () => {
     ({ unmount } = await mountStudio(
       testDashboard([{ id: ID(2) }], {
@@ -140,6 +166,24 @@ describe("the Dashboard tab", () => {
     expect(byRole("combobox", t.project, panel()).textContent).toBe(
       t.archived.replace("{name}", "Old shop"),
     );
+    // And Save sends both as they are (Review Focus 5).
+    const sent: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "PUT") sent.push(String(init.body));
+        return new Response("{}", { status: 503 });
+      }),
+    );
+    await click(byRole("button", commonEn.common.save, bar()));
+    await settle(50);
+    expect(sent).toHaveLength(1);
+    const body = JSON.parse(sent[0]!) as {
+      projectId: string;
+      settings: { themeId: string | null };
+    };
+    expect(body.projectId).toBe(ID(70));
+    expect(body.settings.themeId).toBe(ID(40));
   });
 
   it("the projects list null: the current project and the load error", async () => {

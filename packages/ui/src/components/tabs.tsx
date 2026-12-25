@@ -1,17 +1,17 @@
 "use client";
 
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
-import {
-  cloneElement,
-  useEffect,
-  useRef,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { cloneElement, type ReactElement, type ReactNode } from "react";
 
 import { oneCallerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
+import {
+  fadeEdges,
+  revealScrollLeft,
+  SCROLL_EDGES,
+  useScrollEdges,
+} from "#lib/scroll-edges";
 
 import { mergeChildProps } from "./button";
 import { Icon } from "./icon";
@@ -39,92 +39,14 @@ export function Tabs({
   );
 }
 
-/** Width of the edge fade, and how far clear of it a revealed tab sits. */
-const FADE = 24;
-
-/** Which edges of a scrolling list hide more content (whole pixels only). */
-export function fadeEdges(list: {
-  scrollLeft: number;
-  scrollWidth: number;
-  clientWidth: number;
-}): { start: boolean; end: boolean } {
-  return {
-    start: list.scrollLeft > 1,
-    end: list.scrollWidth - list.clientWidth - list.scrollLeft > 1,
-  };
-}
-
-/** The scrollLeft that shows a tab whole, clear of the fade by `pad`. */
-export function revealScrollLeft(
-  list: { scrollLeft: number; clientWidth: number },
-  tab: { offsetLeft: number; offsetWidth: number },
-  pad: number,
-): number {
-  const right = tab.offsetLeft + tab.offsetWidth;
-  if (tab.offsetLeft - pad < list.scrollLeft)
-    return Math.max(0, tab.offsetLeft - pad);
-  if (right + pad > list.scrollLeft + list.clientWidth)
-    return right + pad - list.clientWidth;
-  return list.scrollLeft;
-}
-
-/**
- * Keeps the list's data-fade-start / data-fade-end in step with its scroll
- * position and size, and scrolls the selected tab into view when the list
- * mounts and when the selection changes. Only the list scrolls, never the
- * page (no scrollIntoView). Left-to-right only, like the admin interface.
- * `selected` is the attribute that marks the selected tab: aria-selected
- * for TabsList, aria-current for LinkTabs.
- */
-function useScrollEdges<E extends HTMLElement>(
-  selected: "aria-selected" | "aria-current" = "aria-selected",
-) {
-  const ref = useRef<E>(null);
-  useEffect(() => {
-    const list = ref.current;
-    if (!list) return;
-    const update = () => {
-      const { start, end } = fadeEdges(list);
-      list.toggleAttribute("data-fade-start", start);
-      list.toggleAttribute("data-fade-end", end);
-    };
-    const reveal = () => {
-      const tab = list.querySelector<HTMLElement>(
-        selected === "aria-selected"
-          ? '[aria-selected="true"]'
-          : '[aria-current="page"]',
-      );
-      if (tab) list.scrollLeft = revealScrollLeft(list, tab, FADE);
-      update();
-    };
-    reveal();
-    list.addEventListener("scroll", update, { passive: true });
-    // Without ResizeObserver (old browsers, jsdom) the edges follow the
-    // scroll and the selection only.
-    const resize =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reveal);
-    resize?.observe(list);
-    for (const tab of list.children) resize?.observe(tab);
-    const selection = new MutationObserver(reveal);
-    selection.observe(list, {
-      subtree: true,
-      attributeFilter: [selected],
-    });
-    return () => {
-      list.removeEventListener("scroll", update);
-      resize?.disconnect();
-      selection.disconnect();
-    };
-  }, [selected]);
-  return ref;
-}
+// The edge-scrolling row is shared with ScrollRow (lib/scroll-edges.ts);
+// its two pure helpers stay exported here for their callers.
+export { fadeEdges, revealScrollLeft };
 
 /** The list's hairline, scrolling and edge fade, shared by both kinds. */
 const LIST = [
-  "flex min-w-0 gap-1 overflow-x-auto border-b border-line [scrollbar-width:none] phone:gap-2",
-  // A fade on each edge that hides more tabs (set by useScrollEdges).
-  "[--fade-end:0px] [--fade-start:0px] data-fade-end:[--fade-end:24px] data-fade-start:[--fade-start:24px]",
-  "[mask-image:linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)]",
+  "flex min-w-0 gap-1 border-b border-line phone:gap-2",
+  ...SCROLL_EDGES,
 ];
 
 /**
@@ -143,7 +65,7 @@ export function TabsList({
   className,
   ...props
 }: WithClassName<TabsPrimitive.List.Props>) {
-  const ref = useScrollEdges<HTMLDivElement>();
+  const ref = useScrollEdges<HTMLDivElement>("aria-selected");
   return (
     <TabsPrimitive.List
       ref={ref}
