@@ -12,7 +12,7 @@ import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { openStudio, studioInspector } from "./support/studio.ts";
+import { addWidget, openStudio, studioInspector } from "./support/studio.ts";
 
 const catalogs = (locale: Locale) => {
   const de = locale === "de";
@@ -22,22 +22,12 @@ const catalogs = (locale: Locale) => {
     .screen as (typeof screenEn)["screen"];
   return {
     fields: studio.state,
-    addType: studio.addMenu.addType,
     words: screen.state,
     save: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
       .save,
     kiosk: screen.kiosk,
   };
 };
-
-/** "Add {type, select, … state {service status} …}" for the state type. */
-const addStateLabel = (message: string) =>
-  message
-    .replace(
-      /\{type, select,.*\}\}/,
-      (select) => /state \{([^}]*)\}/.exec(select)![1]!,
-    )
-    .trim();
 
 /**
  * The state widget end to end (#875): added in the Studio from a published
@@ -143,9 +133,7 @@ test("a state widget is added, configured and played on a screen", async ({
 
   // ── Studio: add, see the list, map, single item, save ─────────────────
   await openStudio(page, workspaceId, dashboardId);
-  await page
-    .getByRole("button", { name: addStateLabel(fill(t.addType, {})) })
-    .click();
+  await addWidget(page, locale, "state");
   const fields = studioInspector(page).getByRole("group", {
     name: t.fields.legend,
     exact: true,

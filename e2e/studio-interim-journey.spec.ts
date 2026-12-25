@@ -2,10 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
-import { fill, type Locale } from "./support/labels.ts";
+import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
+  addWidget,
   canvasGroup,
   openStudio,
   stateText,
@@ -15,8 +16,9 @@ import {
 
 /**
  * The Studio between its tasks (web UI redesign, stage 5, Task 8 review
- * B-I4): the rail, stage and inspector still hold today's components in
- * the new frame, and every function stays reachable, whole, at a laptop's
+ * B-I4): the stage and inspector still hold today's components in the
+ * new frame (the rail is rebuilt, Task 10), and every function stays
+ * reachable, whole, at a laptop's
  * width and a tablet's: add a slide, add a widget, edit its title. Fails
  * when a region clips the control it needs (it must lie inside its
  * region). Tasks 10 and 13 rebuild the regions; this journey stays.
@@ -26,15 +28,6 @@ function words(locale: Locale) {
   return (locale === "de" ? studioDe : studioEn)
     .studio as typeof studioEn.studio;
 }
-
-/** "Add {type, select, … text {text} …}" for the text type. */
-const addTextLabel = (message: string) =>
-  fill(message, {})
-    .replace(
-      /\{type, select,.*\}\}/,
-      (select) => /text \{([^}]*)\}/.exec(select)![1]!,
-    )
-    .trim();
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -113,13 +106,13 @@ for (const size of [
     ).toHaveCount(2);
     await nothingCut(rail);
 
-    // A widget, from the rail's add menu.
-    const addText = studioRail(page).getByRole("button", {
-      name: addTextLabel(t.addMenu.addType),
+    // A widget, from the compact rail's Add widget list (Task 10).
+    const addWidgetButton = studioRail(page).getByRole("button", {
+      name: t.addMenu.add,
       exact: true,
     });
-    await whollyIn(addText, rail);
-    await addText.click();
+    await whollyIn(addWidgetButton, rail);
+    await addWidget(page, locale, "text");
     const placed = canvasGroup(page, locale).getByRole("button");
     await expect(placed).toHaveCount(1);
     await placed.click();

@@ -291,4 +291,43 @@ describe("DropdownMenu", () => {
     await waitFor(() => modal() === null);
     await waitFor(() => document.activeElement === trigger());
   });
+
+  it("opened by another control with its trigger hidden, it takes the focus and gives it back to that control", async () => {
+    function Anchored() {
+      const [open, setOpen] = useState(false);
+      const row = useRef<HTMLButtonElement>(null);
+      return (
+        <>
+          <button
+            ref={row}
+            type="button"
+            data-testid="row"
+            onKeyDown={(event) => {
+              if (event.key === "F10" && event.shiftKey) setOpen(true);
+            }}
+          >
+            Row
+          </button>
+          <DropdownMenu open={open} onOpenChange={setOpen}>
+            <DropdownMenuTrigger hidden data-testid="trigger">
+              Actions
+            </DropdownMenuTrigger>
+            <DropdownMenuContent anchor={row}>
+              <DropdownMenuItem>Duplicate</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
+      );
+    }
+    await mount(<Anchored />);
+    const row = document.querySelector<HTMLElement>('[data-testid="row"]')!;
+    row.focus();
+    await press("F10", { shiftKey: true }, row);
+    await waitFor(() => Boolean(item("Duplicate")));
+    // The focus moves into the menu, as when its trigger opened it.
+    await waitFor(() => menu()?.contains(document.activeElement) === true);
+    await press("Escape", {}, document.activeElement);
+    await waitFor(() => !item("Duplicate"));
+    await waitFor(() => document.activeElement === row);
+  });
 });

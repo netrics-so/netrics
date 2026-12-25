@@ -931,6 +931,15 @@ section `editor-parts` shows each state.
   menu, Popover or Select is open: a page's document shortcuts rest
   while one is, so no key acts behind it.
 
+### For the Studio's rail (stage 5, Task 10)
+
+- `DropdownMenuContent`'s `anchor` (a ref) places a menu that something
+  else than its trigger opened, such as a row's context menu key
+  (Shift+F10) while the row's trigger is hidden (the compact rail). The
+  caller controls `open`; the menu takes the focus as when its trigger
+  opens it, and gives it back to the control that had it when the
+  trigger cannot take it.
+
 ## Wizard
 
 - `WizardFrame` is a wizard's page: `back` (a back or cancel link),

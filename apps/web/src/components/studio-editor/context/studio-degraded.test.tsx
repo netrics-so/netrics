@@ -13,10 +13,10 @@ import type { GaugeWidget } from "@/lib/studio-gauge";
 import { studioEn } from "@/messages/studio/en";
 import { workspaceEn } from "@/messages/workspace/en";
 
-import { AddWidgetMenu } from "../add-widget-menu";
 import { AssignTvs } from "../assign-tvs";
 import { GoalFields } from "../goal-fields";
 import { DashboardSettingsPanel } from "../inspector";
+import { AddWidget } from "../rail/add-widget";
 import { WidgetPanel } from "../widget-panel";
 import {
   StudioProvider,
@@ -400,7 +400,7 @@ describe("the editor renders and the control shows its load error", () => {
     const menu = renderI18n(
       inStudio(
         degraded(),
-        <AddWidgetMenu
+        <AddWidget
           document={draft}
           slide={draft.slides[0]!}
           metrics={[]}
@@ -410,7 +410,8 @@ describe("the editor renders and the control shows its load error", () => {
         />,
       ),
     );
-    expect(menu).toContain(`(${t.goalsFailed})`);
+    // The goal tile's own reason (its hidden description).
+    expect(menu).toContain(`>${t.goalsFailed}</span>`);
     expect(menu).not.toContain(words.newWidget.noGoals);
   });
 

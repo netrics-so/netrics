@@ -10,7 +10,12 @@ import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { canvasWidget, openStudio, studioInspector } from "./support/studio.ts";
+import {
+  addWidget,
+  canvasWidget,
+  openStudio,
+  studioInspector,
+} from "./support/studio.ts";
 
 const catalogs = (locale: Locale) => {
   const de = locale === "de";
@@ -18,7 +23,6 @@ const catalogs = (locale: Locale) => {
     .studio as (typeof studioEn)["studio"];
   return {
     data: labels(locale).dashboard,
-    addType: studio.addMenu.addType,
     title: studio.widgetPanel.title,
     done: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
       .done,
@@ -28,15 +32,6 @@ const catalogs = (locale: Locale) => {
       .kiosk,
   };
 };
-
-/** "Add {type, select, … measure {measure} …}" for the measure type. */
-const addMeasureLabel = (message: string) =>
-  message
-    .replace(
-      /\{type, select,.*\}\}/,
-      (select) => /measure \{([^}]*)\}/.exec(select)![1]!,
-    )
-    .trim();
 
 async function send(page: Page, method: string, path: string, data: unknown) {
   const response = await page.request.fetch(path, {
@@ -182,9 +177,7 @@ test("widgets bind tables directly in the Studio", async ({
 
   // ── Studio: a value of a manual table ─────────────────────────────────
   await openStudio(page, workspaceId, dashboardId);
-  const add = page.getByRole("button", {
-    name: addMeasureLabel(fill(t.addType, {})),
-  });
+  const add = () => addWidget(page, locale, "measure");
   // The widget's data fields: the inspector (the model's and the
   // table's fields share it as the source changes).
   const fields = studioInspector(page);
@@ -193,7 +186,7 @@ test("widgets bind tables directly in the Studio", async ({
     exact: true,
   });
   const title = page.getByRole("textbox", { name: t.title, exact: true });
-  await add.click();
+  await add();
   // No published model: the widget reads the table, the sum of its number.
   await expect(source).toHaveValue(`table:${datasetId}`);
   await expect(
@@ -232,7 +225,7 @@ test("widgets bind tables directly in the Studio", async ({
   await expect(total.locator(".sw-measure-value")).toHaveText(/100[.,]5/);
 
   // ── A bar chart per month of the date column ──────────────────────────
-  await add.click();
+  await add();
   await title.fill("Per month");
   await fields
     .getByRole("combobox", { name: t.data.view, exact: true })
@@ -254,7 +247,7 @@ test("widgets bind tables directly in the Studio", async ({
   await expect(perMonth.locator(".sw-measure-bar").nth(1)).toContainText("90");
 
   // ── A preparation's output, pinned to version 1 ───────────────────────
-  await add.click();
+  await add();
   await title.fill("Teams then");
   await source.selectOption(`table:${preparedRef}`);
   // The shared filter maps no field of this table yet (no model proposes
