@@ -611,6 +611,28 @@ button.danger:hover:not(:disabled) {
   font-size: 13px;
 }
 
+/* ─── Device screens (web UI redesign, stage 5: kept, call 28) ────────── */
+
+.device-screen {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+}
+
+.device-viewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+
+.device-viewport--scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
 /* ─── Display modes and scroll view (ADR 0017 section 5, #279) ────────── */
 
 /* The format switcher (ADR 0017 section 10, #283): one tab per format
@@ -873,26 +895,6 @@ button.danger:hover:not(:disabled) {
     0 0 0 1px #3a414c,
     inset 0 0 0 2px #1f242b,
     0 18px 40px rgba(0, 0, 0, 0.45);
-}
-
-.device-screen {
-  position: relative;
-  overflow: hidden;
-  background: #000;
-}
-
-.device-viewport {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
-  overflow: hidden;
-}
-
-.device-viewport--scroll {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
 }
 
 .format-warnings {

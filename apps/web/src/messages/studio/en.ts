@@ -540,13 +540,8 @@ export const studioEn = {
     },
     formats: {
       scrollRatio: "Scroll view",
-      layout: {
-        primary: "Primary",
-        auto: "Auto",
-        custom: "Custom",
-      },
       toReview: "{count} to review",
-      devices: "Preview on",
+      shownOn: "Shown on",
       device: {
         tv: "TV",
         "tv-portrait": "Portrait TV",
@@ -557,10 +552,9 @@ export const studioEn = {
         "tablet-portrait": "Tablet",
         phone: "Phone",
       },
-      frameLabel: "Preview: {name} {ratio}, {device}",
-      scrollFrameLabel: "Preview: scroll view, {device}",
+      frameLabel: "{device} · {width} × {height}",
       autoNote:
-        "Laid out automatically from the {primary} layout: your unsaved changes there show here right away. To arrange this slide by hand in this format, choose “Customise this format”.",
+        "Laid out automatically from the {primary} layout: your unsaved changes there show here right away. To arrange this slide by hand in this format, choose “Customize”.",
       customNote:
         "{count, plural, one {# slide is} other {# slides are}} arranged by hand in this format; the others are laid out automatically. Unsaved changes in {primary} show here right away.",
       scrollNote:
@@ -573,6 +567,7 @@ export const studioEn = {
       announceOverview: "All formats side by side",
       warningsTitle: "Readability in {ratio}",
       noWarnings: "Everything reads well in this format.",
+      warningItem: "{slide}: {text}",
       warning: {
         label_cut: "{widget}: the label is cut off.",
         text_cut: "{widget}: the text is cut off.",
@@ -588,40 +583,35 @@ export const studioEn = {
         rows_cut: "{widget}: shows {shown} of {limit} rows.",
         goal_missing: "{widget}: its goal was deleted. Pick another goal.",
       },
-      showInEditor: "Select in {primary}",
-      openFormat: "Open {name} {ratio}",
       overviewHelp: "Every format with this slide; choose one to look closer.",
-      customize: "Customise this format",
-      customizeHelp:
-        "Arrange this slide by hand in {ratio}, starting from the automatic layout. Other slides stay automatic, and widgets you add in {primary} are placed here for you to review.",
-      backToAuto: "Back to automatic",
-      backToAutoConfirm: "Lay out this slide automatically in {ratio} again?",
-      backToAutoConfirmText:
-        "Your arrangement for {ratio} is removed (Undo brings it back).",
-      customEditorNote:
-        "Arranged by hand in {ratio} for this slide. Position, size, page and visibility here apply to {ratio} only. Add widgets in {primary}.",
+      customize: "Customize",
+      customizeHelp: "Arrange {ratio} by hand",
+      backToAuto: "Back to auto",
+      backToAutoDone: "{ratio} is arranged automatically again.",
+      customHead: "{ratio} arranged by hand for this slide",
       addPage: "Add page",
       removePage: "Remove page {page}",
+      pagesFull: "A layout holds at most {count} pages.",
       pageEmpty: "Only an empty page can be removed.",
       hideIn: "Hide in {ratio}",
       moveToPage: "Move to page",
       looksGood: "Looks good",
-      looksGoodAll:
-        "{count, plural, one {Looks good (# widget)} other {Looks good (all #)}}",
+      looksGoodAll: "Looks good for all",
       reviewNote:
-        "{count, plural, one {# widget was placed automatically after a change in {primary}: check it, then choose “Looks good”.} other {# widgets were placed automatically after changes in {primary}: check them, then choose “Looks good”.}}",
+        "{count, plural, one {# widget was placed for you. Check it.} other {# widgets were placed for you. Check them.}}",
       hiddenTitle: "Hidden in {ratio}",
-      showIn: "Show",
-      showInLabel: "Show {name} in {ratio}",
-      makePrimary: "Make {ratio} the primary format",
-      makePrimaryConfirm: "Make {name} {ratio} the primary format?",
+      showIn: "Show in {ratio}",
+      makePrimary: "Make primary",
+      makePrimaryConfirm: "Make {ratio} the primary format?",
       makePrimaryConfirmText:
         "This saves the dashboard. You then design in {ratio}, and the {primary} layout is kept as a custom layout.",
       makePrimaryBlocked:
         "To make {ratio} the primary format, every slide must fit on one page there with every widget shown.",
-      blockedOverflow: "{slide} continues on more than one page.",
+      blockedOverflow: "{slide} has widgets that do not fit.",
       blockedHidden: "{slide} hides widgets.",
-      moveOverflow: "Move the overflow to new slides",
+      blockedCount:
+        "{count, plural, one {# slide keeps it from that; it is listed under the picture.} other {# slides keep it from that; they are listed under the picture.}}",
+      moveOverflow: "Move overflow to new slides",
       moveOverflowHelp:
         "Every page after the first becomes a new slide right after its slide, with the widgets that page shows in {ratio}. You can undo this.",
       primaryChanged: "{ratio} is now the primary format.",

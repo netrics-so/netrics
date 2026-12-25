@@ -157,6 +157,13 @@ export type ButtonProps = ComponentProps<"button"> & {
    * handles the key.
    */
   shortcut?: string | null;
+  /**
+   * What it does, in a few words ("Arrange 9:16 by hand"): a tooltip on
+   * hover and keyboard focus while it is enabled, and its accessible
+   * description (a hidden element its aria-describedby names), so it
+   * reaches everyone. Not with `asChild` (an error in development).
+   */
+  description?: string;
 };
 
 export function buttonClassName({
@@ -192,11 +199,13 @@ export function Button({
   disabled,
   disabledReason,
   shortcut,
+  description,
   className,
   children,
   ...props
 }: ButtonProps) {
   const reasonId = useId();
+  const descriptionId = useId();
   // Disabled with a reason (not while loading: that is a wait, not a rule).
   const reason =
     disabled && !loading && disabledReason ? disabledReason : undefined;
@@ -215,6 +224,12 @@ export function Button({
   };
 
   if (asChild) {
+    // A link styled as a button has no tooltip of its own: its words
+    // belong in the link's text or the page.
+    if (description && process.env.NODE_ENV !== "production")
+      console.error(
+        "Button: `description` does nothing with `asChild`; put the words in the link or beside it.",
+      );
     const element = oneCallerElement<ChildProps>(children, "Button asChild");
     const classes = cn(
       buttonClassName({ variant, tone, size, phoneTarget, className }),
@@ -263,13 +278,19 @@ export function Button({
   }
 
   // One element whether or not it is disabled with a reason, so a button
-  // that becomes disabled (Save while saving) keeps the focus.
-  return (
+  // that becomes disabled (Save while saving) keeps the focus. The
+  // description's hidden text follows it (read, never shown).
+  const control = (
     <DisabledReason
       reason={reason}
       reasonId={reasonId}
       content={
-        !reason && shortcut ? (
+        reason ? undefined : description ? (
+          <>
+            {description}
+            {shortcut ? <Kbd>{shortcut}</Kbd> : null}
+          </>
+        ) : shortcut ? (
           <>
             {label(children)}
             <Kbd>{shortcut}</Kbd>
@@ -302,6 +323,10 @@ export function Button({
           type="button"
           {...props}
           {...shared}
+          aria-describedby={describedBy(
+            props["aria-describedby"],
+            description ? descriptionId : undefined,
+          )}
           disabled={disabled || loading}
           className={buttonClassName({
             variant,
@@ -316,5 +341,14 @@ export function Button({
         </ButtonPrimitive>
       )}
     </DisabledReason>
+  );
+  if (!description) return control;
+  return (
+    <>
+      {control}
+      <span id={descriptionId} hidden>
+        {description}
+      </span>
+    </>
   );
 }

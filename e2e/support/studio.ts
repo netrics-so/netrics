@@ -431,3 +431,70 @@ function escapeText(text: string): string {
 export function inspectorFields(page: Page): Locator {
   return studioInspector(page).getByRole("tabpanel");
 }
+
+// ── Task 12: previews, all formats, custom formats ──────────────────────
+
+/** A preview's device choice in the stage head ("Shown on"). */
+export function deviceSelect(page: Page, locale: Locale): Locator {
+  return studioStage(page).getByRole("combobox", {
+    name: studio(locale).formats.shownOn,
+    exact: true,
+  });
+}
+
+/** A preview's "Customize" in the stage head. */
+export function customizeButton(page: Page, locale: Locale): Locator {
+  return studioStage(page).getByRole("button", {
+    name: studio(locale).formats.customize,
+    exact: true,
+  });
+}
+
+/** "Make primary" in the stage head (disabled with a reason when blocked). */
+export function makePrimaryButton(page: Page, locale: Locale): Locator {
+  return studioStage(page).getByRole("button", {
+    name: studio(locale).formats.makePrimary,
+    exact: true,
+  });
+}
+
+/** A custom format's "Back to auto". */
+export function backToAutoButton(page: Page, locale: Locale): Locator {
+  return studioStage(page).getByRole("button", {
+    name: studio(locale).formats.backToAuto,
+    exact: true,
+  });
+}
+
+/** The cards of "All formats" (a list named "All formats"). */
+export function formatCards(page: Page, locale: Locale): Locator {
+  return studioStage(page)
+    .getByRole("list", { name: studio(locale).stage.allFormats, exact: true })
+    .getByRole("listitem");
+}
+
+/** A card's button in "All formats", by how its name begins ("Portrait 9:16"). */
+export function formatCard(page: Page, locale: Locale, name: string): Locator {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return formatCards(page, locale).getByRole("button", {
+    name: new RegExp(`^${escaped}(,|$)`),
+  });
+}
+
+/**
+ * A device preview's frame, a figure named by its label ("Portrait TV ·
+ * 1,080 × 1,920"); a RegExp for a name in either language.
+ */
+export function deviceFrame(page: Page, name: string | RegExp): Locator {
+  return studioStage(page).getByRole("figure", {
+    name,
+    ...(typeof name === "string" ? { exact: true } : {}),
+  });
+}
+
+/** The Undo of the notice a removal raised (in the shell's search pill). */
+export function noticeUndo(page: Page, locale: Locale): Locator {
+  return page
+    .getByTestId("search-pill")
+    .getByRole("button", { name: studio(locale).session.undo, exact: true });
+}

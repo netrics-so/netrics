@@ -3,24 +3,29 @@
 import { useRef, type KeyboardEvent } from "react";
 
 import { SCREEN_FORMATS, type ScreenFormat } from "@netrics/domain";
+import { Button } from "@netrics/ui/components/button";
 import { IconButton } from "@netrics/ui/components/icon-button";
+import { Select } from "@netrics/ui/components/select";
 import { cn } from "@netrics/ui/lib/cn";
 
-import { formatRatio, type PreviewDeviceId } from "@/lib/studio-formats";
+import {
+  deviceOf,
+  formatRatio,
+  TARGET_DEVICES,
+  type PreviewDeviceId,
+} from "@/lib/studio-formats";
 import { useT } from "@/lib/i18n/client";
 import { builtinThemeName } from "@/lib/theme-name";
 
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
-import { CustomFormatEditor, MakePrimaryButton } from "../custom-format";
-import {
-  FormatOverview,
-  FormatPreview,
-  draftSlidePages,
-} from "../format-preview";
+import { useRemovalNotice } from "../session/use-removal-notice";
+import { CustomFormatEditor } from "./custom-format";
 import { EditorCanvas } from "./editor-canvas";
+import { FormatOverview } from "./format-overview";
+import { FormatPreview, draftSlidePages } from "./format-preview";
 import { FormatTabs } from "./format-tabs";
-import { LegacyStage } from "./legacy-stage";
+import { MakePrimaryBlockers, MakePrimaryButton } from "./make-primary";
 import { CanvasLine, ClipboardGroup, StatusLine } from "./status-line";
 import { StudioFilterBar } from "./studio-filter-bar";
 import { useStageFit } from "./use-stage-fit";
@@ -35,17 +40,18 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 /**
- * The frame's stage (web UI redesign, stage 5, Tasks 8 and 11; spec "The
- * stage"): the Studio's filter bar at its top, then the stage head (the
- * format tabs, "All formats", a page stepper on a preview with pages)
- * and the picture: the canvas with the line above it and the status line
- * below it, a custom format, a device preview or the overview, read from
- * the Studio's contexts. The canvas box takes the largest size of its
- * format that fits (`useStageFit`); the canvas inside it is the
- * unchanged surface. The preview, custom format and overview views are
- * today's, in their legacy wrapper, until Task 12. Escape deselects while
- * the focus is in the stage, never from the inspector, the rail or the
- * bar (call 30).
+ * The frame's stage (web UI redesign, stage 5, Tasks 8, 11 and 12; spec
+ * "The stage"): the Studio's filter bar at its top, then the stage head
+ * (the format tabs; on a preview the device choice ("Shown on") and
+ * Customize; Make primary on a format other than the primary; a page
+ * stepper on a preview with pages; "All formats"), what keeps the format
+ * from becoming primary, and the picture: the canvas with the line above
+ * it and the status line below it, a custom format, a device preview or
+ * the overview, read from the Studio's contexts. The canvas box takes the
+ * largest size of its format that fits (`useStageFit`); the canvas inside
+ * it is the unchanged surface, as is a preview's device screen. Escape
+ * deselects while the focus is in the stage, never from the inspector,
+ * the rail or the bar (call 30).
  */
 export function StageRegion() {
   const formatsT = useT("studio.formats");
@@ -104,40 +110,47 @@ export function StageRegion() {
       }
     : undefined;
 
-  const makePrimary =
-    formatView.target === "scroll" ||
-    formatView.target === primaryFormat ? null : (
-      <MakePrimaryButton
-        key={formatView.target}
-        format={formatView.target}
-        primaryFormat={primaryFormat}
-        document={draft}
-        blockers={blockers}
-        disabled={session.saving}
-        onMake={() => void session.save(formatView.target as ScreenFormat)}
-        onMoveOverflow={() =>
-          dispatch({
-            type: "moveOverflowToSlides",
-            format: formatView.target as ScreenFormat,
-          })
-        }
-      />
-    );
+  const removed = useRemovalNotice();
+  const target = formatView.target;
+  /** A format other than the primary: it can be made primary. */
+  const other: ScreenFormat | null =
+    target === "scroll" || target === primaryFormat ? null : target;
+  // A preview of a format (or of the scroll view): not edited here.
+  const preview = !!slide && !formatView.overview && !editing;
+  const device = deviceOf(formatView, target);
 
   // A preview of a format the slide fills several pages of: the stepper.
-  const preview =
-    slide && !formatView.overview && !editing && formatView.target !== "scroll";
-  const pages = preview
-    ? draftSlidePages(
-        previewContext,
-        slide.id,
-        formatView.target as ScreenFormat,
-      ).length
-    : 1;
+  const pages =
+    slide && preview && target !== "scroll"
+      ? draftSlidePages(previewContext, slide.id, target).length
+      : 1;
   const page = Math.min(formatView.page, pages - 1);
   function stepPage(next: number) {
     formatDispatch({ type: "page", page: next });
-    announceTarget(formatView.target, next);
+    announceTarget(target, next);
+  }
+  const controls =
+    (preview && TARGET_DEVICES[target].length > 1) ||
+    (!!other && !formatView.overview) ||
+    pages > 1;
+  // What keeps the shown format from becoming primary: in the picture's
+  // scroll (preview or custom format), under the device or the canvas.
+  const blockerList = other ? (
+    <MakePrimaryBlockers
+      key={other}
+      format={other}
+      document={draft}
+      blockers={blockers}
+      disabled={session.saving}
+      onMoveOverflow={() =>
+        dispatch({ type: "moveOverflowToSlides", format: other })
+      }
+      onShowSlide={(slideId) => dispatch({ type: "selectSlide", slideId })}
+    />
+  ) : null;
+  /** The shown format's tab: where the focus goes when a view swaps. */
+  function focusTab() {
+    document.getElementById(`${stagePanelId}-tab-${target}`)?.focus();
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -166,7 +179,7 @@ export function StageRegion() {
       <StudioFilterBar />
       <div
         // The stage paints on the frame's stage region (the package's
-        // tokens); the old views below keep their own paper (Task 12).
+        // tokens).
         className="flex min-h-0 flex-1 flex-col gap-2 narrow:gap-3"
         data-testid="studio-stage"
         onKeyDown={onKeyDown}
@@ -192,44 +205,104 @@ export function StageRegion() {
                   }
                 }}
               />
-              {/* Interim (decided in Task 11's review): the preview's own
-                  "Pages" tabs below still step the same pages too, in
-                  step with this stepper; Task 12 removes them. */}
-              {pages > 1 ? (
-                <div className="flex items-center gap-1 text-sm text-ink-muted">
-                  <IconButton
-                    icon="chevron-left"
-                    variant="ghost"
-                    label={t("previousPage")}
-                    disabled={page === 0}
-                    disabledReason={t("firstPage")}
-                    onClick={() => stepPage(page - 1)}
-                  />
-                  <span className="tabular-nums whitespace-nowrap">
-                    {t("page", { page: page + 1, pages })}
-                  </span>
-                  <IconButton
-                    icon="chevron-right"
-                    variant="ghost"
-                    label={t("nextPage")}
-                    disabled={page === pages - 1}
-                    disabledReason={t("lastPage")}
-                    onClick={() => stepPage(page + 1)}
-                  />
-                </div>
-              ) : null}
             </div>
+            {controls ? (
+              // The shown format's own controls: a second row of the head
+              // (one row could not hold them beside six tabs below 1,440 px).
+              <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+                {preview && TARGET_DEVICES[target].length > 1 ? (
+                  <span className="w-40 shrink-0 max-narrow:w-32">
+                    <Select
+                      aria-label={formatsT("shownOn")}
+                      options={TARGET_DEVICES[target].map((id) => ({
+                        value: id,
+                        label: formatsT(`device.${id}`),
+                      }))}
+                      value={device.id}
+                      onValueChange={(value) => {
+                        const next = value as PreviewDeviceId;
+                        formatDispatch({ type: "device", device: next });
+                        if (target === "scroll") {
+                          dispatch({
+                            type: "announce",
+                            text: formatsT("announceScroll", {
+                              device: formatsT(`device.${next}`),
+                            }),
+                          });
+                        }
+                      }}
+                    />
+                  </span>
+                ) : null}
+                {preview && other ? (
+                  <span className="shrink-0">
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      description={formatsT("customizeHelp", {
+                        ratio: formatRatio(other),
+                      })}
+                      onClick={() => {
+                        dispatch({
+                          type: "customizeFormat",
+                          slideId: slide.id,
+                          format: other,
+                        });
+                        formatDispatch({ type: "page", page: 0 });
+                        focusTab();
+                      }}
+                    >
+                      {formatsT("customize")}
+                    </Button>
+                  </span>
+                ) : null}
+                {other && !formatView.overview ? (
+                  <span className="shrink-0">
+                    <MakePrimaryButton
+                      key={other}
+                      format={other}
+                      primaryFormat={primaryFormat}
+                      document={draft}
+                      blockers={blockers}
+                      disabled={session.saving}
+                      onMake={() => void session.save(other)}
+                    />
+                  </span>
+                ) : null}
+                {pages > 1 ? (
+                  <div className="ms-auto flex shrink-0 items-center gap-1 text-sm text-ink-muted">
+                    <IconButton
+                      icon="chevron-left"
+                      variant="ghost"
+                      label={t("previousPage")}
+                      disabled={page === 0}
+                      disabledReason={t("firstPage")}
+                      onClick={() => stepPage(page - 1)}
+                    />
+                    <span className="tabular-nums whitespace-nowrap">
+                      {t("page", { page: page + 1, pages })}
+                    </span>
+                    <IconButton
+                      icon="chevron-right"
+                      variant="ghost"
+                      label={t("nextPage")}
+                      disabled={page === pages - 1}
+                      disabledReason={t("lastPage")}
+                      onClick={() => stepPage(page + 1)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             {formatView.overview ? (
-              <LegacyStage grow>
-                <FormatOverview
-                  context={previewContext}
-                  view={formatView}
-                  statuses={statuses}
-                  slideId={slide.id}
-                  panelId={stagePanelId}
-                  onOpen={selectTarget}
-                />
-              </LegacyStage>
+              <FormatOverview
+                context={previewContext}
+                view={formatView}
+                statuses={statuses}
+                slideId={slide.id}
+                panelId={stagePanelId}
+                onOpen={selectTarget}
+              />
             ) : customFormat ? (
               <CustomFormatEditor
                 slide={slide}
@@ -247,9 +320,11 @@ export function StageRegion() {
                 dispatch={dispatch}
                 onPage={(next) => {
                   formatDispatch({ type: "page", page: next });
-                  announceTarget(formatView.target, next);
+                  announceTarget(target, next);
                 }}
-                makePrimary={makePrimary}
+                notifyRemoval={removed}
+                onShowElsewhere={showWarning}
+                blockers={blockerList}
               />
             ) : editing ? (
               <div
@@ -319,53 +394,16 @@ export function StageRegion() {
                 </div>
               </div>
             ) : (
-              <LegacyStage grow>
-                <FormatPreview
-                  context={previewContext}
-                  view={formatView}
-                  status={currentStatus}
-                  slideId={slide.id}
-                  warnings={draftWarnings}
-                  panelId={stagePanelId}
-                  onDevice={(device: PreviewDeviceId) => {
-                    formatDispatch({ type: "device", device });
-                    if (formatView.target === "scroll") {
-                      dispatch({
-                        type: "announce",
-                        text: formatsT("announceScroll", {
-                          device: formatsT(`device.${device}`),
-                        }),
-                      });
-                    }
-                  }}
-                  onPage={stepPage}
-                  onShowWarning={showWarning}
-                  actions={
-                    formatView.target === "scroll" ? null : (
-                      <>
-                        <button
-                          type="button"
-                          title={formatsT("customizeHelp", {
-                            ratio: formatRatio(formatView.target),
-                            primary: formatRatio(primaryFormat),
-                          })}
-                          onClick={() => {
-                            dispatch({
-                              type: "customizeFormat",
-                              slideId: slide.id,
-                              format: formatView.target as ScreenFormat,
-                            });
-                            formatDispatch({ type: "page", page: 0 });
-                          }}
-                        >
-                          {formatsT("customize")}
-                        </button>
-                        {makePrimary}
-                      </>
-                    )
-                  }
-                />
-              </LegacyStage>
+              <FormatPreview
+                context={previewContext}
+                view={formatView}
+                status={currentStatus}
+                slideId={slide.id}
+                warnings={draftWarnings}
+                panelId={stagePanelId}
+                onShowWarning={showWarning}
+                blockers={blockerList}
+              />
             )}
           </>
         ) : null}

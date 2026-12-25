@@ -1145,6 +1145,11 @@ behind their edge fade and "All formats" shows as its icon:
 - On a target with pages: a page stepper (`IconButton`s
   `chevron-left`/`chevron-right` around "Page 2 of 3").
 
+The device `Select`, Customize, Make primary and the page stepper sit in
+a second row under the tabs, which shows only when the shown format has
+such controls (Task 12): beside six two-line tabs one row left room for
+one tab at 1,280 px and for none at 768 px.
+
 ### The picture
 
 One of four views, as today:
@@ -1174,7 +1179,8 @@ max-width: calc(70vh × ratio); margin-inline: auto` (my call 15), so
    28); readability warnings under it as an
    `IssueList` whose items select the widget in the primary format ("show"
    today).
-4. **All formats**: a `CardGrid` (`minColumnWidth` 280 px) of
+4. **All formats**: a `CardGrid` (`minColumnWidth` small, 14 rem, so a
+   tablet shows two columns; Task 12) of
    `MediaCard`-like tiles, each the target's `DeviceFrame` preview at
    card size with the target's name, its state and its marks; a card is
    one button that opens that target.

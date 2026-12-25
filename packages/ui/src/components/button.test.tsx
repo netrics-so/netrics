@@ -7,8 +7,10 @@ import {
   cleanup,
   click,
   expectDisabledWithReason,
+  keyboardFocus,
   mount,
   press,
+  waitFor,
 } from "../test/dom";
 
 import { Button, mergeChildProps } from "./button";
@@ -266,6 +268,74 @@ describe("Button", () => {
 });
 
 describe("Button disabled with a reason", () => {
+  it("description: its tooltip on focus and its accessible description, while enabled", async () => {
+    const onClick = vi.fn();
+    await mount(
+      <Button
+        variant="secondary"
+        description="Arrange 9:16 by hand"
+        aria-describedby="own"
+        onClick={onClick}
+        data-testid="customize"
+      >
+        Customize
+      </Button>,
+    );
+    const button = document.querySelector<HTMLElement>(
+      '[data-testid="customize"]',
+    )!;
+    // Its name stays its text; the words are its description.
+    expect(button.textContent).toBe("Customize");
+    const ids = button.getAttribute("aria-describedby")!.split(" ");
+    expect(ids[0]).toBe("own");
+    expect(document.getElementById(ids[1]!)?.textContent).toBe(
+      "Arrange 9:16 by hand",
+    );
+    await keyboardFocus(button);
+    await waitFor(
+      () =>
+        document.querySelector('[data-slot="tooltip-content"]')?.textContent ===
+        "Arrange 9:16 by hand",
+    );
+    await click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("description with asChild: an error in development, nothing rendered for it", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const html = render(
+        <Button asChild description="Opens the guide">
+          <a href="/guide">Guide</a>
+        </Button>,
+      );
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("`description` does nothing with `asChild`"),
+      );
+      expect(html).not.toContain("Opens the guide");
+      expect(html).not.toContain("aria-describedby");
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("description while disabled with a reason: the reason shows instead", async () => {
+    await mount(
+      <Button
+        disabled
+        disabledReason="Saving…"
+        description="Arrange 9:16 by hand"
+        data-testid="customize"
+      >
+        Customize
+      </Button>,
+    );
+    const button = document.querySelector<HTMLElement>(
+      '[data-testid="customize"]',
+    )!;
+    await expectDisabledWithReason(button, "Saving…");
+  });
+
   it("stays focusable, is described by the reason and shows it on focus", async () => {
     const onClick = vi.fn();
     await mount(
