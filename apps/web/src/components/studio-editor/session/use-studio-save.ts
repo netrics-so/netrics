@@ -237,6 +237,12 @@ export function useStudioSave({
         fields: consent.personalFields.filter((id) => !before.has(id)),
         refused: refusal,
       });
+      // Handled: what the banner said about an earlier attempt (netrics
+      // out of reach, the server's word) is no longer true (Task 8
+      // re-review N1). A conflict stays: only Load theirs or a save
+      // settles it.
+      setRefused(null);
+      setUnreachable(false);
       notify({
         kind: "success",
         title: session(request === "save" ? "confirmedSave" : "confirmedCopy"),
