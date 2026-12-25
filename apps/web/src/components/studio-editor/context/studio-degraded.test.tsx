@@ -8,12 +8,16 @@ import { act, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
+import type { DataWidget } from "@/lib/studio-widgets";
+import { click, optionsOf } from "@/test/interact";
+import { accessibleDescription, allByRole, byRole } from "@/test/roles";
 import { initialStudioState } from "@/lib/studio-document";
 import type { GaugeWidget } from "@/lib/studio-gauge";
 import { studioEn } from "@/messages/studio/en";
+import { workspaceEn } from "@/messages/workspace/en";
 
 import { GoalFields } from "../goal-fields";
-import { LegacyFields } from "../inspector/fields/legacy-fields";
+import { MetricDataFields } from "../inspector/fields/metric-fields";
 import { AddWidget } from "../rail/add-widget";
 import {
   CatalogLoadError,
@@ -31,6 +35,7 @@ import {
  */
 
 const t = studioEn.studio.states;
+const retryText = workspaceEn.workspace.routeStates.retry;
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const noop = () => undefined;
@@ -118,7 +123,7 @@ describe("the editor renders and the control shows its load error", () => {
   // the projects read) are the Dashboard tab's: dashboard-tab.test.tsx
   // (Task 18).
 
-  it("currency: the Currency field offers the workspace's and exact currencies only, with the load error", () => {
+  it("currency: the Currency field offers the workspace's and exact currencies only, with the load error", async () => {
     const widget = {
       type: "metric",
       id: ID(11),
@@ -137,26 +142,28 @@ describe("the editor renders and the control shows its load error", () => {
       allResourcesName: "All apps",
       options: { showSparkline: true, showChange: false },
     } as DashboardWidget;
-    const html = renderI18n(
+    const value = degraded();
+    ({ unmount } = await mountI18n(
       inStudio(
-        degraded(),
-        <LegacyFields
-          tab="data"
-          props={{
-            widget: widget,
-            workspaceId: ID(3),
-            metrics: [proceeds],
-            images: [],
-            timeZone: "UTC",
-            currency: { displayCurrency: "EUR", convertible: [] },
-            dispatch: noop,
-          }}
+        value,
+        <MetricDataFields
+          widget={widget as DataWidget}
+          metric={proceeds}
+          metrics={[proceeds]}
+          workspaceId={ID(3)}
+          currency={{ displayCurrency: "EUR", convertible: [] }}
+          dispatch={noop}
         />,
       ),
-    );
-    expect(html).toContain('<label for="widget-currency">Currency</label>');
-    expect(html).not.toContain("Converted to");
-    expect(html).toContain(t.currencyFailed);
+    ));
+    const currency = byRole("combobox", "Currency");
+    expect(accessibleDescription(currency)).toContain(t.currencyFailed);
+    expect(
+      (await optionsOf(currency)).some((name) => name.includes("Converted to")),
+    ).toBe(false);
+    // App or site's list failed here too: the Currency's is the last.
+    await click(allByRole("button", retryText).at(-1)!);
+    expect(value.catalogs.currency.retry).toHaveBeenCalled();
   });
 
   it("currency: a widget converted into a currency keeps it while the conversion list cannot be read, and gets the full list back with Try again", async () => {
@@ -200,40 +207,30 @@ describe("the editor renders and the control shows its load error", () => {
     const panel = (value: StudioContextValue, convertible: string[]) =>
       inStudio(
         value,
-        <LegacyFields
-          tab="data"
-          props={{
-            widget: converted,
-            workspaceId: ID(3),
-            metrics: [proceeds],
-            images: [],
-            timeZone: "UTC",
-            currency: { displayCurrency: "EUR", convertible },
-            dispatch: dispatch,
-          }}
+        <MetricDataFields
+          widget={converted as DataWidget}
+          metric={proceeds}
+          metrics={[proceeds]}
+          workspaceId={ID(3)}
+          currency={{ displayCurrency: "EUR", convertible }}
+          dispatch={dispatch}
         />,
       );
     ({ unmount } = await mountI18n(panel(failedValue, [])));
-    const select = () =>
-      globalThis.document.querySelector<HTMLSelectElement>("#widget-currency")!;
-    const options = () =>
-      [...select().options].map((option) => [option.value, option.text]);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    // The currencies are in: the exact ones are offered.
-    expect(options()).toContainEqual([
-      "only:JPY",
+    // The currencies are in: the exact ones are offered, and the stored
+    // conversion stays chosen.
+    const currency = () => byRole("combobox", "Currency");
+    expect(currency().textContent).toContain("Converted to USD");
+    expect(await optionsOf(currency())).toEqual([
+      "Workspace: converted to EUR (≈)",
+      "Converted to USD",
+      expect.stringContaining("USD"),
       expect.stringContaining("JPY"),
     ]);
-    expect(select().value).toBe("convert:USD");
-    expect(options()).toEqual([
-      ["", "Workspace: converted to EUR (≈)"],
-      ["convert:USD", "Converted to USD"],
-      ["only:USD", expect.stringContaining("USD")],
-      ["only:JPY", expect.stringContaining("JPY")],
-    ]);
-    expect(globalThis.document.body.textContent).toContain(t.currencyFailed);
+    expect(accessibleDescription(currency())).toContain(t.currencyFailed);
     // Opening it writes nothing about the currency.
     for (const [action] of dispatch.mock.calls)
       expect(JSON.stringify(action)).not.toMatch(/displayCurrency|currency/);
@@ -250,17 +247,15 @@ describe("the editor renders and the control shows its load error", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    expect(select().value).toBe("convert:USD");
-    expect(options().map(([value]) => value)).toEqual([
-      "",
-      "convert:EUR",
-      "convert:USD",
-      "only:USD",
-      "only:JPY",
+    expect(currency().textContent).toContain("Converted to USD");
+    expect(await optionsOf(currency())).toEqual([
+      "Workspace: converted to EUR (≈)",
+      "Converted to EUR",
+      "Converted to USD",
+      expect.stringContaining("USD"),
+      expect.stringContaining("JPY"),
     ]);
-    expect(globalThis.document.body.textContent).not.toContain(
-      t.currencyFailed,
-    );
+    expect(accessibleDescription(currency())).not.toContain(t.currencyFailed);
     vi.unstubAllGlobals();
   });
 

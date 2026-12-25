@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
+
+import { widgetTargetId } from "../../studio-targets";
+import { allByRole, byRole, queryByRole } from "@/test/roles";
+
+import {
+  ID,
+  click,
+  inspector,
+  mountStudio,
+  settle,
+  stubStudioBrowser,
+  testDashboard,
+  testLoad,
+} from "../test-studio";
+
+/*
+ * A metric binding's filter rows (Task 14, fix round 1, review I1): one
+ * ordered list that never reorders by itself, a row that keeps its place
+ * and the focus when its dimension changes, and the focus moved to the
+ * next sensible place on Add and Remove (spec "Consistency rules").
+ */
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/workspaces/w/dashboards/d/studio",
+  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({}),
+}));
+
+// The values of each dimension, as the breakdown would answer.
+vi.mock("./use-metric-choices", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./use-metric-choices")>()),
+  useDimensionValues: (_: string, __: unknown, dimension: string) => ({
+    values:
+      dimension === "territory"
+        ? [
+            { key: "DE", label: "Germany" },
+            { key: "FR", label: "France" },
+          ]
+        : dimension === "device"
+          ? [{ key: "ios", label: "iPhone" }]
+          : [{ key: "17", label: "17" }],
+    error: null,
+  }),
+}));
+
+let unmount: (() => Promise<void>) | null = null;
+beforeEach(() => stubStudioBrowser());
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+
+const sessions = {
+  connectionId: ID(9),
+  connectionName: "Shop",
+  key: "sessions",
+  name: "Sessions",
+  description: "",
+  kind: "delta",
+  unit: "count",
+  granularity: "day",
+  dimensions: ["territory", "device", "os"],
+  aggregations: ["sum"],
+  better: "higher",
+  role: "primary",
+} as WorkspaceMetric;
+
+const widget = (dimensions: Record<string, string> = {}) =>
+  ({
+    type: "metric",
+    id: ID(11),
+    x: 0,
+    y: 0,
+    w: 4,
+    h: 3,
+    title: null,
+    connectionId: ID(9),
+    metricKey: "sessions",
+    aggregation: "sum",
+    period: "last_30_days",
+    dimensions,
+    displayCurrency: null,
+    resourceName: null,
+    allResourcesName: null,
+    options: { showSparkline: true, showChange: false },
+  }) as DashboardWidget;
+
+async function open(dimensions: Record<string, string> = {}) {
+  const w = widget(dimensions);
+  ({ unmount } = await mountStudio(
+    testDashboard([{ id: ID(2), widgets: [w] }]),
+    testLoad({ metrics: [sessions] }),
+  ));
+  await settle(20);
+  await click(document.getElementById(widgetTargetId(w.id))!);
+}
+
+const filters = () => byRole("group", "Filters", inspector());
+const dimension = (n: number) =>
+  byRole("combobox", `Filter ${n}: dimension`, filters());
+const value = (n: number) =>
+  byRole("combobox", `Filter ${n}: value`, filters());
+const add = () => byRole("button", "Add filter", filters());
+
+/** Opens a Select or Combobox and clicks the option named `name`. */
+async function choose(control: HTMLElement, name: string) {
+  await click(control);
+  const option = allByRole("option", name)[0];
+  if (!option) throw new Error(`no option ${name}`);
+  await click(option);
+  await settle(20);
+}
+
+describe("filter rows keep their place and the focus", () => {
+  it("Add filter puts the focus on the new row's dimension", async () => {
+    await open();
+    await click(add());
+    expect(document.activeElement).toBe(dimension(1));
+    await click(add());
+    expect(document.activeElement).toBe(dimension(2));
+  });
+
+  it("changing a row's dimension keeps the row, its number and the focus", async () => {
+    await open({ territory: "DE" });
+    await choose(dimension(1), "Device");
+    expect(dimension(1).textContent).toContain("Device");
+    expect(document.activeElement).toBe(dimension(1));
+    expect(
+      queryByRole("combobox", "Filter 2: dimension", filters()),
+    ).toBeNull();
+  });
+
+  it("a row whose value is chosen stays where it is", async () => {
+    await open({ device: "ios" });
+    expect(dimension(1).textContent).toContain("Device");
+    await click(add());
+    expect(dimension(2).textContent).toContain("Territory");
+    await choose(value(2), "Germany");
+    // Territory comes before Device among the metric's dimensions, but
+    // the row the person filled stays second.
+    expect(dimension(1).textContent).toContain("Device");
+    expect(dimension(2).textContent).toContain("Territory");
+    expect(value(2).textContent).toContain("Germany");
+  });
+
+  it("Remove moves the focus to the next row, else the previous one, else Add filter", async () => {
+    await open({ territory: "DE", device: "ios" });
+    await click(add());
+    expect(allByRole("button", /^Remove filter/, filters())).toHaveLength(3);
+    // The first: the next row (now Filter 1) takes the focus.
+    await click(byRole("button", "Remove filter 1", filters()));
+    expect(dimension(1).textContent).toContain("Device");
+    expect(document.activeElement).toBe(dimension(1));
+    // The last: the previous row.
+    await click(byRole("button", "Remove filter 2", filters()));
+    expect(document.activeElement).toBe(dimension(1));
+    // The only one: Add filter.
+    await click(byRole("button", "Remove filter 1", filters()));
+    expect(
+      queryByRole("combobox", "Filter 1: dimension", filters()),
+    ).toBeNull();
+    expect(document.activeElement).toBe(add());
+  });
+});

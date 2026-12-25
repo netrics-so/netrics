@@ -75,12 +75,15 @@ function useLoaded<T>(
 export function useResources(
   workspaceId: string,
   metric: WorkspaceMetric | undefined,
+  /** A new value loads them again (after a failure: "Try again"). */
+  revision = 0,
 ): {
   resources: TileResources | null;
   noun: ResourceNoun | null;
   error: string | null;
 } {
-  const key = metric && hasResources(metric) ? metricIdOf(metric) : "";
+  const key =
+    metric && hasResources(metric) ? `${metricIdOf(metric)}|${revision}` : "";
   const loaded = useLoaded(key, () =>
     listMetricResources(workspaceId, {
       connectionId: metric!.connectionId,
@@ -145,6 +148,8 @@ export function useDimensionValues(
     dimensions: Readonly<Record<string, string>>;
   },
   dimension: string,
+  /** A new value loads them again (after a failure: "Try again"). */
+  revision = 0,
 ): { values: DimensionValue[] | null; error: string | null } {
   const { [dimension]: _own, ...others } = binding.dimensions;
   const request = {
@@ -159,7 +164,7 @@ export function useDimensionValues(
       ? { displayCurrency: binding.displayCurrency }
       : {}),
   };
-  const key = JSON.stringify(request);
+  const key = `${JSON.stringify(request)}|${revision}`;
   const loaded = useLoaded(key, () =>
     queryMetricBreakdown(workspaceId, request),
   );

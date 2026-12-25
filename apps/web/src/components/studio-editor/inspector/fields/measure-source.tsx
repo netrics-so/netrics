@@ -39,7 +39,7 @@ import {
   InteractionField,
   type ModelMeasureWidget,
 } from "./measure-view";
-import { MeasureExclusions } from "./table-mappings";
+import { FilterExclusions } from "./filter-exclusions";
 import { dimensionFields, WidgetFilterField } from "./widget-filter";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
@@ -379,7 +379,7 @@ export function ModelMeasureDataFields({
         onHeld={props.onFilterDraftChange}
         onApply={(filter) => update({ filter })}
       />
-      <MeasureExclusions
+      <FilterExclusions
         filters={filters}
         exclusions={widget.binding.exclusions}
         onChange={(exclusions) => update({ exclusions })}

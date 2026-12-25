@@ -33,7 +33,8 @@ import { followEditedValue } from "./measure-formats";
 import { GroupByField, LimitField } from "./measure-query";
 import type { MeasureFieldsProps } from "./measure-source";
 import { InteractionField, limitForView, ViewField } from "./measure-view";
-import { MeasureExclusions, TableFilterMappings } from "./table-mappings";
+import { FilterExclusions } from "./filter-exclusions";
+import { TableFilterMappings } from "./table-mappings";
 import { TablePeriodFields, TableValuesField } from "./table-values";
 import { TableVersionField } from "./table-version";
 import { useTablePick, type TablePickInput } from "./use-table-pick";
@@ -324,7 +325,7 @@ export function TableMeasureDataFields({
               onChange={pick.setFilters}
             />
           ) : null}
-          <MeasureExclusions
+          <FilterExclusions
             filters={filters}
             exclusions={binding.exclusions}
             onChange={(exclusions) => update({ exclusions })}

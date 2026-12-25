@@ -235,7 +235,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       rowsShown: "Zeilen: {count}",
       rowsHelp:
         "Die größten Gruppen. Ein Bildschirm zeigt die Zeilen, die passen, und sagt, wie viele.",
-      showOthers: "Zeile „Andere“ mit dem Rest zusammengefasst",
       goal: "Ziel",
       goalHelp:
         "Das Ziel und sein Fortschritt in diesem Zeitraum, wie auf der Seite Ziele.",
@@ -250,16 +249,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       numerator: "Zähler",
       denominator: "Nenner",
       sharedPeriod: "Beide Seiten nutzen den Zeitraum des Zählers.",
-      compare: "Verhältnis",
-      format: "Format",
-      formatPercent: "Prozent (32,7 %)",
-      formatRatio: "Zahl oder Betrag (4,62; 0,42 €)",
-      formatHelp:
-        "Prozent braucht zwei Seiten ohne Währung; ein Betrag geteilt durch eine Anzahl ist ein Betrag pro Stück.",
-      ratioLabel: "Bezeichnung",
-      ratioLabelPlaceholder: "Verhältnis",
-      ratioLabelHelp: "Neben dem Verhältnis, z. B. „Conversion“.",
-      compareChange: "Veränderung zum vorherigen Zeitraum",
       all: "Alle",
       filter: "Filter",
       filterChip: "{name} = {value}",
@@ -282,10 +271,6 @@ export const studioDe: Catalog<typeof studioEn> = {
         "Bis zu {max}. Quellen, die Aufmerksamkeit brauchen, stehen oben; eine neue Quelle kommt bei „Alle Quellen“ von selbst dazu.",
       noSources: "Noch keine Quellen verbunden.",
       showAge: "Alter anzeigen",
-      showChange: "Veränderung zum vorherigen Zeitraum",
-      sparkline: "Sparkline",
-      showPrevious: "Vorheriger Zeitraum (gestrichelt)",
-      axisLabels: "Achsenbeschriftungen",
       text: "Text",
       textHelp:
         "# und ## beginnen Überschriften, **fett**, *kursiv*; eine leere Zeile beginnt einen Absatz. Links und HTML erscheinen so, wie du sie tippst.",
@@ -343,7 +328,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       noReviewShown: "Gerade wird keine Bewertung gezeigt.",
     },
     compareMeasure: {
-      legend: "Wiederverwendbare Kennzahl",
       intro:
         "Speichere dieses Verhältnis als Kennzahl unter Daten & Kennzahlen, damit andere Dashboards dieselbe Definition nutzen können.",
       nameLabel: "Name der Kennzahl",
@@ -351,8 +335,6 @@ export const studioDe: Catalog<typeof studioEn> = {
         "Benennt das Modell, sein Verhältnis und die erzeugte Aufbereitung.",
       preview: "Als Kennzahl speichern…",
       previewing: "Wird geprüft…",
-      blockedSave:
-        "Zum Speichern als Kennzahl brauchst du die Berechtigung „Daten veröffentlichen“ (Bearbeiter, Admins und Inhaber haben sie). Frag jemanden mit dieser Berechtigung.",
       willCreate: "Das wird erstellt:",
       preparationLine:
         "Aufbereitung „{name}“ ({steps} Schritte), veröffentlicht",
@@ -403,7 +385,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       publishedHelp:
         "Nutze seine Kennzahlen in diesem Widget. Bildschirme zeigen die Änderung erst, wenn du das Dashboard speicherst, und du kannst jederzeit zu den Metriken zurück.",
       bind: "Kennzahl in diesem Widget nutzen",
-      boundLegend: "Kennzahl",
       boundAs: "Nutzt die Kennzahl {measure} aus {model}",
       openBoundModel: "Modell öffnen",
       boundHelp:
@@ -924,6 +905,92 @@ export const studioDe: Catalog<typeof studioEn> = {
       problems: "Probleme",
     },
     fields: {
+      /**
+       * The metric family's fields: metric, line, bar and table (web UI
+       * redesign, stage 5, Task 14).
+       */
+      metric: {
+        source: "Quelle",
+        sourceSearch: "Quellen durchsuchen",
+        sourceEmpty: "Keine Quelle passt.",
+        sourceRemoved: "Entfernte Verbindung",
+        metric: "Metrik",
+        metricSearch: "Metriken durchsuchen",
+        metricEmpty: "Keine Metrik passt.",
+        notAvailable: "{name} (nicht verfügbar)",
+        barMetrics:
+          "Balkendiagramme bieten Metriken an, die sich aufschlüsseln lassen.",
+        tableMetrics:
+          "Tabellen bieten Metriken an, die sich aufschlüsseln lassen.",
+        aggregation: "Aggregation",
+        period: "Zeitraum",
+        resourceSearch: "{plural} durchsuchen",
+        resourceEmpty: "Nichts passt.",
+        resourceHelp:
+          "Alle {count} {plural} von {connection} zusammengezählt oder eine(s) davon.",
+        resourcesLoading: "{plural} werden geladen…",
+        theConnection: "der Verbindung",
+        currency: "Währung",
+        convertedGroup: "Umgerechnet mit EZB-Referenzkursen (≈)",
+        convertedTo: "Umgerechnet in {currency}",
+        exactGroup: "Eine Währung, exakt",
+        loadingCurrencies: "Währungen werden geladen…",
+        onlyCurrency: "Nur Beträge in {currency}, exakt.",
+        approximate:
+          "Ungefähr: Jeder Tag wird zum EZB-Referenzkurs dieses Tages umgerechnet. Währungen ohne Kurs werden getrennt gezeigt.",
+        largestCurrency:
+          "Beträge in verschiedenen Währungen werden nicht addiert: Das Widget zeigt die größte.",
+        filters: "Filter",
+        filtersHelp:
+          "Zähle nur, was diese Werte hat: je einen der größten Werte.",
+        addFilter: "Filter hinzufügen",
+        everyDimension: "Jede Dimension dieser Metrik hat schon einen Filter.",
+        filterDimension: "Filter {number}: Dimension",
+        filterValue: "Filter {number}: Wert",
+        valuePlaceholder: "Wert wählen",
+        searchValues: "Werte durchsuchen",
+        noValue: "Kein Wert passt.",
+        valuesLoading: "Werte werden geladen…",
+        valuesStatus:
+          "{count, plural, =0 {Keine Werte in diesem Zeitraum} one {Der eine Wert in diesem Zeitraum} other {Die # größten Werte in diesem Zeitraum}}",
+        removeFilter: "Filter {number} entfernen",
+        groupBy: "Gruppieren nach",
+        bars: "Balken",
+        barsHelp:
+          "3 bis 10: die größten Gruppen, der Rest zusammengefasst als „Andere“.",
+        rows: "Zeilen",
+        rowsHelp:
+          "3 bis 10: die größten Gruppen. Ein Bildschirm zeigt die Zeilen, die passen, und sagt, wie viele.",
+        increase: "Erhöhen",
+        decrease: "Verringern",
+        showChange: "Veränderung zum vorherigen Zeitraum",
+        sparkline: "Sparkline",
+        showPrevious: "Vorheriger Zeitraum (gestrichelt)",
+        axisLabels: "Achsenbeschriftungen",
+        showOthers: "Zeile „Andere“ mit dem Rest zusammengefasst",
+      },
+      /** A compare widget's fields (web UI redesign, stage 5, Task 14). */
+      compare: {
+        top: "Oben",
+        topHelp: "Der Zähler: was gezählt wird.",
+        bottom: "Unten",
+        bottomHelp: "Der Nenner: wodurch geteilt wird.",
+        sharedPeriod: "Beide Seiten nutzen diesen Zeitraum.",
+        showAs: "Anzeigen als",
+        percent: "Prozent",
+        ratio: "Verhältnis",
+        showAsHelp:
+          "Prozent (32,7 %) braucht zwei Seiten ohne Währung; ein Verhältnis (4,62; 0,42 €) aus einem Betrag geteilt durch eine Anzahl ist ein Betrag pro Stück.",
+        ratioLabel: "Bezeichnung",
+        ratioLabelPlaceholder: "Verhältnis",
+        ratioLabelHelp: "Neben dem Verhältnis, z. B. „Conversion“.",
+        change: "Veränderung zum vorherigen Zeitraum",
+        saveTitle: "Als Kennzahl speichern",
+        noPublish: "Deine Rolle kann keine Kennzahlen veröffentlichen.",
+        pinFirst: "Wähl zuerst eine Währung.",
+        nameFirst: "Gib der Kennzahl zuerst einen Namen.",
+        boundTitle: "Kennzahl",
+      },
       /** A measure widget's fields (web UI redesign, stage 5, Task 15). */
       measure: {
         source: "Quelle",

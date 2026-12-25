@@ -27,18 +27,22 @@ type Tabs = {
   style: readonly FieldGroup[];
 };
 
-/** The metric family's data: the binding, bar and table grouping, exclusions. */
+/** The metric family's data: the binding with its filters, the exclusions. */
 const DATA = ["type", "binding", "exclusions"] as const;
+/** A bar's and a table's: the grouping after the binding (Task 14). */
+const GROUPED = ["type", "binding", "grouping", "exclusions"] as const;
 
 export const WIDGET_TABS: Record<WidgetType, Tabs> = {
   metric: { first: "data", data: DATA, style: ["style"] },
   line: { first: "data", data: DATA, style: ["style"] },
-  bar: { first: "data", data: [...DATA, "grouping"], style: [] },
-  table: { first: "data", data: [...DATA, "grouping"], style: ["style"] },
+  bar: { first: "data", data: GROUPED, style: [] },
+  table: { first: "data", data: GROUPED, style: ["style"] },
+  // Task 14: "Show as" and the ratio label sit in Data, the change in
+  // Style, "Save as measure" last (spec "Per type").
   compare: {
     first: "data",
-    data: ["type", "compare", "exclusions"],
-    style: ["compareOptions"],
+    data: ["type", "compare", "compareFormat", "exclusions", "saveMeasure"],
+    style: ["compareChange"],
   },
   gauge: {
     first: "data",
@@ -61,9 +65,11 @@ export const WIDGET_TABS: Record<WidgetType, Tabs> = {
     data: ["type", "measure"],
     style: ["view", "formats"],
   },
-  items: { first: "data", data: ["type", "items"], style: [] },
-  rows: { first: "data", data: ["type", "rows"], style: [] },
-  state: { first: "data", data: ["type", "state"], style: [] },
+  // Task 14: the exclusions are a group of their own (one component for
+  // every family, `fields/filter-exclusions.tsx`).
+  items: { first: "data", data: ["type", "items", "exclusions"], style: [] },
+  rows: { first: "data", data: ["type", "rows", "exclusions"], style: [] },
+  state: { first: "data", data: ["type", "state", "exclusions"], style: [] },
   text: { first: "content", data: ["type", "text"], style: [] },
   clock: { first: "content", data: ["type", "clock"], style: [] },
   countdown: { first: "content", data: ["type", "countdown"], style: [] },

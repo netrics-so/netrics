@@ -230,7 +230,6 @@ export const studioEn = {
       rowsShown: "Rows: {count}",
       rowsHelp:
         "The largest groups. A screen shows the rows that fit and says how many.",
-      showOthers: "“Others” row with the rest added up",
       /** Goal widgets (ADR 0019 section 5). */
       goal: "Goal",
       goalHelp: "The goal and its progress this period, as on the Goals page.",
@@ -245,16 +244,6 @@ export const studioEn = {
       numerator: "Numerator",
       denominator: "Denominator",
       sharedPeriod: "Both sides use the numerator’s period.",
-      compare: "Ratio",
-      format: "Format",
-      formatPercent: "Percent (32.7 %)",
-      formatRatio: "Number or amount (4.62, €0.42)",
-      formatHelp:
-        "Percent needs two sides without currency; an amount over a count is an amount per unit.",
-      ratioLabel: "Ratio label",
-      ratioLabelPlaceholder: "ratio",
-      ratioLabelHelp: "Beside the ratio, e.g. “conversion”.",
-      compareChange: "Change against the previous period",
       all: "All",
       filter: "Filter",
       filterChip: "{name} = {value}",
@@ -278,10 +267,6 @@ export const studioEn = {
         "Up to {max}. Sources that need attention are listed first; a new source joins “All sources” by itself.",
       noSources: "No sources connected yet.",
       showAge: "Show age",
-      showChange: "Change against the previous period",
-      sparkline: "Sparkline",
-      showPrevious: "Previous period (dashed)",
-      axisLabels: "Axis labels",
       text: "Text",
       textHelp:
         "# and ## start headings, **bold**, *italic*; an empty line starts a paragraph. Links and HTML show as typed.",
@@ -339,15 +324,12 @@ export const studioEn = {
       noReviewShown: "No review is shown right now.",
     },
     compareMeasure: {
-      legend: "Reusable measure",
       intro:
         "Save this ratio as a measure in Data & measures, so other dashboards can use the same definition.",
       nameLabel: "Measure name",
       nameHelp: "Names the model, its ratio and the generated preparation.",
       preview: "Save as measure…",
       previewing: "Checking…",
-      blockedSave:
-        "Saving as a measure needs the “publish data” permission (editors, admins and owners have it). Ask someone with it.",
       willCreate: "This creates:",
       preparationLine: "Preparation “{name}” ({steps} steps), published",
       modelLine: "Model “{name}”, saved as a draft",
@@ -395,7 +377,6 @@ export const studioEn = {
       publishedHelp:
         "Use its measures in this widget. Screens show the change only after you save the dashboard, and you can go back to the metrics at any time.",
       bind: "Use the measure in this widget",
-      boundLegend: "Measure",
       boundAs: "Uses measure {measure} from {model}",
       openBoundModel: "Open the model",
       boundHelp:
@@ -907,6 +888,89 @@ export const studioEn = {
       problems: "Problems",
     },
     fields: {
+      /**
+       * The metric family's fields: metric, line, bar and table (web UI
+       * redesign, stage 5, Task 14).
+       */
+      metric: {
+        source: "Source",
+        sourceSearch: "Search sources",
+        sourceEmpty: "No source matches.",
+        sourceRemoved: "Removed connection",
+        metric: "Metric",
+        metricSearch: "Search metrics",
+        metricEmpty: "No metric matches.",
+        notAvailable: "{name} (not available)",
+        barMetrics: "Bar charts list metrics that can be broken down.",
+        tableMetrics: "Tables list metrics that can be broken down.",
+        aggregation: "Aggregation",
+        period: "Period",
+        resourceSearch: "Search {plural}",
+        resourceEmpty: "Nothing matches.",
+        resourceHelp:
+          "All {count} {plural} of {connection} added up, or one of them.",
+        resourcesLoading: "Loading {plural}…",
+        theConnection: "the connection",
+        currency: "Currency",
+        convertedGroup: "Converted with ECB reference rates (≈)",
+        convertedTo: "Converted to {currency}",
+        exactGroup: "One currency, exact",
+        loadingCurrencies: "Loading currencies…",
+        onlyCurrency: "Only amounts in {currency}, exact.",
+        approximate:
+          "Approximate: each day converted at that day's ECB reference rate. Currencies without a rate are shown apart.",
+        largestCurrency:
+          "Amounts are not added up across currencies: the widget shows the largest one.",
+        filters: "Filters",
+        filtersHelp:
+          "Count only what has these values: one of the largest each.",
+        addFilter: "Add filter",
+        everyDimension: "Every dimension of this metric has a filter.",
+        filterDimension: "Filter {number}: dimension",
+        filterValue: "Filter {number}: value",
+        valuePlaceholder: "Choose a value",
+        searchValues: "Search values",
+        noValue: "No value matches.",
+        valuesLoading: "Loading values…",
+        valuesStatus:
+          "{count, plural, =0 {No values this period} one {The one value this period} other {The # largest values this period}}",
+        removeFilter: "Remove filter {number}",
+        groupBy: "Group by",
+        bars: "Bars",
+        barsHelp: "3 to 10: the largest groups, the rest added up as “Others”.",
+        rows: "Rows",
+        rowsHelp:
+          "3 to 10: the largest groups. A screen shows the rows that fit and says how many.",
+        increase: "Increase",
+        decrease: "Decrease",
+        showChange: "Change against the previous period",
+        sparkline: "Sparkline",
+        showPrevious: "Previous period (dashed)",
+        axisLabels: "Axis labels",
+        showOthers: "“Others” row with the rest added up",
+      },
+      /** A compare widget's fields (web UI redesign, stage 5, Task 14). */
+      compare: {
+        top: "Top",
+        topHelp: "The numerator: what is counted.",
+        bottom: "Bottom",
+        bottomHelp: "The denominator: what it is divided by.",
+        sharedPeriod: "Both sides use this period.",
+        showAs: "Show as",
+        percent: "Percent",
+        ratio: "Ratio",
+        showAsHelp:
+          "Percent (32.7 %) needs two sides without currency; a ratio (4.62, €0.42) of an amount over a count is an amount per unit.",
+        ratioLabel: "Ratio label",
+        ratioLabelPlaceholder: "ratio",
+        ratioLabelHelp: "Beside the ratio, e.g. “conversion”.",
+        change: "Change against the previous period",
+        saveTitle: "Save as measure",
+        noPublish: "Your role cannot publish measures.",
+        pinFirst: "Choose a currency first.",
+        nameFirst: "Name the measure first.",
+        boundTitle: "Measure",
+      },
       /** A measure widget's fields (web UI redesign, stage 5, Task 15). */
       measure: {
         source: "Source",

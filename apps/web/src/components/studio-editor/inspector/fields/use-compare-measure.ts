@@ -32,7 +32,7 @@ import { useCurrencies } from "./use-metric-choices";
 import type {
   CompareMeasureBoundViewProps,
   CompareMeasureSaveViewProps,
-} from "../../compare-measure-fields";
+} from "./compare-measure";
 
 /** Where saving a compare widget as a measure stands. */
 export type SaveFlow =

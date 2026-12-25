@@ -26,8 +26,6 @@ import {
   withStateField,
 } from "@/lib/studio-state";
 
-import { FilterExclusions } from "./inspector/fields/filter-exclusions";
-
 type StateWidget = Extract<DashboardWidget, { type: "state" }>;
 
 /**
@@ -96,12 +94,6 @@ export function StateFields({
   const model = models.find(
     (model) => model.modelId === widget.binding.modelId,
   );
-  const update = (patch: Partial<StateWidget["binding"]>) =>
-    dispatch({
-      type: "updateWidget",
-      widgetId: widget.id,
-      patch: { binding: { ...widget.binding, ...patch } },
-    });
   /** Sets or clears an optional dimension. */
   const optional = (
     key: "changedAtDimensionId" | "rolledBackDimensionId",
@@ -334,11 +326,6 @@ export function StateFields({
           ))}
         </fieldset>
       ) : null}
-      <FilterExclusions
-        filters={filters}
-        exclusions={widget.binding.exclusions}
-        onChange={(exclusions) => update({ exclusions })}
-      />
     </fieldset>
   );
 }
