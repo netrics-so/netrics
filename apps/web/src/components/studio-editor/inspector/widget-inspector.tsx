@@ -324,44 +324,45 @@ export function WidgetInspector({
           </>
         }
       >
-        <TabsContent
-          value="data"
-          keepMounted
-          ref={dataPanel}
-          className="flex flex-col gap-4"
-        >
-          <TypeField {...props} id="inspector-widget-type" />
-          <LegacyFields tab="data" props={props} />
+        <TabsContent value="data" keepMounted ref={dataPanel}>
+          <div className="flex flex-col gap-4">
+            <TypeField {...props} id="inspector-widget-type" />
+            <LegacyFields tab="data" props={props} />
+          </div>
         </TabsContent>
-        <TabsContent value="style" keepMounted className="flex flex-col gap-4">
-          {hasLegacyFields(widget.type, "style") ? (
-            <LegacyFields tab="style" props={props} />
-          ) : (
-            <p className="m-0 text-[13px] leading-5 text-ink-muted">
-              {t("noStyle")}
-            </p>
-          )}
+        <TabsContent value="style" keepMounted>
+          <div className="flex flex-col gap-4">
+            {hasLegacyFields(widget.type, "style") ? (
+              <LegacyFields tab="style" props={props} />
+            ) : (
+              <p className="m-0 text-[13px] leading-5 text-ink-muted">
+                {t("noStyle")}
+              </p>
+            )}
+          </div>
         </TabsContent>
-        <TabsContent value="layout" keepMounted className="flex flex-col gap-4">
-          {slide ? (
-            <LayoutTab
-              key={widget.id}
-              widget={widget}
-              slide={slide}
-              primaryFormat={model.primaryFormat}
-              customFormat={customFormat}
-              dispatch={dispatch}
-              onPage={(page) => {
-                format.formatDispatch({ type: "page", page });
-                format.announceTarget(format.formatView.target, page);
-              }}
-              label={preview?.label ?? ""}
-              unreadable={props.unreadable}
-              fontScale={fontScale}
-              showHeader={draft.settings.showHeader}
-              timeZone={studio.timeZone}
-            />
-          ) : null}
+        <TabsContent value="layout" keepMounted>
+          <div className="flex flex-col gap-4">
+            {slide ? (
+              <LayoutTab
+                key={widget.id}
+                widget={widget}
+                slide={slide}
+                primaryFormat={model.primaryFormat}
+                customFormat={customFormat}
+                dispatch={dispatch}
+                onPage={(page) => {
+                  format.formatDispatch({ type: "page", page });
+                  format.announceTarget(format.formatView.target, page);
+                }}
+                label={preview?.label ?? ""}
+                unreadable={props.unreadable}
+                fontScale={fontScale}
+                showHeader={draft.settings.showHeader}
+                timeZone={studio.timeZone}
+              />
+            ) : null}
+          </div>
         </TabsContent>
       </InspectorPanel>
     </Tabs>

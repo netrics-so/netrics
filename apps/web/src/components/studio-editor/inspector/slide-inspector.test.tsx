@@ -93,7 +93,7 @@ describe("the slide inspector", () => {
         { id: ID(5), name: "Third" },
       ]),
     ));
-    expect(head()).toEqual({ title: "Slide 1", description: "1 of 3 · 20 s" });
+    expect(head()).toEqual({ title: "First", description: "1 of 3 · 20 s" });
     let menu = await openMenu();
     const up = byRole("menuitem", t.moveUp, menu);
     expect(up.getAttribute("aria-disabled")).toBe("true");
@@ -107,7 +107,7 @@ describe("the slide inspector", () => {
     menu = byRole("menu");
     await click(byRole("menuitem", t.moveDown, menu));
     expect(order()).toEqual(["Second", "First", "Third"]);
-    expect(head()).toEqual({ title: "Slide 2", description: "2 of 3 · 20 s" });
+    expect(head()).toEqual({ title: "First", description: "2 of 3 · 20 s" });
     menu = await openMenu();
     await click(byRole("menuitem", t.moveDown, menu));
     expect(order()).toEqual(["Second", "Third", "First"]);

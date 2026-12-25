@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 
-import { useT } from "@/lib/i18n/client";
 import { widgetTypeName } from "@/lib/studio-document";
+import { slideTitle } from "@/lib/studio-widgets";
 
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
@@ -15,14 +15,14 @@ import { familyOf } from "./widget-tabs";
 
 /**
  * The inspector's title, as its panel heads it: the widget's type, else
- * the slide ("Slide 3"). The tablet's sheet shows it beside its handle.
+ * the slide (its name, or "Slide 3"). The tablet's sheet shows it beside
+ * its handle.
  */
 export function useInspectorTitle(): string {
   const { locale } = useStudio();
-  const rail = useT("studio.rail");
   const { widget, slide, slideIndex } = useStudioModelContext();
   if (widget) return widgetTypeName(widget.type, locale);
-  return slide ? rail("slide", { number: Math.max(0, slideIndex) + 1 }) : "";
+  return slide ? slideTitle(slide, Math.max(0, slideIndex), locale) : "";
 }
 
 /** The widget inspector's tab for the Studio's tab, null for a slide's. */

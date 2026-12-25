@@ -20,6 +20,7 @@ import { STUDIO_LIMITS } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
 import type { StudioSlide } from "@/lib/studio-document";
+import { slideTitle } from "@/lib/studio-widgets";
 
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
@@ -58,11 +59,12 @@ export function SlideInspector({
   const t = useT("studio.inspector");
   const rail = useT("studio.rail");
   const session = useT("studio.session");
-  const { inspectorTab, setInspectorTab } = useStudio();
+  const { inspectorTab, setInspectorTab, locale } = useStudio();
   const { draft, slideIndex, dispatch, problems } = useStudioModelContext();
   const count = draft.slides.length;
   const index = Math.max(0, slideIndex);
-  const title = rail("slide", { number: index + 1 });
+  // Its name, else "Slide 3" (as the rail and the sheet name it).
+  const title = slideTitle(slide, index, locale);
   const seconds = slide.durationSeconds ?? draft.settings.defaultSlideSeconds;
   const own = problems.filter((problem) => problem.slideId === null);
   const tab = slideInspectorTab(inspectorTab);
@@ -161,17 +163,23 @@ export function SlideInspector({
           </TabsList>
         }
       >
-        <TabsContent value="slide" className="flex flex-col gap-4">
-          <SlideTab key={slide.id} slide={slide} index={index} />
+        <TabsContent value="slide">
+          <div className="flex flex-col gap-4">
+            <SlideTab key={slide.id} slide={slide} index={index} />
+          </div>
         </TabsContent>
-        <TabsContent value="filters" className="flex flex-col gap-4">
-          <LegacyFiltersTab />
+        <TabsContent value="filters">
+          <div className="flex flex-col gap-4">
+            <LegacyFiltersTab />
+          </div>
         </TabsContent>
-        <TabsContent value="dashboard" className="flex flex-col gap-4">
-          {own.length > 0 ? (
-            <StudioProblems problems={own} title={session("problems")} />
-          ) : null}
-          <LegacyDashboardTab />
+        <TabsContent value="dashboard">
+          <div className="flex flex-col gap-4">
+            {own.length > 0 ? (
+              <StudioProblems problems={own} title={session("problems")} />
+            ) : null}
+            <LegacyDashboardTab />
+          </div>
         </TabsContent>
       </InspectorPanel>
     </Tabs>
