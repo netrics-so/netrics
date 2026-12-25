@@ -54,7 +54,13 @@ export const WIDGET_TABS: Record<WidgetType, Tabs> = {
     style: [],
   },
   status: { first: "data", data: ["type", "sources", "showAge"], style: [] },
-  measure: { first: "data", data: ["type", "measure"], style: [] },
+  // Task 15: the View and the number formats are groups of their own,
+  // in Style (spec "Per type").
+  measure: {
+    first: "data",
+    data: ["type", "measure"],
+    style: ["view", "formats"],
+  },
   items: { first: "data", data: ["type", "items"], style: [] },
   rows: { first: "data", data: ["type", "rows"], style: [] },
   state: { first: "data", data: ["type", "state"], style: [] },

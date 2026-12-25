@@ -97,10 +97,8 @@ export function useStudioBanner(): ReactNode {
     () => unfinished.items,
     () => noItems,
   );
-  const extra = unfinishedIssues(
-    liveUnfinished(items, state.draft.slides),
-    session,
-  );
+  const held = liveUnfinished(items, state.draft.slides);
+  const extra = unfinishedIssues(held, session);
   const refusedProblems =
     save.refused?.kind === "problems" &&
     (problems.length > 0 || extra.length > 0);
@@ -173,7 +171,12 @@ export function useStudioBanner(): ReactNode {
       </p>
     ) : save.refused?.kind === "problems" && extra.length > 0 ? (
       <div className="mt-2 flex flex-col gap-2 text-ink">
-        <StudioProblems problems={[]} extra={extra} title={t("copyFixFirst")} />
+        <StudioProblems
+          problems={[]}
+          extra={extra}
+          held={held}
+          title={t("copyFixFirst")}
+        />
       </div>
     ) : null;
   if (kind === "conflict")
@@ -235,6 +238,7 @@ export function useStudioBanner(): ReactNode {
       ) : (
         <div className="mt-2 flex flex-col gap-2 text-ink">
           <StudioProblems
+            held={held}
             problems={problems}
             extra={extra}
             title={t("refusedText")}

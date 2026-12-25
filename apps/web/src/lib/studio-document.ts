@@ -217,7 +217,17 @@ export type StudioAction =
    * when the widget is placed (#1022).
    */
   | { type: "addWidget"; widget: NewWidget; addMappings?: AddedMapping[] }
-  | { type: "updateWidget"; widgetId: string; patch: WidgetPatch }
+  /**
+   * `dataFilters`: the shared filters as the change leaves them (the
+   * mappings proposed for a table the widget now reads), applied in the
+   * same edit, so one Undo takes both back (#1016).
+   */
+  | {
+      type: "updateWidget";
+      widgetId: string;
+      patch: WidgetPatch;
+      dataFilters?: DashboardDataFilter[];
+    }
   | { type: "deleteWidget"; widgetId: string }
   /**
    * A finished drag on the canvas: one undo step, refused on overlap. With
@@ -1037,6 +1047,95 @@ function mapSlide(
   };
 }
 
+/**
+ * The draft with `patch` applied to its settings; new shared filters also
+ * trim each slide's scope and each widget's exclusions and interaction to
+ * the filters that still exist.
+ */
+function withSettings(
+  draft: StudioDocument,
+  patch: Partial<DashboardSettings>,
+): StudioDocument {
+  return {
+    ...draft,
+    settings: { ...draft.settings, ...patch },
+    ...(patch.dataFilters
+      ? {
+          slides: draft.slides.map((slide) => ({
+            ...slide,
+            // A slide keeps its scope of filters that still exist
+            // with the same type and control (#707).
+            scope: keptScope(
+              slide.scope,
+              draft.settings.dataFilters ?? [],
+              patch.dataFilters!,
+            ),
+            widgets: slide.widgets.map((widget) => {
+              const ids = new Set(
+                patch.dataFilters!.map((filter) => filter.id),
+              );
+              // A rows widget's exclusions are its binding's (#948).
+              if (widget.type === "rows")
+                return {
+                  ...widget,
+                  binding: {
+                    ...widget.binding,
+                    exclusions: widget.binding.exclusions.filter((exclusion) =>
+                      ids.has(exclusion.filterId),
+                    ),
+                  },
+                };
+              if (widget.type === "state")
+                return {
+                  ...widget,
+                  binding: {
+                    ...widget.binding,
+                    exclusions: widget.binding.exclusions.filter((exclusion) =>
+                      ids.has(exclusion.filterId),
+                    ),
+                  },
+                };
+              if (widget.type === "items")
+                return {
+                  ...widget,
+                  binding: {
+                    ...widget.binding,
+                    exclusions: widget.binding.exclusions.filter((exclusion) =>
+                      ids.has(exclusion.filterId),
+                    ),
+                  },
+                };
+              return widget.type === "measure"
+                ? {
+                    ...widget,
+                    binding: {
+                      ...widget.binding,
+                      exclusions: widget.binding.exclusions.filter(
+                        (exclusion) => ids.has(exclusion.filterId),
+                      ),
+                      // A removed filter can no longer be set by a click.
+                      interaction:
+                        widget.binding.interaction &&
+                        ids.has(widget.binding.interaction.filterId)
+                          ? widget.binding.interaction
+                          : undefined,
+                    },
+                  }
+                : widget.filterExclusions
+                  ? {
+                      ...widget,
+                      filterExclusions: widget.filterExclusions.filter(
+                        (exclusion) => ids.has(exclusion.filterId),
+                      ),
+                    }
+                  : widget;
+            }),
+          })),
+        }
+      : {}),
+  };
+}
+
 /** The entries of a slide's scope whose filter is unchanged in kind. */
 function keptScope(
   scope: StudioSlide["scope"],
@@ -1240,84 +1339,7 @@ function studioReducerOf(newId: () => string) {
         const keys = Object.keys(action.patch).sort().join(",");
         return edit(
           state,
-          {
-            ...draft,
-            settings: { ...draft.settings, ...action.patch },
-            ...(action.patch.dataFilters
-              ? {
-                  slides: draft.slides.map((slide) => ({
-                    ...slide,
-                    // A slide keeps its scope of filters that still exist
-                    // with the same type and control (#707).
-                    scope: keptScope(
-                      slide.scope,
-                      draft.settings.dataFilters ?? [],
-                      action.patch.dataFilters!,
-                    ),
-                    widgets: slide.widgets.map((widget) => {
-                      const ids = new Set(
-                        action.patch.dataFilters!.map((filter) => filter.id),
-                      );
-                      // A rows widget's exclusions are its binding's (#948).
-                      if (widget.type === "rows")
-                        return {
-                          ...widget,
-                          binding: {
-                            ...widget.binding,
-                            exclusions: widget.binding.exclusions.filter(
-                              (exclusion) => ids.has(exclusion.filterId),
-                            ),
-                          },
-                        };
-                      if (widget.type === "state")
-                        return {
-                          ...widget,
-                          binding: {
-                            ...widget.binding,
-                            exclusions: widget.binding.exclusions.filter(
-                              (exclusion) => ids.has(exclusion.filterId),
-                            ),
-                          },
-                        };
-                      if (widget.type === "items")
-                        return {
-                          ...widget,
-                          binding: {
-                            ...widget.binding,
-                            exclusions: widget.binding.exclusions.filter(
-                              (exclusion) => ids.has(exclusion.filterId),
-                            ),
-                          },
-                        };
-                      return widget.type === "measure"
-                        ? {
-                            ...widget,
-                            binding: {
-                              ...widget.binding,
-                              exclusions: widget.binding.exclusions.filter(
-                                (exclusion) => ids.has(exclusion.filterId),
-                              ),
-                              // A removed filter can no longer be set by a click.
-                              interaction:
-                                widget.binding.interaction &&
-                                ids.has(widget.binding.interaction.filterId)
-                                  ? widget.binding.interaction
-                                  : undefined,
-                            },
-                          }
-                        : widget.filterExclusions
-                          ? {
-                              ...widget,
-                              filterExclusions: widget.filterExclusions.filter(
-                                (exclusion) => ids.has(exclusion.filterId),
-                              ),
-                            }
-                          : widget;
-                    }),
-                  })),
-                }
-              : {}),
-          },
+          withSettings(draft, action.patch),
           `settings:${keys}`,
         );
       }
@@ -1495,18 +1517,22 @@ function studioReducerOf(newId: () => string) {
           return state;
         }
         const keys = Object.keys(action.patch).sort().join(",");
-        return edit(
-          state,
-          mapSlide(draft, slide.id, (s) => ({
-            ...s,
-            widgets: s.widgets.map((widget) =>
-              widget.id === action.widgetId
-                ? ({ ...widget, ...action.patch } as DashboardWidget)
-                : widget,
-            ),
-          })),
-          `widget:${action.widgetId}:${keys}`,
-        );
+        const changed = mapSlide(draft, slide.id, (s) => ({
+          ...s,
+          widgets: s.widgets.map((widget) =>
+            widget.id === action.widgetId
+              ? ({ ...widget, ...action.patch } as DashboardWidget)
+              : widget,
+          ),
+        }));
+        // The shared filters it brings (mappings proposed for a table the
+        // widget now reads) join in the same edit: one undo step (#1016).
+        return action.dataFilters
+          ? edit(
+              state,
+              withSettings(changed, { dataFilters: action.dataFilters }),
+            )
+          : edit(state, changed, `widget:${action.widgetId}:${keys}`);
       }
       case "deleteWidget": {
         const slide = draft.slides.find((s) =>

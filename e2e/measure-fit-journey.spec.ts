@@ -4,7 +4,19 @@ import { createModel } from "./support/api.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { canvasGroup, openStudio, studioInspector } from "./support/studio.ts";
+import { studioDe } from "../apps/web/src/messages/studio/de.ts";
+import { studioEn } from "../apps/web/src/messages/studio/en.ts";
+import {
+  canvasGroup,
+  chooseMeasureView,
+  inspectorFields,
+  measureGrouping,
+  measureSource,
+  measureViewControl,
+  openInspectorTab,
+  openStudio,
+  widgetTypeField,
+} from "./support/studio.ts";
 
 /** A published model of installs by app and store: 20 apps in two stores. */
 async function installsModel(page: Page, workspaceId: string): Promise<string> {
@@ -384,33 +396,40 @@ test("a value view shows its grouping in Studio and keeps it across views", asyn
   const canvas = page.locator(".sw-measure").first();
   await expect(canvas.locator(".sw-measure-split li")).toHaveCount(2);
   await canvasGroup(page, locale).getByRole("button").first().click();
-  const fields = studioInspector(page).getByRole("group", {
-    name: t.binding,
+  const split = measureGrouping(page, t.splitBy);
+  const group = measureGrouping(page, t.groupBy);
+  const limit = inspectorFields(page).getByRole("spinbutton", {
+    name: t.limit,
     exact: true,
   });
-  await expect(fields).toBeVisible();
-  const view = fields.getByRole("combobox", { name: t.view, exact: true });
-  const split = fields.getByRole("group", { name: t.splitBy, exact: true });
-  const group = fields.getByRole("group", { name: t.groupBy, exact: true });
-  const limit = fields.getByRole("spinbutton", { name: t.limit, exact: true });
-  await expect(view).toHaveValue("value");
   await expect(split.getByRole("checkbox", { name: "Store" })).toBeChecked();
   await expect(split.getByRole("checkbox", { name: "App" })).not.toBeChecked();
   await expect(split.getByText(t.splitByHelp)).toBeVisible();
   await expect(limit).toHaveValue("2");
+  await openInspectorTab(page, locale, "style");
+  await expect(
+    measureViewControl(page, locale).getByRole("radio", {
+      name: (locale === "de" ? studioDe : studioEn).studio.fields.measure.views
+        .value,
+      exact: true,
+    }),
+  ).toBeChecked();
 
-  // To a table and to a chart: the same grouping.
-  await view.selectOption("table");
-  await expect(group.getByRole("checkbox", { name: "Store" })).toBeChecked();
+  // To a table and to a chart (Style tab): the same grouping (Data tab).
+  await chooseMeasureView(page, locale, "table");
   await expect(canvas.locator("tbody tr")).toHaveCount(2);
-  await view.selectOption("bar");
+  await openInspectorTab(page, locale, "data");
+  await expect(group.getByRole("checkbox", { name: "Store" })).toBeChecked();
+  await chooseMeasureView(page, locale, "bar");
+  await openInspectorTab(page, locale, "data");
   await expect(group.getByRole("radio", { name: "Store" })).toBeChecked();
   // And back: the total with its two lines again.
-  await view.selectOption("value");
-  await expect(split.getByRole("checkbox", { name: "Store" })).toBeChecked();
-  await expect(limit).toHaveValue("2");
+  await chooseMeasureView(page, locale, "value");
   await expect(canvas.locator(".sw-measure-split li")).toHaveCount(2);
   await expect(canvas.locator(".sw-measure-total")).toBeVisible();
+  await openInspectorTab(page, locale, "data");
+  await expect(split.getByRole("checkbox", { name: "Store" })).toBeChecked();
+  await expect(limit).toHaveValue("2");
 
   // The split is a choice: none is a single value, without rows to limit.
   await split.getByRole("checkbox", { name: "Store" }).uncheck();
@@ -419,4 +438,122 @@ test("a value view shows its grouping in Studio and keeps it across views", asyn
   await expect(limit).toHaveCount(0);
   await split.getByRole("checkbox", { name: "Store" }).check();
   await expect(canvas.locator(".sw-measure-split li")).toHaveCount(2);
+});
+
+/**
+ * The Data tab by keyboard alone (web UI redesign, stage 5, Task 15): from
+ * Type, Tab reaches the Source; the Source switches the widget from its
+ * model to a table and back with arrows and Enter, and the focus stays on
+ * it each time (the Source stays in place while the fields below change);
+ * a Select (the value's Field) changes by keys and keeps the focus.
+ */
+test("the measure Data tab works by keyboard alone", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = labels(locale).dashboard;
+  const fieldsT = (locale === "de" ? studioDe : studioEn).studio.fields.measure;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const modelId = await installsModel(page, workspaceId);
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        name: "Installs",
+        slides: [
+          {
+            widgets: [
+              {
+                type: "measure",
+                x: 0,
+                y: 0,
+                w: 4,
+                h: 4,
+                title: "Installs",
+                binding: {
+                  modelId,
+                  measureIds: ["installs"],
+                  groupBy: [],
+                  exclusions: [],
+                },
+                options: { view: "value", limit: 20 },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  const widget = canvasGroup(page, locale).getByRole("button").first();
+  await widget.focus();
+  await page.keyboard.press("Enter");
+  const type = widgetTypeField(page, locale);
+  await expect(type).toBeVisible();
+  const source = measureSource(page, locale);
+  const field = inspectorFields(page).getByRole("combobox", {
+    name: t.table.field,
+    exact: true,
+  });
+  const measures = inspectorFields(page).getByRole("combobox", {
+    name: fieldsT.measures,
+    exact: true,
+  });
+  await type.focus();
+  await page.keyboard.press("Tab");
+  await expect(source).toBeFocused();
+  await expect(measures).toBeVisible();
+
+  /** Opens the Source and moves the highlight onto `option` by arrows. */
+  const chooseByKeys = async (option: RegExp) => {
+    await page.keyboard.press("Enter");
+    const search = page.getByRole("combobox", {
+      name: fieldsT.sourceSearch,
+      exact: true,
+    });
+    await expect(search).toBeFocused();
+    const wanted = page.getByRole("option", { name: option });
+    const id = await wanted.getAttribute("id");
+    for (let step = 0; step < 6; step++) {
+      if ((await search.getAttribute("aria-activedescendant")) === id) break;
+      await page.keyboard.press("ArrowDown");
+    }
+    await expect(search).toHaveAttribute("aria-activedescendant", id!);
+    await page.keyboard.press("Enter");
+  };
+
+  // Model → table: the table's fields show, the focus stays on Source.
+  await chooseByKeys(new RegExp(fieldsT.manual));
+  await expect(field).toBeVisible();
+  await expect(source).toBeFocused();
+
+  // Tab to the value's Field: its link first, then the Select.
+  await page.keyboard.press("Tab");
+  await expect(
+    inspectorFields(page).getByRole("link", { name: t.table.editData }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveText("Installs");
+  await page.keyboard.press("Enter");
+  const rows = page.getByRole("option", { name: t.table.rows, exact: true });
+  await expect(rows).toBeVisible();
+  await page.keyboard.press("Home");
+  await expect(rows).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(field).toHaveAttribute("aria-expanded", "false");
+  await expect(field).toHaveText(t.table.rows);
+  await expect(field).toBeFocused();
+
+  // Back to the model: the Source is two steps back, and keeps the focus.
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(source).toBeFocused();
+  await chooseByKeys(/^Installs$/);
+  await expect(measures).toBeVisible();
+  await expect(source).toBeFocused();
 });

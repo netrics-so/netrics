@@ -13,6 +13,7 @@ import { Icon } from "@netrics/ui/components/icon";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { Input } from "@netrics/ui/components/input";
 import { InspectorPanel } from "@netrics/ui/components/inspector-panel";
+import { FOCUSABLE, focusables } from "@netrics/ui/lib/focusable";
 import {
   Tabs,
   TabsContent,
@@ -40,6 +41,11 @@ import {
 } from "../session/unfinished-texts";
 import type { FormatPlacement } from "../studio-types";
 import { hasLegacyFields, LegacyFields } from "./fields/legacy-fields";
+import {
+  hasWidgetFields,
+  WidgetFields,
+  WidgetFieldsScope,
+} from "./fields/widget-fields";
 import { useWidgetFieldsProps } from "./fields/widget-fields-props";
 import { LayoutTab } from "./layout-tab";
 import { StudioProblems } from "./studio-problems";
@@ -100,7 +106,7 @@ export function positionLine(
  * tab and focuses the field), and Delete, which never asks: the widget
  * goes, the focus moves to the canvas group and the notice offers Undo.
  * The families' fields are today's until Tasks 14 to 17 rebuild them
- * (`legacy-fields.tsx`).
+ * (`legacy-fields.tsx`); a rebuilt family's are in `widget-fields.tsx`.
  */
 export function WidgetInspector({
   widget,
@@ -150,9 +156,18 @@ export function WidgetInspector({
   useEffect(() => {
     if (!focus) return;
     setFocus(null);
-    if (focus.field) document.getElementById(focus.field)?.focus();
-    // An old format editor's partial code, else (a filter formula not
-    // applied, whose field has no id) the Data panel itself.
+    if (focus.field) {
+      // The field, or its first control where it names a group (the
+      // filter's rows-or-formula switch).
+      const target = document.getElementById(focus.field);
+      // The package's list: a radio group's stop is its checked radio.
+      const control = target?.matches(FOCUSABLE)
+        ? target
+        : focusables(target ?? null)[0];
+      (control ?? target)?.focus();
+    }
+    // An old format editor's partial code (rows columns, until Task 16),
+    // else the Data panel itself.
     else if (!reportInvalidFormat(dataPanel.current))
       dataPanel.current?.focus();
   }, [focus]);
@@ -329,23 +344,30 @@ export function WidgetInspector({
           </>
         }
       >
-        <TabsContent value="data" keepMounted ref={dataPanel}>
-          <div className="flex flex-col gap-4">
-            <TypeField {...props} id="inspector-widget-type" />
-            <LegacyFields tab="data" props={props} />
-          </div>
-        </TabsContent>
-        <TabsContent value="style" keepMounted>
-          <div className="flex flex-col gap-4">
-            {hasLegacyFields(widget.type, "style") ? (
-              <LegacyFields tab="style" props={props} />
-            ) : (
-              <p className="m-0 text-[13px] leading-5 text-ink-muted">
-                {t("noStyle")}
-              </p>
-            )}
-          </div>
-        </TabsContent>
+        <WidgetFieldsScope props={props}>
+          <TabsContent value="data" keepMounted ref={dataPanel}>
+            <div className="flex flex-col gap-4">
+              <TypeField {...props} id="inspector-widget-type" />
+              <WidgetFields tab="data" props={props} />
+              <LegacyFields tab="data" props={props} />
+            </div>
+          </TabsContent>
+          <TabsContent value="style" keepMounted>
+            <div className="flex flex-col gap-4">
+              {hasLegacyFields(widget.type, "style") ||
+              hasWidgetFields(widget.type, "style") ? (
+                <>
+                  <WidgetFields tab="style" props={props} />
+                  <LegacyFields tab="style" props={props} />
+                </>
+              ) : (
+                <p className="m-0 text-[13px] leading-5 text-ink-muted">
+                  {t("noStyle")}
+                </p>
+              )}
+            </div>
+          </TabsContent>
+        </WidgetFieldsScope>
         <TabsContent value="layout" keepMounted>
           <div className="flex flex-col gap-4">
             {slide ? (

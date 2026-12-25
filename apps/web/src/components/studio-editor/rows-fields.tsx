@@ -61,7 +61,7 @@ import {
   TableFilterMappings,
   TableSourceSummary,
   TableVersionField,
-} from "./table-measure-fields";
+} from "./rows-source-legacy";
 import {
   usePersonalConfirmation,
   useRowsColumnChecks,

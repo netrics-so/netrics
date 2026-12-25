@@ -7,17 +7,14 @@ import type { WidgetType } from "@netrics/domain";
 
 import { pinnedTableVersions } from "@/lib/dashboard-data-api";
 import { findMetric } from "@/lib/studio-inspector";
-import { isTableMeasureWidget } from "@/lib/studio-tables";
 import type { DataWidget } from "@/lib/studio-widgets";
 
 import { useStudio } from "../../context/studio-context";
 import { useStudioModelContext } from "../../context/studio-model";
 import { ItemsFields } from "../../items-fields";
-import { isModelMeasureWidget, MeasureFields } from "../../measure-fields";
 import { RowsFields } from "../../rows-fields";
 import { SharedFilterEditor } from "../../shared-filters";
 import { StateFields } from "../../state-fields";
-import { TableMeasureFields } from "../../table-measure-fields";
 import { DashboardSettingsPanel } from "../dashboard-settings";
 import { ClockStyleFields } from "./clock-fields";
 import { CompareDataFields, CompareStyleFields } from "./compare-fields";
@@ -155,35 +152,6 @@ export const LEGACY_FIELDS: Partial<Record<WidgetType, readonly LegacyPart[]>> =
       {
         groups: ["compareOptions"],
         render: (props) => <CompareStyleFields {...(props as Of<"compare">)} />,
-      },
-    ],
-    // Task 15: measures, bound to a model or to a table.
-    measure: [
-      {
-        groups: ["measure"],
-        render: (props) => {
-          const { widget } = props;
-          const shared = {
-            filterDraft: props.filterDraft,
-            onFilterDraftChange: props.onFilterDraftChange,
-            models: props.models ?? [],
-            tables: props.tables ?? [],
-            tablesFailed: props.tablesFailed ?? false,
-            connections: props.connections,
-            filters: props.dataFilters ?? [],
-            workspaceId: props.workspaceId,
-            dispatch: props.dispatch,
-          };
-          if (isModelMeasureWidget(widget))
-            return (
-              <MeasureFields key={widget.id} widget={widget} {...shared} />
-            );
-          if (isTableMeasureWidget(widget))
-            return (
-              <TableMeasureFields key={widget.id} widget={widget} {...shared} />
-            );
-          return null;
-        },
       },
     ],
     // Task 16: rows, items and state.

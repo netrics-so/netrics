@@ -1,12 +1,21 @@
 import { expect, test } from "@playwright/test";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { studioDe } from "../apps/web/src/messages/studio/de.ts";
+import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import type { SemanticModelDefinition } from "@netrics/domain";
 import { createModel } from "./support/api.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { canvasGroup, openStudio, studioInspector } from "./support/studio.ts";
+import {
+  canvasGroup,
+  chooseMeasureView,
+  inspectorFields,
+  measureGrouping,
+  openInspectorTab,
+  openStudio,
+} from "./support/studio.ts";
 import { pick } from "./support/select.ts";
 
 /**
@@ -23,6 +32,7 @@ test("a timestamp grouped per day in Studio shows one row per day", async ({
   const locale = testInfo.project.name as Locale;
   const de = locale === "de";
   const t = labels(locale).dashboard;
+  const studio = (locale === "de" ? studioDe : studioEn).studio;
   const { workspaceId } = await startWorkspace(page, locale);
   // Berlin days: 23:30 UTC on 1 November is already 2 November there.
   const zone = await page.request.patch(`/v1/workspaces/${workspaceId}`, {
@@ -126,43 +136,37 @@ test("a timestamp grouped per day in Studio shows one row per day", async ({
   // A row per photo: each has its own second.
   await expect(canvas.locator("tbody tr")).toHaveCount(5);
   await canvasGroup(page, locale).getByRole("button").first().click();
-  const fields = studioInspector(page).getByRole("group", {
-    name: t.binding,
-    exact: true,
-  });
-  const view = fields.getByRole("combobox", { name: t.view, exact: true });
-  const group = fields.getByRole("group", { name: t.groupBy, exact: true });
-  const grain = fields.getByRole("combobox", {
-    name: t.grain.label.replace("{name}", "Taken"),
-    exact: true,
-  });
+  const fields = inspectorFields(page);
+  const group = measureGrouping(page, t.groupBy);
+  const grainOf = (name: string) =>
+    fields.getByRole("combobox", {
+      name: t.grain.label.replace("{name}", name),
+      exact: true,
+    });
+  const grain = grainOf("Taken");
   const taken = group.getByRole("checkbox", { name: "Taken" });
   await expect(taken).toBeChecked();
   // A widget saved per instant (here: made through the API) stays so.
-  await expect(grain).toHaveValue("");
+  await expect(grain).toHaveText(t.grain.none);
   const rows = canvas.locator("tbody tr");
 
   // Ticked in Studio, a timestamp starts per day (#853): three days in
   // Berlin, worded as dates. A date next to it has no grain to start with.
   const firstDay = group.getByRole("checkbox", { name: "Upload day" });
   await firstDay.check();
-  await expect(grain).toHaveValue("");
+  await expect(grain).toHaveText(t.grain.none);
   await taken.uncheck();
   await expect(grain).toHaveCount(0);
   await taken.check();
-  await expect(grain).toHaveValue("day");
-  await expect(
-    fields.getByRole("combobox", {
-      name: t.grain.label.replace("{name}", "Upload day"),
-      exact: true,
-    }),
-  ).toHaveValue("");
+  await expect(grain).toHaveText(t.grain.day);
+  // A date is its own day.
+  await expect(grainOf("Upload day")).toHaveText(t.grain.day);
   await firstDay.uncheck();
-  await expect(grain).toHaveValue("day");
+  await expect(grain).toHaveText(t.grain.day);
   await expect(rows).toHaveCount(3);
   // "Each time" stays a choice, and stays chosen.
   await pick(grain, t.grain.none);
-  await expect(grain).toHaveValue("");
+  await expect(grain).toHaveText(t.grain.none);
   await expect(rows).toHaveCount(5);
 
   // Per day, chosen by hand.
@@ -184,42 +188,53 @@ test("a timestamp grouped per day in Studio shows one row per day", async ({
   await expect(rows.nth(0)).toContainText("4");
   await expect(rows.nth(1)).toContainText(day(9));
 
-  // The grain stays with the grouping across views.
-  await view.selectOption("line");
-  await expect(group.getByRole("radio", { name: "Taken" })).toBeChecked();
-  await expect(grain).toHaveValue("week");
+  // The grain stays with the grouping across views (View: Style tab).
+  await chooseMeasureView(page, locale, "line");
   await expect(canvas.locator(".sw-measure-line")).toBeVisible();
-  await view.selectOption("table");
-  await expect(grain).toHaveValue("week");
+  await openInspectorTab(page, locale, "data");
+  await expect(group.getByRole("radio", { name: "Taken" })).toBeChecked();
+  await expect(grain).toHaveText(t.grain.week);
+  await chooseMeasureView(page, locale, "table");
+  await openInspectorTab(page, locale, "data");
+  await expect(grain).toHaveText(t.grain.week);
   await expect(rows).toHaveCount(2);
 
   // A rolling measure is calculated per day of its date: Studio offers no
   // week or month of that date with it, and takes one back when the
   // measure is added, so the widget never becomes one the server refuses.
-  const measures = fields.getByRole("group", {
-    name: t.measures,
+  const measures = fields.getByRole("combobox", {
+    name: studio.fields.measure.measures,
     exact: true,
   });
+  const toggleMeasure = async (name: string) => {
+    await measures.click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(measures).toHaveAttribute("aria-expanded", "false");
+  };
+  /** Whether the grain list offers `name` (it opens and closes it). */
+  const offered = async (select: typeof grain, name: string) => {
+    await select.click();
+    const option = page.getByRole("option", { name, exact: true });
+    await expect(option).toBeVisible();
+    const disabled = (await option.getAttribute("aria-disabled")) === "true";
+    await page.keyboard.press("Escape");
+    await expect(select).toHaveAttribute("aria-expanded", "false");
+    return !disabled;
+  };
   const uploadDay = group.getByRole("checkbox", { name: "Upload day" });
-  const dayGrain = fields.getByRole("combobox", {
-    name: t.grain.label.replace("{name}", "Upload day"),
-    exact: true,
-  });
+  const dayGrain = grainOf("Upload day");
   const fixedHelp = fields.getByText(
     t.grain.fixed.replace("{name}", "Upload day"),
   );
   await uploadDay.check();
   await pick(dayGrain, t.grain.month);
-  await expect(dayGrain).toHaveValue("month");
+  await expect(dayGrain).toHaveText(t.grain.month);
   await expect(fixedHelp).toHaveCount(0);
-  await measures.getByRole("checkbox", { name: "Photos in 7 days" }).check();
-  await expect(dayGrain).toHaveValue("");
-  await expect(
-    dayGrain.getByRole("option", { name: t.grain.week }),
-  ).toBeDisabled();
-  await expect(
-    dayGrain.getByRole("option", { name: t.grain.month }),
-  ).toBeDisabled();
+  await toggleMeasure("Photos in 7 days");
+  await expect(dayGrain).toHaveText(t.grain.day);
+  expect(await offered(dayGrain, t.grain.week)).toBe(false);
+  expect(await offered(dayGrain, t.grain.month)).toBe(false);
   await expect(fixedHelp).toBeVisible();
   // The preview still has its rows, with the new column.
   await expect(canvas.locator("thead th")).toHaveCount(4);
@@ -227,13 +242,9 @@ test("a timestamp grouped per day in Studio shows one row per day", async ({
   // No refusal in place of the table (a short history is only a notice).
   await expect(canvas.locator('.sw-notice[role="status"]')).toHaveCount(0);
   // The timestamp next to it keeps every choice.
-  await expect(
-    grain.getByRole("option", { name: t.grain.month }),
-  ).toBeEnabled();
-  await measures.getByRole("checkbox", { name: "Photos in 7 days" }).uncheck();
-  await expect(
-    dayGrain.getByRole("option", { name: t.grain.week }),
-  ).toBeEnabled();
+  expect(await offered(grain, t.grain.month)).toBe(true);
+  await toggleMeasure("Photos in 7 days");
+  expect(await offered(dayGrain, t.grain.week)).toBe(true);
   await uploadDay.uncheck();
   await expect(dayGrain).toHaveCount(0);
   await expect(rows).toHaveCount(2);

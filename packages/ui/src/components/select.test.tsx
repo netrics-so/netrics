@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { cleanup, click, mount, press, settle } from "../test/dom";
 
@@ -293,5 +293,80 @@ describe("Select groups and load errors", () => {
     )!;
     expect(popup.textContent).toContain("You may not read the themes.");
     expect(popup.querySelector("button")).toBeNull();
+  });
+});
+
+describe("a controlled Select whose list follows its value", () => {
+  // A saved choice the source lost is listed only while it is chosen
+  // ("total (not in the table)"). Base UI, when the chosen entry leaves
+  // the list, sets the value the Select was mounted with (reason "none");
+  // a controlled Select's value is its caller's, so that is not heard.
+  const listed = (lost: boolean) => [
+    { value: "rows", label: "Rows" },
+    ...(lost ? [{ value: "total", label: "total (not in the table)" }] : []),
+    { value: "amount", label: "Amount" },
+  ];
+  const field = (heard: string[], value: string, lost: boolean) => (
+    <Select
+      aria-label="Field"
+      value={value}
+      options={listed(lost)}
+      onValueChange={(next) => heard.push(next)}
+    />
+  );
+
+  it("a list that drops the chosen entry while open sets nothing of its own", async () => {
+    const heard: string[] = [];
+    // Mounted on Amount, then the saved field is one the table lost.
+    const view = await mount(field(heard, "amount", false));
+    await view.rerender(field(heard, "total", true));
+    await click(document.querySelector('[role="combobox"]')!);
+    // Another value from outside (an Undo, the caller's own choice): the
+    // lost entry leaves the list.
+    await view.rerender(field(heard, "rows", false));
+    await settle(20);
+    expect(heard).toEqual([]);
+    expect(
+      document.querySelector('[data-slot="select-value"]')?.textContent,
+    ).toBe("Rows");
+  });
+
+  it("a choice from the list is still heard, and so is type-ahead on the closed trigger", async () => {
+    const heard: string[] = [];
+    await mount(field(heard, "total", true));
+    const trigger = document.querySelector<HTMLElement>('[role="combobox"]')!;
+    await click(trigger);
+    await click(document.querySelector('[role="option"]')!);
+    expect(heard).toEqual(["rows"]);
+    trigger.focus();
+    await press("a", {}, trigger);
+    await settle(20);
+    expect(heard).toEqual(["rows", "amount"]);
+  });
+
+  it("only a type-ahead key arms it: not a shortcut such as Ctrl+Z", async () => {
+    // A type-ahead key arms the trigger until a timer disarms it. A
+    // shortcut on the focused trigger (the page's Undo) is no type-ahead:
+    // Base UI ignores it, and so must the trigger, scheduling nothing.
+    await mount(field([], "total", true));
+    const trigger = document.querySelector<HTMLElement>('[role="combobox"]')!;
+    trigger.focus();
+    const spy = vi.spyOn(globalThis, "setTimeout");
+    try {
+      for (const init of [
+        { key: "z", ctrlKey: true },
+        { key: "z", metaKey: true },
+        { key: "z", altKey: true },
+        { key: "Z", ctrlKey: true, shiftKey: true },
+      ]) {
+        spy.mockClear();
+        trigger.dispatchEvent(
+          new KeyboardEvent("keydown", { ...init, bubbles: true }),
+        );
+        expect(spy, JSON.stringify(init)).not.toHaveBeenCalled();
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

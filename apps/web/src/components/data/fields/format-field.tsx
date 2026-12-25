@@ -77,29 +77,82 @@ function formatOf(
   }
 }
 
+/**
+ * The text of a format's box and the format it makes, or null while it
+ * makes none (a partial currency code): the ColorField contract.
+ */
+export type FormatTextChange = (
+  text: string,
+  value: FieldFormat | null,
+) => void;
+
 function CurrencyCode({
   value,
   onChange,
   disabled,
+  text: pageText,
+  onTextChange,
+  id,
 }: {
+  id: string | undefined;
   value: Extract<FieldFormat, { kind: "currency" }>;
   onChange: (format: FieldFormat) => void;
   disabled: boolean;
+  text: string | null | undefined;
+  onTextChange: FormatTextChange | undefined;
 }) {
   const t = useT("data"),
     input = useRef<HTMLInputElement>(null);
+  // The page keeps the text (`text` given, null for none held): the box
+  // shows exactly that, else the format's code, and keeps no copy of its
+  // own that could differ; typing reaches the page, which answers in the
+  // same event.
+  const kept = pageText !== undefined;
   const [stored, setDraft] = useState(() => currencyDraft(value.currency));
-  // A code changed from outside resets the box (derived state).
-  const draft = syncCurrencyDraft(stored, value.currency);
-  if (draft !== stored) setDraft(draft);
+  // Without onTextChange, as before: a code changed from outside resets
+  // the box (derived state), and every text is passed on as a format.
+  // With it, a partial code is passed on as text only: the format keeps
+  // its last code, so the box resets only when the code itself changes
+  // from outside (Undo, Reload), and the page hears that text too.
+  const [seen, setSeen] = useState(value.currency);
+  const [followed, setFollowed] = useState(0);
+  let draft = stored;
+  if (kept) {
+    draft =
+      pageText !== null
+        ? typeCurrencyDraft(pageText)
+        : currencyDraft(value.currency);
+  } else if (!onTextChange) {
+    draft = syncCurrencyDraft(stored, value.currency);
+    if (draft !== stored) setDraft(draft);
+  } else if (value.currency !== seen) {
+    setSeen(value.currency);
+    draft = syncCurrencyDraft(stored, value.currency);
+    if (draft !== stored) {
+      setDraft(draft);
+      setFollowed((n) => n + 1);
+    }
+  }
+  const report = useRef(onTextChange);
+  report.current = onTextChange;
+  const latest = useRef(value);
+  latest.current = value;
+  useEffect(() => {
+    if (followed > 0) report.current?.(draft.text, latest.current);
+    // Only when the code from outside replaced the text.
+  }, [followed]);
   // A partial code is no code (review of #1019): the box is invalid until
   // it is a whole ISO code or empty, so Done and Save stop and say why.
   const message = currencyDraftInvalid(draft)
     ? t("fieldFormat.currencyInvalid")
     : "";
+  // Without onTextChange the box marks itself invalid natively, so the
+  // legacy reportInvalidFormat finds it; with it the page holds the text
+  // and refuses itself (the Studio's unfinished-text registry).
+  const native = onTextChange ? "" : message;
   useEffect(() => {
-    input.current?.setCustomValidity(message);
-  }, [message]);
+    input.current?.setCustomValidity(native);
+  }, [native]);
   return (
     <Field
       label={t("fieldFormat.currency")}
@@ -107,9 +160,10 @@ function CurrencyCode({
     >
       <Input
         ref={input}
+        {...(id ? { id } : {})}
         value={draft.text}
         maxLength={3}
-        pattern="[A-Za-z]{3}"
+        {...(onTextChange ? {} : { pattern: "[A-Za-z]{3}" })}
         autoCapitalize="characters"
         autoComplete="off"
         spellCheck={false}
@@ -117,9 +171,19 @@ function CurrencyCode({
         placeholder={t("fieldFormat.currencyFromField")}
         onChange={(event) => {
           const next = typeCurrencyDraft(event.target.value);
-          setDraft(next);
+          if (!kept) setDraft(next);
           const { currency: _currency, ...rest } = value;
-          onChange(next.given ? { ...rest, currency: next.given } : rest);
+          const format = next.given ? { ...rest, currency: next.given } : rest;
+          if (!onTextChange) {
+            onChange(format);
+            return;
+          }
+          const whole = !currencyDraftInvalid(next);
+          if (whole) {
+            setSeen(next.given);
+            onChange(format);
+          }
+          onTextChange(next.text, whole ? format : null);
         }}
       />
     </Field>
@@ -140,6 +204,10 @@ export function FormatField({
   noneLabel,
   disabled = false,
   description,
+  text,
+  onTextChange,
+  currencyId,
+  groupLabel,
 }: {
   label?: string;
   value: FieldFormat | null | undefined;
@@ -149,6 +217,27 @@ export function FormatField({
   disabled?: boolean;
   /** One line under the format list, tied to it. */
   description?: string;
+  /**
+   * Every change of the currency box's text, with the format it makes or
+   * null for a partial code, which then does not reach `onChange` (the
+   * format keeps its last code). A code changed from outside is heard
+   * too. Unset: as before, every text reaches `onChange`.
+   */
+  onTextChange?: FormatTextChange;
+  /**
+   * The currency box's text when the page keeps it (with `onTextChange`):
+   * the held unfinished code, or null when none is held. The box then
+   * shows exactly this, else the format's code, whenever it changes; it
+   * keeps no copy of its own. Unset: the box keeps its own text.
+   */
+  text?: string | null;
+  /** The currency box's id: an issue that names its text leads to it. */
+  currencyId?: string;
+  /**
+   * The fieldset's name where several formats stand together (a format per
+   * measure): its parts are then told apart ("Revenue", "Decimal places").
+   */
+  groupLabel?: string;
 }) {
   const t = useT("data");
   const choice = formatChoice(value);
@@ -160,6 +249,7 @@ export function FormatField({
     // `data-format-editor` is the hook of reportInvalidFormat (legacy
     // file), not a style: Done and Save stop on a partial currency code.
     <fieldset
+      {...(groupLabel ? { "aria-label": groupLabel } : {})}
       data-slot="format-field"
       className="data-format-editor m-0 grid min-w-0 gap-4 border-0 p-0"
       disabled={disabled}
@@ -205,7 +295,14 @@ export function FormatField({
         </Field>
       ) : null}
       {value?.kind === "currency" ? (
-        <CurrencyCode value={value} onChange={onChange} disabled={disabled} />
+        <CurrencyCode
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          text={text}
+          onTextChange={onTextChange}
+          id={currencyId}
+        />
       ) : null}
       {value?.kind === "duration" ? (
         <Field label={t("fieldFormat.durationUnit")}>

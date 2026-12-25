@@ -40,10 +40,17 @@ function problemTab(problem: StudioProblem): InspectorTab {
 export function StudioProblems({
   problems,
   extra = [],
+  held,
   title,
 }: {
   problems: readonly StudioProblem[];
   extra?: readonly IssueListItem[];
+  /**
+   * The unfinished texts `extra` lists, as they count now (a held text
+   * whose field moved leads to where it is): an item's link reveals its
+   * widget and tab from here.
+   */
+  held?: readonly UnfinishedText[];
   title: string;
 }): ReactElement | null {
   const { dispatch, setInspectorTab, sheet, setSheet, unfinished } =
@@ -82,7 +89,7 @@ export function StudioProblems({
       reveal(problem.slideId, problem.widgetId, problemTab(problem));
       return;
     }
-    const entry = entries.find((item) => item.fieldId === target);
+    const entry = (held ?? entries).find((item) => item.fieldId === target);
     if (entry) reveal(entry.slideId, entry.widgetId, entry.tab);
   };
   return <IssueList title={title} items={items} onReveal={onReveal} />;

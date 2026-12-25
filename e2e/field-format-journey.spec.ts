@@ -9,7 +9,12 @@ import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { choose, pick } from "./support/select.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { canvasWidget, openStudio, studioInspector } from "./support/studio.ts";
+import {
+  canvasWidget,
+  inspectorFields,
+  openInspectorTab,
+  openStudio,
+} from "./support/studio.ts";
 import {
   applyItem,
   itemFlyout,
@@ -205,16 +210,20 @@ test("fields and widgets show numbers in their formats", async ({
     de ? "0,25" : "0.25",
   );
   await canvasWidget(page, locale, /Share/).click();
-  // The widget's number formats, a disclosure in its inspector.
-  const formats = studioInspector(page);
-  await formats.getByText(t.dashboard.numberFormats, { exact: true }).click();
+  // The widget's number formats, in its inspector's Style tab.
+  await openInspectorTab(page, locale, "style");
+  const formats = inspectorFields(page);
   await pick(
     formats.getByRole("combobox", { name: "Share", exact: true }),
     t.fieldFormat.kinds.percentRatio,
   );
-  await formats
-    .getByRole("combobox", { name: t.fieldFormat.decimals, exact: true })
-    .selectOption("1");
+  await pick(
+    formats.getByRole("combobox", {
+      name: t.fieldFormat.decimals,
+      exact: true,
+    }),
+    "1",
+  );
   await expect(tile("Share").locator(".sw-measure-value")).toHaveText(
     shareText,
   );

@@ -943,10 +943,10 @@
 
 /* ─── Copied from data.css and sources.css when they were deleted (stage 2,
    Task 33; Finding 8 of the Data area plan), unchanged: the old expression
-   builder, formula input and connector icon that the Studio's row filter
-   and measure fields still render (components/data/expression-editor.tsx
-   and its parts, components/sources/connector-icon.tsx). They leave with
-   those files when the Studio is rebuilt (stage 5). ─── */
+   builder and formula input that the Studio's row filter still renders
+   (components/data/expression-editor.tsx and its parts). They leave with
+   those files when the Studio is rebuilt (stage 5); the connector icon's
+   rules left with it (Task 15). ─── */
 .data-form-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1091,40 +1091,6 @@
   background: var(--text);
   color: var(--surface);
 }
-/* Icon tiles: the connector's initials on its brand colour. */
-.connector-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  user-select: none;
-}
-
-.connector-icon--small {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  font-size: var(--size-11);
-}
-
-/* A provider's logo (#965): drawn for light backgrounds, so its tile is
-   white whatever the surface around it, with a hairline to set it off. */
-.connector-icon--logo {
-  background: #ffffff;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
-  padding: 4px;
-}
-
-.connector-icon--logo img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
 /*
  * The goal form (components/goals/goal-form.tsx), which the Studio's gauge
  * picker opens: moved here from goals.css, unchanged, when the Goals page

@@ -668,6 +668,30 @@ describe("a table-bound widget's shared filters (#947)", () => {
       "en",
     ).map((problem) => problem.message);
 
+  it("choosing a table with proposed mappings is one undo step", () => {
+    // #1016: the widget's new table and the mappings proposed for it are
+    // one edit, so one Undo takes both back.
+    const before = dashboard({
+      settings: { ...dashboard().settings, dataFilters: [country([])] },
+      slides: [{ ...dashboard().slides[0]!, widgets: [tableWidget] }],
+    });
+    const proposed = [country([{ table: ID(82), fieldId: "country" }])];
+    const start = initialStudioState(before, "en");
+    const chosen = run(start, {
+      type: "updateWidget",
+      widgetId: tableWidget.id,
+      patch: {
+        binding: { ...tableWidget.binding, table: { ref: ID(82) } },
+      },
+      dataFilters: proposed,
+    });
+    expect(chosen.draft.settings.dataFilters).toEqual(proposed);
+    expect(chosen.past).toHaveLength(1);
+    const undone = run(chosen, { type: "undo" });
+    expect(undone.draft).toEqual(start.draft);
+    expect(undone.past).toHaveLength(0);
+  });
+
   it("asks for a field of its table, not a model dimension", () => {
     expect(problems([])).toEqual([
       "Sales: Orders (measure): map the Country filter to a field of this table, or explain why it does not apply.",

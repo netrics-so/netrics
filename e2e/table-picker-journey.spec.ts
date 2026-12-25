@@ -10,12 +10,17 @@ import { fill, labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
+import { optionsOf, pick } from "./support/select.ts";
 import {
   addWidget,
   canvasWidget,
+  chooseMeasureView,
+  inspectorFields,
+  measureGrouping,
+  measureSource,
+  measureViewControl,
   openInspectorTab,
   openStudio,
-  studioInspector,
 } from "./support/studio.ts";
 
 const catalogs = (locale: Locale) => {
@@ -25,6 +30,7 @@ const catalogs = (locale: Locale) => {
   return {
     data: labels(locale).dashboard,
     title: studio.widgetPanel.title,
+    measure: studio.fields.measure,
     done: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
       .done,
     save: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
@@ -179,46 +185,34 @@ test("widgets bind tables directly in the Studio", async ({
   // ── Studio: a value of a manual table ─────────────────────────────────
   await openStudio(page, workspaceId, dashboardId);
   const add = () => addWidget(page, locale, "measure");
-  // The widget's data fields: the inspector (the model's and the
-  // table's fields share it as the source changes).
-  const fields = studioInspector(page);
-  const source = fields.getByRole("combobox", {
-    name: t.data.table.source,
+  // The widget's data fields: the inspector's Data tab (the model's and
+  // the table's fields share it as the source changes).
+  const fields = inspectorFields(page);
+  const source = measureSource(page, locale);
+  const title = page.getByRole("textbox", { name: t.title, exact: true });
+  const valueField = fields.getByRole("combobox", {
+    name: t.data.table.field,
     exact: true,
   });
-  const title = page.getByRole("textbox", { name: t.title, exact: true });
+  const aggregation = fields.getByRole("combobox", {
+    name: t.data.table.aggregation,
+    exact: true,
+  });
   await add();
   // No published model: the widget reads the table, the sum of its number.
-  await expect(source).toHaveValue(`table:${datasetId}`);
-  await expect(
-    fields.getByRole("combobox", { name: t.data.table.field, exact: true }),
-  ).toHaveValue("amount");
-  await expect(
-    fields.getByRole("combobox", {
-      name: t.data.table.aggregation,
-      exact: true,
-    }),
-  ).toHaveValue("sum");
+  await expect(source).toContainText("Orders");
+  await expect(valueField).toHaveText("Amount");
+  await expect(aggregation).toHaveText(t.data.table.ops.sum);
   // A text field offers no sum.
-  await fields
-    .getByRole("combobox", { name: t.data.table.field, exact: true })
-    .selectOption("team");
-  await expect(
-    fields
-      .getByRole("combobox", { name: t.data.table.aggregation, exact: true })
-      .locator("option"),
-  ).toHaveText([
+  await pick(valueField, "Team");
+  expect(await optionsOf(aggregation)).toEqual([
     t.data.table.ops.min,
     t.data.table.ops.max,
     t.data.table.ops.count,
     t.data.table.ops.distinct_count,
   ]);
-  await fields
-    .getByRole("combobox", { name: t.data.table.field, exact: true })
-    .selectOption("amount");
-  await fields
-    .getByRole("combobox", { name: t.data.table.aggregation, exact: true })
-    .selectOption("sum");
+  await pick(valueField, "Amount");
+  await pick(aggregation, t.data.table.ops.sum);
   await title.fill("Order total");
   const total = page.locator("article.sw-measure").filter({
     has: page.getByRole("heading", { name: "Order total", exact: true }),
@@ -228,16 +222,16 @@ test("widgets bind tables directly in the Studio", async ({
   // ── A bar chart per month of the date column ──────────────────────────
   await add();
   await title.fill("Per month");
-  await fields
-    .getByRole("combobox", { name: t.data.view, exact: true })
-    .selectOption("bar");
+  await chooseMeasureView(page, locale, "bar");
+  await openInspectorTab(page, locale, "data");
   await fields.getByRole("radio", { name: "Ordered on", exact: true }).check();
-  await fields
-    .getByRole("combobox", {
+  await pick(
+    fields.getByRole("combobox", {
       name: fill(t.data.grain.label, { name: "Ordered on" }),
       exact: true,
-    })
-    .selectOption("month");
+    }),
+    t.data.grain.month,
+  );
   const perMonth = page.locator("article.sw-measure").filter({
     has: page.getByRole("heading", { name: "Per month", exact: true }),
   });
@@ -250,46 +244,43 @@ test("widgets bind tables directly in the Studio", async ({
   // ── A preparation's output, pinned to version 1 ───────────────────────
   await add();
   await title.fill("Teams then");
-  await source.selectOption(`table:${preparedRef}`);
+  await source.click();
+  await page.getByRole("option", { name: /^Teams\b/ }).click();
+  await expect(source).toContainText("Teams");
   // The shared filter maps no field of this table yet (no model proposes
   // one): the widget asks for its field, and the editor maps its team.
   const teamFilter = fields.getByRole("combobox", {
     name: "Team",
     exact: true,
   });
-  await expect(teamFilter).toHaveValue("");
+  await expect(teamFilter).toHaveText(t.data.notMapped);
   await expect(teamFilter).toHaveAttribute("aria-invalid", "true");
-  await teamFilter.selectOption("team");
+  await pick(teamFilter, "Team");
+  await expect(teamFilter).not.toHaveAttribute("aria-invalid", "true");
   const version = fields.getByRole("combobox", {
     name: t.data.table.version,
     exact: true,
   });
-  await expect(version).toHaveValue("");
-  await expect(version.locator("option")).toHaveCount(3);
-  await fields
-    .getByRole("combobox", { name: t.data.view, exact: true })
-    .selectOption("table");
+  await expect(version).toHaveText(
+    fill(t.data.table.followLatest, { version: 2 }),
+  );
+  expect(await optionsOf(version)).toHaveLength(3);
+  await chooseMeasureView(page, locale, "table");
+  await openInspectorTab(page, locale, "data");
   // A table starts grouped by the first field; count per team instead.
-  const groups = fields.getByRole("group", {
-    name: t.data.groupBy,
-    exact: true,
-  });
+  const groups = measureGrouping(page, t.data.groupBy);
   await groups.getByRole("checkbox", { name: "Team", exact: true }).check();
   await groups.getByRole("checkbox", { name: "ID", exact: true }).uncheck();
   const teams = page.locator("article.sw-measure").filter({
     has: page.getByRole("heading", { name: "Teams then", exact: true }),
   });
-  const valueField = fields.getByRole("combobox", {
-    name: t.data.table.field,
-    exact: true,
-  });
   // Following the latest version: red alone, and its fields, whose number
   // is a total the widget sums.
-  await expect(valueField).toHaveValue("total");
+  await expect(valueField).toHaveText("Total");
   await expect(teams.locator("tbody tr")).toHaveCount(1);
   await expect(teams).not.toContainText("blue");
   // Numbers first (#959).
-  await expect(valueField.locator("option")).toHaveText([
+  expect(await optionsOf(valueField)).toEqual([
     t.data.table.rows,
     "Total",
     "ID",
@@ -297,21 +288,25 @@ test("widgets bind tables directly in the Studio", async ({
   ]);
   // Pinned to version 1: the fields version 1 has, an amount and no total,
   // which stays listed as missing until the widget counts rows instead.
-  await version.selectOption("1");
-  await expect(valueField.locator("option")).toHaveText([
+  await version.click();
+  await page.getByRole("option", { name: /^Version 1\b/ }).click();
+  await expect(version).toHaveText(/^Version 1\b/);
+  expect(await optionsOf(valueField)).toEqual([
     t.data.table.rows,
     fill(t.data.table.missingField, { name: "total" }),
     "Amount",
     "ID",
     "Team",
   ]);
-  await valueField.selectOption("");
-  await expect(valueField.locator("option")).toHaveText([
+  await pick(valueField, t.data.table.rows);
+  await expect(valueField).toHaveText(t.data.table.rows);
+  expect(await optionsOf(valueField)).toEqual([
     t.data.table.rows,
     "Amount",
     "ID",
     "Team",
   ]);
+  await expect(valueField).toHaveText(t.data.table.rows);
   // Every team (the widget fits two of them).
   await expect(teams).toContainText("blue");
   await expect(
@@ -449,32 +444,36 @@ test("widgets bind tables directly in the Studio", async ({
   await openStudio(page, workspaceId, dashboardId);
   await canvasWidget(page, locale, /Teams then/).click();
   // The output is listed nowhere now, but version 1 has it: its fields.
-  await expect(valueField.locator("option")).toHaveText([
+  expect(await optionsOf(valueField)).toEqual([
     t.data.table.rows,
     "Amount",
     "ID",
     "Team",
   ]);
-  await expect(valueField).toHaveValue("");
+  await expect(valueField).toHaveText(t.data.table.rows);
   // Only versions with the output; following the latest is no option.
-  await expect(version).toHaveValue("1");
-  await expect(version.locator("option")).toHaveText([
+  await expect(version).toHaveText(/^Version 1\b/);
+  expect(await optionsOf(version)).toEqual([
     t.data.table.followLatestUnavailable,
-    /^Version 2\b/,
-    /^Version 1\b/,
+    expect.stringMatching(/^Version 2\b/),
+    expect.stringMatching(/^Version 1\b/),
   ]);
-  await expect(version.locator("option").first()).toBeDisabled();
+  await version.click();
+  await expect(page.getByRole("option").first()).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(version).toHaveAttribute("aria-expanded", "false");
   // Its output has no date or timestamp: no line chart to switch to.
+  await openInspectorTab(page, locale, "style");
   await expect(
-    fields
-      .getByRole("combobox", { name: t.data.view, exact: true })
-      .locator('option[value="line"]'),
+    measureViewControl(page, locale).getByRole("radio", {
+      name: t.measure.views.line,
+      exact: true,
+    }),
   ).toBeDisabled();
+  await openInspectorTab(page, locale, "data");
   // Still editable: sum version 1's amount.
-  await valueField.selectOption("amount");
-  await fields
-    .getByRole("combobox", { name: t.data.table.aggregation, exact: true })
-    .selectOption("sum");
+  await pick(valueField, "Amount");
+  await pick(aggregation, t.data.table.ops.sum);
   // The preview reads version 1's output: blue's amount is 20.
   await expect(
     teams.locator("tbody tr").filter({ hasText: "blue" }),

@@ -51,7 +51,9 @@ const TODAY: Record<WidgetType, readonly FieldGroup[]> = {
     "exclusions",
   ],
   status: ["type", "position", "fitCheck", "sources", "showAge"],
-  measure: ["type", "position", "fitCheck", "measure"],
+  // Today's measure fieldset also drew the view and the number formats:
+  // Task 15 makes them groups of their own.
+  measure: ["type", "position", "fitCheck", "measure", "view", "formats"],
   items: ["type", "position", "fitCheck", "items"],
   rows: ["type", "position", "fitCheck", "rows"],
   state: ["type", "position", "fitCheck", "state"],

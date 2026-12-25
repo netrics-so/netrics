@@ -1,7 +1,7 @@
 "use client";
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
-import { Fragment, useId, useState } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 
 import { cn } from "#lib/cn";
 import { groupRuns } from "#lib/group-runs";
@@ -98,6 +98,9 @@ export function Select({
   const [open, setOpen] = useState(false);
   const ignores = useLayer(open);
   const errorId = useId();
+  // A type-ahead key pressed on the trigger, until the end of its task:
+  // the choice it may make is the person's.
+  const typing = useRef(false);
   const item = (option: SelectOption) => (
     <SelectPrimitive.Item
       key={option.value}
@@ -127,8 +130,24 @@ export function Select({
       items={options}
       value={value}
       defaultValue={defaultValue}
-      onValueChange={(next) => {
-        if (next !== null) onValueChange?.(next);
+      onValueChange={(next, details) => {
+        if (next === null) return;
+        // Base UI sets a value of its own when the chosen option leaves
+        // the list (SelectPositioner's onMapChange: the value the Select
+        // was mounted with, reason "none", no event). A controlled Select
+        // belongs to its caller, who just chose or set another value:
+        // that reset is dropped. Type-ahead on the closed trigger (also
+        // "none", no event) comes from a key on the trigger; autofill
+        // carries its own change event; both still count.
+        if (
+          value !== undefined &&
+          details.reason === "none" &&
+          details.event.type === "base-ui" &&
+          !typing.current
+        )
+          return;
+        typing.current = false;
+        onValueChange?.(next);
       }}
       disabled={disabled}
       readOnly={readOnly}
@@ -147,6 +166,22 @@ export function Select({
         // A failed read opens a small dialog, not a listbox.
         {...(loadError ? { "aria-haspopup": "dialog" as const } : {})}
         data-slot="select-trigger"
+        onKeyDownCapture={(event) => {
+          // Only what type-ahead reads: one printable character without a
+          // modifier (a shortcut such as Ctrl+Z on the trigger is not a
+          // choice of this Select).
+          if (
+            event.key.length !== 1 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey
+          )
+            return;
+          typing.current = true;
+          setTimeout(() => {
+            typing.current = false;
+          });
+        }}
         className={cn(
           FIELD_BOX,
           "flex h-11 cursor-pointer items-center justify-between gap-2 pr-3 pl-3.5 text-left",
