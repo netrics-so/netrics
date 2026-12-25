@@ -8,7 +8,9 @@ import type { StudioAction, StudioSlide } from "@/lib/studio-document";
 import { studioEn } from "@/messages/studio/en";
 
 import { LayoutTab } from "./layout-tab";
-import { ID, allByRole, byRole, textWidget, type } from "./test-studio";
+import { autoAsCustom, toSlideLayout } from "@/lib/studio-layouts";
+
+import { ID, allByRole, byRole, click, textWidget, type } from "./test-studio";
 
 /*
  * The widget's Layout tab (spec "Layout tab"; web UI redesign, stage 5,
@@ -156,5 +158,38 @@ describe("the Layout tab", () => {
     expect(byRole("status").textContent).toBe(
       studioEn.studio.fit.countdownPassed,
     );
+  });
+
+  it('"Hide in this format" is a removal: one setWidgetHidden and the notice with Undo (fix round 1)', async () => {
+    const widget = textWidget(11);
+    const custom = toSlideLayout(
+      "9x16",
+      autoAsCustom({ widgets: [widget] }, "16x9", "9x16"),
+    );
+    const notices: string[] = [];
+    const actions: StudioAction[] = [];
+    ({ unmount } = await mountI18n(
+      <LayoutTab
+        widget={widget}
+        slide={{ ...slide([widget]), layouts: [custom] }}
+        primaryFormat="16x9"
+        customFormat="9x16"
+        dispatch={(action) => actions.push(action)}
+        removed={({ text }) => notices.push(text)}
+        label="Hello"
+        fontScale={1}
+        showHeader
+      />,
+    ));
+    await click(byRole("switch", t.hideInFormat));
+    expect(actions).toEqual([
+      {
+        type: "setWidgetHidden",
+        widgetId: ID(11),
+        format: "9x16",
+        hidden: true,
+      },
+    ]);
+    expect(notices).toEqual([t.widgetHidden.replace("{ratio}", "9:16")]);
   });
 });

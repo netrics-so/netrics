@@ -11,7 +11,9 @@ import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
+  canvasGroup,
   chooseImageFlyout,
+  inspectorFields,
   imageField,
   openStudio,
   railSlide,
@@ -145,7 +147,7 @@ test("choose from the library", async ({ page }, testInfo) => {
   await setup(page, locale);
   const flyout = await chooseBackground(page, locale);
   const tile = flyout.getByRole("button", {
-    name: studio.images.useImage.replace("{name}", "Spare.png"),
+    name: "Spare.png",
     exact: true,
   });
   await expect(tile).toHaveAttribute("aria-pressed", "false");
@@ -188,7 +190,7 @@ test("delete is refused while in use with “Used on this dashboard.”", async 
   await expect(remove("Office.jpg")).toHaveCount(1);
 });
 
-test("an upload started on slide A, then B, then A is not applied (#1035)", async ({
+test("an upload whose flyout was closed and slide left is not applied", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -230,5 +232,81 @@ test("an upload started on slide A, then B, then A is not applied (#1035)", asyn
   await expect(imageField(page, studio.slideTab.background)).toContainText(
     studio.images.none,
   );
+  await expect(stateText(page, locale, "saved")).toBeVisible();
+});
+
+test("an upload started for widget A, then B, then A again is not applied (#1035)", async ({
+  page,
+}, testInfo) => {
+  // One picker stays mounted while the selection moves between two image
+  // widgets (the image widget's own picker, until Task 17): A, then B,
+  // then A again is a new showing of A, and the answer started in the
+  // first is dropped.
+  const locale = testInfo.project.name as Locale;
+  const { studio } = catalogs(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const office = await libraryImage(
+    page,
+    workspaceId,
+    "Office.jpg",
+    path.join(FIXTURES, "plain.jpg"),
+  );
+  const image = (x: number) => ({
+    type: "image",
+    x,
+    y: 0,
+    w: 3,
+    h: 3,
+    title: null,
+    imageId: office,
+    options: { fit: "contain", align: "center" },
+  });
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        name: "Pictures board",
+        slides: [{ name: "Alpha", widgets: [image(0), image(4)] }],
+      },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let held = false;
+  await page.route(`**/v1/workspaces/${workspaceId}/images`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    held = true;
+    await gate;
+    await route.continue();
+  });
+  const widgets = canvasGroup(page, locale).getByRole("button");
+  await expect(widgets).toHaveCount(2);
+  await widgets.nth(0).click();
+  const fields = inspectorFields(page);
+  await fields
+    .getByLabel(studio.images.upload)
+    .setInputFiles(path.join(FIXTURES, "plain.png"));
+  await expect.poll(() => held).toBe(true);
+  await expect(stateText(page, locale, "checking")).toBeVisible();
+  // B, then A again: the picker shows A once more, in a new showing.
+  await widgets.nth(1).click();
+  await widgets.nth(0).click();
+  await expect(stateText(page, locale, "saved")).toBeVisible();
+  const answered = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/v1/workspaces/${workspaceId}/images`) &&
+      response.request().method() === "POST",
+  );
+  release();
+  expect((await answered).status()).toBe(200);
+  // Landed in the library, not on widget A: nothing to save.
+  await expect(
+    fields.getByLabel(studio.widgetPanel.image, { exact: true }),
+  ).toHaveValue(office);
   await expect(stateText(page, locale, "saved")).toBeVisible();
 });

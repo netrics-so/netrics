@@ -69,6 +69,8 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
  * 44 px.
  */
 export type ButtonSize = "default" | "small" | "form";
+/** A ghost button's colour: its ink, or the danger colour. */
+export type ButtonTone = "default" | "danger";
 
 /*
  * Pills (spec "Visual language"): 40 px high, 32 px small; below 720 px
@@ -94,9 +96,14 @@ const VARIANTS: Record<ButtonVariant, string> = {
   secondary:
     "bg-surface text-ink ring-1 ring-line ring-inset not-aria-disabled:hover:bg-background",
   ghost: "bg-transparent text-ink not-aria-disabled:hover:bg-fill",
+  // Not a variant of its own: the ghost with the danger tone (below).
   danger:
     "bg-bad text-on-ink not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--bad)_86%,var(--ink))]",
 };
+
+/** A ghost button in the danger tone (DropdownMenuItem's danger row's colours). */
+const GHOST_DANGER =
+  "bg-transparent text-bad not-aria-disabled:hover:bg-bad-tint";
 
 /** The phone target's classes. */
 const PHONE: Record<PhoneTarget, string> = {
@@ -112,6 +119,12 @@ const SIZES: Record<ButtonSize, string> = {
 
 export type ButtonProps = ComponentProps<"button"> & {
   variant?: ButtonVariant;
+  /**
+   * With `variant="ghost"`: "danger" draws it in the danger colour with a
+   * danger-tinted hover, for a destructive action that is not the main
+   * one ("Delete widget" beside "Done"). Other variants ignore it.
+   */
+  tone?: ButtonTone;
   size?: ButtonSize;
   /** An icon before the text. */
   icon?: IconName;
@@ -148,18 +161,20 @@ export type ButtonProps = ComponentProps<"button"> & {
 
 export function buttonClassName({
   variant = "primary",
+  tone = "default",
   size = "default",
   phoneTarget = "size",
   className,
 }: {
   variant?: ButtonVariant;
+  tone?: ButtonTone;
   size?: ButtonSize;
   phoneTarget?: PhoneTarget;
   className?: string;
 } = {}): string {
   return cn(
     BASE,
-    VARIANTS[variant],
+    variant === "ghost" && tone === "danger" ? GHOST_DANGER : VARIANTS[variant],
     SIZES[size],
     PHONE[phoneTarget],
     className,
@@ -168,6 +183,7 @@ export function buttonClassName({
 
 export function Button({
   variant = "primary",
+  tone = "default",
   size = "default",
   phoneTarget = "size",
   icon,
@@ -192,6 +208,7 @@ export function Button({
   const shared = {
     "data-slot": "button",
     "data-variant": variant,
+    "data-tone": variant === "ghost" && tone === "danger" ? tone : undefined,
     "data-size": size,
     "data-phone-target": phoneTargetAttribute(phoneTarget),
     "aria-busy": loading || undefined,
@@ -200,7 +217,7 @@ export function Button({
   if (asChild) {
     const element = oneCallerElement<ChildProps>(children, "Button asChild");
     const classes = cn(
-      buttonClassName({ variant, size, phoneTarget, className }),
+      buttonClassName({ variant, tone, size, phoneTarget, className }),
       element.props.className,
     );
     if (disabled || loading) {
@@ -269,7 +286,13 @@ export function Button({
           // the reason. aria-disabled, and DisabledReason neutralises it.
           aria-disabled="true"
           aria-describedby={describedBy(props["aria-describedby"], reasonId)}
-          className={buttonClassName({ variant, size, phoneTarget, className })}
+          className={buttonClassName({
+            variant,
+            tone,
+            size,
+            phoneTarget,
+            className,
+          })}
         >
           {glyph}
           {label(children)}
@@ -280,7 +303,13 @@ export function Button({
           {...props}
           {...shared}
           disabled={disabled || loading}
-          className={buttonClassName({ variant, size, phoneTarget, className })}
+          className={buttonClassName({
+            variant,
+            tone,
+            size,
+            phoneTarget,
+            className,
+          })}
         >
           {glyph}
           {label(children)}

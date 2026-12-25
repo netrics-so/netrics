@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest";
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 
 import { ImageLibrary } from "../../image-picker";
-import { LegacyFields } from "./legacy-fields";
+import { WIDGET_TYPES } from "@netrics/domain";
+
+import { WIDGET_TABS } from "../widget-tabs";
+import {
+  LEGACY_FIELDS,
+  LegacyFields,
+  hasLegacyFields,
+  legacyPartsIn,
+} from "./legacy-fields";
 import { TextPreview } from "./text-fields";
 import type { WidgetPanelProps } from "./widget-fields-props";
 import { renderI18n } from "@/lib/i18n/test-render";
@@ -309,5 +317,42 @@ describe("the families\u2019 old fields", () => {
     expect(html).toMatch(
       /<button type="button" class="danger" aria-label="Delete image old.png"/,
     );
+  });
+});
+
+describe("the tab table is what the inspector renders (fix round 1)", () => {
+  it("every group a tab lists is drawn by exactly one old part, in that tab, and no part is left out", () => {
+    for (const type of WIDGET_TYPES) {
+      const parts = LEGACY_FIELDS[type] ?? [];
+      for (const tab of ["data", "style"] as const) {
+        const groups = WIDGET_TABS[type][tab].filter(
+          (group) => group !== "type",
+        );
+        const shown = legacyPartsIn(type, tab);
+        for (const group of groups)
+          expect(
+            shown.filter((part) => part.groups.includes(group)),
+            `${type} ${tab}: ${group}`,
+          ).toHaveLength(1);
+      }
+      // A part drawing groups the table splits over two tabs, or none,
+      // would vanish from the screen.
+      for (const part of parts)
+        expect(
+          [
+            ...legacyPartsIn(type, "data"),
+            ...legacyPartsIn(type, "style"),
+          ].includes(part),
+          `${type}: ${part.groups.join(",")}`,
+        ).toBe(true);
+    }
+  });
+
+  it("a type without style groups has nothing in Style: a bar chart says it has no style settings", () => {
+    for (const type of WIDGET_TYPES)
+      expect(hasLegacyFields(type, "style"), type).toBe(
+        WIDGET_TABS[type].style.length > 0,
+      );
+    expect(hasLegacyFields("bar", "style")).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Notice } from "@/lib/notify/notice-queue";
+import { commonEn } from "@/messages/common/en";
 import { studioEn } from "@/messages/studio/en";
 
 import {
@@ -15,6 +16,7 @@ import {
   settle,
   stubStudioBrowser,
   testDashboard,
+  type,
 } from "./test-studio";
 
 /*
@@ -146,5 +148,59 @@ describe("the slide inspector", () => {
     ).toBe(rail.keepOne);
     await click(remove);
     expect(order()).toEqual(["Second"]);
+  });
+
+  it("an unfinished Duration does not outlive its slide: deleted, Save no longer names it; Undo brings it back (fix round 1)", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([
+        { id: ID(2), name: "First" },
+        { id: ID(3), name: "Second" },
+      ]),
+    ));
+    const held = studioEn.studio.session.unfinished.replace(
+      "{label}",
+      studioEn.studio.slideTab.duration,
+    );
+    const bar = document.querySelector<HTMLElement>(
+      '[data-testid="studio-bar"]',
+    )!;
+    const save = () => click(byRole("button", commonEn.common.save, bar));
+    await type(byRole("spinbutton", studioEn.studio.slideTab.duration), "3,");
+    await save();
+    expect(document.body.textContent).toContain(held);
+    const menu = await openMenu();
+    await click(byRole("menuitem", rail.delete, menu));
+    expect(order()).toEqual(["Second"]);
+    await save();
+    expect(document.body.textContent).not.toContain(held);
+    // Undo: the slide and its unfinished text are back, and Save names it.
+    await act(async () => notices.at(-1)!.action!.onAction());
+    await settle();
+    expect(order()).toEqual(["First", "Second"]);
+    await save();
+    expect(document.body.textContent).toContain(held);
+  });
+
+  it("the rail's Delete key deletes the slide at once with the notice's Undo (the bridge until Task 10)", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([
+        { id: ID(2), name: "First" },
+        { id: ID(3), name: "Second" },
+      ]),
+    ));
+    const row = allByRole("button", /^1 of 2: /)[0]!;
+    await act(async () => {
+      row.focus();
+      row.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Delete", bubbles: true }),
+      );
+    });
+    await settle();
+    expect(order()).toEqual(["Second"]);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(notices.map((notice) => notice.title)).toEqual([t.slideDeleted]);
+    await act(async () => notices[0]!.action!.onAction());
+    await settle();
+    expect(order()).toEqual(["First", "Second"]);
   });
 });

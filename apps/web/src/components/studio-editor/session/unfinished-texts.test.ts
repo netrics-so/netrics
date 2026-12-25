@@ -102,7 +102,32 @@ describe("unfinishedIssues", () => {
     // w2's formula was typed while it was a measure.
     expect(liveUnfinished([currency, formula], slides)).toEqual([currency]);
     expect(liveUnfinished([currency, formula], [{ widgets: [] }])).toEqual([]);
-    const dashboardLevel = { ...currency, widgetId: null, key: "field:accent" };
+    const dashboardLevel = {
+      ...currency,
+      widgetId: null,
+      slideId: null,
+      key: "field:accent",
+    };
     expect(liveUnfinished([dashboardLevel], [])).toEqual([dashboardLevel]);
+  });
+
+  it("counts a slide's entry only while the draft has its slide (Task 13 fix round 1)", () => {
+    const duration = {
+      ...currency,
+      key: "field:slide:s1:duration",
+      widgetId: null,
+      slideId: "s1",
+      tab: "slide" as const,
+      text: "3,",
+    };
+    const both = [
+      { id: "s1", widgets: [] },
+      { id: "s2", widgets: [] },
+    ];
+    expect(liveUnfinished([duration], both)).toEqual([duration]);
+    // Its slide deleted: it no longer holds Save up…
+    expect(liveUnfinished([duration], [{ id: "s2", widgets: [] }])).toEqual([]);
+    // …and Undo brings the slide, so the entry counts again.
+    expect(liveUnfinished([duration], both)).toEqual([duration]);
   });
 });

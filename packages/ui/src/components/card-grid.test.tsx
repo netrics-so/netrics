@@ -93,7 +93,12 @@ describe("CardGrid", () => {
   });
 
   it("the columns rule holds the minimum width and no breakpoint class", () => {
-    const widths = { small: "14rem", medium: "18rem", large: "22rem" } as const;
+    const widths = {
+      xsmall: "9rem",
+      small: "14rem",
+      medium: "18rem",
+      large: "22rem",
+    } as const;
     for (const [size, width] of Object.entries(widths)) {
       const html = renderToStaticMarkup(
         <CardGrid

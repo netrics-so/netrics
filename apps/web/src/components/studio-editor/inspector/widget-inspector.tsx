@@ -151,7 +151,10 @@ export function WidgetInspector({
     if (!focus) return;
     setFocus(null);
     if (focus.field) document.getElementById(focus.field)?.focus();
-    else reportInvalidFormat(dataPanel.current);
+    // An old format editor's partial code, else (a filter formula not
+    // applied, whose field has no id) the Data panel itself.
+    else if (!reportInvalidFormat(dataPanel.current))
+      dataPanel.current?.focus();
   }, [focus]);
 
   const done = () => {
@@ -315,6 +318,8 @@ export function WidgetInspector({
             </Button>
             <Button
               variant="ghost"
+              // Deleting is destructive; hiding in one format is not.
+              tone={customFormat ? "default" : "danger"}
               size="small"
               icon={customFormat ? "hide" : "trash"}
               onClick={remove}
@@ -360,6 +365,7 @@ export function WidgetInspector({
                 fontScale={fontScale}
                 showHeader={draft.settings.showHeader}
                 timeZone={studio.timeZone}
+                removed={removed}
               />
             ) : null}
           </div>

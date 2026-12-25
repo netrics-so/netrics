@@ -16,6 +16,8 @@ import {
   TabsTrigger,
 } from "@netrics/ui/components/tabs";
 
+import { useRef, useSyncExternalStore } from "react";
+
 import { STUDIO_LIMITS } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
@@ -24,10 +26,12 @@ import { slideTitle } from "@/lib/studio-widgets";
 
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
-import type { InspectorTab } from "../session/unfinished-texts";
+import type { InspectorTab, UnfinishedText } from "../session/unfinished-texts";
 import { LegacyDashboardTab, LegacyFiltersTab } from "./fields/legacy-fields";
 import { SlideTab } from "./slide-tab";
 import { StudioProblems } from "./studio-problems";
+
+const noItems: readonly UnfinishedText[] = [];
 
 type SlideInspectorTab = Extract<
   InspectorTab,
@@ -59,7 +63,7 @@ export function SlideInspector({
   const t = useT("studio.inspector");
   const rail = useT("studio.rail");
   const session = useT("studio.session");
-  const { inspectorTab, setInspectorTab, locale } = useStudio();
+  const { inspectorTab, setInspectorTab, locale, unfinished } = useStudio();
   const { draft, slideIndex, dispatch, problems } = useStudioModelContext();
   const count = draft.slides.length;
   const index = Math.max(0, slideIndex);
@@ -68,6 +72,21 @@ export function SlideInspector({
   const seconds = slide.durationSeconds ?? draft.settings.defaultSlideSeconds;
   const own = problems.filter((problem) => problem.slideId === null);
   const tab = slideInspectorTab(inspectorTab);
+  // The Slide tab is marked for the slide's own problems (an out-of-range
+  // duration) and its held texts, as a widget's tabs are.
+  const entries = useSyncExternalStore(
+    unfinished.subscribe,
+    () => unfinished.items,
+    () => noItems,
+  );
+  const slideMarked =
+    problems.some(
+      (problem) => problem.slideId === slide.id && problem.widgetId === null,
+    ) ||
+    entries.some(
+      (entry) => entry.slideId === slide.id && entry.widgetId === null,
+    );
+  const filtersTab = useRef<HTMLButtonElement>(null);
   const first = index === 0;
   const last = index === count - 1;
 
@@ -152,8 +171,15 @@ export function SlideInspector({
         }
         pinned={
           <TabsList aria-label={t("slideTabsLabel")}>
-            <TabsTrigger value="slide">{t("slide")}</TabsTrigger>
-            <TabsTrigger value="filters">{t("filters")}</TabsTrigger>
+            <TabsTrigger
+              value="slide"
+              {...(slideMarked ? { problem: t("tabProblem") } : {})}
+            >
+              {t("slide")}
+            </TabsTrigger>
+            <TabsTrigger value="filters" ref={filtersTab}>
+              {t("filters")}
+            </TabsTrigger>
             <TabsTrigger
               value="dashboard"
               {...(own.length > 0 ? { problem: t("tabProblem") } : {})}
@@ -165,7 +191,16 @@ export function SlideInspector({
       >
         <TabsContent value="slide">
           <div className="flex flex-col gap-4">
-            <SlideTab key={slide.id} slide={slide} index={index} />
+            <SlideTab
+              key={slide.id}
+              slide={slide}
+              index={index}
+              onShowFilters={() => {
+                setInspectorTab("filters");
+                // The button that asked goes with the Slide tab.
+                filtersTab.current?.focus();
+              }}
+            />
           </div>
         </TabsContent>
         <TabsContent value="filters">

@@ -285,7 +285,14 @@ export function useStudioImages({
   const t = useT("studio.editor");
   const [images, setImages] = useState(initialImages);
   const onUploadImage = useCallback(
-    async (file: File): Promise<string | null> => {
+    /**
+     * `onProblem`: where a failure is told instead of the Studio's error
+     * (Choose image shows it in its drop field, over the page).
+     */
+    async (
+      file: File,
+      onProblem?: (message: string) => void,
+    ): Promise<string | null> => {
       try {
         const { image } = await uploadImage(workspaceId, {
           name: file.name,
@@ -299,7 +306,9 @@ export function useStudioImages({
         });
         return image.id;
       } catch (cause) {
-        setError(apiErrorMessage(cause, locale));
+        const message = apiErrorMessage(cause, locale);
+        if (onProblem) onProblem(message);
+        else setError(message);
         return null;
       }
     },

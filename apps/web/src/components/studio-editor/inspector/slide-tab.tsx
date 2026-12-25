@@ -48,14 +48,17 @@ function restricts(value: DashboardFilterValue): boolean {
 export function SlideTab({
   slide,
   index,
+  onShowFilters,
 }: {
   slide: StudioSlide;
   index: number;
+  /** "Open the Filters tab": shows it and gives it the focus. */
+  onShowFilters(): void;
 }) {
   const t = useT("studio.slideTab");
   const rail = useT("studio.rail");
   const inspector = useT("studio.inspector");
-  const { workspaceId, dashboardId, setInspectorTab } = useStudio();
+  const { workspaceId, dashboardId } = useStudio();
   const { draft, dispatch } = useStudioModelContext();
   const update = (patch: Parameters<typeof updateSlide>[0]) =>
     dispatch(updateSlide(patch, slide.id));
@@ -202,7 +205,7 @@ export function SlideTab({
               variant="ghost"
               size="small"
               icon="filter"
-              onClick={() => setInspectorTab("filters")}
+              onClick={onShowFilters}
             >
               {t("toFilters")}
             </Button>

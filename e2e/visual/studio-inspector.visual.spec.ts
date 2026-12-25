@@ -1,8 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { studioDe } from "../../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../../apps/web/src/messages/studio/en.ts";
+import { ORIGIN } from "../support/origin.ts";
 import { checkAreaPage } from "./area-page.ts";
+import type { StudioSeed } from "./studio-seed.ts";
 import {
   INSPECTOR,
   openStudioState,
@@ -17,7 +22,7 @@ import {
   imageField,
   openInspectorTab,
 } from "../support/studio.ts";
-import type { Variant } from "./variants.ts";
+import { pageVariants, type Variant } from "./variants.ts";
 
 /*
  * The rebuilt inspector (web UI redesign, stage 5, Task 13): nothing
@@ -108,37 +113,144 @@ test.describe("studio-layout-tab", () => {
   });
 });
 
+/** The library a state shows: three images, the last (newest) then used. */
+const LIBRARY = [
+  { name: "Office.jpg", file: "plain.jpg", type: "image/jpeg" },
+  { name: "Wall chart.png", file: "plain.png", type: "image/png" },
+  {
+    name: "Lobby screen background with a long name.webp",
+    file: "lossless.webp",
+    type: "image/webp",
+  },
+] as const;
+
+const FIXTURES = path.join(
+  import.meta.dirname,
+  "..",
+  "..",
+  "apps",
+  "server",
+  "src",
+  "images",
+  "fixtures",
+);
+
+/**
+ * Fills the workspace's library before the Studio opens (in a fixed
+ * order) and answers its app icons with one app, so the flyout shows its
+ * tiles, the chosen one, Delete and the icons row.
+ */
+async function withLibrary(page: Page, seeded: StudioSeed) {
+  for (const image of LIBRARY) {
+    const response = await page.request.post(
+      `/v1/workspaces/${seeded.workspaceId}/images`,
+      {
+        headers: {
+          origin: ORIGIN,
+          "content-type": image.type,
+          "x-netrics-image-name": encodeURIComponent(image.name),
+        },
+        data: readFileSync(path.join(FIXTURES, image.file)),
+      },
+    );
+    expect(response.status(), await response.text()).toBe(200);
+  }
+  await page.route("**/resource-icons", (route) =>
+    route.fulfill({
+      json: {
+        resources: [
+          {
+            connectionId: "00000000-0000-4000-8000-0000000000a1",
+            connectionName: "App Store",
+            resourceId: "1234567890",
+            name: "Wurfel",
+            kind: "app",
+            image: null,
+          },
+        ],
+      },
+    }),
+  );
+}
+
+/** Opens Choose image from the Background (the sheet opened on a tablet). */
+async function openChooseImage(page: Page, v: Variant) {
+  const t = studio(v);
+  if (v.size.name === "tablet") {
+    const handle = page.getByRole("button", {
+      name: t.bar.sheetHandle,
+      exact: true,
+    });
+    if ((await handle.getAttribute("aria-expanded")) !== "true")
+      await handle.click();
+  }
+  await imageField(page, t.slideTab.background)
+    .getByRole("button", { name: t.images.change, exact: true })
+    .click();
+  const flyout = chooseImageFlyout(page, v.locale);
+  await expect(flyout).toBeVisible();
+  return flyout;
+}
+
+/**
+ * Behind the layer: what other tasks rebuild, hidden (BEHIND_LAYER),
+ * then the picture of the layer with its axe check.
+ */
+async function snapLayer(
+  page: Page,
+  v: Variant,
+  name: string,
+  flyout: Locator,
+) {
+  // Task 22 removes this style tag with the masks it lifts.
+  await page.addStyleTag({ content: BEHIND_LAYER });
+  await resumeForChecks(page, v);
+  await checkAreaPage(page, name, v, {
+    layer: flyout,
+    target: flyout,
+    mask: studioMasks(page),
+    axeExclude: AXE_EXCLUDE,
+  });
+}
+
 test.describe("studio-choose-image", () => {
   studioVariants((v) => {
     test(`studio-choose-image ${v.id}`, async ({ page }) => {
-      const t = studio(v);
-      await openStudioState(page, v);
-      // On a tablet the sheet peeks (its fields inert) until opened.
-      if (v.size.name === "tablet")
-        await page
-          .getByRole("button", { name: t.bar.sheetHandle, exact: true })
-          .click();
-      await imageField(page, t.slideTab.background)
-        .getByRole("button", { name: t.images.change, exact: true })
+      await openStudioState(page, v, {}, (seeded) => withLibrary(page, seeded));
+      // The newest image (the library's first tile) becomes the
+      // background: chosen and in use, in sight at the top of the grid.
+      let flyout = await openChooseImage(page, v);
+      await flyout
+        .getByRole("button", { name: LIBRARY[2].name, exact: true })
         .click();
-      const flyout = chooseImageFlyout(page, v.locale);
-      await expect(flyout).toBeVisible();
-      await page.addStyleTag({ content: BEHIND_LAYER });
-      // At tablet the sheet handle's click can leave the shell's frame
-      // scrolled sideways by the menu's width (a frame wider than the
-      // window; listed in Task 13's report): the picture is of the layer,
-      // so the page behind it is put back first.
-      await page.evaluate(() => {
-        for (const element of document.querySelectorAll("*"))
-          if (element.scrollLeft !== 0) element.scrollLeft = 0;
-      });
-      await resumeForChecks(page, v);
-      await checkAreaPage(page, "studio-choose-image", v, {
-        layer: flyout,
-        target: flyout,
-        mask: studioMasks(page),
-        axeExclude: AXE_EXCLUDE,
-      });
+      await expect(flyout).toBeHidden();
+      flyout = await openChooseImage(page, v);
+      await expect(
+        flyout.getByRole("button", { name: LIBRARY[2].name, exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        flyout.getByRole("button", { name: "Wurfel", exact: true }),
+      ).toBeVisible();
+      await snapLayer(page, v, "studio-choose-image", flyout);
     });
   });
+});
+
+test.describe("studio-choose-image-empty", () => {
+  // The empty library: one variant (and its other engines), so the state
+  // stays pictured without ten more images.
+  pageVariants(
+    ["laptop-en-light"],
+    (v) => {
+      test(`studio-choose-image-empty ${v.id}`, async ({ page }) => {
+        await openStudioState(page, v);
+        const flyout = await openChooseImage(page, v);
+        await expect(
+          flyout.getByText(studio(v).images.libraryEmpty),
+        ).toBeVisible();
+        await snapLayer(page, v, "studio-choose-image-empty", flyout);
+      });
+    },
+    { checks: ["laptop-en-light"] },
+  );
 });

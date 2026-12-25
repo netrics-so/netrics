@@ -28,6 +28,9 @@ export async function ButtonsSection() {
           <Button icon="plus">{t("primary")}</Button>
           <Button variant="secondary">{t("secondary")}</Button>
           <Button variant="ghost">{t("ghost")}</Button>
+          <Button variant="ghost" tone="danger" icon="trash">
+            {t("ghostDanger")}
+          </Button>
           <Button variant="danger" icon="trash">
             {t("danger")}
           </Button>
@@ -43,6 +46,9 @@ export async function ButtonsSection() {
           </Button>
           <Button size="small" variant="ghost">
             {t("ghost")}
+          </Button>
+          <Button size="small" variant="ghost" tone="danger" icon="trash">
+            {t("ghostDanger")}
           </Button>
           <Button size="small" variant="danger">
             {t("danger")}

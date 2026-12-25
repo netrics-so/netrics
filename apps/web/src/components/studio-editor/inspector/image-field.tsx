@@ -4,9 +4,12 @@ import { Button } from "@netrics/ui/components/button";
 import { FieldLabel } from "@netrics/ui/components/field";
 import { FileDrop } from "@netrics/ui/components/file-drop";
 import { Icon } from "@netrics/ui/components/icon";
+import { CardGrid } from "@netrics/ui/components/card-grid";
 import { IconButton } from "@netrics/ui/components/icon-button";
+import { MediaCard } from "@netrics/ui/components/media-card";
 import { Truncate } from "@netrics/ui/components/truncate";
 import {
+  useEffect,
   useId,
   useRef,
   useState,
@@ -81,7 +84,7 @@ export function ImageField({
       className="flex min-w-0 flex-col gap-1.5"
     >
       <FieldLabel id={labelId} label={label} />
-      <div className="flex min-w-0 items-center gap-3 rounded-control border border-line bg-surface p-2">
+      <div className="flex min-w-0 items-center gap-3">
         <Thumbnail image={current} unavailable={unavailable} />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 text-sm font-[560] text-ink">
@@ -109,12 +112,23 @@ export function ImageField({
           ref={change}
           variant="secondary"
           size="small"
+          // "Change, Background": two image fields on one tab.
+          aria-describedby={labelId}
           onClick={() => setOpen(true)}
         >
           {t("change")}
         </Button>
         {removable ? (
-          <Button variant="ghost" size="small" onClick={() => onChange(null)}>
+          <Button
+            variant="ghost"
+            size="small"
+            aria-describedby={labelId}
+            onClick={() => {
+              onChange(null);
+              // Remove goes with what it removed: Change takes the focus.
+              change.current?.focus();
+            }}
+          >
             {t("remove")}
           </Button>
         ) : null}
@@ -195,6 +209,9 @@ function ChooseImage({
   const notify = useNotify();
   const { pickable, onUploadImage, onDeleteImage, imagesInUse } =
     useStudioModelContext();
+  // A refusal of the server (or the network) for the file sent, shown in
+  // the drop field (spec "Layers": "the refusal as the drop's error").
+  const [failure, setFailure] = useState<string | null>(null);
   const { problem, uploading, targets, onFile } = useImageUpload({
     target,
     onChange: (id) => {
@@ -202,7 +219,7 @@ function ChooseImage({
       notify({ kind: "success", title: t("uploaded") });
       onChoose(id);
     },
-    onUpload: onUploadImage,
+    onUpload: (file) => onUploadImage(file, setFailure),
   });
   const icons = useAppIcon({
     onChange: (id) => onChoose(id),
@@ -210,6 +227,18 @@ function ChooseImage({
   });
   const removal = useImageDelete(onDeleteImage);
   const ids = useId();
+  // A deleted tile hands the focus on: to the tile now at its place (or
+  // the last), else to the drop field's button.
+  const removing = useRef<{ id: string; index: number } | null>(null);
+  useEffect(() => {
+    const gone = removing.current;
+    if (!gone || pickable.some((image) => image.id === gone.id)) return;
+    removing.current = null;
+    const next = pickable[Math.min(gone.index, pickable.length - 1)];
+    document
+      .getElementById(next ? `${ids}tile-${next.id}` : `${ids}drop`)
+      ?.focus();
+  }, [pickable, ids]);
   return (
     <GuardedFlyout
       open
@@ -234,10 +263,14 @@ function ChooseImage({
             buttonLabel={t("chooseFile")}
             accept={IMAGE_CONTENT_TYPES}
             maxBytes={IMAGE_MAX_BYTES}
-            onFiles={(files) => void onFile(files[0])}
-            {...(problem ? { error: problem } : {})}
+            onFiles={(files) => {
+              setFailure(null);
+              void onFile(files[0]);
+            }}
+            {...(failure || problem ? { error: failure ?? problem! } : {})}
             disabled={uploading}
             labels={{ wrongType: t("wrongType"), tooLarge: t("tooLarge") }}
+            id={`${ids}drop`}
           />
           {uploading ? (
             <p role="status" className="m-0 text-[13px] text-ink-muted">
@@ -296,49 +329,80 @@ function ChooseImage({
             <p className="m-0 text-[13px] text-ink-muted">
               {t("libraryEmpty")}
             </p>
-          ) : null}
-          <ul className="m-0 grid min-w-0 list-none grid-cols-2 gap-3 p-0">
-            {option ? (
-              <li className="min-w-0">
-                <Tile
-                  name={option.label}
-                  detail={null}
-                  selected={value === null}
-                  onChoose={() => onChoose(null)}
-                />
-              </li>
-            ) : null}
-            {pickable.map((image) => {
-              const name = image.name || t("untitled");
-              const used = imagesInUse.has(image.id);
-              return (
-                <li key={image.id} className="relative min-w-0">
-                  <Tile
-                    name={name}
-                    image={image}
-                    detail={t("size", {
-                      width: image.width,
-                      height: image.height,
-                    })}
-                    selected={image.id === value}
-                    onChoose={() => onChoose(image.id)}
-                  />
-                  <div className="absolute top-1 right-1">
-                    <IconButton
-                      icon="trash"
-                      variant="surface"
-                      label={t("deleteNamed", { name })}
-                      disabled={used || removal.busy !== null}
-                      {...(used
-                        ? { disabledReason: t("usedOnDashboard") }
-                        : {})}
-                      onClick={() => void removal.remove(image.id, name)}
+          ) : (
+            <CardGrid
+              label={t("libraryTitle")}
+              minColumnWidth="xsmall"
+              data-testid="choose-image-library"
+            >
+              {[
+                ...(option
+                  ? [
+                      <MediaCard
+                        key="option"
+                        media={<Placeholder />}
+                        title={option.label}
+                        selected={value === null}
+                        render={
+                          <button
+                            type="button"
+                            aria-pressed={value === null}
+                            onClick={() => onChoose(null)}
+                          />
+                        }
+                        headingLevel={4}
+                      />,
+                    ]
+                  : []),
+                ...pickable.map((image, index) => {
+                  const name = image.name || t("untitled");
+                  const used = imagesInUse.has(image.id);
+                  return (
+                    <MediaCard
+                      key={image.id}
+                      media={
+                        <img
+                          src={image.url}
+                          alt=""
+                          className="aspect-square w-full rounded-small bg-fill object-contain"
+                        />
+                      }
+                      title={name}
+                      description={t("size", {
+                        width: image.width,
+                        height: image.height,
+                      })}
+                      selected={image.id === value}
+                      render={
+                        <button
+                          type="button"
+                          id={`${ids}tile-${image.id}`}
+                          aria-pressed={image.id === value}
+                          onClick={() => onChoose(image.id)}
+                        />
+                      }
+                      footer={
+                        <IconButton
+                          icon="trash"
+                          variant="ghost"
+                          label={t("deleteNamed", { name })}
+                          disabled={used || removal.busy !== null}
+                          {...(used
+                            ? { disabledReason: t("usedOnDashboard") }
+                            : {})}
+                          onClick={() => {
+                            removing.current = { id: image.id, index };
+                            void removal.remove(image.id, name);
+                          }}
+                        />
+                      }
+                      headingLevel={4}
                     />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  );
+                }),
+              ]}
+            </CardGrid>
+          )}
           {removal.problem ? (
             <p role="alert" className="m-0 text-[13px] text-bad">
               {removal.problem}
@@ -351,55 +415,14 @@ function ChooseImage({
   );
 }
 
-/** A library tile: a button that chooses it, selected when it is the value. */
-function Tile({
-  name,
-  image,
-  detail,
-  selected,
-  onChoose,
-}: {
-  name: string;
-  image?: PickableImage;
-  detail: string | null;
-  selected: boolean;
-  onChoose(): void;
-}) {
-  const t = useT("studio.images");
+/** The picture of a choice that is not an image ("Dashboard's logo"). */
+function Placeholder() {
   return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      aria-label={t("useImage", { name })}
-      onClick={onChoose}
-      className={
-        selected
-          ? "flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-control bg-surface p-2 text-start ring-2 ring-ink outline-none focus-visible:focus-ring"
-          : "flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-control bg-surface p-2 text-start ring-1 ring-line outline-none hover:bg-background focus-visible:focus-ring"
-      }
+    <span
+      aria-hidden="true"
+      className="flex aspect-square w-full items-center justify-center rounded-small bg-fill text-ink-muted"
     >
-      {image ? (
-        <img
-          src={image.url}
-          alt=""
-          className="aspect-square w-full rounded-small bg-fill object-contain"
-        />
-      ) : (
-        <span
-          aria-hidden="true"
-          className="flex aspect-square w-full items-center justify-center rounded-small bg-fill text-ink-muted"
-        >
-          <Icon name="dashboard" size={20} />
-        </span>
-      )}
-      <span className="flex min-w-0 flex-col">
-        <span className="flex min-w-0 text-[13px] font-[560] text-ink">
-          <Truncate>{name}</Truncate>
-        </span>
-        {detail ? (
-          <span className="text-xs text-ink-muted tabular-nums">{detail}</span>
-        ) : null}
-      </span>
-    </button>
+      <Icon name="dashboard" size={20} />
+    </span>
   );
 }

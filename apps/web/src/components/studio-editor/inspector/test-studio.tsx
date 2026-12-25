@@ -235,9 +235,13 @@ export function inspector(): HTMLElement {
   )!;
 }
 
-/** A click as a person makes it (pointer events, then click), settled. */
+/**
+ * A click as a person makes it (pointer events, the focus moving to what
+ * was pressed, then click), settled.
+ */
 export async function click(element: Element) {
   await act(async () => {
+    (element as HTMLElement).focus?.();
     element.dispatchEvent(
       new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
     );

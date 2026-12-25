@@ -242,7 +242,10 @@ describe("the widget inspector", () => {
 
   it("Delete removes the widget without a question, notifies with Undo and focuses the canvas group", async () => {
     await select([textWidget(11), textWidget(12, { y: 4 })]);
-    await click(byRole("button", t.deleteWidget, inspector()));
+    const remove = byRole("button", t.deleteWidget, inspector());
+    // Destructive: the ghost button in the danger tone (fix round 1).
+    expect(remove.getAttribute("data-tone")).toBe("danger");
+    await click(remove);
     expect(document.getElementById(widgetTargetId(ID(11)))).toBeNull();
     expect(
       document.querySelector('[role="alertdialog"], [role="dialog"]'),
@@ -256,5 +259,40 @@ describe("the widget inspector", () => {
     await (async () => notices[0]!.action!.onAction())();
     await settle();
     expect(document.getElementById(widgetTargetId(ID(11)))).not.toBeNull();
+  });
+
+  it("a held Layout number of a custom format is dropped when the stage leaves that format (fix round 1)", async () => {
+    await select([textWidget(11), textWidget(12, { x: 6 })], true);
+    const tab = (ratio: string) =>
+      allByRole("tab").find((entry) =>
+        entry.getAttribute("aria-label")?.includes(ratio),
+      )!;
+    await click(tab("9:16"));
+    await click(document.getElementById(widgetTargetId(ID(11)))!);
+    await click(byRole("tab", t.layout, inspector()));
+    const bar = document.querySelector<HTMLElement>(
+      '[data-testid="studio-bar"]',
+    )!;
+    expect(bar.textContent).toContain(studioEn.studio.bar.saved);
+    // An empty Column: held, so the Studio counts it unsaved.
+    await type(byRole("spinbutton", t.column, inspector()), "");
+    expect(bar.textContent).toContain(studioEn.studio.bar.unsaved);
+    // The primary format: that field is not there, nor its text.
+    await click(tab("16:9"));
+    expect(bar.textContent).toContain(studioEn.studio.bar.saved);
+    expect(bar.textContent).not.toContain(studioEn.studio.bar.unsaved);
+  });
+
+  it("a refused Layout number keeps its error across a reselection (fix round 1)", async () => {
+    await select([textWidget(11), textWidget(12, { x: 4 })]);
+    await click(byRole("tab", t.layout, inspector()));
+    await type(byRole("spinbutton", t.column, inspector()), "3");
+    expect(inspector().textContent).toContain(t.overlap);
+    await click(document.getElementById(widgetTargetId(ID(12)))!);
+    await click(document.getElementById(widgetTargetId(ID(11)))!);
+    const column = byRole("spinbutton", /^Column/, inspector());
+    expect((column as HTMLInputElement).value).toBe("3");
+    expect(column.getAttribute("aria-invalid")).toBe("true");
+    expect(inspector().textContent).toContain(t.overlap);
   });
 });

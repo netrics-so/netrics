@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardWidget, WorkspaceImage } from "@netrics/contracts";
 
 import type { Notice } from "@/lib/notify/notice-queue";
+import { commonEn } from "@/messages/common/en";
 import { studioEn } from "@/messages/studio/en";
 
 import { deferred } from "../test-hook";
@@ -21,6 +22,7 @@ import {
   testDashboard,
   testLoad,
   textWidget,
+  type,
 } from "./test-studio";
 
 /*
@@ -184,5 +186,54 @@ describe("the inspector region", () => {
       (document.getElementById("widget-image") as HTMLSelectElement).value,
     ).toBe(LOGO.id);
     expect(checking()).toBe(false);
+  });
+
+  it("a banner link to a tab after selecting a widget of another family shows that tab and focuses its field (fix round 1)", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([
+        {
+          id: ID(2),
+          widgets: [
+            textWidget(11),
+            {
+              type: "clock",
+              id: ID(12),
+              x: 6,
+              y: 0,
+              w: 2,
+              h: 1,
+              title: null,
+              options: {
+                timeZone: null,
+                hour12: false,
+                showDate: false,
+                dateStyle: "short",
+                showZone: false,
+              },
+            } as DashboardWidget,
+          ],
+        },
+      ]),
+    ));
+    await select(ID(11));
+    await click(byRole("tab", t.layout, inspector()));
+    await type(byRole("spinbutton", t.column, inspector()), "0");
+    // Another family: its first tab shows, and the Studio's tab follows.
+    await select(ID(12));
+    expect(selected(/^Content/)).toBe("true");
+    const bar = document.querySelector<HTMLElement>(
+      '[data-testid="studio-bar"]',
+    )!;
+    await click(byRole("button", commonEn.common.save, bar));
+    const item = byRole(
+      "link",
+      studioEn.studio.session.unfinished.replace("{label}", t.column),
+    );
+    await click(item);
+    await settle(20);
+    expect(selected(/^Layout/)).toBe("true");
+    expect(document.activeElement).toBe(
+      byRole("spinbutton", t.column, inspector()),
+    );
   });
 });

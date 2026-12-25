@@ -7,7 +7,6 @@ import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { NumberField } from "@netrics/ui/components/number-field";
 import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
-import { useState } from "react";
 
 import type { DashboardWidget } from "@netrics/contracts";
 import {
@@ -20,6 +19,7 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { StudioAction, StudioSlide } from "@/lib/studio-document";
 import { fitCheck } from "@/lib/studio-fit-check";
+import { formatRatio } from "@/lib/studio-formats";
 import { placementBlocker, type PlacementBlocker } from "@/lib/studio-grid";
 import { customLayoutOf, moveInLayout } from "@/lib/studio-layouts";
 import type { UnreadableLabel } from "@/lib/studio-readability";
@@ -27,6 +27,24 @@ import type { UnreadableLabel } from "@/lib/studio-readability";
 import { useNumberText } from "./use-number-text";
 
 type Edge = "column" | "row" | "width" | "height";
+
+const EDGES: readonly Edge[] = ["column", "row", "width", "height"];
+
+/** The registry key of a Layout number's held text, per widget and format. */
+export function layoutTextKey(
+  widgetId: string,
+  format: ScreenFormat,
+  edge: Edge,
+): string {
+  return `field:${widgetId}:${format}:${edge}`;
+}
+
+/** Whether a registry key is a Layout number's text in `format`. */
+export function isLayoutTextIn(key: string, format: ScreenFormat): boolean {
+  return EDGES.some(
+    (edge) => key.startsWith("field:") && key.endsWith(`:${format}:${edge}`),
+  );
+}
 
 /*
  * The widget's Layout tab (spec "The widget inspector", "Layout tab"; web
@@ -49,6 +67,7 @@ export function LayoutTab({
   fontScale,
   showHeader,
   timeZone,
+  removed,
 }: {
   widget: DashboardWidget;
   slide: StudioSlide;
@@ -64,6 +83,8 @@ export function LayoutTab({
   fontScale: number;
   showHeader: boolean;
   timeZone?: string;
+  /** The removal notice: hiding in a format is a removal, with Undo. */
+  removed?: (input: { text: string }) => void;
 }) {
   const t = useT("studio.inspector");
   const locale = useLocale();
@@ -75,7 +96,6 @@ export function LayoutTab({
   const place: StudioPlacement = own ?? widget;
   const { columns, rows } = SCREEN_FORMATS[format];
   const minimum = STUDIO_MIN_WIDGET_SIZE[widget.type];
-  const [errors, setErrors] = useState<Partial<Record<Edge, string>>>({});
 
   /** Why `target` cannot be taken, or null. */
   function refusal(target: StudioPlacement): string | null {
@@ -154,68 +174,38 @@ export function LayoutTab({
 
   return (
     <>
-      <InspectorSection title={t("positionTitle")}>
-        <div className="grid grid-cols-2 gap-3">
-          {(["column", "row"] as const).map((edge) => (
-            <EdgeField
-              key={edge}
-              edge={edge}
-              widgetId={widget.id}
-              slideId={slide.id}
-              format={format}
-              {...edges[edge]}
-              error={errors[edge]}
-              onTake={(value) => {
-                const target = edges[edge].apply(value);
-                const why = refusal(target);
-                setErrors((before) => ({
-                  ...before,
-                  [edge]: why ?? undefined,
-                }));
-                if (why) return false;
-                dispatch({
-                  type: "placeWidget",
-                  widgetId: widget.id,
-                  placement: target,
-                  ...(customFormat ? { format: customFormat } : {}),
-                });
-                return true;
-              }}
-            />
-          ))}
-        </div>
-      </InspectorSection>
-      <InspectorSection title={t("sizeTitle")}>
-        <div className="grid grid-cols-2 gap-3">
-          {(["width", "height"] as const).map((edge) => (
-            <EdgeField
-              key={edge}
-              edge={edge}
-              widgetId={widget.id}
-              slideId={slide.id}
-              format={format}
-              {...edges[edge]}
-              error={errors[edge]}
-              onTake={(value) => {
-                const target = edges[edge].apply(value);
-                const why = refusal(target);
-                setErrors((before) => ({
-                  ...before,
-                  [edge]: why ?? undefined,
-                }));
-                if (why) return false;
-                dispatch({
-                  type: "placeWidget",
-                  widgetId: widget.id,
-                  placement: target,
-                  ...(customFormat ? { format: customFormat } : {}),
-                });
-                return true;
-              }}
-            />
-          ))}
-        </div>
-      </InspectorSection>
+      {(
+        [
+          ["positionTitle", ["column", "row"]],
+          ["sizeTitle", ["width", "height"]],
+        ] as const
+      ).map(([title, pair]) => (
+        <InspectorSection key={title} title={t(title)}>
+          <div className="grid grid-cols-2 gap-3">
+            {pair.map((edge) => (
+              <EdgeField
+                key={edge}
+                edge={edge}
+                widgetId={widget.id}
+                slideId={slide.id}
+                format={format}
+                {...edges[edge]}
+                // Hidden in this format: nothing to place.
+                disabled={own?.hidden ?? false}
+                refusalOf={(value) => refusal(edges[edge].apply(value))}
+                onTake={(value) =>
+                  dispatch({
+                    type: "placeWidget",
+                    widgetId: widget.id,
+                    placement: edges[edge].apply(value),
+                    ...(customFormat ? { format: customFormat } : {}),
+                  })
+                }
+              />
+            ))}
+          </div>
+        </InspectorSection>
+      ))}
       {custom && own && customFormat ? (
         <>
           {custom.pages > 1 && !own.hidden ? (
@@ -245,14 +235,20 @@ export function LayoutTab({
           <Switch
             label={t("hideInFormat")}
             checked={own.hidden}
-            onCheckedChange={(hidden) =>
+            onCheckedChange={(hidden) => {
               dispatch({
                 type: "setWidgetHidden",
                 widgetId: widget.id,
                 format: customFormat,
                 hidden,
-              })
-            }
+              });
+              if (hidden)
+                removed?.({
+                  text: t("widgetHidden", {
+                    ratio: formatRatio(customFormat),
+                  }),
+                });
+            }}
           />
           {own.autoPlaced && !own.hidden ? (
             <div>
@@ -319,7 +315,8 @@ function EdgeField({
   value,
   min,
   max,
-  error,
+  disabled,
+  refusalOf,
   onTake,
 }: {
   edge: Edge;
@@ -329,14 +326,16 @@ function EdgeField({
   value: number;
   min: number;
   max: number;
-  error: string | undefined;
-  /** Applies the number; false when it was refused. */
-  onTake(value: number): boolean;
+  disabled: boolean;
+  /** Why the widget cannot take this number here, or null. */
+  refusalOf(value: number): string | null;
+  /** Applies a number it can take (one placeWidget). */
+  onTake(value: number): void;
 }) {
   const t = useT("studio.inspector");
   const id = `inspector-layout-${edge}`;
   const number = useNumberText({
-    key: `field:${widgetId}:${format}:${edge}`,
+    key: layoutTextKey(widgetId, format, edge),
     value,
     at: {
       widgetId,
@@ -346,6 +345,14 @@ function EdgeField({
       label: t(edge),
     },
   });
+  // The error goes with the held text, not with this component: shown
+  // again after a reselection, gone once the place is free or the text
+  // is given up.
+  const held = number.text.trim();
+  const error =
+    held !== String(value) && /^\d+$/.test(held)
+      ? (refusalOf(Number(held)) ?? undefined)
+      : undefined;
   return (
     <Field label={t(edge)} {...(error ? { error } : {})}>
       <NumberField
@@ -354,11 +361,13 @@ function EdgeField({
         min={min}
         max={max}
         step={1}
+        disabled={disabled}
         text={number.text}
         onTextChange={number.onTextChange}
         onValueChange={(next) => {
           if (next === null) return;
-          if (!onTake(next)) number.hold(String(next));
+          if (refusalOf(next)) number.hold(String(next));
+          else onTake(next);
         }}
         labels={{ increment: t("increase"), decrement: t("decrease") }}
       />

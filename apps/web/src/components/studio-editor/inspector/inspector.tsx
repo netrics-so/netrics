@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { widgetTypeName } from "@/lib/studio-document";
 import { slideTitle } from "@/lib/studio-widgets";
@@ -9,6 +9,7 @@ import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
 import type { InspectorTab } from "../session/unfinished-texts";
 import { useRemovalNotice } from "../session/use-removal-notice";
+import { isLayoutTextIn } from "./layout-tab";
 import { SlideInspector } from "./slide-inspector";
 import { WidgetInspector, type WidgetTab } from "./widget-inspector";
 import { familyOf } from "./widget-tabs";
@@ -45,8 +46,20 @@ type Kept = { family: string | null; tab: WidgetTab; seen: InspectorTab };
  * outlives a selection.
  */
 export function InspectorRegion() {
-  const { inspectorTab, setInspectorTab } = useStudio();
-  const { widget, slide } = useStudioModelContext();
+  const { inspectorTab, setInspectorTab, unfinished } = useStudio();
+  const { widget, slide, format, primaryFormat } = useStudioModelContext();
+  // A Layout number held in one format is not a draft value: when the
+  // stage leaves that format its field is gone, and so is its text (it
+  // could neither be seen nor cleared from the format shown).
+  const edited = format.customFormat ?? primaryFormat;
+  const shownFormat = useRef(edited);
+  useEffect(() => {
+    const before = shownFormat.current;
+    if (before === edited) return;
+    shownFormat.current = edited;
+    for (const item of unfinished.items)
+      if (isLayoutTextIn(item.key, before)) unfinished.clear(item.key);
+  }, [edited, unfinished]);
   // Here, where it outlives the widget it removes: its notice is shown
   // once the removal's render is seen (use-removal-notice.ts).
   const removed = useRemovalNotice();
@@ -70,6 +83,13 @@ export function InspectorRegion() {
       seen: inspectorTab,
     };
   if (current !== kept) setKept(current);
+  // The Studio's tab follows the one shown (a family reset), so a later
+  // request for a tab (a problem's link) is always a change it sees.
+  const shown = widget ? current.tab : null;
+  useEffect(() => {
+    if (shown !== null && widgetTab(inspectorTab) !== shown)
+      setInspectorTab(shown);
+  }, [shown, inspectorTab, setInspectorTab]);
 
   return (
     <div

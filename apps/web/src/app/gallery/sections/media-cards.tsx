@@ -3,6 +3,7 @@ import { getT } from "@/lib/i18n/server";
 import { GalleryGroup, GallerySection } from "../section";
 import {
   CardExamples,
+  ChoiceExamples,
   GridExamples,
   ThumbnailExamples,
 } from "./media-cards-examples";
@@ -23,6 +24,9 @@ export async function MediaCardsSection() {
         <CardExamples />
       </GalleryGroup>
       <GridExamples />
+      <GalleryGroup label={t("choice")}>
+        <ChoiceExamples />
+      </GalleryGroup>
     </GallerySection>
   );
 }

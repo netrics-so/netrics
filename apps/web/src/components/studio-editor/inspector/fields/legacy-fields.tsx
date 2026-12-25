@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import type { DashboardWidget } from "@netrics/contracts";
 import type { WidgetType } from "@netrics/domain";
@@ -30,6 +30,7 @@ import { ReviewDataFields } from "./review-fields";
 import { StatusStyleFields } from "./status-fields";
 import { TextStyleFields } from "./text-fields";
 import type { WidgetPanelProps } from "./widget-fields-props";
+import { WIDGET_TABS, type FieldGroup } from "../widget-tabs";
 
 /*
  * The old fields of the families not rebuilt yet (web UI redesign, stage
@@ -63,10 +64,15 @@ type Of<T extends WidgetType> = WidgetPanelProps & {
   widget: Extract<DashboardWidget, { type: T }>;
 };
 
-/** A family's old fields: its Data (or Content) part and its Style part. */
-type LegacyEntry = {
-  data?: (props: WidgetPanelProps) => ReactNode;
-  style?: (props: WidgetPanelProps) => ReactNode;
+/**
+ * One old component of a family and the field groups it draws: the tab
+ * it sits in is the one `WIDGET_TABS` gives those groups, so the table is
+ * what the screen renders from. A part that draws several groups needs
+ * them in one tab until its family is rebuilt (`legacy-fields.test.tsx`).
+ */
+export type LegacyPart = {
+  groups: readonly FieldGroup[];
+  render: (props: WidgetPanelProps) => ReactNode;
 };
 
 /** Which shared filters apply: after a data widget's own fields. */
@@ -87,159 +93,232 @@ function exclusions(props: WidgetPanelProps) {
   );
 }
 
+/** Shared by the metric family, compare, gauge and review (Tasks 14, 17). */
+const EXCLUSIONS: LegacyPart = { groups: ["exclusions"], render: exclusions };
+
 function metricData(props: WidgetPanelProps) {
   const widget = props.widget as DataWidget;
   return (
-    <>
-      <DataFields
-        {...props}
-        widget={widget}
-        metric={findMetric(props.metrics, widget)}
-      />
-      {exclusions(props)}
-    </>
-  );
-}
-
-function metricStyle(props: WidgetPanelProps) {
-  return (
-    <MetricStyleFields
-      {...(props as Of<"metric" | "line" | "bar" | "table">)}
+    <DataFields
+      {...props}
+      widget={widget}
+      metric={findMetric(props.metrics, widget)}
     />
   );
 }
 
-/** The families' old fields, by type. */
-export const LEGACY_FIELDS: Partial<Record<WidgetType, LegacyEntry>> = {
-  // Task 14: the metric family and compare.
-  metric: { data: metricData, style: metricStyle },
-  line: { data: metricData, style: metricStyle },
-  bar: { data: metricData, style: metricStyle },
-  table: { data: metricData, style: metricStyle },
-  compare: {
-    data: (props) => {
-      const widget = props.widget as Of<"compare">["widget"];
-      return (
-        <>
-          <CompareDataFields
-            {...props}
-            widget={widget}
-            metric={findMetric(props.metrics, widget)}
-          />
-          {exclusions(props)}
-        </>
-      );
-    },
-    style: (props) => <CompareStyleFields {...(props as Of<"compare">)} />,
-  },
-  // Task 15: measures, bound to a model or to a table.
-  measure: {
-    data: (props) => {
-      const { widget } = props;
-      const shared = {
-        filterDraft: props.filterDraft,
-        onFilterDraftChange: props.onFilterDraftChange,
-        models: props.models ?? [],
-        tables: props.tables ?? [],
-        tablesFailed: props.tablesFailed ?? false,
-        connections: props.connections,
-        filters: props.dataFilters ?? [],
-        workspaceId: props.workspaceId,
-        dispatch: props.dispatch,
-      };
-      if (isModelMeasureWidget(widget))
-        return <MeasureFields key={widget.id} widget={widget} {...shared} />;
-      if (isTableMeasureWidget(widget))
-        return (
-          <TableMeasureFields key={widget.id} widget={widget} {...shared} />
-        );
-      return null;
-    },
-  },
-  // Task 16: rows, items and state.
-  rows: {
-    data: (props) => {
-      const widget = props.widget as Of<"rows">["widget"];
-      return (
-        <RowsFields
-          key={widget.id}
-          widget={widget}
-          filterDraft={props.filterDraft}
-          onFilterDraftChange={props.onFilterDraftChange}
-          models={props.models ?? []}
-          tables={props.tables ?? []}
-          tablesFailed={props.tablesFailed ?? false}
-          connections={props.connections}
-          filters={props.dataFilters ?? []}
-          workspaceId={props.workspaceId}
-          dispatch={props.dispatch}
-        />
-      );
-    },
-  },
-  items: {
-    data: (props) => {
-      const widget = props.widget as Of<"items">["widget"];
-      return (
-        <ItemsFields
-          key={widget.id}
-          widget={widget}
-          models={props.models ?? []}
-          filters={props.dataFilters ?? []}
-          workspaceId={props.workspaceId}
-          dispatch={props.dispatch}
-        />
-      );
-    },
-  },
-  state: {
-    data: (props) => {
-      const widget = props.widget as Of<"state">["widget"];
-      return (
-        <StateFields
-          key={widget.id}
-          widget={widget}
-          models={props.models ?? []}
-          filters={props.dataFilters ?? []}
-          workspaceId={props.workspaceId}
-          dispatch={props.dispatch}
-        />
-      );
-    },
-  },
-  // Task 17: gauge, review, status, text, clock, countdown and image.
-  gauge: {
-    data: (props) => (
-      <>
-        <GaugeDataFields {...(props as Of<"gauge">)} />
-        {exclusions(props)}
-      </>
-    ),
-    style: (props) => <GaugeStyleFields {...(props as Of<"gauge">)} />,
-  },
-  review: {
-    data: (props) => (
-      <>
-        <ReviewDataFields
-          {...props}
-          widget={props.widget as Of<"review">["widget"]}
-        />
-        {exclusions(props)}
-      </>
-    ),
-  },
-  status: {
-    data: (props) => <StatusStyleFields {...(props as Of<"status">)} />,
-  },
-  text: { data: (props) => <TextStyleFields {...(props as Of<"text">)} /> },
-  clock: { data: (props) => <ClockStyleFields {...(props as Of<"clock">)} /> },
-  countdown: {
-    data: (props) => <CountdownStyleFields {...(props as Of<"countdown">)} />,
-  },
-  image: {
-    data: (props) => <ImageWidgetStyleFields {...(props as Of<"image">)} />,
-  },
+/** The metric family's style (a bar chart has none). */
+const METRIC_STYLE: LegacyPart = {
+  groups: ["style"],
+  render: (props) => (
+    <MetricStyleFields
+      {...(props as Of<"metric" | "line" | "bar" | "table">)}
+    />
+  ),
 };
+
+/** The families' old fields, by type. */
+export const LEGACY_FIELDS: Partial<Record<WidgetType, readonly LegacyPart[]>> =
+  {
+    // Task 14: the metric family and compare.
+    metric: [
+      { groups: ["binding"], render: metricData },
+      EXCLUSIONS,
+      METRIC_STYLE,
+    ],
+    line: [
+      { groups: ["binding"], render: metricData },
+      EXCLUSIONS,
+      METRIC_STYLE,
+    ],
+    bar: [{ groups: ["binding", "grouping"], render: metricData }, EXCLUSIONS],
+    table: [
+      { groups: ["binding", "grouping"], render: metricData },
+      EXCLUSIONS,
+      METRIC_STYLE,
+    ],
+    compare: [
+      {
+        groups: ["compare"],
+        render: (props) => {
+          const widget = props.widget as Of<"compare">["widget"];
+          return (
+            <CompareDataFields
+              {...props}
+              widget={widget}
+              metric={findMetric(props.metrics, widget)}
+            />
+          );
+        },
+      },
+      EXCLUSIONS,
+      {
+        groups: ["compareOptions"],
+        render: (props) => <CompareStyleFields {...(props as Of<"compare">)} />,
+      },
+    ],
+    // Task 15: measures, bound to a model or to a table.
+    measure: [
+      {
+        groups: ["measure"],
+        render: (props) => {
+          const { widget } = props;
+          const shared = {
+            filterDraft: props.filterDraft,
+            onFilterDraftChange: props.onFilterDraftChange,
+            models: props.models ?? [],
+            tables: props.tables ?? [],
+            tablesFailed: props.tablesFailed ?? false,
+            connections: props.connections,
+            filters: props.dataFilters ?? [],
+            workspaceId: props.workspaceId,
+            dispatch: props.dispatch,
+          };
+          if (isModelMeasureWidget(widget))
+            return (
+              <MeasureFields key={widget.id} widget={widget} {...shared} />
+            );
+          if (isTableMeasureWidget(widget))
+            return (
+              <TableMeasureFields key={widget.id} widget={widget} {...shared} />
+            );
+          return null;
+        },
+      },
+    ],
+    // Task 16: rows, items and state.
+    rows: [
+      {
+        groups: ["rows"],
+        render: (props) => {
+          const widget = props.widget as Of<"rows">["widget"];
+          return (
+            <RowsFields
+              key={widget.id}
+              widget={widget}
+              filterDraft={props.filterDraft}
+              onFilterDraftChange={props.onFilterDraftChange}
+              models={props.models ?? []}
+              tables={props.tables ?? []}
+              tablesFailed={props.tablesFailed ?? false}
+              connections={props.connections}
+              filters={props.dataFilters ?? []}
+              workspaceId={props.workspaceId}
+              dispatch={props.dispatch}
+            />
+          );
+        },
+      },
+    ],
+    items: [
+      {
+        groups: ["items"],
+        render: (props) => {
+          const widget = props.widget as Of<"items">["widget"];
+          return (
+            <ItemsFields
+              key={widget.id}
+              widget={widget}
+              models={props.models ?? []}
+              filters={props.dataFilters ?? []}
+              workspaceId={props.workspaceId}
+              dispatch={props.dispatch}
+            />
+          );
+        },
+      },
+    ],
+    state: [
+      {
+        groups: ["state"],
+        render: (props) => {
+          const widget = props.widget as Of<"state">["widget"];
+          return (
+            <StateFields
+              key={widget.id}
+              widget={widget}
+              models={props.models ?? []}
+              filters={props.dataFilters ?? []}
+              workspaceId={props.workspaceId}
+              dispatch={props.dispatch}
+            />
+          );
+        },
+      },
+    ],
+    // Task 17: gauge, review, status, text, clock, countdown and image.
+    gauge: [
+      {
+        groups: ["goal"],
+        render: (props) => <GaugeDataFields {...(props as Of<"gauge">)} />,
+      },
+      EXCLUSIONS,
+      {
+        groups: ["style"],
+        render: (props) => <GaugeStyleFields {...(props as Of<"gauge">)} />,
+      },
+    ],
+    review: [
+      {
+        groups: ["review", "reviewStyle", "hideReview"],
+        render: (props) => (
+          <ReviewDataFields
+            {...props}
+            widget={props.widget as Of<"review">["widget"]}
+          />
+        ),
+      },
+      EXCLUSIONS,
+    ],
+    status: [
+      {
+        groups: ["sources", "showAge"],
+        render: (props) => <StatusStyleFields {...(props as Of<"status">)} />,
+      },
+    ],
+    text: [
+      {
+        groups: ["text"],
+        render: (props) => <TextStyleFields {...(props as Of<"text">)} />,
+      },
+    ],
+    clock: [
+      {
+        groups: ["clock"],
+        render: (props) => <ClockStyleFields {...(props as Of<"clock">)} />,
+      },
+    ],
+    countdown: [
+      {
+        groups: ["countdown"],
+        render: (props) => (
+          <CountdownStyleFields {...(props as Of<"countdown">)} />
+        ),
+      },
+    ],
+    image: [
+      {
+        groups: ["image"],
+        render: (props) => (
+          <ImageWidgetStyleFields {...(props as Of<"image">)} />
+        ),
+      },
+    ],
+  };
+
+/**
+ * The old parts `WIDGET_TABS` puts in `tab` for `type`, in the table's
+ * order of their groups.
+ */
+export function legacyPartsIn(
+  type: WidgetType,
+  tab: "data" | "style",
+): LegacyPart[] {
+  const order = WIDGET_TABS[type][tab];
+  return (LEGACY_FIELDS[type] ?? [])
+    .filter((part) => part.groups.every((group) => order.includes(group)))
+    .sort((a, b) => order.indexOf(a.groups[0]!) - order.indexOf(b.groups[0]!));
+}
 
 /**
  * A family's old fields for one tab, inside the legacy wrapper; null when
@@ -252,14 +331,20 @@ export function LegacyFields({
   tab: "data" | "style";
   props: WidgetPanelProps;
 }) {
-  const render = LEGACY_FIELDS[props.widget.type]?.[tab];
-  if (!render) return null;
-  return <Legacy>{render(props)}</Legacy>;
+  const parts = legacyPartsIn(props.widget.type, tab);
+  if (parts.length === 0) return null;
+  return (
+    <Legacy>
+      {parts.map((part) => (
+        <Fragment key={part.groups.join(",")}>{part.render(props)}</Fragment>
+      ))}
+    </Legacy>
+  );
 }
 
 /** Whether the widget's family has old fields in `tab`. */
 export function hasLegacyFields(type: WidgetType, tab: "data" | "style") {
-  return LEGACY_FIELDS[type]?.[tab] !== undefined;
+  return legacyPartsIn(type, tab).length > 0;
 }
 
 // Task 18: the slide inspector's Filters and Dashboard tabs.

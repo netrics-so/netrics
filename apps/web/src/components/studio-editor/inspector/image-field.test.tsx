@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WorkspaceImage } from "@netrics/contracts";
 
+import { ApiError } from "@/lib/api";
+import { apiErrorsEn } from "@/messages/api-errors/en";
+import { commonEn } from "@/messages/common/en";
 import { studioEn } from "@/messages/studio/en";
+
+import { answerDialog } from "../test-hook";
 
 import {
   ID,
@@ -12,6 +18,7 @@ import {
   click,
   inspector,
   mountStudio,
+  settle,
   stubStudioBrowser,
   testDashboard,
   testLoad,
@@ -24,6 +31,14 @@ import {
  * be removed; the library's tiles say which one is chosen and which are
  * in use.
  */
+
+const api = vi.hoisted(() => ({ uploadImage: vi.fn(), deleteImage: vi.fn() }));
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  uploadImage: api.uploadImage,
+  deleteImage: api.deleteImage,
+  listResourceIcons: () => Promise.resolve({ resources: [] }),
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -84,7 +99,7 @@ describe("an image field", () => {
     await click(byRole("button", t.change, background));
     const flyout = byRole("dialog", t.chooseTitle);
     expect(
-      byRole("button", "Use Logo.png", flyout).getAttribute("aria-pressed"),
+      byRole("button", "Logo.png", flyout).getAttribute("aria-pressed"),
     ).toBe("true");
     const remove = byRole("button", "Delete image Logo.png", flyout);
     expect(remove.getAttribute("aria-disabled")).toBe("true");
@@ -93,5 +108,56 @@ describe("an image field", () => {
         remove.getAttribute("aria-describedby")!.split(" ").at(-1)!,
       )?.textContent,
     ).toContain(t.usedOnDashboard);
+  });
+
+  it("a failed upload says why in Choose image and keeps it open (fix round 1)", async () => {
+    api.uploadImage.mockRejectedValue(new ApiError(400, "image_invalid"));
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }]),
+      testLoad({ images: [LOGO] }),
+    ));
+    const background = byRole("group", slideTab.background, inspector());
+    await click(byRole("button", t.change, background));
+    const flyout = byRole("dialog", t.chooseTitle);
+    const input = flyout.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", {
+      configurable: true,
+      value: [new File(["x"], "photo.png", { type: "image/png" })],
+    });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle(20);
+    // Still open, the refusal in the drop field.
+    expect(byRole("dialog", t.chooseTitle).textContent).toContain(
+      apiErrorsEn.apiErrors.image_invalid,
+    );
+  });
+
+  it("a deleted tile hands the focus to the tile now at its place, the last one to the drop field (fix round 1)", async () => {
+    api.deleteImage.mockResolvedValue(undefined);
+    const image = (n: number, name: string) =>
+      ({ ...LOGO, id: ID(n), name }) as WorkspaceImage;
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }]),
+      testLoad({ images: [image(60, "A.png"), image(61, "B.png")] }),
+    ));
+    await click(
+      byRole(
+        "button",
+        t.change,
+        byRole("group", slideTab.background, inspector()),
+      ),
+    );
+    const flyout = () => byRole("dialog", t.chooseTitle);
+    await click(byRole("button", "Delete image A.png", flyout()));
+    await answerDialog(commonEn.common.delete);
+    await settle(20);
+    expect(allByRole("button", "A.png", flyout())).toHaveLength(0);
+    expect(document.activeElement).toBe(byRole("button", "B.png", flyout()));
+    await click(byRole("button", "Delete image B.png", flyout()));
+    await answerDialog(commonEn.common.delete);
+    await settle(20);
+    expect(document.activeElement?.textContent).toContain(t.chooseFile);
   });
 });

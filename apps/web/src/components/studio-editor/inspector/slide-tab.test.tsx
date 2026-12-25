@@ -78,6 +78,14 @@ describe("the Slide tab", () => {
     await type(duration, "3");
     expect(description()).toBe("1 of 1 · 3 s");
     expect(duration.getAttribute("aria-invalid")).toBe("true");
+    // The Slide tab carries the mark of its own problem.
+    expect(
+      byRole(
+        "tab",
+        `${studioEn.studio.inspector.slide}${studioEn.studio.inspector.tabProblem}`,
+        inspector(),
+      ),
+    ).toBeDefined();
     // No number at all: held as typed, not taken.
     await type(duration, "3,");
     expect((duration as HTMLInputElement).value).toBe("3,");
@@ -121,20 +129,18 @@ describe("the Slide tab", () => {
     await click(byRole("button", images.change, logo));
     const flyout = byRole("dialog", images.chooseTitle);
     expect(
-      byRole("button", `Use ${t.dashboardLogo}`, flyout).getAttribute(
-        "aria-pressed",
-      ),
+      byRole("button", t.dashboardLogo, flyout).getAttribute("aria-pressed"),
     ).toBe("true");
-    await click(byRole("button", "Use Office.jpg", flyout));
+    await click(byRole("button", "Office.jpg", flyout));
     // Chosen: the flyout closes and the slide has its own logo.
     expect(allByRole("dialog", images.chooseTitle)).toHaveLength(0);
     const own = byRole("group", t.logo, inspector());
     expect(own.textContent).toContain("Office.jpg");
-    // Remove gives it the dashboard's again.
+    // Remove gives it the dashboard's again, and Change the focus.
     await click(byRole("button", images.remove, own));
-    expect(byRole("group", t.logo, inspector()).textContent).toContain(
-      t.dashboardLogo,
-    );
+    const back = byRole("group", t.logo, inspector());
+    expect(back.textContent).toContain(t.dashboardLogo);
+    expect(document.activeElement).toBe(byRole("button", images.change, back));
   });
 
   it("scope fields (ScopeFields) only with shared filters, else the line with a link to the Filters tab", async () => {

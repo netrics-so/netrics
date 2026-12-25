@@ -3,8 +3,11 @@ import type { WidgetType } from "@netrics/domain";
 /*
  * Which field group of a widget sits in which tab of the widget inspector
  * (spec "The widget inspector", "Per type"; web UI redesign, stage 5, Task
- * 13). Pure, and the one table: the owner moves a group by moving its
- * name here. A group is one of today's WidgetPanel groups, named as the
+ * 13). Pure, and the one table the inspector renders from: the owner
+ * moves a group by moving its name here (`legacy-fields.tsx` draws each
+ * old part in the tab of its groups; a part that draws several groups,
+ * such as DataFields' binding and grouping, moves with all of them until
+ * its family is rebuilt; `legacy-fields.test.tsx` holds the two together). A group is one of today's WidgetPanel groups, named as the
  * pre-split code drew them (a fieldset's legend or a field's id); the
  * Title is pinned above the tabs and in none. What is in neither `data`
  * nor `style` sits in Layout: the position and size, and the fit check.
