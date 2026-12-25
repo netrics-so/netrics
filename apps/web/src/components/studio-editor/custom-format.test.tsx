@@ -9,7 +9,7 @@ import { autoAsCustom, toSlideLayout } from "@/lib/studio-layouts";
 import type { StudioEnv } from "@/lib/studio-widgets";
 
 import { CustomFormatEditor, MakePrimaryButton } from "./custom-format";
-import { EditorCanvas } from "./editor-canvas";
+import { EditorCanvas } from "./stage/editor-canvas";
 
 // The custom layout editor of a format (ADR 0017 section 4, #284) and the
 // primary format choice, as static markup in English and German.
@@ -174,7 +174,7 @@ describe("CustomFormatEditor", () => {
       "1 widget was placed automatically after a change in 16:9",
     );
     expect(html).toContain("Looks good (1 widget)");
-    expect(html).toContain("editor-widget--review");
+    expect(html).toContain('data-review="true"');
     expect(html).toContain("Placed automatically, to review");
     // Card 11 is selected and flagged.
     expect(html).toContain(">Looks good<");
@@ -183,9 +183,7 @@ describe("CustomFormatEditor", () => {
     expect(html).toContain("Hidden in 9:16");
     expect(html).toContain('aria-label="Show Card 12 (text) in 9:16"');
     // The hidden card is not on the canvas.
-    expect(html).not.toContain(
-      `data-widget-id="${ID(12)}" class="editor-widget`,
-    );
+    expect(html).not.toContain(`data-widget-id="${ID(12)}"`);
   });
 
   it("says it in German", () => {
@@ -244,7 +242,7 @@ describe("EditorCanvas on a custom page", () => {
       />,
     );
     // Page 2 holds only the second chart.
-    expect(html.match(/class="editor-widget/g)).toHaveLength(1);
+    expect(html.match(/<button[^>]* data-widget-id=/g)).toHaveLength(1);
     expect(html).toContain(`data-widget-id="${ID(16)}"`);
     expect(html).toContain("Delete hides it in this format");
     expect(html).toContain("aspect-ratio:1080 / 1920");

@@ -57,11 +57,16 @@ const SIZED = new Set([
  */
 const LAYOUT_VARIABLES = /^--(page-max|menu-width|stage-[a-z-]+)$/;
 
-/** The canvas the overlay group of `page` sits on. */
+/**
+ * The canvas the overlay group of `page` lies over: its sibling in the
+ * canvas box since Task 9 (before, its parent).
+ */
 function canvasOf(page: Page) {
   return page
     .getByRole("group", { name: studioEn.studio.canvas.label, exact: true })
-    .locator("xpath=ancestor::*[contains(@class, 'editor-canvas')][1]");
+    .locator(
+      "xpath=preceding-sibling::*[contains(concat(' ', @class, ' '), ' editor-canvas ')][1]",
+    );
 }
 
 /** Every computed property of the canvas but the sized ones. */
