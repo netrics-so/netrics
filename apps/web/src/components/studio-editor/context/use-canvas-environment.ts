@@ -37,7 +37,7 @@ import {
   type StudioImages,
 } from "@/lib/studio-widgets";
 
-import type { PreviewContext } from "../format-preview";
+import type { PreviewContext } from "../stage/format-preview";
 
 /**
  * What the canvas environment reads: the draft and its theme, and the

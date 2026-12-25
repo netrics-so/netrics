@@ -549,13 +549,8 @@ export const studioDe: Catalog<typeof studioEn> = {
     },
     formats: {
       scrollRatio: "Scroll-Ansicht",
-      layout: {
-        primary: "Primär",
-        auto: "Automatisch",
-        custom: "Angepasst",
-      },
       toReview: "{count} zu prüfen",
-      devices: "Vorschau auf",
+      shownOn: "Angezeigt auf",
       device: {
         tv: "TV",
         "tv-portrait": "TV hochkant",
@@ -566,22 +561,24 @@ export const studioDe: Catalog<typeof studioEn> = {
         "tablet-portrait": "Tablet",
         phone: "Smartphone",
       },
-      frameLabel: "Vorschau: {name} {ratio}, {device}",
-      scrollFrameLabel: "Vorschau: Scroll-Ansicht, {device}",
+      frameLabel: "{device} · {width} × {height}",
       autoNote:
-        "Automatisch aus dem Layout in {primary} angeordnet: Deine ungespeicherten Änderungen dort erscheinen hier sofort. Um diese Folie in diesem Format von Hand anzuordnen, wähl „Dieses Format anpassen“.",
+        "Automatisch aus dem Layout in {primary} angeordnet: Deine ungespeicherten Änderungen dort erscheinen hier sofort. Um diese Folie in diesem Format von Hand anzuordnen, wähl „Anpassen“.",
       customNote:
         "{count, plural, one {# Folie ist} other {# Folien sind}} in diesem Format von Hand angeordnet, die anderen automatisch. Ungespeicherte Änderungen in {primary} erscheinen hier sofort.",
       scrollNote:
         "Die Dashboard-Seite auf Smartphones und Tablets: jede Folie als Abschnitt, in Lesereihenfolge.",
       pages: "Seiten",
       page: "Seite {page} von {pages}",
+      pageBefore: "Seite ",
+      pageAfter: " von {pages}",
       announce:
         "{name} {ratio}{pages, plural, =1 {} other {, Seite {page} von {pages}}}",
       announceScroll: "Scroll-Ansicht, {device}",
       announceOverview: "Alle Formate nebeneinander",
       warningsTitle: "Lesbarkeit in {ratio}",
       noWarnings: "In diesem Format ist alles gut lesbar.",
+      warningItem: "{slide}: {text}",
       warning: {
         label_cut: "{widget}: Die Beschriftung wird abgeschnitten.",
         text_cut: "{widget}: Der Text wird abgeschnitten.",
@@ -599,39 +596,32 @@ export const studioDe: Catalog<typeof studioEn> = {
         goal_missing:
           "{widget}: Das Ziel wurde gelöscht. Wähl ein anderes Ziel.",
       },
-      showInEditor: "In {primary} auswählen",
-      openFormat: "{name} {ratio} öffnen",
       overviewHelp:
         "Jedes Format mit dieser Folie; wähl eins, um es genauer anzusehen.",
-      customize: "Dieses Format anpassen",
-      customizeHelp:
-        "Ordne diese Folie in {ratio} von Hand an, ausgehend vom automatischen Layout. Andere Folien bleiben automatisch, und Widgets, die du in {primary} hinzufügst, werden hier für dich zum Prüfen platziert.",
+      customize: "Anpassen",
+      customizeHelp: "{ratio} von Hand anordnen",
       backToAuto: "Zurück zu automatisch",
-      backToAutoConfirm: "Diese Folie in {ratio} wieder automatisch anordnen?",
-      backToAutoConfirmText:
-        "Deine Anordnung für {ratio} wird entfernt (Rückgängig holt sie zurück).",
-      customEditorNote:
-        "Diese Folie ist in {ratio} von Hand angeordnet. Position, Größe, Seite und Sichtbarkeit gelten hier nur für {ratio}. Widgets fügst du in {primary} hinzu.",
+      backToAutoDone: "{ratio} wird wieder automatisch angeordnet.",
+      customHead: "{ratio} für diese Folie von Hand angeordnet",
       addPage: "Seite hinzufügen",
       removePage: "Seite {page} entfernen",
+      pagesFull: "Ein Layout hat höchstens {count} Seiten.",
       pageEmpty: "Nur eine leere Seite lässt sich entfernen.",
       hideIn: "In {ratio} ausblenden",
       moveToPage: "Auf Seite verschieben",
       looksGood: "Passt so",
-      looksGoodAll:
-        "{count, plural, one {Passt so (# Widget)} other {Passt so (alle #)}}",
+      looksGoodAll: "Passt so für alle",
       reviewNote:
-        "{count, plural, one {# Widget wurde nach einer Änderung in {primary} automatisch platziert: Prüf es und wähl dann „Passt so“.} other {# Widgets wurden nach Änderungen in {primary} automatisch platziert: Prüf sie und wähl dann „Passt so“.}}",
+        "{count, plural, one {# Widget wurde für dich platziert. Prüf es.} other {# Widgets wurden für dich platziert. Prüf sie.}}",
       hiddenTitle: "In {ratio} ausgeblendet",
-      showIn: "Anzeigen",
-      showInLabel: "{name} in {ratio} anzeigen",
-      makePrimary: "{ratio} zum primären Format machen",
-      makePrimaryConfirm: "{name} {ratio} zum primären Format machen?",
+      showIn: "In {ratio} anzeigen",
+      makePrimary: "Zum primären Format machen",
+      makePrimaryConfirm: "{ratio} zum primären Format machen?",
       makePrimaryConfirmText:
         "Das speichert das Dashboard. Du gestaltest dann in {ratio}, und das Layout in {primary} bleibt als angepasstes Layout erhalten.",
       makePrimaryBlocked:
         "Damit {ratio} das primäre Format werden kann, muss dort jede Folie auf eine Seite passen und jedes Widget angezeigt werden.",
-      blockedOverflow: "{slide} geht auf mehr als einer Seite weiter.",
+      blockedOverflow: "{slide} hat Widgets, die nicht passen.",
       blockedHidden: "{slide} blendet Widgets aus.",
       moveOverflow: "Überlauf auf neue Folien verschieben",
       moveOverflowHelp:

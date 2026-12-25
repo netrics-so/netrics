@@ -18,7 +18,7 @@ import {
   DeviceScreen,
   PreviewScreen,
   availableFor,
-} from "@/components/studio-editor/format-preview";
+} from "@/components/studio-editor/stage/format-preview";
 import { useDraftProductApps } from "@/components/studio-editor/use-draft-product-apps";
 import { useLocale } from "@/lib/i18n/client";
 import {

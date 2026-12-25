@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { availableFor } from "@/components/studio-editor/format-preview";
+import { availableFor } from "@/components/studio-editor/stage/format-preview";
 import { PREVIEW_DEVICES, frameLayout } from "@/lib/studio-formats";
 
 import {
