@@ -13,6 +13,7 @@ import { Icon } from "@netrics/ui/components/icon";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { Input } from "@netrics/ui/components/input";
 import { InspectorPanel } from "@netrics/ui/components/inspector-panel";
+import { FOCUSABLE, focusables } from "@netrics/ui/lib/focusable";
 import {
   Tabs,
   TabsContent,
@@ -55,10 +56,6 @@ import { WIDGET_TABS } from "./widget-tabs";
 export type WidgetTab = "data" | "style" | "layout";
 
 const noItems: readonly UnfinishedText[] = [];
-
-/** What can take the focus inside a field Done leads to. */
-const FOCUSABLE =
-  'input:not([type="hidden"]), select, textarea, button, [tabindex]:not([tabindex="-1"])';
 
 /** The Title field's id: an issue's link and Done lead to it. */
 const TITLE_ID = "inspector-widget-title";
@@ -163,13 +160,14 @@ export function WidgetInspector({
       // The field, or its first control where it names a group (the
       // filter's rows-or-formula switch).
       const target = document.getElementById(focus.field);
+      // The package's list: a radio group's stop is its checked radio.
       const control = target?.matches(FOCUSABLE)
         ? target
-        : target?.querySelector<HTMLElement>(FOCUSABLE);
+        : focusables(target ?? null)[0];
       (control ?? target)?.focus();
     }
-    // An old format editor's partial code, else (a filter formula not
-    // applied, whose field has no id) the Data panel itself.
+    // An old format editor's partial code (rows columns, until Task 16),
+    // else the Data panel itself.
     else if (!reportInvalidFormat(dataPanel.current))
       dataPanel.current?.focus();
   }, [focus]);

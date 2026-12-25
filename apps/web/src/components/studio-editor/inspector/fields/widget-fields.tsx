@@ -148,6 +148,9 @@ function MeasureFormatsGroup({ props }: { props: WidgetPanelProps }) {
       slideId={slide?.id ?? null}
       options={widget.options}
       measures={measures}
+      {...(isTableMeasureWidget(widget)
+        ? { values: widget.binding.values }
+        : {})}
       dispatch={props.dispatch}
     />
   );

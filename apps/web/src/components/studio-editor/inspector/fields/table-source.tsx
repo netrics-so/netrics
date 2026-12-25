@@ -28,8 +28,6 @@ import {
 } from "@/lib/studio-tables";
 import type { StudioConnection } from "@/lib/studio-widgets";
 
-import { useUnfinishedRegistry } from "../../context/studio-context";
-import { moveFormatTexts } from "./measure-formats";
 import { GroupByField, LimitField } from "./measure-query";
 import type { MeasureFieldsProps } from "./measure-source";
 import { InteractionField, limitForView, ViewField } from "./measure-view";
@@ -149,7 +147,6 @@ export function TableMeasureDataFields({
   const t = useT("data.dashboard");
   const { filters, dispatch } = props;
   const pick = useTablePickScope();
-  const registry = useUnfinishedRegistry();
   const { binding, table, model, update, loaded } = pick;
   const view = widget.options.view;
   const at = { widgetId: widget.id, slideId: props.slideId };
@@ -220,14 +217,7 @@ export function TableMeasureDataFields({
             onAdd={() =>
               update({ values: [...binding.values, { op: "count" }] })
             }
-            onRemove={(index) => {
-              // Its held code goes with it; later values' move up.
-              moveFormatTexts(
-                registry,
-                widget.id,
-                index,
-                binding.values.length,
-              );
+            onRemove={(index) =>
               update(
                 {
                   values: binding.values.filter(
@@ -240,8 +230,8 @@ export function TableMeasureDataFields({
                   index,
                   binding.values.length,
                 ),
-              );
-            }}
+              )
+            }
           />
           <GroupByField
             view={view}

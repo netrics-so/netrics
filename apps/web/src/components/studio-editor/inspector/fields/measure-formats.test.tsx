@@ -28,13 +28,7 @@ import {
   testDashboard,
   type,
 } from "../test-studio";
-import { unfinishedTexts } from "../../session/unfinished-texts";
-import {
-  currencyBoxId,
-  formatTextKey,
-  MeasureFormats,
-  moveFormatTexts,
-} from "./measure-formats";
+import { currencyBoxId, MeasureFormats } from "./measure-formats";
 import { widgetFilterId } from "./widget-filter";
 
 /*
@@ -364,40 +358,122 @@ describe("a partial currency code in the Studio (spec call 24)", () => {
       document.activeElement?.closest(`#${widgetFilterId(measure.id)}`),
     ).not.toBeNull();
   });
+  it("Done with an unapplied filter shows Data and focuses its checked view", async () => {
+    const store = [
+      { id: "store", name: "Store", type: "string" as const, nullable: true },
+    ];
+    await open(
+      {
+        ...measure,
+        binding: {
+          ...(measure as { binding: object }).binding,
+          filter: parseDataFormula('[Store] = "Web"', store),
+        },
+      } as DashboardWidget,
+      "Data",
+    );
+    await click(byRole("radio", "Formula", inspector()));
+    await type(inspector().querySelector("textarea")!, '[Store] = "App Store"');
+    await click(byRole("tab", /^Style/, inspector()));
+    await click(byRole("button", "Done", inspector()));
+    await settle(50);
+    // Formula is the view in sight: the focus is on it, not on Rows.
+    expect(document.activeElement).toBe(
+      byRole("radio", "Formula", inspector()),
+    );
+  });
 });
 
-describe("held codes of a table's values follow their values", () => {
-  it("removing a value drops its code and moves later ones up", () => {
-    const registry = unfinishedTexts();
-    const W = ID(11);
-    const at = {
-      widgetId: W,
-      slideId: null,
-      tab: "style" as const,
-      label: "x",
-    };
-    registry.set({
-      ...at,
-      key: formatTextKey(W, "v2"),
-      fieldId: "",
-      text: "EU",
-    });
-    registry.set({
-      ...at,
-      key: formatTextKey(W, "v3"),
-      fieldId: "",
-      text: "GB",
-    });
-    moveFormatTexts(registry, W, 0, 3);
-    expect(
-      registry.items.map((item) => [item.key, item.text, item.fieldId]),
-    ).toEqual([
-      [formatTextKey(W, "v1"), "EU", currencyBoxId(W, "v1")],
-      [formatTextKey(W, "v2"), "GB", currencyBoxId(W, "v2")],
-    ]);
-    moveFormatTexts(registry, W, 0, 2);
-    expect(registry.items.map((item) => [item.key, item.text])).toEqual([
-      [formatTextKey(W, "v1"), "GB"],
-    ]);
+describe("a held code of a table's value follows its value (fix round 2)", () => {
+  const TABLE = ID(40);
+  const decimal = (id: string, name: string) => ({
+    id,
+    name,
+    type: "decimal",
+    nullable: false,
+  });
+  const usd = { kind: "currency", currency: "USD" };
+  const values = [
+    { op: "sum", fieldId: "amount" },
+    { op: "sum", fieldId: "cost" },
+    { op: "sum", fieldId: "fee" },
+  ];
+  const widget = {
+    type: "measure",
+    id: ID(12),
+    x: 0,
+    y: 0,
+    w: 6,
+    h: 3,
+    title: "Orders",
+    binding: { table: { ref: TABLE }, values, groupBy: [], exclusions: [] },
+    options: {
+      view: "table",
+      limit: 20,
+      formats: { v1: usd, v2: usd, v3: usd },
+    },
+  } as unknown as DashboardWidget;
+  const bar = () =>
+    document.querySelector<HTMLElement>('[data-testid="studio-bar"]')!;
+  const boxOf = (id: string) =>
+    document.getElementById(
+      currencyBoxId(widget.id, id),
+    ) as HTMLInputElement | null;
+
+  it("removing an earlier value, then Undo: the code stays with its value and its issue leads there", async () => {
+    // The Studio lists the tables in the browser: one manual table.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        /\/data\/sources(\?|$)/.test(String(input))
+          ? new Response(
+              JSON.stringify({
+                sources: [
+                  {
+                    id: TABLE,
+                    name: "Orders",
+                    kind: "manual",
+                    fields: [
+                      decimal("amount", "Amount"),
+                      decimal("cost", "Cost"),
+                      decimal("fee", "Fee"),
+                    ],
+                    generationId: null,
+                    rowCount: 3,
+                    schemaVersion: 1,
+                    aggregated: false,
+                    expiresAt: null,
+                    connectionId: null,
+                  },
+                ],
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            )
+          : new Response("{}", { status: 503 }),
+      ),
+    );
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [widget] }]),
+    ));
+    await settle(20);
+    await click(document.getElementById(widgetTargetId(widget.id))!);
+    await click(byRole("tab", /^Style/, inspector()));
+    // A partial code on the second value (Cost).
+    await type(boxOf("v2")!, "eu");
+    // The first value goes: Cost is first now, with its code.
+    await click(byRole("tab", /^Data/, inspector()));
+    await click(byRole("button", "Remove value 1", inspector()));
+    await click(byRole("tab", /^Style/, inspector()));
+    expect(boxOf("v1")!.value).toBe("EU");
+    // Undo: Amount is back first, with its own code; Cost keeps "EU".
+    await click(byRole("button", /^Undo/, bar()));
+    expect(boxOf("v1")!.value).toBe("USD");
+    expect(boxOf("v2")!.value).toBe("EU");
+    // Save names Cost, and its link leads to Cost's box.
+    await click(byRole("button", "Save", bar()));
+    await settle();
+    await click(byRole("link", "Finish or clear “Cost: currency code”."));
+    await settle(50);
+    expect(document.activeElement).toBe(boxOf("v2"));
   });
 });

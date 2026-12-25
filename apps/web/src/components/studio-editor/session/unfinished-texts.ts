@@ -40,11 +40,14 @@ export type UnfinishedText = {
   /**
    * Whether the field can still show for its widget as the draft has it
    * (a measure's format while it is a currency, "Maximum rows" while the
-   * view has rows). An entry whose field cannot show counts for nothing,
-   * so Save and Done never wait on a field no link can reach; an Undo
-   * that brings the field back brings the entry back.
+   * view has rows): false, true, or the field's element id where it has
+   * moved (a table value's format follows its value when an earlier one
+   * is removed, and back on Undo). An entry whose field cannot show is
+   * dormant: it counts for nothing, so Save and Done never wait on a
+   * field no link can reach, and it stays in the registry, so an Undo or
+   * a later edit that brings the field back brings the text back.
    */
-  live?: (widget: unknown) => boolean;
+  live?: (widget: unknown) => boolean | string;
 };
 
 export type UnfinishedTexts = {
@@ -134,14 +137,17 @@ export function liveUnfinished(
   const formulas = new Set(
     slides.flatMap((slide) => slide.widgets.map(formulaDraftKey)),
   );
-  return items.filter((item) =>
-    item.widgetId === null
-      ? item.slideId === null || slideIds.has(item.slideId)
-      : isFormulaDraft(item)
-        ? formulas.has(item.key)
-        : widgets.has(item.widgetId) &&
-          (item.live?.(widgets.get(item.widgetId)) ?? true),
-  );
+  return items.flatMap((item) => {
+    if (item.widgetId === null)
+      return item.slideId === null || slideIds.has(item.slideId) ? [item] : [];
+    if (isFormulaDraft(item)) return formulas.has(item.key) ? [item] : [];
+    const widget = widgets.get(item.widgetId);
+    if (!widget) return [];
+    const live = item.live ? item.live(widget) : true;
+    if (live === false) return [];
+    // Where the field is now: its issue's link leads there.
+    return [typeof live === "string" ? { ...item, fieldId: live } : item];
+  });
 }
 
 /** The words an issue item takes ("studio.session"). */

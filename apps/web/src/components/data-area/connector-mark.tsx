@@ -4,8 +4,8 @@ import { connectorInitials, logoDataUri } from "@/lib/sources";
  * A connector's mark for the icon tile of a table's name cell
  * (DataTableName `icon`): its logo when the manifest has one (an `<img>`
  * of the SVG, so nothing in it runs or loads, #965), else its initials.
- * Decorative: the name sits next to it. The catalogue's ConnectorIcon
- * keeps its own look until the wizard is rebuilt.
+ * Decorative: the name sits next to it. In a slot without a tile of its
+ * own (a Combobox option's mark), `tile` draws one.
  */
 export function ConnectorMark({
   name,
