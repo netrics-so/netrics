@@ -3,7 +3,7 @@ import { gzipSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
-import { BREAKPOINTS } from "../lib/breakpoints";
+import { BREAKPOINTS, REVIEW_HEIGHT } from "../lib/breakpoints";
 import {
   NARROW_WIDTH_STEPS,
   TABLE_WIDTH_STEPS,
@@ -80,6 +80,14 @@ describe("styles.css", () => {
       ),
     );
     expect(declared).toEqual(BREAKPOINTS);
+  });
+
+  it("has the review variant: the negation of EDITING_QUERY's window", () => {
+    expect(styles).toMatch(
+      new RegExp(
+        String.raw`@custom-variant review \{\s*@media not all and \(min-width: theme\(--breakpoint-phone\)\) and \(min-height: ${REVIEW_HEIGHT}px\) \{\s*@slot;`,
+      ),
+    );
   });
 
   it("flips the DataTable layout switches with one rule per width step, in a block within its size budget", () => {

@@ -1120,17 +1120,21 @@ The stage (`se/stage/stage.tsx`) is a `<section>` named "Canvas", on
 ### Stage head
 
 One row, about 56 px (the format tabs' two lines at the package's tab
-padding; Task 11). Below 1,020 px it stays one row: the tabs scroll
-behind their edge fade and "All formats" shows as its icon:
+padding; Task 11). Below 1,020 px it stays one row of 48 px: each tab
+is one line (its glyph and name; the second line's words stay in its
+name for a screen reader, Task 20), the tabs scroll behind their edge
+fade and "All formats" shows as its icon; on the primary format the
+clipboard group sits at the row's end there (the status line is not
+shown on a tablet, below):
 
 - **Format switcher**: the package's `Tabs` (with its edge fade on
   overflow), one `TabsTrigger` per target in `previewTargets()` order:
   the primary format first, the others, Phone last. Each trigger: the
   `RatioGlyph` (Phone: `scroll`), the format's name from the shared
   catalog (TV, Portrait, Ultra-wide, Classic, Tablet, Phone; my call
-  12, #1220) and a
+  12, #1220) and, from 1,020 px, a
   second, quieter line: "Primary", "Auto", "Custom", or for Phone
-  "Scroll view". `count` shows "n to review" as a figure with its words
+  "Scroll view" (below 1,020 px in the name only). `count` shows "n to review" as a figure with its words
   in the name; `problem` marks readability warnings ("needs
   attention"); a screens marker is a small `screen` icon with "2 screens
   use this format" in the name and tooltip. The tab panel is the
@@ -1157,7 +1161,8 @@ One of four views, as today:
 1. **Editor canvas** (the primary format, or a custom format: below). A
    quiet line above the canvas, left-aligned with it: "Slide 3 · Sales"
    and, as `StatusChip`s, "Check" and "2 cut off" (today's
-   `CanvasHead`). Then the **canvas box**: the largest box of the
+   `CanvasHead`); not on a tablet (720 to 1,019 px), where the slide's
+   name is the sheet's title and its marks are the rail row's (Task 20). Then the **canvas box**: the largest box of the
    format's aspect ratio that fits the stage's body less its padding,
    centred, never larger than the format's reference size (1,920 px wide
    for 16:9); it follows the stage's size live (a `ResizeObserver`, no
@@ -1192,17 +1197,17 @@ canvas help text, focusable with `tabIndex` -1) sits over
 `.editor-canvas` in the canvas box, as a sibling (see the `tv.css`
 exception). Its parts, in admin tokens, light and dark:
 
-| Part                                               | Resting (in the `studio-canvas-*` images)                      | Restyled                                                                                                                                                      |
-| -------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Grid lines on free cells                           | 1 px `--canvas-grid`, 4 px corner (today's values, kept)       | –                                                                                                                                                             |
-| Canvas frame (`.editor-canvas`'s rule in `tv.css`) | 10 px corner, `--canvas-shadow` (unchanged, stays in `tv.css`) | –                                                                                                                                                             |
-| Widget button                                      | transparent, no border                                         | hover: 1.5 px ring `ink` at 60 %; focus-visible and selected: two-tone ring (2 px `ink` inside 1 px `surface`), my call                                       |
-| Handles (8)                                        | not shown                                                      | 10 px squares, `surface` fill, 1.5 px `ink` border, `rounded-small`/2; 24 × 24 px hit area under `pointer: coarse`                                            |
-| Grid cells while dragging                          | not shown                                                      | 1 px dashed `--canvas-grid-strong` (kept value: it sits on the slide)                                                                                         |
-| Drop outline and readout                           | not shown                                                      | 2 px `ink` outline on `ink` at 15 %; readout a small `bg-ink text-on-ink` label; blocked: `warn` outline on `warn-tint`, readout `bg-warn text-warn-ink`      |
-| Problem                                            | not shown in the boards                                        | 1.5 px dashed `warn` ring                                                                                                                                     |
-| Cut-off label badge, review flag                   | not shown in the boards                                        | a `StatusChip`-like badge (warning; review in `info`), at the widget's bottom end; on the selected widget outside the box                                     |
-| Empty slide                                        | not shown in the boards                                        | an `EmptyState` over the canvas: "This slide is empty", "Add a widget from the list, or drag one here." and an "Add widget" button that opens the add popover |
+| Part                                               | Resting (in the `studio-canvas-*` images)                      | Restyled                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Grid lines on free cells                           | 1 px `--canvas-grid`, 4 px corner (today's values, kept)       | –                                                                                                                                                                                                                                                                                                                        |
+| Canvas frame (`.editor-canvas`'s rule in `tv.css`) | 10 px corner, `--canvas-shadow` (unchanged, stays in `tv.css`) | –                                                                                                                                                                                                                                                                                                                        |
+| Widget button                                      | transparent, no border                                         | hover: 1.5 px ring `ink` at 60 %; focus-visible and selected: two-tone ring (2 px `ink` inside 1 px `surface`), my call                                                                                                                                                                                                  |
+| Handles (8)                                        | not shown                                                      | 10 px squares, `surface` fill, 1.5 px `ink` border, `rounded-small`/2; 24 × 24 px hit area under `pointer: coarse`                                                                                                                                                                                                       |
+| Grid cells while dragging                          | not shown                                                      | 1 px dashed `--canvas-grid-strong` (kept value: it sits on the slide)                                                                                                                                                                                                                                                    |
+| Drop outline and readout                           | not shown                                                      | 2 px `ink` outline on `ink` at 15 %; readout a small `bg-ink text-on-ink` label; blocked: `warn` outline on `warn-tint`, readout `bg-warn text-warn-ink`                                                                                                                                                                 |
+| Problem                                            | not shown in the boards                                        | 1.5 px dashed `warn` ring                                                                                                                                                                                                                                                                                                |
+| Cut-off label badge, review flag                   | not shown in the boards                                        | a `StatusChip`-like badge (warning; review in `info`), at the widget's bottom end; on the selected widget outside the box                                                                                                                                                                                                |
+| Empty slide                                        | not shown in the boards                                        | an `EmptyState` over the canvas: "This slide is empty", "Add a widget from the list, or drag one here." and an "Add widget" button that opens the add popover; on a canvas lower than 280 px its short form (the title and the button on one line), chosen by a CSS container query on the canvas's own height (Task 20) |
 
 Pointer: today's code (press, 4 px threshold, pointer capture, snap,
 refuse overlap, the outline in the warning colour) is kept as it is. On
@@ -1224,9 +1229,11 @@ place a widget exactly.
 
 ### Status line
 
-Under the canvas box, aligned with it: the theme's name and an accent
-swatch ("Midnight · accent #3b82f6"), "Header on"/"Header off"; at the
-end the clipboard group (`IconButton`s `copy` "Copy widget", `paste`
+Under the canvas box, aligned with it, from 1,020 px: the theme's name
+and an accent swatch ("Midnight · accent #3b82f6"), "Header on"/"Header
+off"; at the end the clipboard group (on a tablet, 720 to 1,019 px, the
+line is not shown: the clipboard group moves to the stage head's end,
+the theme and the header are the Dashboard tab's; Task 20) (`IconButton`s `copy` "Copy widget", `paste`
 "Paste widget", `duplicate` "Duplicate widget", each with its `Kbd` in
 the tooltip, disabled with a reason: "Select a widget first.", "Nothing
 copied yet.", "Widgets are added in the primary format.").
@@ -1552,31 +1559,53 @@ absolute; inset: 0`). Only `.play-controls` goes unread in `tv.css`
   in the overflow menu; Undo, Redo and Save stay.
 - The compact rail (88 px): thumbnails with numbers, the add button at
   its foot (popover, no drag).
-- The stage: the format tabs wrap their second line away (the name and
-  glyph only; the state in the name), the canvas fits above the sheet.
+- The stage: the format tabs are one line (the name and glyph; the state
+  only in the name: a tablet's stage has no height to spare, and the
+  state shows where it matters, on the custom format's own head and in
+  "All formats"), and the stage head is one 48 px row with the clipboard
+  group at its end. The canvas has no line above it and no status line
+  below it (the slide's name is the sheet's title, its "Check" and "cut
+  off" marks are the rail row's dot and name, the theme and the header
+  the Dashboard tab's), so it fits above the sheet at its full width.
 - The inspector is the bottom sheet. Selecting a widget on the canvas
   moves a peeking sheet to `half`; it never moves a sheet the person
   put at `full` down, and never opens one they collapsed to `peek`
   within the last selection (a person who collapses it means it).
   Deselecting (Escape, a press on the canvas's empty area) leaves the
   sheet where it is and shows the slide inspector in it.
-- Worked example at 768 × 1,024: the frame below the shell's top bar
-  and the Studio's bar is about 900 px high; at `half` the sheet takes
-  450 px, the stage head 56 px, the stage's padding 32 px, leaving a
-  16:9 canvas of about 580 × 326 px, whole and live above the sheet.
-- Touch: move and resize on the canvas by touch (pointer events, 24 px
-  hit areas on the handles); the rail reorders by touch on its rows; the
-  add palette is click to add only (my call).
+- Worked example at 768 × 1,024 (measured, Task 20): the frame below
+  the shell's 74 px top bar is 950 px high and 700 px wide beside the
+  shell's minimized menu; at `half` the sheet takes 475 px (half the
+  frame), so the stage is 612 × 419 px (below the Studio's 56 px bar,
+  beside the 88 px rail); less its padding (32 px), the stage head (48
+  px) and the gap under it (8 px), a 16:9 canvas of 580 × 326 px is
+  whole and live above the sheet. (Before Task 20 the line above the
+  canvas, the status line and the head's second line took 79 px of
+  that height: 448 × 252 px.) Turned to 1,024 × 768 the inspector is
+  docked (304 px) and the canvas 532 × 299 px.
+- Touch: move and resize on the canvas by touch (pointer events,
+  `touch-action: none` on the overlay, 24 px hit areas on the handles);
+  the rail reorders by touch on each row's grip strip above its
+  thumbnail (a touch elsewhere on a row scrolls the rail, so no row as
+  a whole sets `touch-action: none`), and each row's menu shows at the
+  strip's end on a coarse pointer; the add palette is click to add only
+  (my call).
 - Keyboard and a pointer work as on the desktop (an iPad with a
   keyboard).
 
 ### Phone, below 720 px: review mode
 
 The same route renders `se/phone/review-mode.tsx` instead of the frame
-(chosen on the client from the `phone` breakpoint, and also for a window
-lower than 540 px, my call; the server renders the frame's skeleton and
-the client swaps without a flash: the loading skeleton has the review
-mode's shape below 720 px).
+below the `phone` breakpoint and also for a window lower than 540 px (my
+call). Which of the two shows is CSS, the package's `review:` variant
+(`not all and (min-width: 720px) and (min-height: 540px)`; its window
+is `EDITING_QUERY` in `src/lib/breakpoints.ts`), so the first paint is
+right: the server and the hydrating client render both, and from then on
+the client keeps only the one shown (`useReviewMode()` decides that and
+other behaviour only: no widget clipboard in review mode, problem links
+to the slide rows). The draft, the history and the unfinished-text
+registry live above both, so crossing the line mid-edit loses nothing;
+the loading skeleton has the review mode's shape by the same variant.
 
 What is on the screen, in one column:
 

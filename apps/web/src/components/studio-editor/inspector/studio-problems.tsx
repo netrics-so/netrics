@@ -10,6 +10,8 @@ import {
 import type { StudioProblem } from "@/lib/studio-document";
 
 import { useStudio } from "../context/studio-context";
+import { useOptionalStudioModel } from "../context/studio-model";
+import { useReviewMode } from "../session/use-review-mode";
 import type { InspectorTab, UnfinishedText } from "../session/unfinished-texts";
 import { slideTargetId, widgetTargetId } from "../studio-targets";
 
@@ -35,7 +37,8 @@ function problemTab(problem: StudioProblem): InspectorTab {
  * slide and the widget, switches the inspector to the tab that holds it
  * and opens the tablet's sheet to half; the list then moves the focus.
  * Used in the banner (all problems), the widget's inspector (its own) and
- * the dashboard's (its own).
+ * the dashboard's (its own). In review mode (Task 20), which has no
+ * canvas and no inspector, an item leads to its slide's row there.
  */
 export function StudioProblems({
   problems,
@@ -60,16 +63,39 @@ export function StudioProblems({
     () => unfinished.items,
     () => noItems,
   );
+  const review = useReviewMode();
+  const slides = useOptionalStudioModel()?.draft?.slides ?? [];
+  /** Review mode's target: the row of the slide that holds it. */
+  const rowOf = (slideId: string | null, widgetId: string | null) => {
+    const slide =
+      slideId ??
+      slides.find((entry) =>
+        entry.widgets.some((widget) => widget.id === widgetId),
+      )?.id;
+    return slide ? slideTargetId(slide) : undefined;
+  };
   const items: IssueListItem[] = [
     ...problems.map((problem, index) => {
-      const target = problemTarget(problem);
+      const target = review
+        ? rowOf(problem.slideId, problem.widgetId)
+        : problemTarget(problem);
       return {
         id: `problem:${index}`,
         label: problem.message,
         ...(target ? { target } : {}),
       };
     }),
-    ...extra,
+    ...(review
+      ? extra.map(({ target: field, ...item }) => {
+          const entry = (held ?? entries).find(
+            (candidate) => candidate.fieldId === field,
+          );
+          const target = entry
+            ? rowOf(entry.slideId, entry.widgetId)
+            : undefined;
+          return target ? { ...item, target } : item;
+        })
+      : extra),
   ];
   if (items.length === 0) return null;
 
@@ -84,6 +110,11 @@ export function StudioProblems({
     if (sheet === "peek") setSheet("half");
   };
   const onReveal = (target: string) => {
+    if (review) {
+      const slide = slides.find((entry) => slideTargetId(entry.id) === target);
+      if (slide) dispatch({ type: "selectSlide", slideId: slide.id });
+      return;
+    }
     const problem = problems.find((entry) => problemTarget(entry) === target);
     if (problem) {
       reveal(problem.slideId, problem.widgetId, problemTab(problem));

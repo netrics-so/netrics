@@ -34,6 +34,7 @@ import type { StudioDegradableInitial } from "./context/use-studio-catalogs";
 import { useStudioContextValue } from "./context/use-studio-context-value";
 import { useStudioModel } from "./context/use-studio-model";
 import { InspectorRegion, useInspectorTitle } from "./inspector/inspector";
+import { ReviewMode } from "./phone/review-mode";
 import { RailRegion } from "./rail/slide-rail";
 import { useStudioBanner } from "./session/studio-banner";
 import {
@@ -42,6 +43,7 @@ import {
   type InspectorTab,
   type UnfinishedText,
 } from "./session/unfinished-texts";
+import { useReviewMode, useReviewModeState } from "./session/use-review-mode";
 import { useSheetFollow } from "./session/use-sheet-follow";
 import { useStudioSave } from "./session/use-studio-save";
 import { useStudioShortcuts } from "./session/use-studio-shortcuts";
@@ -144,11 +146,13 @@ export function StudioEditor({
     setAddWidgetAsked((count) => count + 1);
   }, []);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  // Review mode lays nothing out: no widget is copied or pasted there.
+  const review = useReviewMode();
   // Copy, paste and duplicate add widgets: in the primary format only.
   const clipboard = useWidgetClipboard(
     model.widget,
     dispatch,
-    !playing && format.editing && format.customFormat === null,
+    !playing && !review && format.editing && format.customFormat === null,
   );
 
   // What the regions work with that changes seldom (StudioContext).
@@ -209,9 +213,16 @@ export function StudioEditor({
 
 /**
  * The Studio on the package's frame: the bar, the one banner, the rail,
- * the stage and the inspector (a bottom sheet from 720 to 1,019 px), the
- * session's leave guard and shortcuts, and the live region the editor's
- * announcements go to.
+ * the stage and the inspector (a bottom sheet from 720 to 1,019 px); below
+ * 720 px wide or 540 px high review mode instead (Task 20); the session's
+ * leave guard and shortcuts, and the live region the editor's
+ * announcements go to, for both.
+ *
+ * Which of the two shows is CSS (the package's `review:` variant), so the
+ * server's paint is right on a phone; the server and the hydrating client
+ * render both, and from then on the client keeps only the one shown
+ * (`useReviewModeState`). Everything the switch must keep (the draft, the
+ * history, the unfinished texts, the sheet's detent) lives above both.
  */
 function StudioFrame() {
   const t = useT("studio.editor");
@@ -243,6 +254,7 @@ function StudioFrame() {
   }, []);
   const title = useInspectorTitle();
   const banner = useStudioBanner();
+  const review = useReviewModeState();
   return (
     <>
       <StudioLayers />
@@ -251,33 +263,44 @@ function StudioFrame() {
           <span key={state.announcement.id}>{state.announcement.text}</span>
         ) : null}
       </div>
-      <StageFrame
-        bar={<StudioBar chip={unsaved.chip} />}
-        banner={banner}
-        rail={<RailRegion />}
-        stage={<StageRegion />}
-        inspector={<InspectorRegion />}
-        railLabel={rail("title")}
-        stageLabel={t("stage")}
-        inspectorLabel={t("inspector")}
-        railCollapsed={model.railCollapsed}
-        onRailCollapsedChange={model.setRailCollapsed}
-        inspectorCollapsed={model.inspectorCollapsed}
-        onInspectorCollapsedChange={model.setInspectorCollapsed}
-        inspectorWidth={inspectorWidth}
-        onInspectorWidthChange={onInspectorWidthChange}
-        inspectorWidthLimits={INSPECTOR_LIMITS}
-        sheet={sheet}
-        onSheetChange={onSheetChange}
-        sheetTitle={title}
-        labels={{
-          divider: bar("inspectorWidth"),
-          sheetHandle: bar("sheetHandle"),
-          sheetExpand: bar("sheetExpand"),
-          sheetCollapse: bar("sheetCollapse"),
-        }}
-        busy={session.saving}
-      />
+      {review === true ? null : (
+        <div className="contents review:hidden">
+          <StageFrame
+            bar={<StudioBar chip={unsaved.chip} />}
+            banner={banner}
+            rail={<RailRegion />}
+            stage={<StageRegion />}
+            inspector={<InspectorRegion />}
+            railLabel={rail("title")}
+            stageLabel={t("stage")}
+            inspectorLabel={t("inspector")}
+            railCollapsed={model.railCollapsed}
+            onRailCollapsedChange={model.setRailCollapsed}
+            inspectorCollapsed={model.inspectorCollapsed}
+            onInspectorCollapsedChange={model.setInspectorCollapsed}
+            inspectorWidth={inspectorWidth}
+            onInspectorWidthChange={onInspectorWidthChange}
+            inspectorWidthLimits={INSPECTOR_LIMITS}
+            sheet={sheet}
+            onSheetChange={onSheetChange}
+            sheetTitle={title}
+            labels={{
+              divider: bar("inspectorWidth"),
+              sheetHandle: bar("sheetHandle"),
+              sheetExpand: bar("sheetExpand"),
+              sheetCollapse: bar("sheetCollapse"),
+            }}
+            busy={session.saving}
+          />
+        </div>
+      )}
+      {review === false ? null : (
+        <ReviewMode
+          chip={unsaved.chip}
+          banner={banner}
+          className="hidden review:flex"
+        />
+      )}
       {unsaved.dialog}
       {session.confirmation.dialog}
     </>

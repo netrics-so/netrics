@@ -321,18 +321,12 @@ export function OverlayBadge({
 /**
  * The empty slide in the primary format (Task 11): the stage's empty
  * state over the middle of the canvas, with "Add widget", which opens the
- * rail's add list.
+ * rail's add list; on a canvas lower than 280 px its short form.
  */
 export function OverlayEmptyState({
   onAddWidget,
-  compact = false,
 }: {
   onAddWidget: () => void;
-  /**
-   * The canvas is small (a short stage): the title and the button on one
-   * line, which fit inside it, instead of the whole empty state.
-   */
-  compact?: boolean;
 }) {
   const t = useT("studio.stage");
   const add = (
@@ -343,25 +337,35 @@ export function OverlayEmptyState({
   return (
     <div
       data-slot="canvas-empty"
-      className="pointer-events-none absolute inset-0 flex items-center justify-center p-2"
+      className="pointer-events-none absolute inset-0 flex items-center justify-center p-2 [container:canvas-empty/size]"
     >
-      {compact ? (
-        <div className="pointer-events-auto flex max-w-full min-w-0 items-center gap-2 rounded-card bg-background py-1.5 ps-3 pe-1.5 text-sm shadow-raised">
-          <p className="m-0 min-w-0 truncate font-semibold text-ink">
-            {t("emptyTitle")}
-          </p>
-          {add}
-        </div>
-      ) : (
-        <div className="pointer-events-auto max-w-full rounded-card shadow-raised">
-          <EmptyState
-            icon="plus"
-            title={t("emptyTitle")}
-            description={t("emptyText")}
-            action={add}
-          />
-        </div>
-      )}
+      <div
+        className={cn(
+          "pointer-events-auto hidden max-w-full min-w-0 items-center gap-2 rounded-card bg-background py-1.5 ps-3 pe-1.5 text-sm shadow-raised",
+          // Below 280 px of canvas height (the whole state needs that):
+          // the short form, by a container query on the canvas's own
+          // height, so the first paint is right (Task 20).
+          "[@container_canvas-empty_(height<280px)]:flex",
+        )}
+      >
+        <p className="m-0 min-w-0 truncate font-semibold text-ink">
+          {t("emptyTitle")}
+        </p>
+        {add}
+      </div>
+      <div
+        className={cn(
+          "pointer-events-auto max-w-full rounded-card shadow-raised",
+          "[@container_canvas-empty_(height<280px)]:hidden",
+        )}
+      >
+        <EmptyState
+          icon="plus"
+          title={t("emptyTitle")}
+          description={t("emptyText")}
+          action={add}
+        />
+      </div>
     </div>
   );
 }

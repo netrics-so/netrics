@@ -253,8 +253,12 @@ so on. Utilities of our own:
 ring inside a box that must not paint beyond itself),
 `field-focus` and `field-invalid` (form control borders), `eyebrow` (small
 uppercase group headings), the `dark:` variant, which follows
-`data-theme`, and the `tile-compact:` variant (a StatTile's parts in a
-compact StatTileGroup, below 720 px).
+`data-theme`, the `tile-compact:` variant (a StatTile's parts in a
+compact StatTileGroup, below 720 px), and the `review:` variant (with
+`not-review:`): a window narrower than 720 px or lower than 540 px,
+where an editor that needs room (the Studio) shows its review mode
+instead; `EDITING_QUERY` and `REVIEW_HEIGHT` in `src/lib/breakpoints.ts`
+are the same window for behaviour (`matchMedia`).
 
 Text contrast is at least 4.5:1 in both themes; `tokens.test.ts` checks
 the pairs. A token change is a change to every screen: run the visual

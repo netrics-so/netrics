@@ -1054,6 +1054,18 @@ export const studioEn = {
         decrease: "Decrease",
       },
     },
+    // The phone's review mode and its slide sheet (stage 5, Task 20).
+    review: {
+      note: "To arrange widgets, open the Studio on a larger screen. Here you can preview, rename and set up slides.",
+      format: "Format",
+      preview: "Preview",
+      slides: "Slides",
+      editSlide: "Edit slide {number}",
+      sheetTitle: "Slide {number}",
+      sheetText: "Changes go into your draft. Save keeps them.",
+      widgetTitles: "Widget titles",
+      noWidgets: "This slide has no widgets.",
+    },
   },
   dashboard: {
     slideShow: "slide show",

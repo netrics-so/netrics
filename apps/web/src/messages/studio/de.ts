@@ -1075,6 +1075,18 @@ export const studioDe: Catalog<typeof studioEn> = {
         decrease: "Verringern",
       },
     },
+    // The phone's review mode and its slide sheet (stage 5, Task 20).
+    review: {
+      note: "Um Widgets anzuordnen, öffne das Studio auf einem größeren Bildschirm. Hier kannst du die Vorschau ansehen, umbenennen und Folien einrichten.",
+      format: "Format",
+      preview: "Vorschau",
+      slides: "Folien",
+      editSlide: "Folie {number} bearbeiten",
+      sheetTitle: "Folie {number}",
+      sheetText: "Änderungen landen in deinem Entwurf. Speichern behält sie.",
+      widgetTitles: "Widget-Titel",
+      noWidgets: "Diese Folie hat keine Widgets.",
+    },
   },
   dashboard: {
     slideShow: "Diashow",

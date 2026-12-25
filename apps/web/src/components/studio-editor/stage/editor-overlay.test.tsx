@@ -351,7 +351,7 @@ describe("in the stage (Task 11)", () => {
     expect(asked).toBe(1);
   });
 
-  it("on a small canvas the empty state takes its short form, which fits inside it", async () => {
+  it("on a canvas lower than 280 px the empty state takes its short form, by a container query on the canvas's height", async () => {
     const group = await mount({
       slide: slide([]),
       fit: { width: 310, height: 174.375 },
@@ -360,20 +360,22 @@ describe("in the stage (Task 11)", () => {
     const empty = group.querySelector<HTMLElement>(
       '[data-slot="canvas-empty"]',
     )!;
-    // No icon and no sentence: the title and the button, one line.
-    expect(empty.querySelector('[data-slot="empty-state"]')).toBeNull();
-    expect(empty.textContent).toBe("This slide is emptyAdd widget");
-    expect(
-      [...empty.querySelectorAll("button")].map((b) => b.textContent),
-    ).toEqual(["Add widget"]);
-    await unmount!();
-    // A canvas with room keeps the whole empty state.
-    const roomy = await mount({
-      slide: slide([]),
-      fit: { width: 1244, height: 699.75 },
-      onAddWidget: () => undefined,
-    });
-    expect(roomy.querySelector('[data-slot="empty-state"]')).not.toBeNull();
+    // The canvas's box is the container the query reads (Task 20: CSS,
+    // not a measurement, so the first paint is right).
+    expect(empty.className).toContain("[container:canvas-empty/size]");
+    const [short, whole] = [...empty.children] as HTMLElement[];
+    // The short form: the title and the button, one line; shown only
+    // below 280 px of canvas height.
+    expect(short!.textContent).toBe("This slide is emptyAdd widget");
+    expect(short!.className).toContain("hidden");
+    expect(short!.className).toContain(
+      "[@container_canvas-empty_(height<280px)]:flex",
+    );
+    // The whole empty state, hidden there.
+    expect(whole!.querySelector('[data-slot="empty-state"]')).not.toBeNull();
+    expect(whole!.className).toContain(
+      "[@container_canvas-empty_(height<280px)]:hidden",
+    );
   });
 
   it("a widget dragged in over an empty slide: its outline shows, the empty state steps aside", async () => {

@@ -14,3 +14,16 @@ export const BREAKPOINTS = {
 } as const;
 
 export type Breakpoint = keyof typeof BREAKPOINTS;
+
+/**
+ * The least window height an editor that needs room works in (the
+ * Studio): lower, or narrower than `phone`, it shows its review mode
+ * (the `review:` variant of styles.css).
+ */
+export const REVIEW_HEIGHT = 540;
+
+/**
+ * The window such an editor needs, as a media query: from `phone` wide and
+ * `REVIEW_HEIGHT` high. The `review:` variant is its negation.
+ */
+export const EDITING_QUERY = `(min-width: ${BREAKPOINTS.phone}px) and (min-height: ${REVIEW_HEIGHT}px)`;

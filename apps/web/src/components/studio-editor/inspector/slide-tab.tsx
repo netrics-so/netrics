@@ -52,8 +52,11 @@ export function SlideTab({
 }: {
   slide: StudioSlide;
   index: number;
-  /** "Open the Filters tab": shows it and gives it the focus. */
-  onShowFilters(): void;
+  /**
+   * "Open the Filters tab": shows it and gives it the focus. None in
+   * review mode, which has no Filters tab (Task 20).
+   */
+  onShowFilters?: () => void;
 }) {
   const t = useT("studio.slideTab");
   const rail = useT("studio.rail");
@@ -201,14 +204,16 @@ export function SlideTab({
             <p className="m-0 text-[13px] leading-5 text-ink-muted">
               {t("noFilters")}
             </p>
-            <Button
-              variant="ghost"
-              size="small"
-              icon="filter"
-              onClick={onShowFilters}
-            >
-              {t("toFilters")}
-            </Button>
+            {onShowFilters ? (
+              <Button
+                variant="ghost"
+                size="small"
+                icon="filter"
+                onClick={onShowFilters}
+              >
+                {t("toFilters")}
+              </Button>
+            ) : null}
           </div>
         )}
       </InspectorSection>
