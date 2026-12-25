@@ -1,0 +1,238 @@
+"use client";
+
+import { Fragment, type ReactNode } from "react";
+
+import type { WidgetType } from "@netrics/domain";
+
+import { useStudioModelContext } from "../../context/studio-model";
+import { isTableMeasureWidget } from "@/lib/studio-tables";
+
+import { WIDGET_TABS, type FieldGroup } from "../widget-tabs";
+import { MeasureFormats } from "./measure-formats";
+import {
+  MeasureSourceField,
+  ModelMeasureDataFields,
+  modelPatch,
+  tableEdit,
+  type MeasureFieldsProps,
+} from "./measure-source";
+import { isModelMeasureWidget, patchForView, ViewField } from "./measure-view";
+import {
+  TableMeasureDataFields,
+  TablePickScope,
+  TableViewField,
+  useTablePickOrNull,
+} from "./table-source";
+import type { WidgetPanelProps } from "./widget-fields-props";
+
+/*
+ * The rebuilt families' fields (web UI redesign, stage 5, Tasks 14 to
+ * 17): per type, what its Data and Style tabs draw on the package. A
+ * family listed here has no entry in `legacy-fields.tsx`; each task adds
+ * its own.
+ */
+
+/** A measure widget's fields' shared props, from the inspector's. */
+function measureProps(
+  props: WidgetPanelProps,
+  slideId: string | null,
+  onRetryTables: () => void,
+): MeasureFieldsProps {
+  return {
+    models: props.models ?? [],
+    tables: props.tables ?? [],
+    tablesFailed: props.tablesFailed ?? false,
+    onRetryTables,
+    ...(props.connections ? { connections: props.connections } : {}),
+    filters: props.dataFilters ?? [],
+    dispatch: props.dispatch,
+    workspaceId: props.workspaceId,
+    slideId,
+    ...(props.filterDraft !== undefined
+      ? { filterDraft: props.filterDraft }
+      : {}),
+    onFilterDraftChange: props.onFilterDraftChange ?? (() => undefined),
+  };
+}
+
+/**
+ * Task 15: a measure's Data tab, bound to a model or to a table. The
+ * Source stays in place when it switches between the two, so the focus
+ * stays on it.
+ */
+function MeasureData({ props }: { props: WidgetPanelProps }) {
+  const { slide, tableCatalog } = useStudioModelContext();
+  const pick = useTablePickOrNull();
+  const { widget } = props;
+  if (widget.type !== "measure") return null;
+  const shared = measureProps(props, slide?.id ?? null, tableCatalog.retry);
+  return (
+    <>
+      <MeasureSourceField
+        current={widget.binding}
+        models={shared.models}
+        tables={shared.tables}
+        {...(shared.connections ? { connections: shared.connections } : {})}
+        tablesFailed={shared.tablesFailed}
+        onRetryTables={tableCatalog.retry}
+        onModel={(next) => {
+          if (
+            "modelId" in widget.binding &&
+            widget.binding.modelId === next.modelId
+          )
+            return;
+          shared.onFilterDraftChange(undefined);
+          props.dispatch({
+            type: "updateWidget",
+            widgetId: widget.id,
+            patch: modelPatch(widget.options, next),
+          });
+        }}
+        onTable={(next) => {
+          shared.onFilterDraftChange(undefined);
+          if (pick) pick.pickTable(next);
+          else
+            props.dispatch(
+              tableEdit(widget, next, shared.filters, shared.models),
+            );
+        }}
+      />
+      {isModelMeasureWidget(widget) ? (
+        <ModelMeasureDataFields widget={widget} {...shared} />
+      ) : isTableMeasureWidget(widget) ? (
+        <TableMeasureDataFields widget={widget} {...shared} />
+      ) : null}
+    </>
+  );
+}
+
+/** Task 15: a measure's View (a table-bound one's from its table). */
+function MeasureView({ props }: { props: WidgetPanelProps }) {
+  const { widget, dispatch } = props;
+  if (isTableMeasureWidget(widget)) return <TableViewField widget={widget} />;
+  if (!isModelMeasureWidget(widget)) return null;
+  const model = props.models?.find(
+    (entry) => entry.modelId === widget.binding.modelId,
+  );
+  return (
+    <ViewField
+      view={widget.options.view}
+      onView={(view) =>
+        dispatch({
+          type: "updateWidget",
+          widgetId: widget.id,
+          patch: patchForView(widget, view, model, props.dataFilters),
+        })
+      }
+    />
+  );
+}
+
+/** Task 15: a measure's number formats, one per measure it shows. */
+function MeasureFormatsGroup({ props }: { props: WidgetPanelProps }) {
+  const { slide } = useStudioModelContext();
+  const pick = useTablePickOrNull();
+  const { widget } = props;
+  if (widget.type !== "measure") return null;
+  const model = isModelMeasureWidget(widget)
+    ? props.models?.find((entry) => entry.modelId === widget.binding.modelId)
+    : undefined;
+  const measures = isModelMeasureWidget(widget)
+    ? widget.binding.measureIds.flatMap(
+        (id) => model?.measures.filter((measure) => measure.id === id) ?? [],
+      )
+    : (pick?.model?.measures ?? []);
+  return (
+    <MeasureFormats
+      widgetId={widget.id}
+      slideId={slide?.id ?? null}
+      options={widget.options}
+      measures={measures}
+      dispatch={props.dispatch}
+    />
+  );
+}
+
+/** A rebuilt family: what each of its field groups draws. */
+type Family = Partial<
+  Record<FieldGroup, (props: WidgetPanelProps) => ReactNode>
+>;
+
+const FAMILIES: Partial<Record<WidgetType, Family>> = {
+  // Task 15: measures, bound to a model or to a table.
+  measure: {
+    measure: (props) => <MeasureData key={props.widget.id} props={props} />,
+    view: (props) => <MeasureView key={props.widget.id} props={props} />,
+    formats: (props) => (
+      <MeasureFormatsGroup key={props.widget.id} props={props} />
+    ),
+  },
+};
+
+/** The rebuilt groups `WIDGET_TABS` puts in `tab` for `type`, in order. */
+function groupsIn(type: WidgetType, tab: "data" | "style"): FieldGroup[] {
+  const family = FAMILIES[type];
+  return family
+    ? WIDGET_TABS[type][tab].filter((group) => family[group] !== undefined)
+    : [];
+}
+
+/** Whether `type` has rebuilt fields in `tab`. */
+export function hasWidgetFields(
+  type: WidgetType,
+  tab: "data" | "style",
+): boolean {
+  return groupsIn(type, tab).length > 0;
+}
+
+/** Whether `type`'s family is rebuilt (it has no old parts). */
+export function isRebuilt(type: WidgetType): boolean {
+  return FAMILIES[type] !== undefined;
+}
+
+/**
+ * A rebuilt family's fields for one tab: the groups the tab table puts
+ * there, in its order (moving a group's name there moves the group).
+ */
+export function WidgetFields({
+  tab,
+  props,
+}: {
+  tab: "data" | "style";
+  props: WidgetPanelProps;
+}) {
+  const family = FAMILIES[props.widget.type];
+  return (
+    <>
+      {groupsIn(props.widget.type, tab).map((group) => (
+        <Fragment key={group}>{family?.[group]?.(props)}</Fragment>
+      ))}
+    </>
+  );
+}
+
+/**
+ * What a rebuilt family's tabs share, read once around them (a
+ * table-bound measure's table). The same tree for every widget, so a
+ * type change never remounts the tabs.
+ */
+export function WidgetFieldsScope({
+  props,
+  children,
+}: {
+  props: WidgetPanelProps;
+  children: ReactNode;
+}) {
+  return (
+    <TablePickScope
+      widget={props.widget}
+      models={props.models ?? []}
+      tables={props.tables ?? []}
+      filters={props.dataFilters ?? []}
+      dispatch={props.dispatch}
+      workspaceId={props.workspaceId}
+    >
+      {children}
+    </TablePickScope>
+  );
+}

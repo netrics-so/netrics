@@ -207,6 +207,8 @@ describe("FormatField", () => {
     expect(latest).toEqual({ kind: "currency", currency: "USD", decimals: 2 });
     expect(box.value).toBe("EU");
     expect(box.getAttribute("aria-invalid")).toBe("true");
+    // The page holds it: the box does not stop a native form itself.
+    expect(reportInvalidFormat(document)).toBe(false);
     await typeInto(box, "eur");
     const eur = { kind: "currency", currency: "EUR", decimals: 2 };
     expect(heard.at(-1)).toEqual(["EUR", eur]);

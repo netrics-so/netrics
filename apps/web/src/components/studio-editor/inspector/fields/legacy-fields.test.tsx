@@ -13,6 +13,7 @@ import {
   legacyPartsIn,
 } from "./legacy-fields";
 import { TextPreview } from "./text-fields";
+import { hasWidgetFields, isRebuilt } from "./widget-fields";
 import type { WidgetPanelProps } from "./widget-fields-props";
 import { renderI18n } from "@/lib/i18n/test-render";
 
@@ -322,7 +323,8 @@ describe("the families\u2019 old fields", () => {
 
 describe("the tab table is what the inspector renders (fix round 1)", () => {
   it("every group a tab lists is drawn by exactly one old part, in that tab, and no part is left out", () => {
-    for (const type of WIDGET_TYPES) {
+    // A rebuilt family draws its groups itself (`widget-fields.tsx`).
+    for (const type of WIDGET_TYPES.filter((entry) => !isRebuilt(entry))) {
       const parts = LEGACY_FIELDS[type] ?? [];
       for (const tab of ["data", "style"] as const) {
         const groups = WIDGET_TABS[type][tab].filter(
@@ -350,9 +352,10 @@ describe("the tab table is what the inspector renders (fix round 1)", () => {
 
   it("a type without style groups has nothing in Style: a bar chart says it has no style settings", () => {
     for (const type of WIDGET_TYPES)
-      expect(hasLegacyFields(type, "style"), type).toBe(
-        WIDGET_TABS[type].style.length > 0,
-      );
+      expect(
+        hasLegacyFields(type, "style") || hasWidgetFields(type, "style"),
+        type,
+      ).toBe(WIDGET_TABS[type].style.length > 0);
     expect(hasLegacyFields("bar", "style")).toBe(false);
   });
 });

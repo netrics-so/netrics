@@ -4,7 +4,14 @@ import { createModel } from "./support/api.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { canvasGroup, openStudio, studioInspector } from "./support/studio.ts";
+import {
+  canvasGroup,
+  chooseMeasureView,
+  inspectorFields,
+  measureGrouping,
+  openInspectorTab,
+  openStudio,
+} from "./support/studio.ts";
 
 /** A published model of installs by app and store: 20 apps in two stores. */
 async function installsModel(page: Page, workspaceId: string): Promise<string> {
@@ -384,33 +391,32 @@ test("a value view shows its grouping in Studio and keeps it across views", asyn
   const canvas = page.locator(".sw-measure").first();
   await expect(canvas.locator(".sw-measure-split li")).toHaveCount(2);
   await canvasGroup(page, locale).getByRole("button").first().click();
-  const fields = studioInspector(page).getByRole("group", {
-    name: t.binding,
+  const split = measureGrouping(page, t.splitBy);
+  const group = measureGrouping(page, t.groupBy);
+  const limit = inspectorFields(page).getByRole("spinbutton", {
+    name: t.limit,
     exact: true,
   });
-  await expect(fields).toBeVisible();
-  const view = fields.getByRole("combobox", { name: t.view, exact: true });
-  const split = fields.getByRole("group", { name: t.splitBy, exact: true });
-  const group = fields.getByRole("group", { name: t.groupBy, exact: true });
-  const limit = fields.getByRole("spinbutton", { name: t.limit, exact: true });
-  await expect(view).toHaveValue("value");
   await expect(split.getByRole("checkbox", { name: "Store" })).toBeChecked();
   await expect(split.getByRole("checkbox", { name: "App" })).not.toBeChecked();
   await expect(split.getByText(t.splitByHelp)).toBeVisible();
   await expect(limit).toHaveValue("2");
 
-  // To a table and to a chart: the same grouping.
-  await view.selectOption("table");
-  await expect(group.getByRole("checkbox", { name: "Store" })).toBeChecked();
+  // To a table and to a chart (Style tab): the same grouping (Data tab).
+  await chooseMeasureView(page, locale, "table");
   await expect(canvas.locator("tbody tr")).toHaveCount(2);
-  await view.selectOption("bar");
+  await openInspectorTab(page, locale, "data");
+  await expect(group.getByRole("checkbox", { name: "Store" })).toBeChecked();
+  await chooseMeasureView(page, locale, "bar");
+  await openInspectorTab(page, locale, "data");
   await expect(group.getByRole("radio", { name: "Store" })).toBeChecked();
   // And back: the total with its two lines again.
-  await view.selectOption("value");
-  await expect(split.getByRole("checkbox", { name: "Store" })).toBeChecked();
-  await expect(limit).toHaveValue("2");
+  await chooseMeasureView(page, locale, "value");
   await expect(canvas.locator(".sw-measure-split li")).toHaveCount(2);
   await expect(canvas.locator(".sw-measure-total")).toBeVisible();
+  await openInspectorTab(page, locale, "data");
+  await expect(split.getByRole("checkbox", { name: "Store" })).toBeChecked();
+  await expect(limit).toHaveValue("2");
 
   // The split is a choice: none is a single value, without rows to limit.
   await split.getByRole("checkbox", { name: "Store" }).uncheck();

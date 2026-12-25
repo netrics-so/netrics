@@ -498,3 +498,50 @@ export function noticeUndo(page: Page, locale: Locale): Locator {
     .getByTestId("search-pill")
     .getByRole("button", { name: studio(locale).session.undo, exact: true });
 }
+
+// ── Task 15: a measure widget's fields ──────────────────────────────────
+
+/** A measure widget's view: its name in the View control. */
+export type MeasureView = "value" | "line" | "bar" | "table";
+
+/** The View control (Style tab): Value, Line, Bars, Table. */
+export function measureViewControl(page: Page, locale: Locale): Locator {
+  return inspectorFields(page).getByRole("radiogroup", {
+    name: studio(locale).fields.measure.view,
+    exact: true,
+  });
+}
+
+/** Shows the Style tab and chooses a measure widget's view there. */
+export async function chooseMeasureView(
+  page: Page,
+  locale: Locale,
+  view: MeasureView,
+): Promise<void> {
+  await openInspectorTab(page, locale, "style");
+  await measureViewControl(page, locale)
+    .getByRole("radio", {
+      name: studio(locale).fields.measure.views[view],
+      exact: true,
+    })
+    .click();
+}
+
+/**
+ * What a measure widget is split or grouped by (Data tab): a group of
+ * checkboxes (a value, a table) or a radiogroup (a chart), by its label.
+ */
+export function measureGrouping(page: Page, name: string): Locator {
+  const fields = inspectorFields(page);
+  return fields
+    .getByRole("group", { name, exact: true })
+    .or(fields.getByRole("radiogroup", { name, exact: true }));
+}
+
+/** A measure widget's Source (Data tab). */
+export function measureSource(page: Page, locale: Locale): Locator {
+  return inspectorFields(page).getByRole("combobox", {
+    name: studio(locale).fields.measure.source,
+    exact: true,
+  });
+}

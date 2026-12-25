@@ -92,7 +92,9 @@ function CurrencyCode({
   disabled,
   text: pageText,
   onTextChange,
+  id,
 }: {
+  id: string | undefined;
   value: Extract<FieldFormat, { kind: "currency" }>;
   onChange: (format: FieldFormat) => void;
   disabled: boolean;
@@ -138,9 +140,13 @@ function CurrencyCode({
   const message = currencyDraftInvalid(draft)
     ? t("fieldFormat.currencyInvalid")
     : "";
+  // Without onTextChange the box marks itself invalid natively, so the
+  // legacy reportInvalidFormat finds it; with it the page holds the text
+  // and refuses itself (the Studio's unfinished-text registry).
+  const native = onTextChange ? "" : message;
   useEffect(() => {
-    input.current?.setCustomValidity(message);
-  }, [message]);
+    input.current?.setCustomValidity(native);
+  }, [native]);
   return (
     <Field
       label={t("fieldFormat.currency")}
@@ -148,9 +154,10 @@ function CurrencyCode({
     >
       <Input
         ref={input}
+        {...(id ? { id } : {})}
         value={draft.text}
         maxLength={3}
-        pattern="[A-Za-z]{3}"
+        {...(onTextChange ? {} : { pattern: "[A-Za-z]{3}" })}
         autoCapitalize="characters"
         autoComplete="off"
         spellCheck={false}
@@ -193,6 +200,7 @@ export function FormatField({
   description,
   text,
   onTextChange,
+  currencyId,
 }: {
   label?: string;
   value: FieldFormat | null | undefined;
@@ -214,6 +222,8 @@ export function FormatField({
    * it holds while the field is away): read as the box opens.
    */
   text?: string;
+  /** The currency box's id: an issue that names its text leads to it. */
+  currencyId?: string;
 }) {
   const t = useT("data");
   const choice = formatChoice(value);
@@ -276,6 +286,7 @@ export function FormatField({
           disabled={disabled}
           text={text}
           onTextChange={onTextChange}
+          id={currencyId}
         />
       ) : null}
       {value?.kind === "duration" ? (

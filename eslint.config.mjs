@@ -359,8 +359,6 @@ export const LEGACY_WEB = [
   // The goal form the Studio's gauge picker opens (stage 5); the Goals
   // page gets its own flyout.
   "apps/web/src/components/goals/goal-form.tsx", // stage 5
-  // The Studio's measure fields' connector icon (stage 5).
-  "apps/web/src/components/sources/connector-icon.tsx", // stage 5
   "apps/web/src/components/project-select.tsx", // stage 5
 ];
 
