@@ -175,3 +175,59 @@ describe("useDimensionValues", () => {
     });
   });
 });
+
+// Fix round 1 of Task 14 (review M1): a list read in the browser that
+// fails offers "Try again" (spec "Per type"), which reads it again.
+describe("a failed list is read again for a new revision", () => {
+  it("useResources: a new revision asks again and shows the new answer", async () => {
+    api.listMetricResources
+      .mockRejectedValueOnce(new ApiError(500, "internal"))
+      .mockResolvedValueOnce({
+        resources: [{ id: "a", name: "Alpha" }],
+        resourceNoun: "app",
+      });
+    const hook = await renderHook(
+      (revision: number) => useResources("ws", downloads, revision),
+      0,
+    );
+    view = hook;
+    await hook.flush();
+    expect(hook.current().error).toEqual(expect.any(String));
+    await hook.rerender(1);
+    await hook.flush();
+    expect(api.listMetricResources).toHaveBeenCalledTimes(2);
+    expect(hook.current().error).toBeNull();
+    expect(hook.current().resources).toEqual([{ id: "a", name: "Alpha" }]);
+  });
+
+  it("useDimensionValues: a new revision asks again", async () => {
+    api.queryMetricBreakdown
+      .mockRejectedValueOnce(new ApiError(500, "internal"))
+      .mockResolvedValueOnce({
+        groups: [{ key: "de", label: "Germany", value: 3 }],
+      });
+    const binding = {
+      connectionId: "c1",
+      metricKey: "downloads",
+      period: "last_7_days" as const,
+      aggregation: "sum" as const,
+      displayCurrency: null,
+      dimensions: {},
+    };
+    const hook = await renderHook(
+      (revision: number) =>
+        useDimensionValues("ws", binding, "territory", revision),
+      0,
+    );
+    view = hook;
+    await hook.flush();
+    expect(hook.current().error).toEqual(expect.any(String));
+    await hook.rerender(1);
+    await hook.flush();
+    expect(api.queryMetricBreakdown).toHaveBeenCalledTimes(2);
+    expect(hook.current()).toEqual({
+      values: [{ key: "de", label: "Germany" }],
+      error: null,
+    });
+  });
+});
