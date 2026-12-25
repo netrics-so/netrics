@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 describe("format names", () => {
-  it("names each format with its ratio, and scroll view as the phone", async () => {
+  it('3:4 is named "Tablet", as New dashboard names it (#1220)', async () => {
     const en = await renderHook(useTargetName, undefined);
     view = en;
     expect(statuses.map((status) => en.current()(status.target))).toEqual([
@@ -37,14 +37,15 @@ describe("format names", () => {
       { name: "Portrait", ratio: "9:16" },
       { name: "Ultra-wide", ratio: "21:9" },
       { name: "Classic", ratio: "4:3" },
-      { name: "Tablet portrait", ratio: "3:4" },
+      { name: "Tablet", ratio: "3:4" },
       { name: "Phone", ratio: "Scroll view" },
     ]);
     await en.unmount();
     const de = await renderHook(useTargetName, undefined, { locale: "de" });
     view = de;
+    expect(de.current()("3x4").name).toBe("Tablet");
     expect(de.current()("scroll")).toEqual({
-      name: "Smartphone",
+      name: "Telefon",
       ratio: "Scroll-Ansicht",
     });
     expect(de.current()("9x16").ratio).toBe("9:16");

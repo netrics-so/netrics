@@ -187,9 +187,7 @@ describe("FormatSwitcher", () => {
     expect(html).toContain(
       'aria-label="Hochformat 9:16, Automatisch, 2 Warnungen, von 2 Bildschirmen genutzt"',
     );
-    expect(html).toContain(
-      'aria-label="Smartphone Scroll-Ansicht, Automatisch"',
-    );
+    expect(html).toContain('aria-label="Telefon Scroll-Ansicht, Automatisch"');
     expect(html).toContain("Alle Formate");
   });
 
@@ -219,7 +217,7 @@ describe("FormatSwitcher", () => {
       />,
       "de",
     );
-    expect(html).toContain("Tablet hochkant 3:4, Angepasst, 1 zu prüfen");
+    expect(html).toContain("Tablet 3:4, Angepasst, 1 zu prüfen");
     expect(html).toContain("1 zu prüfen");
   });
 });

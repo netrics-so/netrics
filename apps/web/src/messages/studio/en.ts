@@ -530,14 +530,6 @@ export const studioEn = {
     },
     formats: {
       switcher: "Screen formats",
-      names: {
-        "16x9": "TV",
-        "21x9": "Ultra-wide",
-        "4x3": "Classic",
-        "3x4": "Tablet portrait",
-        "9x16": "Portrait",
-        scroll: "Phone",
-      },
       scrollRatio: "Scroll view",
       layout: {
         primary: "Primary",

@@ -902,6 +902,19 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       text: "Die anderen sind aufgeführt. Versuche es gleich noch einmal.",
     },
   },
+  /**
+   * A format's device, short enough for a card in two columns: New
+   * dashboard's format cards and the Studio's format tabs (one source,
+   * #1220).
+   */
+  formatNames: {
+    "16x9": "TV",
+    "9x16": "Hochformat",
+    "21x9": "Ultrabreit",
+    "4x3": "Klassisch",
+    "3x4": "Tablet",
+    scroll: "Telefon",
+  },
   createDashboard: {
     inProject: "Startet in {project}",
     startWith: "Starten mit",
@@ -920,14 +933,6 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       },
     },
     format: "Bildschirmformat",
-    /** A format's device, short enough for a card in two columns. */
-    formatNames: {
-      "16x9": "TV",
-      "9x16": "Hochformat",
-      "21x9": "Ultrabreit",
-      "4x3": "Klassisch",
-      "3x4": "Tablet",
-    },
     formatLabel: "{name}, {ratio}",
     formatHelp:
       "Das Format, in dem du gestaltest. Alle anderen Formate werden automatisch daraus angeordnet, und du kannst es später im Studio ändern.",

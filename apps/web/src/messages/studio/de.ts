@@ -540,14 +540,6 @@ export const studioDe: Catalog<typeof studioEn> = {
     },
     formats: {
       switcher: "Bildschirmformate",
-      names: {
-        "16x9": "TV",
-        "21x9": "Ultrabreit",
-        "4x3": "Klassisch",
-        "3x4": "Tablet hochkant",
-        "9x16": "Hochformat",
-        scroll: "Smartphone",
-      },
       scrollRatio: "Scroll-Ansicht",
       layout: {
         primary: "Primär",
