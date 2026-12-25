@@ -105,7 +105,9 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
     <div
       role="toolbar"
       aria-label={t("label")}
-      data-testid="studio-bar"
+      // The Studio bar's test id once review mode is the one shown: while
+      // hydrating, both bars are in the page and the editor's has it.
+      data-testid={review ? "studio-bar" : undefined}
       className="sticky top-0 z-2 flex min-h-14 min-w-0 shrink-0 items-center gap-2 border-b border-line bg-surface px-3"
     >
       <Tooltip content={t("back")}>

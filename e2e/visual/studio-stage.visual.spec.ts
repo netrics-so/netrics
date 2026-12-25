@@ -68,8 +68,12 @@ test.describe("studio-empty-slide", () => {
     test(`studio-empty-slide ${v.id}`, async ({ page }) => {
       await openStudioState(page, v, { slides: "empty-slide" });
       const t = studio(v).stage;
+      // The empty state's whole form or its short form (Task 20: both in
+      // the page, a container query on the canvas's height shows one).
       await expect(
-        canvasGroup(page, v.locale).getByText(t.emptyTitle, { exact: true }),
+        canvasGroup(page, v.locale)
+          .getByText(t.emptyTitle, { exact: true })
+          .filter({ visible: true }),
       ).toBeVisible();
       await expect(
         canvasGroup(page, v.locale).getByRole("button", {
