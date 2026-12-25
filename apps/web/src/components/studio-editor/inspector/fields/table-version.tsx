@@ -2,11 +2,11 @@
 
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
-import { Select } from "@netrics/ui/components/select";
 
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { PreparationVersion } from "@/lib/use-preparation-versions";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
+import { KeptSelect } from "./kept-select";
 
 /*
  * The version of a preparation output a table-bound widget reads (#947;
@@ -91,7 +91,7 @@ export function TableVersionField({
           }
         : {})}
     >
-      <Select
+      <KeptSelect
         value={pinned === undefined ? LATEST : String(pinned)}
         aria-invalid={invalid || undefined}
         options={[

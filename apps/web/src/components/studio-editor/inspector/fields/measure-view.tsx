@@ -2,7 +2,6 @@
 
 import { Field } from "@netrics/ui/components/field";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
-import { Select } from "@netrics/ui/components/select";
 import { useId } from "react";
 
 import type {
@@ -23,6 +22,7 @@ import {
 } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
+import { KeptSelect } from "./kept-select";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 type MeasureWidget = Extract<DashboardWidget, { type: "measure" }>;
@@ -320,7 +320,7 @@ export function InteractionField({
                 : t("interactionUnavailable"),
           })}
     >
-      <Select
+      <KeptSelect
         id={`${id}-interaction`}
         value={current ?? NONE}
         options={[

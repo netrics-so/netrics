@@ -5,7 +5,6 @@ import { Field } from "@netrics/ui/components/field";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
-import { Select } from "@netrics/ui/components/select";
 
 import {
   effectiveFormat,
@@ -24,6 +23,7 @@ import {
   tableValueOps,
   type BindableTable,
 } from "@/lib/studio-tables";
+import { KeptSelect } from "./kept-select";
 
 /*
  * A table-bound measure widget's values and own period (spec "Per type",
@@ -79,7 +79,7 @@ function TableValue({
         : {})}
     >
       <Field label={t("table.field")}>
-        <Select
+        <KeptSelect
           value={value.fieldId ?? ROWS}
           options={[
             { value: ROWS, label: t("table.rows") },
@@ -136,7 +136,7 @@ function TableValue({
         />
       </Field>
       <Field label={t("table.aggregation")}>
-        <Select
+        <KeptSelect
           value={value.op}
           options={[
             ...(ops.includes(value.op)
@@ -233,7 +233,7 @@ export function TablePeriodFields({
   return (
     <>
       <Field label={t("table.period")}>
-        <Select
+        <KeptSelect
           value={period ?? NONE}
           options={[
             { value: NONE, label: t("table.periodFilters") },
@@ -257,7 +257,7 @@ export function TablePeriodFields({
             : t("table.periodHelp")
         }
       >
-        <Select
+        <KeptSelect
           value={dateFieldId ?? NONE}
           options={[
             {

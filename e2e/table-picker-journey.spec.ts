@@ -261,7 +261,9 @@ test("widgets bind tables directly in the Studio", async ({
     name: t.data.table.version,
     exact: true,
   });
-  await expect(version).toHaveText(/^Follow latest published/);
+  await expect(version).toHaveText(
+    fill(t.data.table.followLatest, { version: 2 }),
+  );
   expect(await optionsOf(version)).toHaveLength(3);
   await chooseMeasureView(page, locale, "table");
   await openInspectorTab(page, locale, "data");
@@ -297,12 +299,14 @@ test("widgets bind tables directly in the Studio", async ({
     "Team",
   ]);
   await pick(valueField, t.data.table.rows);
+  await expect(valueField).toHaveText(t.data.table.rows);
   expect(await optionsOf(valueField)).toEqual([
     t.data.table.rows,
     "Amount",
     "ID",
     "Team",
   ]);
+  await expect(valueField).toHaveText(t.data.table.rows);
   // Every team (the widget fits two of them).
   await expect(teams).toContainText("blue");
   await expect(
