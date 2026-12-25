@@ -116,7 +116,7 @@ test("a metric widget's Data tab works by keyboard alone", async ({
     title: "Visitors",
     connectionId: demo,
     metricKey: "demo.visitors",
-    aggregation: "sum",
+    aggregation: "avg",
     period: "last_7_days",
     options: {},
   }));
@@ -135,7 +135,7 @@ test("a metric widget's Data tab works by keyboard alone", async ({
   await expect(metric).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(aggregation).toBeFocused();
-  const total = await aggregation.textContent();
+  const first = await aggregation.textContent();
 
   // The aggregation by keys: the next one, chosen with Enter.
   await page.keyboard.press("Enter");
@@ -145,7 +145,7 @@ test("a metric widget's Data tab works by keyboard alone", async ({
   await page.keyboard.press("Enter");
   await expect(list).toBeHidden();
   await expect(aggregation).toBeFocused();
-  await expect(aggregation).not.toHaveText(total ?? "");
+  await expect(aggregation).not.toHaveText(first ?? "");
   await expect(stateText(page, locale, "unsaved")).toBeVisible();
 
   // On to the period, and back.
@@ -190,7 +190,7 @@ test("a compare widget's sides, Show as, and Save as measure to its preview", as
     denominator: {
       connectionId: demo,
       metricKey: "demo.visitors",
-      aggregation: "sum",
+      aggregation: "avg",
     },
     options: { format: "percent", ratioLabel: "conversion" },
   }));
@@ -200,7 +200,7 @@ test("a compare widget's sides, Show as, and Save as measure to its preview", as
   const bottom = compareSide(page, locale, "bottom");
   await expect(
     top.getByRole("combobox", { name: t.fields.metric.metric, exact: true }),
-  ).toContainText(/signups|Anmeldungen/i);
+  ).toContainText(/signups|Registrierungen/i);
   await expect(
     bottom.getByRole("combobox", { name: t.fields.metric.metric, exact: true }),
   ).toContainText(/visitors|Besucher/i);
