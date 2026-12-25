@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { cleanup, click, mount, press, settle } from "../test/dom";
 
@@ -342,5 +342,40 @@ describe("a controlled Select whose list follows its value", () => {
     await press("a", {}, trigger);
     await settle(20);
     expect(heard).toEqual(["rows", "amount"]);
+  });
+
+  it("only a type-ahead key arms it: not a shortcut such as Ctrl+Z", async () => {
+    // A key arms the trigger's type-ahead for the rest of its task (a
+    // timer disarms it). A shortcut on the focused trigger (the page's
+    // Undo) must not: a reset in that task would pass as a choice.
+    const armed: string[] = [];
+    const later = globalThis.setTimeout;
+    const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+      run: () => void,
+      ms?: number,
+    ) => {
+      if (String(run).includes("typing.current = false")) armed.push("armed");
+      return later(run, ms);
+    }) as typeof globalThis.setTimeout);
+    try {
+      await mount(field([], "total", true));
+      const trigger = document.querySelector<HTMLElement>('[role="combobox"]')!;
+      trigger.focus();
+      for (const init of [
+        { key: "z", ctrlKey: true },
+        { key: "z", metaKey: true },
+        { key: "ArrowDown" },
+      ])
+        trigger.dispatchEvent(
+          new KeyboardEvent("keydown", { ...init, bubbles: true }),
+        );
+      expect(armed).toEqual([]);
+      trigger.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "a", bubbles: true }),
+      );
+      expect(armed).toEqual(["armed"]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -98,8 +98,8 @@ export function Select({
   const [open, setOpen] = useState(false);
   const ignores = useLayer(open);
   const errorId = useId();
-  // A key pressed on the trigger, until the end of its task: the
-  // type-ahead choice it may make is the person's.
+  // A type-ahead key pressed on the trigger, until the end of its task:
+  // the choice it may make is the person's.
   const typing = useRef(false);
   const item = (option: SelectOption) => (
     <SelectPrimitive.Item
@@ -166,7 +166,17 @@ export function Select({
         // A failed read opens a small dialog, not a listbox.
         {...(loadError ? { "aria-haspopup": "dialog" as const } : {})}
         data-slot="select-trigger"
-        onKeyDownCapture={() => {
+        onKeyDownCapture={(event) => {
+          // Only what type-ahead reads: one printable character without a
+          // modifier (a shortcut such as Ctrl+Z on the trigger is not a
+          // choice of this Select).
+          if (
+            event.key.length !== 1 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey
+          )
+            return;
           typing.current = true;
           setTimeout(() => {
             typing.current = false;
