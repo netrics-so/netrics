@@ -545,3 +545,52 @@ export function measureSource(page: Page, locale: Locale): Locator {
     exact: true,
   });
 }
+
+// ── Task 18: the Filters and Dashboard tabs ─────────────────────────────
+
+/** The Dashboard tab's Name field (open the tab first). */
+export function dashboardNameField(page: Page, locale: Locale): Locator {
+  return inspectorFields(page).getByRole("textbox", {
+    name: studio(locale).dashboardTab.name,
+    exact: true,
+  });
+}
+
+/**
+ * A shared filter's section on the Filters tab: the inspector's group
+ * named by the filter's label, the one with a Type field.
+ */
+export function filterSection(
+  page: Page,
+  locale: Locale,
+  label: string,
+): Locator {
+  return studioInspector(page)
+    .getByRole("group", { name: label, exact: true })
+    .filter({
+      has: page.getByRole("combobox", {
+        name: studio(locale).filtersTab.type,
+        exact: true,
+      }),
+    });
+}
+
+/**
+ * A filter section's field for a source, inside its kind's group
+ * ("Fields in each model" / "Fields in each table"): a model and a table
+ * may share a name.
+ */
+export function filterSourceField(
+  section: Locator,
+  locale: Locale,
+  kind: "model" | "table",
+  source: string,
+): Locator {
+  const words = studio(locale).filtersTab;
+  return section
+    .getByRole("group", {
+      name: kind === "model" ? words.models : words.tables,
+      exact: true,
+    })
+    .getByRole("combobox", { name: source, exact: true });
+}

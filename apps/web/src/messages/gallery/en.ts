@@ -336,6 +336,14 @@ export const galleryEn = {
       links: "Tabs that are links",
       historyCount: "30",
       settingsProblem: "needs attention",
+      scrollRow: "A row that scrolls",
+      scrollRowLabel: "Filters",
+      filter: {
+        region: "Region: All",
+        store: "Store: 3 values",
+        channel: "Channel: All",
+        plan: "Plan: All",
+      },
     },
     form: {
       heading: "Form",

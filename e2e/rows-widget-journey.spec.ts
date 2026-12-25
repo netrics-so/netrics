@@ -22,10 +22,10 @@ import {
   openInspectorTab,
   openStudio,
   railSlide,
-  studioInspector,
   studioNotice,
   widgetTypeField,
   widgetTypeLabel,
+  dashboardNameField,
 } from "./support/studio.ts";
 import { becomeViewer } from "./support/viewer.ts";
 
@@ -35,8 +35,6 @@ const catalogs = (locale: Locale) => {
     .studio as (typeof studioEn)["studio"];
   const data = (de ? dataDe : dataEn).data as (typeof dataEn)["data"];
   return {
-    dashboardName: studio.settings.name,
-    dashboardSettings: studio.settings.title,
     railItem: studio.rail.itemLabel,
     waiting: studio.bar.waiting,
     confirmedSave: studio.session.confirmedSave,
@@ -916,10 +914,7 @@ test("a save waits for a pending column check, and another slide drops a pending
   // answer has not come yet (#1022). (An edit to save: Cmd/Ctrl+S saves
   // nothing clean, as Save's reason says.)
   await openInspectorTab(page, locale, "dashboard");
-  await studioInspector(page)
-    .getByRole("region", { name: t.dashboardSettings, exact: true })
-    .getByLabel(t.dashboardName, { exact: true })
-    .fill("Teams board, checked");
+  await dashboardNameField(page, locale).fill("Teams board, checked");
   const before = puts.length;
   const savedMeanwhile = page.waitForResponse(
     (response) =>

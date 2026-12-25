@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { labels, type Locale } from "./support/labels.ts";
-import { filterTriggers } from "./support/filter-bar.ts";
+import type { Locale } from "./support/labels.ts";
+import {
+  closeValues,
+  filterBarText,
+  openFilter,
+  openValues,
+} from "./support/filter-bar.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 
@@ -27,7 +32,7 @@ test("a table filter offers the values of the version its widget pins", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const t = labels(locale).dashboard;
+  const bar = filterBarText(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   const ws = `/v1/workspaces/${workspaceId}`;
   const datasetId = await seedReferenceTable(page, workspaceId, {
@@ -127,20 +132,15 @@ test("a table filter offers the values of the version its widget pins", async ({
   await page.goto(
     `/workspaces/${workspaceId}/dashboards/${saved.dashboard.id}`,
   );
-  const filters = page.getByRole("region", { name: t.sharedFilters });
-  // The filter's trigger: the bar's button that says whether it is
-  // expanded, not one inside an open popover.
-  await filterTriggers(filters)
-    .filter({ has: page.getByText("Team", { exact: true }) })
-    .click();
-  const popover = filters.getByRole("group", { name: "Team", exact: true });
-  // The values listed to choose from (the chosen ones are buttons too).
-  const options = popover.getByRole("listitem").getByRole("button");
+  // The filter's popover from its button in the bar, and its values.
+  const popover = await openFilter(page, locale, "Team");
+  const options = await openValues(page, popover, "Team");
   // Version 1's teams, as the widget shows them; version 2 has red only.
   await expect(options).toHaveText(["blue", "green", "red"]);
   // Choosing one filters the pinned widget.
   await options.filter({ hasText: "blue" }).click();
-  await popover.getByRole("button", { name: t.done }).click();
+  await closeValues(page);
+  await popover.getByRole("button", { name: bar.done, exact: true }).click();
   // The widget shows the blue row alone.
   const widget = page.locator("article.sw-measure").filter({
     has: page.getByRole("heading", { name: "Players per team", exact: true }),

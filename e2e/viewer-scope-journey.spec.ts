@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { labels, type Locale } from "./support/labels.ts";
-import { filterTriggers } from "./support/filter-bar.ts";
+import type { Locale } from "./support/labels.ts";
+import {
+  closeValues,
+  filterBarText,
+  openFilter,
+  openValues,
+} from "./support/filter-bar.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { becomeViewer } from "./support/viewer.ts";
@@ -24,7 +29,7 @@ test("a viewer sees only the fixed region, on the page and on TV", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const t = labels(locale).dashboard;
+  const bar = filterBarText(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   const ws = `/v1/workspaces/${workspaceId}`;
   const datasetId = await seedReferenceTable(page, workspaceId, {
@@ -135,19 +140,14 @@ test("a viewer sees only the fixed region, on the page and on TV", async ({
   await expect(widget).toContainText("Baltic Oy");
   await expect(widget).not.toContainText("Cascade Inc");
 
-  const filters = page.getByRole("region", { name: t.sharedFilters });
-  // The filter's trigger: the bar's button that says whether it is
-  // expanded, not one inside an open popover.
-  await filterTriggers(filters)
-    .filter({ has: page.getByText("Customer", { exact: true }) })
-    .click();
-  const popover = filters.getByRole("group", { name: "Customer", exact: true });
-  // The values listed to choose from (the chosen ones are buttons too).
-  const options = popover.getByRole("listitem").getByRole("button");
+  // The filter's popover from its button in the bar, and its values.
+  const popover = await openFilter(page, locale, "Customer");
+  const options = await openValues(page, popover, "Customer");
   // The fixed region's customers only.
   await expect(options).toHaveText(["Alpine GmbH", "Baltic Oy"]);
   await options.filter({ hasText: "Baltic Oy" }).click();
-  await popover.getByRole("button", { name: t.done }).click();
+  await closeValues(page);
+  await popover.getByRole("button", { name: bar.done, exact: true }).click();
   await expect(widget).toContainText("Baltic Oy");
   await expect(widget).not.toContainText("Alpine GmbH");
 

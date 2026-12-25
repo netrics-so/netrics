@@ -13,8 +13,8 @@ import {
   saveButton,
   stateText,
   studioBar,
-  studioInspector,
   studioRail,
+  dashboardNameField,
 } from "./support/studio.ts";
 
 /**
@@ -32,12 +32,9 @@ function catalogs(locale: Locale) {
   };
 }
 
-/** The dashboard's name field, in the inspector's Dashboard section. */
+/** The dashboard's name field, on the inspector's Dashboard tab. */
 function nameField(page: Page, locale: Locale) {
-  const { studio } = catalogs(locale);
-  return studioInspector(page)
-    .getByRole("region", { name: studio.settings.title, exact: true })
-    .getByLabel(studio.settings.name, { exact: true });
+  return dashboardNameField(page, locale);
 }
 
 /** A Save that is answered, and its status. */

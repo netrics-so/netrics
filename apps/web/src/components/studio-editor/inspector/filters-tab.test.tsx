@@ -1,0 +1,271 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { DashboardWidget } from "@netrics/contracts";
+import type { DashboardDataFilter } from "@netrics/domain";
+
+import type { Notice } from "@/lib/notify/notice-queue";
+import { studioEn } from "@/messages/studio/en";
+
+import {
+  ID,
+  allByRole,
+  byRole,
+  click,
+  inspector,
+  mountStudio,
+  settle,
+  stubStudioBrowser,
+  testDashboard,
+} from "./test-studio";
+
+/*
+ * The Filters tab (spec "The slide inspector", "Filters tab"; web UI
+ * redesign, stage 5, Task 18), in the real Studio with nothing selected:
+ * a pinned preparation's history read once however many filters and
+ * outputs show it (#1016), Remove filter without a question and with
+ * Undo, and a mapping to a source no widget reads any more listed with
+ * Remove.
+ */
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/workspaces/w/dashboards/d/studio",
+  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({}),
+}));
+
+const notices = vi.hoisted(() => [] as Notice[]);
+vi.mock("@/lib/notify/notify-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/notify/notify-provider")>()),
+  useNotify: () => (notice: Notice) => {
+    notices.push(notice);
+    return { dismiss() {}, update() {} };
+  },
+}));
+
+const t = studioEn.studio.filtersTab;
+const inspectorWords = studioEn.studio.inspector;
+
+const PREPARATION = ID(50);
+const SALES = `prepared:${PREPARATION}:sales`;
+const RETURNS = `prepared:${PREPARATION}:returns`;
+
+/** A measure widget reading `ref` at preparation version 2. */
+function tableWidget(n: number, ref: string): DashboardWidget {
+  return {
+    type: "measure",
+    id: ID(n),
+    x: (n % 2) * 6,
+    y: 0,
+    w: 6,
+    h: 3,
+    title: null,
+    binding: {
+      table: { ref, version: 2 },
+      values: [{ op: "count" }],
+      groupBy: [],
+      exclusions: [],
+    },
+    options: { view: "value", limit: 20 },
+  } as unknown as DashboardWidget;
+}
+
+function filter(
+  id: string,
+  name: string,
+  mappings: DashboardDataFilter["mappings"],
+): DashboardDataFilter {
+  return {
+    id,
+    name,
+    type: "string",
+    mode: "values",
+    mappings,
+    defaultValue: null,
+  };
+}
+
+/** The dashboard: two outputs of one preparation, both pinned at 2. */
+function dashboard(filters: DashboardDataFilter[]) {
+  return testDashboard(
+    [
+      {
+        id: ID(2),
+        widgets: [tableWidget(21, SALES), tableWidget(22, RETURNS)],
+      },
+    ],
+    {
+      settings: {
+        showHeader: true,
+        autoAdvance: true,
+        defaultSlideSeconds: 20,
+        transition: "fade",
+        themeBuiltin: "netrics_dark",
+        themeId: null,
+        accentColor: null,
+        logoImageId: null,
+        dataFilters: filters,
+      },
+    },
+  );
+}
+
+/** Every request the Studio made, by method and path. */
+let requests: string[] = [];
+
+let unmount: (() => Promise<void>) | null = null;
+beforeEach(() => {
+  notices.length = 0;
+  requests = [];
+  stubStudioBrowser();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      requests.push(`${init?.method ?? "GET"} ${url.pathname}`);
+      if (url.pathname.endsWith(`/preparations/${PREPARATION}/history`))
+        return Response.json({
+          versions: [
+            {
+              version: 2,
+              createdAt: "2026-10-01T00:00:00.000Z",
+              active: true,
+              outputs: {
+                sales: [
+                  {
+                    id: "region",
+                    name: "Region",
+                    type: "string",
+                    nullable: false,
+                  },
+                ],
+                returns: [
+                  {
+                    id: "region",
+                    name: "Region",
+                    type: "string",
+                    nullable: false,
+                  },
+                ],
+              },
+            },
+          ],
+          nextBeforeVersion: null,
+        });
+      return new Response("{}", { status: 503 });
+    }),
+  );
+});
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+
+async function openFilters() {
+  await click(
+    byRole("tab", new RegExp(`^${inspectorWords.filters}`), inspector()),
+  );
+  await settle(50);
+}
+
+/** The table fields of every filter section ("Fields in each table"). */
+const tableFields = (source: string) =>
+  [...inspector().querySelectorAll("fieldset")]
+    .filter((group) =>
+      group.querySelector("legend")?.textContent?.includes(t.tables),
+    )
+    .flatMap((group) => allByRole("combobox", source, group));
+
+const historyReads = () =>
+  requests.filter((request) => request.includes("/history"));
+
+describe("the Filters tab", () => {
+  it("one history request per preparation and version", async () => {
+    ({ unmount } = await mountStudio(
+      dashboard([
+        filter("region", "Region", [
+          { table: SALES, fieldId: "region" },
+          { table: RETURNS, fieldId: "region" },
+        ]),
+        filter("channel", "Channel", [{ table: SALES, fieldId: "region" }]),
+      ]),
+    ));
+    await openFilters();
+    // Two filters, two outputs of one preparation pinned at version 2:
+    // its history is read once (before: once per filter and output).
+    expect(historyReads()).toEqual([
+      `GET /v1/workspaces/${ID(3)}/data/preparations/${PREPARATION}/history`,
+    ]);
+    // And the pinned version's fields are what each output offers.
+    const fields = tableFields(SALES);
+    expect(fields).toHaveLength(2);
+    for (const field of fields) expect(field.textContent).toBe("Region");
+  });
+
+  it("Remove filter needs no question and notifies with Undo", async () => {
+    ({ unmount } = await mountStudio(
+      dashboard([
+        filter("region", "Region", [{ table: SALES, fieldId: "region" }]),
+      ]),
+    ));
+    await openFilters();
+    const section = () =>
+      allByRole("group", "Region", inspector()).find((group) =>
+        group.querySelector("h3"),
+      );
+    expect(section()).toBeDefined();
+    await click(byRole("button", t.removeFilter, inspector()));
+    // Gone at once: no question was asked.
+    expect(allByRole("dialog")).toHaveLength(0);
+    expect(allByRole("alertdialog")).toHaveLength(0);
+    expect(section()).toBeUndefined();
+    // The focus does not fall to the page: it is on Add filter.
+    expect(document.activeElement).toBe(
+      byRole("button", t.addFilter, inspector()),
+    );
+    expect(notices.map((notice) => notice.title)).toEqual([t.removed]);
+    expect(notices[0]!.action?.label).toBe(studioEn.studio.session.undo);
+    // Undo brings it back.
+    await act(async () => notices[0]!.action!.onAction());
+    await settle();
+    expect(section()).toBeDefined();
+  });
+
+  it("an orphaned mapping is listed with Remove", async () => {
+    const gone = `prepared:${ID(60)}:gone`;
+    ({ unmount } = await mountStudio(
+      dashboard([
+        filter("region", "Region", [
+          { table: SALES, fieldId: "region" },
+          { table: gone, fieldId: "area" },
+        ]),
+      ]),
+    ));
+    await openFilters();
+    // No widget reads the table any more: no field to choose for it, its
+    // mapping named with Remove.
+    expect(tableFields(gone)).toHaveLength(0);
+    const source = t.unknownSource;
+    expect(inspector().textContent).toContain(
+      t.orphaned.replace("{source}", source).replace("{field}", "area"),
+    );
+    await click(
+      byRole(
+        "button",
+        t.orphanedRemove.replace("{source}", source),
+        inspector(),
+      ),
+    );
+    expect(inspector().textContent).not.toContain(
+      t.orphaned.replace("{source}", source).replace("{field}", "area"),
+    );
+    // The mapping the widgets use stays.
+    expect(tableFields(SALES).map((field) => field.textContent)).toEqual([
+      "Region",
+    ]);
+  });
+});

@@ -21,7 +21,7 @@ import { PublicationTime } from "@/components/data/editor/definition-history";
 import { ScrollStatusCard } from "@/components/scroll/scroll-widgets";
 import { MeasureWidgetView } from "@/components/studio/measure-widget";
 import { MetricWidgetView } from "@/components/studio/metric-widget";
-import { DashboardFilters } from "@/components/studio/shared-filters";
+import { DashboardFilterBar } from "@/components/filters/dashboard-filter-bar";
 import { StatusWidgetView } from "@/components/studio/status-widget";
 import { analyticsStatusLabel } from "@/lib/app-store-analytics";
 import { inMachineZone, renderI18n } from "@/lib/i18n/test-render";
@@ -306,10 +306,11 @@ describe("dashboard filters: a timestamp value", () => {
   };
   it("is the viewer's date and time", () => {
     const [auckland, losAngeles] = both(() => (
-      <DashboardFilters
+      <DashboardFilterBar
+        workspaceId="00000000-0000-4000-8000-000000000001"
         filters={[filter]}
         values={{ at: { kind: "range", from: INSTANT, to: null } }}
-        onChange={() => {}}
+        onValuesChange={() => {}}
       />
     ));
     expect(auckland).toContain("Nov 17, 2026, 1:30 AM – …");

@@ -1,13 +1,14 @@
 "use client";
 
+import { Button } from "@netrics/ui/components/button";
 import {
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent,
-} from "react";
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@netrics/ui/components/tabs";
+import { cn } from "@netrics/ui/lib/cn";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { Dashboard } from "@netrics/contracts";
 import type { ThemeTokens } from "@netrics/domain";
@@ -29,9 +30,16 @@ import { useFullscreen, useViewportSize, useWakeLock } from "@/lib/use-screen";
  * and 11): tabs for its slides and the selected slide on a canvas of the
  * viewport's shape and format, in the dashboard's theme, with live
  * numbers. A slide on several pages in that format has a tab per page
- * ("Sales 1/2"). "Full screen" shows the canvas on the whole screen and
- * keeps it awake while it does (where the browser allows; failures are
- * ignored). Editing is the Studio's (#223).
+ * ("Sales 1/2"); a hidden slide says so on a quieter second line. "Full
+ * screen" shows the canvas on the whole screen and keeps it awake while
+ * it does (where the browser allows; failures are ignored). Editing is
+ * the Studio's (#223).
+ *
+ * The chrome is the package's (spec "The slide tabs"; web UI redesign,
+ * stage 5, Task 18): `Tabs`, a ghost `Button` for full screen, the frame
+ * a `div` with the card's corner and hairline and the screen's aspect
+ * ratio (full screen: neither). The slide fades in on a wrapper inside
+ * the frame; `SlideCanvas` and what it draws are the surface, unchanged.
  */
 export function SlideViewer({
   dashboard,
@@ -46,7 +54,7 @@ export function SlideViewer({
   viewport?: ScreenSize | null;
 }) {
   const locale = useLocale();
-  const t = useT("dashboard");
+  const t = useT("slideTabs");
   const { slides } = dashboard;
   const viewport = useViewportSize() ?? assumedViewport;
   const format = screenFormatOf(viewport);
@@ -68,9 +76,7 @@ export function SlideViewer({
     entries.findIndex((entry) => entry.id === shownId),
   );
   const entry = entries[index];
-  const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const frame = useRef<HTMLDivElement>(null);
-  const baseId = useId();
   const offline = useOffline();
   const fullscreen = useFullscreen(frame);
   useWakeLock(fullscreen.active);
@@ -79,116 +85,132 @@ export function SlideViewer({
     return null;
   }
   const { slide } = entry;
-
-  function select(next: number) {
-    const target = entries[(next + entries.length) % entries.length]!;
-    setSelectedId(target.id);
-    tabs.current[(next + entries.length) % entries.length]?.focus();
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const moves: Record<string, number> = {
-      ArrowRight: index + 1,
-      ArrowLeft: index - 1,
-      Home: 0,
-      End: entries.length - 1,
-    };
-    const next = moves[event.key];
-    if (next !== undefined) {
-      event.preventDefault();
-      select(next);
-    }
-  }
-
-  const panelId = `${baseId}-panel`;
   const tabbed = entries.length > 1;
   const aspect = viewport
     ? `${Math.round(viewport.width)} / ${Math.round(viewport.height)}`
-    : undefined;
+    : "16 / 9";
+
+  // The frame: the screen's shape with the card's corner and hairline;
+  // on the whole screen, neither.
+  const frameClass = cn(
+    "relative min-w-0 overflow-hidden",
+    fullscreen.active
+      ? "h-full w-full rounded-none border-0"
+      : "rounded-card border border-line",
+  );
+  const frameStyle = fullscreen.active ? undefined : { aspectRatio: aspect };
+  const canvas = (
+    // The slide's fade, on a wrapper: the canvas's own markup stays.
+    <div
+      key={entry.id}
+      className="h-full w-full animate-fade-in motion-reduce:animate-none"
+    >
+      <SlideCanvas
+        slide={slide}
+        tokens={tokens}
+        showHeader={dashboard.settings.showHeader}
+        header={{
+          name: dashboard.name,
+          slideName: slide.name,
+          pageLabel: pageLabel(entry.page, entry.pages),
+          logoImageId: logoImageId(dashboard.settings),
+          offline,
+        }}
+        images={env.images}
+        renderWidget={(widget) => <LiveWidget widget={widget} env={env} />}
+        primaryFormat={dashboard.primaryFormat}
+        format={format}
+        placements={entry.placements}
+        screen={viewport}
+        fill
+      />
+    </div>
+  );
+  const fullscreenButton = fullscreen.supported ? (
+    <Button
+      variant="ghost"
+      size="small"
+      icon={fullscreen.active ? "fullscreen-exit" : "fullscreen"}
+      aria-pressed={fullscreen.active}
+      onClick={fullscreen.toggle}
+      className="ms-auto shrink-0"
+    >
+      {fullscreen.active ? t("exitFullScreen") : t("fullScreen")}
+    </Button>
+  ) : null;
+  const empty =
+    slide.widgets.length === 0 ? (
+      <p className="m-0 text-sm text-ink-muted">{t("empty")}</p>
+    ) : null;
+  const shell = (bar: ReactNode, body: ReactNode) => (
+    <section aria-label={t("label")} className="flex min-w-0 flex-col gap-3">
+      {bar}
+      {body}
+      {empty}
+    </section>
+  );
+
+  if (!tabbed)
+    return shell(
+      fullscreenButton ? (
+        <div className="flex min-w-0 items-end gap-3">{fullscreenButton}</div>
+      ) : null,
+      <div ref={frame} className={frameClass} style={frameStyle}>
+        {canvas}
+      </div>,
+    );
+
   return (
-    <section className="slide-viewer" aria-label={t("slides")}>
-      <div className="slide-viewer-bar">
-        {tabbed ? (
-          <div
-            className="slide-tabs"
-            role="tablist"
-            aria-label={t("slides")}
-            onKeyDown={onKeyDown}
+    <Tabs
+      value={entry.id}
+      onValueChange={(value) => setSelectedId(value as string)}
+      className="gap-0"
+    >
+      {shell(
+        <div className="flex min-w-0 items-end gap-3">
+          <TabsList
+            aria-label={t("label")}
+            activateOnFocus
+            className="min-w-0 flex-1"
           >
-            {entries.map((candidate, candidateIndex) => {
-              const slideIndex = slides.indexOf(candidate.slide);
+            {entries.map((candidate) => {
               const label = pageLabel(candidate.page, candidate.pages);
+              const title = slideTitle(
+                candidate.slide,
+                slides.indexOf(candidate.slide),
+                locale,
+              );
               return (
-                <button
-                  key={candidate.id}
-                  ref={(element) => {
-                    tabs.current[candidateIndex] = element;
-                  }}
-                  type="button"
-                  role="tab"
-                  className="slide-tab"
-                  id={`${baseId}-tab-${candidateIndex}`}
-                  aria-selected={candidateIndex === index}
-                  aria-controls={panelId}
-                  tabIndex={candidateIndex === index ? 0 : -1}
-                  onClick={() => setSelectedId(candidate.id)}
-                >
-                  {slideTitle(candidate.slide, slideIndex, locale)}
-                  {label ? ` ${label}` : null}
-                  {candidate.slide.enabled ? null : (
-                    <span className="slide-tab-off"> ({t("slideOff")})</span>
+                <TabsTrigger key={candidate.id} value={candidate.id}>
+                  {candidate.slide.enabled ? (
+                    label ? (
+                      `${title} ${label}`
+                    ) : (
+                      title
+                    )
+                  ) : (
+                    <span className="flex flex-col items-start leading-tight">
+                      <span>{label ? `${title} ${label}` : title}</span>
+                      <span className="text-xs font-normal text-ink-muted">
+                        {t("hidden")}
+                      </span>
+                    </span>
                   )}
-                </button>
+                </TabsTrigger>
               );
             })}
-          </div>
-        ) : null}
-        {fullscreen.supported ? (
-          <button
-            type="button"
-            className="slide-fullscreen"
-            aria-pressed={fullscreen.active}
-            onClick={fullscreen.toggle}
-          >
-            {fullscreen.active ? t("exitFullScreen") : t("fullScreen")}
-          </button>
-        ) : null}
-      </div>
-      <div
-        ref={frame}
-        id={panelId}
-        className="slide-frame"
-        role={tabbed ? "tabpanel" : undefined}
-        aria-labelledby={tabbed ? `${baseId}-tab-${index}` : undefined}
-        style={
-          aspect ? ({ "--screen-aspect": aspect } as CSSProperties) : undefined
-        }
-      >
-        <SlideCanvas
-          key={entry.id}
-          className="studio-slide-enter"
-          slide={slide}
-          tokens={tokens}
-          showHeader={dashboard.settings.showHeader}
-          header={{
-            name: dashboard.name,
-            slideName: slide.name,
-            pageLabel: pageLabel(entry.page, entry.pages),
-            logoImageId: logoImageId(dashboard.settings),
-            offline,
-          }}
-          images={env.images}
-          renderWidget={(widget) => <LiveWidget widget={widget} env={env} />}
-          primaryFormat={dashboard.primaryFormat}
-          format={format}
-          placements={entry.placements}
-          screen={viewport}
-          fill
-        />
-      </div>
-      {slide.widgets.length === 0 ? (
-        <p className="muted">{t("slideEmpty")}</p>
-      ) : null}
-    </section>
+          </TabsList>
+          {fullscreenButton}
+        </div>,
+        <TabsContent
+          ref={frame}
+          value={entry.id}
+          className={frameClass}
+          style={frameStyle}
+        >
+          {canvas}
+        </TabsContent>,
+      )}
+    </Tabs>
   );
 }

@@ -345,6 +345,14 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       links: "Tabs als Links",
       historyCount: "30",
       settingsProblem: "braucht Aufmerksamkeit",
+      scrollRow: "Eine Zeile, die scrollt",
+      scrollRowLabel: "Filter",
+      filter: {
+        region: "Region: Alle",
+        store: "Store: 3 Werte",
+        channel: "Kanal: Alle",
+        plan: "Tarif: Alle",
+      },
     },
     form: {
       heading: "Formular",

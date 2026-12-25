@@ -3,10 +3,14 @@ import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { studioDe } from "../apps/web/src/messages/studio/de.ts";
+import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { labels, type Locale } from "./support/labels.ts";
+import { choose } from "./support/select.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
+  filterSourceField,
   openInspectorTab,
   openStudio,
   scopeSlide,
@@ -35,6 +39,8 @@ test("a first App filter added in the Studio scopes a slide to a linked product"
   const locale = testInfo.project.name as Locale;
   const common = (locale === "de" ? commonDe : commonEn).common;
   const t = labels(locale).dashboard;
+  const filtersTab = (locale === "de" ? studioDe : studioEn).studio
+    .filtersTab as typeof studioEn.studio.filtersTab;
   const headers = { origin: ORIGIN };
 
   const { workspaceId } = await startWorkspace(page, locale);
@@ -148,17 +154,28 @@ test("a first App filter added in the Studio scopes a slide to a linked product"
       response.request().postData()?.includes(model.modelId) === true,
   );
   await openInspectorTab(page, locale, "filters");
-  await page.getByRole("button", { name: t.addFilter, exact: true }).click();
-  // The shared filter's group: the inspector's group with a Type field.
+  await page
+    .getByRole("button", { name: filtersTab.addFilter, exact: true })
+    .click();
+  // The new shared filter's section: named after the dimension it starts
+  // on, the one with a Type field.
   const editor = studioInspector(page)
     .getByRole("group")
-    .filter({ has: page.getByRole("combobox", { name: t.type, exact: true }) })
+    .filter({
+      has: page.getByRole("combobox", { name: filtersTab.type, exact: true }),
+    })
     .first();
-  await editor.getByLabel(t.type, { exact: true }).selectOption("string");
+  await choose(
+    editor.getByRole("combobox", { name: filtersTab.type, exact: true }),
+    t.types.string,
+  );
+  await choose(
+    filterSourceField(editor, locale, "model", model.modelName),
+    dimension.name,
+  );
   await editor
-    .getByLabel(model.modelName, { exact: true })
-    .selectOption(dimension.id);
-  await editor.getByLabel(t.name, { exact: true }).fill("App");
+    .getByRole("textbox", { name: filtersTab.label, exact: true })
+    .fill("App");
   // The draft's products are asked for by its filters' models.
   expect((await asked).status()).toBe(200);
 

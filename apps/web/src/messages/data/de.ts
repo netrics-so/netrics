@@ -241,13 +241,10 @@ export const dataDe: Catalog<typeof dataEn> = {
       slideScopeConflict:
         "{name}: Es zeigt eine andere App als die, um die es auf dieser Folie geht. Zeig im Widget alle Apps oder schalte den Filter dafür aus.",
       receivedAt: "Älteste Quellenaktualisierung: {at}",
-      browseValues: "Werte durchsuchen",
       searchValues: "Verfügbare Werte suchen",
       loadingValues: "Werte werden geladen…",
       choicesFailed: "Verfügbare Werte konnten nicht geladen werden.",
-      noValues: "Keine passenden Werte.",
       previousValues: "Vorherige Werte",
-      nextValues: "Weitere Werte",
 
       shownRows: "{shown} von {total} Gruppen werden angezeigt.",
       binding: "Veröffentlichte Kennzahl",
@@ -286,16 +283,11 @@ export const dataDe: Catalog<typeof dataEn> = {
       independentTotal:
         "Unabhängiger Gesamtwert; dieser Filter gilt hier nicht.",
       exclusionReason: "Warum {name} hier nicht gilt",
-      sharedFilters: "Gemeinsame Filter",
-      sharedFiltersHint:
-        "Ordne jedem Filter eine passende Dimension je Modell zu. Widgets teilen diese Auswahl.",
-      filterNumber: "Filter {number}",
       name: "Name",
       type: "Werttyp",
       control: "Bedienelement",
       values: "Werte auswählen",
       range: "Bereich",
-      mapModels: "Dimensionen je Modell",
       notMapped: "Nicht zugeordnet",
       defaultValue: "Standardauswahl",
       fixedScope: "Fester Bereich",
@@ -310,12 +302,7 @@ export const dataDe: Catalog<typeof dataEn> = {
       unmatched: "Nicht zugeordnet / fehlend",
       yes: "Wahr",
       no: "Falsch",
-      chooseValue: "Wert auswählen",
-      enterValue: "Wert eingeben",
       addValue: "Hinzufügen",
-      allValues: "Alle Werte",
-      fixedScopeActive: "Zusätzlich gilt ein fester Bereich.",
-      resetFilters: "Filter zurücksetzen",
       interaction: "Klick auf einen Wert setzt",
       interactionNone: "Nichts (nicht interaktiv)",
       interactionHelp:

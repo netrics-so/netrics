@@ -1142,7 +1142,7 @@ async function openDashboardPage(
   const surface = page.getByTestId("dashboard-surface");
   await expect(surface).toBeVisible();
   // Every seeded dashboard here has shared filters: their bar draws once
-  // its client part runs, above the surface.
+  // its client part runs, above the surface (one button on a phone).
   await expect(
     page.getByTestId("dashboard-filters").getByRole("button").first(),
   ).toBeVisible();
@@ -1153,15 +1153,16 @@ async function openDashboardPage(
 }
 
 /**
- * What axe leaves out: the surface and the shared filter bar, both drawn
- * by tv.css in the dashboard's theme, not the admin tokens (dashboard
- * surfaces this stage does not restyle: the filter bar's quiet labels
- * fall below AA in a dark theme, #1302).
+ * What axe leaves out: the slide's canvas, drawn by tv.css in the
+ * dashboard's theme, not the admin tokens. The shared filter bar, the
+ * slide tabs and the full screen button around the canvas are chrome
+ * since stage 5 (Task 18, #1302) and are checked.
  */
-const SURFACE = [
-  '[data-testid="dashboard-surface"]',
-  '[data-testid="dashboard-filters"]',
-];
+const SURFACE = ['[data-testid="dashboard-surface"] .studio-canvas'];
+
+/** The canvas the surface draws (masked: its look is tv-safety's). */
+const canvas = (page: Page) =>
+  page.getByTestId("dashboard-surface").locator(".studio-canvas");
 
 test.describe("dashboard-page", () => {
   pageVariants(
@@ -1179,7 +1180,7 @@ test.describe("dashboard-page", () => {
         await expect(surface.getByRole("cell", { name: "DE" })).toBeVisible();
         await checkBuildPage(page, "dashboard-page", v, {
           unpinned: true,
-          mask: [surface],
+          mask: [canvas(page)],
           axeExclude: SURFACE,
         });
       });
@@ -1198,7 +1199,7 @@ test.describe("dashboard-page", () => {
         // of the title spans the top of the page and would cover the
         // breadcrumb.
         mask: [
-          page.getByTestId("dashboard-surface"),
+          canvas(page),
           page
             .locator(CONTENT)
             .getByRole("heading", { level: 1 })
@@ -1223,7 +1224,67 @@ test.describe("dashboard-page", () => {
       await expect(surface.getByRole("cell", { name: "DE" })).toBeVisible();
       await checkBuildPage(page, "dashboard-viewer", v, {
         unpinned: true,
-        mask: [surface],
+        mask: [canvas(page)],
+        axeExclude: SURFACE,
+      });
+    });
+  });
+
+  // The slide tabs (Task 18): a dashboard of three slides, the second
+  // hidden from screens, in screen view. The tabs row, the hidden
+  // slide's second line and Full screen are pictured and checked; the
+  // canvas is masked. Snapped on the surface only: the page's header
+  // ("Changed …") counts from the real time of the dashboard's making.
+  pageVariants(["laptop-en-dark", "phone-en-light"], (v) => {
+    test(`dashboard-slides ${v.id}`, async ({ page, context }) => {
+      const { seed } = await openDashboardPage(
+        page,
+        context,
+        v,
+        (s) => s.dashboards.sales,
+        {},
+      );
+      const created = await page.request.post(
+        `/v1/workspaces/${seed.workspaceId}/dashboards`,
+        {
+          headers: { origin: ORIGIN },
+          data: {
+            name: "Lobby",
+            slides: ["Welcome", "Numbers", "Team"].map((name, n) => ({
+              name,
+              ...(n === 1 ? { enabled: false } : {}),
+              widgets: [
+                {
+                  type: "text",
+                  x: 0,
+                  y: 0,
+                  w: 6,
+                  h: 2,
+                  title: null,
+                  text: name,
+                  options: { size: "body", align: "start" },
+                },
+              ],
+            })),
+          },
+        },
+      );
+      expect(created.status(), await created.text()).toBe(200);
+      const { dashboard } = (await created.json()) as {
+        dashboard: { id: string };
+      };
+      await page.goto(
+        `/workspaces/${seed.workspaceId}/dashboards/${dashboard.id}`,
+      );
+      const surface = page.getByTestId("dashboard-surface");
+      const tabs = surface.getByRole("tab");
+      await hydrated(tabs.first());
+      await expect(tabs).toHaveCount(3);
+      await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+      await page.waitForLoadState("networkidle");
+      await checkBuildPage(page, "dashboard-slides", v, {
+        target: surface,
+        mask: [canvas(page)],
         axeExclude: SURFACE,
       });
     });

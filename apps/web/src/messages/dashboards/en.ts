@@ -874,6 +874,31 @@ export const dashboardsEn = {
       text: "The others are listed. Try again in a moment.",
     },
   },
+  /** The dashboard page's and the Studio's shared filter bar (stage 5, Task 18). */
+  filterBar: {
+    label: "Filters",
+    summary: "{name}: {value}",
+    all: "All",
+    count: "{count, plural, one {# value} other {# values}}",
+    range: "{from} – {to}",
+    open: "…",
+    reset: "Reset filters",
+    done: "Done",
+    filters: "Filters",
+    filtersSet: "Filters ({count})",
+    sheetDescription:
+      "Preview values: they change what this page shows, not the dashboard.",
+    close: "Close",
+    fixedScope: "A fixed scope also applies.",
+  },
+  /** The dashboard page's slide tabs in screen view (stage 5, Task 18). */
+  slideTabs: {
+    label: "Slides",
+    hidden: "(hidden)",
+    fullScreen: "Full screen",
+    exitFullScreen: "Exit full screen",
+    empty: "This slide has no widgets yet.",
+  },
   /**
    * A format's device, short enough for a card in two columns: New
    * dashboard's format cards and the Studio's format tabs (one source,

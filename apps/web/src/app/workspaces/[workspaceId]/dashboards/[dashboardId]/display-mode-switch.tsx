@@ -53,9 +53,8 @@ const isMode = (value: string): value is DisplayMode =>
 /**
  * "View: Scroll view / Screen view", a SegmentedControl whose label is
  * not shown (it sits alone in its row under the page header). Until the
- * browser's default is known (`mode` null) no segment is chosen. On phones
- * it keeps its natural width: SegmentedControl has no full-width variant
- * yet (#1303).
+ * browser's default is known (`mode` null) no segment is chosen. Below
+ * 720 px it takes the whole width (#1303).
  */
 export function DisplayModeSwitch({
   mode,
@@ -70,6 +69,7 @@ export function DisplayModeSwitch({
       label={t("displayMode")}
       labelHidden
       data-testid="display-mode"
+      width="full"
       value={mode}
       onValueChange={(next) => {
         if (isMode(next)) onChange(next);

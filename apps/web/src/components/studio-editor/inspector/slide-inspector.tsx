@@ -27,9 +27,9 @@ import { slideTitle } from "@/lib/studio-widgets";
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
 import type { InspectorTab, UnfinishedText } from "../session/unfinished-texts";
-import { LegacyDashboardTab, LegacyFiltersTab } from "./fields/legacy-fields";
+import { DashboardTab } from "./dashboard-tab";
+import { FiltersTab } from "./filters-tab";
 import { SlideTab } from "./slide-tab";
-import { StudioProblems } from "./studio-problems";
 
 const noItems: readonly UnfinishedText[] = [];
 
@@ -49,8 +49,8 @@ export function slideInspectorTab(tab: InspectorTab): SlideInspectorTab {
  * "3 of 5 · 12 s") with a menu (Duplicate, Move up, Move down, Delete:
  * never on the last slide, and never asked: the notice offers Undo);
  * tabs Slide, Filters and Dashboard (the last marked while the dashboard
- * has problems, which head its tab). Filters and Dashboard are today's
- * editors until Task 18 rebuilds them (`legacy-fields.tsx`).
+ * has problems, which head its tab). The Filters and Dashboard tabs are
+ * Task 18's (`filters-tab.tsx`, `dashboard-tab.tsx`).
  */
 export function SlideInspector({
   slide,
@@ -62,7 +62,6 @@ export function SlideInspector({
 }) {
   const t = useT("studio.inspector");
   const rail = useT("studio.rail");
-  const session = useT("studio.session");
   const { inspectorTab, setInspectorTab, locale, unfinished } = useStudio();
   const { draft, slideIndex, dispatch, problems } = useStudioModelContext();
   const count = draft.slides.length;
@@ -205,15 +204,12 @@ export function SlideInspector({
         </TabsContent>
         <TabsContent value="filters">
           <div className="flex flex-col gap-4">
-            <LegacyFiltersTab />
+            <FiltersTab removed={removed} />
           </div>
         </TabsContent>
         <TabsContent value="dashboard">
           <div className="flex flex-col gap-4">
-            {own.length > 0 ? (
-              <StudioProblems problems={own} title={session("problems")} />
-            ) : null}
-            <LegacyDashboardTab />
+            <DashboardTab />
           </div>
         </TabsContent>
       </InspectorPanel>

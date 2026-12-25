@@ -20,6 +20,7 @@ import {
   measureSource,
   measureViewControl,
   openInspectorTab,
+  studioInspector,
   openStudio,
 } from "./support/studio.ts";
 
@@ -31,6 +32,7 @@ const catalogs = (locale: Locale) => {
     data: labels(locale).dashboard,
     title: studio.widgetPanel.title,
     measure: studio.fields.measure,
+    filtersTab: studio.filtersTab,
     done: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
       .done,
     save: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
@@ -316,9 +318,13 @@ test("widgets bind tables directly in the Studio", async ({
   // ── The dashboard's filter: a table no widget reads is unmapped ───────
   await page.getByRole("button", { name: t.done, exact: true }).click();
   await openInspectorTab(page, locale, "filters");
-  const targets = page.getByRole("combobox", { name: "Targets", exact: true });
-  await expect(targets).toHaveValue("team");
-  await targets.selectOption("");
+  // Its mapping is listed as orphaned, with Remove.
+  const unmap = studioInspector(page).getByRole("button", {
+    name: t.filtersTab.orphanedRemove.replace("{source}", "Targets"),
+    exact: true,
+  });
+  await unmap.click();
+  await expect(unmap).toHaveCount(0);
 
   const saved = page.waitForResponse(
     (response) =>
