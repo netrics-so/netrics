@@ -105,12 +105,19 @@ export function isFormulaDraft(entry: UnfinishedText): boolean {
 
 /**
  * The entries that still count: those of a widget the draft still has
- * (with the type a formula was typed for), and those of no widget.
+ * (with the type a formula was typed for), those of a slide the draft
+ * still has (a slide's own field, its duration), and those of neither
+ * (the dashboard's). An entry whose widget or slide was deleted holds
+ * nothing up; Undo brings it back with them.
  */
 export function liveUnfinished(
   items: readonly UnfinishedText[],
-  slides: readonly { widgets: readonly { id: string; type: string }[] }[],
+  slides: readonly {
+    id?: string;
+    widgets: readonly { id: string; type: string }[];
+  }[],
 ): UnfinishedText[] {
+  const slideIds = new Set(slides.map((slide) => slide.id));
   const widgets = new Set(
     slides.flatMap((slide) => slide.widgets.map((widget) => widget.id)),
   );
@@ -119,7 +126,7 @@ export function liveUnfinished(
   );
   return items.filter((item) =>
     item.widgetId === null
-      ? true
+      ? item.slideId === null || slideIds.has(item.slideId)
       : isFormulaDraft(item)
         ? formulas.has(item.key)
         : widgets.has(item.widgetId),

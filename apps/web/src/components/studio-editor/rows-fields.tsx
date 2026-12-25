@@ -55,7 +55,7 @@ import {
   usePreparationVersions,
   type PreparationVersion,
 } from "@/lib/use-preparation-versions";
-import { FilterExclusions } from "./shared-filters";
+import { FilterExclusions } from "./inspector/fields/filter-exclusions";
 import {
   MeasureSourcePicker,
   TableFilterMappings,

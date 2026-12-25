@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+
+import { WIDGET_TYPES, type WidgetType } from "@netrics/domain";
+
+import {
+  LAYOUT_GROUPS,
+  WIDGET_TABS,
+  familyOf,
+  tabOf,
+  type FieldGroup,
+} from "./widget-tabs";
+
+/*
+ * The field groups of today's WidgetPanel per type, read from the
+ * pre-split code (widget-panel.tsx at c8d50d82): the type select, the
+ * head's position line, the fit check at the foot, and per type the
+ * fieldsets and blocks it drew (DataFields' "Data" and "Bars"/"Rows",
+ * CompareFields, GoalFields, ReviewFields' "Review", "Style" and "Hide
+ * this review", the family editors, FilterExclusions, and StyleFields'
+ * case). The Title is pinned above the tabs and in none.
+ */
+const TODAY: Record<WidgetType, readonly FieldGroup[]> = {
+  metric: ["type", "position", "fitCheck", "binding", "exclusions", "style"],
+  line: ["type", "position", "fitCheck", "binding", "exclusions", "style"],
+  bar: ["type", "position", "fitCheck", "binding", "grouping", "exclusions"],
+  table: [
+    "type",
+    "position",
+    "fitCheck",
+    "binding",
+    "grouping",
+    "exclusions",
+    "style",
+  ],
+  compare: [
+    "type",
+    "position",
+    "fitCheck",
+    "compare",
+    "exclusions",
+    "compareOptions",
+  ],
+  gauge: ["type", "position", "fitCheck", "goal", "exclusions", "style"],
+  review: [
+    "type",
+    "position",
+    "fitCheck",
+    "review",
+    "reviewStyle",
+    "hideReview",
+    "exclusions",
+  ],
+  status: ["type", "position", "fitCheck", "sources", "showAge"],
+  measure: ["type", "position", "fitCheck", "measure"],
+  items: ["type", "position", "fitCheck", "items"],
+  rows: ["type", "position", "fitCheck", "rows"],
+  state: ["type", "position", "fitCheck", "state"],
+  text: ["type", "position", "fitCheck", "text"],
+  clock: ["type", "position", "fitCheck", "clock"],
+  countdown: ["type", "position", "fitCheck", "countdown"],
+  image: ["type", "position", "fitCheck", "image"],
+};
+
+describe("the widget inspector's tabs", () => {
+  it("every field group of today's WidgetPanel appears in exactly one tab for its type", () => {
+    for (const type of WIDGET_TYPES) {
+      const tabs = WIDGET_TABS[type];
+      for (const group of TODAY[type]) {
+        const holders = [
+          tabs.data.includes(group),
+          tabs.style.includes(group),
+          LAYOUT_GROUPS.includes(group),
+        ].filter(Boolean);
+        expect(holders, `${type}: ${group}`).toHaveLength(1);
+      }
+      // And no tab holds a group today's panel did not draw.
+      for (const group of [...tabs.data, ...tabs.style]) {
+        expect(TODAY[type], `${type}: ${group}`).toContain(group);
+      }
+    }
+  });
+
+  it("says each group's tab; Data is Content for what is not data", () => {
+    expect(tabOf("metric", "binding")).toBe("data");
+    expect(tabOf("metric", "style")).toBe("style");
+    expect(tabOf("metric", "position")).toBe("layout");
+    expect(tabOf("text", "text")).toBe("data");
+    expect(WIDGET_TABS.text.first).toBe("content");
+    expect(WIDGET_TABS.image.first).toBe("content");
+    expect(WIDGET_TABS.bar.first).toBe("data");
+  });
+
+  it("keeps a tab within a family: metric, line, bar and table are one", () => {
+    expect(familyOf("line")).toBe(familyOf("bar"));
+    expect(familyOf("metric")).not.toBe(familyOf("text"));
+  });
+});

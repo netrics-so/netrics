@@ -13,6 +13,7 @@ import type {
   DashboardFilterValue,
 } from "@netrics/domain";
 
+import type { FilterValuesFrom } from "@/lib/dashboard-data-api";
 import { enteredValue } from "@/lib/data-editing";
 import { useLocale, useT } from "@/lib/i18n/client";
 
@@ -48,9 +49,16 @@ export function ScopeFields({
   onChange,
   disabled = false,
   error,
+  valuesFrom = { dashboardId },
 }: {
   workspaceId: string;
   dashboardId: string;
+  /**
+   * Where a values filter's values are read: the saved dashboard's filter
+   * (default), or, for a draft (the Studio's slide scope), the model or
+   * table at the versions the draft's widgets pin.
+   */
+  valuesFrom?: Omit<FilterValuesFrom, "filterId">;
   /** The dashboard's shared filters, as saved. */
   filters: DashboardDataFilter[];
   value: ScopeValue;
@@ -100,7 +108,7 @@ export function ScopeFields({
                   {filter.mode === "values" ? (
                     <ValuesField
                       workspaceId={workspaceId}
-                      dashboardId={dashboardId}
+                      valuesFrom={valuesFrom}
                       filter={filter}
                       value={value[filter.id] ?? null}
                       disabled={disabled}
@@ -145,14 +153,14 @@ export function ScopeFields({
 /** A values filter's choice: the server's values, searched as typed. */
 function ValuesField({
   workspaceId,
-  dashboardId,
+  valuesFrom,
   filter,
   value,
   disabled,
   onChange,
 }: {
   workspaceId: string;
-  dashboardId: string;
+  valuesFrom: Omit<FilterValuesFrom, "filterId">;
   filter: DashboardDataFilter;
   value: DashboardFilterValue;
   disabled: boolean;
@@ -162,12 +170,10 @@ function ValuesField({
   const locale = useLocale();
   const chosen =
     value?.kind === "values" ? value.values.map(filterValueKey) : [];
-  const values = useFilterValues(
-    workspaceId,
-    filter,
-    { dashboardId },
-    { chosen, typedValues: true },
-  );
+  const values = useFilterValues(workspaceId, filter, valuesFrom, {
+    chosen,
+    typedValues: true,
+  });
   const number = new Intl.NumberFormat(locale);
   // A value the data does not have reads its own text, marked quietly.
   const labels = chosen.map((key) => {

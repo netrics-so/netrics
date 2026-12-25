@@ -106,4 +106,37 @@ describe("pending edits", () => {
     );
     expect(chosen).toEqual(["image-3"]);
   });
+
+  it("an answer for a target shown again after another is not applied: A, then B, then A (#1035)", async () => {
+    const pending = pendingEdits();
+    const track = <V>(work: Promise<V>, isCurrent?: () => boolean) =>
+      pending.track(work, isCurrent);
+    const targets = liveTargets();
+    targets.show("slide-a");
+    const chosen: string[] = [];
+    let uploaded!: (id: string) => void;
+    const upload = applyWhileCurrent(
+      track,
+      new Promise<string>((resolve) => (uploaded = resolve)),
+      targets.isCurrent("slide-a"),
+      (id) => chosen.push(id),
+    );
+    expect(pending.count).toBe(1);
+    targets.show("slide-b");
+    targets.show("slide-a");
+    // Slide A again, but not the showing the upload was started in.
+    expect(pending.count).toBe(0);
+    uploaded("image-1");
+    await upload;
+    expect(chosen).toEqual([]);
+    // The same target shown on every render is no change: still current.
+    targets.show("slide-a");
+    await applyWhileCurrent(
+      track,
+      Promise.resolve("image-2"),
+      targets.isCurrent("slide-a"),
+      (id) => chosen.push(id),
+    );
+    expect(chosen).toEqual(["image-2"]);
+  });
 });

@@ -6,7 +6,7 @@ import type { Goal, WorkspaceMetric } from "@netrics/contracts";
 import { GOAL_LIMITS } from "@netrics/domain";
 
 import type { StudioCurrency } from "@/components/studio-editor/studio-types";
-import { DataFields } from "@/components/studio-editor/widget-panel";
+import { DataFields } from "@/components/studio-editor/inspector/fields/metric-fields";
 import { ApiError, apiErrorMessage, createGoal, updateGoal } from "@/lib/api";
 import { useTrackEdit } from "@/lib/studio-pending";
 import {

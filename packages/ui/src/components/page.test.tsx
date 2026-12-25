@@ -70,4 +70,17 @@ describe("PAGE_SCROLL_CONTAINER", () => {
       "has-[[data-slot=page-bar]]:scroll-pt-16",
     );
   });
+
+  it("does not stretch a child that is only for assistive technology (sr-only): it would widen the shell (stage 5, Task 13)", async () => {
+    const html = renderToStaticMarkup(
+      <Page>
+        <div className="sr-only" aria-live="polite" />
+        <p>Body</p>
+      </Page>,
+    );
+    const classes = html.match(/^<div[^>]* class="([^"]*)"/)![1]!.split(" ");
+    const stretch = classes.filter((name) => name.endsWith(":w-full"));
+    expect(stretch).toHaveLength(1);
+    expect(stretch[0]).toContain(":not(.sr-only)");
+  });
 });

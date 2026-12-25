@@ -45,6 +45,23 @@ describe("Button", () => {
     );
   });
 
+  it('tone="danger" on a ghost button: the danger colour, a danger-tinted hover, marked', () => {
+    const html = render(
+      <Button variant="ghost" tone="danger" icon="trash">
+        Delete widget
+      </Button>,
+    );
+    expect(html).toContain('data-tone="danger"');
+    const list = html.match(/^<button[^>]* class="([^"]*)"/)![1]!.split(" ");
+    expect(list).toContain("text-bad");
+    expect(list).toContain("not-aria-disabled:hover:bg-bad-tint");
+    expect(list).not.toContain("text-ink");
+    // The default tone is unmarked and keeps the ghost's ink.
+    const plain = render(<Button variant="ghost">Done</Button>);
+    expect(plain).not.toContain("data-tone");
+    expect(plain).toContain("text-ink");
+  });
+
   it("size form: the form's width, 48 px below 720 px and 40 px from it", () => {
     const html = render(
       <Button type="submit" size="form">

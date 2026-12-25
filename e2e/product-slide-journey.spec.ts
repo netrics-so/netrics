@@ -3,12 +3,15 @@ import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
-import { studioDe } from "../apps/web/src/messages/studio/de.ts";
-import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { labels, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
-import { openStudio, studioInspector } from "./support/studio.ts";
+import {
+  openInspectorTab,
+  openStudio,
+  scopeSlide,
+  studioInspector,
+} from "./support/studio.ts";
 import { ownerUrl } from "./support/store-template.ts";
 
 interface CatalogModel {
@@ -30,7 +33,6 @@ test("a first App filter added in the Studio scopes a slide to a linked product"
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const rail = (locale === "de" ? studioDe : studioEn).studio.rail;
   const common = (locale === "de" ? commonDe : commonEn).common;
   const t = labels(locale).dashboard;
   const headers = { origin: ORIGIN };
@@ -145,6 +147,7 @@ test("a first App filter added in the Studio scopes a slide to a linked product"
       response.url().endsWith("/dashboards/product-apps") &&
       response.request().postData()?.includes(model.modelId) === true,
   );
+  await openInspectorTab(page, locale, "filters");
   await page.getByRole("button", { name: t.addFilter, exact: true }).click();
   // The shared filter's group: the inspector's group with a Type field.
   const editor = studioInspector(page)
@@ -159,11 +162,9 @@ test("a first App filter added in the Studio scopes a slide to a linked product"
   // The draft's products are asked for by its filters' models.
   expect((await asked).status()).toBe(200);
 
-  // 2. The slide is scoped to the linked product.
-  const scope = page.getByRole("group", { name: rail.scope, exact: true });
-  await scope.getByRole("textbox", { name: "App", exact: true }).fill(product);
-  await scope.getByRole("textbox", { name: "App", exact: true }).press("Enter");
-  await expect(scope.getByText(product)).toBeVisible();
+  // 2. The slide is scoped to the linked product, on its Slide tab.
+  await openInspectorTab(page, locale, "slide");
+  await scopeSlide(page, locale, "App", product);
 
   // 3. Save goes through: the widget follows the product, no exclusion.
   const save = page.getByRole("button", { name: common.save, exact: true });

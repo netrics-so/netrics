@@ -115,6 +115,33 @@ describe("uploads", () => {
     expect(view.current().uploading).toBe(false);
   });
 
+  it("an upload started on slide A, then B, then A again is not applied (#1035)", async () => {
+    const pending = pendingEdits();
+    const chosen: Array<string | null> = [];
+    const answer = deferred<string | null>();
+    const props = (target: string) => ({
+      target,
+      onChange: (id: string | null) => chosen.push(id),
+      onUpload: () => answer.promise,
+    });
+    const view = await renderHook(useImageUpload, props(ID(31)), {
+      wrap: (node) => (
+        <PendingEditsContext.Provider value={pending}>
+          {node}
+        </PendingEditsContext.Provider>
+      ),
+    });
+    hook = view;
+    await view.run(() => view.current().onFile(file("image/png")));
+    expect(pending.count).toBe(1);
+    await view.rerender(props(ID(32)));
+    await view.rerender(props(ID(31)));
+    // Slide A again: the upload belongs to the showing it was started in.
+    expect(pending.count).toBe(0);
+    await view.run(() => answer.resolve(PHOTO.id));
+    expect(chosen).toEqual([]);
+  });
+
   it("an upload for the target still shown is chosen", async () => {
     const chosen: Array<string | null> = [];
     const view = await renderHook(useImageUpload, {
@@ -183,8 +210,8 @@ describe("the editor's images", () => {
   });
 
   // The library's own refusal (no Delete for an image the draft uses) is
-  // the view's: "never offers to delete an image the draft uses" in
-  // widget-panel.test.tsx pins it until Task 13 rebuilds the library.
+  // the view's: image-field.test.tsx ("refuses to delete one in use") and
+  // fields/legacy-fields.test.tsx (the old library) pin it.
   it("delete is refused while in use: the draft's images are known as in use, and the server's refusal for one a saved dashboard uses is told, naming it (#1035)", async () => {
     const view = await renderHook(useStudioImages, input());
     hook = view;

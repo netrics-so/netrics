@@ -15,12 +15,12 @@ import { webTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { builtinThemeName } from "@/lib/theme-name";
 import { ProjectSelect } from "@/components/project-select";
-import { CatalogLoadError } from "./context/studio-context";
+import { CatalogLoadError } from "../context/studio-context";
 
 import { type StudioAction, type StudioDocument } from "@/lib/studio-document";
 
-import { ImagePicker } from "./image-picker";
-import type { PickableImage, StudioThemes } from "./studio-types";
+import { ImagePicker } from "../image-picker";
+import type { PickableImage, StudioThemes } from "../studio-types";
 
 /** The select value of a dashboard's theme: "builtin:<key>" or "custom:<id>". */
 export function themeChoice(
@@ -299,5 +299,3 @@ export function DashboardSettingsPanel({
     </section>
   );
 }
-
-export { WidgetPanel } from "./widget-panel";

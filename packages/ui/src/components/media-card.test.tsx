@@ -397,4 +397,40 @@ describe("MediaCard", () => {
     );
     expect(html).toMatch(/^<article[^>]*aria-describedby="extra [^"]+"/);
   });
+
+  it("a chosen card: `selected` rings it in the accent; a pressable button as its render chooses it (stage 5, Task 13)", async () => {
+    let chosen = 0;
+    await mount(
+      <MediaCard
+        media={MEDIA}
+        title="Logo.png"
+        description="512 × 512"
+        selected
+        render={
+          <button type="button" aria-pressed onClick={() => (chosen += 1)} />
+        }
+        footer={<Button variant="ghost">Delete</Button>}
+      />,
+    );
+    expect(card().getAttribute("data-selected")).toBe("true");
+    expect(card().className.split(/\s+/)).toContain("ring-accent");
+    const link = card().querySelector<HTMLElement>(
+      '[data-slot="media-card-link"]',
+    )!;
+    expect(link.tagName).toBe("BUTTON");
+    expect(link.getAttribute("aria-pressed")).toBe("true");
+    expect(link.textContent).toBe("Logo.png");
+    await click(link);
+    expect(chosen).toBe(1);
+    await cleanup();
+    await mount(
+      <MediaCard
+        media={MEDIA}
+        title="Spare.png"
+        render={<button type="button" />}
+      />,
+    );
+    expect(card().getAttribute("data-selected")).toBeNull();
+    expect(card().className.split(/\s+/)).not.toContain("ring-accent");
+  });
 });

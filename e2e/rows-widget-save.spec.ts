@@ -8,6 +8,7 @@ import { ORIGIN } from "./support/origin.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import {
   formatTab,
+  openInspectorTab,
   openStudio,
   saveButton,
   studioInspector,
@@ -90,6 +91,8 @@ async function setup(page: Page, locale: Locale, excluded: boolean) {
   const dashboardId = ((await created.json()) as { dashboard: { id: string } })
     .dashboard.id;
   await openStudio(page, workspaceId, dashboardId);
+  // The dashboard's name is on the inspector's Dashboard tab.
+  await openInspectorTab(page, locale, "dashboard");
   await expect(dashboardName(page, locale)).toHaveValue("Players board");
   const stored = async () =>
     (
@@ -141,6 +144,7 @@ test("deleting a filter a rows widget excludes drops the exclusion on save", asy
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const { stored, save } = await setup(page, locale, true);
+  await openInspectorTab(page, locale, "filters");
   await page
     .getByRole("button", {
       name: catalogs(locale).dashboard.removeFilter,

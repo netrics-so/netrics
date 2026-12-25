@@ -45,7 +45,7 @@ import {
   optionsForModel,
   bindingWithStartingGrains,
 } from "./measure-fields";
-import { FilterExclusions } from "./shared-filters";
+import { FilterExclusions } from "./inspector/fields/filter-exclusions";
 import { MeasureFormatFields } from "./measure-format-fields";
 import { formatChoice } from "@/components/data/format-editor";
 import { useTablePick } from "./inspector/fields/use-table-pick";

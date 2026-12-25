@@ -33,9 +33,6 @@ export type StudioModelValue = StudioModel & {
   setAssigning: Dispatch<SetStateAction<boolean>>;
   /** The bar's h1: Discard puts the focus there. */
   heading: RefObject<HTMLHeadingElement | null>;
-  /** The slide waiting for the delete confirmation in the inspector. */
-  confirmDeleteSlide: string | null;
-  setConfirmDeleteSlide: Dispatch<SetStateAction<string | null>>;
   /** The draft differs, or a formula or a text is unfinished. */
   dirty: boolean;
   /** The frame's collapsed regions (from 1,020 px), the bar's toggles. */

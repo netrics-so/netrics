@@ -12,7 +12,7 @@ import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { addWidget, openStudio, studioInspector } from "./support/studio.ts";
+import { addWidget, inspectorFields, openStudio } from "./support/studio.ts";
 
 const catalogs = (locale: Locale) => {
   const de = locale === "de";
@@ -121,7 +121,7 @@ test("a latest items widget is added, configured and played on a screen", async 
   // ── Studio: add, configure, save ──────────────────────────────────────
   await openStudio(page, workspaceId, dashboardId);
   await addWidget(page, locale, "items");
-  const fields = studioInspector(page).getByRole("group", {
+  const fields = inspectorFields(page).getByRole("group", {
     name: t.items.legend,
     exact: true,
   });

@@ -2,6 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 
 import { commonDe } from "../../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../../apps/web/src/messages/common/en.ts";
+import { screensDe } from "../../apps/web/src/messages/screens/de.ts";
+import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
 import { studioDe } from "../../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../../apps/web/src/messages/studio/en.ts";
 import { hydrated } from "./hydrated.ts";
@@ -309,4 +311,123 @@ export function canvasWidgets(page: Page, locale: Locale): Locator {
   return canvasGroup(page, locale).getByRole("button", {
     name: new RegExp(`^${pattern}`),
   });
+}
+
+// ── Task 13: the inspector's tabs, the Type, images, the slide's scope ──
+
+/** The inspector's tabs by their key, the words each reads. */
+type InspectorTabKey =
+  "slide" | "filters" | "dashboard" | "data" | "content" | "style" | "layout";
+
+/**
+ * An inspector tab by its label; its name may go on with a problem mark
+ * ("Layout, needs attention").
+ */
+export function inspectorTab(
+  page: Page,
+  locale: Locale,
+  tab: InspectorTabKey,
+): Locator {
+  return studioInspector(page).getByRole("tab", {
+    name: new RegExp(`^${escapeText(studio(locale).inspector[tab])}`),
+  });
+}
+
+/** Shows an inspector tab (a click, then it is the selected one). */
+export async function openInspectorTab(
+  page: Page,
+  locale: Locale,
+  tab: InspectorTabKey,
+): Promise<void> {
+  const trigger = inspectorTab(page, locale, tab);
+  await trigger.click();
+  await trigger.and(page.locator('[aria-selected="true"]')).waitFor();
+}
+
+/** A widget type's name, as the Studio says it ("Bar chart"). */
+export function widgetTypeLabel(locale: Locale, type: string): string {
+  const names = studio(locale).document.typeName;
+  return new RegExp(`\\b${type} \\{([^}]*)\\}`).exec(names)?.[1] ?? type;
+}
+
+/** The widget inspector's Type field (a combobox naming the type). */
+export function widgetTypeField(page: Page, locale: Locale): Locator {
+  return studioInspector(page).getByRole("combobox", {
+    name: studio(locale).widgetPanel.type,
+    exact: true,
+  });
+}
+
+/** Chooses a widget type in the Type field. */
+export async function chooseWidgetType(
+  page: Page,
+  locale: Locale,
+  type: string,
+): Promise<void> {
+  await widgetTypeField(page, locale).click();
+  await page
+    .getByRole("option", {
+      name: new RegExp(`^${escapeText(widgetTypeLabel(locale, type))}`),
+    })
+    .click();
+}
+
+/** An image setting of the inspector ("Background", "Logo") by its label. */
+export function imageField(page: Page, label: string): Locator {
+  return studioInspector(page).getByRole("group", { name: label, exact: true });
+}
+
+/** The Choose image flyout. */
+export function chooseImageFlyout(page: Page, locale: Locale): Locator {
+  return page.getByRole("dialog", {
+    name: studio(locale).images.chooseTitle,
+  });
+}
+
+/**
+ * Limits the selected slide to `value` of a shared filter (a values
+ * filter): ticks the filter in the Slide tab's scope and takes the value
+ * as typed.
+ */
+export async function scopeSlide(
+  page: Page,
+  locale: Locale,
+  filter: string,
+  value: string,
+): Promise<void> {
+  const flyout = (locale === "de" ? screensDe : screensEn).screens.flyout;
+  const scope = studioInspector(page).getByRole("group", {
+    name: flyout.scopeLabel,
+    exact: true,
+  });
+  await scope.getByRole("checkbox", { name: filter, exact: true }).click();
+  await scope
+    .getByRole("combobox", {
+      name: flyout.scopeValues.replace("{name}", filter),
+    })
+    .click();
+  await page
+    .getByRole("combobox", { name: flyout.valuesSearch, exact: true })
+    .fill(value);
+  await page
+    .getByRole("option", {
+      name: flyout.useValue.replace("{value}", value),
+      exact: true,
+    })
+    .or(page.getByRole("option", { name: value, exact: true }))
+    .first()
+    .click();
+  await page.keyboard.press("Escape");
+}
+
+function escapeText(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * The inspector's tab panel in sight: a widget's old field groups are
+ * found here, not beside the panel's own group, which its type names too.
+ */
+export function inspectorFields(page: Page): Locator {
+  return studioInspector(page).getByRole("tabpanel");
 }

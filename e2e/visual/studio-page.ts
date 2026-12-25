@@ -105,6 +105,12 @@ export async function openStudioState(
   page: Page,
   v: Variant,
   seed: StudioSeedOptions = {},
+  /**
+   * A state's own preparation once the seed is in and the clock stopped,
+   * before the Studio opens (Task 13: library images, an answer routed):
+   * so a state need not add an option to the shared seed.
+   */
+  beforeOpen?: (seeded: StudioSeed) => Promise<void>,
 ): Promise<StudioSeed> {
   await useSize(page, v);
   const seeded = await seedStudio(page, { ...seed, locale: v.locale });
@@ -112,6 +118,7 @@ export async function openStudioState(
     .context()
     .addCookies([{ name: THEME_COOKIE, value: v.theme, url: ORIGIN }]);
   const tick = await stopClock(page);
+  await beforeOpen?.(seeded);
   await page.goto(
     `/workspaces/${seeded.workspaceId}/dashboards/${seeded.dashboardId}/studio`,
   );
@@ -132,7 +139,7 @@ export async function openStudioState(
     // options ask for follows, so every option combines with this one.
     await studioInspector(page)
       .getByRole("spinbutton", {
-        name: studioCatalog(v.locale).rail.duration,
+        name: studioCatalog(v.locale).slideTab.duration,
         exact: true,
       })
       .first()

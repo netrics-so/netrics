@@ -17,11 +17,15 @@ import { ownerUrl } from "./support/store-template.ts";
 import {
   addWidget,
   canvasGroup,
-  inspectorField,
+  chooseWidgetType,
+  inspectorFields,
+  openInspectorTab,
   openStudio,
   railSlide,
   studioInspector,
   studioNotice,
+  widgetTypeField,
+  widgetTypeLabel,
 } from "./support/studio.ts";
 import { becomeViewer } from "./support/viewer.ts";
 
@@ -31,7 +35,6 @@ const catalogs = (locale: Locale) => {
     .studio as (typeof studioEn)["studio"];
   const data = (de ? dataDe : dataEn).data as (typeof dataEn)["data"];
   return {
-    widgetType: studio.widgetPanel.type,
     dashboardName: studio.settings.name,
     dashboardSettings: studio.settings.title,
     railItem: studio.rail.itemLabel,
@@ -54,7 +57,7 @@ const catalogs = (locale: Locale) => {
 
 /** The rows widget's fields in the inspector: the group named "Rows". */
 const rowsFields = (page: Page, t: ReturnType<typeof catalogs>) =>
-  studioInspector(page).getByRole("group", {
+  inspectorFields(page).getByRole("group", {
     name: t.rows.legend,
     exact: true,
   });
@@ -656,23 +659,23 @@ test("a column personal only upstream is confirmed before it is added", async ({
   // a clock: the newer choice wins, and nothing is asked.
   await railSlide(page, slideAt(t, 2)).click();
   await placed.first().click();
-  const type = inspectorField(page, t.widgetType);
-  await type.selectOption("rows");
-  await type.selectOption("clock");
+  const type = widgetTypeField(page, locale);
+  await chooseWidgetType(page, locale, "rows");
+  await chooseWidgetType(page, locale, "clock");
   await page.waitForTimeout(2500);
   await expect(dialog).toBeHidden();
-  await expect(type).toHaveValue("clock");
+  await expect(type).toContainText(widgetTypeLabel(locale, "clock"));
   // On slide 1, the new rows widget gets a column while the server is
   // slow, and is made a measure meanwhile: the late answer leaves the
   // measure as it is (#948 review).
   await railSlide(page, slideAt(t, 1)).click();
   await placed.nth(1).click();
   await fields.getByRole("button", { name: t.rows.add, exact: true }).click();
-  await type.selectOption("measure");
-  await expect(type).toHaveValue("measure");
+  await chooseWidgetType(page, locale, "measure");
+  await expect(type).toContainText(widgetTypeLabel(locale, "measure"));
   await page.waitForTimeout(2500);
   await expect(dialog).toBeHidden();
-  await expect(type).toHaveValue("measure");
+  await expect(type).toContainText(widgetTypeLabel(locale, "measure"));
   await page.unroute(preview, slow);
   const saved = page.waitForResponse(
     (response) =>
@@ -902,16 +905,17 @@ test("a save waits for a pending column check, and another slide drops a pending
   };
   await railSlide(page, slideAt(t, 2)).click();
   await onlyWidget(page, locale).click();
-  const type = inspectorField(page, t.widgetType);
-  await expect(type).toHaveValue("text");
+  const type = widgetTypeField(page, locale);
+  await expect(type).toContainText(widgetTypeLabel(locale, "text"));
   await page.route(preview, holdType);
-  await type.selectOption("rows");
+  await chooseWidgetType(page, locale, "rows");
   await expect.poll(() => typeProbe !== undefined).toBe(true);
   await railSlide(page, slideAt(t, 1)).click();
   await expect(type).toBeHidden();
   // Moot now: the held check no longer holds a save up, though its
   // answer has not come yet (#1022). (An edit to save: Cmd/Ctrl+S saves
   // nothing clean, as Save's reason says.)
+  await openInspectorTab(page, locale, "dashboard");
   await studioInspector(page)
     .getByRole("region", { name: t.dashboardSettings, exact: true })
     .getByLabel(t.dashboardName, { exact: true })
@@ -937,7 +941,7 @@ test("a save waits for a pending column check, and another slide drops a pending
   );
   await railSlide(page, slideAt(t, 2)).click();
   await onlyWidget(page, locale).click();
-  await expect(type).toHaveValue("text");
+  await expect(type).toContainText(widgetTypeLabel(locale, "text"));
   await expect(page.locator(".sw-rows")).toHaveCount(0);
 });
 

@@ -134,9 +134,6 @@ export function StudioEditor({
   const format = useFormatView(model);
   const [playing, setPlaying] = useState(false);
   const [assigning, setAssigning] = useState(false);
-  const [confirmDeleteSlide, setConfirmDeleteSlide] = useState<string | null>(
-    null,
-  );
   const [incoming, setIncoming] = useState<CanvasOutline | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("slide");
   const [sheet, setSheet] = useState<StageSheet>("peek");
@@ -187,8 +184,6 @@ export function StudioEditor({
             assigning,
             setAssigning,
             heading,
-            confirmDeleteSlide,
-            setConfirmDeleteSlide,
             dirty,
             railCollapsed,
             setRailCollapsed,
@@ -274,9 +269,7 @@ function StudioFrame() {
         inspectorWidthLimits={INSPECTOR_LIMITS}
         sheet={sheet}
         onSheetChange={onSheetChange}
-        // One title in the sheet: while it peeks the frame's; above that
-        // today's inspector shows its own heading (until Task 13).
-        sheetTitle={sheet === "peek" ? title : null}
+        sheetTitle={title}
         labels={{
           divider: bar("inspectorWidth"),
           sheetHandle: bar("sheetHandle"),

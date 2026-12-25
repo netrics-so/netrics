@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
 } from "@netrics/ui/components/dropdown-menu";
 import { EmptyState } from "@netrics/ui/components/empty-state";
+import { IconButton } from "@netrics/ui/components/icon-button";
 import { MediaCard } from "@netrics/ui/components/media-card";
 import {
   SlideThumbnail,
@@ -16,6 +17,7 @@ import {
 } from "@netrics/ui/components/slide-thumbnail";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import Link from "next/link";
+import { useState } from "react";
 
 import { useT } from "@/lib/i18n/client";
 
@@ -360,5 +362,71 @@ export function GridExamples() {
         </CardGrid>
       </GalleryGroup>
     </>
+  );
+}
+
+/**
+ * Cards as a choice made in one press (Choose image, stage 5 Task 13):
+ * each title a pressable button, the chosen one ringed, its one action in
+ * the footer (Delete, refused with its reason for the one in use).
+ */
+export function ChoiceExamples() {
+  const t = useT("gallery.mediaCards");
+  const [chosen, setChosen] = useState("dark");
+  const choices = [
+    {
+      id: "dark",
+      colors: DARK,
+      stubs: MIXED,
+      title: t("choiceDark"),
+      used: true,
+    },
+    {
+      id: "light",
+      colors: LIGHT,
+      stubs: CHART,
+      title: t("choiceLight"),
+      used: false,
+    },
+  ] as const;
+  return (
+    <CardGrid
+      label={t("choiceLabel")}
+      minColumnWidth="xsmall"
+      data-testid="gallery-media-cards-choice"
+    >
+      {choices.map((choice) => (
+        <MediaCard
+          key={choice.id}
+          media={
+            <SlideThumbnail
+              aspectRatio={16 / 9}
+              colors={choice.colors}
+              stubs={choice.stubs}
+            />
+          }
+          title={choice.title}
+          description={t("choiceSize")}
+          selected={chosen === choice.id}
+          render={
+            <button
+              type="button"
+              aria-pressed={chosen === choice.id}
+              onClick={() => setChosen(choice.id)}
+            />
+          }
+          footer={
+            <IconButton
+              icon="trash"
+              variant="ghost"
+              label={t("choiceDelete", { name: choice.title })}
+              disabled={choice.used}
+              {...(choice.used ? { disabledReason: t("choiceInUse") } : {})}
+            />
+          }
+          headingLevel={4}
+        />
+      ))}
+    </CardGrid>
   );
 }

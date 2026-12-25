@@ -79,6 +79,13 @@ export type MediaCardProps = {
   disabledReason?: string;
   /** The title's heading level: 3 under a page's or a Section's heading. */
   headingLevel?: 2 | 3 | 4;
+  /**
+   * The card is the current choice of a set (the chosen image in a
+   * library): ringed in the accent, `data-selected`. Its `render` is then
+   * a `<button type="button" aria-pressed>` that chooses it; the pressed
+   * state is the button's, the ring only shows it.
+   */
+  selected?: boolean;
 } & MenuProps &
   NativeAttributes;
 
@@ -91,7 +98,10 @@ const STRETCHED = cn(
 
 /**
  * A card whose title is its one link, with a picture, badges, a
- * description and a menu of actions. An `<article>` named by its title,
+ * description and a menu of actions. The link may be a pressable button
+ * instead (`render={<button type="button" aria-pressed />}`): a choice
+ * among cards that is made and done in one press (Choose image), with
+ * `selected` on the current one. An `<article>` named by its title,
  * ready to sit in a CardGrid's `<li>`. Native attributes reach the
  * article.
  */
@@ -107,6 +117,7 @@ export function MediaCard({
   disabled = false,
   disabledReason,
   headingLevel = 3,
+  selected = false,
   "aria-describedby": ownDescribedBy,
   ...native
 }: MediaCardProps) {
@@ -199,6 +210,7 @@ export function MediaCard({
       aria-describedby={describedBy(ownDescribedBy, reasonId)}
       data-slot="media-card"
       data-disabled={disabled ? "true" : undefined}
+      data-selected={selected ? "true" : undefined}
       onPointerEnter={() => {
         measure();
         wakeNow?.();
@@ -212,6 +224,8 @@ export function MediaCard({
         "transition-[box-shadow,background-color] duration-fast ease-standard",
         disabled ? "bg-subtle" : "bg-surface",
         linked && "cursor-pointer hover:bg-subtle hover:ring-line-strong",
+        selected &&
+          "ring-[1.5px] ring-accent hover:bg-surface hover:ring-accent",
       )}
     >
       <div

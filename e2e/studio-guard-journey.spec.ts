@@ -12,12 +12,12 @@ import { gotoReady } from "./support/ready.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import {
   canvasGroup,
+  inspectorFields,
   moreButton,
   openStudio,
   saveButton,
   stateText,
   studioBar,
-  studioInspector,
   studioRail,
 } from "./support/studio.ts";
 
@@ -120,7 +120,7 @@ test('a held rows check shows "Checking…", disables Save with its reason, and 
   ]);
   await openStudio(page, workspaceId, dashboardId);
   await canvasGroup(page, locale).getByRole("button").click();
-  const fields = studioInspector(page).getByRole("group", {
+  const fields = inspectorFields(page).getByRole("group", {
     name: data.dashboard.rows.legend,
     exact: true,
   });

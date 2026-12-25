@@ -1,275 +1,239 @@
-import { describe, expect, it } from "vitest";
-import type { Dashboard, DashboardWidget } from "@netrics/contracts";
-import { BUILTIN_THEMES } from "@netrics/domain";
-import { initialStudioState, type StudioSlide } from "@/lib/studio-document";
+// @vitest-environment jsdom
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { DashboardWidget, WorkspaceImage } from "@netrics/contracts";
+
+import type { Notice } from "@/lib/notify/notice-queue";
+import { commonEn } from "@/messages/common/en";
+import { studioEn } from "@/messages/studio/en";
+
+import { deferred } from "../test-hook";
+import { widgetTargetId } from "../studio-targets";
 import {
-  DashboardSettingsPanel,
-  WidgetPanel,
-  accentHint,
-  themeChoice,
-} from "../inspector";
-import { SlideSettings } from "../slide-settings";
-import { renderI18n } from "@/lib/i18n/test-render";
+  ID,
+  allByRole,
+  byRole,
+  click,
+  inspector,
+  mountStudio,
+  settle,
+  stubStudioBrowser,
+  testDashboard,
+  testLoad,
+  textWidget,
+  type,
+} from "./test-studio";
 
-// The inspector's slide, dashboard and widget panels (web UI redesign,
-// stage 5, Task 3: the inspector's cases of studio-editor.test.tsx,
-// unchanged, and the theme and accent logic). Rewritten with the inspector
-// (Task 13).
+/*
+ * The inspector region (spec "The inspector"; web UI redesign, stage 5,
+ * Task 13), in the real Studio: it switches on the selection, keeps a
+ * widget's tab within its family, and drops a late answer for a widget
+ * that was deleted and restored meanwhile (Review Focus 3).
+ */
 
-const ID = (n: number) =>
-  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/workspaces/w/dashboards/d/studio",
+  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({}),
+}));
 
-const dark = BUILTIN_THEMES.netrics_dark.tokens;
+const notices = vi.hoisted(() => [] as Notice[]);
+vi.mock("@/lib/notify/notify-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/notify/notify-provider")>()),
+  useNotify: () => (notice: Notice) => {
+    notices.push(notice);
+    return { dismiss() {}, update() {} };
+  },
+}));
 
-const noop = () => undefined;
+const uploads = vi.hoisted(() => ({
+  next: null as null | Promise<{ image: unknown }>,
+}));
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  uploadImage: () => uploads.next,
+  listResourceIcons: () => Promise.resolve({ resources: [] }),
+}));
 
-const textWidget: DashboardWidget = {
-  type: "text",
-  id: ID(21),
+const t = studioEn.studio.inspector;
+
+let unmount: (() => Promise<void>) | null = null;
+beforeEach(() => {
+  notices.length = 0;
+  stubStudioBrowser();
+});
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+
+const image = (n: number, name: string) =>
+  ({
+    id: ID(n),
+    name,
+    contentType: "image/png",
+    width: 64,
+    height: 64,
+    bytes: 100,
+    createdAt: "2026-10-01T00:00:00.000Z",
+  }) as WorkspaceImage;
+const LOGO = image(50, "Logo.png");
+const PHOTO = image(51, "Photo.png");
+
+const imageWidget = {
+  type: "image",
+  id: ID(11),
   x: 0,
   y: 0,
-  w: 4,
-  h: 2,
+  w: 3,
+  h: 3,
   title: null,
-  text: "## Hello",
-  options: { size: "body", align: "start" },
-};
+  imageId: LOGO.id,
+  options: { fit: "contain", align: "center" },
+} as DashboardWidget;
 
-function slide(n: number, extra: Partial<StudioSlide> = {}): StudioSlide {
-  return {
-    id: ID(n),
-    name: null,
-    durationSeconds: null,
-    enabled: true,
-    background: null,
-    logoImageId: null,
-    scope: {},
-    widgets: [],
-    ...extra,
-  };
-}
+const select = (id: string) =>
+  click(document.getElementById(widgetTargetId(id))!);
+const selected = (name: RegExp) =>
+  allByRole("tab", undefined, inspector())
+    .find((tab) => name.test(tab.textContent ?? ""))
+    ?.getAttribute("aria-selected");
 
-const dashboard: Dashboard = {
-  id: ID(1),
-  name: "Overview",
-  projectId: null,
-  version: 1,
-  createdAt: "2026-10-01T00:00:00.000Z",
-  updatedAt: "2026-10-01T00:00:00.000Z",
-  archivedAt: null,
-  settings: {
-    showHeader: true,
-    autoAdvance: true,
-    defaultSlideSeconds: 20,
-    transition: "fade",
-    themeBuiltin: "netrics_dark",
-    themeId: null,
-    accentColor: null,
-    logoImageId: null,
-  },
-  primaryFormat: "16x9",
-  slides: [
-    {
-      ...slide(2, { widgets: [textWidget] }),
-      position: 0,
-      layouts: [],
-      formatWarnings: [],
-    },
-  ],
-  tiles: [],
-};
-
-describe("slide settings in the inspector", () => {
-  const slides = [
-    slide(2, { name: "Sales", widgets: [textWidget] }),
-    slide(3, { enabled: false, durationSeconds: 45 }),
-  ];
-  const settings = (
-    selectedSlideId: string,
-    list: StudioSlide[] = slides,
-    confirmDelete: string | null = null,
-  ) =>
-    renderI18n(
-      <SlideSettings
-        slides={list}
-        selectedSlideId={selectedSlideId}
-        defaultSeconds={20}
-        images={[]}
-        dispatch={noop}
-        confirmDelete={confirmDelete}
-        onConfirmDelete={noop}
-      />,
-    );
-
-  it("edits the selected slide with labelled fields", () => {
-    const html = settings(ID(3));
-    expect(html).toContain('<h2 id="inspector-slide">Slide 2</h2>');
-    expect(html).toContain('<label for="slide-name">Name</label>');
-    expect(html).toContain('placeholder="20 (dashboard default)"');
-    expect(html).toContain('value="45"');
-    expect(html).toContain('disabled="" aria-label="Move slide down"');
+describe("the inspector region", () => {
+  it("shows the slide inspector with nothing selected and the widget inspector for a widget", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [textWidget(11)] }]),
+    ));
+    const slideTabs = byRole("tablist", t.slideTabsLabel, inspector());
+    expect(
+      allByRole("tab", undefined, slideTabs).map((tab) => tab.textContent),
+    ).toEqual([t.slide, t.filters, t.dashboard]);
+    await select(ID(11));
+    expect(allByRole("tablist", t.slideTabsLabel, inspector())).toHaveLength(0);
+    expect(
+      allByRole(
+        "tab",
+        undefined,
+        byRole("tablist", t.tabsLabel, inspector()),
+      ).map((tab) => tab.textContent),
+    ).toEqual([t.content, t.style, t.layout]);
   });
 
-  it("offers the slide's header logo and scope (#707)", () => {
-    const html = settings(ID(3));
-    expect(html).toContain("Header logo");
-    expect(html).toContain("The dashboard&#x27;s logo");
-    expect(html).toContain("<legend>Slide scope</legend>");
-    expect(html).toContain(
-      "To show one app on this slide, add a shared filter to the dashboard first.",
-    );
-    const scoped = renderI18n(
-      <SlideSettings
-        slides={slides}
-        selectedSlideId={ID(3)}
-        defaultSeconds={20}
-        images={[]}
-        dispatch={noop}
-        confirmDelete={null}
-        onConfirmDelete={noop}
-        filters={[
-          {
-            id: "app",
-            name: "App",
-            type: "string",
-            mode: "values",
-            mappings: [],
-            defaultValue: null,
-          },
-        ]}
-      />,
-      "de",
-    );
-    expect(scoped).toContain("Logo in der Kopfzeile");
-    expect(scoped).toContain("<legend>Bereich der Folie</legend>");
-    expect(scoped).toContain("<legend>App</legend>");
+  it("keeps the tab for a widget of the same family and resets it for another", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([
+        {
+          id: ID(2),
+          widgets: [
+            textWidget(11),
+            textWidget(12, { y: 2 }),
+            { ...imageWidget, id: ID(13), x: 6 } as DashboardWidget,
+          ],
+        },
+      ]),
+      testLoad({ images: [LOGO] }),
+    ));
+    await select(ID(11));
+    await click(byRole("tab", t.layout, inspector()));
+    await select(ID(12));
+    expect(selected(/^Layout/)).toBe("true");
+    await select(ID(13));
+    expect(selected(/^Content/)).toBe("true");
+    expect(selected(/^Layout/)).toBe("false");
   });
 
-  it("never offers to delete the only slide", () => {
-    const single = settings(ID(2), [slide(2)]);
-    expect(single).toMatch(/<button[^>]*disabled=""[^>]*>Delete<\/button>/);
-  });
-
-  it("asks before deleting", () => {
-    expect(settings(ID(2))).not.toContain("alertdialog");
-    expect(settings(ID(2), slides, ID(2))).toContain(
-      "Delete Sales and its widget? You can undo this until you save.",
-    );
-  });
-});
-
-describe("inspector", () => {
-  const state = initialStudioState(dashboard, "en");
-
-  const settingsPanel = (
-    <DashboardSettingsPanel
-      document={{
-        ...state.draft,
-        settings: { ...state.draft.settings, accentColor: "#20242c" },
-      }}
-      themes={{
-        builtins: Object.entries(BUILTIN_THEMES).map(([key, theme]) => ({
-          key: key as "netrics_dark",
-          name: theme.name,
-          tokens: theme.tokens,
-        })),
-        custom: [
-          {
-            id: ID(40),
-            name: "Wurfel",
-            base: "netrics_dark",
-            tokens: dark,
-            version: 1,
-            warnings: [],
-            createdAt: "2026-10-01T00:00:00.000Z",
-            updatedAt: "2026-10-01T00:00:00.000Z",
-          },
-        ],
-      }}
-      baseTokens={dark}
-      projects={[]}
-      images={[]}
-      themesHref="/themes"
-      dispatch={noop}
-    />
-  );
-
-  it("shows the dashboard settings as labelled controls", () => {
-    const html = renderI18n(settingsPanel);
-    for (const label of [
-      '<label for="dashboard-name">Name</label>',
-      '<label for="dashboard-theme">Theme</label>',
-      '<label for="dashboard-logo">Logo</label>',
-      '<label for="dashboard-duration">Default duration (seconds)</label>',
-      '<label for="dashboard-transition">Transition</label>',
-    ]) {
-      expect(html).toContain(label);
-    }
-    expect(html).toContain('<optgroup label="Custom">');
-    expect(html).toContain(`value="custom:${ID(40)}"`);
-    // A dark accent on a dark surface is flagged as unreadable.
-    expect(html).toContain("too low to read on a TV");
-    expect(html).toContain(">Paper</option>");
-  });
-
-  it("names the built-in themes in the viewer's language", () => {
-    const html = renderI18n(settingsPanel, "de");
-    expect(html).toContain(">Papier</option>");
-    expect(html).toContain(">netrics Dunkel</option>");
-    expect(html).not.toContain(">Paper</option>");
-  });
-
-  it("edits a text widget's title and text", () => {
-    const html = renderI18n(
-      <WidgetPanel
-        widget={textWidget}
-        workspaceId={ID(3)}
-        metrics={[]}
-        images={[]}
-        dispatch={noop}
-      />,
-    );
-    expect(html).toContain('<label for="widget-title">Title</label>');
-    expect(html).toContain('<label for="widget-text">Text</label>');
-    expect(html).toContain("Delete widget");
-  });
-
-  it("names the theme choice and judges accent contrast", () => {
-    expect(themeChoice({ themeBuiltin: "light", themeId: null })).toBe(
-      "builtin:light",
-    );
-    expect(themeChoice({ themeBuiltin: null, themeId: ID(4) })).toBe(
-      `custom:${ID(4)}`,
-    );
-    expect(accentHint("#ffffff", dark, "en").level).toBe("pass");
-    expect(accentHint("#20242c", dark, "en").level).toBe("fail");
-  });
-});
-
-describe("theme and accent (web UI redesign, stage 5, Task 3)", () => {
-  it("names a theme choice by builtin or custom id, the default when none", () => {
-    expect(themeChoice({ themeBuiltin: "paper", themeId: null })).toBe(
-      "builtin:paper",
-    );
-    expect(themeChoice({ themeBuiltin: null, themeId: null })).toBe(
-      "builtin:netrics_dark",
-    );
-    // A custom theme wins over a builtin left in the settings.
-    expect(themeChoice({ themeBuiltin: "paper", themeId: "t1" })).toBe(
-      "custom:t1",
-    );
-  });
-
-  it("judges an accent at each level, with its ratio in the language", () => {
-    expect(accentHint("#ffffff", dark, "en")).toEqual({
-      level: "pass",
-      text: "Contrast 18.44:1 against the widget surface: readable.",
+  it("a widget deleted while its upload runs, then restored by Undo: the upload is not applied and pending.count returns to 0", async () => {
+    const answer = deferred<{ image: unknown }>();
+    uploads.next = answer.promise;
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [imageWidget] }]),
+      testLoad({ images: [LOGO, PHOTO] }),
+    ));
+    const bar = document.querySelector('[data-testid="studio-bar"]')!;
+    const checking = () =>
+      bar.textContent?.includes(studioEn.studio.bar.checking) ?? false;
+    await select(ID(11));
+    // The image widget's own picker (until Task 17) uploads a file.
+    const file = document.getElementById(
+      "widget-image-file",
+    ) as HTMLInputElement;
+    Object.defineProperty(file, "files", {
+      configurable: true,
+      value: [new File(["x"], "photo.png", { type: "image/png" })],
     });
-    const warn = accentHint("#6b7280", dark, "en");
-    expect(warn.level).toBe("warn");
-    expect(warn.text).toContain("3.81:1");
-    const fail = accentHint("#20242c", dark, "de");
-    expect(fail.level).toBe("fail");
-    expect(fail.text).toContain("1,18:1");
+    await act(async () => {
+      file.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(checking()).toBe(true);
+    // Deleted while it runs, then restored by the notice's Undo.
+    await click(byRole("button", t.deleteWidget, inspector()));
+    expect(document.getElementById(widgetTargetId(ID(11)))).toBeNull();
+    await act(async () => notices[0]!.action!.onAction());
+    await settle();
+    expect(document.getElementById(widgetTargetId(ID(11)))).not.toBeNull();
+    // Save no longer waits for it…
+    expect(checking()).toBe(false);
+    // …and its answer is not applied to the restored widget.
+    await act(async () => answer.resolve({ image: PHOTO }));
+    await settle();
+    await select(ID(11));
+    expect(
+      (document.getElementById("widget-image") as HTMLSelectElement).value,
+    ).toBe(LOGO.id);
+    expect(checking()).toBe(false);
+  });
+
+  it("a banner link to a tab after selecting a widget of another family shows that tab and focuses its field (fix round 1)", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([
+        {
+          id: ID(2),
+          widgets: [
+            textWidget(11),
+            {
+              type: "clock",
+              id: ID(12),
+              x: 6,
+              y: 0,
+              w: 2,
+              h: 1,
+              title: null,
+              options: {
+                timeZone: null,
+                hour12: false,
+                showDate: false,
+                dateStyle: "short",
+                showZone: false,
+              },
+            } as DashboardWidget,
+          ],
+        },
+      ]),
+    ));
+    await select(ID(11));
+    await click(byRole("tab", t.layout, inspector()));
+    await type(byRole("spinbutton", t.column, inspector()), "0");
+    // Another family: its first tab shows, and the Studio's tab follows.
+    await select(ID(12));
+    expect(selected(/^Content/)).toBe("true");
+    const bar = document.querySelector<HTMLElement>(
+      '[data-testid="studio-bar"]',
+    )!;
+    await click(byRole("button", commonEn.common.save, bar));
+    const item = byRole(
+      "link",
+      studioEn.studio.session.unfinished.replace("{label}", t.column),
+    );
+    await click(item);
+    await settle(20);
+    expect(selected(/^Layout/)).toBe("true");
+    expect(document.activeElement).toBe(
+      byRole("spinbutton", t.column, inspector()),
+    );
   });
 });

@@ -71,8 +71,10 @@ export function Page({
         fill && "h-full [&>:last-child]:flex-1",
         width === "default" ? "[--page-max:1180px]" : "[--page-max:none]",
         // Every child is capped, except the pinned bar's anchor, which
-        // spans the container and takes no room (no gap after it).
-        "[&>:not([data-slot=page-bar-anchor])]:w-full [&>:not([data-slot=page-bar-anchor])]:max-w-(--page-max)",
+        // spans the container and takes no room (no gap after it), and a
+        // child only for assistive technology (`sr-only`, a live region):
+        // stretched, its absolute box would reach past the window.
+        "[&>:not([data-slot=page-bar-anchor]):not(.sr-only)]:w-full [&>:not([data-slot=page-bar-anchor]):not(.sr-only)]:max-w-(--page-max)",
         "[&>[data-slot=page-bar-anchor]]:-mb-6",
       )}
     >

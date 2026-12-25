@@ -30,7 +30,8 @@ import {
   type CompareMeasureSaveViewProps,
 } from "./compare-measure-fields";
 import type { SaveFlow } from "./inspector/fields/use-compare-measure";
-import { WidgetPanel } from "./widget-panel";
+import { CompareDataFields } from "./inspector/fields/compare-fields";
+import { findMetric } from "@/lib/studio-inspector";
 
 // "Save as measure" and the rebind of compare widgets (#508), state by
 // state, in English and German.
@@ -518,8 +519,9 @@ describe("bound compare widgets", () => {
 describe("the inspector of a compare widget", () => {
   const panel = (w: CompareWidget, locale: "en" | "de" = "en") =>
     renderI18n(
-      <WidgetPanel
+      <CompareDataFields
         widget={w}
+        metric={findMetric([signups, visits], w)}
         workspaceId={WORKSPACE}
         metrics={[signups, visits]}
         images={[]}

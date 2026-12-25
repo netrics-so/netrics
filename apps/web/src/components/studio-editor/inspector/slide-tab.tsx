@@ -1,0 +1,227 @@
+"use client";
+
+import { Button } from "@netrics/ui/components/button";
+import { Field } from "@netrics/ui/components/field";
+import { Input } from "@netrics/ui/components/input";
+import { InspectorSection } from "@netrics/ui/components/inspector-section";
+import { NumberField } from "@netrics/ui/components/number-field";
+import { Slider } from "@netrics/ui/components/slider";
+import { Switch } from "@netrics/ui/components/switch";
+import { useState } from "react";
+
+import {
+  BACKGROUND_DIM,
+  SLIDE_SECONDS,
+  STUDIO_LIMITS,
+  type DashboardFilterValue,
+} from "@netrics/domain";
+
+import { ScopeFields } from "@/components/build/scope-fields";
+import { pinnedTableVersions } from "@/lib/dashboard-data-api";
+import { useT } from "@/lib/i18n/client";
+import type { StudioSlide } from "@/lib/studio-document";
+
+import { useStudio } from "../context/studio-context";
+import { useStudioModelContext } from "../context/studio-model";
+import { ImageField } from "./image-field";
+import { useNumberText } from "./use-number-text";
+
+type Scope = Record<string, DashboardFilterValue>;
+
+/** Whether a scope entry limits anything ("all" is no entry). */
+function restricts(value: DashboardFilterValue): boolean {
+  return (
+    value !== null &&
+    (value.kind === "values"
+      ? value.values.length > 0
+      : value.from !== null || value.to !== null)
+  );
+}
+
+/*
+ * The slide's own settings (spec "The slide inspector", "Slide tab"; web
+ * UI redesign, stage 5, Task 13): its name, how long it shows (empty: the
+ * dashboard's default), whether screens show it, its background with the
+ * dim, its logo (its own or the dashboard's) and its scope per shared
+ * filter (#707), read at the versions the draft's widgets pin.
+ */
+export function SlideTab({
+  slide,
+  index,
+  onShowFilters,
+}: {
+  slide: StudioSlide;
+  index: number;
+  /** "Open the Filters tab": shows it and gives it the focus. */
+  onShowFilters(): void;
+}) {
+  const t = useT("studio.slideTab");
+  const rail = useT("studio.rail");
+  const inspector = useT("studio.inspector");
+  const { workspaceId, dashboardId } = useStudio();
+  const { draft, dispatch } = useStudioModelContext();
+  const update = (patch: Parameters<typeof updateSlide>[0]) =>
+    dispatch(updateSlide(patch, slide.id));
+  const defaultSeconds = draft.settings.defaultSlideSeconds;
+  const filters = draft.settings.dataFilters ?? [];
+  const duration = useNumberText({
+    key: `field:slide:${slide.id}:duration`,
+    value: slide.durationSeconds,
+    emptyIsValue: true,
+    at: {
+      widgetId: null,
+      slideId: slide.id,
+      tab: "slide",
+      fieldId: "inspector-slide-duration",
+      label: t("duration"),
+    },
+  });
+  // A filter ticked without a value yet limits nothing: it stays ticked
+  // here and enters the slide's scope once it has a value.
+  const [ticked, setTicked] = useState<{ slideId: string; scope: Scope }>({
+    slideId: slide.id,
+    scope: {},
+  });
+  const pending = ticked.slideId === slide.id ? ticked.scope : {};
+  const scope: Scope = { ...(slide.scope as Scope), ...pending };
+
+  return (
+    <>
+      <Field label={t("name")}>
+        <Input
+          value={slide.name ?? ""}
+          maxLength={STUDIO_LIMITS.slideNameLength}
+          placeholder={rail("slide", { number: index + 1 })}
+          onChange={(event) =>
+            update({
+              name: event.target.value === "" ? null : event.target.value,
+            })
+          }
+        />
+      </Field>
+      <Field label={t("duration")} description={t("durationHelp")}>
+        <NumberField
+          id="inspector-slide-duration"
+          value={slide.durationSeconds}
+          min={SLIDE_SECONDS.min}
+          max={SLIDE_SECONDS.max}
+          step={1}
+          unit={t("seconds")}
+          placeholder={String(defaultSeconds)}
+          text={duration.text}
+          onTextChange={(text, parsed) => {
+            // A whole number outside 5 to 3,600 goes into the draft as
+            // before: the slide's problem says so and Save refuses it
+            // (the banner names the slide). Only a text that is no number
+            // ("1,", "abc") is held as unfinished.
+            if (parsed === null && /^\d+$/.test(text.trim())) {
+              duration.release();
+              update({ durationSeconds: Number(text.trim()) });
+              return;
+            }
+            duration.onTextChange(text, parsed);
+          }}
+          onValueChange={(durationSeconds) => update({ durationSeconds })}
+          labels={{
+            increment: inspector("increase"),
+            decrement: inspector("decrease"),
+          }}
+        />
+      </Field>
+      <Switch
+        label={t("showOnScreens")}
+        description={t("showOnScreensHelp")}
+        checked={slide.enabled}
+        onCheckedChange={(enabled) => update({ enabled })}
+      />
+      <ImageField
+        label={t("background")}
+        value={slide.background?.imageId ?? null}
+        allowNone
+        onChange={(imageId) =>
+          update({
+            background: imageId
+              ? {
+                  imageId,
+                  dim: slide.background?.dim ?? BACKGROUND_DIM.default,
+                }
+              : null,
+          })
+        }
+      />
+      {slide.background ? (
+        <Slider
+          label={t("dim")}
+          value={slide.background.dim}
+          min={BACKGROUND_DIM.min}
+          max={BACKGROUND_DIM.max}
+          step={5}
+          valueText={(percent) => t("dimValue", { percent })}
+          onValueChange={(dim) =>
+            update({
+              background: { imageId: slide.background!.imageId, dim },
+            })
+          }
+        />
+      ) : null}
+      <ImageField
+        label={t("logo")}
+        value={slide.logoImageId}
+        option={{ label: t("dashboardLogo"), value: "dashboard" }}
+        onChange={(logoImageId) => update({ logoImageId })}
+      />
+      <InspectorSection
+        title={t("scope")}
+        {...(filters.length > 0 ? { description: t("scopeHint") } : {})}
+      >
+        {filters.length > 0 ? (
+          <ScopeFields
+            workspaceId={workspaceId}
+            dashboardId={dashboardId}
+            valuesFrom={{ versions: pinnedTableVersions(draft.slides) }}
+            filters={filters}
+            value={scope}
+            onChange={(next) => {
+              const kept = Object.entries(next);
+              setTicked({
+                slideId: slide.id,
+                scope: Object.fromEntries(
+                  kept.filter(([, value]) => !restricts(value)),
+                ),
+              });
+              update({
+                scope: Object.fromEntries(
+                  kept.filter(([, value]) => restricts(value)),
+                ) as StudioSlide["scope"],
+              });
+            }}
+          />
+        ) : (
+          <div className="flex min-w-0 flex-col items-start gap-2">
+            <p className="m-0 text-[13px] leading-5 text-ink-muted">
+              {t("noFilters")}
+            </p>
+            <Button
+              variant="ghost"
+              size="small"
+              icon="filter"
+              onClick={onShowFilters}
+            >
+              {t("toFilters")}
+            </Button>
+          </div>
+        )}
+      </InspectorSection>
+    </>
+  );
+}
+
+function updateSlide(
+  patch: Extract<
+    import("@/lib/studio-document").StudioAction,
+    { type: "updateSlide" }
+  >["patch"],
+  slideId: string,
+) {
+  return { type: "updateSlide" as const, slideId, patch };
+}

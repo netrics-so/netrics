@@ -1,0 +1,312 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { commonDe } from "../apps/web/src/messages/common/de.ts";
+import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { studioDe } from "../apps/web/src/messages/studio/de.ts";
+import { studioEn } from "../apps/web/src/messages/studio/en.ts";
+import type { Locale } from "./support/labels.ts";
+import { ORIGIN } from "./support/origin.ts";
+import { startWorkspace } from "./support/session.ts";
+import {
+  canvasGroup,
+  chooseImageFlyout,
+  inspectorFields,
+  imageField,
+  openStudio,
+  railSlide,
+  stateText,
+  studioNotice,
+} from "./support/studio.ts";
+
+/**
+ * Images in the Studio (web UI redesign, stage 5, Task 13; spec "Layers",
+ * "Choose image"): an image setting's Change opens "Choose image", which
+ * uploads a file from the chooser, takes one from the library, and
+ * deletes one from the library unless the dashboard uses it; an upload
+ * whose slide was left meanwhile is not applied when it lands (#1035).
+ */
+
+const FIXTURES = path.join(
+  import.meta.dirname,
+  "..",
+  "apps",
+  "server",
+  "src",
+  "images",
+  "fixtures",
+);
+const PLAIN = path.join(FIXTURES, "plain.png");
+
+function catalogs(locale: Locale) {
+  const de = locale === "de";
+  return {
+    studio: (de ? studioDe : studioEn).studio as typeof studioEn.studio,
+    common: (de ? commonDe : commonEn).common as typeof commonEn.common,
+  };
+}
+
+/** An image in the workspace's library, uploaded as the Studio does. */
+async function libraryImage(
+  page: Page,
+  workspaceId: string,
+  name: string,
+  file: string,
+): Promise<string> {
+  const response = await page.request.post(
+    `/v1/workspaces/${workspaceId}/images`,
+    {
+      headers: {
+        origin: ORIGIN,
+        "content-type": file.endsWith(".jpg") ? "image/jpeg" : "image/png",
+        "x-netrics-image-name": encodeURIComponent(name),
+      },
+      data: readFileSync(file),
+    },
+  );
+  expect(response.status(), await response.text()).toBe(200);
+  return ((await response.json()) as { image: { id: string } }).image.id;
+}
+
+/** A dashboard of two slides, "Alpha" and "Beta". */
+async function setup(page: Page, locale: Locale, background?: string) {
+  const { workspaceId } = await startWorkspace(page, locale);
+  const used = await libraryImage(
+    page,
+    workspaceId,
+    "Office.jpg",
+    path.join(FIXTURES, "plain.jpg"),
+  );
+  const spare = await libraryImage(page, workspaceId, "Spare.png", PLAIN);
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        name: "Images board",
+        slides: [
+          {
+            name: "Alpha",
+            widgets: [],
+            ...(background ? { background: { imageId: used, dim: 40 } } : {}),
+          },
+          { name: "Beta", widgets: [] },
+        ],
+      },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  return { workspaceId, dashboardId, used, spare };
+}
+
+/** Opens Choose image from the selected slide's Background. */
+async function chooseBackground(page: Page, locale: Locale) {
+  const { studio } = catalogs(locale);
+  await imageField(page, studio.slideTab.background)
+    .getByRole("button", { name: studio.images.change, exact: true })
+    .click();
+  const flyout = chooseImageFlyout(page, locale);
+  await expect(flyout).toBeVisible();
+  return flyout;
+}
+
+test("upload by the file chooser shows “Image uploaded.” and the image", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { studio } = catalogs(locale);
+  const { workspaceId } = await setup(page, locale);
+  const background = imageField(page, studio.slideTab.background);
+  await expect(background).toContainText(studio.images.none);
+  const flyout = await chooseBackground(page, locale);
+  const chooser = page.waitForEvent("filechooser");
+  const uploaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/v1/workspaces/${workspaceId}/images`) &&
+      response.request().method() === "POST",
+  );
+  await flyout
+    .getByRole("button", { name: new RegExp(studio.images.chooseFile) })
+    .click();
+  await (await chooser).setFiles(PLAIN);
+  expect((await uploaded).status()).toBe(200);
+  await expect(studioNotice(page, studio.images.uploaded)).toBeVisible();
+  await expect(flyout).toBeHidden();
+  await expect(background).toContainText("plain.png");
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+});
+
+test("choose from the library", async ({ page }, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { studio } = catalogs(locale);
+  await setup(page, locale);
+  const flyout = await chooseBackground(page, locale);
+  const tile = flyout.getByRole("button", {
+    name: "Spare.png",
+    exact: true,
+  });
+  await expect(tile).toHaveAttribute("aria-pressed", "false");
+  await tile.click();
+  await expect(flyout).toBeHidden();
+  const background = imageField(page, studio.slideTab.background);
+  await expect(background).toContainText("Spare.png");
+  // With a background, its dim.
+  await expect(
+    page.getByRole("slider", { name: studio.slideTab.dim }),
+  ).toHaveAttribute("aria-valuetext", "40 %");
+});
+
+test("delete is refused while in use with “Used on this dashboard.”", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { studio, common } = catalogs(locale);
+  await setup(page, locale, "used");
+  const flyout = await chooseBackground(page, locale);
+  const remove = (name: string) =>
+    flyout.getByRole("button", {
+      name: studio.images.deleteNamed.replace("{name}", name),
+      exact: true,
+    });
+  // The slide's background: in use, so it says why it cannot go.
+  await expect(remove("Office.jpg")).toHaveAttribute("aria-disabled", "true");
+  await expect(remove("Office.jpg")).toHaveAccessibleDescription(
+    new RegExp(studio.images.usedOnDashboard.replace(".", "\\.")),
+  );
+  // One that is not used: asked, then gone from the library.
+  await remove("Spare.png").click();
+  const question = page.getByRole("alertdialog", {
+    name: studio.images.deleteConfirm.replace("{name}", "Spare.png"),
+  });
+  await question
+    .getByRole("button", { name: common.delete, exact: true })
+    .click();
+  await expect(remove("Spare.png")).toHaveCount(0);
+  await expect(remove("Office.jpg")).toHaveCount(1);
+});
+
+test("an upload whose flyout was closed and slide left is not applied", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const { studio } = catalogs(locale);
+  const { workspaceId } = await setup(page, locale);
+  // The upload is held until the slide was left and shown again.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let held = false;
+  await page.route(`**/v1/workspaces/${workspaceId}/images`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    held = true;
+    await gate;
+    await route.continue();
+  });
+  const flyout = await chooseBackground(page, locale);
+  const chooser = page.waitForEvent("filechooser");
+  await flyout
+    .getByRole("button", { name: new RegExp(studio.images.chooseFile) })
+    .click();
+  await (await chooser).setFiles(PLAIN);
+  await expect.poll(() => held).toBe(true);
+  await expect(stateText(page, locale, "checking")).toBeVisible();
+  // Slide A left (the flyout closed), slide B, slide A again.
+  await page.keyboard.press("Escape");
+  await expect(flyout).toBeHidden();
+  await railSlide(page, /^2 /).click();
+  await railSlide(page, /^1 /).click();
+  // Save no longer waits for it.
+  await expect(stateText(page, locale, "saved")).toBeVisible();
+  const answered = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/v1/workspaces/${workspaceId}/images`) &&
+      response.request().method() === "POST",
+  );
+  release();
+  expect((await answered).status()).toBe(200);
+  // Landed, but not applied: slide A has no background, nothing to save.
+  await expect(imageField(page, studio.slideTab.background)).toContainText(
+    studio.images.none,
+  );
+  await expect(stateText(page, locale, "saved")).toBeVisible();
+});
+
+test("an upload started for widget A, then B, then A again is not applied (#1035)", async ({
+  page,
+}, testInfo) => {
+  // One picker stays mounted while the selection moves between two image
+  // widgets (the image widget's own picker, until Task 17): A, then B,
+  // then A again is a new showing of A, and the answer started in the
+  // first is dropped.
+  const locale = testInfo.project.name as Locale;
+  const { studio } = catalogs(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const office = await libraryImage(
+    page,
+    workspaceId,
+    "Office.jpg",
+    path.join(FIXTURES, "plain.jpg"),
+  );
+  const image = (x: number) => ({
+    type: "image",
+    x,
+    y: 0,
+    w: 3,
+    h: 3,
+    title: null,
+    imageId: office,
+    options: { fit: "contain", align: "center" },
+  });
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        name: "Pictures board",
+        slides: [{ name: "Alpha", widgets: [image(0), image(4)] }],
+      },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let held = false;
+  await page.route(`**/v1/workspaces/${workspaceId}/images`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    held = true;
+    await gate;
+    await route.continue();
+  });
+  const widgets = canvasGroup(page, locale).getByRole("button");
+  await expect(widgets).toHaveCount(2);
+  await widgets.nth(0).click();
+  const fields = inspectorFields(page);
+  await fields
+    .getByLabel(studio.images.upload)
+    .setInputFiles(path.join(FIXTURES, "plain.png"));
+  await expect.poll(() => held).toBe(true);
+  await expect(stateText(page, locale, "checking")).toBeVisible();
+  // B, then A again: the picker shows A once more, in a new showing.
+  await widgets.nth(1).click();
+  await widgets.nth(0).click();
+  await expect(stateText(page, locale, "saved")).toBeVisible();
+  const answered = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/v1/workspaces/${workspaceId}/images`) &&
+      response.request().method() === "POST",
+  );
+  release();
+  expect((await answered).status()).toBe(200);
+  // Landed in the library, not on widget A: nothing to save.
+  await expect(
+    fields.getByLabel(studio.widgetPanel.image, { exact: true }),
+  ).toHaveValue(office);
+  await expect(stateText(page, locale, "saved")).toBeVisible();
+});

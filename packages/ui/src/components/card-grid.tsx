@@ -5,7 +5,7 @@ import type { NativeAttributes } from "#lib/native";
 
 import { Skeleton } from "./skeleton";
 
-export type CardGridColumnWidth = "small" | "medium" | "large";
+export type CardGridColumnWidth = "xsmall" | "small" | "medium" | "large";
 
 export type CardGridProps = {
   /** The list's accessible name ("Dashboards"). */
@@ -13,7 +13,8 @@ export type CardGridProps = {
   /** The cards (MediaCard, CardLink): each is put in an `<li>`. */
   children: ReactNode;
   /**
-   * The least width of a column: small 14 rem (default: the Build
+   * The least width of a column: xsmall 9 rem (tiles in a layer: a
+   * library of pictures to choose from), small 14 rem (default: the Build
    * area's rule, two columns on a tablet), medium 18 rem, large 22 rem.
    * As many equal columns as fit; one when even one does not.
    */
@@ -33,6 +34,7 @@ export type CardGridProps = {
  * least width (a 320 px phone). Whole literals, so Tailwind finds them.
  */
 const COLUMNS: Record<CardGridColumnWidth, string> = {
+  xsmall: "grid-cols-[repeat(auto-fill,minmax(min(9rem,100%),1fr))]",
   small: "grid-cols-[repeat(auto-fill,minmax(min(14rem,100%),1fr))]",
   medium: "grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))]",
   large: "grid-cols-[repeat(auto-fill,minmax(min(22rem,100%),1fr))]",
