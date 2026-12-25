@@ -127,7 +127,10 @@ export function CompareSaveMeasure(props: Props) {
   return (
     <CompareMeasureSave
       // By the widget's sides, not its id: a new widget gets its id from
-      // the server on save, and the typed name and preview stay.
+      // the server on save, and the typed name and preview stay. Two
+      // widgets with the same sides (a Duplicate) share the flow on
+      // purpose: the same sides make the same measure, and "Use the
+      // measure" binds the selected one (review M8). Do not key by id.
       key={compareMeasureSource(widget)}
       widget={widget}
       numerator={findMetric(metrics, widget)}

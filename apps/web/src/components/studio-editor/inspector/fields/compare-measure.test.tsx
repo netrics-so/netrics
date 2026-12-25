@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type {
@@ -24,7 +25,7 @@ import {
   type CompareWidget,
 } from "@/lib/compare-measure";
 import { mountI18n } from "@/lib/i18n/test-render";
-import { optionsOf } from "@/test/interact";
+import { click, optionsOf } from "@/test/interact";
 import {
   accessibleDescription,
   allByRole,
@@ -357,6 +358,58 @@ describe("save as measure: states", () => {
     expect(text(await save(pinned, {}, "de"))).toContain(
       "Nur Beträge in USD werden gezählt",
     );
+  });
+
+  it("the retry waits for a currency, and says so", async () => {
+    // Fix round 1 (review M2): as before the rebuild, no retry without a pin.
+    const flow: SaveFlow = {
+      step: "refused",
+      code: "compare_currency_unpinned",
+      currency: null,
+    };
+    await save(flow, { currencies: ["EUR", "USD"], pin: "" });
+    const retry = byRole("button", /^Try again with/);
+    expect(retry.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(retry)).toContain("Choose a currency first.");
+  });
+
+  it("a step that replaces the focused button puts the focus on the next step's first control", async () => {
+    // Fix round 1 (review M5).
+    const previewFlow: SaveFlow = {
+      step: "preview",
+      currency: null,
+      request: compareMeasureRequestOf(widget, "Conversion", null),
+      preview,
+    };
+    function Flow() {
+      const [flow, setFlow] = useState<SaveFlow>({ step: "idle" });
+      return (
+        <CompareMeasureSaveView
+          flow={flow}
+          name="Conversion"
+          canPublish
+          workspaceId={WORKSPACE}
+          published={null}
+          currencies={null}
+          pin=""
+          onName={noop}
+          onPreview={() => setFlow(previewFlow)}
+          onPin={noop}
+          onCreate={noop}
+          onBack={() => setFlow({ step: "idle" })}
+          onCheckAgain={noop}
+          onBind={noop}
+        />
+      );
+    }
+    await mounted?.unmount();
+    mounted = await mountI18n(<Flow />);
+    const start = byRole("button", "Save as measure…");
+    start.focus();
+    await click(start);
+    expect(document.activeElement).toBe(byRole("button", "Create the draft"));
+    await click(byRole("button", "Back"));
+    expect(document.activeElement).toBe(byRole("textbox", "Measure name"));
   });
 
   it("keeps the currency picker after a pinned retry is refused", async () => {

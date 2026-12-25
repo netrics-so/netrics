@@ -1,9 +1,10 @@
 "use client";
 
+import { Button } from "@netrics/ui/components/button";
 import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { Select } from "@netrics/ui/components/select";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import type {
   MetricAggregation,
@@ -216,7 +217,9 @@ function ResourceField({
 }: MetricBindingProps & { update: (patch: WidgetPatch) => void }) {
   const t = useT("studio.fields.metric");
   const locale = useLocale();
-  const resources = useResources(workspaceId, metric);
+  const states = useT("workspace.routeStates");
+  const [revision, setRevision] = useState(0);
+  const resources = useResources(workspaceId, metric, revision);
   const noun = resources.noun ?? DEFAULT_RESOURCE_NOUN;
   const scope = scopePatch(
     widget,
@@ -262,7 +265,18 @@ function ResourceField({
     <Field
       label={resourceFieldLabel(noun)}
       {...(resources.error
-        ? { error: resources.error }
+        ? {
+            error: resources.error,
+            actions: (
+              <Button
+                size="small"
+                variant="ghost"
+                onClick={() => setRevision((value) => value + 1)}
+              >
+                {states("retry")}
+              </Button>
+            ),
+          }
         : {
             description: resources.resources
               ? t("resourceHelp", {
@@ -277,8 +291,11 @@ function ResourceField({
         options={options}
         value={resourceId ?? ALL}
         onValueChange={(value) => {
+          // Until the list is read nothing changes: "All" would forget
+          // the scope's name (review M3); "Try again" reads it again.
+          if (!resources.resources) return;
           const picked =
-            resources.resources?.find((option) => option.id === value) ?? null;
+            resources.resources.find((option) => option.id === value) ?? null;
           if (value !== ALL && !picked) return;
           update(
             resourcePatch(

@@ -188,7 +188,7 @@ describe("a failed list is read again for a new revision", () => {
       });
     const hook = await renderHook(
       (revision: number) => useResources("ws", downloads, revision),
-      0,
+      0 as number,
     );
     view = hook;
     await hook.flush();
@@ -217,7 +217,7 @@ describe("a failed list is read again for a new revision", () => {
     const hook = await renderHook(
       (revision: number) =>
         useDimensionValues("ws", binding, "territory", revision),
-      0,
+      0 as number,
     );
     view = hook;
     await hook.flush();

@@ -3,6 +3,7 @@
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Select, type SelectOption } from "@netrics/ui/components/select";
+import { useState } from "react";
 
 import { RESOURCE_DIMENSION } from "@netrics/domain";
 
@@ -51,11 +52,13 @@ export function CurrencyField({
   const locale = useLocale();
   const resourceId = widget.dimensions[RESOURCE_DIMENSION] ?? null;
   const perCurrency = needsCurrency(metric);
+  const [revision, setRevision] = useState(0);
   const currencies = useCurrencies(
     workspaceId,
     perCurrency ? metric : undefined,
     widget.period,
     resourceId,
+    revision,
   );
   const failure = useCatalogFailure("currency");
   if (!perCurrency) return null;
@@ -129,10 +132,19 @@ export function CurrencyField({
         : help || failure
           ? { description: line(help) }
           : {})}
-      {...(failure
+      {...(failure || currencies.error
         ? {
+            // One "Try again" reads again what failed: the conversions,
+            // the widget's currencies, or both.
             actions: (
-              <Button size="small" variant="ghost" onClick={failure.retry}>
+              <Button
+                size="small"
+                variant="ghost"
+                onClick={() => {
+                  failure?.retry();
+                  if (currencies.error) setRevision((value) => value + 1);
+                }}
+              >
                 {states("retry")}
               </Button>
             ),

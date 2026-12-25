@@ -967,6 +967,7 @@ export const studioEn = {
         change: "Change against the previous period",
         saveTitle: "Save as measure",
         noPublish: "Your role cannot publish measures.",
+        pinFirst: "Choose a currency first.",
         nameFirst: "Name the measure first.",
         boundTitle: "Measure",
       },

@@ -342,7 +342,7 @@ describe("the metric family's Data tab", () => {
     ));
     await settle(20);
     await click(document.getElementById(widgetTargetId(metric.id))!);
-    const group = byRole("group", "Shared filter applicability", panel());
+    const group = byRole("group", "Applies", panel());
     // After the binding's own filters.
     expect(
       byRole("group", "Filters", panel()).compareDocumentPosition(group) &
@@ -361,6 +361,71 @@ describe("the metric family's Data tab", () => {
       ).value,
     ).toBe("Independent total; this filter does not apply.");
     expect(document.body.textContent).toContain("Unsaved changes");
+  });
+});
+
+describe("fix round 1", () => {
+  it("a held Bars text goes with its widget when the widget is deleted", async () => {
+    await open(bar);
+    await type(byRole("spinbutton", "Bars", panel()), "12");
+    await click(byRole("button", "Delete widget", inspector()));
+    await click(byRole("button", "Save", barOf()));
+    await settle();
+    expect(document.body.textContent).not.toContain("Finish or clear “Bars”.");
+  });
+
+  it("App or site whose list failed says so, offers Try again, and reads it again", async () => {
+    const fetch = vi.fn(
+      async (_input: RequestInfo | URL) => new Response("{}", { status: 503 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    await open(metric);
+    const field = byRole("combobox", "Resource", panel());
+    const reads = () =>
+      fetch.mock.calls.filter(([url]) =>
+        String(url).includes("/metrics/resources"),
+      ).length;
+    const before = reads();
+    expect(before).toBeGreaterThan(0);
+    expect(accessibleDescription(field)).not.toBe("");
+    // Choosing "All" while the list is not there changes nothing.
+    await click(field);
+    const all = allByRole("option").find((option) =>
+      option.textContent?.startsWith("All"),
+    );
+    if (all) await click(all);
+    expect(document.body.textContent).not.toContain("Unsaved changes");
+    await click(byRole("button", "Try again", panel()));
+    await settle(20);
+    expect(reads()).toBeGreaterThan(before);
+  });
+});
+
+describe("fix round 1: currencies that failed", () => {
+  it("the widget's currencies that could not be read are read again with Try again", async () => {
+    const fetch = vi.fn(
+      async (_input: RequestInfo | URL) => new Response("{}", { status: 503 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    await open({
+      ...metric,
+      metricKey: "proceeds",
+      options: { showSparkline: true, showChange: true },
+    } as DashboardWidget);
+    await settle(20);
+    const reads = () =>
+      fetch.mock.calls.filter(([url]) =>
+        String(url).includes("/metrics/currencies"),
+      ).length;
+    const before = reads();
+    expect(before).toBeGreaterThan(0);
+    const currency = byRole("combobox", "Currency", panel());
+    expect(currency.getAttribute("aria-invalid")).toBe("true");
+    const retries = allByRole("button", "Try again", panel());
+    // App or site's and the Currency's.
+    await click(retries[retries.length - 1]!);
+    await settle(20);
+    expect(reads()).toBeGreaterThan(before);
   });
 });
 

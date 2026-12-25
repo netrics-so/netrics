@@ -987,6 +987,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         change: "Veränderung zum vorherigen Zeitraum",
         saveTitle: "Als Kennzahl speichern",
         noPublish: "Deine Rolle kann keine Kennzahlen veröffentlichen.",
+        pinFirst: "Wähl zuerst eine Währung.",
         nameFirst: "Gib der Kennzahl zuerst einen Namen.",
         boundTitle: "Kennzahl",
       },

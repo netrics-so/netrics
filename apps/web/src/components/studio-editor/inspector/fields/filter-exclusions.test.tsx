@@ -67,7 +67,7 @@ describe("which dashboard filters apply", () => {
   it("each dashboard filter is a checkbox; unticking excludes it", async () => {
     let exclusions: DashboardFilterExclusion[] = [];
     mounted = await exclusionsUi(exclusions, (next) => (exclusions = next));
-    const group = byRole("group", "Shared filter applicability");
+    const group = byRole("group", "Applies");
     expect(accessibleDescription(group)).toContain(
       "Turn a filter off only for an independent result",
     );
@@ -119,11 +119,9 @@ describe("which dashboard filters apply", () => {
 
   it("says nothing without dashboard filters, and speaks German", async () => {
     mounted = await exclusionsUi([], () => {}, []);
-    expect(queryByRole("group", "Shared filter applicability")).toBeNull();
+    expect(queryByRole("group", "Applies")).toBeNull();
     await mounted.unmount();
     mounted = await exclusionsUi([], () => {}, filters, "de");
-    expect(
-      queryByRole("group", "Anwendbarkeit gemeinsamer Filter"),
-    ).not.toBeNull();
+    expect(queryByRole("group", "Gilt")).not.toBeNull();
   });
 });

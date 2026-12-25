@@ -7,7 +7,8 @@ import { Input } from "@netrics/ui/components/input";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { Select } from "@netrics/ui/components/select";
 import { TextLink } from "@netrics/ui/components/text-link";
-import type { ReactNode } from "react";
+import { focusables } from "@netrics/ui/lib/focusable";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { modelHref, type BoundMeasure } from "@/lib/compare-measure";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -93,9 +94,41 @@ export function CompareMeasureSaveView(props: CompareMeasureSaveViewProps) {
   const t = useT("studio.compareMeasure");
   const fields = useT("studio.fields.compare");
   const { flow } = props;
+  // A step that replaces the focused button (Preview → the list, Create →
+  // the draft, Back → the name) would drop the focus to the page: it moves
+  // to the new step's first control instead (review M5).
+  const body = useRef<HTMLDivElement>(null);
+  const focusedWithin = useRef(false);
+  const step = `${flow.step}:${props.published ? 1 : 0}`;
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!focusedWithin.current) return;
+    if (active && active !== document.body && body.current?.contains(active))
+      return;
+    if (active && active !== document.body) {
+      focusedWithin.current = false;
+      return;
+    }
+    focusables(body.current)[0]?.focus();
+  }, [step]);
   const section = (children: ReactNode) => (
     <InspectorSection title={fields("saveTitle")} description={t("intro")}>
-      {children}
+      <div
+        ref={body}
+        className="flex min-w-0 flex-col gap-4"
+        onFocus={() => {
+          focusedWithin.current = true;
+        }}
+        onBlur={(event) => {
+          if (
+            event.relatedTarget &&
+            !body.current?.contains(event.relatedTarget as Node)
+          )
+            focusedWithin.current = false;
+        }}
+      >
+        {children}
+      </div>
     </InspectorSection>
   );
   if (flow.step === "draft") {
@@ -277,6 +310,7 @@ function Refusal(
   },
 ) {
   const t = useT("studio.compareMeasure");
+  const fields = useT("studio.fields.compare");
   const { code } = props.flow;
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -320,6 +354,10 @@ function Refusal(
               <Button
                 size="small"
                 variant="secondary"
+                disabled={props.pin === ""}
+                {...(props.pin === ""
+                  ? { disabledReason: fields("pinFirst") }
+                  : {})}
                 onClick={() => props.onPreview(props.pin)}
               >
                 {t("retry", { currency: props.pin })}

@@ -277,7 +277,7 @@ export const dataDe: Catalog<typeof dataEn> = {
       widgetFilter: "Zusätzlicher Widget-Filter",
       formulaPlaceholder: '[Land] = "DE"',
       applyFilter: "Filter anwenden",
-      applicability: "Anwendbarkeit gemeinsamer Filter",
+      applicability: "Gilt",
       applicabilityHint:
         "Deaktiviere Filter nur für unabhängige Ergebnisse und begründe es. Feste Bereiche gelten immer.",
       independentTotal:

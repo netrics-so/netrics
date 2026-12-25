@@ -3,6 +3,7 @@ import postgres from "postgres";
 
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
+import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
 import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { ownerUrl } from "./support/owner-db.ts";
@@ -245,4 +246,139 @@ test("a compare widget's sides, Show as, and Save as measure to its preview", as
       exact: true,
     }),
   ).toBeVisible();
+});
+
+/**
+ * The filter rows by keyboard alone (Task 14, fix round 1, review I1): Add
+ * filter puts the focus on the new row's dimension; changing it keeps the
+ * row and the focus; a value is chosen from the list; Remove gives the
+ * focus to "Add filter" when no row is left. Impressions of an ads source
+ * by campaign and country.
+ */
+test("a metric's filter rows work by keyboard and keep the focus", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = studio(locale).fields.metric;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  let ads: string;
+  try {
+    const [row] = await sql<{ id: string }[]>`
+      insert into connections (workspace_id, connector_id, name, setup_pending)
+      values (${workspaceId}, 'apple-ads', 'Search ads', false)
+      returning id`;
+    ads = row!.id;
+    await sql`
+      insert into connection_state (connection_id, workspace_id,
+        backfilled_datasets, last_success_at, poll_interval_seconds,
+        next_due_at)
+      values (${ads}, ${workspaceId}, '{}'::jsonb, now(), 31536000,
+        now() + interval '10 years')`;
+    const today = Math.floor(Date.now() / DAY) * DAY;
+    for (const [country, value] of [
+      ["DE", 900],
+      ["FR", 400],
+    ] as const)
+      await sql`
+        insert into observations
+          (workspace_id, connection_id, metric_definition_id, dimensions,
+           source_timestamp, value)
+        select ${workspaceId}, ${ads}, m.id,
+          ${sql.json({ resource: "app-1", campaign: "c-1", country })},
+          ${new Date(today)}, ${value}
+        from metric_definitions m
+        where m.connector_id = 'apple-ads'
+          and m.key = 'apple_ads.impressions'`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        name: "Ads",
+        slides: [
+          {
+            widgets: [
+              {
+                type: "metric",
+                x: 0,
+                y: 0,
+                w: 4,
+                h: 3,
+                title: "Impressions",
+                connectionId: ads,
+                metricKey: "apple_ads.impressions",
+                aggregation: "sum",
+                period: "last_7_days",
+                options: {},
+              },
+            ],
+          },
+        ],
+      },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  await selectWidget(page, locale);
+  const filters = inspectorFields(page).getByRole("group", {
+    name: t.filters,
+    exact: true,
+  });
+  const add = filters.getByRole("button", { name: t.addFilter, exact: true });
+  const dimension = filters.getByRole("combobox", {
+    name: formatMessage(locale, t.filterDimension, { number: 1 }),
+    exact: true,
+  });
+  const value = filters.getByRole("combobox", {
+    name: formatMessage(locale, t.filterValue, { number: 1 }),
+    exact: true,
+  });
+
+  // Add: the focus is on the new row's dimension.
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await expect(dimension).toBeFocused();
+  const first = (await dimension.textContent()) ?? "";
+
+  // Another dimension by keys: the row stays, and so does the focus.
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await expect(dimension).not.toHaveText(first);
+  await expect(dimension).toBeFocused();
+
+  // Back to the first dimension (Campaign or Country), then a value.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(dimension).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(value).toBeFocused();
+  await page.keyboard.press("Enter");
+  const option = page.getByRole("option").first();
+  await expect(option).toBeVisible();
+  const chosen = ((await option.textContent()) ?? "").trim();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(value).toContainText(chosen);
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+
+  // Remove: no row is left, the focus is on Add filter.
+  await page.keyboard.press("Tab");
+  const remove = filters.getByRole("button", {
+    name: formatMessage(locale, t.removeFilter, { number: 1 }),
+    exact: true,
+  });
+  await expect(remove).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dimension).toHaveCount(0);
+  await expect(add).toBeFocused();
 });

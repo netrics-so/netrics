@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import type { DataWidget } from "@/lib/studio-widgets";
 import { click, optionsOf } from "@/test/interact";
-import { accessibleDescription, byRole } from "@/test/roles";
+import { accessibleDescription, allByRole, byRole } from "@/test/roles";
 import { initialStudioState } from "@/lib/studio-document";
 import type { GaugeWidget } from "@/lib/studio-gauge";
 import { studioEn } from "@/messages/studio/en";
@@ -159,7 +159,8 @@ describe("the editor renders and the control shows its load error", () => {
     expect(
       (await optionsOf(currency)).some((name) => name.includes("Converted to")),
     ).toBe(false);
-    await click(byRole("button", retryText));
+    // App or site's list failed here too: the Currency's is the last.
+    await click(allByRole("button", retryText).at(-1)!);
     expect(value.catalogs.currency.retry).toHaveBeenCalled();
   });
 

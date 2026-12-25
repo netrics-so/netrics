@@ -273,7 +273,7 @@ export const dataEn = {
       widgetFilter: "Additional widget filter",
       formulaPlaceholder: '[Country] = "DE"',
       applyFilter: "Apply filter",
-      applicability: "Shared filter applicability",
+      applicability: "Applies",
       applicabilityHint:
         "Turn a filter off only for an independent result and explain why. Fixed scopes always apply.",
       independentTotal: "Independent total; this filter does not apply.",
