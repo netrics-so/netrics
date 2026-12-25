@@ -20,6 +20,7 @@ import {
   measureSource,
   measureViewControl,
   openInspectorTab,
+  studioInspector,
   openStudio,
 } from "./support/studio.ts";
 
