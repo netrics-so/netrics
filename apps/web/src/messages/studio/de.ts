@@ -808,7 +808,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       copyRefused: "Die Kopie wurde nicht gespeichert: {message}",
       copyUnreachable:
         "netrics ist nicht erreichbar. Die Kopie wurde nicht gespeichert.",
-      copyFixFirst: "Behebe zuerst, dann speichere die Kopie:",
+      copyFixFirst: "Behebe zuerst diese Punkte, dann speichere die Kopie:",
       reloadRefused:
         "Die gespeicherte Version konnte nicht geladen werden: {message}",
       reloadUnreachable:
