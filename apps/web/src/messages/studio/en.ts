@@ -188,6 +188,7 @@ export const studioEn = {
       selected: "Selected slide",
       slide: "Slide {number}",
       keepOne: "A dashboard keeps at least one slide",
+      duplicate: "Duplicate",
       delete: "Delete slide",
     },
     settings: {

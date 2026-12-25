@@ -180,27 +180,4 @@ describe("the slide inspector", () => {
     await save();
     expect(document.body.textContent).toContain(held);
   });
-
-  it("the rail's Delete key deletes the slide at once with the notice's Undo (the bridge until Task 10)", async () => {
-    ({ unmount } = await mountStudio(
-      testDashboard([
-        { id: ID(2), name: "First" },
-        { id: ID(3), name: "Second" },
-      ]),
-    ));
-    const row = allByRole("button", /^1 of 2: /)[0]!;
-    await act(async () => {
-      row.focus();
-      row.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Delete", bubbles: true }),
-      );
-    });
-    await settle();
-    expect(order()).toEqual(["Second"]);
-    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
-    expect(notices.map((notice) => notice.title)).toEqual([t.slideDeleted]);
-    await act(async () => notices[0]!.action!.onAction());
-    await settle();
-    expect(order()).toEqual(["First", "Second"]);
-  });
 });

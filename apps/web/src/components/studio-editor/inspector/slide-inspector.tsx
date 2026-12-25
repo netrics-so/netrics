@@ -118,7 +118,7 @@ export function SlideInspector({
               <DropdownMenuItem
                 icon="duplicate"
                 disabled={count >= STUDIO_LIMITS.slides}
-                disabledReason={rail("atMost", { max: STUDIO_LIMITS.slides })}
+                disabledReason={rail("full", { max: STUDIO_LIMITS.slides })}
                 onClick={() =>
                   dispatch({ type: "duplicateSlide", slideId: slide.id })
                 }

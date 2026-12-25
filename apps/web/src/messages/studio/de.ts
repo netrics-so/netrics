@@ -191,6 +191,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       selected: "Ausgewählte Folie",
       slide: "Folie {number}",
       keepOne: "Ein Dashboard behält mindestens eine Folie",
+      duplicate: "Duplizieren",
       delete: "Folie löschen",
     },
     settings: {
