@@ -30,6 +30,7 @@ export function ButtonStates() {
               data-force-focus
               onClick={run(t("save"))}
               data-testid="gallery-states-save"
+              shortcut="⌘S"
             >
               {t("save")}
             </Button>

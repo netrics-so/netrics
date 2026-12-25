@@ -1,73 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { SCREEN_FORMATS, type ScreenFormat } from "@netrics/domain";
 
-import { useLocale, useT } from "@/lib/i18n/client";
+import { useT } from "@/lib/i18n/client";
 
 import { formatRatio } from "@/lib/studio-formats";
 
-// The Studio's quiet status texts (design 3b): which screens show the
-// dashboard (header), what the canvas shows and whether it reads well
-// (above the canvas), and the look and keyboard hints (below it).
-
-/**
- * "● Live on Office wall, Kitchen" in the header: the paired screens that
- * show this dashboard (its saved version); "Not on any screen" otherwise.
- */
-export function LiveIndicator({ screens }: { screens: readonly string[] }) {
-  const t = useT("studio.status");
-  const locale = useLocale();
-  if (screens.length === 0) {
-    return <span className="studio-live studio-live--off">{t("notLive")}</span>;
-  }
-  const list = new Intl.ListFormat(locale, {
-    style: "long",
-    type: "conjunction",
-  }).format(screens);
-  const text = t("liveOn", { screens: list });
-  return (
-    <span className="studio-live" title={text}>
-      <span className="studio-live-dot" aria-hidden="true" />
-      <span className="studio-live-text">{text}</span>
-    </span>
-  );
-}
-
-/**
- * A store-template update concerning this dashboard (11E): one is
- * available, this is the updated copy to compare, or this is the archived
- * original (read-only until switched back). Links to the update.
- */
-export function StoreUpdateNote({
-  kind,
-  href,
-}: {
-  kind: "available" | "copy" | "archived" | "archivedCopy";
-  href: string;
-}) {
-  const t = useT("storeUpdate");
-  return (
-    <p className="studio-update-note" role="status">
-      <span>
-        {t(
-          kind === "available"
-            ? "studioAvailable"
-            : kind === "copy"
-              ? "studioCopy"
-              : kind === "archived"
-                ? "studioArchived"
-                : "studioArchivedCopy",
-        )}
-      </span>{" "}
-      <Link href={href}>
-        {t(kind === "available" ? "review" : "openUpdate")}
-      </Link>
-    </p>
-  );
-}
+// The Studio's quiet status texts around the canvas (design 3b): what the
+// canvas shows and whether it reads well (above it), and the look and
+// keyboard hints (below it). Moved unchanged from studio-status.tsx (web
+// UI redesign, stage 5, Task 8) until Task 11 rebuilds the stage.
 
 /**
  * The line above the canvas: "Slide 2 · Sales · 16:9 · 1920 × 1080

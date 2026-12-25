@@ -1,4 +1,5 @@
 "use client";
+import { afterFocusReturn } from "@netrics/ui/lib/final-focus";
 import { useConfirmation } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import {
@@ -7,10 +8,9 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type Dispatch,
   type RefObject,
-  type SetStateAction,
 } from "react";
+import { ZodError } from "zod";
 import type { Dashboard, PublishedModelCatalog } from "@netrics/contracts";
 import type { ScreenFormat } from "@netrics/domain";
 import {
@@ -22,7 +22,6 @@ import {
 } from "@/lib/api";
 import {
   copyName,
-  pendingFormulaDrafts,
   personalConfirmationApplies,
   toCopyRequest,
   toReplaceRequest,
@@ -37,12 +36,28 @@ import {
   rowsRefusalConsent,
 } from "@/lib/studio-rows";
 import { pendingEdits } from "@/lib/studio-pending";
+import { useNotify } from "@/lib/notify/notify-provider";
 import { personalQuestion } from "../inspector/fields/use-rows-consent";
 import { formatRatio } from "@/lib/studio-formats";
 import { reportInvalidFormat } from "@/components/data/format-editor";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { liveUnfinished, type UnfinishedTexts } from "./unfinished-texts";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
+
+/** The request a refusal or a network failure answered. */
+export type FailedAction = "save" | "copy" | "reload";
+
+/** The attribute the Studio's banner carries (its focus, review B-I3). */
+export const STUDIO_BANNER = "data-studio-banner";
+
+/** Whether the focus is inside the Studio's banner (its Try again). */
+function focusInBanner(): boolean {
+  return (
+    typeof document !== "undefined" &&
+    document.activeElement?.closest(`[${STUDIO_BANNER}]`) != null
+  );
+}
 
 /** What `useStudioSave` reads from the editor. */
 export interface StudioSaveInput {
@@ -51,8 +66,8 @@ export interface StudioSaveInput {
   dispatch: (action: StudioAction) => void;
   /** The draft's problems: a save shows them instead. */
   problems: readonly StudioProblem[];
-  formulaDrafts: Record<string, string>;
-  setFormulaDrafts: Dispatch<SetStateAction<Record<string, string>>>;
+  /** The unfinished texts (formula drafts among them): a save waits. */
+  unfinished: UnfinishedTexts;
   /** The saved version's slides (format attention). */
   setSavedSlides: (slides: Dashboard["slides"]) => void;
   catalog: { models: readonly CatalogModel[] };
@@ -63,18 +78,27 @@ export interface StudioSaveInput {
 }
 
 /**
- * The Studio's session (ADR 0015 section 9; #1022, #948): save, save as a
- * copy, load the saved version, discard, the version conflict, the
- * personal-field refusal and the freeze while a save runs, with the
- * pending edits that hold them up.
+ * Why the last Save was refused (banner priority 2): the draft's problems
+ * and unfinished texts (listed live, so the banner goes as the last is
+ * fixed), or the server's message in the reader's language.
+ */
+export type SaveRefusal =
+  { kind: "problems" } | { kind: "server"; message: string };
+
+/**
+ * The Studio's session (ADR 0015 section 9; #1022, #948; web UI redesign,
+ * stage 5, Task 8): save, save as a copy, load the saved version, discard,
+ * the version conflict, the personal-field refusal and the freeze while a
+ * save runs, with the pending edits that hold them up. What the banner
+ * says comes from here (`conflict`, `refused`, `unreachable`, and
+ * `attempt`, which moves the focus to it); results are notices.
  */
 export function useStudioSave({
   workspaceId,
   state,
   dispatch,
   problems,
-  formulaDrafts,
-  setFormulaDrafts,
+  unfinished,
   setSavedSlides,
   catalog,
   tableCatalog,
@@ -82,18 +106,27 @@ export function useStudioSave({
   heading,
 }: StudioSaveInput) {
   const locale = useLocale();
-  const dataText = useT("data.dashboard");
   const t = useT("studio.editor");
-  const rowsText = useT("data.dashboard.rows");
+  const session = useT("studio.session");
   const formatsT = useT("studio.formats");
   const common = useT("common");
   const router = useRouter();
+  const notify = useNotify();
   const { draft } = state;
-  const pendingFormulaIds = pendingFormulaDrafts(formulaDrafts, draft.slides);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
-  const [showProblems, setShowProblems] = useState(false);
+  const [refused, setRefused] = useState<SaveRefusal | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
+  /**
+   * Which request the refusal or the network failure answered: one of the
+   * conflict banner's own actions ("copy", "reload") is said inside that
+   * banner, which keeps the slot (review A-I1).
+   */
+  const [failedAction, setFailedAction] = useState<FailedAction>("save");
+  // Each answer that shows a banner of priority 1 to 3: it takes the focus
+  // (not an answer to the conflict banner's own buttons: the focus stays
+  // on the pressed button there).
+  const [attempt, setAttempt] = useState(0);
   const confirmation = useConfirmation();
   // Checks and questions whose answer changes the draft (#1022): saving,
   // saving a copy, discarding and loading the saved version wait for them.
@@ -103,34 +136,61 @@ export function useStudioSave({
   useEffect(() => {
     latestDraft.current = state.draft;
   });
-  // The "still being checked" note, shown while something is pending and
-  // gone when nothing is left, beside any other error (#1022).
-  const [pendingNote, setPendingNote] = useState(false);
   const pendingCount = useSyncExternalStore(
     pending.subscribe,
     () => pending.count,
     () => 0,
   );
-  const showPendingNote = pendingNote && pendingCount > 0;
-  useEffect(() => {
-    if (pendingNote && pendingCount === 0) setPendingNote(false);
-  }, [pendingNote, pendingCount]);
-  const editsPending = useCallback(() => {
-    if (pending.count === 0) return false;
-    setPendingNote(true);
-    return true;
-  }, [pending]);
+  const editsPending = useCallback(() => pending.count > 0, [pending]);
+
+  /**
+   * A failed request: the conflict, the network, or the server's word. It
+   * replaces what the banner said before (cleared only now, when the answer
+   * is here, so the banner and its pressed button stay meanwhile).
+   */
+  const failed = useCallback(
+    (cause: unknown, action: FailedAction) => {
+      const isConflict =
+        cause instanceof ApiError && cause.code === "version_conflict";
+      setFailedAction(action);
+      if (isConflict) {
+        setConflict(true);
+        setRefused(null);
+        setUnreachable(false);
+      } else if (cause instanceof ApiError || cause instanceof ZodError) {
+        setRefused({ kind: "server", message: apiErrorMessage(cause, locale) });
+        setUnreachable(false);
+      } else {
+        setRefused(null);
+        setUnreachable(true);
+      }
+      if (action === "save" || isConflict) setAttempt((count) => count + 1);
+    },
+    [locale],
+  );
+
+  /** A request answered well: nothing left to say in the banner. */
+  const cleared = useCallback(() => {
+    setConflict(false);
+    setRefused(null);
+    setUnreachable(false);
+    setFailedAction("save");
+  }, []);
 
   /**
    * A save or a copy refused for a rows widget's personal fields (#948
    * review), for either request (#1022): the widget the server refused is
    * shown and what to confirm asked; confirmed, the fields join its
-   * binding as it is now, and the next save goes through. False when the
-   * refusal is another one, or names no widget of `sent`, the draft the
-   * request was made from.
+   * binding as it is now, a notice says to try again (#1035 item 4), and
+   * the next save goes through. False when the refusal is another one, or
+   * names no widget of `sent`, the draft the request was made from.
    */
   const onPersonalRefusal = useCallback(
-    async (cause: unknown, sent: typeof state.draft): Promise<boolean> => {
+    async (
+      cause: unknown,
+      sent: typeof state.draft,
+      request: "save" | "copy",
+    ): Promise<boolean> => {
       if (
         !(cause instanceof ApiError) ||
         cause.code !== "rows_personal_field_unconfirmed"
@@ -177,10 +237,21 @@ export function useStudioSave({
         fields: consent.personalFields.filter((id) => !before.has(id)),
         refused: refusal,
       });
-      setError(rowsText("personalSaveAgain"));
+      notify({
+        kind: "success",
+        title: session(request === "save" ? "confirmedSave" : "confirmedCopy"),
+      });
       return true;
     },
-    [tableCatalog.tables, catalog.models, confirmation, locale, rowsText],
+    [
+      tableCatalog.tables,
+      catalog.models,
+      confirmation,
+      locale,
+      dispatch,
+      notify,
+      session,
+    ],
   );
 
   /**
@@ -191,25 +262,31 @@ export function useStudioSave({
   const save = useCallback(
     async (rebaseTo?: ScreenFormat) => {
       if (saving) return;
+      // As Save's own reasons say (its key too): nothing to save, or no
+      // network to save it over (review A-M3). Make primary saves a
+      // clean draft.
+      if (!dirty && !rebaseTo) return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
       // A check of a rows widget's columns still running: its answer would
-      // land on the draft the save replaces (#1022).
+      // land on the draft the save replaces (#1022). Save says so itself
+      // (disabled with its reason, the chip "Checking…").
       if (editsPending()) return;
-      // A partial currency code is no format yet (review of #1019).
+      // A partial currency code is no format yet (review of #1019); the
+      // format box reports it (kept beside the registry until Task 16).
       if (reportInvalidFormat(document)) return;
       if (
-        pendingFormulaDrafts(formulaDrafts, state.draft.slides).some(() => true)
+        problems.length > 0 ||
+        liveUnfinished(unfinished.items, state.draft.slides).length > 0
       ) {
-        setError(dataText("applyBeforeSave"));
-        return;
-      }
-      if (problems.length > 0) {
-        setShowProblems(true);
-        setError(t("fixProblems"));
+        setRefused({ kind: "problems" });
+        setFailedAction("save");
+        setAttempt((count) => count + 1);
         return;
       }
       setSaving(true);
-      setError(null);
-      setConflict(false);
+      // The banner's Try again keeps its banner until the answer (review
+      // B-I3); on success the focus goes to the heading, not the body.
+      const fromBanner = focusInBanner();
       const sent = state.draft;
       // The draft waits for the answer: the server's copy (its ids, the
       // field types it recorded, a re-based primary) replaces it, and no
@@ -223,7 +300,12 @@ export function useStudioSave({
         );
         dispatch({ type: "saved", dashboard: saved });
         setSavedSlides(saved.slides);
-        setShowProblems(false);
+        cleared();
+        setTimeout(() => {
+          if (fromBanner || document.activeElement === document.body)
+            heading.current?.focus();
+        }, 0);
+        notify({ kind: "success", title: session("saved") });
         if (rebaseTo && saved.primaryFormat === rebaseTo) {
           dispatch({
             type: "announce",
@@ -234,30 +316,37 @@ export function useStudioSave({
         // Refused: the draft is the user's again, and the answer to a
         // question may change it.
         dispatch({ type: "freeze", frozen: false });
-        if (cause instanceof ApiError && cause.code === "version_conflict") {
-          setConflict(true);
-        } else if (!(await onPersonalRefusal(cause, sent))) {
-          setError(apiErrorMessage(cause, locale));
-        }
+        if (!(await onPersonalRefusal(cause, sent, "save")))
+          failed(cause, "save");
       } finally {
         dispatch({ type: "freeze", frozen: false });
         setSaving(false);
       }
     },
     [
-      formulaDrafts,
-      dataText,
       saving,
+      dirty,
       editsPending,
       problems,
+      unfinished,
       workspaceId,
       state,
-      locale,
-      t,
+      dispatch,
+      setSavedSlides,
+      notify,
+      session,
       formatsT,
       onPersonalRefusal,
+      failed,
+      cleared,
+      heading,
     ],
   );
+
+  /** Clears the unfinished texts (Discard, the saved version loaded). */
+  const clearUnfinished = () => {
+    for (const item of unfinished.items) unfinished.clear(item.key);
+  };
 
   async function reloadSaved() {
     if (editsPending()) return;
@@ -268,12 +357,12 @@ export function useStudioSave({
         state.dashboardId,
       );
       dispatch({ type: "reload", dashboard: current });
-      setFormulaDrafts({});
+      clearUnfinished();
       setSavedSlides(current.slides);
-      setConflict(false);
-      setError(null);
+      cleared();
+      notify({ kind: "success", title: session("reloaded") });
     } catch (cause) {
-      setError(apiErrorMessage(cause, locale));
+      failed(cause, conflict ? "reload" : "save");
     } finally {
       setSaving(false);
     }
@@ -281,12 +370,13 @@ export function useStudioSave({
 
   async function saveAsCopy() {
     if (saving || editsPending()) return;
-    if (pendingFormulaIds.length) {
-      setError(dataText("applyBeforeSave"));
+    if (liveUnfinished(unfinished.items, draft.slides).length > 0) {
+      setRefused({ kind: "problems" });
+      setUnreachable(false);
+      setFailedAction("copy");
       return;
     }
     setSaving(true);
-    setError(null);
     const sent = draft;
     // As for a save: the copy is made of the draft as sent (#1022).
     dispatch({ type: "freeze", frozen: true });
@@ -296,12 +386,13 @@ export function useStudioSave({
         toCopyRequest(sent, copyName(sent.name, locale)),
       );
       router.push(`/workspaces/${workspaceId}/dashboards/${copy.id}/studio`);
+      notify({ kind: "success", title: session("savedCopy") });
     } catch (cause) {
       dispatch({ type: "freeze", frozen: false });
       // The copy is checked like a save: a rows widget's personal fields
       // are asked for here too (#1022).
-      if (!(await onPersonalRefusal(cause, sent)))
-        setError(apiErrorMessage(cause, locale));
+      if (!(await onPersonalRefusal(cause, sent, "copy")))
+        failed(cause, "copy");
       setSaving(false);
     }
   }
@@ -316,12 +407,13 @@ export function useStudioSave({
     });
     if (confirmed) {
       dispatch({ type: "discard" });
-      setFormulaDrafts({});
-      setError(null);
-      setShowProblems(false);
-      // This button is disabled now: the focus goes to the
-      // heading instead of being lost.
-      setTimeout(() => heading.current?.focus(), 0);
+      clearUnfinished();
+      setRefused(null);
+      setUnreachable(false);
+      notify({ kind: "success", title: session("discarded") });
+      // Discard is disabled now: once the question (and the menu it came
+      // from) has given the focus back, it goes on to the heading.
+      afterFocusReturn(() => heading.current?.focus());
     }
   }
 
@@ -340,14 +432,15 @@ export function useStudioSave({
 
   return {
     saving,
-    error,
-    setError,
     conflict,
-    showProblems,
-    setShowProblems,
+    refused,
+    unreachable,
+    failedAction,
+    attempt,
     frozen: state.frozen ?? false,
     pending,
-    showPendingNote,
+    /** A check or upload whose answer changes the draft is running. */
+    waiting: pendingCount > 0,
     editsPending,
     confirmation,
     save,
@@ -357,3 +450,5 @@ export function useStudioSave({
     discard,
   };
 }
+
+export type StudioSession = ReturnType<typeof useStudioSave>;

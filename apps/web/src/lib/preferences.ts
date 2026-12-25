@@ -10,10 +10,17 @@ import {
   GET_STARTED_COOKIE,
   MENU_COOKIE,
   SPLIT_COOKIE,
+  STUDIO_INSPECTOR_COOKIE,
   THEME_COOKIE,
 } from "./preference-cookies";
 
-export { GET_STARTED_COOKIE, MENU_COOKIE, SPLIT_COOKIE, THEME_COOKIE };
+export {
+  GET_STARTED_COOKIE,
+  MENU_COOKIE,
+  SPLIT_COOKIE,
+  STUDIO_INSPECTOR_COOKIE,
+  THEME_COOKIE,
+};
 
 export type ThemePreference = "system" | "light" | "dark";
 export type MenuPreference = "full" | "minimized";
@@ -112,6 +119,31 @@ export function serializeSplit(split: Record<SplitKey, number>): string {
  */
 export function splitCookie(split: Record<SplitKey, number>): string {
   return `${SPLIT_COOKIE}=${serializeSplit(split)}; Path=/; Max-Age=${PREFERENCE_MAX_AGE_S}; SameSite=Lax`;
+}
+
+/** The Studio's inspector from 1,440 px: its default and limits in px. */
+export const STUDIO_INSPECTOR = { width: 352, min: 304, max: 480 } as const;
+
+/**
+ * The Studio's inspector width from a cookie value written by
+ * studioInspectorCookie (whole px); anything else is the default, a value
+ * out of range is clamped.
+ */
+export function parseStudioInspector(value: string | undefined): number {
+  if (!value || !/^\d{1,4}$/.test(value)) return STUDIO_INSPECTOR.width;
+  return Math.min(
+    STUDIO_INSPECTOR.max,
+    Math.max(STUDIO_INSPECTOR.min, Number(value)),
+  );
+}
+
+/**
+ * The `document.cookie` assignment that keeps the Studio's inspector
+ * width for this browser; the server reads it back for the next first
+ * paint, so the inspector never jumps after load.
+ */
+export function studioInspectorCookie(px: number): string {
+  return `${STUDIO_INSPECTOR_COOKIE}=${parseStudioInspector(String(Math.round(px)))}; Path=/; Max-Age=${PREFERENCE_MAX_AGE_S}; SameSite=Lax`;
 }
 
 /** A workspace id as the API writes it (a UUID, lowercase). */

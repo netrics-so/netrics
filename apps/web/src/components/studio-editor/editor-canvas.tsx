@@ -1,4 +1,5 @@
 "use client";
+import { widgetTargetId } from "./studio-targets";
 import {
   useMemo,
   useRef,
@@ -360,6 +361,7 @@ export function EditorCanvas({
             <button
               key={widget.id}
               type="button"
+              id={widgetTargetId(widget.id)}
               data-widget-id={widget.id}
               className={[
                 "editor-widget",

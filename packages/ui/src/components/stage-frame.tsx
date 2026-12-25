@@ -108,6 +108,13 @@ export type StageFrameProps = NativeAttributes & {
    * bar and the banner stay live.
    */
   busy?: boolean;
+  /**
+   * false: the rail keeps its full 208 px at every layout that has a rail
+   * (720 px and up), for a rail whose content has no compact form yet;
+   * the sheet then starts beside it. Default true: compact (88 px) below
+   * 1,440 px.
+   */
+  compactRail?: boolean;
 };
 
 /** The rail's widths in px: from 1,440 px, and compact. */
@@ -201,6 +208,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
     sheetTitle,
     labels,
     busy = false,
+    compactRail: compactable = true,
     ...native
   } = props;
   const layout = useSyncExternalStore(
@@ -245,7 +253,8 @@ export function StageFrame(props: StageFrameProps): ReactElement {
     layout === "wide" &&
     frameWidth !== null &&
     frameWidth < railRoom + inspectorRoom + stageRoom;
-  const compactRail = layout === "narrow" || layout === "sheet" || squeezed;
+  const compactRail =
+    compactable && (layout === "narrow" || layout === "sheet" || squeezed);
   // The widest inspector that leaves the stage its room.
   const widest = squeezed
     ? min
@@ -261,7 +270,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
     ? `${min}px`
     : `clamp(${min}px, calc(100cqw - ${railRoom + stageRoom}px), ${clampWidth(inspectorWidth, limits)}px)`;
   const style = {
-    "--stage-rail": `${squeezed ? RAIL_COMPACT : RAIL_WIDE}px`,
+    "--stage-rail": `${squeezed && compactable ? RAIL_COMPACT : RAIL_WIDE}px`,
     "--stage-inspector-min": `${min}px`,
     "--stage-inspector": inspectorCss,
   } as CSSProperties;
@@ -444,7 +453,7 @@ export function StageFrame(props: StageFrameProps): ReactElement {
         {banner ? (
           <div
             data-slot="stage-frame-banner"
-            className="shrink-0 px-4 pt-3 xwide:px-6"
+            className="shrink-0 px-4 py-3 xwide:px-6"
           >
             {banner}
           </div>
@@ -471,7 +480,10 @@ export function StageFrame(props: StageFrameProps): ReactElement {
               // width (`@max-[159px]/stage-rail:`), right at first paint.
               "@container/stage-rail flex min-h-0 min-w-0 shrink-0 flex-col overflow-auto overscroll-contain bg-surface",
               "max-phone:overflow-visible max-phone:border-b max-phone:border-line-soft",
-              "phone:w-22 phone:border-e phone:border-line-soft xwide:w-(--stage-rail)",
+              "phone:border-e phone:border-line-soft",
+              compactable
+                ? "phone:w-22 xwide:w-(--stage-rail)"
+                : "phone:w-(--stage-rail)",
               // Collapsible from 1,020 px; the tablet keeps its rail.
               "narrow:data-collapsed:hidden",
             )}
@@ -511,7 +523,10 @@ export function StageFrame(props: StageFrameProps): ReactElement {
               "max-phone:shrink-0 max-phone:border-t max-phone:border-line-soft",
               // 720 to 1,019 px: a sheet over the stage's lower part, the
               // rail beside it.
-              "phone:max-narrow:absolute phone:max-narrow:right-0 phone:max-narrow:bottom-0 phone:max-narrow:left-22 phone:max-narrow:z-10",
+              "phone:max-narrow:absolute phone:max-narrow:right-0 phone:max-narrow:bottom-0 phone:max-narrow:z-10",
+              compactable
+                ? "phone:max-narrow:left-22"
+                : "phone:max-narrow:left-(--stage-rail)",
               // Its shadow only above it, never on the rail beside it.
               "phone:max-narrow:rounded-t-layer phone:max-narrow:border-t phone:max-narrow:border-line phone:max-narrow:shadow-layer phone:max-narrow:[clip-path:inset(-32px_0_0_0)]",
               "phone:max-narrow:pb-[env(safe-area-inset-bottom)] phone:max-narrow:h-[calc(4.5rem+env(safe-area-inset-bottom))] phone:max-narrow:data-[sheet=half]:h-[50cqh] phone:max-narrow:data-[sheet=full]:h-[min(calc(100cqh-112px),calc(100%-56px))]",

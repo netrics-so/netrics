@@ -12,7 +12,7 @@ import {
 } from "#lib/phone-target";
 
 import { Icon, type IconName } from "./icon";
-import { Tooltip } from "./tooltip";
+import { Kbd } from "./kbd";
 
 export type IconButtonVariant = "surface" | "ghost";
 
@@ -44,6 +44,11 @@ export type IconButtonProps = Omit<
    * to 44 px (a dense row's button).
    */
   phoneTarget?: PhoneTarget;
+  /**
+   * Its keyboard shortcut as the system writes it ("⌘Z", "Ctrl+Z"), shown
+   * after the label in its tooltip (a `Kbd`). The caller handles the key.
+   */
+  shortcut?: string | null;
 };
 
 /** The classes of an IconButton (for a stand-in with the same look). */
@@ -77,6 +82,7 @@ export function IconButton({
   type = "button",
   disabled,
   disabledReason,
+  shortcut,
   onClick,
   "aria-describedby": ownDescribedBy,
   ...props
@@ -84,18 +90,29 @@ export function IconButton({
   const reasonId = useId();
   const reason = disabled && disabledReason ? disabledReason : undefined;
   const classes = iconButtonClasses(variant, className, phoneTarget);
-  if (reason)
-    return (
-      <DisabledReason
-        reason={reason}
-        id={reasonId}
-        content={
+  // One element whether or not it is disabled with a reason, so a button
+  // that becomes disabled (Undo while a save runs) keeps the focus.
+  return (
+    <DisabledReason
+      reason={reason}
+      reasonId={reasonId}
+      content={
+        reason ? (
           <span className="flex flex-col">
             <span>{label}</span>
             <span className="font-normal">{reason}</span>
           </span>
-        }
-      >
+        ) : shortcut ? (
+          <>
+            {label}
+            <Kbd>{shortcut}</Kbd>
+          </>
+        ) : (
+          label
+        )
+      }
+    >
+      {reason ? (
         <button
           type={type}
           aria-label={label}
@@ -109,24 +126,22 @@ export function IconButton({
         >
           <Icon name={icon} size={18} />
         </button>
-      </DisabledReason>
-    );
-  return (
-    <Tooltip content={label}>
-      <button
-        type={type}
-        aria-label={label}
-        data-slot="icon-button"
-        data-variant={variant}
-        data-phone-target={phoneTargetAttribute(phoneTarget)}
-        className={classes}
-        {...props}
-        disabled={disabled}
-        aria-describedby={ownDescribedBy}
-        onClick={onClick}
-      >
-        <Icon name={icon} size={18} />
-      </button>
-    </Tooltip>
+      ) : (
+        <button
+          type={type}
+          aria-label={label}
+          data-slot="icon-button"
+          data-variant={variant}
+          data-phone-target={phoneTargetAttribute(phoneTarget)}
+          className={classes}
+          {...props}
+          disabled={disabled}
+          aria-describedby={ownDescribedBy}
+          onClick={onClick}
+        >
+          <Icon name={icon} size={18} />
+        </button>
+      )}
+    </DisabledReason>
   );
 }

@@ -77,7 +77,6 @@ function render(
           height: 512,
         },
       ]}
-      problems={[]}
       timeZone="Europe/Berlin"
       currency={{ displayCurrency: "EUR", convertible: ["EUR", "USD"] }}
       dispatch={noop}
@@ -329,7 +328,6 @@ describe("widget panel", () => {
         workspaceId={ID(3)}
         metrics={[downloads]}
         images={[]}
-        problems={[]}
         dispatch={noop}
         placement={{ ...inFormat, page: 1, pages: 3 }}
       />,

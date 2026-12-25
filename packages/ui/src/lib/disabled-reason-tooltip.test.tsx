@@ -10,10 +10,12 @@ import {
   DropdownMenuTrigger,
 } from "#components/dropdown-menu";
 import { IconButton } from "#components/icon-button";
+import { Tooltip } from "#components/tooltip";
 
 import { cleanup, click, mount, press, settle, waitFor } from "../test/dom";
 
 import { describedBy, withoutHandlers } from "./disabled-reason";
+import { DisabledReason } from "./disabled-reason-tooltip";
 
 afterEach(cleanup);
 
@@ -252,5 +254,31 @@ describe("a control disabled with a reason, on touch", () => {
       );
     });
     await waitFor(() => tip() === null);
+  });
+});
+
+describe("DisabledReason as an outer tooltip's trigger", () => {
+  // A Button rendered in a Server Component reaches its outer Tooltip as
+  // the DisabledReason it returns: the trigger's props are given to
+  // DisabledReason and must reach the control (the gallery's tooltip).
+  it("passes the trigger's props on to the control, so the outer tooltip opens on focus", async () => {
+    await mount(
+      <Tooltip content="Search everything">
+        <DisabledReason reason={undefined} reasonId="reason">
+          <button type="button" data-testid="b">
+            Search
+          </button>
+        </DisabledReason>
+      </Tooltip>,
+    );
+    const button = document.querySelector<HTMLElement>('[data-testid="b"]')!;
+    expect(button.hasAttribute("data-base-ui-tooltip-trigger")).toBe(true);
+    expect(button.id).not.toBe("");
+    await act(async () => button.focus());
+    await waitFor(
+      () =>
+        document.querySelector('[data-slot="tooltip-content"]')?.textContent ===
+        "Search everything",
+    );
   });
 });

@@ -1,7 +1,12 @@
 "use client";
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
@@ -47,6 +52,12 @@ export type PopoverContentProps = {
   children: ReactNode;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
+  /**
+   * The element it opens beside when no trigger of its own opened it (a
+   * menu item's popover: the menu's trigger). The caller returns the
+   * focus there when it closes.
+   */
+  anchor?: RefObject<Element | null>;
   className?: string;
   /** aria-label names the popup (it is a dialog) when it has no heading. */
 } & NativeAttributes;
@@ -55,6 +66,7 @@ export function PopoverContent({
   children,
   side = "bottom",
   align = "center",
+  anchor,
   className,
   ...native
 }: PopoverContentProps) {
@@ -63,6 +75,7 @@ export function PopoverContent({
       <PopoverPrimitive.Positioner
         side={side}
         align={align}
+        anchor={anchor}
         sideOffset={8}
         collisionPadding={8}
         className="z-(--z-layer)"

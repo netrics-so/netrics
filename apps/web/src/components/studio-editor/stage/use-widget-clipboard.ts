@@ -1,23 +1,17 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { DashboardWidget } from "@netrics/contracts";
 import { widgetName, type StudioAction } from "@/lib/studio-document";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { clipboardKey } from "./canvas-keys";
-
-function isTyping(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable ||
-      ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
-  );
-}
 
 /**
- * The Studio's widget clipboard: Cmd/Ctrl+C copies the selected widget,
- * Cmd/Ctrl+V pastes it onto the selected slide (this one or another),
- * Cmd/Ctrl+D duplicates it. Text fields and selected page text keep the
- * browser's own copy and paste. The clipboard lives in the editor, not the
+ * The Studio's widget clipboard: copy takes the selected widget, paste
+ * puts it on the selected slide (this one or another), duplicate copies it
+ * in place; only while `enabled` (the primary format, not during Play).
+ * Each says whether it did something, so a key it does not take stays the
+ * page's. The keys (Cmd/Ctrl+C, V, D) are the Studio's shortcuts
+ * (session/use-studio-shortcuts.ts), which leave text fields and selected
+ * page text to the browser. The clipboard lives in the editor, not the
  * system clipboard: a widget is only meaningful inside this dashboard.
  */
 export function useWidgetClipboard(
@@ -30,39 +24,24 @@ export function useWidgetClipboard(
   const [clipboard, setClipboard] = useState<DashboardWidget | null>(null);
 
   const copy = useCallback(() => {
-    if (selected) {
-      setClipboard(selected);
-      dispatch({
-        type: "announce",
-        text: t("copied", { name: widgetName(selected, locale) }),
-      });
-    }
-  }, [selected, dispatch, locale, t]);
+    if (!enabled || !selected) return false;
+    setClipboard(selected);
+    dispatch({
+      type: "announce",
+      text: t("copied", { name: widgetName(selected, locale) }),
+    });
+    return true;
+  }, [enabled, selected, dispatch, locale, t]);
   const paste = useCallback(() => {
-    if (clipboard) {
-      dispatch({ type: "pasteWidget", widget: clipboard });
-    }
-  }, [clipboard, dispatch]);
+    if (!enabled || !clipboard) return false;
+    dispatch({ type: "pasteWidget", widget: clipboard });
+    return true;
+  }, [enabled, clipboard, dispatch]);
   const duplicate = useCallback(() => {
-    if (selected) {
-      dispatch({ type: "duplicateWidget", widgetId: selected.id });
-    }
-  }, [selected, dispatch]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    function onKeyDown(event: KeyboardEvent) {
-      const action = clipboardKey(event);
-      if (!action || isTyping(event.target)) return;
-      if (action !== "paste" && !selected) return;
-      if (action === "copy" && window.getSelection()?.toString()) return;
-      if (action === "paste" && !clipboard) return;
-      event.preventDefault();
-      ({ copy, paste, duplicate })[action]();
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled, selected, clipboard, copy, paste, duplicate]);
+    if (!enabled || !selected) return false;
+    dispatch({ type: "duplicateWidget", widgetId: selected.id });
+    return true;
+  }, [enabled, selected, dispatch]);
 
   return { clipboard, copy, paste, duplicate };
 }

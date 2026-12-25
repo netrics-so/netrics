@@ -17,6 +17,7 @@ import {
 } from "#lib/phone-target";
 
 import { Icon, type IconName } from "./icon";
+import { Kbd } from "./kbd";
 import { SpinnerMark } from "./spinner";
 
 type ChildProps = Record<string, unknown> & {
@@ -137,6 +138,12 @@ export type ButtonProps = ComponentProps<"button"> & {
    * height and grows only its tap area to 44 px.
    */
   phoneTarget?: PhoneTarget;
+  /**
+   * Its keyboard shortcut as the system writes it ("⌘S", "Ctrl+S"), shown
+   * with its words in a tooltip while it is enabled (a `Kbd`). The caller
+   * handles the key.
+   */
+  shortcut?: string | null;
 };
 
 export function buttonClassName({
@@ -168,6 +175,7 @@ export function Button({
   asChild = false,
   disabled,
   disabledReason,
+  shortcut,
   className,
   children,
   ...props
@@ -225,7 +233,7 @@ export function Button({
         </span>
       );
       return reason ? (
-        <DisabledReason reason={reason} id={reasonId}>
+        <DisabledReason reason={reason} reasonId={reasonId}>
           {span}
         </DisabledReason>
       ) : (
@@ -237,9 +245,22 @@ export function Button({
     return cloneElement(element, merged, glyph, label(element.props.children));
   }
 
-  if (reason)
-    return (
-      <DisabledReason reason={reason} id={reasonId}>
+  // One element whether or not it is disabled with a reason, so a button
+  // that becomes disabled (Save while saving) keeps the focus.
+  return (
+    <DisabledReason
+      reason={reason}
+      reasonId={reasonId}
+      content={
+        !reason && shortcut ? (
+          <>
+            {label(children)}
+            <Kbd>{shortcut}</Kbd>
+          </>
+        ) : undefined
+      }
+    >
+      {reason ? (
         <ButtonPrimitive
           type="button"
           {...withoutHandlers(props)}
@@ -253,18 +274,18 @@ export function Button({
           {glyph}
           {label(children)}
         </ButtonPrimitive>
-      </DisabledReason>
-    );
-  return (
-    <ButtonPrimitive
-      type="button"
-      {...props}
-      {...shared}
-      disabled={disabled || loading}
-      className={buttonClassName({ variant, size, phoneTarget, className })}
-    >
-      {glyph}
-      {label(children)}
-    </ButtonPrimitive>
+      ) : (
+        <ButtonPrimitive
+          type="button"
+          {...props}
+          {...shared}
+          disabled={disabled || loading}
+          className={buttonClassName({ variant, size, phoneTarget, className })}
+        >
+          {glyph}
+          {label(children)}
+        </ButtonPrimitive>
+      )}
+    </DisabledReason>
   );
 }

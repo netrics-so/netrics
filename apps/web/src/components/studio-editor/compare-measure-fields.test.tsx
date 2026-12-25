@@ -523,7 +523,6 @@ describe("the inspector of a compare widget", () => {
         workspaceId={WORKSPACE}
         metrics={[signups, visits]}
         images={[]}
-        problems={[]}
         dispatch={noop}
         models={catalog}
         canPublishData

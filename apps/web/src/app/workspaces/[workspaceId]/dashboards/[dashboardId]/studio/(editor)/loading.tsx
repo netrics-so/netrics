@@ -16,6 +16,15 @@ function ButtonShape({ className }: { className: string }) {
   return <Skeleton className={`h-8 rounded-control ${className}`} />;
 }
 
+/** An icon button's place (40 px) with its glyph's shape. */
+function IconShape({ className = "" }: { className?: string }) {
+  return (
+    <span className={`grid size-10 shrink-0 place-items-center ${className}`}>
+      <Skeleton className="size-5 rounded-small" />
+    </span>
+  );
+}
+
 /** A field: its label's line and the control's box. */
 function FieldShape() {
   return (
@@ -58,14 +67,26 @@ export default function StudioLoading() {
         <div inert className="flex min-h-0 flex-1 flex-col max-phone:hidden">
           <StageFrame
             bar={
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <Skeleton className="h-5 w-48" />
-                <span className="flex-1" />
-                <ButtonShape className="w-8" />
-                <ButtonShape className="w-8" />
-                <ButtonShape className="w-20 max-narrow:hidden" />
-                <ButtonShape className="w-36 max-narrow:hidden" />
-                <ButtonShape className="w-16" />
+              // The real bar's shapes in its order and widths (bar/studio-bar.tsx),
+              // so nothing moves when it arrives.
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <IconShape className="max-narrow:hidden" />
+                <span className="flex h-8 w-[6.5rem] shrink-0 items-center px-3 max-narrow:hidden">
+                  <Skeleton className="w-full" />
+                </span>
+                <IconShape className="narrow:hidden" />
+                <Skeleton className="h-5 w-40 shrink" />
+                <Skeleton className="h-6 w-16 shrink-0" />
+                <span className="min-w-2 flex-1" />
+                <IconShape />
+                <IconShape />
+                <ButtonShape className="w-20 shrink-0 max-narrow:hidden @max-[85rem]/stage-bar:hidden" />
+                <IconShape className="max-narrow:hidden @min-[85rem]/stage-bar:hidden" />
+                <ButtonShape className="w-40 shrink-0 max-narrow:hidden @max-[85rem]/stage-bar:hidden" />
+                <IconShape className="max-narrow:hidden @min-[85rem]/stage-bar:hidden" />
+                <ButtonShape className="w-16 shrink-0" />
+                <IconShape />
+                <IconShape className="max-narrow:hidden" />
               </div>
             }
             rail={
@@ -105,6 +126,8 @@ export default function StudioLoading() {
             sheet="peek"
             onSheetChange={KEEP}
             sheetTitle={<Skeleton className="w-32" />}
+            // As the editor's frame: today's rail keeps 208 px (Task 10).
+            compactRail={false}
             labels={{
               divider: editor("inspector"),
               sheetHandle: editor("inspector"),

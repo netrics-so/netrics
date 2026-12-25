@@ -21,7 +21,10 @@ export interface PendingEdits {
   track<T>(work: Promise<T>, isCurrent?: () => boolean): Promise<T>;
   /** How many still running will change the draft when they answer. */
   readonly count: number;
-  /** Called when work settles; returns the unsubscribe. */
+  /**
+   * Called when work starts and when it settles (#1035: the state chip
+   * says "Checking…" from the start); returns the unsubscribe.
+   */
   subscribe(listener: () => void): () => void;
 }
 
@@ -32,10 +35,14 @@ export function pendingEdits(): PendingEdits {
   return {
     track<T>(work: Promise<T>, isCurrent: () => boolean = always): Promise<T> {
       const entry = { isCurrent };
+      const notify = () => {
+        for (const listener of [...listeners]) listener();
+      };
       running.add(entry);
+      notify();
       const settle = () => {
         running.delete(entry);
-        for (const listener of [...listeners]) listener();
+        notify();
       };
       return work.then(
         (value) => {

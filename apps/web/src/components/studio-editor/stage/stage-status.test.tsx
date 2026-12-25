@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderI18n } from "@/lib/i18n/test-render";
 import { freeCells } from "../stage/canvas-geometry";
-import { CanvasHead, StatusLine } from "../studio-status";
+import { CanvasHead, StatusLine } from "./canvas-status";
 
 // What the stage says around the canvas (design 3b; web UI redesign, stage
 // 5, Task 3: the CanvasHead, StatusLine and freeCells cases of

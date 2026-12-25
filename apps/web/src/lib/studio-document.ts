@@ -124,6 +124,13 @@ export interface StudioState {
    * newer (#1022).
    */
   frozen?: boolean;
+  /**
+   * Advanced by every change of the draft or the history (an edit, undo,
+   * redo, discard, reload, a save's answer); never capped, unlike the
+   * history. A notice's Undo acts only while it is the revision its
+   * deletion made (use-removal-notice.ts).
+   */
+  revision: number;
 }
 
 /** What a refused save named of a rows widget: its source and columns. */
@@ -376,6 +383,7 @@ export function initialStudioState(
     lastEditKey: null,
     announcement: null,
     locale,
+    revision: 0,
   };
 }
 
@@ -1172,7 +1180,24 @@ function keepSelection(
  * replaces unknown ones, so a new id is only a client-side handle.
  */
 export function createStudioReducer(newId: () => string) {
+  const reduce = studioReducerOf(newId);
   return function studioReducer(
+    state: StudioState,
+    action: StudioAction,
+  ): StudioState {
+    const next = reduce(state, action);
+    // Every change of the draft or the history is a new revision.
+    return next !== state &&
+      (next.draft !== state.draft ||
+        next.past !== state.past ||
+        next.future !== state.future)
+      ? { ...next, revision: state.revision + 1 }
+      : next;
+  };
+}
+
+function studioReducerOf(newId: () => string) {
+  return function reduce(
     state: StudioState,
     action: StudioAction,
   ): StudioState {
@@ -1677,6 +1702,8 @@ export function createStudioReducer(newId: () => string) {
             version: action.dashboard.version,
             saved: document,
             draft: document,
+            // Undo does not reach across a save: the server's copy has its
+            // own ids and may have re-based the primary format.
             past: [],
             future: [],
             lastEditKey: null,

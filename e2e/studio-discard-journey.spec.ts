@@ -7,6 +7,9 @@ import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
 import {
+  discardChanges,
+  discardItem,
+  openMore,
   openStudio,
   stateText,
   studioBar,
@@ -55,10 +58,6 @@ test("Studio shortcuts rest while the discard question is open", async ({
   const slidesBefore = await storedSlides();
 
   await openStudio(page, workspaceId, dashboardId);
-  const discard = studioBar(page).getByRole("button", {
-    name: t.discard,
-    ...exact,
-  });
   const undo = studioBar(page).getByRole("button", { name: t.undo, ...exact });
   const redo = studioBar(page).getByRole("button", { name: t.redo, ...exact });
   const unsaved = stateText(page, locale, "unsaved");
@@ -78,7 +77,7 @@ test("Studio shortcuts rest while the discard question is open", async ({
 
   // With the question open, save and undo do nothing, from Cancel and from
   // the dialog's Discard button alike.
-  await discard.click();
+  await discardChanges(page, locale);
   await expect(cancel).toBeFocused();
   for (const button of [
     cancel,
@@ -105,15 +104,19 @@ test("Studio shortcuts rest while the discard question is open", async ({
   await expect(redo).toBeDisabled();
   await expect(unsaved).toBeVisible();
 
-  // Discard: nothing is saved, and the focus goes to the heading (the
-  // Discard button is disabled now).
-  await discard.click();
+  // Discard: nothing is saved, and the focus goes to the heading (More's
+  // Discard changes is disabled now).
+  await discardChanges(page, locale);
   await question.getByRole("button", { name: t.discard, ...exact }).click();
   await expect(question).toHaveCount(0);
-  await expect(discard).toBeDisabled();
   await expect(
     studioBar(page).getByRole("heading", { level: 1 }),
   ).toBeFocused();
+  await openMore(page, locale);
+  await expect(discardItem(page, locale)).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   expect(await storedSlides()).toBe(slidesBefore);
   expect(native).toEqual([]);
 });

@@ -65,21 +65,18 @@ export function saveButton(page: Page, locale: Locale): Locator {
   });
 }
 
-/** The bar's state line: "Saved", "Unsaved changes" or "Saving…". */
+/** The bar's state chip: "Saved", "Unsaved changes", "Saving…", … */
 export function stateText(
   page: Page,
   locale: Locale,
-  state: "saved" | "unsaved" | "saving",
+  state: "saved" | "unsaved" | "saving" | "checking" | "offline",
 ): Locator {
   const text =
-    state === "saving"
-      ? common(locale).saving
-      : studio(locale).editor[state === "saved" ? "saved" : "unsaved"];
-  // The Save button reads "Saving…" too while a save runs: the state is
-  // the text that is not a button.
+    state === "saving" ? common(locale).saving : studio(locale).bar[state];
+  // Not a button's name, nor a disabled control's hidden reason ("Saving…").
   return studioBar(page)
     .getByText(text, { exact: true })
-    .and(page.locator(":not(button)"));
+    .and(page.locator(":not(button):not([hidden])"));
 }
 
 // ── The rail ────────────────────────────────────────────────────────────
@@ -144,4 +141,52 @@ export function inspectorField(page: Page, label: string | RegExp): Locator {
   return studioInspector(page).getByLabel(label, {
     exact: typeof label === "string",
   });
+}
+
+// ── Task 8: the bar's menu and the banner ───────────────────────────────
+
+/** The bar's More button. */
+export function moreButton(page: Page, locale: Locale): Locator {
+  return studioBar(page).getByRole("button", {
+    name: studio(locale).bar.more,
+    exact: true,
+  });
+}
+
+/** Opens the bar's More menu; the menu. */
+export async function openMore(page: Page, locale: Locale): Promise<Locator> {
+  await moreButton(page, locale).click();
+  const menu = page.getByRole("menu");
+  await menu.waitFor();
+  return menu;
+}
+
+/** More's "Discard changes" (open the menu first). */
+export function discardItem(page: Page, locale: Locale): Locator {
+  return page.getByRole("menuitem", {
+    name: studio(locale).bar.discard,
+    exact: true,
+  });
+}
+
+/** Opens More and chooses "Discard changes" (the question follows). */
+export async function discardChanges(page: Page, locale: Locale) {
+  await openMore(page, locale);
+  await discardItem(page, locale).click();
+}
+
+/** The Studio's banner by its title (an alert for Save's answers). */
+export function studioBanner(page: Page, title: string): Locator {
+  return page.getByRole("alert").filter({ hasText: title });
+}
+
+/**
+ * A notice the Studio gave (a result, "Saved."), as the shell's search
+ * pill shows it (the bottom bar and the announcer repeat it).
+ */
+export function studioNotice(page: Page, title: string): Locator {
+  return page
+    .getByTestId("search-pill")
+    .getByText(title, { exact: true })
+    .first();
 }

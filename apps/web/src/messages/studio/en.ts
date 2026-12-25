@@ -10,16 +10,7 @@ export const studioEn = {
       imageUploaded: "Image “{name}” uploaded.",
       iconAdded: "App icon “{name}” added.",
       imageDeleted: "Image deleted.",
-      fixProblems:
-        "Fix the problems marked on the slides before saving. Nothing was saved.",
-      editsPending:
-        "A change is still being checked. Wait until it is done, then try again.",
-      breadcrumb: "Breadcrumb",
-      dashboards: "Dashboards",
-      history: "Undo and redo",
       untitled: "Untitled",
-      unsaved: "Unsaved changes",
-      saved: "Saved",
       undo: "Undo",
       redo: "Redo",
       discardConfirm: "Discard all unsaved changes?",
@@ -27,11 +18,10 @@ export const studioEn = {
       play: "Play",
       showOnTvs: "Show on screens",
       showOnTvsCount: "Show on screens ({count})",
-      conflict:
-        "Someone else saved this dashboard while you were editing. Your changes are not saved.",
+      conflict: "Someone else saved this dashboard",
       loadTheirsConfirm: "Load the saved version?",
       loadTheirsConfirmText: "Your unsaved changes are lost.",
-      loadTheirs: "Load their version",
+      loadTheirs: "Load theirs",
       saveCopy: "Save mine as a copy",
       stage: "Slide",
       inspector: "Inspector",
@@ -174,7 +164,6 @@ export const studioEn = {
       contrastWarn:
         "Contrast {ratio} against the widget surface: hard to read from a distance (4.5:1 recommended).",
       contrastOk: "Contrast {ratio} against the widget surface: readable.",
-      problems: "Problems",
       title: "Dashboard",
       name: "Name",
       look: "Look",
@@ -536,8 +525,6 @@ export const studioEn = {
         "Shows {shown} of {limit} rows on TVs. Make it taller or show fewer rows.",
       labelWarning:
         "On a TV this label needs {lines} lines at this width and would be cut (at most {max}). Shorten the title or make the widget wider.",
-      formatsAttention:
-        "{count, plural, one {# format needs attention} other {# formats need attention}}",
       formatsAttentionTitle:
         "As saved, in {formats}: a label or text is cut off, the name does not fit the header, or widgets wait for review.",
     },
@@ -741,6 +728,86 @@ export const studioEn = {
       currencyFailed:
         "Converted currencies could not be loaded: only the display currency and exact currencies are offered.",
       goalsFailed: "Goals could not be loaded.",
+    },
+    // The Studio's top bar (stage 5, Task 8).
+    bar: {
+      label: "Studio",
+      hideSlides: "Hide slides",
+      showSlides: "Show slides",
+      hideInspector: "Hide inspector",
+      showInspector: "Show inspector",
+      back: "Dashboards",
+      untitled: "Untitled",
+      saved: "Saved",
+      unsaved: "Unsaved changes",
+      checking: "Checking…",
+      offline: "Offline",
+      formatsToCheck:
+        "{count, plural, one {# format to check} other {# formats to check}}",
+      liveCount:
+        "{count, plural, one {Live on # screen} other {Live on # screens}}",
+      noScreensRole: "Your role cannot choose screens.",
+      noChanges: "No changes to save.",
+      waiting: "Waiting for a check to finish.",
+      offlineReason: "You are offline. Your changes stay here until you save.",
+      more: "More",
+      discard: "Discard changes",
+      nothingToDiscard: "No changes to discard.",
+      shortcuts: "Keyboard shortcuts",
+      openPage: "Open dashboard page",
+      templateUpdate: "Review template update",
+      inspectorWidth: "Inspector width",
+      sheetHandle: "Inspector: move up or down",
+      sheetExpand: "Show more of the inspector",
+      sheetCollapse: "Show less of the inspector",
+      keys: {
+        save: "Save",
+        undo: "Undo",
+        redo: "Redo",
+        copy: "Copy widget",
+        paste: "Paste widget",
+        duplicate: "Duplicate widget",
+        move: "Move widget",
+        resize: "Resize widget",
+        delete: "Delete widget",
+        deselect: "Deselect (on the canvas)",
+        moveSlide: "Move slide (in the slide list)",
+      },
+    },
+    // The one banner under the bar, by priority (stage 5, Task 8).
+    banner: {
+      conflictText:
+        "Your changes are still here. Save them as a copy, or load the saved version.",
+      refusedTitle: "Not saved",
+      refusedText: "Fix these first:",
+      unreachableTitle: "Could not reach netrics",
+      unreachableText: "Nothing was saved. Your changes are still here.",
+      tryAgain: "Try again",
+      listsTitle: "Some data could not be listed",
+      listsText: "Fields that choose a model or table may be empty.",
+      copyRefused: "The copy was not saved: {message}",
+      copyUnreachable: "Could not reach netrics. The copy was not saved.",
+      copyFixFirst: "Fix these first, then save the copy:",
+      reloadRefused: "The saved version could not be loaded: {message}",
+      reloadUnreachable:
+        "Could not reach netrics. The saved version was not loaded.",
+    },
+    // Saving, leaving and the results of both (stage 5, Task 8).
+    session: {
+      leaveSaving:
+        "Your changes are being saved. Leave anyway? The save finishes on its own.",
+      leaveChecking:
+        "A check is still running. If you leave now, its result is lost.",
+      saved: "Saved.",
+      savedCopy: "Saved as a copy.",
+      discarded: "Changes discarded.",
+      reloaded: "Loaded the saved version.",
+      confirmedSave: "Confirmed. Save again.",
+      confirmedCopy: "Confirmed. Choose Save mine as a copy again.",
+      undo: "Undo",
+      unfinished: "Finish or clear “{label}”.",
+      unfinishedFormula: "Apply or cancel the filter formula of {label}.",
+      problems: "Problems",
     },
   },
   dashboard: {

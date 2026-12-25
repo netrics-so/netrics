@@ -14,6 +14,8 @@ import {
   type ReactNode,
 } from "react";
 
+import type { StageSheet } from "@netrics/ui/components/stage-frame";
+
 import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
 import type { useTrackEdit } from "@/lib/studio-pending";
@@ -21,7 +23,11 @@ import type { StudioConnection } from "@/lib/studio-widgets";
 import type { useBindableTables } from "@/lib/use-bindable-tables";
 import type { usePublishedModels } from "@/lib/use-published-models";
 
-import type { StudioThemes } from "../studio-types";
+import type {
+  InspectorTab,
+  UnfinishedTexts,
+} from "../session/unfinished-texts";
+import type { CanvasOutline, StudioThemes } from "../studio-types";
 import type { useDraftProductApps } from "../use-draft-product-apps";
 import type {
   StudioCatalog,
@@ -64,6 +70,17 @@ export type StudioContextValue = {
   dispatch: Dispatch<StudioAction>;
   catalogs: StudioCatalogs;
   trackEdit: ReturnType<typeof useTrackEdit>;
+  /** A new widget dragged from the add palette over the canvas (#241). */
+  incoming: CanvasOutline | null;
+  setIncoming(outline: CanvasOutline | null): void;
+  /** The inspector's tab (a problem's link switches it). */
+  inspectorTab: InspectorTab;
+  setInspectorTab(tab: InspectorTab): void;
+  /** The tablet's inspector sheet (720 to 1,019 px). */
+  sheet: StageSheet;
+  setSheet(sheet: StageSheet): void;
+  /** The unfinished texts Save refuses on (session/unfinished-texts.ts). */
+  unfinished: UnfinishedTexts;
 };
 
 const StudioContext = createContext<StudioContextValue | null>(null);
@@ -84,6 +101,11 @@ export function useStudio(): StudioContextValue {
   const value = useContext(StudioContext);
   if (!value) throw new Error("useStudio() outside a StudioProvider");
   return value;
+}
+
+/** The Studio's unfinished-text registry; null outside the Studio. */
+export function useUnfinishedRegistry(): UnfinishedTexts | null {
+  return useContext(StudioContext)?.unfinished ?? null;
 }
 
 /**

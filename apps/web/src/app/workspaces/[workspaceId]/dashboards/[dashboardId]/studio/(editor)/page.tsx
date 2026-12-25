@@ -1,6 +1,13 @@
+import { cookies } from "next/headers";
+
 import { can } from "@netrics/domain";
+import { Page } from "@netrics/ui/components/page";
 
 import { StudioEditor } from "@/components/studio-editor/studio-editor";
+import {
+  parseStudioInspector,
+  STUDIO_INSPECTOR_COOKIE,
+} from "@/lib/preferences";
 import { requireSession } from "@/lib/session";
 import { installUpdatePath, studioUpdateNote } from "@/lib/store-updates";
 import type { StudioConnection } from "@/lib/studio-widgets";
@@ -60,8 +67,9 @@ export default async function StudioPage({ params }: StudioPageProps) {
     }),
   );
 
+  // The Studio fills the shell's content: its bar is the page's header.
   return (
-    <div className="studio-page">
+    <Page width="full" fill>
       <StudioEditor
         dashboard={dashboard.dashboard}
         load={{
@@ -98,11 +106,14 @@ export default async function StudioPage({ params }: StudioPageProps) {
                 href: installUpdatePath(workspaceId, updateNote),
               }
             : null,
+          inspectorWidth: parseStudioInspector(
+            (await cookies()).get(STUDIO_INSPECTOR_COOKIE)?.value,
+          ),
           dashboardNames: Object.fromEntries(
             lists.dashboards.map((entry) => [entry.id, entry.name]),
           ),
         }}
       />
-    </div>
+    </Page>
   );
 }

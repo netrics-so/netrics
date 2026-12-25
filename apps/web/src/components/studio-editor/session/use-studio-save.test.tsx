@@ -14,6 +14,9 @@ import {
 import type { BindableTable } from "@/lib/studio-tables";
 
 import { deferred, renderHook } from "../test-hook";
+import { formulaDraftKey } from "@/lib/studio-document";
+
+import { liveUnfinished, unfinishedTexts } from "./unfinished-texts";
 import { useStudioSave } from "./use-studio-save";
 
 // The Studio's session (web UI redesign, stage 5, Task 3): save, save as a
@@ -34,6 +37,13 @@ const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const asked = vi.hoisted(() => ({
   questions: [] as Array<{ title: string; resolve: (yes: boolean) => void }>,
+}));
+const notices = vi.hoisted(() => ({ titles: [] as string[] }));
+vi.mock("@/lib/notify/notify-provider", () => ({
+  useNotify: () => (notice: { title: string }) => {
+    notices.titles.push(notice.title);
+    return { update: () => {}, dismiss: () => {} };
+  },
 }));
 vi.mock("@/components/confirm-dialog", () => ({
   useConfirmation: () => ({
@@ -151,24 +161,23 @@ function useEditor() {
     actions.push(action);
     apply(action);
   }, []);
-  const [formulaDrafts, setFormulaDrafts] = useState<Record<string, string>>(
-    {},
-  );
+  const [unfinished] = useState(unfinishedTexts);
   const heading = useRef<HTMLHeadingElement>(null);
   const session = useStudioSave({
     workspaceId: WS,
     state,
     dispatch,
     problems: [],
-    formulaDrafts,
-    setFormulaDrafts,
+    unfinished,
     setSavedSlides: () => undefined,
     catalog: { models: [] },
     tableCatalog: { tables },
-    dirty: isDirty(state),
+    dirty:
+      isDirty(state) ||
+      liveUnfinished(unfinished.items, state.draft.slides).length > 0,
     heading,
   });
-  return { state, dispatch, session };
+  return { state, dispatch, session, unfinished };
 }
 
 let hook: Awaited<ReturnType<typeof mount>> | null = null;
@@ -177,6 +186,7 @@ const mount = () => renderHook(useEditor, undefined);
 beforeEach(() => {
   actions.length = 0;
   asked.questions.length = 0;
+  notices.titles.length = 0;
   vi.clearAllMocks();
 });
 afterEach(async () => {
@@ -215,7 +225,7 @@ describe("useStudioSave", () => {
     await view.run(() => view.current().session.save());
     expect(api.saveDashboard).toHaveBeenCalledOnce();
     expect(view.current().session.conflict).toBe(true);
-    expect(view.current().session.error).toBeNull();
+    expect(view.current().session.refused).toBeNull();
     expect(view.current().state.draft.name).toBe("Renamed");
     expect(view.current().state.version).toBe(3);
     expect(actions.some((action) => action.type === "saved")).toBe(false);
@@ -244,9 +254,13 @@ describe("useStudioSave", () => {
         "phone",
         "email",
       ]);
-      expect(view.current().session.error).toBe(
-        "Confirmed. Save again to show them on screens.",
-      );
+      // Not a banner: a notice says what to do (#1035 item 4).
+      expect(view.current().session.refused).toBeNull();
+      expect(notices.titles).toEqual([
+        request === "save"
+          ? "Confirmed. Save again."
+          : "Confirmed. Choose Save mine as a copy again.",
+      ]);
       expect(router.push).not.toHaveBeenCalled();
     });
 
@@ -276,7 +290,8 @@ describe("useStudioSave", () => {
       expect(rowsOf(view.current().state).binding.personalFields).toEqual([
         "phone",
       ]);
-      expect(view.current().session.error).toContain(
+      const refused = view.current().session.refused;
+      expect(refused?.kind === "server" ? refused.message : null).toContain(
         "This widget shows personal fields.",
       );
     });
@@ -316,14 +331,16 @@ describe("useStudioSave", () => {
     expect(view.current().state.frozen).toBe(false);
     expect(view.current().session.saving).toBe(false);
     expect(view.current().state.draft.name).toBe("Again");
-    expect(view.current().session.error).not.toBeNull();
+    expect(view.current().session.refused).toMatchObject({ kind: "server" });
   });
 
   it("a pending check refuses Save, Discard, Load theirs and the copy (#1022)", async () => {
     const view = await edited();
     const check = deferred<void>();
-    void view.current().session.pending.track(check.promise);
-    expect(view.current().session.showPendingNote).toBe(false);
+    // The chip hears the check start (#1035 item 2).
+    expect(view.current().session.waiting).toBe(false);
+    await view.run(() => view.current().session.pending.track(check.promise));
+    expect(view.current().session.waiting).toBe(true);
     for (const action of [
       "save",
       "saveAsCopy",
@@ -342,14 +359,169 @@ describe("useStudioSave", () => {
     expect(api.loadDashboard).not.toHaveBeenCalled();
     expect(actions.some((action) => action.type === "discard")).toBe(false);
     expect(view.current().state.draft.name).toBe("Renamed");
-    expect(view.current().session.showPendingNote).toBe(true);
-    // Answered: the note goes, and Save goes through.
+    // Nothing said beyond Save's reason and the chip: no banner.
+    expect(view.current().session.refused).toBeNull();
+    // Answered: Save goes through.
     await view.run(() => check.resolve());
-    expect(view.current().session.showPendingNote).toBe(false);
+    expect(view.current().session.waiting).toBe(false);
     api.saveDashboard.mockResolvedValue({
       dashboard: { ...dashboard, name: "Renamed", version: 4 },
     });
     await view.run(() => view.current().session.save());
     expect(api.saveDashboard).toHaveBeenCalledOnce();
+  });
+
+  describe("unfinished texts and formula drafts (inventory 12, review A-I3)", () => {
+    const formula = {
+      key: formulaDraftKey(rows),
+      widgetId: rows.id,
+      slideId: ID(3),
+      tab: "data" as const,
+      fieldId: "",
+      text: "team = 'Re",
+      label: "Teams (rows)",
+    };
+    const text = {
+      key: `field:${rows.id}:limit`,
+      widgetId: rows.id,
+      slideId: ID(3),
+      tab: "style" as const,
+      fieldId: "rows-limit",
+      text: "1.",
+      label: "Rows",
+    };
+    for (const request of ["save", "saveAsCopy"] as const)
+      for (const entry of [formula, text])
+        it(`${request} refuses on ${entry === formula ? "a formula draft" : "an unfinished text"}, names it and sends nothing`, async () => {
+          const view = await edited();
+          await view.run(() => view.current().unfinished.set(entry));
+          await view.run(() => view.current().session[request]());
+          expect(api.saveDashboard).not.toHaveBeenCalled();
+          expect(api.createDashboard).not.toHaveBeenCalled();
+          expect(view.current().session.refused).toEqual({ kind: "problems" });
+          // Cleared, the request goes out.
+          api.saveDashboard.mockResolvedValue({
+            dashboard: { ...dashboard, name: "Renamed", version: 4 },
+          });
+          api.createDashboard.mockResolvedValue({
+            dashboard: { ...dashboard, id: ID(50) },
+          });
+          await view.run(() => view.current().unfinished.clear(entry.key));
+          await view.run(() => view.current().session[request]());
+          expect(
+            request === "save" ? api.saveDashboard : api.createDashboard,
+          ).toHaveBeenCalledOnce();
+        });
+  });
+
+  describe("the conflict banner's own buttons (review A-I1)", () => {
+    /** A conflict on the renamed draft: the second Save answered 409. */
+    async function inConflict() {
+      const view = await edited();
+      api.saveDashboard.mockRejectedValue(
+        new ApiError(409, "version_conflict"),
+      );
+      await view.run(() => view.current().session.save());
+      expect(view.current().session.conflict).toBe(true);
+      expect(view.current().session.attempt).toBe(1);
+      return view;
+    }
+
+    it("a copy refused for an unfinished text keeps the conflict and says why there", async () => {
+      const view = await inConflict();
+      await view.run(() =>
+        view.current().unfinished.set({
+          key: `field:${rows.id}:limit`,
+          widgetId: rows.id,
+          slideId: ID(3),
+          tab: "style",
+          fieldId: "rows-limit",
+          text: "1.",
+          label: "Rows",
+        }),
+      );
+      await view.run(() => view.current().session.saveAsCopy());
+      const { session } = view.current();
+      expect(session.conflict).toBe(true);
+      expect(session.refused).toEqual({ kind: "problems" });
+      expect(session.failedAction).toBe("copy");
+      // The focus stays on the pressed button.
+      expect(session.attempt).toBe(1);
+      expect(api.createDashboard).not.toHaveBeenCalled();
+    });
+
+    it("a copy refused by the server keeps the conflict with the server's word", async () => {
+      const view = await inConflict();
+      api.createDashboard.mockRejectedValue(new ApiError(403, "forbidden"));
+      await view.run(() => view.current().session.saveAsCopy());
+      const { session } = view.current();
+      expect(session.conflict).toBe(true);
+      expect(session.refused).toMatchObject({ kind: "server" });
+      expect(session.failedAction).toBe("copy");
+      expect(session.attempt).toBe(1);
+      expect(session.saving).toBe(false);
+    });
+
+    it("a copy that cannot reach netrics keeps the conflict and says so", async () => {
+      const view = await inConflict();
+      api.createDashboard.mockRejectedValue(new TypeError("Failed to fetch"));
+      await view.run(() => view.current().session.saveAsCopy());
+      const { session } = view.current();
+      expect(session.conflict).toBe(true);
+      expect(session.unreachable).toBe(true);
+      expect(session.failedAction).toBe("copy");
+      expect(session.attempt).toBe(1);
+    });
+
+    it("a failed Load theirs keeps the conflict and says so", async () => {
+      const view = await inConflict();
+      api.loadDashboard.mockRejectedValue(
+        new ApiError(404, "dashboard_not_found"),
+      );
+      await view.run(() => view.current().session.loadTheirs());
+      await view.run(() => asked.questions[0]!.resolve(true));
+      const { session } = view.current();
+      expect(session.conflict).toBe(true);
+      expect(session.refused).toMatchObject({ kind: "server" });
+      expect(session.failedAction).toBe("reload");
+      expect(session.attempt).toBe(1);
+    });
+  });
+
+  it("Try again keeps the banner until the answer, then clears it (review B-I3)", async () => {
+    const view = await edited();
+    api.saveDashboard.mockRejectedValue(new TypeError("Failed to fetch"));
+    await view.run(() => view.current().session.save());
+    expect(view.current().session.unreachable).toBe(true);
+    const answer = deferred<{ dashboard: Dashboard }>();
+    api.saveDashboard.mockReturnValue(answer.promise);
+    await view.run(() => view.current().session.save());
+    // While it runs: the banner stays (its button disabled with Saving…).
+    expect(view.current().session.saving).toBe(true);
+    expect(view.current().session.unreachable).toBe(true);
+    await view.run(() =>
+      answer.resolve({
+        dashboard: { ...dashboard, name: "Renamed", version: 4 },
+      }),
+    );
+    expect(view.current().session.unreachable).toBe(false);
+    expect(view.current().session.saving).toBe(false);
+  });
+
+  it("saves nothing clean or offline, as Save's reasons say (review A-M3)", async () => {
+    hook = await mount();
+    await hook.run(() => hook!.current().session.save());
+    expect(api.saveDashboard).not.toHaveBeenCalled();
+    await hook.run(() =>
+      hook!.current().dispatch({ type: "rename", name: "Renamed" }),
+    );
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      await hook.run(() => hook!.current().session.save());
+      expect(api.saveDashboard).not.toHaveBeenCalled();
+      expect(hook.current().session.unreachable).toBe(false);
+    } finally {
+      online.mockRestore();
+    }
   });
 });

@@ -31,6 +31,13 @@ beforeEach(() => {
     "fetch",
     vi.fn(async () => new Response("{}", { status: 503 })),
   );
+  // The frame's layout by the window (StageFrame): a 1,280 px laptop.
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: Number(/min-width: (\d+)px/.exec(query)?.[1] ?? 0) <= 1280,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}

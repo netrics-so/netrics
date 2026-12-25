@@ -6,13 +6,15 @@ import type { DashboardWidget } from "@netrics/contracts";
 
 import type { StudioAction } from "@/lib/studio-document";
 
+import { useStudioShortcuts } from "../session/use-studio-shortcuts";
 import { renderHook } from "../test-hook";
 import { useWidgetClipboard } from "./use-widget-clipboard";
 
 // The Studio's widget clipboard (web UI redesign, stage 5, Task 3): Cmd or
 // Ctrl+C, V and D on the selected widget, only where the editor allows it
 // (the primary format), leaving text fields and selected page text to the
-// browser, and pasting only what was copied.
+// browser, and pasting only what was copied. Since Task 8 the keys reach
+// it through the Studio's shortcuts (one document listener), as here.
 
 const widget: DashboardWidget = {
   type: "text",
@@ -28,8 +30,19 @@ const widget: DashboardWidget = {
 
 type Input = { selected: DashboardWidget | null; enabled: boolean };
 const actions: StudioAction[] = [];
-const hookOf = ({ selected, enabled }: Input) =>
-  useWidgetClipboard(selected, (action) => actions.push(action), enabled);
+const noop = () => {};
+function hookOf({ selected, enabled }: Input) {
+  const clipboard = useWidgetClipboard(
+    selected,
+    (action) => actions.push(action),
+    enabled,
+  );
+  useStudioShortcuts(
+    { save: noop, undo: noop, redo: noop, ...clipboard },
+    { playing: false },
+  );
+  return clipboard;
+}
 
 let view: Awaited<ReturnType<typeof mount>> | null = null;
 async function mount(input: Input) {

@@ -121,7 +121,6 @@ const props = (
   workspaceId: ID(99),
   metrics: [],
   images: [],
-  problems: [],
   tables,
   models: [],
   dataFilters,

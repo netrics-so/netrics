@@ -8,7 +8,9 @@ import {
 
 // Dashboards and the Studio in English and German (#253, ADR 0016; web UI
 // redesign, stage 5, Task 3: from studio-i18n.test.tsx, unchanged): what
-// the bar and its banner say (announcements, problems).
+// the bar and its banner say (announcements, problems). The bar's own
+// words are in studio-bar.test.tsx, the banner's in studio-banner.test.tsx
+// (Task 8).
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {} }),

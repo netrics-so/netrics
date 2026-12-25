@@ -18,6 +18,7 @@ import {
   canvasGroup,
   inspectorField,
   openStudio,
+  studioNotice,
   railSlide,
   studioInspector,
 } from "./support/studio.ts";
@@ -31,8 +32,12 @@ const catalogs = (locale: Locale) => {
   return {
     addType: studio.addMenu.addType,
     widgetType: studio.widgetPanel.type,
+    dashboardName: studio.settings.name,
+    dashboardSettings: studio.settings.title,
     railItem: studio.rail.itemLabel,
-    editsPending: studio.editor.editsPending,
+    waiting: studio.bar.waiting,
+    confirmedSave: studio.session.confirmedSave,
+    confirmedCopy: studio.session.confirmedCopy,
     saveCopy: studio.editor.saveCopy,
     rows: data.dashboard.rows,
     numberFormats: data.dashboard.numberFormats,
@@ -627,7 +632,8 @@ test("a column personal only upstream is confirmed before it is added", async ({
   await expect(dialog).toContainText("Name");
   await expect(dialog).not.toContainText("Email");
   await dialog.getByRole("button", { name: t.rows.personalConfirm }).click();
-  await expect(page.getByText(t.rows.personalSaveAgain)).toBeVisible();
+  // Not a banner: a notice says what to do (#1035 item 4).
+  await expect(studioNotice(page, t.confirmedSave)).toBeVisible();
   // A new rows widget: the only source that needs no confirmation by the
   // catalogue is this output, whose name the server knows is personal.
   // It is asked for first; cancel adds nothing, confirm adds it.
@@ -839,13 +845,17 @@ test("a save waits for a pending column check, and another slide drops a pending
   await fields.getByRole("button", { name: t.rows.add, exact: true }).click();
   await expect.poll(() => held).toBeGreaterThan(0);
   await expect(fieldOf(2)).toHaveCount(0);
-  // Save, by the keyboard and by the button: it waits and says so.
-  const pendingNote = page.getByText(t.editsPending, { exact: true });
+  // Save, by the keyboard and by the button: it waits, and Save says why
+  // (#1035: the start of the check reaches the bar).
+  const save = page.getByRole("button", { name: t.save, exact: true });
+  await expect(save).toHaveAccessibleDescription(t.waiting);
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(pendingNote).toBeVisible();
   expect(puts).toEqual([]);
-  await page.getByRole("button", { name: t.save, exact: true }).click();
-  await expect(pendingNote).toBeVisible();
+  // Disabled with its reason, it stays focusable and pressable: the press
+  // shows the reason and saves nothing (force: Playwright waits for an
+  // aria-disabled control to be enabled).
+  await save.click({ force: true });
+  await expect(save).toHaveAccessibleDescription(t.waiting);
   await page.waitForTimeout(300);
   expect(puts).toEqual([]);
   // The check answers: the column is added, and the save sends it.
@@ -860,7 +870,6 @@ test("a save waits for a pending column check, and another slide drops a pending
   );
   await page.getByRole("button", { name: t.save, exact: true }).click();
   expect((await saved).status()).toBe(200);
-  await expect(pendingNote).toBeHidden();
   const stored = async () =>
     (
       (await (
@@ -914,7 +923,12 @@ test("a save waits for a pending column check, and another slide drops a pending
   await railSlide(page, slideAt(t, 1)).click();
   await expect(type).toBeHidden();
   // Moot now: the held check no longer holds a save up, though its
-  // answer has not come yet (#1022).
+  // answer has not come yet (#1022). (An edit to save: Cmd/Ctrl+S saves
+  // nothing clean, as Save's reason says.)
+  await studioInspector(page)
+    .getByRole("region", { name: t.dashboardSettings, exact: true })
+    .getByLabel(t.dashboardName, { exact: true })
+    .fill("Teams board, checked");
   const before = puts.length;
   const savedMeanwhile = page.waitForResponse(
     (response) =>
@@ -924,7 +938,6 @@ test("a save waits for a pending column check, and another slide drops a pending
   await page.keyboard.press("ControlOrMeta+s");
   expect((await savedMeanwhile).status()).toBe(200);
   expect(puts.length).toBe(before + 1);
-  await expect(page.getByText(t.editsPending, { exact: true })).toBeHidden();
   // The answer comes, and is handled (two frames for React to commit).
   releaseType();
   await (await typeProbe!.response())?.finished();
@@ -1048,7 +1061,7 @@ test("saving a copy asks for an unconfirmed personal field", async ({
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Name");
   await dialog.getByRole("button", { name: t.rows.personalConfirm }).click();
-  await expect(page.getByText(t.rows.personalSaveAgain)).toBeVisible();
+  await expect(studioNotice(page, t.confirmedCopy)).toBeVisible();
   // Again: the copy goes through, with the field confirmed.
   const copied = page.waitForResponse(
     (response) =>

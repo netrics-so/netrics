@@ -94,6 +94,15 @@ export function createLayerStack() {
 /** The one stack of the page. */
 export const layers = createLayerStack();
 
+/**
+ * Whether any layer (a Flyout, Modal, DropdownMenu, Popover or Select) is
+ * open: a page's own document shortcuts rest while one is, so no key acts
+ * on what lies behind it (the Studio's, #848).
+ */
+export function isAnyLayerOpen(): boolean {
+  return layers.size > 0;
+}
+
 let listening = false;
 /**
  * Marks the start of every pointer press, in the capture phase, before

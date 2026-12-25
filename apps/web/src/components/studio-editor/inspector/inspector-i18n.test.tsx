@@ -61,7 +61,6 @@ describe("the Studio in German", () => {
         workspaceId={ID(3)}
         metrics={[downloads]}
         images={[]}
-        problems={[]}
         timeZone="Europe/Berlin"
         dispatch={noop}
       />,

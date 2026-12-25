@@ -8,8 +8,10 @@ import {
   menuCookie,
   parseMenu,
   parseSplit,
+  parseStudioInspector,
   parseTheme,
   serializeSplit,
+  studioInspectorCookie,
   splitCookie,
   themeCookie,
 } from "./preferences";
@@ -218,5 +220,22 @@ describe("Get started hidden", () => {
     Array.from({ length: 21 }, (_, i) => id(i)).join("."),
   ])("garbage parses empty: %j", (raw) => {
     expect(parseGetStartedHidden(raw)).toEqual(new Set());
+  });
+});
+
+describe("the Studio's inspector width", () => {
+  it("reads whole px, clamped, and the default for anything else", () => {
+    expect(parseStudioInspector(undefined)).toBe(352);
+    expect(parseStudioInspector("400")).toBe(400);
+    expect(parseStudioInspector("200")).toBe(304);
+    expect(parseStudioInspector("9999")).toBe(480);
+    for (const bad of ["", "abc", "-1", "350.5", "1e3"])
+      expect(parseStudioInspector(bad)).toBe(352);
+  });
+
+  it("writes a cookie the server reads back", () => {
+    expect(studioInspectorCookie(415.6)).toBe(
+      "netrics_studio_inspector=416; Path=/; Max-Age=31536000; SameSite=Lax",
+    );
   });
 });

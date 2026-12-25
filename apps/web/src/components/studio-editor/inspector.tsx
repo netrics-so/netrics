@@ -17,11 +17,7 @@ import { builtinThemeName } from "@/lib/theme-name";
 import { ProjectSelect } from "@/components/project-select";
 import { CatalogLoadError } from "./context/studio-context";
 
-import {
-  type StudioAction,
-  type StudioDocument,
-  type StudioProblem,
-} from "@/lib/studio-document";
+import { type StudioAction, type StudioDocument } from "@/lib/studio-document";
 
 import { ImagePicker } from "./image-picker";
 import type { PickableImage, StudioThemes } from "./studio-types";
@@ -66,18 +62,6 @@ export function accentHint(
   }
 }
 
-function Problems({ problems }: { problems: StudioProblem[] }) {
-  const t = useT("studio.settings");
-  if (problems.length === 0) return null;
-  return (
-    <ul className="inspector-problems" aria-label={t("problems")}>
-      {problems.map((problem, index) => (
-        <li key={index}>{problem.message}</li>
-      ))}
-    </ul>
-  );
-}
-
 /** Dashboard settings: shown when no widget is selected. */
 export function DashboardSettingsPanel({
   document,
@@ -85,7 +69,6 @@ export function DashboardSettingsPanel({
   baseTokens,
   projects,
   images,
-  problems,
   themesHref,
   dispatch,
   onUploadImage,
@@ -104,7 +87,6 @@ export function DashboardSettingsPanel({
     archivedAt: string | null;
   }> | null;
   images: PickableImage[];
-  problems: StudioProblem[];
   themesHref: string;
   dispatch: (action: StudioAction) => void;
   onUploadImage?: (file: File) => Promise<string | null>;
@@ -132,7 +114,6 @@ export function DashboardSettingsPanel({
       aria-labelledby="inspector-dashboard"
     >
       <h2 id="inspector-dashboard">{t("title")}</h2>
-      <Problems problems={problems} />
       <div className="field">
         <label htmlFor="dashboard-name">{t("name")}</label>
         <input

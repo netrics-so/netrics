@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { createLayerStack, type DismissDetails } from "./layer-stack";
+import {
+  createLayerStack,
+  isAnyLayerOpen,
+  layers,
+  type DismissDetails,
+} from "./layer-stack";
 
 /** What Base UI hands onOpenChange, reduced to what the stack reads. */
 function details(reason: string, event: Event = new Event("keydown")) {
@@ -121,5 +126,18 @@ describe("the layer stack", () => {
     expect(
       stack.ignores(flyout, details("outside-press", new Event("click"))),
     ).toBe(false);
+  });
+});
+
+describe("isAnyLayerOpen", () => {
+  it("is true while any layer of the page's stack is open", () => {
+    expect(isAnyLayerOpen()).toBe(false);
+    const first = layers.open();
+    const second = layers.open();
+    expect(isAnyLayerOpen()).toBe(true);
+    layers.close(first);
+    expect(isAnyLayerOpen()).toBe(true);
+    layers.close(second);
+    expect(isAnyLayerOpen()).toBe(false);
   });
 });

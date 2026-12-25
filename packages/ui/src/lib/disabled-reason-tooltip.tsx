@@ -8,12 +8,14 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
+  type Ref,
   type SyntheticEvent,
 } from "react";
 
 import { createPortal } from "react-dom";
 
 import { Tooltip } from "#components/tooltip";
+import { oneCallerElement } from "#lib/caller-element";
 
 /*
  * A control disabled with a reason (Button, IconButton, a page action,
@@ -38,23 +40,71 @@ import { Tooltip } from "#components/tooltip";
  */
 
 export type DisabledReasonProps = {
-  reason: string;
-  /** The id of the reason's hidden description (the control names it). */
-  id: string;
+  /**
+   * Why the control is disabled; undefined while it is enabled. The
+   * control stays the same element either way (its tooltip, if any, is
+   * `content`), so a control that becomes disabled with a reason keeps
+   * the focus.
+   */
+  reason: string | undefined;
+  /**
+   * The id of the reason's hidden description (the control names it).
+   * Not `id`: that is the control's own, given by an outer trigger.
+   */
+  reasonId: string;
   side?: "top" | "left";
-  /** The tooltip's content; the reason by default. */
+  /**
+   * The tooltip's content: the reason by default while disabled; while
+   * enabled, nothing unless given.
+   */
   content?: ReactElement | string;
   /** The control: one element that takes a ref and props. */
   children: ReactElement<Record<string, unknown>>;
 };
 
+/**
+ * Props a parent gives the control through this component (an outer
+ * Tooltip's trigger props, when a Button is its trigger) go onto the
+ * control: the control's own win, handlers both define run both (the
+ * control's first), refs both are set, undefined never overwrites.
+ */
+function onto(
+  passed: Record<string, unknown>,
+  own: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...passed };
+  for (const [key, value] of Object.entries(own)) {
+    if (value === undefined) continue;
+    const before = merged[key];
+    if (key === "ref" && before !== undefined) {
+      merged.ref = (node: unknown) => {
+        for (const ref of [value, before] as Ref<unknown>[]) {
+          if (typeof ref === "function") ref(node);
+          else if (ref) (ref as { current: unknown }).current = node;
+        }
+      };
+    } else
+      merged[key] =
+        /^on[A-Z]/.test(key) &&
+        typeof value === "function" &&
+        typeof before === "function"
+          ? (...args: unknown[]) => {
+              (value as (...a: unknown[]) => unknown)(...args);
+              (before as (...a: unknown[]) => unknown)(...args);
+            }
+          : value;
+  }
+  return merged;
+}
+
 export function DisabledReason({
   reason,
-  id,
+  reasonId: id,
   side = "top",
   content,
   children,
-}: DisabledReasonProps) {
+  ...passed
+}: DisabledReasonProps & Record<string, unknown>) {
   const [open, setOpen] = useState(false);
   // How often it was activated: each activation inserts a new node into
   // the live region, so it is announced again. 0: nothing to announce.
@@ -82,43 +132,81 @@ export function DisabledReason({
     setOpen(false);
     setAnnounced(0);
   };
-  const control = cloneElement(children, {
-    onClick: show,
-    onPointerDown: (event: PointerEvent) => {
-      pointer.current = event.pointerType;
-      stop(event);
-    },
-    onMouseDown: stop,
-    onKeyDown: (event: KeyboardEvent) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      pointer.current = null;
-      show(event);
-    },
-    // A native button clicks on Space's keyup.
-    onKeyUp: (event: KeyboardEvent) => {
-      if (event.key === " ") event.preventDefault();
-    },
-    onBlur: close,
-  });
+  const active = reason !== undefined;
+  // Enabled again (or disabled anew): a reason's tooltip does not linger.
+  useEffect(() => {
+    setOpen(false);
+    setAnnounced(0);
+  }, [active]);
+  const shown = content ?? reason;
+  // Nothing to show: the trigger keeps the control as it was without a
+  // tooltip (Base UI's trigger id and marks are left off), so an enabled
+  // control renders as it always did. What the control already carries,
+  // such as an outer Tooltip's trigger props, stays.
+  // A control built in a Server Component (a Button rendered there)
+  // reaches this client component as a lazy reference: resolved first.
+  const child = oneCallerElement(children, "DisabledReason");
+  const own = onto(passed, child.props);
+  const bare =
+    shown === undefined
+      ? {
+          id: own.id,
+          "data-trigger-disabled": own["data-trigger-disabled"],
+          "data-base-ui-tooltip-trigger": own["data-base-ui-tooltip-trigger"],
+        }
+      : {};
+  const control = cloneElement(
+    child,
+    active
+      ? {
+          ...own,
+          ...bare,
+          onClick: show,
+          onPointerDown: (event: PointerEvent) => {
+            pointer.current = event.pointerType;
+            stop(event);
+          },
+          onMouseDown: stop,
+          onKeyDown: (event: KeyboardEvent) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            pointer.current = null;
+            show(event);
+          },
+          // A native button clicks on Space's keyup.
+          onKeyUp: (event: KeyboardEvent) => {
+            if (event.key === " ") event.preventDefault();
+          },
+          onBlur: (event: SyntheticEvent) => {
+            close();
+            (own.onBlur as ((event: SyntheticEvent) => void) | undefined)?.(
+              event,
+            );
+          },
+        }
+      : { ...own, ...bare },
+  );
   return (
     <>
       <Tooltip
-        content={content ?? reason}
+        content={shown}
         side={side}
+        disabled={shown === undefined}
         open={open}
-        onOpenChange={(next, reason) => {
+        onOpenChange={(next, why) => {
           if (next) return setOpen(true);
-          if (reason === "trigger-hover" && byTouch.current) return;
+          if (active && why === "trigger-hover" && byTouch.current) return;
           close();
         }}
-        closeOnClick={false}
+        closeOnClick={!active}
       >
         {control}
       </Tooltip>
-      <span id={id} hidden>
-        {reason}
-      </span>
-      {mounted
+      {active ? (
+        <span id={id} hidden>
+          {reason}
+        </span>
+      ) : null}
+      {active && mounted
         ? createPortal(
             <span
               data-slot="disabled-reason-live"

@@ -115,6 +115,7 @@ export const galleryEn = {
       warning: "Delayed",
       error: "Failed",
       neutral: "Paused",
+      busy: "Saving…",
       long: "Waiting for the provider to finish the first import",
     },
     banners: {

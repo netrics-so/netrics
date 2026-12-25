@@ -45,7 +45,6 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import {
   widgetTypeName,
   type StudioAction,
-  type StudioProblem,
   type WidgetPatch,
 } from "@/lib/studio-document";
 import {
@@ -163,7 +162,6 @@ export interface WidgetPanelProps {
   images: PickableImage[];
   /** Images the draft uses; they cannot be deleted from here. */
   imagesInUse?: ReadonlySet<string>;
-  problems: StudioProblem[];
   /** The workspace's time zone (clocks default to it). */
   timeZone?: string;
   /** The theme's text scale, for the label fit. */
@@ -209,18 +207,6 @@ export interface WidgetPanelProps {
   onRefreshModels?: () => void;
 }
 
-function Problems({ problems }: { problems: StudioProblem[] }) {
-  const t = useT("studio.settings");
-  if (problems.length === 0) return null;
-  return (
-    <ul className="inspector-problems" aria-label={t("problems")}>
-      {problems.map((problem, index) => (
-        <li key={index}>{problem.message}</li>
-      ))}
-    </ul>
-  );
-}
-
 /**
  * The selected widget (ADR 0015 sections 2 and 9; #225): its type, data
  * binding, title with the label as TVs show it, and style per type. Every
@@ -228,7 +214,7 @@ function Problems({ problems }: { problems: StudioProblem[] }) {
  * reaches the screens before Save.
  */
 export function WidgetPanel(props: WidgetPanelProps) {
-  const { widget, metrics, problems, dispatch } = props;
+  const { widget, metrics, dispatch } = props;
   const locale = useLocale();
   const t = useT("studio.widgetPanel");
   const common = useT("common");
@@ -247,7 +233,6 @@ export function WidgetPanel(props: WidgetPanelProps) {
           {positionLine(widget, props.placement, t)}
         </span>
       </div>
-      <Problems problems={problems} />
       <TypeField {...props} />
 
       <div className="field">
