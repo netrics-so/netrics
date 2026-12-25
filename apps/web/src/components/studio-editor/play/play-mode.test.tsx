@@ -296,6 +296,25 @@ describe("Play", () => {
     expect(position()).toBe("Slide 2 of 2");
   });
 
+  it("a tap the faded bar did not take (it takes no pointer) only shows it, whatever it lands on", async () => {
+    // In a browser the faded bar takes no pointer: the press lands on the
+    // player, and the tap's click on the control now shown under the
+    // finger.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await play(document_([slide(1), slide(2)]));
+    await act(async () => vi.advanceTimersByTime(3_000));
+    const next = control(t.next)!;
+    await pointer("pointerdown", root());
+    await act(async () => next.click());
+    expect(position()).toBe("Slide 1 of 2");
+    // A tap on the player (its click there) leaves the next tap alone.
+    await act(async () => vi.advanceTimersByTime(3_000));
+    await pointer("pointerdown", root());
+    await act(async () => root().click());
+    await act(async () => next.click());
+    expect(position()).toBe("Slide 2 of 2");
+  });
+
   it("a key shows the faded controls again", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await play(document_([slide(1), slide(2)]));

@@ -252,6 +252,7 @@ export function PlayMode({
   // presses it (and Enter, which is not handled here).
   const onKey = (event: KeyboardEvent) => {
     bar.reveal();
+    swallowClick.current = false;
     const onButton =
       event.target instanceof HTMLElement &&
       event.target.closest("button") !== null;
@@ -308,12 +309,21 @@ export function PlayMode({
       tabIndex={-1}
       className="fixed inset-0 z-(--z-layer) outline-none"
       onPointerMove={bar.reveal}
-      onPointerDownCapture={(event) => {
+      onPointerDownCapture={() => {
+        // A press while the bar is faded only shows it: its click, which
+        // lands on the control now shown under the finger, is dropped.
+        swallowClick.current = !bar.shown;
+        bar.reveal();
+      }}
+      onClickCapture={(event) => {
+        if (!swallowClick.current) return;
+        swallowClick.current = false;
         const inBar =
           event.target instanceof Node &&
           controlsGroup.current?.contains(event.target) === true;
-        swallowClick.current = !bar.shown && inBar;
-        bar.reveal();
+        if (!inBar) return;
+        event.preventDefault();
+        event.stopPropagation();
       }}
       onKeyDown={(event) => onKey(event.nativeEvent)}
     >
@@ -348,12 +358,6 @@ export function PlayMode({
           aria-label={t("controls")}
           onPointerEnter={bar.hoverIn}
           onPointerLeave={bar.hoverOut}
-          onClickCapture={(event) => {
-            if (!swallowClick.current) return;
-            swallowClick.current = false;
-            event.preventDefault();
-            event.stopPropagation();
-          }}
           onFocus={bar.focusIn}
           onBlur={(event) => {
             if (
