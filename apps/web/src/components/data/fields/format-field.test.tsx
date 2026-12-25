@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useState } from "react";
+import { act, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { FieldFormat } from "@netrics/domain";
 
@@ -217,6 +217,40 @@ describe("FormatField", () => {
     await typeInto(box, "");
     expect(heard.at(-1)).toEqual(["", { kind: "currency", decimals: 2 }]);
     expect(latest).toEqual({ kind: "currency", decimals: 2 });
+  });
+
+  it("with the text kept by the page, the box shows that text whenever it changes", async () => {
+    const heard: [string, FieldFormat | null][] = [];
+    let setText: (text: string | null) => void = () => {};
+    function Page() {
+      const [text, set] = useState<string | null>(null);
+      setText = set;
+      return (
+        <FormatField
+          value={{ kind: "currency", currency: "USD" }}
+          text={text}
+          onChange={() => {}}
+          onTextChange={(next, value) => heard.push([next, value])}
+        />
+      );
+    }
+    mounted = await mountI18n(<Page />);
+    const box = byLabel("Currency") as HTMLInputElement;
+    // Nothing held: the format's code.
+    expect(box.value).toBe("USD");
+    // The page now holds a code for this box (moved here): shown, in the
+    // same box, without opening it anew.
+    await act(async () => setText("EU"));
+    expect(box.value).toBe("EU");
+    // Typing is heard; the box shows what the page keeps, not a copy.
+    await typeInto(box, "g");
+    expect(heard.at(-1)).toEqual(["G", null]);
+    expect(box.value).toBe("EU");
+    await act(async () => setText("G"));
+    expect(box.value).toBe("G");
+    // Released: the format's code again.
+    await act(async () => setText(null));
+    expect(box.value).toBe("USD");
   });
 
   it("is disabled as a whole", async () => {

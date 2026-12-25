@@ -98,16 +98,17 @@ function CurrencyCode({
   value: Extract<FieldFormat, { kind: "currency" }>;
   onChange: (format: FieldFormat) => void;
   disabled: boolean;
-  text: string | undefined;
+  text: string | null | undefined;
   onTextChange: FormatTextChange | undefined;
 }) {
   const t = useT("data"),
     input = useRef<HTMLInputElement>(null);
-  const [stored, setDraft] = useState(() =>
-    pageText !== undefined
-      ? typeCurrencyDraft(pageText)
-      : currencyDraft(value.currency),
-  );
+  // The page keeps the text (`text` given, null for none held): the box
+  // shows exactly that, else the format's code, and keeps no copy of its
+  // own that could differ; typing reaches the page, which answers in the
+  // same event.
+  const kept = pageText !== undefined;
+  const [stored, setDraft] = useState(() => currencyDraft(value.currency));
   // Without onTextChange, as before: a code changed from outside resets
   // the box (derived state), and every text is passed on as a format.
   // With it, a partial code is passed on as text only: the format keeps
@@ -116,7 +117,12 @@ function CurrencyCode({
   const [seen, setSeen] = useState(value.currency);
   const [followed, setFollowed] = useState(0);
   let draft = stored;
-  if (!onTextChange) {
+  if (kept) {
+    draft =
+      pageText !== null
+        ? typeCurrencyDraft(pageText)
+        : currencyDraft(value.currency);
+  } else if (!onTextChange) {
     draft = syncCurrencyDraft(stored, value.currency);
     if (draft !== stored) setDraft(draft);
   } else if (value.currency !== seen) {
@@ -165,7 +171,7 @@ function CurrencyCode({
         placeholder={t("fieldFormat.currencyFromField")}
         onChange={(event) => {
           const next = typeCurrencyDraft(event.target.value);
-          setDraft(next);
+          if (!kept) setDraft(next);
           const { currency: _currency, ...rest } = value;
           const format = next.given ? { ...rest, currency: next.given } : rest;
           if (!onTextChange) {
@@ -219,10 +225,12 @@ export function FormatField({
    */
   onTextChange?: FormatTextChange;
   /**
-   * The currency box's text when the page keeps it (an unfinished code
-   * it holds while the field is away): read as the box opens.
+   * The currency box's text when the page keeps it (with `onTextChange`):
+   * the held unfinished code, or null when none is held. The box then
+   * shows exactly this, else the format's code, whenever it changes; it
+   * keeps no copy of its own. Unset: the box keeps its own text.
    */
-  text?: string;
+  text?: string | null;
   /** The currency box's id: an issue that names its text leads to it. */
   currencyId?: string;
   /**
