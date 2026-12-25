@@ -67,17 +67,24 @@ type FailedKey =
  * One degradable list: its value, whether its last read failed, and a
  * retry that reads it again in the browser (one read at a time; an answer
  * after unmount is dropped). `setValue` lets the editor change the list it
- * holds (a goal created, screens assigned), as the lists did before.
+ * holds (a goal created), as the lists did before; `reload` reads it again
+ * after a change made elsewhere (screens assigned), once more if a read
+ * was already running.
  */
 function useCatalog<T>(
   initial: T | null,
   read: () => Promise<T>,
   readable: boolean,
   message: string,
-): StudioCatalog<T> & { setValue: Dispatch<SetStateAction<T | null>> } {
+): StudioCatalog<T> & {
+  setValue: Dispatch<SetStateAction<T | null>>;
+  reload(): void;
+} {
   const [value, setValue] = useState<T | null>(initial);
   const [failed, setFailed] = useState(readable && initial === null);
   const reading = useRef(false);
+  /** The list changed on the server while a read ran: read once more. */
+  const again = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -85,25 +92,47 @@ function useCatalog<T>(
       mounted.current = false;
     };
   }, []);
-  const retry = useCallback(() => {
-    if (!readable || reading.current) return;
+  const start = useCallback(() => {
     reading.current = true;
+    again.current = false;
+    const done = () => {
+      reading.current = false;
+      if (again.current && mounted.current) start();
+    };
     read().then(
       (next) => {
-        reading.current = false;
-        if (!mounted.current) return;
-        setValue(next);
-        setFailed(false);
+        if (mounted.current) {
+          setValue(next);
+          setFailed(false);
+        }
+        done();
       },
       () => {
-        reading.current = false;
         if (mounted.current) setFailed(true);
+        done();
       },
     );
-  }, [read, readable]);
+  }, [read]);
+  const retry = useCallback(() => {
+    if (!readable || reading.current) return;
+    start();
+  }, [readable, start]);
+  // After a change elsewhere (screens assigned): a read that started
+  // before it may miss it, so one more follows it.
+  const reload = useCallback(() => {
+    if (!readable) return;
+    if (reading.current) again.current = true;
+    else start();
+  }, [readable, start]);
   return useMemo(
-    () => ({ value, loadError: failed ? message : null, retry, setValue }),
-    [value, failed, message, retry],
+    () => ({
+      value,
+      loadError: failed ? message : null,
+      retry,
+      setValue,
+      reload,
+    }),
+    [value, failed, message, retry, reload],
   );
 }
 
@@ -124,7 +153,8 @@ export function useStudioCatalogs({
   canManageDevices: boolean;
   displayCurrency: string | null;
 }): StudioDegradableCatalogs & {
-  setDevices: Dispatch<SetStateAction<Device[] | null>>;
+  /** Reads the devices again (Show on screens saved, Task 19). */
+  reloadDevices(): void;
   setGoals: Dispatch<SetStateAction<Goal[] | null>>;
 } {
   const t = useT("studio.states");
@@ -191,7 +221,7 @@ export function useStudioCatalogs({
     devices,
     currency,
     goals,
-    setDevices: devices.setValue,
+    reloadDevices: devices.reload,
     setGoals: goals.setValue,
   };
 }

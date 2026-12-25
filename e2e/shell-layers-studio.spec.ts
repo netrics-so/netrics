@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
+import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
+import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import type { Locale } from "./support/labels.ts";
@@ -11,7 +13,10 @@ import {
   discardChanges,
   openMore,
   openStudio,
+  playButton,
+  playLayer,
   railSlide,
+  showOnScreensButton,
   stateText,
   studioRail,
 } from "./support/studio.ts";
@@ -200,6 +205,111 @@ test("Ctrl/Cmd+S, Z and the clipboard keys do nothing behind a question", async 
   expect(writes).toEqual([]);
   await expect(slides).toHaveCount(2);
   await expect(widgets).toHaveCount(1);
+  await widgets.first().focus();
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect(widgets).toHaveCount(2);
+});
+
+// Task 19 (#848): Show on screens is the Build area's flyout and Play a
+// modal layer of the package's stack, so the Studio's shortcuts rest
+// behind both (the old native dialog let them through).
+test("Ctrl/Cmd+S, Z and the clipboard keys do nothing behind Show on screens", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const de = locale === "de";
+  const studio = (de ? studioDe : studioEn).studio as typeof studioEn.studio;
+  const flyoutText = (de ? dashboardsDe : dashboardsEn)
+    .showOnScreens as typeof dashboardsEn.showOnScreens;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        name: "Screens board",
+        slides: [
+          {
+            widgets: [
+              {
+                type: "text",
+                x: 0,
+                y: 0,
+                w: 4,
+                h: 2,
+                title: "Notes",
+                text: "Hello",
+                options: { size: "body", align: "start" },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  const widgets = canvasGroup(page, locale).getByRole("button");
+  await expect(widgets).toHaveCount(1);
+
+  // The widget selected and copied, one change made: every key has work.
+  await widgets.first().click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await studioRail(page)
+    .getByRole("button", { name: studio.rail.add, exact: true })
+    .click();
+  await railSlide(page, /^1\b/).click();
+  await widgets.first().click();
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && request.url().includes("/dashboards/"))
+      writes.push(`${request.method()} ${request.url()}`);
+  });
+  const slides = studioRail(page).getByRole("button", {
+    name: /^\d+ \S+ \d+: /,
+  });
+  await expect(slides).toHaveCount(2);
+  const keys = async () => {
+    for (const key of ["s", "z", "y", "c", "v", "d"])
+      await page.keyboard.press(`ControlOrMeta+${key}`);
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+  };
+  const unchanged = async () => {
+    expect(writes).toEqual([]);
+    await expect(slides).toHaveCount(2);
+    await expect(widgets).toHaveCount(1);
+    await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  };
+
+  // Show on screens, with the line that the draft is not shown.
+  await showOnScreensButton(page, locale).click();
+  const flyout = page.getByRole("dialog", {
+    name: flyoutText.title,
+    exact: true,
+  });
+  await expect(flyout).toBeFocused();
+  await expect(flyout).toContainText(studio.showOnScreens.unsaved);
+  await keys();
+  await expect(flyout).toBeVisible();
+  // Nothing ticked: Escape closes it at once.
+  await page.keyboard.press("Escape");
+  await expect(flyout).toHaveCount(0);
+  await unchanged();
+
+  // Play: the same keys, then Escape ends it.
+  await playButton(page, locale).click();
+  const layer = playLayer(page, locale, "Screens board");
+  await expect(layer).toBeFocused();
+  await keys();
+  await expect(layer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(layer).toHaveCount(0);
+  await unchanged();
+
+  // Closed, the keys work again (Cmd/Ctrl+D duplicates the widget).
   await widgets.first().focus();
   await page.keyboard.press("ControlOrMeta+d");
   await expect(widgets).toHaveCount(2);

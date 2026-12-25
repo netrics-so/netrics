@@ -16,6 +16,7 @@ import { createPortal } from "react-dom";
 
 import { Tooltip } from "#components/tooltip";
 import { oneCallerElement } from "#lib/caller-element";
+import { usePortalContainer } from "#lib/portal-container";
 
 /*
  * A control disabled with a reason (Button, IconButton, a page action,
@@ -26,8 +27,9 @@ import { oneCallerElement } from "#lib/caller-element";
  * - a tooltip on hover and keyboard focus, as any tooltip;
  * - on touch, where there is neither: a tap (or Enter, or Space) opens
  *   the same tooltip, and announces the reason in a polite live region,
- *   again on every activation. The region is portalled to the body, so a
- *   menu's roles and focus handling never see it. A tap elsewhere,
+ *   again on every activation. The region is portalled to the body (or
+ *   where a PortalContainer says, as the tooltip is), so a menu's roles
+ *   and focus handling never see it. A tap elsewhere,
  *   Escape, blur or moving away closes the tooltip;
  * - its accessible description: a hidden element with the reason, which
  *   the control's aria-describedby names (the tooltip exists only while
@@ -106,6 +108,7 @@ export function DisabledReason({
   ...passed
 }: DisabledReasonProps & Record<string, unknown>) {
   const [open, setOpen] = useState(false);
+  const container = usePortalContainer();
   // How often it was activated: each activation inserts a new node into
   // the live region, so it is announced again. 0: nothing to announce.
   const [announced, setAnnounced] = useState(0);
@@ -216,7 +219,7 @@ export function DisabledReason({
             >
               {announced ? <span key={announced}>{reason}</span> : null}
             </span>,
-            document.body,
+            container ?? document.body,
           )
         : null}
     </>

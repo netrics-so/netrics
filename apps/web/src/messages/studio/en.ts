@@ -67,18 +67,9 @@ export const studioEn = {
       addType:
         "Add {type, select, measure {measure} items {latest items} state {service status} rows {rows} metric {metric} line {line chart} bar {bar chart} table {table} review {latest review} compare {comparison} image {image} text {text} clock {clock} status {status board} countdown {countdown} gauge {goal} other {widget}}",
     },
-    assignTvs: {
-      title: "Show “{name}” on TVs",
+    showOnScreens: {
       unsaved:
-        "TVs show the saved version. Save your changes to show them too.",
-      none: "No TVs are paired with this workspace yet.",
-      connect: "Connect a TV",
-      showsThis: "shows this dashboard",
-      showsOther: "shows {name}",
-      showsAnother: "shows another dashboard",
-      showsNone: "shows no dashboard",
-      assigning: "Assigning…",
-      apply: "Apply",
+        "Screens show the saved version. Unsaved changes appear after you save.",
     },
     play: {
       label: "Playing {name}",
@@ -92,6 +83,9 @@ export const studioEn = {
       pause: "Pause",
       next: "Next slide",
       exit: "Exit",
+      controls: "Play controls",
+      onlyOne: "Only one slide is shown.",
+      noneShown: "No slide is shown.",
     },
     images: {
       wrongType: "Choose a PNG, JPEG or WebP image.",
@@ -752,6 +746,7 @@ export const studioEn = {
         "{count, plural, one {# format to check} other {# formats to check}}",
       liveCount:
         "{count, plural, one {Live on # screen} other {Live on # screens}}",
+      screensUnknown: "Screens unknown",
       noScreensRole: "Your role cannot choose screens.",
       noChanges: "No changes to save.",
       waiting: "Waiting for a check to finish.",

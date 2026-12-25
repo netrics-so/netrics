@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   approveQuery,
-  connectTvHref,
   completePairingCode,
   hasRotationSetting,
   isHandheld,
@@ -57,11 +56,6 @@ describe("the approval page's query (#835)", () => {
     const next = new URL(query.here, "https://app.example");
     expect(next.searchParams.get("workspace")).toBe("w1");
     expect(next.searchParams.get("dashboard")).toBe("d1");
-  });
-  it("round-trips the link Connect a TV makes", () => {
-    const link = new URL(connectTvHref("w1", "d1"), "https://app.example");
-    const query = approveQuery(Object.fromEntries(link.searchParams));
-    expect(query.here).toBe(connectTvHref("w1", "d1"));
   });
   it("ignores repeated or missing values and cuts long ones", () => {
     expect(approveQuery({})).toEqual({

@@ -109,9 +109,6 @@ export default async function StudioPage({ params }: StudioPageProps) {
           inspectorWidth: parseStudioInspector(
             (await cookies()).get(STUDIO_INSPECTOR_COOKIE)?.value,
           ),
-          dashboardNames: Object.fromEntries(
-            lists.dashboards.map((entry) => [entry.id, entry.name]),
-          ),
         }}
       />
     </Page>

@@ -937,6 +937,15 @@ section `editor-parts` shows each state.
   opens it, and gives it back to the control that had it when the
   trigger cannot take it.
 
+### For the Studio's Play (stage 5, Task 19)
+
+- `PortalContainer` (`#lib/portal-container`, `value`: an element or
+  null) tells every `Tooltip` under it, and a disabled control's reason
+  (its tooltip and live region), to draw inside that element instead of
+  on the body. A full-screen layer renders only its own subtree, so Play
+  sets it to an element of its own; no prop is threaded through the
+  controls.
+
 ## Wizard
 
 - `WizardFrame` is a wizard's page: `back` (a back or cancel link),

@@ -19,8 +19,7 @@ import { isDirty } from "@/lib/studio-document";
 import { PendingEditsContext } from "@/lib/studio-pending";
 import type { StudioConnection } from "@/lib/studio-widgets";
 
-import { LegacyLayers } from "./bar/legacy-layers";
-import { StudioBar } from "./bar/studio-bar";
+import { StudioBar, StudioLayers } from "./bar/studio-bar";
 import {
   StudioProvider,
   useStudio,
@@ -71,8 +70,6 @@ export type StudioLoad = {
   displayCurrency: string | null;
   degradable: StudioDegradableInitial;
   storeUpdate: StudioStoreUpdate | null;
-  /** Every dashboard of the workspace by id (what TVs show now). */
-  dashboardNames: Record<string, string>;
   /** The inspector's width from 1,440 px, this browser's (a cookie). */
   inspectorWidth?: number;
 };
@@ -246,7 +243,7 @@ function StudioFrame() {
   const banner = useStudioBanner();
   return (
     <>
-      <LegacyLayers />
+      <StudioLayers />
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {state.announcement ? (
           <span key={state.announcement.id}>{state.announcement.text}</span>

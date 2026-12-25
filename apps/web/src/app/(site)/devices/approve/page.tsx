@@ -35,10 +35,10 @@ interface ApproveDevicePageProps {
 
 /**
  * Where a TV's QR code lands (ADR 0010; spec "Pair a screen"): `?code=`,
- * on the hosted service through netrics.tv/<CODE> (src/proxy.ts), and
- * where "Connect a TV" in the Studio still leads (`?workspace=&dashboard=`,
- * connectTvHref). Pairing from Screens is the
- * flyout there.
+ * on the hosted service through netrics.tv/<CODE> (src/proxy.ts); a link
+ * may also name the workspace and dashboard to start on
+ * (`?workspace=&dashboard=`, #835). Pairing from Screens is the flyout
+ * there.
  *
  * - Signed out: sign-in first, then back here with the same query
  *   (`here`), so the code survives the round trip.

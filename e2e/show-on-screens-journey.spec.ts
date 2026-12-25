@@ -19,7 +19,12 @@ import {
   STORE_SCREEN_NAMES,
 } from "./support/screens.ts";
 import { startWorkspace } from "./support/session.ts";
-import { openStudio, studioBar } from "./support/studio.ts";
+import {
+  addSlideButton,
+  openStudio,
+  showOnScreensButton,
+  stateText,
+} from "./support/studio.ts";
 
 /**
  * "Show on screens" (stage 3, plan Task 15; spec "Show on screens"): a
@@ -29,8 +34,8 @@ import { openStudio, studioBar } from "./support/studio.ts";
  * the move sends `scope: null` (Review Focus 2). An unknown dashboard
  * opens nothing (Review Focus 4); ticks then Back ask first (Review Focus
  * 1); a save that fails part-way says how many changed and keeps the rest
- * ticked (Review Focus 2). The Studio's own dialog moves a scoped screen
- * too, now that it sends `scope: null` as well.
+ * ticked (Review Focus 2). The Studio opens the same flyout from its bar
+ * (stage 5, Task 19), with a line while its draft is unsaved.
  *
  * The seed (seedScreens with stores): Lobby on "Lobby TV", "Lobby
  * entrance" and "Reception kiosk"; Stores on "Store wall" (fixed to
@@ -352,37 +357,36 @@ test('the second of three PATCHes answered 500 (route stubbed): "1 of 3 screens 
   );
 });
 
-test('the Studio\'s "Show on screens" dialog still moves a screen, now a scoped one too', async ({
+test("the Studio's Show on screens is this flyout: it says the draft is not shown, moves a scoped screen, and the bar's count follows", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const s = studio(locale);
   const { workspaceId, dashboardId, ids } = await setup(page, locale);
   await openStudio(page, workspaceId, dashboardId);
-  await studioBar(page)
-    .getByRole("button", {
-      name: new RegExp(`^${escape(s.editor.showOnTvs)}`),
-    })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: fill(s.assignTvs.title, { name: "Lobby" }),
-  });
-  await expect(dialog).toBeVisible();
+  // An unsaved change: screens show the saved version, and the flyout
+  // says so under its description.
+  await addSlideButton(page, locale).click();
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  await showOnScreensButton(page, locale, 3).click();
+  const f = flyout(page, locale);
+  await expect(f.dialog).toBeVisible();
+  await expect(f.dialog).toContainText(s.showOnScreens.unsaved);
   const sent = patches(page);
-  await dialog
-    .getByRole("checkbox", {
-      name: new RegExp(`^${escape(STORE_SCREEN_NAMES.scoped)}`),
-    })
-    .check();
-  // Said on its row before Apply (the flyout's sentence).
-  await expect(dialog).toContainText(
+  await f.box(STORE_SCREEN_NAMES.scoped).check();
+  // Said on its row before Save.
+  await expect(f.row(STORE_SCREEN_NAMES.scoped)).toContainText(
     limitRemoved(locale, STORE_SCOPE.store.values[0]),
   );
-  await dialog.getByRole("button", { name: s.assignTvs.apply }).click();
-  await expect(dialog).toBeHidden();
+  await f.save.click();
+  await expect(f.dialog).toBeHidden();
   expect(sent).toHaveLength(1);
   expect(sent[0]!.postDataJSON()).toEqual({ dashboardId, scope: null });
   const moved = await deviceOf(page, workspaceId, ids.scoped);
   expect(moved.dashboardId).toBe(dashboardId);
   expect(moved.scope).toBeNull();
+  // The Studio read the screens again: four show this dashboard now; the
+  // draft is untouched.
+  await expect(showOnScreensButton(page, locale, 4)).toBeVisible();
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
 });

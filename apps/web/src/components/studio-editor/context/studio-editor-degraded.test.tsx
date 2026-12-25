@@ -102,7 +102,6 @@ const load: StudioLoad = {
   displayCurrency: "EUR",
   degradable: { projects: null, devices: null, convertible: null, goals: null },
   storeUpdate: null,
-  dashboardNames: {},
 };
 
 describe("the Studio with its degradable lists failed", () => {

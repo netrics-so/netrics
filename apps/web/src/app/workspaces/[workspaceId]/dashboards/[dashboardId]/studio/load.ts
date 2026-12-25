@@ -12,7 +12,6 @@ import {
   getWorkspace,
   listConnections,
   listConnectors,
-  listDashboards,
   listDevices,
   listGoals,
   listImages,
@@ -129,9 +128,9 @@ function unreadError(cause: unknown): unknown {
  * The page's lists (spec "States", "The page's reads"). Essential, because
  * the canvas draws from them or the editor cannot start: the workspace
  * (time zone, display currency), the themes, the metrics, the
- * connections, the images; their failure throws to the error state, and
- * so does the dashboards list's until Show on screens reads the names
- * itself (Task 19). Degradable, each null when its read fails: projects,
+ * connections, the images; their failure throws to the error state.
+ * The dashboards list is not read: Show on screens reads the names it
+ * shows itself (Task 19). Degradable, each null when its read fails: projects,
  * devices (read only with `devices:manage`), the currency conversion
  * options, goals, template installs (no update note) and connectors (no
  * logos).
@@ -149,7 +148,6 @@ export async function loadStudioLists(
     workspace,
     themes,
     { images },
-    { dashboards },
     projects,
     devices,
     conversion,
@@ -162,7 +160,6 @@ export async function loadStudioLists(
     getWorkspace(forwarded, workspaceId),
     listThemes(forwarded, workspaceId),
     listImages(forwarded, workspaceId),
-    listDashboards(forwarded, workspaceId),
     degraded(listProjects(forwarded, workspaceId)),
     canManageDevices
       ? degraded(listDevices(forwarded, workspaceId))
@@ -178,7 +175,6 @@ export async function loadStudioLists(
     workspace: workspace?.workspace ?? null,
     themes,
     images,
-    dashboards,
     projects: projects?.projects ?? null,
     devices: devices?.devices ?? null,
     convertible: conversion

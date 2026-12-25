@@ -35,10 +35,11 @@ import { ScreenStatusChip } from "./screen-status-chip";
 
 /*
  * "Show on screens" (spec "Show on screens"; plan Task 15): which of the
- * workspace's screens show one dashboard. The Studio's AssignTvs as an
- * app flyout, opened as URL state by its page (`?onscreens=<id>` on
- * Dashboards, `?onscreens=1` on a dashboard's page) for a role with
- * `devices:manage`.
+ * workspace's screens show one dashboard, for a role with
+ * `devices:manage`: opened as URL state by its page (`?onscreens=<id>` on
+ * Dashboards, `?onscreens=1` on a dashboard's page), and from the
+ * Studio's bar (stage 5, Task 19), which passes `notice` while its draft
+ * is unsaved: a quiet line under the description.
  *
  * - It reads the screens and the dashboards' names itself, in the
  *   browser, each time it opens: skeleton rows meanwhile, an error Banner
@@ -81,6 +82,11 @@ export type ShowOnScreensFlyoutProps = {
   onOpenChange: (open: boolean) => void;
   /** Screens changed (also part-way): the page reads its chips again. */
   onSaved: () => void;
+  /**
+   * A quiet line under the description (the Studio's while its draft is
+   * unsaved: screens show the saved version); unset, none.
+   */
+  notice?: string;
 };
 
 export function ShowOnScreensFlyout({
@@ -88,6 +94,7 @@ export function ShowOnScreensFlyout({
   dashboard,
   onOpenChange,
   onSaved,
+  notice,
 }: ShowOnScreensFlyoutProps) {
   // The last dashboard shown, so the flyout can slide out with it.
   const [shown, setShown] = useState(dashboard);
@@ -104,6 +111,7 @@ export function ShowOnScreensFlyout({
       open={dashboard !== null}
       onOpenChange={onOpenChange}
       onSaved={onSaved}
+      notice={notice}
     />
   );
 }
@@ -221,12 +229,14 @@ function ShowOnScreensPanel({
   open,
   onOpenChange,
   onSaved,
+  notice,
 }: {
   workspaceId: string;
   dashboard: { id: string; name: string };
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
+  notice: string | undefined;
 }) {
   const t = useT("showOnScreens");
   const devicesT = useT("devices");
@@ -549,6 +559,11 @@ function ShowOnScreensPanel({
           )
         }
       >
+        {notice ? (
+          <p className="m-0 text-[13px] leading-snug text-ink-muted">
+            {notice}
+          </p>
+        ) : null}
         {failure && load.status === "ready" ? (
           <Banner
             tone="error"

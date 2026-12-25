@@ -702,6 +702,43 @@ describe("ShowOnScreensFlyout", () => {
     );
   });
 
+  it("notice shows under the description", async () => {
+    // The Studio's line while its draft is unsaved (stage 5, Task 19).
+    const line = "Screens show the saved version.";
+    server = FLEET();
+    listed = [LOBBY_DASHBOARD, SALES_DASHBOARD];
+    serve();
+    ({ unmount } = await mountI18n(
+      <ShowOnScreensFlyout
+        workspaceId="w1"
+        dashboard={LOBBY_DASHBOARD}
+        notice={line}
+        onOpenChange={() => {}}
+        onSaved={() => {}}
+      />,
+    ));
+    await settle();
+    const description = flyout()!.querySelector(
+      '[data-slot="flyout-header"] p',
+    )!;
+    expect(description.textContent).toContain("Lobby");
+    const notice = [...flyout()!.querySelectorAll("p")].find(
+      (element) => element.textContent === line,
+    )!;
+    expect(notice).toBeDefined();
+    // After the description, before the first screen's row.
+    expect(
+      description.compareDocumentPosition(notice) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      notice.compareDocumentPosition(rows()[0]!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Not in the header: the title and description stay as they are.
+    expect(description.contains(notice)).toBe(false);
+  });
+
   it("speaks German", async () => {
     await mount(FLEET(), { locale: "de" });
     const de = dashboardsDe.showOnScreens;

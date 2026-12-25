@@ -26,8 +26,8 @@ import { useLeaveGuard } from "@/lib/leave-guard";
  * "Pair another" (a new, empty form in the same workspace).
  *
  * The form starts in the workspace and on the dashboard the link asked
- * for, when the person may pair there and the dashboard is offered (#835;
- * connectTvHref), else in the first workspace on its first dashboard;
+ * for, when the person may pair there and the dashboard is offered
+ * (#835), else in the first workspace on its first dashboard;
  * another workspace starts on its first dashboard. Typed work registers a
  * leave guard. The code a TV's QR code brings (and that sign-in carried
  * in `next`) is read once, then taken out of the URL in place as the page

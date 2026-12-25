@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@netrics/ui/components/button";
 import {
@@ -26,11 +26,13 @@ import { Tooltip } from "@netrics/ui/components/tooltip";
 import { Truncate } from "@netrics/ui/components/truncate";
 import { BREAKPOINTS } from "@netrics/ui/lib/breakpoints";
 
+import { ShowOnScreensFlyout } from "@/components/build/show-on-screens-flyout";
 import { workspacePath } from "@/lib/app-nav";
 import { useT } from "@/lib/i18n/client";
 
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
+import { PlayMode } from "../play/play-mode";
 import type { UnsavedChip } from "../session/use-unsaved-work";
 import { FormatAttention } from "./format-attention";
 import { LiveIndicator, useLiveLine } from "./live-indicator";
@@ -55,6 +57,35 @@ function LiveMenuLine({ text, separate }: { text: string; separate: boolean }) {
     <>
       <DropdownMenuItem disabled icon="screen">
         {text}
+      </DropdownMenuItem>
+      {separate ? <DropdownMenuSeparator /> : null}
+    </>
+  );
+}
+
+/**
+ * More's first items below 1,280 px when the devices read failed: the
+ * load error, and "Try again", which reads them again.
+ */
+function ScreensUnknownItems({
+  text,
+  retry,
+  retryText,
+  separate,
+}: {
+  text: string;
+  retry: () => void;
+  retryText: string;
+  separate: boolean;
+}) {
+  if (wideWindow()) return null;
+  return (
+    <>
+      <DropdownMenuItem disabled icon="screen">
+        {text}
+      </DropdownMenuItem>
+      <DropdownMenuItem icon="reset" onClick={retry}>
+        {retryText}
       </DropdownMenuItem>
       {separate ? <DropdownMenuSeparator /> : null}
     </>
@@ -106,6 +137,11 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
   const [shortcuts, setShortcuts] = useState(false);
   const live = useLiveLine(liveScreens ?? []);
   const storeUpdate = catalogs.storeUpdate;
+  // The devices read failed: the screens are unknown, said as such (not
+  // just no count and no live chip, which reads as "on no screen").
+  const devices = can.manageDevices ? catalogs.devices : null;
+  const screensUnknown = devices?.loadError ?? null;
+  const retryText = useT("workspace.routeStates")("retry");
 
   const saving = session.saving;
   const name = draft.name.trim() || t("untitled");
@@ -210,7 +246,19 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
         />
       )}
       <span className="min-w-2 flex-1" />
-      {liveScreens ? (
+      {screensUnknown && devices ? (
+        <span className="flex min-w-0 shrink items-center gap-1 max-wide:hidden">
+          <Tooltip content={screensUnknown}>
+            <StatusChip tone="warning">
+              {t("screensUnknown")}
+              <span className="sr-only">: {screensUnknown}</span>
+            </StatusChip>
+          </Tooltip>
+          <Button variant="ghost" size="small" onClick={devices.retry}>
+            {retryText}
+          </Button>
+        </span>
+      ) : liveScreens ? (
         <span className="flex min-w-0 shrink max-wide:hidden">
           <LiveIndicator screens={liveScreens} />
         </span>
@@ -287,7 +335,14 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
         <DropdownMenuContent>
           {/* Below 1,280 px the bar has no live chip: its line is More's
               first item. Read when the menu opens (it renders then only). */}
-          {liveScreens ? (
+          {screensUnknown && devices ? (
+            <ScreensUnknownItems
+              text={screensUnknown}
+              retry={devices.retry}
+              retryText={retryText}
+              separate={!compact}
+            />
+          ) : liveScreens ? (
             <LiveMenuLine text={live.names || live.text} separate={!compact} />
           ) : null}
           {compact ? (
@@ -370,5 +425,71 @@ function TemplateUpdateItem({ href }: { href: string }) {
     <DropdownMenuItem icon="template" render={<Link href={href} />}>
       {t("templateUpdate")}
     </DropdownMenuItem>
+  );
+}
+
+/**
+ * The layers the bar opens (spec "Layers"; web UI redesign, stage 5, Task
+ * 19): Play, full screen, and "Show on screens", the Build area's flyout
+ * with the Studio's dashboard (its saved name) and, while the draft is
+ * unsaved, the line that screens show the saved version. A save there
+ * reads the devices again, so the live indicator and the count follow.
+ * Rendered beside the frame, not in the bar: both are portalled, and
+ * events in them then bubble through no region's handlers.
+ */
+export function StudioLayers() {
+  const t = useT("studio.showOnScreens");
+  const { workspaceId, can } = useStudio();
+  const {
+    state,
+    draft,
+    slide,
+    theme,
+    env,
+    primaryFormat,
+    draftLayouts,
+    playing,
+    setPlaying,
+    assigning,
+    setAssigning,
+    degradable,
+    heading,
+    dirty,
+  } = useStudioModelContext();
+  const stopPlaying = useCallback(() => setPlaying(false), [setPlaying]);
+  // The Studio's devices list failed to load: opening Show on screens
+  // (which reads its own) reads it again too, so the bar's count and live
+  // chip come back with it.
+  const devicesFailed = degradable.devices.loadError !== null;
+  const retryDevices = degradable.devices.retry;
+  useEffect(() => {
+    if (assigning && devicesFailed) retryDevices();
+  }, [assigning, devicesFailed, retryDevices]);
+  return (
+    <>
+      {playing && slide ? (
+        <PlayMode
+          document={draft}
+          tokens={theme.tokens}
+          env={env}
+          primaryFormat={primaryFormat}
+          layouts={draftLayouts}
+          startSlideId={slide.id}
+          onClose={stopPlaying}
+          returnFocusTo={heading}
+        />
+      ) : null}
+      {can.manageDevices ? (
+        <ShowOnScreensFlyout
+          workspaceId={workspaceId}
+          dashboard={
+            assigning ? { id: state.dashboardId, name: state.saved.name } : null
+          }
+          {...(dirty ? { notice: t("unsaved") } : {})}
+          onOpenChange={(open) => setAssigning(open)}
+          onSaved={degradable.reloadDevices}
+        />
+      ) : null}
+    </>
   );
 }

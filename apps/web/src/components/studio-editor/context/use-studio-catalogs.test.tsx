@@ -164,6 +164,45 @@ describe("useStudioCatalogs", () => {
     expect(api.fetchDevices).not.toHaveBeenCalled();
   });
 
+  it("reloadDevices reads the devices again, once more after a read that was running", async () => {
+    // Show on screens saved (stage 5, Task 19): the Studio reads the
+    // devices again (StudioLayers calls this from the flyout's onSaved,
+    // studio-layers.test.tsx); the bar's count and live chip read the
+    // list (show-on-screens-journey: "(3)" becomes "(4)").
+    const lobby = { ...device, dashboardId: "d2" } as Device;
+    const hook = await mount({ ...FAILED, devices: [lobby] });
+    const showing = () =>
+      (hook.current().devices.value ?? [])
+        .filter((entry) => entry.dashboardId === "d1")
+        .map((entry) => entry.name);
+    expect(showing()).toEqual([]);
+    let answer: (devices: Device[]) => void = () => {};
+    api.fetchDevices.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = (devices) => resolve({ devices });
+        }),
+    );
+    await act(async () => hook.current().reloadDevices());
+    expect(api.fetchDevices).toHaveBeenCalledWith("w1");
+    // A second save while the first read runs reads once more after it,
+    // so the last answer is from after the last save.
+    await act(async () => hook.current().reloadDevices());
+    expect(api.fetchDevices).toHaveBeenCalledOnce();
+    await act(async () => answer([{ ...lobby, dashboardId: "d1" }]));
+    await hook.flush();
+    expect(api.fetchDevices).toHaveBeenCalledTimes(2);
+    await act(async () =>
+      answer([
+        { ...lobby, dashboardId: "d1" },
+        { ...device, id: "s2", name: "Hall", dashboardId: "d1" } as Device,
+      ]),
+    );
+    await hook.flush();
+    expect(showing()).toEqual(["Lobby", "Hall"]);
+    expect(hook.current().devices.loadError).toBe(null);
+  });
+
   it("the editor's changes to a list stay (a goal created)", async () => {
     const hook = await mount({ ...FAILED, goals: [] });
     await act(async () => hook.current().setGoals([goal]));
