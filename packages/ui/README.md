@@ -797,7 +797,9 @@ container and how baselines are made.
   docked at its minimum width, without a divider; from 720 px the rail is
   compact and the inspector a bottom sheet over the stage's lower part;
   below 720 px one column (the Studio shows review mode there). The
-  stage's padding is 24 px from 1,440 px, 16 px below. From 1,440 px the
+  stage is the picture's ground, on `bg-subtle` (the rail and the
+  inspector on `bg-surface`); its padding is 24 px from 1,440 px, 16 px
+  below. From 1,440 px the
   stage's content keeps 360 px: in a frame too narrow for that the
   inspector shrinks to its minimum first, then the rail goes compact
   (that squeeze is measured, so it follows hydration; at the Studio's

@@ -131,6 +131,15 @@ async function mount(extra: Partial<Props> = {}) {
 const widget = (group: HTMLElement, n: number) =>
   group.querySelector<HTMLButtonElement>(`button[data-widget-id="${ID(n)}"]`)!;
 
+// Today's string, pasted (the base of Task 9, c8d50d82): the class, the
+// theme's variables and, for a format other than 16:9, the sizing.
+const STYLE =
+  "--t-background:#07090c;--t-surface:#11141a;--t-border:#23272e;--t-text:#e6e9ed;--t-label:#c5cad3;--t-muted:#8a919c;--t-accent:#7aa2f7;--t-up:#9fd6a8;--t-down:#f0a3a3;--t-warning:#e3b341;--t-chart-line:#7aa2f7;--t-chart-fill:#7aa2f7;--t-font-scale:1";
+const SURFACE: Record<"16x9" | "21x9", string> = {
+  "16x9": `<div class="editor-canvas" data-format="16x9" style="${STYLE}">`,
+  "21x9": `<div class="editor-canvas" data-format="21x9" style="${STYLE};width:100%;max-width:calc(70vh * 2520 / 1080);margin-inline:auto">`,
+};
+
 describe("the canvas box", () => {
   it("the overlay is a sibling of .editor-canvas, not a child", async () => {
     const group = await mount({ selectedWidgetId: ID(21) });
@@ -148,15 +157,6 @@ describe("the canvas box", () => {
     expect(group.tabIndex).toBe(-1);
     expect(group.hasAttribute("data-editor-overlay")).toBe(true);
   });
-
-  // Today's string, pasted (the base of Task 9, c8d50d82): the class, the
-  // theme's variables and, for a format other than 16:9, the sizing.
-  const STYLE =
-    "--t-background:#07090c;--t-surface:#11141a;--t-border:#23272e;--t-text:#e6e9ed;--t-label:#c5cad3;--t-muted:#8a919c;--t-accent:#7aa2f7;--t-up:#9fd6a8;--t-down:#f0a3a3;--t-warning:#e3b341;--t-chart-line:#7aa2f7;--t-chart-fill:#7aa2f7;--t-font-scale:1";
-  const SURFACE: Record<"16x9" | "21x9", string> = {
-    "16x9": `<div class="editor-canvas" data-format="16x9" style="${STYLE}">`,
-    "21x9": `<div class="editor-canvas" data-format="21x9" style="${STYLE};width:100%;max-width:calc(70vh * 2520 / 1080);margin-inline:auto">`,
-  };
 
   for (const format of ["16x9", "21x9"] as const satisfies ScreenFormat[])
     it(`.editor-canvas keeps its inline style (${format})`, () => {
@@ -304,5 +304,148 @@ describe("the overlay's parts", () => {
       "This slide is empty. Add a widget from “Add widget”.",
     );
     expect(group.querySelector("button")).toBeNull();
+  });
+});
+
+// Task 11: the stage's box, its empty slide and Task 9's review minors.
+describe("in the stage (Task 11)", () => {
+  for (const format of ["16x9", "21x9"] as const satisfies ScreenFormat[])
+    it(`the box takes the stage's fit; .editor-canvas keeps its inline style (${format})`, () => {
+      const html = renderI18n(
+        canvas({
+          slide: slide([]),
+          primaryFormat: format,
+          format,
+          fit: { width: 1244, height: 699.75 },
+        }),
+      );
+      expect(html.match(/<div class="editor-canvas"[^>]*>/)?.[0]).toBe(
+        SURFACE[format],
+      );
+      // A format other than 16:9 keeps the canvas's height cap on the box.
+      expect(html).toMatch(
+        format === "16x9"
+          ? /^<div data-slot="canvas-box" class="relative flex-none" style="width:1244px">/
+          : /^<div data-slot="canvas-box" class="relative flex-none" style="width:1244px;max-width:calc\(70vh \* 2520 \/ 1080\)">/,
+      );
+    });
+
+  it("an empty slide shows the empty state, whose Add widget asks for the add list", async () => {
+    let asked = 0;
+    const group = await mount({
+      slide: slide([]),
+      onAddWidget: () => {
+        asked += 1;
+      },
+    });
+    const empty = group.querySelector<HTMLElement>(
+      '[data-slot="canvas-empty"]',
+    )!;
+    expect(empty.querySelector('[data-slot="empty-state"]')?.textContent).toBe(
+      "This slide is emptyAdd a widget from the list, or drag one here.Add widget",
+    );
+    const add = [...empty.querySelectorAll("button")].find(
+      (button) => button.textContent === "Add widget",
+    )!;
+    add.click();
+    expect(asked).toBe(1);
+  });
+
+  it("on a small canvas the empty state takes its short form, which fits inside it", async () => {
+    const group = await mount({
+      slide: slide([]),
+      fit: { width: 310, height: 174.375 },
+      onAddWidget: () => undefined,
+    });
+    const empty = group.querySelector<HTMLElement>(
+      '[data-slot="canvas-empty"]',
+    )!;
+    // No icon and no sentence: the title and the button, one line.
+    expect(empty.querySelector('[data-slot="empty-state"]')).toBeNull();
+    expect(empty.textContent).toBe("This slide is emptyAdd widget");
+    expect(
+      [...empty.querySelectorAll("button")].map((b) => b.textContent),
+    ).toEqual(["Add widget"]);
+    await unmount!();
+    // A canvas with room keeps the whole empty state.
+    const roomy = await mount({
+      slide: slide([]),
+      fit: { width: 1244, height: 699.75 },
+      onAddWidget: () => undefined,
+    });
+    expect(roomy.querySelector('[data-slot="empty-state"]')).not.toBeNull();
+  });
+
+  it("a widget dragged in over an empty slide: its outline shows, the empty state steps aside", async () => {
+    const placement = { x: 4, y: 3, w: 4, h: 2 };
+    const group = await mount({
+      slide: slide([]),
+      onAddWidget: () => undefined,
+      incoming: {
+        placement,
+        blocked: false,
+        label: "4 × 2 · column 5, row 4",
+      },
+    });
+    expect(group.querySelector('[data-slot="canvas-drop"]')).not.toBeNull();
+    expect(group.querySelector('[data-slot="canvas-empty"]')).toBeNull();
+  });
+
+  it("a custom format's empty page keeps its own words, no button", async () => {
+    const group = await mount({
+      slide: slide([text(21, 0, 0)]),
+      primaryFormat: "16x9",
+      format: "9x16",
+      layout: { placements: [], review: new Set() },
+      onAddWidget: () => undefined,
+    });
+    expect(group.querySelector('[data-slot="canvas-empty"]')?.textContent).toBe(
+      "Nothing on this page yet. Move a widget here or remove the page.",
+    );
+    expect(group.querySelector('[data-slot="empty-state"]')).toBeNull();
+  });
+
+  it("hovering the selected widget keeps its outer ring at full strength", async () => {
+    const group = await mount({ selectedWidgetId: ID(21) });
+    const classes = widget(group, 21).className.split(" ");
+    expect(classes).toContain("hover:ring-surface");
+    expect(classes).not.toContain("hover:ring-surface/60");
+    // Not selected: the faint halo on hover, as before.
+    expect(widget(group, 22).className.split(" ")).toContain(
+      "hover:ring-surface/60",
+    );
+  });
+
+  it("the readout is on the type scale", async () => {
+    const group = await mount({
+      selectedWidgetId: ID(21),
+      initialDrag: drag({ x: 1, y: 3, w: 4, h: 2 }),
+    });
+    const readout = group
+      .querySelector('[data-slot="canvas-readout"]')!
+      .className.split(" ");
+    expect(readout).toContain("text-sm");
+    expect(readout.filter((name) => /^(text|leading)-\[/.test(name))).toEqual(
+      [],
+    );
+  });
+
+  it("the hint, which wraps, is a box; the one-line marks stay pills", async () => {
+    const group = await mount({
+      unreadable: new Map([[ID(21), cut]]),
+      selectedWidgetId: ID(21),
+    });
+    const hint = widget(group, 21)
+      .querySelector('[data-slot="canvas-badge"]')!
+      .className.split(" ");
+    expect(hint).toContain("rounded-small");
+    expect(hint).not.toContain("rounded-full");
+    await unmount!();
+    const resting = await mount({ unreadable: new Map([[ID(21), cut]]) });
+    expect(
+      widget(resting, 21)
+        .querySelector('[data-slot="canvas-badge"]')!
+        .className.split(" "),
+    ).toContain("rounded-full");
   });
 });

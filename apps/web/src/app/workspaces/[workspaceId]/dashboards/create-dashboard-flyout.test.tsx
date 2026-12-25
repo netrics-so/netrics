@@ -257,6 +257,13 @@ describe("CreateDashboardFlyout", () => {
     expect(push).toHaveBeenCalledWith(`/workspaces/${W}/dashboards/d1/studio`);
   });
 
+  it('3:4 card still reads "Tablet"', async () => {
+    // One source for format names with the Studio's tabs (#1220).
+    await mount("blank");
+    expect(labelOf(radio("Tablet"))).toBe("Tablet, 3:4");
+    expect(radio("Tablet").textContent).not.toContain("portrait");
+  });
+
   it("in German too", async () => {
     ({ unmount } = await mountI18n(<Page initial="blank" />, "de"));
     await settle();

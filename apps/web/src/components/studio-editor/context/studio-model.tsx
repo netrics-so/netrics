@@ -41,6 +41,14 @@ export type StudioModelValue = StudioModel & {
   /** The frame's collapsed regions (from 1,020 px), the bar's toggles. */
   railCollapsed: boolean;
   setRailCollapsed: (collapsed: boolean) => void;
+  /**
+   * How often the stage asked the rail's add list to open (the empty
+   * slide's Add widget, Task 11); 0 before the first ask. The rail
+   * answers each new count.
+   */
+  addWidgetAsked: number;
+  /** Shows the rail if it is collapsed and asks its add list to open. */
+  askAddWidget: () => void;
   inspectorCollapsed: boolean;
   setInspectorCollapsed: (collapsed: boolean) => void;
 };

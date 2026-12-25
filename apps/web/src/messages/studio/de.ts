@@ -33,11 +33,6 @@ export const studioDe: Catalog<typeof studioEn> = {
     },
     clipboard: {
       copied: "{name} kopiert.",
-      group: "Widget",
-      duplicate: "Duplizieren",
-      copy: "Kopieren",
-      paste: "Einfügen",
-      pasteNamed: "{name} einfügen",
     },
     canvas: {
       readoutOverlap: "{w} × {h} · überlappt {other}",
@@ -62,6 +57,45 @@ export const studioDe: Catalog<typeof studioEn> = {
         "Auf dieser Seite ist noch nichts. Verschieb ein Widget hierher oder entfern die Seite.",
       emptyCustomSlide:
         "Diese Folie ist leer. Füg Widgets im primären Format hinzu.",
+    },
+    stage: {
+      formats: "Bildschirmformate",
+      layout: {
+        primary: "Primär",
+        auto: "Automatisch",
+        custom: "Angepasst",
+        scroll: "Scroll-Ansicht",
+      },
+      screensWords:
+        "{count, plural, one {Bildschirm nutzt dieses Format} other {Bildschirme nutzen dieses Format}}",
+      toReviewLead: "zu prüfen:",
+      needsAttention: "braucht Aufmerksamkeit",
+      screens:
+        "{count, plural, one {# Bildschirm nutzt dieses Format} other {# Bildschirme nutzen dieses Format}}",
+      allFormats: "Alle Formate",
+      previousPage: "Vorherige Seite",
+      nextPage: "Nächste Seite",
+      page: "Seite {page} von {pages}",
+      firstPage: "Das ist die erste Seite.",
+      lastPage: "Das ist die letzte Seite.",
+      slide: "Folie {number}",
+      slideNamed: "Folie {number} · {name}",
+      check: "Prüfen",
+      cutOff: "{count} abgeschnitten",
+      accent: "Akzent {color}",
+      headerOn: "Kopfzeile an",
+      headerOff: "Kopfzeile aus",
+      clipboard: "Widget",
+      copy: "Widget kopieren",
+      paste: "Widget einfügen",
+      pasteNamed: "{name} einfügen",
+      duplicate: "Widget duplizieren",
+      selectFirst: "Wähl zuerst ein Widget aus.",
+      nothingCopied: "Noch nichts kopiert.",
+      primaryOnly: "Widgets fügst du im primären Format hinzu.",
+      emptyTitle: "Diese Folie ist leer",
+      emptyText: "Füg ein Widget aus der Liste hinzu oder zieh eins hierher.",
+      addWidget: "Widget hinzufügen",
     },
     addMenu: {
       group: "Widget hinzufügen",
@@ -491,22 +525,6 @@ export const studioDe: Catalog<typeof studioEn> = {
     status: {
       liveOn: "Live auf {screens}",
       notLive: "Auf keinem Bildschirm",
-      canvasSlide: "Folie {number} · {ratio} · Vorschau {width} × {height}",
-      canvasSlideNamed:
-        "Folie {number} · {name} · {ratio} · Vorschau {width} × {height}",
-      gridOk: "Raster ✓",
-      gridProblems: "⚠ Platzierung prüfen",
-      readable: "Aus der Entfernung lesbar:",
-      allFit: "alle Beschriftungen passen",
-      labelsCut:
-        "{count, plural, one {# Beschriftung abgeschnitten} other {# Beschriftungen abgeschnitten}}",
-      theme: "Design",
-      accent: "Akzent",
-      headerOn: "Kopfzeile · Uhr an",
-      headerOff: "Kopfzeile · Uhr aus",
-      keys: "Pfeile verschieben · ⇧ Größe · ⌫ löschen",
-      keysHelp:
-        "Klick auf ein Widget, um es zu bearbeiten; zieh es, um es zu verschieben, und an seinen Kanten, um die Größe zu ändern (Pfeiltasten und Umschalt+Pfeiltasten tun dasselbe). Klick auf den Hintergrund der Folie für die Folien- und Dashboard-Einstellungen.",
     },
     fit: {
       labelFits: "Beschriftung passt bei 1080p",
@@ -539,28 +557,13 @@ export const studioDe: Catalog<typeof studioEn> = {
         "Im gespeicherten Stand, in {formats}: Eine Beschriftung oder ein Text wird abgeschnitten, der Name passt nicht in die Kopfzeile oder Widgets warten auf deine Prüfung.",
     },
     formats: {
-      switcher: "Bildschirmformate",
-      names: {
-        "16x9": "TV",
-        "21x9": "Ultrabreit",
-        "4x3": "Klassisch",
-        "3x4": "Tablet hochkant",
-        "9x16": "Hochformat",
-        scroll: "Smartphone",
-      },
       scrollRatio: "Scroll-Ansicht",
       layout: {
         primary: "Primär",
         auto: "Automatisch",
         custom: "Angepasst",
       },
-      attention: "{count, plural, one {# Warnung} other {# Warnungen}}",
       toReview: "{count} zu prüfen",
-      screens:
-        "{count, plural, one {Von # verbundenen Bildschirm genutzt} other {Von # verbundenen Bildschirmen genutzt}}",
-      chipLabel:
-        "{name} {ratio}, {layout}{attention, plural, =0 {} one {, # Warnung} other {, # Warnungen}}{review, plural, =0 {} other {, # zu prüfen}}{screens, plural, =0 {} one {, von # Bildschirm genutzt} other {, von # Bildschirmen genutzt}}",
-      allFormats: "Alle Formate",
       devices: "Vorschau auf",
       device: {
         tv: "TV",

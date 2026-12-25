@@ -22,10 +22,10 @@ import {
   availableFor,
   type PreviewContext,
 } from "./format-preview";
-import { FormatSwitcher } from "./format-switcher";
 
-// The format switcher, device frames and warnings of the Studio (ADR 0017
-// section 10, #283), as static markup in English and German.
+// The device frames and warnings of the Studio (ADR 0017 section 10,
+// #283), as static markup in English and German (the format tabs:
+// stage/format-tabs.test.tsx).
 
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -138,91 +138,6 @@ const noop = () => undefined;
 function view(patch: Partial<FormatViewState> = {}): FormatViewState {
   return { ...initialFormatView("16x9"), ...patch };
 }
-
-describe("FormatSwitcher", () => {
-  const render = (locale: "en" | "de", target = "16x9" as const) =>
-    renderI18n(
-      <FormatSwitcher
-        statuses={statuses}
-        selected={target}
-        overview={false}
-        panelId="stage"
-        onSelect={noop}
-        onOverview={noop}
-      />,
-      locale,
-    );
-
-  it("is a tablist with the primary first and the selected format current", () => {
-    const html = render("en");
-    expect(html).toContain('role="tablist"');
-    expect(html).toContain('aria-label="Screen formats"');
-    const order = [...html.matchAll(/data-target="([^"]+)"/g)].map(
-      (match) => match[1],
-    );
-    expect(order).toEqual(["16x9", "9x16", "21x9", "4x3", "3x4", "scroll"]);
-    expect(html).toMatch(
-      /data-target="16x9" aria-selected="true"[^>]*tabindex="0"/,
-    );
-    expect(html).toMatch(
-      /data-target="9x16" aria-selected="false"[^>]*tabindex="-1"/,
-    );
-  });
-
-  it("states each chip: primary, auto, warnings and paired screens (en)", () => {
-    const html = render("en");
-    expect(html).toContain('aria-label="TV 16:9, Primary"');
-    expect(html).toContain(
-      'aria-label="Portrait 9:16, Auto, 2 warnings, used by 2 screens"',
-    );
-    expect(html).toContain('aria-label="Phone Scroll view, Auto"');
-    expect(html).toContain("⚠ 2");
-    expect(html).toContain("Used by 2 paired screens");
-    expect(html).toContain("All formats");
-  });
-
-  it("states each chip in German", () => {
-    const html = render("de");
-    expect(html).toContain('aria-label="TV 16:9, Primär"');
-    expect(html).toContain(
-      'aria-label="Hochformat 9:16, Automatisch, 2 Warnungen, von 2 Bildschirmen genutzt"',
-    );
-    expect(html).toContain(
-      'aria-label="Smartphone Scroll-Ansicht, Automatisch"',
-    );
-    expect(html).toContain("Alle Formate");
-  });
-
-  it("shows widgets to review apart from warnings", () => {
-    const review = targetStatuses({
-      primaryFormat: "16x9",
-      slides: [{ layouts: [{ format: "3x4", pages: 1, placements: [] }] }],
-      warnings: [
-        {
-          format: "3x4",
-          code: "widget_to_review",
-          severity: "attention",
-          widgetId: ID(100),
-          pages: null,
-          rows: null,
-        },
-      ],
-    });
-    const html = renderI18n(
-      <FormatSwitcher
-        statuses={review}
-        selected="16x9"
-        overview={false}
-        panelId="stage"
-        onSelect={noop}
-        onOverview={noop}
-      />,
-      "de",
-    );
-    expect(html).toContain("Tablet hochkant 3:4, Angepasst, 1 zu prüfen");
-    expect(html).toContain("1 zu prüfen");
-  });
-});
 
 describe("DeviceFrame", () => {
   it("scales the device's real screen into the frame", () => {

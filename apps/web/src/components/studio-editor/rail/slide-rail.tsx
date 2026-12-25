@@ -27,7 +27,7 @@ import {
 
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
-import { useTargetName } from "../format-switcher";
+import { useTargetName } from "../stage/format-tabs";
 import { useRemovalNotice } from "../session/use-removal-notice";
 import { reviewConnectionIds } from "../widget-panel";
 import { AddWidget } from "./add-widget";
@@ -278,6 +278,7 @@ export function RailRegion() {
     pickerMetrics,
     images,
     goals,
+    addWidgetAsked,
   } = useStudioModelContext();
   const t = useT("studio.rail");
   const targetName = useTargetName();
@@ -300,6 +301,8 @@ export function RailRegion() {
       primaryFormat={primaryFormat}
       onDragNew={setIncoming}
       workspaceId={workspaceId}
+      asked={addWidgetAsked}
+      compact={compactRail}
     />
   ) : (
     <p className="m-0 flex flex-col items-start gap-1 px-1 text-xs leading-4 text-ink-muted">

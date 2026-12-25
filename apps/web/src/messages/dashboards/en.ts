@@ -875,6 +875,19 @@ export const dashboardsEn = {
     },
   },
   /**
+   * A format's device, short enough for a card in two columns: New
+   * dashboard's format cards and the Studio's format tabs (one source,
+   * #1220).
+   */
+  formatNames: {
+    "16x9": "TV",
+    "9x16": "Portrait",
+    "21x9": "Ultra-wide",
+    "4x3": "Classic",
+    "3x4": "Tablet",
+    scroll: "Phone",
+  },
+  /**
    * The "New dashboard" flyout of the Dashboards list (spec "Create
    * dashboard"; the flyout's title is dashboardsPage.newDashboard).
    */
@@ -896,14 +909,6 @@ export const dashboardsEn = {
       },
     },
     format: "Screen format",
-    /** A format's device, short enough for a card in two columns. */
-    formatNames: {
-      "16x9": "TV",
-      "9x16": "Portrait",
-      "21x9": "Ultra-wide",
-      "4x3": "Classic",
-      "3x4": "Tablet",
-    },
     formatLabel: "{name}, {ratio}",
     formatHelp:
       "The format you design in. Every other format is laid out from it automatically, and you can change it later in the Studio.",

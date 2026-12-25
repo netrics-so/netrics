@@ -141,6 +141,11 @@ export function StudioEditor({
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("slide");
   const [sheet, setSheet] = useState<StageSheet>("peek");
   const [railCollapsed, setRailCollapsed] = useState(false);
+  const [addWidgetAsked, setAddWidgetAsked] = useState(0);
+  const askAddWidget = useCallback(() => {
+    setRailCollapsed(false);
+    setAddWidgetAsked((count) => count + 1);
+  }, []);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   // Copy, paste and duplicate add widgets: in the primary format only.
   const clipboard = useWidgetClipboard(
@@ -187,6 +192,8 @@ export function StudioEditor({
             dirty,
             railCollapsed,
             setRailCollapsed,
+            addWidgetAsked,
+            askAddWidget,
             inspectorCollapsed,
             setInspectorCollapsed,
           }}

@@ -91,6 +91,7 @@ function CreateDashboardPanel({
   initial: NewDashboardChoice;
 }) {
   const t = useT("createDashboard");
+  const formatName = useT("formatNames");
   const page = useT("dashboardsPage");
   const common = useT("common");
   const locale = useLocale();
@@ -316,10 +317,10 @@ function CreateDashboardPanel({
                       // The device first (people think in devices; the
                       // glyph shows the shape), the ratio under it; the
                       // name says both.
-                      title={t(`formatNames.${entry}`)}
+                      title={formatName(entry)}
                       description={formatRatio(entry)}
                       aria-label={t("formatLabel", {
-                        name: t(`formatNames.${entry}`),
+                        name: formatName(entry),
                         ratio: formatRatio(entry),
                       })}
                       icon={<RatioGlyph aspectRatio={width / height} />}

@@ -122,8 +122,9 @@ export function canvasWidget(
 }
 
 /**
- * A format in the stage's format choice by its accessible name: today's
- * chips are tabs already (`role="tab"` in the switcher's tablist).
+ * A format in the stage head's format tabs by its accessible name ("TV
+ * 16:9, Primary"): pass a RegExp such as `/\b9:16\b/` to take it by its
+ * ratio.
  */
 export function formatTab(page: Page, name: string | RegExp): Locator {
   return studioStage(page).getByRole("tab", { name });
@@ -275,5 +276,37 @@ export function playLayer(page: Page, locale: Locale, name: string): Locator {
   return page.getByRole("dialog", {
     name: studio(locale).play.label.replace("{name}", name),
     exact: true,
+  });
+}
+
+// ── Task 11: the stage head and the status line ─────────────────────────
+
+/** The stage head's "All formats" toggle (`aria-pressed`). */
+export function allFormatsToggle(page: Page, locale: Locale): Locator {
+  return studioStage(page).getByRole("button", {
+    name: studio(locale).stage.allFormats,
+    exact: true,
+  });
+}
+
+/**
+ * Every widget on the canvas, by the name each widget's button has ("Share
+ * (metric), column 1, row 1, 3 by 2 cells"), not the empty slide's "Add
+ * widget" over it.
+ */
+export function canvasWidgets(page: Page, locale: Locale): Locator {
+  const template = studio(locale).canvas.widgetLabel.split("{problem")[0]!;
+  const pattern = template
+    .split(/(\{[a-z]+\})/)
+    .map((part) =>
+      part === "{name}"
+        ? ".+"
+        : /^\{[a-z]+\}$/.test(part)
+          ? "\\d+"
+          : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    )
+    .join("");
+  return canvasGroup(page, locale).getByRole("button", {
+    name: new RegExp(`^${pattern}`),
   });
 }

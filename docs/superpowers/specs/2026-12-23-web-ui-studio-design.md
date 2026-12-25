@@ -1119,7 +1119,9 @@ The stage (`se/stage/stage.tsx`) is a `<section>` named "Canvas", on
 
 ### Stage head
 
-One row, 48 px, wrapping to two below 1,020 px:
+One row, about 56 px (the format tabs' two lines at the package's tab
+padding; Task 11). Below 1,020 px it stays one row: the tabs scroll
+behind their edge fade and "All formats" shows as its icon:
 
 - **Format switcher**: the package's `Tabs` (with its edge fade on
   overflow), one `TabsTrigger` per target in `previewTargets()` order:
@@ -1551,7 +1553,7 @@ absolute; inset: 0`). Only `.play-controls` goes unread in `tv.css`
   sheet where it is and shows the slide inspector in it.
 - Worked example at 768 × 1,024: the frame below the shell's top bar
   and the Studio's bar is about 900 px high; at `half` the sheet takes
-  450 px, the stage head 48 px, the stage's padding 32 px, leaving a
+  450 px, the stage head 56 px, the stage's padding 32 px, leaving a
   16:9 canvas of about 580 × 326 px, whole and live above the sheet.
 - Touch: move and resize on the canvas by touch (pointer events, 24 px
   hit areas on the handles); the rail reorders by touch on its rows; the

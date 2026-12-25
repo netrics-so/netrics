@@ -30,11 +30,6 @@ export const studioEn = {
     },
     clipboard: {
       copied: "{name} copied.",
-      group: "Widget",
-      duplicate: "Duplicate",
-      copy: "Copy",
-      paste: "Paste",
-      pasteNamed: "Paste {name}",
     },
     canvas: {
       readoutOverlap: "{w} × {h} · overlaps {other}",
@@ -59,6 +54,45 @@ export const studioEn = {
         "Nothing on this page yet. Move a widget here or remove the page.",
       emptyCustomSlide:
         "This slide is empty. Add widgets in the primary format.",
+    },
+    stage: {
+      formats: "Screen formats",
+      layout: {
+        primary: "Primary",
+        auto: "Auto",
+        custom: "Custom",
+        scroll: "Scroll view",
+      },
+      screensWords:
+        "{count, plural, one {screen uses this format} other {screens use this format}}",
+      toReviewLead: "to review:",
+      needsAttention: "needs attention",
+      screens:
+        "{count, plural, one {# screen uses this format} other {# screens use this format}}",
+      allFormats: "All formats",
+      previousPage: "Previous page",
+      nextPage: "Next page",
+      page: "Page {page} of {pages}",
+      firstPage: "This is the first page.",
+      lastPage: "This is the last page.",
+      slide: "Slide {number}",
+      slideNamed: "Slide {number} · {name}",
+      check: "Check",
+      cutOff: "{count} cut off",
+      accent: "accent {color}",
+      headerOn: "Header on",
+      headerOff: "Header off",
+      clipboard: "Widget",
+      copy: "Copy widget",
+      paste: "Paste widget",
+      pasteNamed: "Paste {name}",
+      duplicate: "Duplicate widget",
+      selectFirst: "Select a widget first.",
+      nothingCopied: "Nothing copied yet.",
+      primaryOnly: "Widgets are added in the primary format.",
+      emptyTitle: "This slide is empty",
+      emptyText: "Add a widget from the list, or drag one here.",
+      addWidget: "Add widget",
     },
     addMenu: {
       group: "Add a widget",
@@ -482,21 +516,6 @@ export const studioEn = {
     status: {
       liveOn: "Live on {screens}",
       notLive: "Not on any screen",
-      canvasSlide: "Slide {number} · {ratio} · {width} × {height} preview",
-      canvasSlideNamed:
-        "Slide {number} · {name} · {ratio} · {width} × {height} preview",
-      gridOk: "Grid ✓",
-      gridProblems: "⚠ Check the placement",
-      readable: "Readable at distance:",
-      allFit: "all labels fit",
-      labelsCut: "{count, plural, one {# label cut} other {# labels cut}}",
-      theme: "Theme",
-      accent: "Accent",
-      headerOn: "Header · Clock on",
-      headerOff: "Header · Clock off",
-      keys: "arrows move · ⇧ resize · ⌫ delete",
-      keysHelp:
-        "Click a widget to edit it, drag it to move it and its edges to resize it (arrow keys and Shift+arrow keys do the same); click the slide's background for the slide and dashboard settings.",
     },
     fit: {
       labelFits: "Label fits at 1080p",
@@ -529,28 +548,13 @@ export const studioEn = {
         "As saved, in {formats}: a label or text is cut off, the name does not fit the header, or widgets wait for review.",
     },
     formats: {
-      switcher: "Screen formats",
-      names: {
-        "16x9": "TV",
-        "21x9": "Ultra-wide",
-        "4x3": "Classic",
-        "3x4": "Tablet portrait",
-        "9x16": "Portrait",
-        scroll: "Phone",
-      },
       scrollRatio: "Scroll view",
       layout: {
         primary: "Primary",
         auto: "Auto",
         custom: "Custom",
       },
-      attention: "{count, plural, one {# warning} other {# warnings}}",
       toReview: "{count} to review",
-      screens:
-        "{count, plural, one {Used by # paired screen} other {Used by # paired screens}}",
-      chipLabel:
-        "{name} {ratio}, {layout}{attention, plural, =0 {} one {, # warning} other {, # warnings}}{review, plural, =0 {} other {, # to review}}{screens, plural, =0 {} one {, used by # screen} other {, used by # screens}}",
-      allFormats: "All formats",
       devices: "Preview on",
       device: {
         tv: "TV",

@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@netrics/ui/components/button";
+import { EmptyState } from "@netrics/ui/components/empty-state";
 import { cn } from "@netrics/ui/lib/cn";
 import type {
   CSSProperties,
@@ -9,6 +11,7 @@ import type {
   Ref,
 } from "react";
 
+import { useT } from "@/lib/i18n/client";
 import type { DragHandle } from "@/lib/studio-grid";
 
 /*
@@ -175,7 +178,7 @@ export function OverlayWidget({
         // Selected, or focused by keyboard: the two-tone ring.
         "focus-visible:inset-ring-2 focus-visible:inset-ring-ink focus-visible:ring-1 focus-visible:ring-surface",
         selected &&
-          "cursor-grab inset-ring-2 ring-1 inset-ring-ink ring-surface hover:inset-ring-2 hover:inset-ring-ink",
+          "cursor-grab inset-ring-2 ring-1 inset-ring-ink ring-surface hover:inset-ring-2 hover:inset-ring-ink hover:ring-surface",
         problem &&
           "outline-[1.5px] -outline-offset-[1.5px] outline-warn outline-dashed",
         dragging && "opacity-50",
@@ -260,7 +263,7 @@ export function DropOutline({
       <span
         data-slot="canvas-readout"
         className={cn(
-          "absolute top-1.5 left-1.5 rounded-small px-2 py-0.5 text-[13px] leading-[1.4] font-semibold whitespace-nowrap",
+          "absolute top-1.5 left-1.5 rounded-small px-2 py-0.5 text-sm font-semibold whitespace-nowrap",
           blocked ? "bg-warn text-on-ink" : "bg-ink text-on-ink",
         )}
       >
@@ -292,8 +295,13 @@ export function OverlayBadge({
       data-kind={kind}
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-start text-xs leading-4 font-semibold",
+        "pointer-events-none absolute inline-flex items-center gap-1.5 px-2.5 py-1 text-start text-xs leading-4 font-semibold",
         "before:size-1.5 before:shrink-0 before:rounded-full before:bg-current",
+        // The hint wraps to two lines or more: a box that holds them (a
+        // pill would turn into a tall capsule); the one-line marks stay pills.
+        kind === "hint"
+          ? "items-start rounded-small before:mt-1.25"
+          : "rounded-full",
         kind === "review"
           ? "bg-subtle text-ink ring-1 ring-line ring-inset"
           : "bg-warn-tint text-warn",
@@ -307,6 +315,54 @@ export function OverlayBadge({
     >
       <span className="min-w-0">{children}</span>
     </span>
+  );
+}
+
+/**
+ * The empty slide in the primary format (Task 11): the stage's empty
+ * state over the middle of the canvas, with "Add widget", which opens the
+ * rail's add list.
+ */
+export function OverlayEmptyState({
+  onAddWidget,
+  compact = false,
+}: {
+  onAddWidget: () => void;
+  /**
+   * The canvas is small (a short stage): the title and the button on one
+   * line, which fit inside it, instead of the whole empty state.
+   */
+  compact?: boolean;
+}) {
+  const t = useT("studio.stage");
+  const add = (
+    <Button variant="secondary" size="small" icon="plus" onClick={onAddWidget}>
+      {t("addWidget")}
+    </Button>
+  );
+  return (
+    <div
+      data-slot="canvas-empty"
+      className="pointer-events-none absolute inset-0 flex items-center justify-center p-2"
+    >
+      {compact ? (
+        <div className="pointer-events-auto flex max-w-full min-w-0 items-center gap-2 rounded-card bg-background py-1.5 ps-3 pe-1.5 text-sm shadow-raised">
+          <p className="m-0 min-w-0 truncate font-semibold text-ink">
+            {t("emptyTitle")}
+          </p>
+          {add}
+        </div>
+      ) : (
+        <div className="pointer-events-auto max-w-full rounded-card shadow-raised">
+          <EmptyState
+            icon="plus"
+            title={t("emptyTitle")}
+            description={t("emptyText")}
+            action={add}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 

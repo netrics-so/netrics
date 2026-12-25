@@ -263,6 +263,13 @@ describe("StageFrame regions", () => {
     expect(document.querySelector("main")).toBeNull();
   });
 
+  it("paints the stage, the picture's ground, subtle", async () => {
+    await mount(frame());
+    const stage = document.querySelector('[data-slot="stage-frame-stage"]')!;
+    expect(stage.className.split(" ")).toContain("bg-subtle");
+    expect(stage.className.split(" ")).not.toContain("bg-background");
+  });
+
   it("shows one banner between the bar and the regions", async () => {
     const { rerender } = await mount(frame());
     expect(
