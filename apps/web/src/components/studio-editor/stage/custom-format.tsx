@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 
 import type { DashboardSettings } from "@netrics/contracts";
 import {
@@ -103,6 +103,7 @@ export function CustomFormatEditor({
   const t = useT("studio.formats");
   const locale = useLocale();
   const room = useRef<HTMLDivElement>(null);
+  const addPageId = useId();
   const reference = SCREEN_FORMATS[format].reference;
   const fit = useStageFit(room, reference, reference);
   const custom = customLayoutOf(slide, primaryFormat, format);
@@ -166,68 +167,66 @@ export function CustomFormatEditor({
             </span>
             <span className="min-w-0">{t("customHead", { ratio })}</span>
           </p>
-          <div className="flex shrink-0 items-center gap-1">
-            {pages > 1 ? (
-              <Tabs
-                value={page}
-                onValueChange={(value) => onPage(Number(value))}
-                className="shrink-0 gap-0"
-              >
-                <TabsList activateOnFocus aria-label={t("pages")}>
-                  {Array.from({ length: pages }, (_, index) => (
-                    <TabsTrigger key={index} value={index}>
-                      {/* The number shows; its name is "Page 2 of 3". */}
-                      <span className="sr-only">
-                        {t("pageBefore", { page: index + 1, pages })}
-                      </span>
-                      {index + 1}
-                      <span className="sr-only">
-                        {t("pageAfter", { page: index + 1, pages })}
-                      </span>
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-            ) : null}
-            <IconButton
-              icon="plus"
-              variant="ghost"
-              label={t("addPage")}
-              disabled={pages >= MAX_PAGES}
-              disabledReason={t("pagesFull", { count: MAX_PAGES })}
-              onClick={() => {
-                dispatch({
-                  type: "addLayoutPage",
-                  slideId: slide.id,
-                  format,
-                });
-                onPage(pages);
-              }}
-            />
-            {pages > 1 ? (
-              <IconButton
-                icon="trash"
-                variant="ghost"
-                label={t("removePage", { page: page + 1 })}
-                disabled={shown.length > 0}
-                disabledReason={t("pageEmpty")}
-                onClick={() => {
-                  dispatch({
-                    type: "removeLayoutPage",
-                    slideId: slide.id,
-                    format,
-                    page,
-                  });
-                  onPage(Math.max(0, page - 1));
-                }}
-              />
-            ) : null}
-          </div>
           <span className="ms-auto shrink-0">
             <Button variant="ghost" size="small" onClick={backToAuto}>
               {t("backToAuto")}
             </Button>
           </span>
+        </div>
+        {/* The pages, a line of their own: "Page 1 of 2", … */}
+        <div className="flex min-w-0 items-center gap-1">
+          {pages > 1 ? (
+            <Tabs
+              value={page}
+              onValueChange={(value) => onPage(Number(value))}
+              className="min-w-0 shrink gap-0"
+            >
+              <TabsList activateOnFocus aria-label={t("pages")}>
+                {Array.from({ length: pages }, (_, index) => (
+                  <TabsTrigger key={index} value={index}>
+                    {t("page", { page: index + 1, pages })}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          ) : null}
+          <IconButton
+            id={addPageId}
+            icon="plus"
+            variant="ghost"
+            label={t("addPage")}
+            disabled={pages >= MAX_PAGES}
+            disabledReason={t("pagesFull", { count: MAX_PAGES })}
+            onClick={() => {
+              dispatch({
+                type: "addLayoutPage",
+                slideId: slide.id,
+                format,
+              });
+              onPage(pages);
+            }}
+          />
+          {pages > 1 ? (
+            <IconButton
+              icon="trash"
+              variant="ghost"
+              label={t("removePage", { page: page + 1 })}
+              disabled={shown.length > 0}
+              disabledReason={t("pageEmpty")}
+              onClick={() => {
+                dispatch({
+                  type: "removeLayoutPage",
+                  slideId: slide.id,
+                  format,
+                  page,
+                });
+                onPage(Math.max(0, page - 1));
+                // The button goes with the page (and the tabs with the
+                // second page): the focus stays in the line, on Add page.
+                globalThis.document?.getElementById(addPageId)?.focus();
+              }}
+            />
+          ) : null}
         </div>
         {review.length > 0 ? (
           <div
@@ -396,7 +395,13 @@ export function CustomFormatEditor({
             document={document}
             format={format}
             warnings={warnings}
-            onShow={(_slideId, widgetId) => {
+            onShow={(slideId, widgetId) => {
+              // Another slide's warning: that slide, with its widget.
+              if (slideId !== slide.id) {
+                dispatch({ type: "selectSlide", slideId });
+                dispatch({ type: "selectWidget", widgetId });
+                return;
+              }
               if (!widgetId) return;
               const placement = custom.placements.find(
                 (entry) => entry.id === widgetId,

@@ -95,6 +95,13 @@ function standHeight(kind: DeviceKind): number {
   return stand ? stand.neck[1] + stand.foot[1] : 0;
 }
 
+/**
+ * The height the label takes under the device: its 12 px gap (`mt-3`) and
+ * its one 16 px line (`leading-4`). A caller that fits a frame into a room
+ * leaves this much for it.
+ */
+export const DEVICE_LABEL_HEIGHT = 28;
+
 /** A length of `share` × the screen's short side (measured, see below). */
 const short = (share: number) => `calc(var(--device-short, 0px) * ${share})`;
 

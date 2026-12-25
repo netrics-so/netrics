@@ -11,11 +11,13 @@ import {
   allFormatsToggle,
   backToAutoButton,
   customizeButton,
+  deviceFrame,
   deviceSelect,
   formatCard,
   formatCards,
   formatTab,
   makePrimaryButton,
+  noticeUndo,
   openStudio,
   stateText,
   studioNotice,
@@ -73,12 +75,16 @@ test("a preview: the device, one page control, Make primary blocked, a format fr
   await formatTab(page, /\b9:16\b/).click();
   const device = deviceSelect(page, locale);
   await expect(device).toHaveText(t.device["tv-portrait"]);
-  await expect(stage.locator(".device-viewport")).toHaveCount(1);
+  // One device, on the stage: the portrait TV.
+  await expect(stage.getByRole("figure")).toHaveCount(1);
+  await expect(
+    deviceFrame(page, new RegExp(`^${t.device["tv-portrait"]} · `)),
+  ).toBeVisible();
   await device.click();
   await page.getByRole("option", { name: t.device.phone, exact: true }).click();
   await expect(device).toHaveText(t.device.phone);
   await expect(
-    stage.getByText(new RegExp(`^${t.device.phone} · 390 × 844$`)),
+    deviceFrame(page, `${t.device.phone} · 390 × 844`),
   ).toBeVisible();
 
   // One page control: the head's stepper, no tabs of the preview's own.
@@ -130,10 +136,99 @@ test("a preview: the device, one page control, Make primary blocked, a format fr
   await expect(
     studioNotice(page, fill(t.backToAutoDone, { ratio: "9:16" })),
   ).toBeVisible();
-  const notice = page.getByTestId("search-pill");
-  await notice
-    .getByRole("button", { name: studio.session.undo, exact: true })
-    .click();
+  await noticeUndo(page, locale).click();
   await expect(head).toBeVisible();
   await expect(backToAutoButton(page, locale)).toBeVisible();
+});
+
+test("a preview by the keyboard only: the head's rows, the page control, the panel, the blockers, Customize, Back to auto and the notice's Undo", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const studio = (locale === "de" ? studioDe : studioEn)
+    .studio as typeof studioEn.studio;
+  const t = studio.formats;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    {
+      headers: { origin: ORIGIN },
+      data: { name: "Keys board", slides: [{ name: "Sales", widgets: cards }] },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  const stage = studioStage(page);
+
+  // The format tabs by their keys: ArrowRight from TV opens 9:16.
+  const tv = formatTab(page, /\b16:9\b/);
+  await tv.focus();
+  await page.keyboard.press("ArrowRight");
+  const portrait = formatTab(page, /\b9:16\b/);
+  await expect(portrait).toBeFocused();
+  await expect(portrait).toHaveAttribute("aria-selected", "true");
+
+  // Tab walks the head, then the second row, then the panel and what
+  // the panel holds, in reading order.
+  const order = [
+    allFormatsToggle(page, locale),
+    deviceSelect(page, locale),
+    customizeButton(page, locale),
+    makePrimaryButton(page, locale),
+    stage.getByRole("button", { name: studio.stage.previousPage, exact: true }),
+    stage.getByRole("button", { name: studio.stage.nextPage, exact: true }),
+    stage.getByRole("tabpanel"),
+    stage.getByRole("link", {
+      name: fill(t.blockedOverflow, { slide: "Sales" }),
+    }),
+    stage.getByRole("button", { name: t.moveOverflow, exact: true }),
+  ];
+  for (const target of order) {
+    await page.keyboard.press("Tab");
+    await expect(target).toBeFocused();
+  }
+  // The stepper by Enter: page 2.
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(order[5]!).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    stage.getByText(fill(studio.stage.page, { page: 2, pages: 2 }), {
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  // Customize by the keyboard: the custom head, the focus on the tab.
+  await customizeButton(page, locale).focus();
+  await page.keyboard.press("Enter");
+  const head = stage.getByText(fill(t.customHead, { ratio: "9:16" }), {
+    exact: true,
+  });
+  await expect(head).toBeVisible();
+  await expect(portrait).toBeFocused();
+
+  // Back to auto by the keyboard: no question, the focus back on the tab.
+  const back = backToAutoButton(page, locale);
+  for (let press = 0; press < 20; press++) {
+    if (await back.evaluate((node) => node === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(head).toHaveCount(0);
+  await expect(portrait).toBeFocused();
+
+  // The notice's Undo by the keyboard (Shift+Tab back to it).
+  const undo = noticeUndo(page, locale);
+  await expect(undo).toBeVisible();
+  for (let press = 0; press < 60; press++) {
+    if (await undo.evaluate((node) => node === document.activeElement)) break;
+    await page.keyboard.press("Shift+Tab");
+  }
+  await expect(undo).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(head).toBeVisible();
 });

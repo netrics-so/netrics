@@ -1,10 +1,7 @@
 "use client";
 
-import { useId } from "react";
-
 import { Button } from "@netrics/ui/components/button";
 import { IssueList } from "@netrics/ui/components/issue-list";
-import { Tooltip } from "@netrics/ui/components/tooltip";
 import type { ScreenFormat } from "@netrics/domain";
 
 import { useConfirmation } from "@/components/confirm-dialog";
@@ -46,8 +43,8 @@ function useBlockerTexts(
  * stage 5, Task 12; spec "Custom formats"): asks ("Make 9:16 the primary
  * format?") and saves. While a slide continues on more pages or hides
  * widgets in that format (the server refuses those too) it is disabled
- * with the blockers as its reason, still focusable; `MakePrimaryBlockers`
- * names them under the head.
+ * with the rule and the number of blocked slides as its reason, still
+ * focusable; `MakePrimaryBlockers` names them under the picture.
  */
 export function MakePrimaryButton({
   format,
@@ -77,14 +74,15 @@ export function MakePrimaryButton({
         variant="ghost"
         size="small"
         disabled={disabled || blocked}
-        {...(blocked
-          ? {
-              disabledReason: [
-                t("makePrimaryBlocked", { ratio }),
-                ...texts.map((entry) => entry.text),
-              ].join(" "),
-            }
-          : {})}
+        // Blocked: the rule and how many slides break it (the list in the
+        // picture names them); else, while a save runs, that it runs.
+        disabledReason={
+          blocked
+            ? `${t("makePrimaryBlocked", { ratio })} ${t("blockedCount", {
+                count: texts.length,
+              })}`
+            : common("saving")
+        }
         onClick={async () => {
           const confirmed = await confirmation.ask({
             title: t("makePrimaryConfirm", { ratio }),
@@ -106,7 +104,8 @@ export function MakePrimaryButton({
 }
 
 /**
- * Why a format cannot be made primary, under the stage head: the
+ * Why a format cannot be made primary, under its picture (in the panel's
+ * scroll, so the device or the canvas keeps its room): the
  * package's `IssueList` naming each slide (an item leads to the slide's
  * row in the rail), and "Move overflow to new slides" when a slide that
  * continues on more pages is among them (#298; it can be undone).
@@ -131,8 +130,8 @@ export function MakePrimaryBlockers({
   onShowSlide: (slideId: string) => void;
 }) {
   const t = useT("studio.formats");
+  const common = useT("common");
   const texts = useBlockerTexts(document, blockers);
-  const helpId = useId();
   if (texts.length === 0) return null;
   const ratio = formatRatio(format);
   const overflow = blockers.some((blocker) => blocker.reason === "overflow");
@@ -154,20 +153,16 @@ export function MakePrimaryBlockers({
       />
       {overflow ? (
         <span className="w-fit">
-          <Tooltip content={t("moveOverflowHelp", { ratio })}>
-            <Button
-              variant="secondary"
-              size="small"
-              disabled={disabled}
-              aria-describedby={helpId}
-              onClick={onMoveOverflow}
-            >
-              {t("moveOverflow")}
-            </Button>
-          </Tooltip>
-          <span id={helpId} className="sr-only">
-            {t("moveOverflowHelp", { ratio })}
-          </span>
+          <Button
+            variant="secondary"
+            size="small"
+            disabled={disabled}
+            disabledReason={common("saving")}
+            description={t("moveOverflowHelp", { ratio })}
+            onClick={onMoveOverflow}
+          >
+            {t("moveOverflow")}
+          </Button>
         </span>
       ) : null}
     </div>

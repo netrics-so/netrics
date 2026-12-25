@@ -36,7 +36,13 @@ export function ButtonStates() {
             </Button>
           </GalleryState>
           <GalleryState caption={s("focused")}>
-            <Button variant="secondary" data-force-focus>
+            {/* With a description: a tooltip on hover and focus, and
+                read as its description (hidden, so no picture changes). */}
+            <Button
+              variant="secondary"
+              data-force-focus
+              description={t("docs")}
+            >
               {t("secondary")}
             </Button>
           </GalleryState>

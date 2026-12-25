@@ -928,6 +928,11 @@ section `editor-parts` shows each state.
 - A ghost `Button` with `tone="danger"` is a destructive action beside a
   quiet one ("Delete widget" beside "Done"): the danger colour with a
   danger-tinted hover, as a menu's danger row; `data-tone`.
+- `Button`'s `description` ("Arrange 9:16 by hand", stage 5, Task 12)
+  says what it does in a few words: a tooltip on hover and keyboard
+  focus while it is enabled (with the `Kbd` of its `shortcut`, if any),
+  and its accessible description, so the words are never in the tooltip
+  only. Not with `asChild`.
 - A `Button` or `IconButton` that becomes disabled with a reason, or
   enabled again, stays the same element: the focus stays on it (Save
   while saving, Undo while a save runs).

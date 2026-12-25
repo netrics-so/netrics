@@ -375,8 +375,8 @@ describe("previews in the stage (Task 12)", () => {
 
   it("a warning's item opens the primary format with the widget selected", async () => {
     // A text too long for its card in 9:16 (one column wide there).
-    const long: DashboardWidget = {
-      ...cards[0]!,
+    const long = {
+      ...(cards[0] as Extract<DashboardWidget, { type: "text" }>),
       id: ID(150),
       x: 0,
       y: 0,

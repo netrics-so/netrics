@@ -157,10 +157,12 @@ describe("FormatOverview", () => {
     // Each shows its device's screen, a picture only.
     expect(list.querySelectorAll(".device-screen")).toHaveLength(6);
     expect(list.querySelector('[data-device="tv-portrait"]')).not.toBeNull();
-    for (const media of list.querySelectorAll(
-      '[data-slot="media-card-media"] > div',
-    ))
-      expect(media.hasAttribute("inert")).toBe(true);
+    // The pictures are out of the tab order and hidden from assistive
+    // technology: the card's button names them.
+    for (const figure of list.querySelectorAll("figure")) {
+      expect(figure.closest("[inert]")).not.toBeNull();
+      expect(figure.closest('[aria-hidden="true"]')).not.toBeNull();
+    }
   });
 
   it("speaks German", async () => {

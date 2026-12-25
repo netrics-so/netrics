@@ -6,7 +6,6 @@ import { SCREEN_FORMATS, type ScreenFormat } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { Select } from "@netrics/ui/components/select";
-import { Tooltip } from "@netrics/ui/components/tooltip";
 import { cn } from "@netrics/ui/lib/cn";
 
 import {
@@ -237,27 +236,24 @@ export function StageRegion() {
                 ) : null}
                 {preview && other ? (
                   <span className="shrink-0">
-                    <Tooltip
-                      content={formatsT("customizeHelp", {
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      description={formatsT("customizeHelp", {
                         ratio: formatRatio(other),
                       })}
+                      onClick={() => {
+                        dispatch({
+                          type: "customizeFormat",
+                          slideId: slide.id,
+                          format: other,
+                        });
+                        formatDispatch({ type: "page", page: 0 });
+                        focusTab();
+                      }}
                     >
-                      <Button
-                        variant="secondary"
-                        size="small"
-                        onClick={() => {
-                          dispatch({
-                            type: "customizeFormat",
-                            slideId: slide.id,
-                            format: other,
-                          });
-                          formatDispatch({ type: "page", page: 0 });
-                          focusTab();
-                        }}
-                      >
-                        {formatsT("customize")}
-                      </Button>
-                    </Tooltip>
+                      {formatsT("customize")}
+                    </Button>
                   </span>
                 ) : null}
                 {other && !formatView.overview ? (

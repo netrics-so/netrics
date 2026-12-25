@@ -8,6 +8,7 @@ import type {
   ThemeTokens,
 } from "@netrics/domain";
 import {
+  DEVICE_LABEL_HEIGHT,
   DEVICE_STAND_HEIGHT,
   DeviceFrame,
   type DeviceOrientation,
@@ -59,9 +60,6 @@ import { slideTargetId, widgetTargetId } from "../studio-targets";
 /** Stage pixels a preview may use until the stage is measured. */
 const FALLBACK_AVAILABLE: ScreenSize = { width: 760, height: 520 };
 
-/** The label under a frame: its 12 px gap and its 16 px line. */
-export const FRAME_LABEL_ROOM = 28;
-
 /**
  * Whole pixels the stand and the label may take beyond their shares
  * (the package rounds the stand's foot up to 2 px, the screen's size is
@@ -96,7 +94,7 @@ export function frameRoom(
   const height = Math.max(
     0,
     room.height -
-      (label ? FRAME_LABEL_ROOM : 0) -
+      (label ? DEVICE_LABEL_HEIGHT : 0) -
       (stand > 0 ? FRAME_SLACK : 0),
   );
   return {

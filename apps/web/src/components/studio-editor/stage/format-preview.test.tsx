@@ -5,6 +5,7 @@ import type { DashboardWidget } from "@netrics/contracts";
 import { BUILTIN_THEMES, type FormatWarningItem } from "@netrics/domain";
 import {
   DEVICE_BEZELS,
+  DEVICE_LABEL_HEIGHT,
   DEVICE_STAND_HEIGHT,
 } from "@netrics/ui/components/device-frame";
 
@@ -23,7 +24,6 @@ import { click, settle, stubLayout } from "../rail/test-dom";
 import { widgetTargetId } from "../studio-targets";
 import {
   DeviceScreen,
-  FRAME_LABEL_ROOM,
   FormatPreview,
   FormatWarnings,
   availableFor,
@@ -206,10 +206,10 @@ describe("the device screen (call 28)", () => {
         <i />
       </DeviceScreen>,
     ).split("<i>")[0]!;
-    expect(html).toContain(`data-slot="device-bezel"`);
+    // The figure, its bezel, then the screen as it is.
     expect(html).toMatch(
       new RegExp(
-        `data-slot="device-bezel"[^>]*>${screen.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+        `<figure[^>]*><div[^>]*>${screen.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
       ),
     );
   });
@@ -245,7 +245,9 @@ describe("the frame around the screen", () => {
         const where = `${device.id} in ${room.width} × ${room.height}`;
         expect(layout.width, where).toBeLessThanOrEqual(room.width);
         expect(
-          layout.height + Math.max(stand, stand > 0 ? 2 : 0) + FRAME_LABEL_ROOM,
+          layout.height +
+            Math.max(stand, stand > 0 ? 2 : 0) +
+            DEVICE_LABEL_HEIGHT,
           where,
         ).toBeLessThanOrEqual(room.height + 0.01);
       }
@@ -308,8 +310,13 @@ describe("FormatPreview", () => {
   it("a warning's item selects the widget in the primary format", async () => {
     const shown = vi.fn();
     ({ unmount } = await mountI18n(preview({ target: "9x16" }, shown)));
-    const list = document.querySelector('[data-slot="issue-list"]')!;
-    expect(list.getAttribute("role")).toBe("group");
+    const list = [
+      ...document.querySelectorAll<HTMLElement>('[role="group"]'),
+    ].find(
+      (group) =>
+        document.getElementById(group.getAttribute("aria-labelledby") ?? "")
+          ?.textContent === "Readability in 9:16",
+    )!;
     const item = [...list.querySelectorAll("a")].find(
       (link) => link.textContent === "Sales: Text: the text is cut off.",
     )!;
@@ -348,7 +355,7 @@ describe("FormatPreview", () => {
   it("says when a format reads well", () => {
     const html = renderI18n(preview({ target: "21x9" }));
     expect(html).toContain("Everything reads well in this format.");
-    expect(html).not.toContain('data-slot="issue-list"');
+    expect(html).not.toContain("Readability in");
   });
 });
 

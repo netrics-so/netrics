@@ -175,13 +175,9 @@ describe("CustomFormatEditor", () => {
     expect(html).toContain('data-format="9x16"');
     expect(html).toContain("9:16 arranged by hand for this slide");
     expect(html).toMatch(/role="tablist"[^>]*aria-label="Pages"/);
-    // Each page tab shows its number; its name is "Page 1 of 2".
-    expect(html).toMatch(
-      /aria-selected="true"[^>]*><span class="sr-only">Page <\/span>1<span class="sr-only"> of 2<\/span>/,
-    );
-    expect(html).toContain(
-      '<span class="sr-only">Page </span>2<span class="sr-only"> of 2</span>',
-    );
+    // Each page tab reads "Page 1 of 2", its name too.
+    expect(html).toMatch(/aria-selected="true"[^>]*>Page 1 of 2</);
+    expect(html).toMatch(/role="tab"[^>]*>Page 2 of 2</);
     expect(html).toContain('aria-label="Add page"');
     expect(html).toContain('aria-label="Remove page 1"');
     expect(html).toContain(">Back to auto<");
@@ -366,6 +362,101 @@ describe("CustomFormatEditor in a document", () => {
     await click(remove);
     await settle(20);
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("Remove page on an empty page keeps the focus in the pages' line, on Add page", async () => {
+    // Page 2 holds nothing: card 16 is moved onto page 1's place.
+    const emptied = {
+      ...custom,
+      placements: custom.placements.map((placement) =>
+        placement.page === 1 ? { ...placement, hidden: true } : placement,
+      ),
+    };
+    const dispatch = vi.fn();
+    ({ unmount } = await mountI18n(
+      <CustomFormatEditor
+        slide={{ ...slide, layouts: [toSlideLayout("9x16", emptied)] }}
+        format="9x16"
+        primaryFormat="16x9"
+        page={1}
+        document={document_}
+        settings={document_.settings}
+        tokens={BUILTIN_THEMES.netrics_dark.tokens}
+        env={env}
+        selectedWidgetId={null}
+        widgetsWithProblems={new Set()}
+        warnings={new Map()}
+        panelId="stage"
+        dispatch={dispatch}
+        onPage={noop}
+        notifyRemoval={noop}
+      />,
+    ));
+    const remove = buttonLabelled("Remove page 2")!;
+    expect(remove.getAttribute("aria-disabled")).toBeNull();
+    remove.focus();
+    await click(remove);
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "removeLayoutPage",
+      slideId: ID(2),
+      format: "9x16",
+      page: 1,
+    });
+    expect(document.activeElement).toBe(buttonLabelled("Add page"));
+  });
+
+  it("another slide's warning selects that slide and its widget", async () => {
+    const other: StudioSlide = {
+      ...slide,
+      id: ID(3),
+      name: "Costs",
+      widgets: [text(21, 0, 0)],
+      layouts: [],
+    };
+    const dispatch = vi.fn();
+    ({ unmount } = await mountI18n(
+      <CustomFormatEditor
+        slide={slide}
+        format="9x16"
+        primaryFormat="16x9"
+        page={0}
+        document={{ ...document_, slides: [slide, other] }}
+        settings={document_.settings}
+        tokens={BUILTIN_THEMES.netrics_dark.tokens}
+        env={env}
+        selectedWidgetId={null}
+        widgetsWithProblems={new Set()}
+        warnings={
+          new Map([
+            [
+              ID(3),
+              [
+                {
+                  format: "9x16" as const,
+                  code: "text_cut" as const,
+                  severity: "attention" as const,
+                  widgetId: ID(21),
+                  pages: null,
+                  rows: null,
+                },
+              ],
+            ],
+          ])
+        }
+        panelId="stage"
+        dispatch={dispatch}
+        onPage={noop}
+        notifyRemoval={noop}
+      />,
+    ));
+    const link = [...document.querySelectorAll("a")].find((anchor) =>
+      anchor.textContent?.startsWith("Costs:"),
+    )!;
+    await click(link);
+    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
+      { type: "selectSlide", slideId: ID(3) },
+      { type: "selectWidget", widgetId: ID(21) },
+    ]);
   });
 
   it("Add page adds one and shows it", async () => {

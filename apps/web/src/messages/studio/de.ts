@@ -570,8 +570,6 @@ export const studioDe: Catalog<typeof studioEn> = {
         "Die Dashboard-Seite auf Smartphones und Tablets: jede Folie als Abschnitt, in Lesereihenfolge.",
       pages: "Seiten",
       page: "Seite {page} von {pages}",
-      pageBefore: "Seite ",
-      pageAfter: " von {pages}",
       announce:
         "{name} {ratio}{pages, plural, =1 {} other {, Seite {page} von {pages}}}",
       announceScroll: "Scroll-Ansicht, {device}",
@@ -623,6 +621,8 @@ export const studioDe: Catalog<typeof studioEn> = {
         "Damit {ratio} das primäre Format werden kann, muss dort jede Folie auf eine Seite passen und jedes Widget angezeigt werden.",
       blockedOverflow: "{slide} hat Widgets, die nicht passen.",
       blockedHidden: "{slide} blendet Widgets aus.",
+      blockedCount:
+        "{count, plural, one {# Folie verhindert das; sie steht unter dem Bild.} other {# Folien verhindern das; sie stehen unter dem Bild.}}",
       moveOverflow: "Überlauf auf neue Folien verschieben",
       moveOverflowHelp:
         "Jede Seite nach der ersten wird eine neue Folie direkt nach ihrer Folie, mit den Widgets, die diese Seite in {ratio} zeigt. Das lässt sich rückgängig machen.",

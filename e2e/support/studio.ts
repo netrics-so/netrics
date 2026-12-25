@@ -480,3 +480,21 @@ export function formatCard(page: Page, locale: Locale, name: string): Locator {
     name: new RegExp(`^${escaped}(,|$)`),
   });
 }
+
+/**
+ * A device preview's frame, a figure named by its label ("Portrait TV ·
+ * 1,080 × 1,920"); a RegExp for a name in either language.
+ */
+export function deviceFrame(page: Page, name: string | RegExp): Locator {
+  return studioStage(page).getByRole("figure", {
+    name,
+    ...(typeof name === "string" ? { exact: true } : {}),
+  });
+}
+
+/** The Undo of the notice a removal raised (in the shell's search pill). */
+export function noticeUndo(page: Page, locale: Locale): Locator {
+  return page
+    .getByTestId("search-pill")
+    .getByRole("button", { name: studio(locale).session.undo, exact: true });
+}

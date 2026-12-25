@@ -561,8 +561,6 @@ export const studioEn = {
         "The dashboard page on phones and tablets: every slide as a section, in reading order.",
       pages: "Pages",
       page: "Page {page} of {pages}",
-      pageBefore: "Page ",
-      pageAfter: " of {pages}",
       announce:
         "{name} {ratio}{pages, plural, =1 {} other {, page {page} of {pages}}}",
       announceScroll: "Scroll view, {device}",
@@ -611,6 +609,8 @@ export const studioEn = {
         "To make {ratio} the primary format, every slide must fit on one page there with every widget shown.",
       blockedOverflow: "{slide} has widgets that do not fit.",
       blockedHidden: "{slide} hides widgets.",
+      blockedCount:
+        "{count, plural, one {# slide keeps it from that; it is listed under the picture.} other {# slides keep it from that; they are listed under the picture.}}",
       moveOverflow: "Move overflow to new slides",
       moveOverflowHelp:
         "Every page after the first becomes a new slide right after its slide, with the widgets that page shows in {ratio}. You can undo this.",
