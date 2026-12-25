@@ -14,6 +14,7 @@ import { accessibleDescription, allByRole, byRole } from "@/test/roles";
 import { initialStudioState } from "@/lib/studio-document";
 import type { GaugeWidget } from "@/lib/studio-gauge";
 import { studioEn } from "@/messages/studio/en";
+import { workspaceEn } from "@/messages/workspace/en";
 
 import { GoalFields } from "../goal-fields";
 import { MetricDataFields } from "../inspector/fields/metric-fields";
@@ -34,6 +35,7 @@ import {
  */
 
 const t = studioEn.studio.states;
+const retryText = workspaceEn.workspace.routeStates.retry;
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const noop = () => undefined;
