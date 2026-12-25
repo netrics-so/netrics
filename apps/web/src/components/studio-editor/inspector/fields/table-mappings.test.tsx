@@ -8,7 +8,7 @@ import type {
 
 import { mountI18n } from "@/lib/i18n/test-render";
 import { click } from "@/test/interact";
-import { byRole, queryByRole } from "@/test/roles";
+import { accessibleDescription, byRole, queryByRole } from "@/test/roles";
 
 import {
   choicesOf,
@@ -117,6 +117,26 @@ describe("shared filters on a table (#947, ADR 0032 §4)", () => {
 });
 
 describe("which shared filters apply", () => {
+  it("a fixed scope cannot be turned off, and says why", async () => {
+    mounted = await mountI18n(
+      <MeasureExclusions
+        filters={[
+          { ...filters[0]!, fixedValue: { kind: "values", values: ["DE"] } },
+        ]}
+        exclusions={[]}
+        onChange={() => {}}
+      />,
+    );
+    const country = byRole("checkbox", "Country");
+    expect(
+      country.getAttribute("aria-disabled") ??
+        country.getAttribute("data-disabled"),
+    ).not.toBeNull();
+    expect(accessibleDescription(country)).toContain(
+      "A fixed scope always applies.",
+    );
+  });
+
   it("turns one off with a reason, and back on", async () => {
     let exclusions: DashboardFilterExclusion[] = [];
     mounted = await mountI18n(

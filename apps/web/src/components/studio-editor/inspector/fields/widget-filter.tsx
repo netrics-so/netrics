@@ -70,12 +70,15 @@ function emptyDraft(draft: ExpressionDraft): boolean {
  * and it outlives a reselection): Apply takes it, Discard drops it.
  */
 export function WidgetFilterField({
+  widgetId,
   fields,
   published,
   held,
   onHeld,
   onApply,
 }: {
+  /** Its widget: an issue about the unapplied filter leads here. */
+  widgetId: string;
   /** What the filter may name: the source's fields, by name. */
   fields: readonly DataField[];
   published: DataExpression | undefined;
@@ -145,7 +148,7 @@ export function WidgetFilterField({
     onHeld(undefined);
   };
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div id={widgetFilterId(widgetId)} className="flex min-w-0 flex-col gap-2">
       <ExpressionField
         label={t("filter")}
         target="condition"
@@ -186,6 +189,14 @@ export function WidgetFilterField({
       ) : null}
     </div>
   );
+}
+
+/**
+ * The element an issue about a widget's unapplied filter leads to: the
+ * filter's first control (the rows-or-formula switch) takes the focus.
+ */
+export function widgetFilterId(widgetId: string): string {
+  return `widget-filter-${widgetId}`;
 }
 
 /** A model's dimensions as the fields a filter may name. */

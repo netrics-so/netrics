@@ -43,6 +43,7 @@ function Field({
   held = draft;
   return (
     <WidgetFilterField
+      widgetId="w"
       fields={fields}
       published={published}
       held={draft}

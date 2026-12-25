@@ -232,10 +232,13 @@ describe("review 2 of #1014", () => {
   it("never falls back to the latest fields for an unresolved pin", async () => {
     // Version 5 is not among the published ones.
     mounted = await pinnedTo(PREPARED, 5, [version(3, { kept: ["team"] })]);
-    expect(byRole("alert").textContent).toBe(
+    // The Data fields and the View (Style tab) both say why, each with
+    // Try again; nothing that reads the fields is offered.
+    expect(allByRole("alert").map((alert) => alert.textContent)).toEqual([
       "The fields of version 5 could not be loaded. Try again, or choose another version.",
-    );
-    expect(queryByRole("button", "Try again")).not.toBeNull();
+      "The fields of version 5 could not be loaded. Try again, or choose another version.",
+    ]);
+    expect(allByRole("button", "Try again")).toHaveLength(2);
     expect(queryByRole("combobox", "Field")).toBeNull();
     expect(hasText("Group by")).toBe(false);
     // No View either: the line's rule reads the fields.
@@ -247,7 +250,7 @@ describe("review 2 of #1014", () => {
       [version(3, { kept: ["team"] })],
       "de",
     );
-    expect(byRole("alert").textContent).toContain(
+    expect(allByRole("alert")[0]!.textContent).toContain(
       "Die Felder von Version 5 konnten nicht geladen werden.",
     );
   });

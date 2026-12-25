@@ -201,6 +201,7 @@ export function FormatField({
   text,
   onTextChange,
   currencyId,
+  groupLabel,
 }: {
   label?: string;
   value: FieldFormat | null | undefined;
@@ -224,6 +225,11 @@ export function FormatField({
   text?: string;
   /** The currency box's id: an issue that names its text leads to it. */
   currencyId?: string;
+  /**
+   * The fieldset's name where several formats stand together (a format per
+   * measure): its parts are then told apart ("Revenue", "Decimal places").
+   */
+  groupLabel?: string;
 }) {
   const t = useT("data");
   const choice = formatChoice(value);
@@ -235,6 +241,7 @@ export function FormatField({
     // `data-format-editor` is the hook of reportInvalidFormat (legacy
     // file), not a style: Done and Save stop on a partial currency code.
     <fieldset
+      {...(groupLabel ? { "aria-label": groupLabel } : {})}
       data-slot="format-field"
       className="data-format-editor m-0 grid min-w-0 gap-4 border-0 p-0"
       disabled={disabled}

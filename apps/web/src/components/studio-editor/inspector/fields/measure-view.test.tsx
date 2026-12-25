@@ -338,6 +338,9 @@ describe("the View control (spec: Value, Line, Bars, Table with icons)", () => {
         accessibleName(radio),
       ),
     ).toEqual(["Value", "Line", "Bars", "Table"]);
+    // Icon segments (304 px): named, no text of their own.
+    for (const radio of allByRole("radio", undefined, group))
+      expect(radio.textContent?.trim()).toBe("");
     await click(byRole("radio", "Table", group));
     expect(chosen).toEqual(["table"]);
   });

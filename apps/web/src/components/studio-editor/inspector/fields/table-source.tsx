@@ -28,6 +28,8 @@ import {
 } from "@/lib/studio-tables";
 import type { StudioConnection } from "@/lib/studio-widgets";
 
+import { useUnfinishedRegistry } from "../../context/studio-context";
+import { moveFormatTexts } from "./measure-formats";
 import { GroupByField, LimitField } from "./measure-query";
 import type { MeasureFieldsProps } from "./measure-source";
 import { InteractionField, limitForView, ViewField } from "./measure-view";
@@ -119,6 +121,7 @@ export function TableSourceSummary({
         <ConnectorMark
           name={connection.connector?.name ?? connection.name}
           logo={connection.connector?.logo ?? null}
+          tile
         />
       ) : null}
       <span className="min-w-0 break-words">
@@ -146,6 +149,7 @@ export function TableMeasureDataFields({
   const t = useT("data.dashboard");
   const { filters, dispatch } = props;
   const pick = useTablePickScope();
+  const registry = useUnfinishedRegistry();
   const { binding, table, model, update, loaded } = pick;
   const view = widget.options.view;
   const at = { widgetId: widget.id, slideId: props.slideId };
@@ -194,20 +198,7 @@ export function TableMeasureDataFields({
         </TextLink>
       </p>
       {pick.unresolved ? (
-        pick.pin === "loading" ? (
-          <p role="status" className="m-0 text-[13px] leading-5 text-ink-muted">
-            {t("table.pinLoading", { version: binding.table.version! })}
-          </p>
-        ) : (
-          <div className="flex min-w-0 flex-col items-start gap-2">
-            <p role="alert" className="m-0 text-[13px] leading-5 text-bad">
-              {t("table.pinFailed", { version: binding.table.version! })}
-            </p>
-            <Button size="small" variant="secondary" onClick={loaded.retry}>
-              {t("retry")}
-            </Button>
-          </div>
-        )
+        <TablePinStatus />
       ) : (
         <>
           <TableValuesField
@@ -229,7 +220,14 @@ export function TableMeasureDataFields({
             onAdd={() =>
               update({ values: [...binding.values, { op: "count" }] })
             }
-            onRemove={(index) =>
+            onRemove={(index) => {
+              // Its held code goes with it; later values' move up.
+              moveFormatTexts(
+                registry,
+                widget.id,
+                index,
+                binding.values.length,
+              );
               update(
                 {
                   values: binding.values.filter(
@@ -242,8 +240,8 @@ export function TableMeasureDataFields({
                   index,
                   binding.values.length,
                 ),
-              )
-            }
+              );
+            }}
           />
           <GroupByField
             view={view}
@@ -297,6 +295,7 @@ export function TableMeasureDataFields({
             }}
           />
           <WidgetFilterField
+            widgetId={widget.id}
             key={tableRefKey(binding.table.ref)}
             fields={fields.filter((field) =>
               refs.some((ref) => ref.id === field.id),
@@ -339,10 +338,38 @@ export function TableMeasureDataFields({
   );
 }
 
+/**
+ * Why nothing that depends on a pinned version's fields is offered: they
+ * are loading, or could not be loaded (with Try again).
+ */
+export function TablePinStatus() {
+  const t = useT("data.dashboard");
+  const { binding, pin, loaded } = useTablePickScope();
+  const version = binding.table.version!;
+  if (pin === "loading")
+    return (
+      <p role="status" className="m-0 text-[13px] leading-5 text-ink-muted">
+        {t("table.pinLoading", { version })}
+      </p>
+    );
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-2">
+      <p role="alert" className="m-0 text-[13px] leading-5 text-bad">
+        {t("table.pinFailed", { version })}
+      </p>
+      <Button size="small" variant="secondary" onClick={loaded.retry}>
+        {t("retry")}
+      </Button>
+    </div>
+  );
+}
+
 /** A table-bound widget's View: a line needs a date or timestamp field. */
 export function TableViewField({ widget }: { widget: TableMeasureWidget }) {
   const { binding, table, update, unresolved } = useTablePickScope();
-  if (unresolved) return null;
+  // Nothing to choose from until the pinned version's fields are known:
+  // the Style tab says why, as the Data tab does.
+  if (unresolved) return <TablePinStatus />;
   return (
     <ViewField
       view={widget.options.view}

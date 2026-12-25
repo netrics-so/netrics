@@ -10,9 +10,16 @@ import { connectorInitials, logoDataUri } from "@/lib/sources";
 export function ConnectorMark({
   name,
   logo,
+  tile = false,
 }: {
   name: string;
   logo?: string | null;
+  /**
+   * Draws the initials on a tile of their own, for a slot that has none
+   * (a Combobox option's `leading`, a line of text); a DataTableName's
+   * icon tile draws its own.
+   */
+  tile?: boolean;
 }) {
   // Logos are drawn for light backgrounds: in the dark theme they sit on
   // a light plate (ink is the light colour there).
@@ -30,12 +37,21 @@ export function ConnectorMark({
         />
       </span>
     );
-  return (
+  const initials = (
     <span
       aria-hidden="true"
       className="text-[11px] leading-none font-bold text-ink-muted select-none"
     >
       {connectorInitials(name)}
+    </span>
+  );
+  if (!tile) return initials;
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-7 place-items-center rounded-small bg-fill"
+    >
+      {initials}
     </span>
   );
 }

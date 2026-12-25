@@ -200,6 +200,7 @@ export function MeasureSourceField({
         <ConnectorMark
           name={connection?.connector?.name ?? connection?.name ?? table.name}
           logo={connection?.connector?.logo ?? null}
+          tile
         />
       ),
       ...(table.rowLimitExceeded
@@ -214,7 +215,7 @@ export function MeasureSourceField({
       value: `model:${model.modelId}`,
       label: model.modelName,
       group: t("models"),
-      leading: <ConnectorMark name={model.modelName} />,
+      leading: <ConnectorMark name={model.modelName} tile />,
     })),
     // Connector data, manual tables, then preparations, each by name.
     ...(["source", "manual", "prepared"] as const).flatMap((kind) =>
@@ -370,6 +371,7 @@ export function ModelMeasureDataFields({
         />
       ) : null}
       <WidgetFilterField
+        widgetId={widget.id}
         key={widget.binding.modelId}
         fields={dimensionFields(model)}
         published={widget.binding.filter}

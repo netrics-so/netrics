@@ -2,6 +2,7 @@
 
 import { Checkbox } from "@netrics/ui/components/checkbox";
 import { Field } from "@netrics/ui/components/field";
+import { Select } from "@netrics/ui/components/select";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
 import { Fragment } from "react";
@@ -14,7 +15,6 @@ import {
 
 import { useT } from "@/lib/i18n/client";
 import type { BindableTable } from "@/lib/studio-tables";
-import { KeptSelect } from "./kept-select";
 
 /*
  * How the dashboard's shared filters meet a measure widget (spec "Per
@@ -65,7 +65,7 @@ export function TableFilterMappings({
         );
         return (
           <Field key={filter.id} label={filter.name}>
-            <KeptSelect
+            <Select
               value={fieldId ?? NONE}
               aria-invalid={(!mapped && !excluded) || undefined}
               options={[
@@ -130,6 +130,7 @@ export function MeasureExclusions({
   onChange: (value: DashboardFilterExclusion[]) => void;
 }) {
   const t = useT("data.dashboard");
+  const fields = useT("studio.fields.measure");
   if (!filters.length) return null;
   return (
     <FieldGroup label={t("applicability")} description={t("applicabilityHint")}>
@@ -145,6 +146,7 @@ export function MeasureExclusions({
               disabled={
                 filter.fixedValue !== undefined && filter.fixedValue !== null
               }
+              disabledReason={fields("fixedScope")}
               onCheckedChange={(checked) =>
                 onChange(
                   checked

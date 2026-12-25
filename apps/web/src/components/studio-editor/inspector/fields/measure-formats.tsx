@@ -4,7 +4,12 @@ import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { useSyncExternalStore } from "react";
 
 import type { DashboardWidget } from "@netrics/contracts";
-import { fieldFits, type DataType, type FieldFormat } from "@netrics/domain";
+import {
+  fieldFits,
+  tableMeasureIds,
+  type DataType,
+  type FieldFormat,
+} from "@netrics/domain";
 
 import {
   FormatField,
@@ -14,7 +19,10 @@ import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
 
 import { useUnfinishedRegistry } from "../../context/studio-context";
-import type { UnfinishedText } from "../../session/unfinished-texts";
+import type {
+  UnfinishedText,
+  UnfinishedTexts,
+} from "../../session/unfinished-texts";
 
 type MeasureOptions = Extract<DashboardWidget, { type: "measure" }>["options"];
 
@@ -29,6 +37,55 @@ export function formatTextKey(widgetId: string, measureId: string): string {
 /** The id of a measure format's currency box (an issue leads to it). */
 export function currencyBoxId(widgetId: string, measureId: string): string {
   return `measure-currency-${widgetId}-${measureId}`;
+}
+
+/**
+ * Whether a measure widget still shows the currency box of `measureId`:
+ * it shows that measure (a model's measure id, or a table value's
+ * `m<index>`) and its own format is an amount of money.
+ */
+export function currencyShown(widget: unknown, measureId: string): boolean {
+  const measure = widget as {
+    type?: string;
+    binding?: { measureIds?: readonly string[]; values?: readonly unknown[] };
+    options?: { formats?: Record<string, { kind?: string }> };
+  };
+  if (measure.type !== "measure") return false;
+  const shown = measure.binding?.measureIds
+    ? measure.binding.measureIds.includes(measureId)
+    : tableMeasureIds(measure.binding?.values ?? []).includes(measureId);
+  return shown && measure.options?.formats?.[measureId]?.kind === "currency";
+}
+
+/**
+ * Moves the held currency codes of a table-bound widget's values when the
+ * value at `index` of `count` is removed, as `optionsWithoutValue` moves
+ * their formats: the removed value's code goes, later ones move up.
+ */
+export function moveFormatTexts(
+  registry: UnfinishedTexts | null,
+  widgetId: string,
+  index: number,
+  count: number,
+): void {
+  if (!registry) return;
+  const ids = tableMeasureIds(Array.from({ length: count }));
+  const held = ids.map(
+    (id) =>
+      registry.items.find((item) => item.key === formatTextKey(widgetId, id)) ??
+      null,
+  );
+  for (const id of ids) registry.clear(formatTextKey(widgetId, id));
+  held.forEach((entry, at) => {
+    if (!entry || at === index) return;
+    const id = ids[at > index ? at - 1 : at]!;
+    registry.set({
+      ...entry,
+      key: formatTextKey(widgetId, id),
+      fieldId: currencyBoxId(widgetId, id),
+      live: (widget) => currencyShown(widget, id),
+    });
+  });
 }
 
 /**
@@ -119,6 +176,7 @@ export function MeasureFormats({
                 : t("defaultFormat")
             }
             currencyId={boxId}
+            groupLabel={measure.name}
             {...(held !== undefined ? { text: held } : {})}
             onChange={(format) => {
               // Another kind has no code: nothing is left unfinished.
@@ -137,6 +195,7 @@ export function MeasureFormats({
                   fieldId: boxId,
                   text,
                   label: fields("currencyOf", { name: measure.name }),
+                  live: (widget) => currencyShown(widget, measure.id),
                 });
             }}
           />

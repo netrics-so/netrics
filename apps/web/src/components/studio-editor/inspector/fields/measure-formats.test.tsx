@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget } from "@netrics/contracts";
 import {
+  parseDataFormula,
   probeModelMeasures,
   type DataField,
   type SemanticModelDefinition,
@@ -17,6 +18,7 @@ import { queryByRole } from "@/test/roles";
 import { widgetTargetId } from "../../studio-targets";
 import {
   ID,
+  allByRole,
   byRole,
   click,
   inspector,
@@ -26,7 +28,14 @@ import {
   testDashboard,
   type,
 } from "../test-studio";
-import { currencyBoxId, MeasureFormats } from "./measure-formats";
+import { unfinishedTexts } from "../../session/unfinished-texts";
+import {
+  currencyBoxId,
+  formatTextKey,
+  MeasureFormats,
+  moveFormatTexts,
+} from "./measure-formats";
+import { widgetFilterId } from "./widget-filter";
 
 /*
  * A measure widget's number formats (#959, ADR 0032 §8; web UI redesign,
@@ -179,8 +188,8 @@ describe("a partial currency code in the Studio (spec call 24)", () => {
     },
   } as DashboardWidget;
 
-  it("a partial currency code is an unfinished text and Save refuses with its IssueList item that focuses the field", async () => {
-    // The Studio reads the published models in the browser.
+  /** The Studio reads the published models in the browser. */
+  function stubModels() {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) =>
@@ -194,7 +203,9 @@ describe("a partial currency code in the Studio (spec call 24)", () => {
                     measures: [
                       { id: "revenue", name: "Revenue", type: "decimal" },
                     ],
-                    dimensions: [],
+                    dimensions: [
+                      { id: "store", name: "Store", type: "string" },
+                    ],
                   },
                 ],
               }),
@@ -203,6 +214,28 @@ describe("a partial currency code in the Studio (spec call 24)", () => {
           : new Response("{}", { status: 503 }),
       ),
     );
+  }
+  const bar = () =>
+    document.querySelector<HTMLElement>('[data-testid="studio-bar"]')!;
+  const held = (label: string) =>
+    document.body.textContent?.includes(`Finish or clear “${label}”.`) ?? false;
+  /** The Studio on `widget`, selected, on its `tab`. */
+  async function open(widget: DashboardWidget, tab: "Data" | "Style") {
+    stubModels();
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [widget] }]),
+    ));
+    await settle(20);
+    await click(document.getElementById(widgetTargetId(widget.id))!);
+    await click(byRole("tab", tab, inspector()));
+  }
+  const box = () =>
+    document.getElementById(
+      currencyBoxId(measure.id, "revenue"),
+    ) as HTMLInputElement | null;
+
+  it("a partial currency code is an unfinished text and Save refuses with its IssueList item that focuses the field", async () => {
+    stubModels();
     ({ unmount } = await mountStudio(
       testDashboard([{ id: ID(2), widgets: [measure] }]),
     ));
@@ -213,6 +246,8 @@ describe("a partial currency code in the Studio (spec call 24)", () => {
       currencyBoxId(measure.id, "revenue"),
     ) as HTMLInputElement;
     expect(box.value).toBe("USD");
+    // Its fieldset is named by the measure: its parts are told apart.
+    expect(box.closest('fieldset[aria-label="Revenue"]')).not.toBeNull();
     await type(box, "eu");
     expect(box.value).toBe("EU");
     // Unfinished, the Style tab is marked; the stored code stays USD.
@@ -244,5 +279,125 @@ describe("a partial currency code in the Studio (spec call 24)", () => {
         "Finish or clear “Revenue: currency code”.",
       ),
     ).toBe(false);
+  });
+
+  it("a held code goes with its field: another type, then Save and Done do not wait on it", async () => {
+    await open(measure, "Style");
+    await type(box()!, "eu");
+    await click(byRole("tab", "Data", inspector()));
+    await click(byRole("combobox", "Type", inspector()));
+    await click(byRole("option", /^Text/));
+    expect(byRole("combobox", "Type", inspector()).textContent).toContain(
+      "Text",
+    );
+    await click(byRole("button", "Save", bar()));
+    await settle();
+    expect(held("Revenue: currency code")).toBe(false);
+    // Done deselects: nothing holds the widget.
+    await click(byRole("button", "Done", inspector()));
+    expect(allByRole("tab", "Layout", inspector())).toHaveLength(0);
+  });
+
+  it("Undo with a half-typed code: the box goes with the currency, and nothing is held", async () => {
+    await open(
+      {
+        ...measure,
+        options: {
+          view: "value",
+          limit: 20,
+          formats: { revenue: { kind: "number" } },
+        },
+      } as DashboardWidget,
+      "Style",
+    );
+    await click(byRole("combobox", "Revenue", inspector()));
+    await click(byRole("option", "Amount of money"));
+    await type(box()!, "eu");
+    await click(byRole("button", /^Undo/, bar()));
+    expect(box()).toBeNull();
+    await click(byRole("button", "Save", bar()));
+    await settle();
+    expect(held("Revenue: currency code")).toBe(false);
+  });
+
+  it("an emptied Maximum rows goes with a plain value's rows", async () => {
+    await open(
+      {
+        ...measure,
+        options: { view: "table", limit: 20 },
+      } as DashboardWidget,
+      "Data",
+    );
+    await type(byRole("spinbutton", "Maximum rows", inspector()), "");
+    await click(byRole("tab", "Style", inspector()));
+    await click(byRole("radio", "Value", inspector()));
+    await click(byRole("button", "Save", bar()));
+    await settle();
+    expect(held("Maximum rows")).toBe(false);
+  });
+  it("an unapplied filter's issue leads to the filter", async () => {
+    const store = [
+      { id: "store", name: "Store", type: "string" as const, nullable: true },
+    ];
+    await open(
+      {
+        ...measure,
+        binding: {
+          ...(measure as { binding: object }).binding,
+          filter: parseDataFormula('[Store] = "Web"', store),
+        },
+      } as DashboardWidget,
+      "Data",
+    );
+    await click(byRole("radio", "Formula", inspector()));
+    await type(inspector().querySelector("textarea")!, '[Store] = "App Store"');
+    await click(byRole("button", "Save", bar()));
+    await settle();
+    await click(
+      byRole(
+        "link",
+        "Apply or cancel the filter formula of Revenue (measure).",
+      ),
+    );
+    await settle(50);
+    expect(
+      document.activeElement?.closest(`#${widgetFilterId(measure.id)}`),
+    ).not.toBeNull();
+  });
+});
+
+describe("held codes of a table's values follow their values", () => {
+  it("removing a value drops its code and moves later ones up", () => {
+    const registry = unfinishedTexts();
+    const W = ID(11);
+    const at = {
+      widgetId: W,
+      slideId: null,
+      tab: "style" as const,
+      label: "x",
+    };
+    registry.set({
+      ...at,
+      key: formatTextKey(W, "v2"),
+      fieldId: "",
+      text: "EU",
+    });
+    registry.set({
+      ...at,
+      key: formatTextKey(W, "v3"),
+      fieldId: "",
+      text: "GB",
+    });
+    moveFormatTexts(registry, W, 0, 3);
+    expect(
+      registry.items.map((item) => [item.key, item.text, item.fieldId]),
+    ).toEqual([
+      [formatTextKey(W, "v1"), "EU", currencyBoxId(W, "v1")],
+      [formatTextKey(W, "v2"), "GB", currencyBoxId(W, "v2")],
+    ]);
+    moveFormatTexts(registry, W, 0, 2);
+    expect(registry.items.map((item) => [item.key, item.text])).toEqual([
+      [formatTextKey(W, "v1"), "GB"],
+    ]);
   });
 });

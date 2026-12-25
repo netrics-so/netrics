@@ -254,6 +254,23 @@ export function GroupByField({
 }
 
 /**
+ * Whether a measure widget shows "Maximum rows": a plain value has no
+ * rows; a split value, a table and a chart do.
+ */
+export function limitShown(widget: unknown): boolean {
+  const measure = widget as {
+    type?: string;
+    options?: { view?: string };
+    binding?: { groupBy?: readonly string[] };
+  };
+  return (
+    measure.type === "measure" &&
+    (measure.options?.view !== "value" ||
+      (measure.binding?.groupBy?.length ?? 0) > 0)
+  );
+}
+
+/**
  * "Maximum rows" (`NumberField`, 1 to 1,000): a text it does not take is
  * held as unfinished (Save refuses), and survives a reselection.
  */
@@ -272,7 +289,13 @@ export function LimitField({
   const number = useNumberText({
     key: `field:${at.widgetId}:limit`,
     value,
-    at: { ...at, tab: "data", fieldId: id, label: data("limit") },
+    at: {
+      ...at,
+      tab: "data",
+      fieldId: id,
+      label: data("limit"),
+      live: limitShown,
+    },
   });
   return (
     <Field label={data("limit")}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { Field } from "@netrics/ui/components/field";
+import { Select } from "@netrics/ui/components/select";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { useId } from "react";
 
@@ -22,7 +23,6 @@ import {
 } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
-import { KeptSelect } from "./kept-select";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 type MeasureWidget = Extract<DashboardWidget, { type: "measure" }>;
@@ -257,6 +257,9 @@ export function ViewField({
         value: entry.view,
         label: t(`views.${entry.view}`),
         icon: entry.icon,
+        // Icon segments, named by their label and its tooltip: four
+        // labelled segments do not fit the 304 px inspector.
+        labelHidden: true,
         disabled: entry.view === "line" && off,
       }))}
       onValueChange={(next) => onView(next as MeasureView)}
@@ -320,7 +323,7 @@ export function InteractionField({
                 : t("interactionUnavailable"),
           })}
     >
-      <KeptSelect
+      <Select
         id={`${id}-interaction`}
         value={current ?? NONE}
         options={[

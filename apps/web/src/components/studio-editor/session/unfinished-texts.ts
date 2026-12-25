@@ -37,6 +37,14 @@ export type UnfinishedText = {
   text: string;
   /** The field's label, or for a formula the widget's name. */
   label: string;
+  /**
+   * Whether the field can still show for its widget as the draft has it
+   * (a measure's format while it is a currency, "Maximum rows" while the
+   * view has rows). An entry whose field cannot show counts for nothing,
+   * so Save and Done never wait on a field no link can reach; an Undo
+   * that brings the field back brings the entry back.
+   */
+  live?: (widget: unknown) => boolean;
 };
 
 export type UnfinishedTexts = {
@@ -118,8 +126,10 @@ export function liveUnfinished(
   }[],
 ): UnfinishedText[] {
   const slideIds = new Set(slides.map((slide) => slide.id));
-  const widgets = new Set(
-    slides.flatMap((slide) => slide.widgets.map((widget) => widget.id)),
+  const widgets = new Map(
+    slides.flatMap((slide) =>
+      slide.widgets.map((widget) => [widget.id, widget] as const),
+    ),
   );
   const formulas = new Set(
     slides.flatMap((slide) => slide.widgets.map(formulaDraftKey)),
@@ -129,7 +139,8 @@ export function liveUnfinished(
       ? item.slideId === null || slideIds.has(item.slideId)
       : isFormulaDraft(item)
         ? formulas.has(item.key)
-        : widgets.has(item.widgetId),
+        : widgets.has(item.widgetId) &&
+          (item.live?.(widgets.get(item.widgetId)) ?? true),
   );
 }
 

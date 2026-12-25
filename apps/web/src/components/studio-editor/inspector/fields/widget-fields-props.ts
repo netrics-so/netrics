@@ -22,6 +22,7 @@ import type {
 import { useStudio } from "../../context/studio-context";
 import { useStudioModelContext } from "../../context/studio-model";
 import type { UnfinishedText } from "../../session/unfinished-texts";
+import { widgetFilterId } from "./widget-filter";
 
 // What every family's fields read (web UI redesign, stage 5, Task 13):
 // moved unchanged from widget-panel.tsx.
@@ -120,7 +121,7 @@ export function useWidgetFieldsProps(
           widgetId: widget.id,
           slideId: slide?.id ?? null,
           tab: "data",
-          fieldId: "",
+          fieldId: widgetFilterId(widget.id),
           text: value,
           label: widgetName(widget, locale),
         });

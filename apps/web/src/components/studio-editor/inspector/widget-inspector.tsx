@@ -56,6 +56,10 @@ export type WidgetTab = "data" | "style" | "layout";
 
 const noItems: readonly UnfinishedText[] = [];
 
+/** What can take the focus inside a field Done leads to. */
+const FOCUSABLE =
+  'input:not([type="hidden"]), select, textarea, button, [tabindex]:not([tabindex="-1"])';
+
 /** The Title field's id: an issue's link and Done lead to it. */
 const TITLE_ID = "inspector-widget-title";
 
@@ -155,7 +159,15 @@ export function WidgetInspector({
   useEffect(() => {
     if (!focus) return;
     setFocus(null);
-    if (focus.field) document.getElementById(focus.field)?.focus();
+    if (focus.field) {
+      // The field, or its first control where it names a group (the
+      // filter's rows-or-formula switch).
+      const target = document.getElementById(focus.field);
+      const control = target?.matches(FOCUSABLE)
+        ? target
+        : target?.querySelector<HTMLElement>(FOCUSABLE);
+      (control ?? target)?.focus();
+    }
     // An old format editor's partial code, else (a filter formula not
     // applied, whose field has no id) the Data panel itself.
     else if (!reportInvalidFormat(dataPanel.current))
