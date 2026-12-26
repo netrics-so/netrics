@@ -22,7 +22,8 @@ import { pageVariants, type Variant } from "./variants.ts";
 /*
  * A rows widget's Data tab (web UI redesign, stage 5, Task 16, fix round
  * 1), on a table of its own: "studio-rows" is the top of the tab (Type,
- * the Source with its mark, the source's lines, the first column);
+ * the Source with its mark, the source's lines, down to the Columns
+ * legend; at tablet the half-open sheet shows the Source's top edge only);
  * "studio-rows-columns" a column with its number format (Move up, Move
  * down, Remove, Field, Heading, Format); "studio-rows-sort" the tab's
  * foot (Add column, Sort by, Order, Rows). And "studio-items-style" a
@@ -43,8 +44,8 @@ const rows = (v: Variant) =>
   ((v.locale === "de" ? dataDe : dataEn).data as typeof dataEn.data).dashboard
     .rows;
 
-/** axe leaves out the surfaces and the old fields of other families. */
-const AXE_EXCLUDE = [...SURFACE_AXE_EXCLUDE, `${INSPECTOR} .studio-page`];
+/** axe leaves out the dashboard surfaces. */
+const AXE_EXCLUDE = SURFACE_AXE_EXCLUDE;
 
 /** The inspector as its region shows it: the docked pane or the sheet. */
 const inspectorRegion = (page: Page, v: Variant) =>

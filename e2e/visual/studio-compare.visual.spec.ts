@@ -24,8 +24,8 @@ import type { Variant } from "./variants.ts";
 const studio = (v: Variant) =>
   (v.locale === "de" ? studioDe : studioEn).studio as typeof studioEn.studio;
 
-/** axe leaves out the surfaces and the old fields of other families. */
-const AXE_EXCLUDE = [...SURFACE_AXE_EXCLUDE, `${INSPECTOR} .studio-page`];
+/** axe leaves out the dashboard surfaces. */
+const AXE_EXCLUDE = SURFACE_AXE_EXCLUDE;
 
 /** The inspector as its region shows it: the docked pane or the sheet. */
 const inspectorRegion = (page: Page, v: Variant) =>

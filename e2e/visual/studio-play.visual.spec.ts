@@ -14,10 +14,7 @@ import {
 } from "../support/studio.ts";
 import { checkAreaPage } from "./area-page.ts";
 import {
-  INSPECTOR,
   openStudioState,
-  RAIL,
-  STAGE,
   studioMasks,
   studioVariants,
   SURFACE_AXE_EXCLUDE,
@@ -30,13 +27,12 @@ import type { Variant } from "./variants.ts";
  * unsaved draft is not shown. A layer is snapped as the window shows it
  * (`checkAreaPage`'s `layer`).
  *
- * Behind a layer, what other tasks rebuild (the rail, the stage, the
- * inspector and the bar) is hidden rather than masked: a mask paints over
- * the layer where it lies above them (Task 22 lifts this). Play's player
- * is a dashboard surface, tv-safety's to check (and proven unchanged by a
- * one-off picture before and after this task): its live area is hidden
- * the same way, so the picture is the controls over the player's black
- * root.
+ * Behind a layer the Studio shows (Task 22 lifted the hiding of the rail,
+ * the stage, the inspector and the bar). Play's player is a dashboard
+ * surface, tv-safety's to check (and proven unchanged by a one-off
+ * picture before and after Task 19): its live area stays hidden rather
+ * than masked (a mask paints over the controls where they lie above it),
+ * so the picture is the controls over the player's black root.
  */
 
 const studio = (v: Variant) =>
@@ -45,12 +41,11 @@ const flyoutText = (v: Variant) =>
   (v.locale === "de" ? dashboardsDe : dashboardsEn)
     .showOnScreens as typeof dashboardsEn.showOnScreens;
 
-// Task 22 lifts the hiding of the rail, stage, inspector and bar, but
-// must keep `.play-mode .play-stage` hidden (or masked as a surface): it
-// is the live player (clock, live data), tv-safety's to check.
-const BEHIND_LAYER = `${RAIL}, ${STAGE}, aside:has(${INSPECTOR}), [data-testid="studio-bar"], .play-mode .play-stage, .play-mode .play-stage * { visibility: hidden !important; }`;
+// The live player (clock, live data), tv-safety's to check: hidden under
+// Play's controls.
+const PLAYER = `.play-mode .play-stage, .play-mode .play-stage * { visibility: hidden !important; }`;
 
-const AXE_EXCLUDE = [...SURFACE_AXE_EXCLUDE, `${INSPECTOR} .studio-page`];
+const AXE_EXCLUDE = SURFACE_AXE_EXCLUDE;
 
 /** As studio-banner's: axe waits on timers the paused clock stops. */
 async function resumeForChecks(page: Page, v: Variant) {
@@ -79,13 +74,21 @@ async function openFromBar(
   }
 }
 
-async function snapLayer(page: Page, v: Variant, name: string, layer: Locator) {
-  await page.addStyleTag({ content: BEHIND_LAYER });
+async function snapLayer(
+  page: Page,
+  v: Variant,
+  name: string,
+  layer: Locator,
+  { hidePlayer = false } = {},
+) {
+  if (hidePlayer) await page.addStyleTag({ content: PLAYER });
   await resumeForChecks(page, v);
   await checkAreaPage(page, name, v, {
     layer,
     target: layer,
-    mask: studioMasks(page),
+    // Play's root covers the Studio and its canvas clock whole, and the
+    // player's own clock is hidden: no mask to paint over the controls.
+    mask: hidePlayer ? [] : studioMasks(page),
     axeExclude: AXE_EXCLUDE,
   });
 }
@@ -112,7 +115,9 @@ test.describe("studio-play-controls", () => {
       // "Slide 2 of 2" (the second slide selected): the position line is
       // filled in.
       await expect(controls).toContainText(/\d/);
-      await snapLayer(page, v, "studio-play-controls", layer);
+      await snapLayer(page, v, "studio-play-controls", layer, {
+        hidePlayer: true,
+      });
     });
   });
 });
