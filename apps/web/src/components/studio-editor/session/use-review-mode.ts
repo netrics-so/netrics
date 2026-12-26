@@ -82,8 +82,11 @@ const noSubscribe = () => () => {};
  * When it lets go while a field that takes typing has the focus (the
  * layer is clean again because its text was cleared to retype it), the
  * switch waits until the focus leaves that field (Task 17, fix round 3):
- * nothing unmounts under the person's fingers, and a focusout always
- * comes (closing the layer moves the focus too), so it cannot stick.
+ * nothing unmounts under the person's fingers. The focus leaving is a
+ * focusout, a focusin elsewhere, or the field leaving the page with its
+ * layer (Enter saves and closes the flyout: browsers send no focusout for
+ * a removed element), so the wait cannot stick (Task 22). A new hold ends
+ * the wait: its own release decides again.
  */
 export function useReviewModeValue(hold = false): boolean | null {
   const hydrating = useSyncExternalStore(
@@ -92,10 +95,19 @@ export function useReviewModeValue(hold = false): boolean | null {
     () => true,
   );
   const [mode, setMode] = useState<boolean>(() => nextMode(null));
+  // The hold of the last commit (written in an effect, not in render).
   const held = useRef(hold);
-  held.current = hold;
   // Let go while someone types in a field: wait for the focus to leave.
   const waitFocus = useRef(false);
+  // Watches the field waited for leaving the page (while waiting only).
+  const watch = useRef<MutationObserver | null>(null);
+  const stopWaiting = () => {
+    waitFocus.current = false;
+    watch.current?.disconnect();
+    watch.current = null;
+  };
+  // The window decides again (the listeners' check, set by the effect).
+  const recheck = useRef<() => void>(() => {});
   useEffect(() => {
     if (!canQuery()) return;
     const update = () =>
@@ -103,36 +115,51 @@ export function useReviewModeValue(hold = false): boolean | null {
         if (held.current) return shown;
         if (waitFocus.current) {
           if (isTypingFocus(document.activeElement)) return shown;
-          waitFocus.current = false;
+          stopWaiting();
         }
         return nextMode(shown);
       });
+    recheck.current = update;
     const lists = [window.matchMedia(WIDE), window.matchMedia(TALL)];
     for (const list of lists) list.addEventListener("change", update);
     // The focus leaving a field may let a low window into review mode;
     // the focus has moved on once the event is over.
     let pending: ReturnType<typeof setTimeout> | null = null;
-    const onFocusOut = () => {
+    const onFocusMove = () => {
       if (pending) clearTimeout(pending);
       pending = setTimeout(update, 0);
     };
-    document.addEventListener("focusout", onFocusOut);
+    document.addEventListener("focusout", onFocusMove);
+    document.addEventListener("focusin", onFocusMove);
     update();
     return () => {
       for (const list of lists) list.removeEventListener("change", update);
-      document.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("focusout", onFocusMove);
+      document.removeEventListener("focusin", onFocusMove);
       if (pending) clearTimeout(pending);
+      recheck.current = () => {};
+      stopWaiting();
     };
   }, []);
   // Let go: the window decides again, once no field that takes typing has
   // the focus.
-  const wasHeld = useRef(hold);
   useEffect(() => {
-    const released = wasHeld.current && !hold;
-    wasHeld.current = hold;
+    const released = held.current && !hold;
+    held.current = hold;
+    // A wait belongs to the release that started it.
+    stopWaiting();
     if (hold || !canQuery()) return;
-    if (released && isTypingFocus(document.activeElement)) {
+    const field = document.activeElement;
+    if (released && isTypingFocus(field)) {
       waitFocus.current = true;
+      if (typeof MutationObserver === "function") {
+        const observer = new MutationObserver(() => {
+          if (field!.isConnected && document.activeElement === field) return;
+          recheck.current();
+        });
+        observer.observe(document, { childList: true, subtree: true });
+        watch.current = observer;
+      }
       return;
     }
     setMode((shown) => nextMode(shown));
