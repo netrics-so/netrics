@@ -808,3 +808,33 @@ export function doneButton(layer: Locator, locale: Locale): Locator {
 export function studioHeading(page: Page): Locator {
   return studioBar(page).getByRole("heading", { level: 1 });
 }
+
+// ── Task 17: a gauge's Goal and the goal flyout ────────────────────────
+
+/** A gauge's Goal field (Data tab). */
+export function goalField(page: Page, locale: Locale): Locator {
+  return inspectorFields(page).getByRole("combobox", {
+    name: studio(locale).fields.gauge.goal,
+    exact: true,
+  });
+}
+
+/** A gauge's "New goal" or "Edit goal" button (Data tab). */
+export function goalButton(
+  page: Page,
+  locale: Locale,
+  which: "newGoal" | "editGoal",
+): Locator {
+  return inspectorFields(page).getByRole("button", {
+    name: studio(locale).fields.gauge[which],
+    exact: true,
+  });
+}
+
+/**
+ * The goal flyout over the Studio (the Goals page's): "New goal", or a
+ * goal's flyout by its name.
+ */
+export function goalFlyout(page: Page, name: string): Locator {
+  return page.getByRole("dialog", { name, exact: true });
+}

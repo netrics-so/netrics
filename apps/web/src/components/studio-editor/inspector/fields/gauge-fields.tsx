@@ -112,7 +112,11 @@ export function GaugeDataFields({
           // The stored name while the list is not there; gone from a
           // loaded list: unavailable.
           labelOf={() => (failure ? widget.goalName : null)}
-          unavailableLabel={t("unavailable", { name: widget.goalName })}
+          unavailableLabel={
+            widget.goalName === null
+              ? t("deleted")
+              : t("unavailable", { name: widget.goalName })
+          }
           placeholder={t("deleted")}
           searchLabel={t("goalSearch")}
           emptyLabel={t("goalEmpty")}

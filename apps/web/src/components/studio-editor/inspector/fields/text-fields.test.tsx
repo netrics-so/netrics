@@ -94,6 +94,9 @@ describe("a text's Content tab", () => {
   it("a held text goes dormant when the widget changes type", async () => {
     unmount = await openOn(text("Short"), "Content");
     await type(byRole("textbox", "Text", tabPanel()), "x".repeat(501));
+    await click(byRole("button", "Save", studioBar()));
+    await settle();
+    expect(document.body.textContent).toContain("Finish or clear “Text”.");
     await click(byRole("combobox", "Type", inspector()));
     await click(byRole("option", /^Clock/));
     await click(byRole("button", "Save", studioBar()));

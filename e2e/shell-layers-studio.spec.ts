@@ -3,6 +3,8 @@ import { commonDe } from "../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../apps/web/src/messages/common/en.ts";
 import { dashboardsDe } from "../apps/web/src/messages/dashboards/de.ts";
 import { dashboardsEn } from "../apps/web/src/messages/dashboards/en.ts";
+import { goalsDe } from "../apps/web/src/messages/goals/de.ts";
+import { goalsEn } from "../apps/web/src/messages/goals/en.ts";
 import { studioDe } from "../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import type { Locale } from "./support/labels.ts";
@@ -12,6 +14,8 @@ import {
   canvasGroup,
   chooseImageFlyout,
   discardChanges,
+  goalButton,
+  goalFlyout,
   imageField,
   openMore,
   openStudio,
@@ -352,6 +356,67 @@ test("Ctrl/Cmd+S does nothing behind the Choose image flyout", async ({
   await page.keyboard.press("ControlOrMeta+s");
   // Closed, the same key saves: one PUT, so the first sent none (a save
   // behind the flyout would have left nothing to save now).
+  await page.keyboard.press("Escape");
+  await expect(flyout).toBeHidden();
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/dashboards/${dashboardId}`) &&
+      response.request().method() === "PUT",
+  );
+  await page.keyboard.press("ControlOrMeta+s");
+  expect((await saved).status()).toBe(200);
+  expect(puts).toHaveLength(1);
+});
+
+// Task 17 (#848): the goal flyout, opened from a gauge's New goal, is the
+// Goals page's flyout, a layer of the package's stack: Ctrl/Cmd+S rests
+// behind it (the old goal dialog let it through).
+test("Ctrl/Cmd+S does nothing behind the goal flyout", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const de = locale === "de";
+  const studio = (de ? studioDe : studioEn).studio as typeof studioEn.studio;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const created = await page.request.post(
+    `/v1/workspaces/${workspaceId}/dashboards`,
+    {
+      headers: { origin: ORIGIN },
+      data: {
+        name: "Gauge board",
+        slides: [
+          {
+            widgets: [{ type: "gauge", x: 0, y: 0, w: 4, h: 3, goalId: null }],
+          },
+        ],
+      },
+    },
+  );
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  const puts: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().includes("/dashboards/"))
+      puts.push(request.url());
+  });
+  // Something to save: the slide's name.
+  await studioInspector(page)
+    .getByRole("textbox", { name: studio.slideTab.name, exact: true })
+    .fill("Hall");
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  await canvasGroup(page, locale).getByRole("button").click();
+  await goalButton(page, locale, "newGoal").click();
+  const flyout = goalFlyout(
+    page,
+    (de ? goalsDe : goalsEn).goals.flyout.newTitle,
+  );
+  await expect(flyout).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+s");
+  // Closed (nothing typed: at once), the same key saves: one PUT, so the
+  // first sent none.
   await page.keyboard.press("Escape");
   await expect(flyout).toBeHidden();
   await expect(stateText(page, locale, "unsaved")).toBeVisible();

@@ -7,8 +7,6 @@ import { goalsDe } from "../apps/web/src/messages/goals/de.ts";
 import { goalsEn } from "../apps/web/src/messages/goals/en.ts";
 import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
-import { studioDe } from "../apps/web/src/messages/studio/de.ts";
-import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { formatMessage } from "../packages/domain/src/i18n/message-format.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { flyout, opened } from "./support/layers.ts";
@@ -17,7 +15,16 @@ import { ownerUrl } from "./support/owner-db.ts";
 import { choose } from "./support/select.ts";
 import { startWorkspace } from "./support/session.ts";
 import { shortcutReady } from "./support/shortcuts.ts";
-import { canvasGroup, openStudio, studioInspector } from "./support/studio.ts";
+import {
+  canvasGroup,
+  goalButton,
+  goalField,
+  goalFlyout,
+  openStudio,
+  saveButton,
+  stateText,
+  widgetTypeField,
+} from "./support/studio.ts";
 import { bodyRows } from "./support/table.ts";
 import { becomeViewer } from "./support/viewer.ts";
 import { openPage } from "./support/ready.ts";
@@ -38,8 +45,6 @@ const text = (locale: Locale) => {
     flyout: goals.flyout,
     common: (de ? commonDe : commonEn).common as (typeof commonEn)["common"],
     shell: (de ? shellDe : shellEn).shell as (typeof shellEn)["shell"],
-    studio: ((de ? studioDe : studioEn).studio as (typeof studioEn)["studio"])
-      .widgetPanel,
   };
 };
 
@@ -636,30 +641,108 @@ test("the Reached tile and a search are in the URL", async ({
   ).toContainText(fill(t.list.countOf, { shown: "1", total: "3" }));
 });
 
-test("the Studio's gauge picker still opens the old goal form, styled", async ({
+/**
+ * The Studio's gauge (web UI redesign, stage 5, Task 17): its Data tab by
+ * keyboard only, with the focus checked at each step (the Goal combobox,
+ * New goal and Edit goal opening the Goals page's flyout in place, Escape
+ * giving the focus back), then a goal made from it binds the gauge.
+ */
+test("the Studio's gauge: the Goal, New goal and Edit goal by keyboard; a goal made there binds it", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
   const t = text(locale);
-  const { workspaceId, lobbyId } = await seedGoals(page, locale);
+  const { workspaceId, lobbyId, names } = await seedGoals(page, locale);
   // Straight to the Studio: Goals is never visited in this page load.
   await openStudio(page, workspaceId, lobbyId);
   await canvasGroup(page, locale).getByRole("button").click();
-  await studioInspector(page)
-    .getByRole("button", { name: t.studio.newGoal })
-    .click();
-  const dialog = page.getByRole("dialog", { name: t.studio.newGoalTitle });
-  await expect(dialog).toBeVisible();
-  const form = dialog.locator("form");
-  // goals.css "The form", now in studio.css. Pins CSS on purpose: it guards
-  // that move in stage 3 and goes with this form in stage 5 (the Studio's
-  // rebuild), not before.
-  await expect(form).toHaveCSS("display", "flex");
-  await expect(form).toHaveCSS("gap", "14px");
-  await expect(form.locator("fieldset").first()).toHaveCSS(
-    "border-top-width",
-    "0px",
+  const goal = goalField(page, locale);
+  await expect(goal).toContainText(names.visitors);
+
+  // From the Type field, Tab reaches the Goal; Enter opens it, typing
+  // searches, Enter chooses: the focus stays on the field.
+  await widgetTypeField(page, locale).focus();
+  await page.keyboard.press("Tab");
+  await expect(goal).toBeFocused();
+  await page.keyboard.press("Enter");
+  const list = page.getByRole("listbox");
+  await expect(list).toBeVisible();
+  await page.keyboard.type(names.stretch);
+  await expect(list.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(list).toHaveCount(0);
+  await expect(goal).toBeFocused();
+  await expect(goal).toContainText(names.stretch);
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+
+  // New goal: the flyout takes the focus; Escape (nothing typed) closes
+  // it and gives the focus back.
+  const newGoal = goalButton(page, locale, "newGoal");
+  await page.keyboard.press("Tab");
+  await expect(newGoal).toBeFocused();
+  await page.keyboard.press("Enter");
+  const created = goalFlyout(page, t.flyout.newTitle);
+  await opened(created);
+  // The focus on its first field, the Name.
+  await expect(
+    created.getByRole("textbox", { name: t.flyout.name }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(created).toHaveCount(0);
+  await expect(newGoal).toBeFocused();
+
+  // Edit goal: the bound goal's flyout, in place, without Delete.
+  const editGoal = goalButton(page, locale, "editGoal");
+  await page.keyboard.press("Tab");
+  await expect(editGoal).toBeFocused();
+  await page.keyboard.press("Enter");
+  const edited = goalFlyout(page, names.stretch);
+  await opened(edited);
+  const editedName = edited.getByRole("textbox", { name: t.flyout.name });
+  await expect(editedName).toBeFocused();
+  await expect(editedName).toHaveValue(names.stretch);
+  await expect(
+    edited.getByRole("button", { name: t.flyout.delete }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(edited).toHaveCount(0);
+  await expect(editGoal).toBeFocused();
+
+  // A goal made here joins the list and binds the gauge.
+  await newGoal.click();
+  await opened(created);
+  await created
+    .getByRole("textbox", { name: t.flyout.name })
+    .fill("Lobby goal");
+  await choose(
+    created.getByRole("combobox", { name: t.flyout.source }),
+    "Demo sites",
   );
+  await chooseMatching(
+    page,
+    created.getByRole("combobox", { name: t.flyout.metric }),
+    locale === "de" ? /^Besucher/ : /^Visitors/,
+  );
+  await created
+    .getByRole("textbox", { name: new RegExp(`^${t.flyout.target}`) })
+    .fill("2000");
+  await created.getByRole("button", { name: t.flyout.create }).click();
+  await expect(created).toHaveCount(0);
+  await expect(goal).toContainText("Lobby goal");
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/dashboards/${lobbyId}`) &&
+      response.request().method() === "PUT",
+  );
+  await saveButton(page, locale).click();
+  expect((await saved).status()).toBe(200);
+  await expect(stateText(page, locale, "saved")).toBeVisible();
+  // Listed with the others in the Goal field.
+  await goal.click();
+  await expect(
+    page.getByRole("listbox").getByRole("option", { name: /^Lobby goal/ }),
+  ).toHaveCount(1);
 });
 
 test("at 375 px a row shows name, status below it, the bar and the value", async ({
