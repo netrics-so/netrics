@@ -8,8 +8,10 @@ import { startWorkspace } from "./support/session.ts";
 import {
   addSlideButton,
   canvasGroup,
+  chooseImageFlyout,
   doneButton,
   editSlideButton,
+  imageField,
   inspectorField,
   openStudio,
   openMore,
@@ -199,46 +201,8 @@ test("crossing 720 px keeps the focus: from a field to the heading, from the sli
   await expect(reviewNote(page, locale)).toHaveCount(0);
   // A field of the inspector: review mode has none, its heading has it.
   await inspectorField(page, t.slideTab.name).focus();
-  // The focus's way, said in the failure if it does not end on the heading.
-  await page.evaluate(() => {
-    const said = (node: EventTarget | null) =>
-      node instanceof Element
-        ? `${node.tagName.toLowerCase()}${node.isConnected ? "" : "(gone)"}`
-        : "none";
-    const log: string[] = [];
-    (window as unknown as { focusLog: string[] }).focusLog = log;
-    document.addEventListener(
-      "focusin",
-      (event) => log.push(`in ${said(event.target)}`),
-      true,
-    );
-    document.addEventListener(
-      "focusout",
-      (event) =>
-        log.push(`out ${said(event.target)} > ${said(event.relatedTarget)}`),
-      true,
-    );
-  });
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(reviewNote(page, locale)).toBeVisible();
-  // What has the focus, said in the failure if it is not the heading.
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const active = document.activeElement;
-        if (!active) return "nothing";
-        const name =
-          active.getAttribute("aria-label") ??
-          active.textContent?.trim().slice(0, 40) ??
-          "";
-        const log = (window as unknown as { focusLog?: string[] }).focusLog;
-        const tag = active.tagName.toLowerCase();
-        return tag === "h1"
-          ? `h1 ${name}`
-          : `${tag} ${name} [${(log ?? []).join(", ")}]`;
-      }),
-    )
-    .toBe("h1 Focus across");
   await expect(studioHeading(page)).toBeFocused();
   // The slide sheet open, its duration focused: the inspector's.
   await editSlideButton(page, locale, 1).click();
@@ -247,4 +211,38 @@ test("crossing 720 px keeps the focus: from a field to the heading, from the sli
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(reviewNote(page, locale)).toBeHidden();
   await expect(inspectorField(page, t.slideTab.duration)).toBeFocused();
+});
+
+test("a layer of the editor at the switch: Choose image, which holds no typed work, closes with the editor without a question; the draft is kept both ways", async ({
+  page,
+}, testInfo) => {
+  // A guarded layer with typed work (a goal flyout) holds the switch
+  // until it is clean or closed: proven in review-layer-hold.test.tsx;
+  // no such layer opens from the editor on this base yet.
+  const locale = testInfo.project.name as Locale;
+  const t = words(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const dashboardId = await createBoard(page, workspaceId, "Layer across");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openStudio(page, workspaceId, dashboardId);
+  await expect(reviewNote(page, locale)).toHaveCount(0);
+  await inspectorField(page, t.slideTab.name).fill("Sales today");
+  await imageField(page, t.slideTab.background)
+    .getByRole("button", { name: t.images.change, exact: true })
+    .click();
+  const flyout = chooseImageFlyout(page, locale);
+  await expect(flyout).toBeVisible();
+  // Narrow: review mode; the empty layer went with the editor, no
+  // question was asked; the draft is the same.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(reviewNote(page, locale)).toBeVisible();
+  await expect(flyout).toBeHidden();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  // Wide again: the editor with the typed name.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(reviewNote(page, locale)).toBeHidden();
+  await expect(inspectorField(page, t.slideTab.name)).toHaveValue(
+    "Sales today",
+  );
 });

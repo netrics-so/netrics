@@ -1606,7 +1606,12 @@ the client keeps only the one shown (decided once per Studio, read with
 review mode, problem links to the slide rows). The width rule is
 immediate; the height rule waits while a text field has the focus (an
 on-screen keyboard or a window made short while someone types keeps the
-editor) and applies once the focus leaves it. The draft, the history and
+editor) and applies once the focus leaves it: in a wide but low window
+review mode comes when the focus leaves a typing field, also when it
+moves on to another control of the editor. A guarded layer opened from
+the tree shown that holds typed work (a dirty flyout, such as a goal
+being written) holds the switch, either way, until it is clean or
+closed, so it is never unmounted without its discard question. The draft, the history and
 the unfinished-text registry live above both, so crossing the line
 mid-edit loses nothing, and the focus does not vanish: it goes to the
 same field in the new tree when there is one (by its id, as a slide's

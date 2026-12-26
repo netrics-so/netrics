@@ -1,12 +1,14 @@
 import { Field } from "@netrics/ui/components/field";
 import { Heading } from "@netrics/ui/components/heading";
-import { IssueList } from "@netrics/ui/components/issue-list";
 import { Textarea } from "@netrics/ui/components/textarea";
 
 import { getT } from "@/lib/i18n/server";
 
 import { GalleryGroup, GallerySection } from "../section";
-import { IssueListRevealExample } from "./form-steps-examples";
+import {
+  IssueListActionExample,
+  IssueListRevealExample,
+} from "./form-steps-examples";
 
 /** A JSON body with one line longer than any screen. */
 const LONG_BODY = `{
@@ -55,7 +57,7 @@ export async function FormStepsSection() {
       </GalleryGroup>
       <GalleryGroup label={t("issues")}>
         <div className="flex max-w-180 min-w-0 flex-col gap-5">
-          <IssueList
+          <IssueListActionExample
             title={t("before")}
             items={[
               {
@@ -65,6 +67,12 @@ export async function FormStepsSection() {
               },
               { id: "other", label: t("otherIssue") },
             ]}
+            held={{
+              id: "held",
+              label: t("heldIssue"),
+              action: t("discardText"),
+              name: t("discardTextName"),
+            }}
           />
         </div>
       </GalleryGroup>

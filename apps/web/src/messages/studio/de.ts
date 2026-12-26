@@ -1097,6 +1097,9 @@ export const studioDe: Catalog<typeof studioEn> = {
         "Die Filterformel von „{widget}“ ist nicht angewendet. Du kannst sie auf einem größeren Bildschirm fertigstellen.",
       heldDashboard:
         "{label} in den Einstellungen des Dashboards ist nicht fertig. Du kannst es auf einem größeren Bildschirm fertigstellen.",
+      heldSubjectWidget: "{label} von „{widget}“",
+      heldSubjectFormula: "die Filterformel von „{widget}“",
+      discardTextName: "Diesen Text verwerfen: {subject}",
       discardText: "Diesen Text verwerfen",
       textDiscarded:
         "Text verworfen. Das Feld hat wieder seinen gespeicherten Wert.",

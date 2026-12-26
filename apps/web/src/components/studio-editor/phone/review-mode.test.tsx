@@ -240,4 +240,18 @@ describe("review mode", () => {
     await resize(375, 812);
     expect(note()).not.toBeNull();
   });
+  it("a field the focus left for a blank spot is not given the focus back at a later switch", async () => {
+    const resize = stubWindow(1280, 800);
+    ({ unmount } = await mountStudio(board()));
+    await settle();
+    const name = byRole("textbox", t.slideTab.name, inspector());
+    name.focus();
+    // A press on nothing: the field still in the page loses the focus.
+    await act(async () => name.blur());
+    await settle(10);
+    expect(document.activeElement).toBe(document.body);
+    await resize(375, 812);
+    expect(note()).not.toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
 });

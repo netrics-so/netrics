@@ -543,6 +543,11 @@ container and how baselines are made.
   modifier key is the browser's. 44 px high on phones. With no items it
   renders nothing, so it goes as the last item is fixed. Put each item's
   issue at its field too (Field's `error`): the list is the overview.
+  An item may carry an `action` (`label`, `onClick`, and `name` when
+  several items carry the same action: its accessible name, which
+  contains `label`): a small secondary button under its words, for an
+  issue that has no field on the screen but can be settled there (the
+  Studio's "Discard this text" in review mode); such an item is no link.
   The gallery's "form-steps" section shows a field in a closed part.
 - `ColorField` is a colour as a swatch and its hex code: the native
   colour picker in a 44 × 44 px swatch (`pickerLabel` names it) joined to

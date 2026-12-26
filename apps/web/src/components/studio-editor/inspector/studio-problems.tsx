@@ -2,7 +2,6 @@
 
 import { useSyncExternalStore, type ReactElement } from "react";
 
-import { Button } from "@netrics/ui/components/button";
 import {
   IssueList,
   type IssueListItem,
@@ -83,6 +82,56 @@ export function StudioProblems({
       )?.id;
     return slide ? slideTargetId(slide) : undefined;
   };
+  const subject = (entry: UnfinishedText) => {
+    const widget = slides
+      .flatMap((slide) => slide.widgets)
+      .find((candidate) => candidate.id === entry.widgetId);
+    const name = widget ? widgetName(widget, locale) : entry.label;
+    if (isFormulaDraft(entry))
+      return { kind: "formula" as const, label: entry.label, widget: name };
+    if (entry.widgetId)
+      return { kind: "widget" as const, label: entry.label, widget: name };
+    return { kind: "dashboard" as const, label: entry.label, widget: name };
+  };
+  const discard = (entry: UnfinishedText) => {
+    unfinished.clear(entry.key);
+    dispatch({ type: "announce", text: words("textDiscarded") });
+    // The button goes with its item: the focus to the page's heading.
+    model?.heading.current?.focus();
+  };
+  // Review mode (fix round 1, I2): a held text whose field review mode
+  // does not have (a widget's data, format or layout field, a filter
+  // formula, the Dashboard tab) says what and where it is, that a larger
+  // screen finishes it, and offers to discard just that text, so Save is
+  // never blocked without a way out on a phone: an item of the same list
+  // with the package's item action (fix round 2, I3).
+  const outOfReachItem = (entry: UnfinishedText): IssueListItem => {
+    const about = subject(entry);
+    const said =
+      about.kind === "formula"
+        ? words("heldFormula", { widget: about.widget })
+        : about.kind === "widget"
+          ? words("heldWidget", { label: about.label, widget: about.widget })
+          : words("heldDashboard", { label: about.label });
+    const short =
+      about.kind === "formula"
+        ? words("heldSubjectFormula", { widget: about.widget })
+        : about.kind === "widget"
+          ? words("heldSubjectWidget", {
+              label: about.label,
+              widget: about.widget,
+            })
+          : about.label;
+    return {
+      id: `unfinished:${entry.key}`,
+      label: said,
+      action: {
+        label: words("discardText"),
+        name: words("discardTextName", { subject: short }),
+        onClick: () => discard(entry),
+      },
+    };
+  };
   const items: IssueListItem[] = [
     ...problems.map((problem, index) => {
       const target = review
@@ -95,32 +144,19 @@ export function StudioProblems({
       };
     }),
     ...(review
-      ? extra.flatMap(({ target: field, ...item }) => {
+      ? extra.map(({ target: field, ...item }) => {
           const entry = (held ?? entries).find(
             (candidate) => candidate.fieldId === field,
           );
-          // Out of reach here: listed below with its way out.
-          if (entry && !reachableInReview(entry)) return [];
+          if (entry && !reachableInReview(entry)) return outOfReachItem(entry);
           const target = entry
             ? rowOf(entry.slideId, entry.widgetId)
             : undefined;
-          return [target ? { ...item, target } : item];
+          return target ? { ...item, target } : item;
         })
       : extra),
   ];
-  // Review mode (fix round 1, I2): a held text whose field review mode
-  // does not have (a widget's data, format or layout field, a filter
-  // formula, the Dashboard tab) says what and where it is, that a larger
-  // screen finishes it, and offers to discard just that text, so Save is
-  // never blocked without a way out on a phone.
-  const outOfReach = review
-    ? (held ?? entries).filter(
-        (entry) =>
-          !reachableInReview(entry) &&
-          extra.some((item) => item.id === `unfinished:${entry.key}`),
-      )
-    : [];
-  if (items.length === 0 && outOfReach.length === 0) return null;
+  if (items.length === 0) return null;
 
   const reveal = (
     slideId: string | null,
@@ -146,52 +182,7 @@ export function StudioProblems({
     const entry = (held ?? entries).find((item) => item.fieldId === target);
     if (entry) reveal(entry.slideId, entry.widgetId, entry.tab);
   };
-  const where = (entry: UnfinishedText) => {
-    const widget = slides
-      .flatMap((slide) => slide.widgets)
-      .find((candidate) => candidate.id === entry.widgetId);
-    const name = widget ? widgetName(widget, locale) : entry.label;
-    if (isFormulaDraft(entry)) return words("heldFormula", { widget: name });
-    if (entry.widgetId)
-      return words("heldWidget", { label: entry.label, widget: name });
-    return words("heldDashboard", { label: entry.label });
-  };
-  const discard = (entry: UnfinishedText) => {
-    unfinished.clear(entry.key);
-    dispatch({ type: "announce", text: words("textDiscarded") });
-    // The button goes with its item: the focus to the page's heading.
-    model?.heading.current?.focus();
-  };
-  const list =
-    items.length > 0 ? (
-      <IssueList title={title} items={items} onReveal={onReveal} />
-    ) : null;
-  if (outOfReach.length === 0) return list;
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      {list}
-      <ul
-        aria-label={title}
-        className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] leading-5 text-ink"
-      >
-        {outOfReach.map((entry) => (
-          <li
-            key={entry.key}
-            className="flex min-w-0 flex-col items-start gap-1.5 rounded-card bg-subtle px-3.5 py-3"
-          >
-            <p className="m-0 break-words">{where(entry)}</p>
-            <Button
-              size="small"
-              variant="secondary"
-              onClick={() => discard(entry)}
-            >
-              {words("discardText")}
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+  return <IssueList title={title} items={items} onReveal={onReveal} />;
 }
 
 /**

@@ -117,8 +117,17 @@ describe("a held text review mode cannot reach", () => {
 
     // Discard this text: only that text goes; Save goes through with the
     // slide's new name.
-    await click(byRole("button", t.review.discardText, item));
-    expect(allByRole("button", t.review.discardText)).toHaveLength(0);
+    // One list: the item is in the refusal's group with the other items,
+    // its button named by what it discards.
+    expect(item!.closest('[role="group"]')).not.toBeNull();
+    const name = t.review.discardTextName.replace(
+      "{subject}",
+      t.review.heldSubjectWidget
+        .replace("{label}", t.inspector.column)
+        .replace("{widget}", "Text"),
+    );
+    await click(byRole("button", name, item));
+    expect(allByRole("button", name)).toHaveLength(0);
     await click(byRole("button", common.save, bar));
     expect(api.saveDashboard).toHaveBeenCalledOnce();
     const sent = api.saveDashboard.mock.calls[0]![2] as {

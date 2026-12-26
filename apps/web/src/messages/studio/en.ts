@@ -1075,6 +1075,9 @@ export const studioEn = {
         "The filter formula of “{widget}” is not applied. You can finish it on a larger screen.",
       heldDashboard:
         "{label} in the dashboard's settings is not finished. You can finish it on a larger screen.",
+      heldSubjectWidget: "{label} of “{widget}”",
+      heldSubjectFormula: "the filter formula of “{widget}”",
+      discardTextName: "Discard this text: {subject}",
       discardText: "Discard this text",
       textDiscarded: "Text discarded. The field has its saved value again.",
     },
