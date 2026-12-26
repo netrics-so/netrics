@@ -2023,6 +2023,27 @@ Told along the way, for the owner's look:
   primary format a band of about 80 px stays empty above the canvas
   (Task 12).
 
+## Stage 6
+
+Cleanup and the merge to `main`. Design:
+[Cleanup and the merge to `main`](../superpowers/specs/2026-12-26-web-ui-cleanup-merge-design.md).
+The owner's decisions of 2026-12-26:
+
+1. Scope: everything before the merge (the old CSS, the eight
+   architecture refactors #1465 to #1472, every open issue of milestone
+   18 and the 16 leftovers, which get the milestone).
+2. Merge method: `redesign/web-ui` goes into `main` by a merge commit, a
+   recorded exception to `CLAUDE.md`'s squash rule.
+3. The owner reviews the Studio hands-on now; findings become stage 6
+   tasks through the `owner-review` intake.
+4. TV mode's loading and error screens are pinned first as two new
+   `tv-safety` baselines, then their rules move into `tv.css`, then
+   `globals.css` is deleted.
+5. #1390's TV half stays as it is: an unknown dashboard in TV mode
+   answers 200 with the not-found state.
+6. #1393: the global error page shows its short text in English and
+   German together.
+
 ## Security invariants
 
 - No new request carries data across workspaces. The palette reads only

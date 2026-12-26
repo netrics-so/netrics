@@ -176,6 +176,11 @@ page `/gallery/studio-canvas`) with the baselines in
    A merge to `main` publishes
    images and deploys the hosted service; confirm the new commit on
    `/health/live`.
+   Exception (owner, 2026-12-26): for the web UI redesign, the pull
+   requests that take `main` into the integration branch
+   `redesign/web-ui` and the final pull request that merges
+   `redesign/web-ui` into `main` are merged with a merge commit, to keep
+   `main` as an ancestor and the per-task history.
 
 ## Brand
 
