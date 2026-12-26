@@ -1667,7 +1667,7 @@ API, contract or schema change (`pnpm openapi:check` unchanged).
 | 19   | #1433 | Play; Show on screens                                                                | #1434 |
 | 20   | #1446 | Tablet and phone                                                                     | #1447 |
 | 21   | #1452 | Legacy deletion and guards; tv.css change 2                                          | #1453 |
-| 22   | #1454 | Close-out                                                                            | PR_22 |
+| 22   | #1454 | Close-out                                                                            | #1464 |
 
 Outside the task list: #1418 (a line chart's vertices in TV mode drawn
 differently by when the page hydrates; the wall's pictures are taken
@@ -1692,7 +1692,22 @@ change: the 11 `tv-safety` pictures are exact at every task, and the
 canvas the Studio shows computes as the harness's
 (`studio-canvas-inherit`).
 
-RUN_PARAGRAPH
+The close-out ran every check on the branch. Locally, on a machine
+shared with other projects (load average 7 to 16 at each step's start):
+the format, lint and type checks; unit tests (14,114 passed, 6
+skipped); the guard tests by name (`eslint.layering`, `globals-css`,
+`app-boundaries`, `studio-chrome`); the web build check and the OpenAPI
+check (unchanged); every journey in English and German (1,434 passed, 8
+skipped, none failed); the mail journeys (27 passed). The visual checks
+in the pinned container ran every Chromium suite but `admin` (746
+passed, the `tv-safety` wall exact, none failed) and WebKit's first 102
+tests (none failed), then were stopped: the emulated WebKit gallery took
+about five minutes a page, hours more for WebKit and Firefox. The 63
+`studio` images of the retaken states passed two compare runs in all
+three engines. CI on this close-out's pull request (#1464) ran every
+suite in every engine and passed, after one re-run each of two known
+flakes (the `settings-delete-question` screenshot in WebKit's admin job,
+the first run's pairing journey in `e2e (en 1/3)`, #1392).
 
 **Expected failures:** none. No journey is marked `test.fixme`
 (`grep -rn "test.fixme" e2e` prints nothing).
@@ -1738,7 +1753,15 @@ lifted the same hiding and came out byte-identical: Play's black root
 covers the Studio whole, and the live player stays hidden, a dashboard
 surface.
 
-ENGINE_TIME
+Engine time on CI (this close-out's pull request, #1464, on the whole
+stage's suites, three workers per job; minutes per job from its start
+to its end): the `studio` suite in Chromium 6.0, 5.2 and 5.0 (three
+shards), Firefox 3.7, WebKit 4.8, all under its 12 minutes a job
+(`ci.yml`); the others: Chromium admin 6.3, build 9.8, pages 9.4,
+gallery 8.2 and 9.9; Firefox admin 4.0, build 3.7, pages 8.7, gallery
+11.2 and 11.1; WebKit admin 3.5, build 4.7, pages 14.5, gallery 7.9,
+9.5, 12.1 and 10.7. Every job is under the budget (about 15 of its 30
+minutes); WebKit's pages job is the closest.
 
 ### Spec walk
 
