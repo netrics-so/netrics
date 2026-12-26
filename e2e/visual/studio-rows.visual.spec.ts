@@ -23,12 +23,14 @@ import { pageVariants, type Variant } from "./variants.ts";
  * A rows widget's Data tab (web UI redesign, stage 5, Task 16, fix round
  * 1), on a table of its own: "studio-rows" is the top of the tab (Type,
  * the Source with its mark, the source's lines, the first column);
- * "studio-rows-columns" its columns' end with a column's number format,
- * then Add column, Sort by, Order and Rows. And "studio-items-style" a
+ * "studio-rows-columns" a column with its number format (Move up, Move
+ * down, Remove, Field, Heading, Format); "studio-rows-sort" the tab's
+ * foot (Add column, Sort by, Order, Rows). And "studio-items-style" a
  * latest-items widget's Style tab in German, where "Show"'s two segments
  * must fit the 304 px inspector. Each state turns the seed's rows widget
  * ("Services", selected by the seed's `widget: "rows"`) into its own, in
- * this test's own seed only: the shared seed is not changed. Region
+ * this test's own seed only: the shared seed is not changed (each draws
+ * "Checkout", as the replaced widget did, which the open waits for). Region
  * states: they snap the inspector (the sheet at tablet, half open with a
  * widget selected, Task 8's rule).
  */
@@ -87,7 +89,9 @@ async function salesRows(page: Page, seeded: StudioSeed) {
       { id: "amount", name: "Amount", type: "decimal", nullable: false },
     ],
     rows: [
-      { id: "s1", store: "App Store", amount: "42.00" },
+      // "Checkout" is what the seed's open waits to see drawn (the rows
+      // widget this one replaces showed it).
+      { id: "s1", store: "Checkout", amount: "42.00" },
       { id: "s2", store: "Google Play", amount: "18.50" },
     ],
   });
@@ -151,11 +155,12 @@ test.describe("studio-rows-columns", () => {
   studioVariants((v) => {
     test(`studio-rows-columns ${v.id}`, async ({ page }) => {
       await openSalesRows(page, v);
-      // The tab's lower part: its last field at the body's foot.
+      // The second column at the body's top: its head with Move up, Move
+      // down and Remove, its Field, Heading and number format.
       await page
         .locator(INSPECTOR)
-        .getByRole("spinbutton", { name: rows(v).limit, exact: true })
-        .evaluate((element) => element.scrollIntoView({ block: "end" }));
+        .getByRole("group", { name: "Amount", exact: true })
+        .evaluate((element) => element.scrollIntoView({ block: "start" }));
       await resumeForChecks(page, v);
       await checkAreaPage(page, "studio-rows-columns", v, {
         window: true,
@@ -165,6 +170,31 @@ test.describe("studio-rows-columns", () => {
       });
     });
   });
+});
+
+test.describe("studio-rows-sort", () => {
+  // The tab's foot: Add column, Sort by, Order, Rows. Standard package
+  // controls, so two variants (English and German, both themes' ends).
+  pageVariants(
+    ["laptop-en-light", "laptop-de-dark"],
+    (v) => {
+      test(`studio-rows-sort ${v.id}`, async ({ page }) => {
+        await openSalesRows(page, v);
+        await page
+          .locator(INSPECTOR)
+          .getByRole("spinbutton", { name: rows(v).limit, exact: true })
+          .evaluate((element) => element.scrollIntoView({ block: "end" }));
+        await resumeForChecks(page, v);
+        await checkAreaPage(page, "studio-rows-sort", v, {
+          window: true,
+          target: inspectorRegion(page, v),
+          mask: studioMasks(page),
+          axeExclude: AXE_EXCLUDE,
+        });
+      });
+    },
+    { checks: ["laptop-en-light"] },
+  );
 });
 
 /** The rows widget turned into a latest-items widget on a photos model. */
@@ -189,7 +219,8 @@ async function photoItems(page: Page, seeded: StudioSeed) {
       {
         id: "p1",
         taken_at: "2026-11-01T08:00:00.000Z",
-        title: "Alpha",
+        // What the seed's open waits to see drawn (see salesRows).
+        title: "Checkout",
         photo: null,
       },
     ],
