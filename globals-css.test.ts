@@ -1,15 +1,17 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { LEGACY_WEB } from "./eslint.config.mjs";
 
 // The old CSS of the admin shrinks stage by stage (milestone 18). After
 // stage 5 (the Studio) globals.css keeps only the Signal tokens, the bare
-// shared classes other readers name, the tiles and the sparkline, the theme
-// preview, `a.button` and the device screens: stage 6's (spec "What is
-// deleted at the end of the stage, and the guards"). The lists follow the
-// stage 3, 4 and 5 specs.
+// shared classes outside the Studio's sections (some read by TV mode's
+// boundaries and the kiosk, some by nothing but left for stage 6), the
+// tiles and the sparkline, the theme preview, `a.button` and the device
+// screens: stage 6's (spec "What is deleted at the end of the stage, and
+// the guards"). The lists follow the stage 3, 4 and 5 specs.
 const source = readFileSync("apps/web/src/app/globals.css", "utf8");
 const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -107,8 +109,8 @@ const removed = [
   "dot",
   "meta",
   // The old account and status pages' cards and rows, gone with both
-  // (stage 4, Tasks 18 and 19). `.label` stays: the expression editor and
-  // the Studio's data builder still name it.
+  // (stage 4, Tasks 18 and 19). `.label` stays for stage 6: it lies outside
+  // the Studio's sections.
   "subtitle",
   "card",
   "row",
@@ -127,6 +129,12 @@ const removed = [
   // The old format and measure editors' text button, orphaned in stage 5
   // and deleted with the Studio's sections (Task 21).
   "link-button",
+  // Bare classes of the section "A status board's chosen sources" that no
+  // className names any more (stage 5, Task 21, review I2); `.notice`'s
+  // paragraph and link rules went with it.
+  "notice",
+  "actions",
+  "danger",
 ];
 
 /**
@@ -153,7 +161,11 @@ const REMOVED_SECTIONS: Array<{ heading: string; classes: string[] }> = [
     classes: ["format-switcher", "format-chip", "accent-row"],
   },
   { heading: "Custom layouts per format", classes: ["format-"] },
-  { heading: "Device frames", classes: ["device-frame"] },
+  {
+    heading: "Device frames",
+    // The frame and its modifiers (`device-frame--phone`, …).
+    classes: ["device-frame", "device-frame-"],
+  },
   {
     heading: "The help line's own colour",
     classes: ["contrast-", "image-picker-"],
@@ -175,7 +187,9 @@ const REMOVED_SECTIONS: Array<{ heading: string; classes: string[] }> = [
 
 /**
  * The sections that stay for stage 6, by their heading, in the file's
- * order: together they are the whole file.
+ * order: together they are the whole file (checked below: the first starts
+ * the file, every "─── " heading is one of them, and the last holds only
+ * `a.button`'s rules).
  */
 const KEPT_SECTIONS = [
   "Signal tokens",
@@ -490,6 +504,26 @@ describe("globals.css after the Studio", () => {
     },
   );
 
+  it("the kept sections together are the whole file", () => {
+    // The first starts the file; every "─── " heading is a kept one, in
+    // order; the last (no "─── " heading of its own) holds only `a.button`.
+    expect(source.indexOf(KEPT_SECTIONS[0]!)).toBeLessThan(10);
+    const starts = KEPT_SECTIONS.map((name) => source.indexOf(name));
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+    const headings = [...source.matchAll(/\/\* ─── (.+?) [─(]/g)].map(
+      (match) => match[1]!,
+    );
+    expect(
+      headings.filter(
+        (heading) => !KEPT_SECTIONS.some((kept) => heading.startsWith(kept)),
+      ),
+    ).toEqual([]);
+    expect(classesOf(section(KEPT_SECTIONS.at(-1)!)).sort()).toEqual([
+      "button",
+      "primary",
+    ]);
+  });
+
   it("reads className values, props, templates and cn arguments", () => {
     const tokens = classNameTokens(
       'a = <p className="tile muted" />; b = { className: "x" }; ' +
@@ -499,6 +533,34 @@ describe("globals.css after the Studio", () => {
     expect(new Set(tokens.prefixes)).toEqual(new Set(["fx-"]));
   });
 });
+
+/**
+ * Whether a string literal or template of the code (the TypeScript parser's,
+ * so comments, JSX text and apostrophes in them are not literals) names
+ * `studio-page` as a class word.
+ */
+function carriesStudioPage(file: string, text: string): boolean {
+  const source = ts.createSourceFile(
+    file,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  let found = false;
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isStringLiteralLike(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    )
+      found ||= node.text.split(/[\s.]+/).includes("studio-page");
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
 
 describe("the Studio's files after stage 5", () => {
   const STUDIO = "apps/web/src/components/studio-editor";
@@ -530,17 +592,28 @@ describe("the Studio's files after stage 5", () => {
   it("no element in apps/web carries studio-page", () => {
     // Any string literal of the code (comments aside), as a class word.
     const carriers = sources("apps/web/src", false).filter((file) =>
-      [
-        ...readFileSync(file, "utf8")
-          .replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "")
-          .matchAll(/"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`/g),
-      ].some((literal) =>
-        (literal[1] ?? literal[2] ?? literal[3]!)
-          .split(/[\s.]+/)
-          .includes("studio-page"),
-      ),
+      carriesStudioPage(file, readFileSync(file, "utf8")),
     );
     expect(carriers).toEqual([]);
+  });
+
+  it("finds studio-page in a literal, not in comments or text", () => {
+    // An apostrophe in a comment or in JSX text does not hide a literal.
+    expect(
+      carriesStudioPage(
+        "x.tsx",
+        "f(); // it's\nconst a = <p>Don't</p>;\nconst b = <div className=\"studio-page\" />;\n",
+      ),
+    ).toBe(true);
+    expect(
+      carriesStudioPage(
+        "x.tsx",
+        '// className="studio-page"\n/* `.studio-page` */\nconst a = <p>studio-page</p>;\n',
+      ),
+    ).toBe(false);
+    expect(
+      carriesStudioPage("x.ts", "const a = `x ${b} .studio-page`;\n"),
+    ).toBe(true);
   });
 });
 
