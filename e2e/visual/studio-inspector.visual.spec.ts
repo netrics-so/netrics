@@ -210,10 +210,13 @@ test.describe("studio-choose-image", () => {
         .getByRole("button", { name: LIBRARY[2].name, exact: true })
         .click();
       await expect(flyout).toBeHidden();
-      // Behind the layer at tablet the sheet shows: its scroll is where
-      // the focus last brought the Background field, which differs from
-      // run to run (Task 22). The field is put at the sheet's top for the
-      // picture, through a handle taken while it is not yet inert.
+      // Behind the layer at tablet the sheet shows, and its scroll
+      // differed from run to run (Task 22). The cause is not known: the
+      // focus returning to Change is a guess, not shown (perhaps the
+      // sheet's detent transition is still running; if so a person sees
+      // a jump too). The field is put at the sheet's top for the picture,
+      // through a handle taken while it is not yet inert; stage 6 looks
+      // for the cause.
       const background =
         v.size.name === "tablet"
           ? await imageField(

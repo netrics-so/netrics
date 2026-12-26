@@ -110,15 +110,16 @@ export function useReviewModeValue(hold = false): boolean | null {
   const recheck = useRef<() => void>(() => {});
   useEffect(() => {
     if (!canQuery()) return;
-    const update = () =>
-      setMode((shown) => {
-        if (held.current) return shown;
-        if (waitFocus.current) {
-          if (isTypingFocus(document.activeElement)) return shown;
-          stopWaiting();
-        }
-        return nextMode(shown);
-      });
+    // Decided before the state update, whose updater stays pure (React
+    // may call it twice): the hold and the wait are read and ended here.
+    const update = () => {
+      if (held.current) return;
+      if (waitFocus.current) {
+        if (isTypingFocus(document.activeElement)) return;
+        stopWaiting();
+      }
+      setMode((shown) => nextMode(shown));
+    };
     recheck.current = update;
     const lists = [window.matchMedia(WIDE), window.matchMedia(TALL)];
     for (const list of lists) list.addEventListener("change", update);
