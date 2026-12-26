@@ -94,8 +94,7 @@ export function columnName(
 /** Where the focus goes once the columns rendered after an edit. */
 type Focus =
   | { kind: "field"; index: number }
-  | { kind: "move"; index: number; button: "up" | "down" }
-  | { kind: "add" };
+  | { kind: "move"; index: number; button: "up" | "down" };
 
 export function RowsColumns({
   widgetId,
@@ -139,7 +138,6 @@ export function RowsColumns({
   const fieldRefs = useRef(new Map<number, HTMLElement>());
   const upRefs = useRef(new Map<number, HTMLElement>());
   const downRefs = useRef(new Map<number, HTMLElement>());
-  const addRef = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<Focus | null>(null);
   // A column being added: its field takes the focus once it is there
   // (after the server's check and, for a personal field, the question).
@@ -153,10 +151,6 @@ export function RowsColumns({
   useEffect(() => {
     if (!focus) return;
     setFocus(null);
-    if (focus.kind === "add") {
-      focusables(addRef.current)[0]?.focus();
-      return;
-    }
     if (focus.kind === "field") {
       focusables(fieldRefs.current.get(focus.index) ?? null)[0]?.focus();
       return;
@@ -322,7 +316,7 @@ export function RowsColumns({
             </InspectorSection>
           );
         })}
-        <div ref={addRef}>
+        <div>
           {addNote ? (
             <p className="m-0 text-[13px] leading-5 text-ink-muted">
               {addNote}
