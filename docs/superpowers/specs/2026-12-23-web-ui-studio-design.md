@@ -1611,7 +1611,10 @@ review mode comes when the focus leaves a typing field, also when it
 moves on to another control of the editor. A guarded layer opened from
 the tree shown that holds typed work (a dirty flyout, such as a goal
 being written) holds the switch, either way, until it is clean or
-closed, so it is never unmounted without its discard question. The draft, the history and
+closed, so it is never unmounted without its discard question; when it
+turns clean while a field that takes typing still has the focus (its
+text cleared to retype it), the switch waits until the focus leaves that
+field, so nothing unmounts under the person's fingers. The draft, the history and
 the unfinished-text registry live above both, so crossing the line
 mid-edit loses nothing, and the focus does not vanish: it goes to the
 same field in the new tree when there is one (by its id, as a slide's

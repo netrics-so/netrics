@@ -137,5 +137,40 @@ describe("a guarded layer with typed work at the switch", () => {
     );
     await settle(50);
     expect(note()).not.toBeNull();
+    // The focus went where the switch puts it: the new tree's heading
+    // (Task 20 m2; Task 17 fix round 3).
+    const heading = document.activeElement as HTMLElement;
+    expect(heading.tagName).toBe("H1");
+    expect(heading.textContent).toContain("Sales");
+  });
+
+  it("clean again while its field still has the focus (cleared to retype): no switch until the focus leaves the field (Task 17 fix round 3)", async () => {
+    const resize = stubWindow(1280, 800);
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(5), name: "Sales" }]),
+    ));
+    await settle();
+    const background = t.slideTab.background;
+    const typed = () =>
+      document.querySelector<HTMLInputElement>(
+        `input[aria-label="Typed in ${background}"]`,
+      );
+    typed()!.focus();
+    await type(typed()!, "half a goal");
+    await resize(375, 812);
+    expect(note()).toBeNull();
+    // Cleared to type it again: the layer is clean, but the person is
+    // still in its field: the editor, the layer and the focus stay.
+    await type(typed()!, "");
+    await settle(50);
+    expect(note()).toBeNull();
+    expect(typed()).not.toBeNull();
+    expect(document.activeElement).toBe(typed());
+    // The focus leaves the field: now review mode.
+    await act(async () => {
+      typed()!.blur();
+    });
+    await settle(50);
+    expect(note()).not.toBeNull();
   });
 });

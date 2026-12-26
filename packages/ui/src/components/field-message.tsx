@@ -78,7 +78,7 @@ export type FieldMessageProps = {
    */
   error?: string;
   /**
-   * The description stays beside an error, which comes after it: a live
+   * The description stays beside an error, which comes after it: a
    * count ("523/500 characters") or a format the error refers to.
    */
   keepDescription?: boolean;

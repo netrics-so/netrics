@@ -21,8 +21,10 @@ import {
   goalField,
   goalFlyout,
   openStudio,
+  reviewNote,
   saveButton,
   stateText,
+  studioHeading,
   widgetTypeField,
 } from "./support/studio.ts";
 import { bodyRows } from "./support/table.ts";
@@ -769,6 +771,56 @@ test("the Studio's gauge: the Goal, New goal and Edit goal by keyboard; a goal m
   await expect(
     page.getByRole("listbox").getByRole("option", { name: /^Lobby goal/ }),
   ).toHaveCount(1);
+});
+
+/**
+ * The goal flyout with typed work holds the Studio when the window turns
+ * phone-narrow (Task 20's hold; Task 17, fix round 3): the flyout and its
+ * text stay; once it is closed by its discard question or saved, review
+ * mode comes without another resize, the focus on its heading.
+ */
+test("a dirty goal flyout holds the Studio at phone width; after Discard or Save review mode comes by itself", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = text(locale);
+  const { workspaceId, lobbyId, names } = await seedGoals(page, locale);
+  await openStudio(page, workspaceId, lobbyId);
+  await canvasGroup(page, locale).getByRole("button").click();
+  const editGoal = goalButton(page, locale, "editGoal");
+
+  // Discard: typed, narrowed, held; the question answered, review mode.
+  await editGoal.click();
+  const flyout = goalFlyout(page, names.visitors);
+  await opened(flyout);
+  const name = flyout.getByRole("textbox", { name: t.flyout.name });
+  await name.fill("Visitors, typed");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(flyout).toBeVisible();
+  await expect(name).toHaveValue("Visitors, typed");
+  await expect(reviewNote(page, locale)).toHaveCount(0);
+  await flyout.getByRole("button", { name: t.common.cancel }).click();
+  await question(page)
+    .getByRole("button", { name: t.common.discard, exact: true })
+    .click();
+  await expect(flyout).toHaveCount(0);
+  await expect(reviewNote(page, locale)).toBeVisible();
+  await expect(studioHeading(page)).toBeFocused();
+
+  // Save: back to the editor, typed, narrowed, held; saved, review mode.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(reviewNote(page, locale)).toHaveCount(0);
+  await canvasGroup(page, locale).getByRole("button").click();
+  await editGoal.click();
+  await opened(flyout);
+  await name.fill(`${names.visitors} 2`);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(flyout).toBeVisible();
+  await expect(reviewNote(page, locale)).toHaveCount(0);
+  await flyout.getByRole("button", { name: t.flyout.save }).click();
+  await expect(flyout).toHaveCount(0);
+  await expect(reviewNote(page, locale)).toBeVisible();
+  await expect(studioHeading(page)).toBeFocused();
 });
 
 test("at 375 px a row shows name, status below it, the bar and the value", async ({

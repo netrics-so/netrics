@@ -214,17 +214,14 @@ export function HideReview({
   const { data, loading } = useLatestReviewData(workspaceId, shown);
   const [hiding, setHiding] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  // The outcome: hidden (for that review, until another takes its place),
-  // or the request's error.
+  // The outcome of the last Hide: hidden, or the request's error; it
+  // stays until the next Hide (or another widget remounts the group).
   const [outcome, setOutcome] = useState<
-    | { kind: "hidden"; reviewId: string }
-    | { kind: "error"; text: string }
-    | null
+    { kind: "hidden" } | { kind: "error"; text: string } | null
   >(null);
   const reviewId = data?.review?.id ?? null;
   const waiting = data === null && loading;
-  // "Review hidden." until the person's next Hide (or another widget):
-  // the reload that brings the next review does not withdraw it.
+  // The reload that brings the next review does not withdraw it.
   const hidden = outcome?.kind === "hidden";
   const reason =
     reviewId !== null ? null : waiting ? t("loadingReview") : t("noneShown");
@@ -243,7 +240,7 @@ export function HideReview({
     setOutcome(null);
     try {
       await hideReview(workspaceId, widget.connectionId, reviewId);
-      setOutcome({ kind: "hidden", reviewId });
+      setOutcome({ kind: "hidden" });
       reloadReviews();
     } catch (cause) {
       setOutcome({ kind: "error", text: apiErrorMessage(cause, locale) });
