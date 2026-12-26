@@ -7,6 +7,7 @@ import { galleryEn } from "../apps/web/src/messages/gallery/en.ts";
 import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
 import { NOTICE_MS } from "../apps/web/src/lib/notify/notice-queue.ts";
+import { pauseClockSoon } from "./support/clock.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { startWorkspace } from "./support/session.ts";
@@ -69,9 +70,8 @@ async function openGallery(page: Page, locale: Locale) {
  * tests whose next notice waits for the pill's rest (a timer too).
  */
 async function stopTime(page: Page) {
-  // A little ahead of now: pauseAt cannot go back, and time moves on
-  // while the call travels. Nothing is due at rest.
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  // A little ahead of now (nothing is due at rest).
+  await pauseClockSoon(page, 1000);
 }
 
 /** The notice in the pill (from 900 px up). */

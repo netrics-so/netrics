@@ -8,8 +8,6 @@ import { checkAreaPage } from "./area-page.ts";
 import {
   INSPECTOR,
   openStudioState,
-  RAIL,
-  STAGE,
   studioMasks,
   studioVariants,
   SURFACE_AXE_EXCLUDE,
@@ -26,9 +24,8 @@ import { pageVariants, type Variant } from "./variants.ts";
 /*
  * Task 17's states (web UI redesign, stage 5). The goal flyout over the
  * Studio: a gauge's New goal opens the Goals page's flyout in place. A
- * layer state: it snaps the window with everything behind the layer that
- * other tasks rebuild hidden (the rail, the stage, the inspector and the
- * bar; Task 22 shows them again), as Task 13's Choose image. And (fix
+ * layer state: it snaps the window with the Studio behind the layer (Task
+ * 22 showed it again), as Task 13's Choose image. And (fix
  * round 1) a countdown's Content tab, where clipping is most likely in
  * the 304 px inspector: Date and Time (stacked: side by side they clipped in Firefox), in German at laptop
  * and in English in the three engines (native date fields differ).
@@ -39,14 +36,8 @@ const studio = (v: Variant) =>
 const goals = (v: Variant) =>
   (v.locale === "de" ? goalsDe : goalsEn).goals as typeof goalsEn.goals;
 
-/** axe leaves out the surfaces and the old fields of other families. */
-const AXE_EXCLUDE = [...SURFACE_AXE_EXCLUDE, `${INSPECTOR} .studio-page`];
-
-/**
- * Behind the layer, what other tasks rebuild is hidden rather than
- * masked: a mask paints over the flyout where it lies above them.
- */
-const BEHIND_LAYER = `${RAIL}, ${STAGE}, aside:has(${INSPECTOR}), [data-testid="studio-bar"] { visibility: hidden !important; }`;
+/** axe leaves out the dashboard surfaces. */
+const AXE_EXCLUDE = SURFACE_AXE_EXCLUDE;
 
 /** As studio-banner's: axe waits on timers the paused clock stops. */
 async function resumeForChecks(page: Page, v: Variant) {
@@ -88,8 +79,6 @@ test.describe("studio-goal-flyout", () => {
     test(`studio-goal-flyout ${v.id}`, async ({ page }) => {
       await openStudioState(page, v, { widget: "gauge" });
       const flyout = await openNewGoal(page, v);
-      // Task 22 removes this style tag with the masks it lifts.
-      await page.addStyleTag({ content: BEHIND_LAYER });
       await resumeForChecks(page, v);
       await checkAreaPage(page, "studio-goal-flyout", v, {
         layer: flyout,

@@ -14,20 +14,29 @@ export type IssueListItem = {
   id: string;
   /** What is open, worded as what to do ("Enter a name."). */
   label: string;
-  /**
-   * The id of the control it is about: the item is then a link that
-   * moves the focus to that control (click or Enter).
-   */
-  target?: string;
-  /**
-   * One thing the person can do about it right here (Task 20: "Discard
-   * this text" for a text no field on this screen can reach): a small
-   * secondary button under the label. `name` is its accessible name when
-   * several items carry the same action; it contains `label` ("Discard
-   * this text: Column of “Sales”").
-   */
-  action?: { label: string; name?: string; onClick: () => void };
-};
+} & (
+  | {
+      /**
+       * The id of the control it is about: the item is then a link that
+       * moves the focus to that control (click or Enter).
+       */
+      target?: string;
+      action?: never;
+    }
+  | {
+      /**
+       * One thing the person can do about it right here (Task 20: "Discard
+       * this text" for a text no field on this screen can reach): a small
+       * secondary button under the label. `name` is its accessible name
+       * when several items carry the same action; it contains `label`
+       * ("Discard this text: Column of “Sales”"). An item has a target or
+       * an action, never both (the type says so, Task 22): an action
+       * stands where the link would be.
+       */
+      action: { label: string; name?: string; onClick: () => void };
+      target?: never;
+    }
+);
 
 export type IssueListProps = {
   /** Names the list ("Before you continue"). */

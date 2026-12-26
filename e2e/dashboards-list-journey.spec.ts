@@ -6,6 +6,7 @@ import { shellDe } from "../apps/web/src/messages/shell/de.ts";
 import { shellEn } from "../apps/web/src/messages/shell/en.ts";
 import { workspaceDe } from "../apps/web/src/messages/workspace/de.ts";
 import { workspaceEn } from "../apps/web/src/messages/workspace/en.ts";
+import { pauseClockSoon } from "./support/clock.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { clientRendered } from "./support/client-rendered.ts";
@@ -228,7 +229,7 @@ test("a notice raised just before TV mode opens in the same tab does not show th
   await $.menu("Sales board").click();
   // Time stands still from here: the notice cannot run out on its own
   // while TV mode loads, so only the wall rule can keep it away.
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+  await pauseClockSoon(page, 100);
   await page.getByRole("menuitem", { name: t.menu.tv }).click();
   await expect(page).toHaveURL(/\/dashboards\/[0-9a-f-]{36}\/tv$/);
   // TV mode's own frame is there (its tiles wait for the clock).

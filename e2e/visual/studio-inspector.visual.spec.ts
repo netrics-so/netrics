@@ -11,8 +11,6 @@ import type { StudioSeed } from "./studio-seed.ts";
 import {
   INSPECTOR,
   openStudioState,
-  RAIL,
-  STAGE,
   studioMasks,
   studioVariants,
   SURFACE_AXE_EXCLUDE,
@@ -30,15 +28,14 @@ import { pageVariants, type Variant } from "./variants.ts";
  * Layout tab, and the Choose image flyout over the Studio. A region state
  * snaps the inspector (the sheet at tablet, on Task 8's rule: peek with
  * nothing selected, half with a widget); the layer snaps the window with
- * everything behind it that other tasks rebuild hidden (the rail, the
- * stage, the inspector and the bar; Task 22 shows them again).
+ * the Studio behind it (Task 22 showed it again).
  */
 
 const studio = (v: Variant) =>
   (v.locale === "de" ? studioDe : studioEn).studio as typeof studioEn.studio;
 
-/** axe leaves out the surfaces and the old fields Tasks 14 to 18 rebuild. */
-const AXE_EXCLUDE = [...SURFACE_AXE_EXCLUDE, `${INSPECTOR} .studio-page`];
+/** axe leaves out the dashboard surfaces. */
+const AXE_EXCLUDE = SURFACE_AXE_EXCLUDE;
 
 /**
  * The inspector as its region shows it: the docked pane, or at tablet the
@@ -49,12 +46,6 @@ const inspectorRegion = (page: Page, v: Variant) =>
     name: studio(v).editor.inspector,
     exact: true,
   });
-
-/**
- * Behind the layer, what other tasks rebuild is hidden rather than
- * masked: a mask paints over the flyout where it lies above them.
- */
-const BEHIND_LAYER = `${RAIL}, ${STAGE}, aside:has(${INSPECTOR}), [data-testid="studio-bar"] { visibility: hidden !important; }`;
 
 /** As studio-banner's: axe waits on timers the paused clock stops. */
 async function resumeForChecks(page: Page, v: Variant) {
@@ -192,18 +183,13 @@ async function openChooseImage(page: Page, v: Variant) {
   return flyout;
 }
 
-/**
- * Behind the layer: what other tasks rebuild, hidden (BEHIND_LAYER),
- * then the picture of the layer with its axe check.
- */
+/** The picture of the layer over the Studio, with its axe check. */
 async function snapLayer(
   page: Page,
   v: Variant,
   name: string,
   flyout: Locator,
 ) {
-  // Task 22 removes this style tag with the masks it lifts.
-  await page.addStyleTag({ content: BEHIND_LAYER });
   await resumeForChecks(page, v);
   await checkAreaPage(page, name, v, {
     layer: flyout,
@@ -224,6 +210,20 @@ test.describe("studio-choose-image", () => {
         .getByRole("button", { name: LIBRARY[2].name, exact: true })
         .click();
       await expect(flyout).toBeHidden();
+      // Behind the layer at tablet the sheet shows, and its scroll
+      // differed from run to run (Task 22). The cause is not known: the
+      // focus returning to Change is a guess, not shown (perhaps the
+      // sheet's detent transition is still running; if so a person sees
+      // a jump too). The field is put at the sheet's top for the picture,
+      // through a handle taken while it is not yet inert; stage 6 looks
+      // for the cause.
+      const background =
+        v.size.name === "tablet"
+          ? await imageField(
+              page,
+              studio(v).slideTab.background,
+            ).elementHandle()
+          : null;
       flyout = await openChooseImage(page, v);
       await expect(
         flyout.getByRole("button", { name: LIBRARY[2].name, exact: true }),
@@ -231,6 +231,9 @@ test.describe("studio-choose-image", () => {
       await expect(
         flyout.getByRole("button", { name: "Wurfel", exact: true }),
       ).toBeVisible();
+      await background?.evaluate((field) =>
+        field.scrollIntoView({ block: "start" }),
+      );
       await snapLayer(page, v, "studio-choose-image", flyout);
     });
   });

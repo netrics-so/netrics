@@ -240,10 +240,13 @@ describe("the format tabs", () => {
     )!;
     expect(icon.getAttribute("aria-pressed")).toBe("true");
     // Each form shows on one side of the breakpoint only.
-    expect(icon.closest("span")!.className).toContain("narrow:hidden");
-    expect(allFormats().closest("span")!.className).toContain(
-      "max-narrow:hidden",
-    );
+    // By class word: "max-narrow:hidden" holds "narrow:hidden" as text.
+    const words = (element: Element) =>
+      element.closest("span")!.className.split(/\s+/);
+    expect(words(icon)).toContain("narrow:hidden");
+    expect(words(icon)).not.toContain("max-narrow:hidden");
+    expect(words(allFormats())).toContain("max-narrow:hidden");
+    expect(words(allFormats())).not.toContain("narrow:hidden");
     // The tabs take the rest of the row, never a row of their own.
     const tabsRoot = document.querySelector('[data-slot="tabs"]')!;
     expect(tabsRoot.className).not.toContain("basis-full");

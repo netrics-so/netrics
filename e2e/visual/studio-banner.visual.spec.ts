@@ -4,10 +4,7 @@ import { studioDe } from "../../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../../apps/web/src/messages/studio/en.ts";
 import { checkAreaPage } from "./area-page.ts";
 import {
-  INSPECTOR,
   openStudioState,
-  RAIL,
-  STAGE,
   studioMasks,
   studioVariants,
   SURFACE_AXE_EXCLUDE,
@@ -23,28 +20,13 @@ import type { Variant } from "./variants.ts";
 /*
  * The Studio's frame with its one banner (web UI redesign, stage 5, Task
  * 8): the version conflict and a refused save with what to fix first.
- * What these pictures are for is the frame (the bar, the banner, the
- * regions' edges, both themes, German): the rail, the stage and the
- * inspector are masked, since Tasks 10 to 13 rebuild them (plan "Visual
- * checks"; Task 22 lifts the masks). The window is snapped as it shows the
- * Studio.
+ * The window is snapped as it shows the Studio: the bar, the banner and
+ * the rebuilt rail, stage and inspector (Task 22 lifted the masks of
+ * Tasks 10 to 13), in both themes and German.
  */
 
 const studio = (v: Variant) =>
   (v.locale === "de" ? studioDe : studioEn).studio as typeof studioEn.studio;
-
-/**
- * What the frame's picture hides: the regions other tasks rebuild. The
- * stage by its landmark (with its padding): today's format chips reach
- * past their wrapper's edge.
- */
-const masks = (page: Page, v: Variant) => [
-  page.locator(RAIL),
-  page.locator(STAGE),
-  page.getByRole("region", { name: studio(v).editor.stage, exact: true }),
-  page.locator(INSPECTOR),
-  ...studioMasks(page),
-];
 
 /**
  * The paused clock of openStudioState stops the page's timers, and axe
@@ -58,17 +40,8 @@ async function resumeForChecks(page: Page, v: Variant) {
     await page.clock.resume();
 }
 
-/**
- * What axe leaves out: the surfaces, and the masked regions, whose old
- * components Tasks 10 to 13 rebuild and check (the frame, the bar and the
- * banner are checked here).
- */
-const AXE_EXCLUDE = [
-  ...SURFACE_AXE_EXCLUDE,
-  RAIL,
-  STAGE,
-  `${INSPECTOR} .studio-page`,
-];
+/** What axe leaves out: the dashboard surfaces. */
+const AXE_EXCLUDE = SURFACE_AXE_EXCLUDE;
 
 /** Saves by its key (no pointer resting on the bar), answered. */
 async function saveAnswered(page: Page, dashboardId: string, status: number) {
@@ -100,7 +73,7 @@ test.describe("studio-conflict", () => {
       await resumeForChecks(page, v);
       await checkAreaPage(page, "studio-conflict", v, {
         window: true,
-        mask: masks(page, v),
+        mask: studioMasks(page),
         axeExclude: AXE_EXCLUDE,
       });
     });
@@ -141,7 +114,7 @@ test.describe("studio-save-refused", () => {
       await resumeForChecks(page, v);
       await checkAreaPage(page, "studio-save-refused", v, {
         window: true,
-        mask: masks(page, v),
+        mask: studioMasks(page),
         axeExclude: AXE_EXCLUDE,
       });
     });

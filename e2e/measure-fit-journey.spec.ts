@@ -542,6 +542,15 @@ test("the measure Data tab works by keyboard alone", async ({
   await page.keyboard.press("Enter");
   const rows = page.getByRole("option", { name: t.table.rows, exact: true });
   await expect(rows).toBeVisible();
+  // The list takes keys once the focus is in it (a press before that is
+  // lost on a busy machine).
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.activeElement?.closest('[role="listbox"]') != null,
+      ),
+    )
+    .toBe(true);
   await page.keyboard.press("Home");
   await expect(rows).toBeFocused();
   await page.keyboard.press("Enter");

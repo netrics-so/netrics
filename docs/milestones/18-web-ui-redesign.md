@@ -1634,6 +1634,370 @@ protection and no ruleset today). As a ruleset on the default branch
   requests).
 - Bypass: the owner only.
 
+## Issues, stage 5
+
+The Studio: its chrome (the frame, the bar, the rail, the stage, the
+inspector, the editors and the layers) rebuilt on `@netrics/ui`, the
+canvas unchanged. Design:
+[Studio](../superpowers/specs/2026-12-23-web-ui-studio-design.md). Plan:
+[Studio](../superpowers/plans/2026-12-23-web-ui-studio.md), 22 tasks on
+the integration branch `redesign/web-ui`, one issue and one PR each. No
+API, contract or schema change (`pnpm openapi:check` unchanged).
+
+| Task | Issue | Issue title                                                                          | PR    |
+| ---- | ----- | ------------------------------------------------------------------------------------ | ----- |
+| 1    | #1408 | Safety net: journeys on roles, test ids, guards made stage-proof, scope documents    | #1409 |
+| 2    | #1413 | Canvas harness, byte-identical                                                       | #1414 |
+| 3    | #1411 | Logic pinned                                                                         | #1412 |
+| 4    | #1410 | Package: StageFrame                                                                  | #1415 |
+| 5    | #1416 | Package: inspector parts and controls                                                | #1419 |
+| 6    | #1417 | Package: FileDrop, DeviceFrame, icons, canvas tokens                                 | #1420 |
+| 7    | #1421 | Route, states, context, the studio suite                                             | #1422 |
+| 8    | #1425 | Frame and session                                                                    | #1426 |
+| 9    | #1431 | Overlay out of tv.css (change 1)                                                     | #1432 |
+| 10   | #1427 | Rail                                                                                 | #1428 |
+| 11   | #1435 | Stage                                                                                | #1436 |
+| 12   | #1437 | Previews and custom formats                                                          | #1438 |
+| 13   | #1429 | Inspector frame, Slide tab, images, the removal pattern                              | #1430 |
+| 14   | #1444 | Editors 1: metric, line, bar, table, compare                                         | #1445 |
+| 15   | #1441 | Editors 2: measures, model-bound and table-bound                                     | #1442 |
+| 16   | #1448 | Editors 3: rows, items, state; the legacy data files                                 | #1449 |
+| 17   | #1450 | Editors 4: gauge with the goal flyout, review, status, text, clock, countdown, image | #1451 |
+| 18   | #1439 | Filters and Dashboard tabs; the filter bar; the dashboard page's slide tabs          | #1440 |
+| 19   | #1433 | Play; Show on screens                                                                | #1434 |
+| 20   | #1446 | Tablet and phone                                                                     | #1447 |
+| 21   | #1452 | Legacy deletion and guards; tv.css change 2                                          | #1453 |
+| 22   | #1454 | Close-out                                                                            | #1464 |
+
+Outside the task list: #1418 (a line chart's vertices in TV mode drawn
+differently by when the page hydrates; the wall's pictures are taken
+after a fresh drawing, #1423, with two `tv-safety` retakes the owner
+agreed to). The stage closed #1396, #848, #1035, #1302 and #1303 with its
+tasks (#1035 by hand at the close-out: its four items were done in
+#1426, #1430 and #1451), and touched #1390, #1016, #1220 and #1405 (each has a comment
+saying what stays open).
+
+## Stage 5 close-out
+
+Stage 5 ends with the Studio's chrome rebuilt on `@netrics/ui`: the
+`StageFrame` with the bar, one banner slot, the slides rail, the stage
+with its format tabs, previews and custom formats, the editing overlay
+(out of `tv.css` by the exception's two changes), the inspector with
+its Slide, Filters and Dashboard tabs and a widget's Data, Style and
+Layout tabs over the rebuilt editors of every widget type, Choose image,
+the goal flyout, Play and Show on screens, the tablet's sheet and the
+phone's review mode. `app/styles/` is gone (`studio.css` was its last
+file); `globals.css` keeps what stage 6 takes ("What stage 6 takes"
+below); `LEGACY_WEB` is empty. What a wall screen renders did not
+change: the 11 `tv-safety` pictures are exact at every task, and the
+canvas the Studio shows computes as the harness's
+(`studio-canvas-inherit`).
+
+The close-out ran every check on the branch. Locally, on a machine
+shared with other projects (load average 7 to 16 at each step's start):
+the format, lint and type checks; unit tests (14,114 passed, 6
+skipped); the guard tests by name (`eslint.layering`, `globals-css`,
+`app-boundaries`, `studio-chrome`); the web build check and the OpenAPI
+check (unchanged); every journey in English and German (1,434 passed, 8
+skipped, none failed); the mail journeys (27 passed). The visual checks
+in the pinned container ran every Chromium suite but `admin` (746
+passed, the `tv-safety` wall exact, none failed) and WebKit's first 102
+tests (none failed), then were stopped: the emulated WebKit gallery took
+about five minutes a page, hours more for WebKit and Firefox. The 63
+`studio` images of the retaken states passed two compare runs in all
+three engines. CI on this close-out's pull request (#1464) ran every
+suite in every engine and passed, after one re-run each of two known
+flakes (the `settings-delete-question` screenshot in WebKit's admin job,
+the first run's pairing journey in `e2e (en 1/3)`, #1392).
+
+**Expected failures:** none. No journey is marked `test.fixme`
+(`grep -rn "test.fixme" e2e` prints nothing).
+
+### Baselines and engine time
+
+Stage 5 added 363 baselines (3,543 now, 3,180 at its start commit
+`61a0b212`, the plan's merge before Task 1), against the plan's 339 and
+under its cap of 380. None was deleted or renamed.
+
+- The `studio` suite: 241 (Tasks 7, 8, 11 to 20): the Studio's states,
+  mostly in its eight variants (tablet, laptop and wide in light and dark
+  in English, laptop in German in both themes; laptop in English light
+  also in WebKit and Firefox), and review mode at the phone (Task 20).
+- The gallery: 118 (the stage frame page, the inspector parts and
+  controls, the editor parts, `ScrollRow`).
+- The Build suite: 2 (Task 18's dashboard page with the rebuilt filter
+  bar and slide tabs; 10 of its pictures changed with them).
+- TV safety: 2, the device previews of the harness (Task 2). Its other
+  pictures changed only by the owner's consent: by git
+  (`git diff --diff-filter=M --name-only 61a0b212..HEAD -- e2e/visual/__screenshots__/tv-safety.visual.spec`)
+  exactly three paths for four retakes: `studio-canvas-empty` and
+  `studio-canvas-values` from the Studio unchanged (Task 2, #1414, owner
+  2026-12-23), `kiosk-widgets` and `studio-canvas-empty` again from a
+  fresh drawing (#1418, #1423, owner 2026-12-24).
+
+By task: Task 2 2, 4 10, 5 72, 6 36, 7 20, 8 20, 11 20, 12 40, 13 33,
+14 10, 15 10, 16 26, 17 14, 18 25, 19 20, 20 5; the others none.
+
+Pre-existing baselines the stage changed on purpose (reviewed with
+their tasks): the gallery, 450 changes over Tasks 5, 6, 8, 9, 11, 13,
+17, 18 and 20 (the icons, the menus, the form and tabs sections, the
+tokens), the Build suite's dashboard page, 10 (Task 18), and the three
+`tv-safety` retakes above. Within the stage, later tasks retook earlier
+tasks' `studio` images when they rebuilt a region (Task 13's 120, Task
+20's 60, among others). The close-out retook 53 `studio` images whose
+regions the earlier tasks had masked or hidden: `studio-conflict` and
+`studio-save-refused` (20, Task 8's masks of the rail, the stage and the
+inspector), `studio-choose-image` (10, and its empty library's 3),
+`studio-goal-flyout` (10) and `studio-show-on-screens` (10), whose
+Studio behind the layer is shown again. `studio-play-controls` (10)
+lifted the same hiding and came out byte-identical: Play's black root
+covers the Studio whole, and the live player stays hidden, a dashboard
+surface.
+
+Engine time on CI (this close-out's pull request, #1464, on the whole
+stage's suites, three workers per job; minutes per job from its start
+to its end): the `studio` suite in Chromium 6.0, 5.2 and 5.0 (three
+shards), Firefox 3.7, WebKit 4.8, all under its 12 minutes a job
+(`ci.yml`); the others: Chromium admin 6.3, build 9.8, pages 9.4,
+gallery 8.2 and 9.9; Firefox admin 4.0, build 3.7, pages 8.7, gallery
+11.2 and 11.1; WebKit admin 3.5, build 4.7, pages 14.5, gallery 7.9,
+9.5, 12.1 and 10.7. Every job is under the budget (about 15 of its 30
+minutes); WebKit's pages job is the closest.
+
+### Spec walk
+
+The spec walked section by section in headless Chromium on a production
+build, by a script that drives the browser through Playwright, not by a
+person at the keyboard (the look is the owner's, below), against seeded workspaces (the values dashboard of the `studio`
+suite's seed, a metric and a gauge on a second slide): English and
+German, light and dark, at 375, 768, 1,280 and 1,920 px, and at 1,439
+and 1,440 px once (English, light). The panel state each width shows
+matches the plan: at 375 px review mode (the note, the format select,
+the preview and the slides); at 768 px the 88 px rail and the inspector
+as a sheet (peek with nothing selected, 72 px; half with a widget); at
+1,280 and 1,439 px the 88 px rail, the 304 px inspector and the add
+widget button; from 1,440 px the 208 px rail with the docked palette and
+the 352 px inspector (the stage 764 px wide at 1,440, 1,244 px at
+1,920). No page scrolled sideways at any width (the format tabs scroll
+inside their row in German at 768 px, as designed; the held editor's
+clipped bar is below). No console error.
+
+- Keyboard only, once through the Studio at 1,280 px: the shell, then
+  the bar (Hide slides, Dashboards, Play, Show on screens, Save, More,
+  Hide inspector; Undo and Redo are disabled and out of the order), the
+  rail (Add slide, each slide, Add widget), the stage (the format tabs
+  as one stop, All formats, each widget by its name and place, the
+  status line's Copy, Paste and Duplicate), the inspector; the order
+  wraps to the skip link, no trap. An arrow on a focused widget moves it
+  or says why not ("… cannot move further that way."), and Escape puts
+  the focus on the canvas group. Found: once the canvas's data has
+  loaded, the line chart's and the table's scroll areas inside the
+  canvas take two tab stops before the widgets (#1461).
+- Tablet and phone, the review-mode hold (not checked by hand before):
+  with the goal flyout open and a name typed, the window made 375 px
+  wide (from 768 and from 1,280 px) keeps the editor and the flyout, the
+  focus stays in the field; Escape asks "Discard your changes?"; Discard
+  closes the flyout and review mode comes, the focus on the page's
+  heading. With the typed name cleared while its field has the focus,
+  the editor waits; Tab moves the focus and review mode comes (the clean
+  flyout goes with the editor). While held, the one-column editor's bar
+  is wider than the window under the flyout: the page does not scroll
+  sideways, the bar's end (Save and More) is clipped out of sight; the
+  flyout covers it and closing the flyout ends the hold.
+- The error state, forced once: a proxy answered 500 to the themes read
+  (an essential list): "The Studio could not be opened" with Try again,
+  Back to the dashboard and a reference, inside the shell, in English
+  and German. Found: the reference is Next's hash of the error message,
+  the same for every failed list read (#1463).
+- Offline once, the network cut after an edit: the state reads
+  "Offline" and Save is disabled; with the network back the state is
+  "Unsaved changes" and Save is enabled again; the draft stays.
+- Delete widget from the inspector head's menu leaves the focus on the
+  page (#1460, Task 13's B-M13).
+- The format tabs' Phone tab is named "Phone , Scroll view" (#1459).
+- In the pinned container's German pictures the compact rail's "Widget
+  hinzufügen" breaks inside the word (#1462).
+
+Not done (real devices, the owner's): see "Open for the owner".
+
+### Known gaps
+
+Issues filed by the close-out, all in milestone 18 for stage 6:
+
+- #1455: small behaviour defects of the inspector and the editors left
+  by the stage's reviews (images, Layout, the data editors, filters,
+  goals and reviews, the bar's disabled buttons without a reason).
+- #1456: Play on touch (the swallowed tap, the retry's reading state).
+- #1457 (package): a busy `Button` drops the focus while it saves (the
+  Studio's Save, Hide this review, the Goals page).
+- #1458: the workspace shell's projects read fails the whole page.
+- #1459 to #1463: the walk's findings above.
+
+Left from the reviews without an issue, for stage 6 (no function lost,
+nothing a person meets as a fault): `StageFrame`'s server-render and
+focus tests (Task 4); the gallery states for `DropdownMenuContent`'s
+`anchor` and the ghost danger button's focus and disabled looks, a flush
+`Disclosure` content option (the palette's `-ms-6.5`), `MediaCard`'s
+title alignment and app code copying the error line's look (all added
+to #1220); the Layout tab's tests of confirmPlacement and the page Select, an app test
+for the "Saving…" reasons and Customize's description, the keyboard
+journeys' per-stop checks, `ScrollRow`'s bound test and an exactly-once
+test of the filter labels; the filter label reads' cost on phones; the
+number format code's stale comments and small guards (Task 15); the
+"Open dashboard page" link built as a string instead of from the links
+module; `step: "own"` for other removals; the pictures of the seven
+editors' tabs, the tablet slide-tab pictures (peek strips) and the
+German tablet rows picture (the Source under the footer); the goal
+flyout's and the filter rows' list structure for screen readers; the
+gallery form example's sample count. The earlier stages' open issues
+stay where they were (#1220, #1392, #1404, #1405, #1424 for the visual
+clock helper).
+
+Found by the close-out's review, recorded for stage 6 without a fix:
+
+- Review mode's wait for a typing focus watches the whole document
+  (a MutationObserver on its subtree) while a wait lasts, so every
+  change of the page asks again; cheap, and it ends with the wait.
+- The hold is written in an effect after the commit: between a commit
+  that makes a layer dirty and that effect, a window change in the same
+  frame could still see the old hold (theoretical; a layout effect
+  would close it).
+- At tablet the sheet behind Choose image was scrolled differently from
+  run to run in the visual suite; the cause is not known (perhaps the
+  sheet's detent transition, which a person would see as a jump). The
+  `studio-choose-image` spec pins the scroll for its picture.
+
+The focus after deleting an image from Choose image's library, carried
+from Task 13, was checked by the close-out: a unit test and a journey
+(`studio-image-journey`) now see it go to the next tile and, after the
+last one, to the drop field, and both fail when it does not.
+
+Since stage 1's "Stage 5:" known-gap lines were left to this stage's
+design, they belong to stage 6 (above).
+
+### What stage 6 takes
+
+The spec's boundary ("What stage 6 takes"), which this stage kept:
+
+- `globals.css`: the device screen's base rules (`.device-screen`,
+  `.device-viewport`, `.device-viewport--scroll`) in its section "Device
+  screens", moved to `tv.css` with the harness's device images as proof;
+  the Signal tokens, the shared bare classes, `.tile*` and `.sparkline`,
+  the theme preview and `a.button` moved to `tv.css` or deleted, each
+  with its proof (`globals-css.test.ts` lists each kept section's
+  classes); then `globals.css` itself deleted or reduced to what a
+  surface needs, with `globals-css.test.ts` (#1405).
+- `tv.css`: the rules nobody reads after stage 5, removed with the same
+  byte-identical proof: `.dashboard-filter*`, `.play-controls`, and
+  `--canvas-grid`, `--canvas-grid-strong` and `--selection-ring-strong`
+  in the kept `.editor-canvas` variable block; the header's line 3 ("and
+  its editing overlay"), which the overlay no longer is; line 6, which
+  still names `app/styles/studio.css`. Not read by anything either, kept
+  by Task 21: `.label`, `.field*` and `a.button` in `globals.css`.
+- `hasValueLabels` and `filterValueText`, each written twice (the
+  dashboard surface's copy and the Studio's).
+- TV mode's half of #1390 (an unknown dashboard answers 200 there; a
+  404 would read before TV's loading state, which changes what a wall
+  shows, call 27).
+- `LEGACY_WEB`: the constant and its README paragraph removed.
+- Everything else open in milestone 18, the "Stage 5:" lines of stage
+  1's known gaps (above), #1273 and #1341.
+- The merge: its method (the owner's), branch protection, the deploy
+  order, `ci.yml` conflicts, and a whole-branch `netrics-tv` run.
+
+### Open for the owner
+
+Not done by the close-out, since they need a real device or the owner's
+eye (the spec's "Manual" list):
+
+- Touch editing on a real iPad in Safari: select, move, resize, the
+  sheet's drag, the rail's reorder.
+- The phone's slide sheet with the on-screen keyboard on a real iPhone
+  (#1273's check: the keyboard does not cover Done).
+- Play full screen in Safari and Firefox.
+- A file dragged from the desktop onto Choose image.
+- VoiceOver once through the canvas: select, move, the announcements.
+- A trackpad drag on a large dashboard at 1,920 px.
+- The look in both themes and languages at the four widths, the owner's
+  to adjust.
+
+Decided in the owner's name (the spec's list; each is built and can be
+overruled at the cost the spec names), with what a person sees:
+
+- (1) The Studio's frame is the package's `StageFrame`: bar on top, one
+  banner under it, slides at the start, the picture in the middle, the
+  inspector at the end; its gallery page is `/gallery/stage-frame`.
+- (3, 4) The inspector is tabs: a widget's Data (Content for a widget
+  without data), Style and Layout, its Title above the tabs; with
+  nothing selected, Slide, Filters and Dashboard.
+- (5) No zoom: the picture always fits its stage; hiding the slides and
+  the inspector (the bar's two buttons) makes it bigger.
+- (6) The format tabs (TV, Portrait, … Phone) sit at the top of the
+  stage, not in the bar.
+- (8) No "edits still being checked" banner: while a check runs, Save,
+  Discard and Load theirs are disabled with that reason and the state
+  reads "Checking…".
+- (9) One banner at a time, the most urgent first: someone else saved,
+  not saved, could not reach netrics, sources could not be listed, a
+  template update.
+- (10) A list the canvas does not need that fails to load shows its
+  error with Try again in its own field; the Studio stays open.
+- (11) Without the right to manage screens, Show on screens is there,
+  disabled, and says why.
+- (12) 3:4 reads "Tablet" in the Studio and in New dashboard.
+- (13) From 1,440 px the widget palette is docked at the rail's foot
+  (two columns, drag a tile onto the slide); below, an "Add widget"
+  button opens the same list in a popover (click to add, no drag).
+- (14, 15) Nothing a person sees: the canvas's test page is a gallery
+  page, and the resting grid lines on a slide look exactly as before.
+- (16) The selected widget has a two-tone ring (dark inside light), seen
+  on light and dark dashboards.
+- (17) Play's controls (position, back, pause, next, Exit) are the
+  admin's look over the unchanged player.
+- (18) On a phone the dashboard page's filters are one "Filters" button
+  that opens a sheet.
+- (19) A slide's filter scope uses the same per-filter rows as the
+  screen flyout.
+- (20) Images are chosen in a "Choose image" flyout (upload, app icons,
+  library); the field shows the chosen image with Change and Remove.
+- (21) On a phone (or a window lower than 540 px) the Studio is review
+  mode: preview, rename and set up slides and widget titles; arranging,
+  adding, removing and reordering need a larger screen.
+- (22) On a tablet widgets move and resize by touch; the palette has no
+  drag there (the popover adds by tap).
+- (23) Leaving during a save says the save finishes on its own; leaving
+  during a check says its result is lost.
+- (24) Nothing a person sees: an unfinished number format blocks Save
+  as before, now tracked in state.
+- (25, 26, 27, 28) Nothing a person sees: unread `tv.css` rules stay
+  for stage 6, the `studio` picture suite and its cap, TV mode's loading
+  and error states moved unchanged (an unknown dashboard in TV mode
+  still answers 200), the device screen's rules kept in `globals.css`.
+- (29) "Edit goal" opens the goal flyout in place, on the bound goal.
+- (30) Escape deselects only while the focus is on the canvas; in the
+  tablet sheet it lowers the sheet; elsewhere it does what the focused
+  control does.
+- (32) Slides reorder by drag or Alt+Arrow as before; a rows widget's
+  columns by Move up and Move down. No new drag list.
+
+(2, 7 and 31 were decided by the owner on 2026-12-23.)
+
+Told along the way, for the owner's look:
+
+- The overlay's four contrast departures from the first table, now in
+  the spec as built (Task 9): the hover's surface halo, the drop
+  outline's surface ring, the blocked fill at 15 %, the blocked readout
+  in `on-ink`.
+- Below 1,020 px the stage head stays one row, "All formats" an icon
+  (Task 11).
+- A custom format's head is three rows (Make primary alone, the heading
+  with Back to auto, the page tabs) (Task 12).
+- On a phone, "Discard this text" acts at once and cannot be undone
+  (stated in the spec); while a dirty flyout holds the editor at phone
+  width the editor shows its one-column layout until the flyout closes;
+  a Combobox's half-typed search is lost when the window crosses the
+  phone width (Task 20).
+
 ## Security invariants
 
 - No new request carries data across workspaces. The palette reads only

@@ -411,9 +411,6 @@ export const studioEn = {
       removePage: "Remove page {page}",
       pagesFull: "A layout holds at most {count} pages.",
       pageEmpty: "Only an empty page can be removed.",
-      hideIn: "Hide in {ratio}",
-      moveToPage: "Move to page",
-      looksGood: "Looks good",
       looksGoodAll: "Looks good for all",
       reviewNote:
         "{count, plural, one {# widget was placed for you. Check it.} other {# widgets were placed for you. Check them.}}",

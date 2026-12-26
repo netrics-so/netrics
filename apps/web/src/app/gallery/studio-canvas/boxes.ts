@@ -1,9 +1,11 @@
 /**
- * Where today's Studio draws its canvas and its device previews (web UI
+ * Where the Studio drew its canvas and its device previews before stage 5
+ * rebuilt its chrome (web UI
  * redesign, stage 5, Task 2): the boxes of the fixed-size harness
  * (`/gallery/studio-canvas`), so the dashboard surfaces' checks
  * (`e2e/visual/tv-safety.visual.spec.ts`) can leave the Studio's page while
- * its chrome is rebuilt. Pure.
+ * its chrome was rebuilt; the rebuilt Studio computes as this harness
+ * (`studio-canvas-inherit`). Pure.
  *
  * Measured with `getBoundingClientRect()` and the DevTools layer tree in
  * the pinned Chromium on the Studio of commit 75de0667 (the base of stage
@@ -18,13 +20,13 @@
  *   in what lies behind the box's fractional and rounded edges: `.studio`'s
  *   background behind the canvas (and the canvas's own shadow on it), the
  *   phone's frame behind the scroll view's rounded screen;
- * - the layer: today's Studio paints them in the shell's content container
+ * - the layer: the Studio of that commit painted them in the shell's content container
  *   (`main`), a scroller Chromium composites; the origin of that layer
  *   decides how gradients are dithered, and its opaque background keeps
  *   subpixel text;
  * - the frame (device boxes): the bezel's fill and inner ring, which show
  *   at the scroll view's rounded corners; drawn from these numbers, not by
- *   the Studio's frame, which stage 5 rebuilds.
+ *   the Studio's frame, which stage 5 rebuilt.
  *
  * The old Signal colours are not tokens, so this file is a dashboard
  * surface (`DASHBOARD_SURFACES_WEB`).
@@ -40,9 +42,9 @@ type Rect = { left: number; top: number; width: number; height: number };
 export type HarnessBox = Rect & {
   /** The window the box was measured in. */
   window: { width: number; height: number };
-  /** What today's stage shows around the box: an opaque colour. */
+  /** What the measured Studio's stage showed around the box: an opaque colour. */
   ground: string;
-  /** The composited scroller today's Studio paints the box in. */
+  /** The composited scroller the measured Studio painted the box in. */
   layer: Rect;
   /**
    * The device frame behind a device screen: its box, corner radius, fill
@@ -109,7 +111,7 @@ export const HARNESS_BOXES: Record<HarnessBoxId, HarnessBox> = {
     window: WALL,
     ground: STUDIO_PAPER,
     layer: CONTENT,
-    // `.device-frame--phone` (globals.css) as today's preview sizes it.
+    // `.device-frame--phone` (globals.css) as the measured preview sized it.
     frame: {
       left: 760.84375,
       top: 258.4375,
@@ -122,7 +124,7 @@ export const HARNESS_BOXES: Record<HarnessBoxId, HarnessBox> = {
   },
 };
 
-/** The device boxes: the format and device today's preview shows them in. */
+/** The device boxes: the format and device the measured preview showed them in. */
 export const HARNESS_DEVICES: Record<
   Extract<HarnessBoxId, `device-${string}`>,
   { target: PreviewTarget; device: PreviewDeviceId }

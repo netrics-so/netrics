@@ -333,6 +333,21 @@ describe("useStudioSave", () => {
         expect(view.current().session.conflict).toBe(false);
       });
 
+  it("a confirmed personal-field refusal of the copy leaves an earlier conflict standing (Task 8 re-review N1)", async () => {
+    const view = await edited();
+    api.saveDashboard.mockRejectedValue(new ApiError(409, "version_conflict"));
+    await view.run(() => view.current().session.save());
+    expect(view.current().session.conflict).toBe(true);
+    // Save mine as a copy: the copy is refused for personal fields, and
+    // the person confirms them.
+    api.createDashboard.mockRejectedValue(refusal());
+    await view.run(() => view.current().session.saveAsCopy());
+    await view.run(() => asked.questions[0]!.resolve(true));
+    expect(notices.titles).toHaveLength(1);
+    // Only Load theirs or a save settles the conflict.
+    expect(view.current().session.conflict).toBe(true);
+  });
+
   it("the draft is frozen while saving and unfrozen after, on success and failure", async () => {
     const view = await edited();
     const answer = deferred<{ dashboard: Dashboard }>();
