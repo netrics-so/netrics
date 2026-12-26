@@ -190,6 +190,41 @@ test("delete is refused while in use with “Used on this dashboard.”", async 
   await expect(remove("Office.jpg")).toHaveCount(1);
 });
 
+test("a deleted image hands the focus to the next tile, the last one to the drop field", async ({
+  page,
+}, testInfo) => {
+  // Task 22 (Task 13's carried browser check): the deleted tile and the
+  // question's opener unmount; the focus must not fall to the page.
+  const locale = testInfo.project.name as Locale;
+  const { studio, common } = catalogs(locale);
+  await setup(page, locale);
+  const flyout = await chooseBackground(page, locale);
+  const remove = async (name: string) => {
+    await flyout
+      .getByRole("button", {
+        name: studio.images.deleteNamed.replace("{name}", name),
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole("alertdialog", {
+        name: studio.images.deleteConfirm.replace("{name}", name),
+      })
+      .getByRole("button", { name: common.delete, exact: true })
+      .click();
+  };
+  const tile = (name: string) =>
+    flyout.getByRole("button", { name, exact: true });
+  await remove("Office.jpg");
+  await expect(tile("Office.jpg")).toHaveCount(0);
+  await expect(tile("Spare.png")).toBeFocused();
+  await remove("Spare.png");
+  await expect(tile("Spare.png")).toHaveCount(0);
+  await expect(
+    flyout.getByRole("button", { name: new RegExp(studio.images.chooseFile) }),
+  ).toBeFocused();
+});
+
 test("an upload whose flyout was closed and slide left is not applied", async ({
   page,
 }, testInfo) => {

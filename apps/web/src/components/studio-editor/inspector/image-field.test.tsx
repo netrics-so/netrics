@@ -158,6 +158,12 @@ describe("an image field", () => {
     await click(byRole("button", "Delete image B.png", flyout()));
     await answerDialog(commonEn.common.delete);
     await settle(20);
-    expect(document.activeElement?.textContent).toContain(t.chooseFile);
+    // The drop field's own button, not the page (Task 22: the old check
+    // read the active element's text, which the body holds too).
+    const drop = allByRole("button", undefined, flyout()).find((button) =>
+      button.textContent?.includes(t.chooseFile),
+    );
+    expect(drop).toBeDefined();
+    expect(document.activeElement).toBe(drop);
   });
 });
