@@ -214,11 +214,20 @@ export function HideReview({
   const { data, loading } = useLatestReviewData(workspaceId, shown);
   const [hiding, setHiding] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  // The review's source as the canvas reads it: an outcome belongs to it.
+  const source = `${shown.connectionId} ${shown.dimensions[RESOURCE_DIMENSION] ?? ""}`;
   // The outcome of the last Hide: hidden, or the request's error; it
-  // stays until the next Hide (or another widget remounts the group).
-  const [outcome, setOutcome] = useState<
-    { kind: "hidden" } | { kind: "error"; text: string } | null
+  // stays until the next Hide, a change of the source (another connection
+  // or app shows another review, Task 22) or another widget remounts the
+  // group.
+  const [last, setOutcome] = useState<
+    | ({ source: string } & (
+        | { kind: "hidden" }
+        | { kind: "error"; text: string }
+      ))
+    | null
   >(null);
+  const outcome = last?.source === source ? last : null;
   const reviewId = data?.review?.id ?? null;
   const waiting = data === null && loading;
   // The reload that brings the next review does not withdraw it.
@@ -240,10 +249,14 @@ export function HideReview({
     setOutcome(null);
     try {
       await hideReview(workspaceId, widget.connectionId, reviewId);
-      setOutcome({ kind: "hidden" });
+      setOutcome({ kind: "hidden", source });
       reloadReviews();
     } catch (cause) {
-      setOutcome({ kind: "error", text: apiErrorMessage(cause, locale) });
+      setOutcome({
+        kind: "error",
+        text: apiErrorMessage(cause, locale),
+        source,
+      });
     } finally {
       setHiding(false);
       // The question gives the focus back to the button, which is busy

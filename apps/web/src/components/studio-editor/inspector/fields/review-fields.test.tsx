@@ -103,7 +103,10 @@ const panel = () =>
     '[role="tabpanel"]:not([hidden]):not([data-hidden])',
   )!;
 
-async function open(tab: "Data" | "Style" = "Data") {
+async function open(
+  tab: "Data" | "Style" = "Data",
+  more: Record<string, unknown> = {},
+) {
   ({ unmount } = await mountStudio(
     testDashboard([{ id: ID(2), widgets: [review] }]),
     testLoad({
@@ -119,6 +122,7 @@ async function open(tab: "Data" | "Style" = "Data") {
           connectorId: "demo",
           state: { status: "ok" },
         },
+        ...more,
       },
     } as unknown as Partial<StudioLoad>),
   ));
@@ -234,8 +238,14 @@ describe("Hide this review: its outcome (fix round 1)", () => {
     // live region taken out of the tree would not announce its text).
     const region = byRole("status", undefined, panel());
     expect(region.textContent).toBe("");
-    expect(region.className.split(/\s+/)).not.toContain("empty:hidden");
-    expect(region.className.split(/\s+/)).not.toContain("hidden");
+    // jsdom computes no styles: the class list is pinned to the package's
+    // live-line pattern (out of the layout while empty), so a change to
+    // any other way of hiding it (hidden, invisible, sr-only) fails here.
+    const classes = region.className.split(/\s+/);
+    expect(classes).toContain("empty:absolute");
+    expect(
+      classes.filter((name) => /hidden|invisible|sr-only|none/.test(name)),
+    ).toEqual([]);
     await click(byRole("button", "Hide this review", panel()));
     await click(
       byRole(
@@ -253,6 +263,33 @@ describe("Hide this review: its outcome (fix round 1)", () => {
     await click(byRole("switch", "Only reviews with text", panel()));
     expect(byRole("status", undefined, panel())).toBe(region);
     expect(region.textContent).toBe("Review hidden.");
+  });
+
+  it("Review hidden. goes when the widget's source changes (another review shows)", async () => {
+    await open("Data", {
+      [ID(7)]: {
+        name: "Second store",
+        connectorId: "app-store-connect",
+        state: { status: "ok" },
+      },
+    });
+    await click(byRole("button", "Hide this review", panel()));
+    await click(
+      byRole(
+        "button",
+        "Hide review",
+        byRole("alertdialog", "Hide this review on every screen?"),
+      ),
+    );
+    await settle(20);
+    expect(byRole("status", undefined, panel()).textContent).toBe(
+      "Review hidden.",
+    );
+    // Another connection: nothing was hidden there.
+    await click(byRole("combobox", "Connection", panel()));
+    await click(byRole("option", "Second store"));
+    await settle(20);
+    expect(byRole("status", undefined, panel()).textContent).toBe("");
   });
 
   it("while the review loads, the button is disabled and says so", async () => {
