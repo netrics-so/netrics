@@ -11,7 +11,13 @@ import { mountI18n } from "@/lib/i18n/test-render";
 import type { StudioAction } from "@/lib/studio-document";
 import { newWidget } from "@/lib/studio-new-widget";
 import { typeInto } from "@/test/interact";
-import { allByRole, byRole, queryByRole } from "@/test/roles";
+import {
+  accessibleDescription,
+  allByRole,
+  byRole,
+  hasText,
+  queryByRole,
+} from "@/test/roles";
 
 import { click, settle } from "../test-studio";
 import { StateDataFields, StateStyleFields } from "./state-fields";
@@ -162,5 +168,28 @@ describe("service status fields", () => {
     await mount(widget({}, { layout: "single", item: null }));
     expect(queryByRole("combobox", "Item")).not.toBeNull();
     expect(queryByRole("spinbutton", "At most")).toBeNull();
+  });
+
+  it("says the list's range, and where the item and the change time are chosen (B-I1, B-I3)", async () => {
+    await mount(widget({}, { layout: "list" }));
+    expect(accessibleDescription(byRole("spinbutton", "At most"))).toBe(
+      "At most 20.",
+    );
+    await view!.unmount();
+    await mount(
+      widget({ changedAtDimensionId: undefined }, { layout: "single" }),
+    );
+    expect(hasText("Choose the item on the Data tab.")).toBe(true);
+    expect(
+      hasText(
+        "To show when it changed, choose its “Changed” field on the Data tab.",
+      ),
+    ).toBe(true);
+    await view!.unmount();
+    await mount(
+      widget({ changedAtDimensionId: "changed" }, { layout: "list" }),
+    );
+    expect(hasText("Choose the item on the Data tab.")).toBe(false);
+    expect(queryByRole("switch", "Show when it changed")).not.toBeNull();
   });
 });

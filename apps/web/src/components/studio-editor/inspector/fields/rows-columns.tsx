@@ -21,7 +21,11 @@ import { useT } from "@/lib/i18n/client";
 import type { RowsField } from "@/lib/studio-rows";
 
 import { useUnfinishedRegistry } from "../../context/studio-context";
-import type { UnfinishedText } from "../../session/unfinished-texts";
+import type {
+  UnfinishedText,
+  UnfinishedTexts,
+} from "../../session/unfinished-texts";
+import { identityOf, valueIndex, type ValueIdentity } from "./measure-formats";
 
 /*
  * A rows widget's columns (spec "Per type", the rows row; #948, #959; web
@@ -41,13 +45,19 @@ const noItems: readonly UnfinishedText[] = [];
 const subscribeNone = () => () => undefined;
 
 /**
- * The registry key of a column's partial currency code: by the column's
- * field, which is the column's identity in its binding (a field is a
- * column once; sort and confirmations name it so too). Its heading, its
- * place and its format's other parts may change; the code stays with it.
+ * The registry key of a column's partial currency code: by the column
+ * object itself (`identityOf`, Task 15's model for a table value). The
+ * draft keeps the object through a move, a removal, Undo and Redo; an edit
+ * makes a new object for that column only (`followEditedColumn` moves the
+ * code with it). A column of another binding (another source, a type
+ * changed and back) is another object, so a code typed for one never shows
+ * in another's box.
  */
-export function columnFormatKey(widgetId: string, columnId: string): string {
-  return `field:${widgetId}:column:${columnId}:format`;
+export function columnFormatKey(
+  widgetId: string,
+  identity: ValueIdentity,
+): string {
+  return `field:${widgetId}:format:column:${identity}`;
 }
 
 /** The id of a column's currency box (an issue leads to it). */
@@ -55,28 +65,64 @@ export function columnCurrencyId(widgetId: string, columnId: string): string {
   return `rows-currency-${widgetId}-${columnId}`;
 }
 
-/**
- * Whether a rows widget still shows the currency box of the column of
- * `columnId`: it has that column and its format is an amount of money.
- * A column removed, its field changed, or its format another kind holds
- * nothing up (the registry's entry is dormant; Undo brings it back).
- */
-export function columnCurrencyShown(
-  widget: unknown,
-  columnId: string,
-): boolean {
-  const rows = widget as {
-    type?: string;
-    binding?: {
-      columns?: readonly { id: string; format?: { kind?: string } }[];
-    };
+type RowsShape = {
+  type?: string;
+  id?: string;
+  binding?: {
+    columns?: readonly { id: string; format?: { kind?: string } }[];
   };
-  return (
-    rows.type === "rows" &&
-    (rows.binding?.columns ?? []).some(
-      (column) => column.id === columnId && column.format?.kind === "currency",
-    )
-  );
+};
+
+/**
+ * Where the currency box of the column with `identity` is now: its id
+ * while the rows widget has that column object and its format is an
+ * amount of money; false while it is not (removed, edited into another
+ * object, another kind, another binding). An entry that is false is
+ * dormant: it holds nothing up, and Undo brings the column, and the code,
+ * back.
+ */
+export function columnCurrencyBox(
+  widget: unknown,
+  identity: ValueIdentity,
+): string | false {
+  const rows = widget as RowsShape;
+  const columns = rows.binding?.columns;
+  if (rows.type !== "rows" || !columns || !rows.id) return false;
+  const at = valueIndex(columns, identity);
+  const column = at < 0 ? undefined : columns[at];
+  return column?.format?.kind === "currency"
+    ? columnCurrencyId(rows.id, column.id)
+    : false;
+}
+
+/**
+ * A held code after its column was edited (a heading, the format's other
+ * parts): the edit is a new column object, so the code goes with it under
+ * the new identity while the column still takes a currency, else it is
+ * dropped with its issue. Undo brings the old object back without the
+ * code (dormant), Redo the new one with it; no other column's code moves.
+ */
+export function followEditedColumn(
+  registry: UnfinishedTexts | null,
+  widgetId: string,
+  before: RowsWidgetColumn,
+  after: RowsWidgetColumn,
+  /** The issue's label for the edited column. */
+  label: string,
+): void {
+  if (!registry) return;
+  const from = columnFormatKey(widgetId, identityOf(before));
+  const entry = registry.items.find((item) => item.key === from);
+  if (!entry) return;
+  registry.clear(from);
+  if (after.format?.kind !== "currency") return;
+  const identity = identityOf(after);
+  registry.set({
+    ...entry,
+    key: columnFormatKey(widgetId, identity),
+    label,
+    live: (widget) => columnCurrencyBox(widget, identity),
+  });
 }
 
 /** A column's name: its heading, else its field's, else the field's id. */
@@ -93,14 +139,24 @@ export function columnName(
 
 /** Where the focus goes once the columns rendered after an edit. */
 type Focus =
-  | { kind: "field"; index: number }
-  | { kind: "move"; index: number; button: "up" | "down" };
+  | { kind: "field"; column: string }
+  | { kind: "move"; column: string; button: "up" | "down" };
+
+/**
+ * A column that should take the focus once it is there (an added column,
+ * a column whose field was changed: both wait for the server's check and
+ * perhaps a question). `settled` once the check answered: if the column
+ * is not there then (cancelled, refused, moot), the wish is dropped, so a
+ * later Undo or edit that brings that field in does not pull the focus.
+ */
+type Awaited = { column: string; settled: boolean };
 
 export function RowsColumns({
   widgetId,
   slideId,
   columns,
   fields,
+  fieldsKnown = true,
   canAdd,
   onField,
   onAdd,
@@ -108,6 +164,7 @@ export function RowsColumns({
   onFormat,
   onMove,
   onRemove,
+  onAsk,
 }: {
   widgetId: string;
   /** Where the widget's held texts sit. */
@@ -115,16 +172,28 @@ export function RowsColumns({
   columns: readonly RowsWidgetColumn[];
   /** The source's fields a column can show. */
   fields: readonly RowsField[];
+  /**
+   * Whether the source's fields are known (false: its list failed or it
+   * is gone): a column's field is then named by its id, not "not in the
+   * source", and nothing is said about free fields.
+   */
+  fieldsKnown?: boolean;
   /** Whether another column may be added (at most 8). */
   canAdd: boolean;
   /** The column at `index` shows another field (checked first). */
-  onField: (index: number, fieldId: string) => void;
+  onField: (index: number, fieldId: string) => Promise<unknown> | void;
   /** A new last column of `fieldId` (checked first). */
-  onAdd: (fieldId: string) => void;
+  onAdd: (fieldId: string) => Promise<unknown> | void;
   onLabel: (index: number, label: string) => void;
   onFormat: (index: number, format: FieldFormat | null) => void;
   onMove: (index: number, by: -1 | 1) => void;
   onRemove: (index: number) => void;
+  /**
+   * Told, before a field change or an add is checked, where the focus
+   * belongs once a question it asks is answered (read then): the column's
+   * Field once it is there, else the control that asked.
+   */
+  onAsk?: (target: () => HTMLElement | null) => void;
 }) {
   const t = useT("data.dashboard.rows");
   const own = useT("studio.fields.rows");
@@ -135,31 +204,47 @@ export function RowsColumns({
     () => noItems,
   );
 
-  const fieldRefs = useRef(new Map<number, HTMLElement>());
-  const upRefs = useRef(new Map<number, HTMLElement>());
-  const downRefs = useRef(new Map<number, HTMLElement>());
+  // By the column's field: a field is a column once in a binding.
+  const fieldRefs = useRef(new Map<string, HTMLElement>());
+  const upRefs = useRef(new Map<string, HTMLElement>());
+  const downRefs = useRef(new Map<string, HTMLElement>());
+  const addRef = useRef<HTMLDivElement>(null);
+  const first = (element: HTMLElement | null | undefined) =>
+    focusables(element ?? null)[0] ?? null;
+  const ref =
+    (map: Map<string, HTMLElement>, column: string) =>
+    (element: HTMLElement | null) => {
+      if (element) map.set(column, element);
+      else map.delete(column);
+    };
   const [focus, setFocus] = useState<Focus | null>(null);
-  // A column being added: its field takes the focus once it is there
-  // (after the server's check and, for a personal field, the question).
-  const [adding, setAdding] = useState<string | null>(null);
-  const added =
-    adding === null ? -1 : columns.findIndex((c) => c.id === adding);
-  if (adding !== null && added >= 0) {
-    setAdding(null);
-    setFocus({ kind: "field", index: added });
+  const [awaited, setAwaited] = useState<Awaited | null>(null);
+  if (awaited) {
+    if (columns.some((column) => column.id === awaited.column)) {
+      setAwaited(null);
+      setFocus({ kind: "field", column: awaited.column });
+    } else if (awaited.settled) setAwaited(null);
   }
+  const await_ = (column: string, work: Promise<unknown> | void) => {
+    setAwaited({ column, settled: false });
+    void Promise.resolve(work).finally(() =>
+      setAwaited((current) =>
+        current?.column === column ? { ...current, settled: true } : current,
+      ),
+    );
+  };
   useEffect(() => {
     if (!focus) return;
     setFocus(null);
     if (focus.kind === "field") {
-      focusables(fieldRefs.current.get(focus.index) ?? null)[0]?.focus();
+      first(fieldRefs.current.get(focus.column))?.focus();
       return;
     }
     const same = (focus.button === "up" ? upRefs : downRefs).current.get(
-      focus.index,
+      focus.column,
     );
     const other = (focus.button === "up" ? downRefs : upRefs).current.get(
-      focus.index,
+      focus.column,
     );
     (same?.getAttribute("aria-disabled") === "true" ? other : same)?.focus();
   }, [focus]);
@@ -174,11 +259,14 @@ export function RowsColumns({
       : field.name,
     ...(taken ? { disabled: true, description: own("taken") } : {}),
   });
+  // With the fields unknown nothing can be added, and there is no reason
+  // to give but the source's own line (its load error).
   const addNote = !canAdd
     ? own("maxColumns")
-    : free.length === 0
+    : free.length === 0 && fieldsKnown
       ? own("everyField")
       : null;
+  const addable = canAdd && free.length > 0;
 
   return (
     <FieldGroup label={t("columns")} description={t("columnsHelp")}>
@@ -190,23 +278,21 @@ export function RowsColumns({
           const numeric =
             (field !== undefined && fieldFits("value", { type: field.type })) ||
             column.format !== undefined;
-          const key = columnFormatKey(widgetId, column.id);
+          const identity = identityOf(column);
+          const key = columnFormatKey(widgetId, identity);
           const held = items.find((item) => item.key === key)?.text;
-          const boxId = columnCurrencyId(widgetId, column.id);
           return (
             <InspectorSection
-              // By place: a column's section stays where it is while its
-              // field changes; a move swaps what two places show.
-              key={index}
+              // By the column's field, its id in the binding: a section
+              // moves with its column; a column given another field is
+              // another section (its Field takes the focus back).
+              key={column.id}
               title={name}
               description={t("columnNumber", { number })}
               actions={
                 <div className="flex shrink-0 items-center gap-1">
                   <IconButton
-                    ref={(element) => {
-                      if (element) upRefs.current.set(index, element);
-                      else upRefs.current.delete(index);
-                    }}
+                    ref={ref(upRefs.current, column.id)}
                     icon="arrow-up"
                     variant="ghost"
                     label={t("moveUp", { number })}
@@ -216,16 +302,13 @@ export function RowsColumns({
                       onMove(index, -1);
                       setFocus({
                         kind: "move",
-                        index: index - 1,
+                        column: column.id,
                         button: "up",
                       });
                     }}
                   />
                   <IconButton
-                    ref={(element) => {
-                      if (element) downRefs.current.set(index, element);
-                      else downRefs.current.delete(index);
-                    }}
+                    ref={ref(downRefs.current, column.id)}
                     icon="arrow-down"
                     variant="ghost"
                     label={t("moveDown", { number })}
@@ -235,7 +318,7 @@ export function RowsColumns({
                       onMove(index, 1);
                       setFocus({
                         kind: "move",
-                        index: index + 1,
+                        column: column.id,
                         button: "down",
                       });
                     }}
@@ -247,24 +330,16 @@ export function RowsColumns({
                     disabled={columns.length <= 1}
                     disabledReason={own("onlyColumn")}
                     onClick={() => {
+                      // The next column, else the previous one.
+                      const next = columns[index + 1] ?? columns[index - 1];
                       onRemove(index);
-                      // The next column now has this place; the last
-                      // one's previous column has the one before.
-                      setFocus({
-                        kind: "field",
-                        index: index < columns.length - 1 ? index : index - 1,
-                      });
+                      if (next) setFocus({ kind: "field", column: next.id });
                     }}
                   />
                 </div>
               }
             >
-              <div
-                ref={(element) => {
-                  if (element) fieldRefs.current.set(index, element);
-                  else fieldRefs.current.delete(index);
-                }}
-              >
+              <div ref={ref(fieldRefs.current, column.id)}>
                 <Field label={t("field")}>
                   <Combobox
                     value={column.id}
@@ -277,12 +352,20 @@ export function RowsColumns({
                     )}
                     searchLabel={own("fieldSearch")}
                     emptyLabel={own("fieldEmpty")}
-                    unavailableLabel={t("missingField", { name: column.id })}
+                    unavailableLabel={
+                      fieldsKnown
+                        ? t("missingField", { name: column.id })
+                        : column.id
+                    }
                     onValueChange={(next) => {
                       if (next === column.id) return;
-                      // A field shown anew starts without a held code.
-                      registry?.clear(columnFormatKey(widgetId, next));
-                      onField(index, next);
+                      const from = column.id;
+                      onAsk?.(
+                        () =>
+                          first(fieldRefs.current.get(next)) ??
+                          first(fieldRefs.current.get(from)),
+                      );
+                      await_(next, onField(index, next));
                     }}
                   />
                 </Field>
@@ -299,16 +382,17 @@ export function RowsColumns({
               </Field>
               {numeric ? (
                 <ColumnFormat
-                  // A column of another field gets a box of its own.
+                  // A box per column; what it holds is the registry's, by the
+                  // column object (an edit moves it, see followEditedColumn).
                   key={column.id}
                   widgetId={widgetId}
                   slideId={slideId}
                   name={name}
                   value={column.format ?? null}
                   inherited={field?.format}
-                  boxId={boxId}
+                  boxId={columnCurrencyId(widgetId, column.id)}
                   formatKey={key}
-                  columnId={column.id}
+                  identity={identity}
                   held={held}
                   onChange={(format) => onFormat(index, format)}
                 />
@@ -316,12 +400,10 @@ export function RowsColumns({
             </InspectorSection>
           );
         })}
-        <div>
-          {addNote ? (
-            <p className="m-0 text-[13px] leading-5 text-ink-muted">
-              {addNote}
-            </p>
-          ) : (
+        {addNote ? (
+          <p className="m-0 text-[13px] leading-5 text-ink-muted">{addNote}</p>
+        ) : addable ? (
+          <div ref={addRef}>
             <Field label={t("add")}>
               <Combobox
                 value={null}
@@ -330,14 +412,17 @@ export function RowsColumns({
                 searchLabel={own("fieldSearch")}
                 emptyLabel={own("fieldEmpty")}
                 onValueChange={(next) => {
-                  registry?.clear(columnFormatKey(widgetId, next));
-                  setAdding(next);
-                  onAdd(next);
+                  onAsk?.(
+                    () =>
+                      first(fieldRefs.current.get(next)) ??
+                      first(addRef.current),
+                  );
+                  await_(next, onAdd(next));
                 }}
               />
             </Field>
-          )}
-        </div>
+          </div>
+        ) : null}
       </div>
     </FieldGroup>
   );
@@ -348,6 +433,8 @@ export function RowsColumns({
  * has ("As its measure or column"). A partial currency code is the
  * Studio's unfinished text, as a measure's (Task 15): the registry is its
  * one source, Save refuses while it is held, its issue leads to the box.
+ * Inside the column's section, its fieldset is "{column}: number format"
+ * and its list "Format", so neither is said twice.
  */
 function ColumnFormat({
   widgetId,
@@ -357,7 +444,7 @@ function ColumnFormat({
   inherited,
   boxId,
   formatKey,
-  columnId,
+  identity,
   held,
   onChange,
 }: {
@@ -368,7 +455,7 @@ function ColumnFormat({
   inherited: FieldFormat | undefined;
   boxId: string;
   formatKey: string;
-  columnId: string;
+  identity: ValueIdentity;
   held: string | undefined;
   onChange: (format: FieldFormat | null) => void;
 }) {
@@ -378,9 +465,7 @@ function ColumnFormat({
   const registry = useUnfinishedRegistry();
   return (
     <FormatField
-      label={t("numberFormats")}
-      groupLabel={t("numberFormats")}
-      description={t("numberFormatsHelp")}
+      groupLabel={own("formatOf", { name })}
       value={value}
       noneLabel={
         inherited
@@ -410,7 +495,7 @@ function ColumnFormat({
             fieldId: boxId,
             text,
             label: own("currencyOf", { name }),
-            live: (widget) => columnCurrencyShown(widget, columnId),
+            live: (widget) => columnCurrencyBox(widget, identity),
           });
       }}
     />

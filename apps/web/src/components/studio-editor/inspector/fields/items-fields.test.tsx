@@ -200,13 +200,28 @@ describe("latest items fields (#810)", () => {
     expect(queryByRole("spinbutton", "Seconds per item")).not.toBeNull();
   });
 
+  it("says each number's range on its field, so a held one has a reason (B-I1)", async () => {
+    await mount({ layout: "rotate" });
+    expect(accessibleDescription(byRole("spinbutton", "Newest items"))).toBe(
+      "1 to 50.",
+    );
+    expect(
+      accessibleDescription(byRole("spinbutton", "Seconds per item")),
+    ).toBe("3 to 60 seconds.");
+    await view!.unmount();
+    await mount({ layout: "rotate" }, "de");
+    expect(
+      accessibleDescription(byRole("spinbutton", "Sekunden pro Eintrag")),
+    ).toBe("3 bis 60 Sekunden.");
+  });
+
   it("speaks German", async () => {
     await mount({ layout: "rotate" }, "de");
     for (const text of [
       "Neueste Einträge",
       "Modell",
       "Untertitel",
-      "Einzeln nacheinander",
+      "Nacheinander",
       "Sekunden pro Eintrag",
       "Zeit anzeigen",
       "Einpassen",

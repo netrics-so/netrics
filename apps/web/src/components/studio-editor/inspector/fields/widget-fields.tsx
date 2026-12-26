@@ -8,6 +8,7 @@ import type { DashboardWidget } from "@netrics/contracts";
 
 import { useStudioModelContext } from "../../context/studio-model";
 import { findMetric, type CompareWidget } from "@/lib/studio-inspector";
+import { useT } from "@/lib/i18n/client";
 import { isTableMeasureWidget } from "@/lib/studio-tables";
 import type { DataWidget } from "@/lib/studio-widgets";
 
@@ -43,7 +44,6 @@ import { ItemsDataFields, ItemsStyleFields } from "./items-fields";
 import { RowsFields } from "./rows-source";
 import { StateDataFields, StateStyleFields } from "./state-fields";
 import type { WidgetPanelProps } from "./widget-fields-props";
-import { useRemovalNotice } from "../../session/use-removal-notice";
 
 /*
  * The rebuilt families' fields (web UI redesign, stage 5, Tasks 14 to
@@ -211,7 +211,6 @@ function Grouping({ props }: { props: WidgetPanelProps }) {
 /** Task 16: a rows widget's Data tab. */
 function RowsData({ props }: { props: WidgetPanelProps }) {
   const { slide, catalog, tableCatalog } = useStudioModelContext();
-  const removed = useRemovalNotice();
   const { widget } = props;
   if (widget.type !== "rows") return null;
   return (
@@ -232,8 +231,19 @@ function RowsData({ props }: { props: WidgetPanelProps }) {
         ? { filterDraft: props.filterDraft }
         : {})}
       onFilterDraftChange={props.onFilterDraftChange ?? (() => undefined)}
-      removed={removed}
+      {...(props.removed ? { removed: props.removed } : {})}
     />
+  );
+}
+
+/**
+ * Task 16: a rows widget's Style tab, which has nothing of its own: its
+ * number formats are set per column on the Data tab, and it says so.
+ */
+function RowsStyleLine() {
+  const t = useT("studio.fields.rows");
+  return (
+    <p className="m-0 text-[13px] leading-5 text-ink-muted">{t("styleHere")}</p>
   );
 }
 
@@ -348,6 +358,7 @@ const FAMILIES: Partial<Record<WidgetType, Family>> = {
   // inside its own fields, where its binding can take them.
   rows: {
     rows: (props) => <RowsData key={props.widget.id} props={props} />,
+    rowsStyle: () => <RowsStyleLine />,
   },
   items: {
     items: (props) => <ModelData key={props.widget.id} props={props} />,

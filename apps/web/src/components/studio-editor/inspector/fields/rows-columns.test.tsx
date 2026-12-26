@@ -23,6 +23,7 @@ import {
   testDashboard,
   type,
 } from "../test-studio";
+import { answerDialog } from "../../test-hook";
 import { columnCurrencyId } from "./rows-columns";
 
 /*
@@ -53,9 +54,13 @@ vi.mock("@/lib/rows-probe", () => ({
 }));
 
 const MODEL = ID(30);
+const OTHER = ID(31);
 
 /** A rows widget on the model with these columns (all confirmed). */
-const rows = (columns: { id: string; format?: unknown }[]) =>
+const rows = (
+  columns: { id: string; format?: unknown }[],
+  confirmed = ["country", "city", "store", "amount"],
+) =>
   ({
     type: "rows",
     id: ID(11),
@@ -71,7 +76,7 @@ const rows = (columns: { id: string; format?: unknown }[]) =>
       sort: { columnId: columns[0]!.id, direction: "asc" },
       limit: 10,
       exclusions: [],
-      personalFields: ["country", "city", "store", "amount"],
+      personalFields: confirmed,
     },
   }) as DashboardWidget;
 
@@ -90,11 +95,53 @@ beforeEach(() => {
                   modelId: MODEL,
                   modelName: "Sales",
                   measures: [{ id: "n", name: "N" }],
+                  // Classified: the amount is personal (it asks unless
+                  // confirmed), the rest is not.
                   dimensions: [
-                    { id: "country", name: "Country", type: "string" },
-                    { id: "city", name: "City", type: "string" },
-                    { id: "store", name: "Store", type: "string" },
-                    { id: "amount", name: "Amount", type: "decimal" },
+                    {
+                      id: "country",
+                      name: "Country",
+                      type: "string",
+                      personal: false,
+                    },
+                    {
+                      id: "city",
+                      name: "City",
+                      type: "string",
+                      personal: false,
+                    },
+                    {
+                      id: "store",
+                      name: "Store",
+                      type: "string",
+                      personal: false,
+                    },
+                    {
+                      id: "amount",
+                      name: "Amount",
+                      type: "decimal",
+                      personal: true,
+                      personalFieldIds: ["amount"],
+                    },
+                  ],
+                },
+                {
+                  modelId: OTHER,
+                  modelName: "Costs",
+                  measures: [{ id: "n", name: "N" }],
+                  dimensions: [
+                    {
+                      id: "amount",
+                      name: "Amount",
+                      type: "decimal",
+                      personal: false,
+                    },
+                    {
+                      id: "store",
+                      name: "Store",
+                      type: "string",
+                      personal: false,
+                    },
                   ],
                 },
               ],
@@ -113,8 +160,11 @@ afterEach(async () => {
 });
 
 /** The Studio on a rows widget with `columns`, selected, on its Data tab. */
-async function open(columns: { id: string; format?: unknown }[]) {
-  const widget = rows(columns);
+async function open(
+  columns: { id: string; format?: unknown }[],
+  confirmed?: string[],
+) {
+  const widget = rows(columns, confirmed);
   ({ unmount } = await mountStudio(
     testDashboard([{ id: ID(2), widgets: [widget] }]),
   ));
@@ -128,6 +178,14 @@ const names = () =>
   allByRole("group", undefined, columns())
     .filter((group) => /^Column \d/.test(accessibleDescription(group)))
     .map((group) => accessibleName(group));
+/**
+ * Opens a Select or Combobox with a plain click (as a key would): jsdom
+ * does not open Base UI's popup again from pointer events after it closed.
+ */
+async function press(control: HTMLElement) {
+  await act(async () => control.click());
+  await settle();
+}
 const section = (name: string) => byRole("group", name, columns());
 const button = (name: string) => byRole("button", name, columns());
 
@@ -209,7 +267,7 @@ describe("a rows widget's columns", () => {
 
   it("Add column puts the focus on the new column's field", async () => {
     await open([{ id: "country" }]);
-    await click(byRole("combobox", "Add column", columns()));
+    await press(byRole("combobox", "Add column", columns()));
     await click(byRole("option", "Store"));
     await settle(20);
     expect(names()).toEqual(["Country", "Store"]);
@@ -249,5 +307,162 @@ describe("a rows widget's columns", () => {
     await act(async () => notices.at(-1)!.action!.onAction());
     await settle();
     expect(box()!.value).toBe("EU");
+  });
+});
+
+describe("a rows widget's columns, fix round 1", () => {
+  const bar = () =>
+    document.querySelector<HTMLElement>('[data-testid="studio-bar"]')!;
+  const box = () =>
+    document.getElementById(
+      columnCurrencyId(ID(11), "amount"),
+    ) as HTMLInputElement | null;
+  const held = () =>
+    document.body.textContent?.includes(
+      "Finish or clear “Amount: currency code”.",
+    ) ?? false;
+  /** The column's format list (its name changed in fix round 1). */
+  const formatOf = (name: string) =>
+    byRole("combobox", /^(Format|Number format)$/, section(name));
+  const removal = () =>
+    notices.filter((notice) => /^Column /.test(notice.title)).at(-1)!;
+  /** Everything confirmed but the amount: adding it asks. */
+  const notAmount = ["country", "city", "store"];
+  const amountInCurrency = [
+    { id: "country" },
+    { id: "amount", format: { kind: "currency", currency: "USD" } },
+  ];
+
+  it("a column removed keeps its Undo when another tab shows or the widget is left (A-I1)", async () => {
+    await open([{ id: "country" }, { id: "city" }, { id: "store" }]);
+    await click(button("Remove column 2"));
+    expect(names()).toEqual(["Country", "Store"]);
+    // Another tab, then Done: the widget's fields go away; the notice's
+    // Undo still undoes the removal.
+    await click(byRole("tab", "Style", inspector()));
+    await click(byRole("button", "Done", inspector()));
+    await act(async () => removal().action!.onAction());
+    await settle();
+    await click(document.getElementById(widgetTargetId(ID(11)))!);
+    await click(byRole("tab", "Data", inspector()));
+    expect(names()).toEqual(["Country", "City", "Store"]);
+  });
+
+  it("a code typed for one source's Amount is not another source's Amount's (A-I2)", async () => {
+    await open(amountInCurrency);
+    await type(box()!, "eu");
+    expect(box()!.value).toBe("EU");
+    // Another source with an Amount, accepted (nothing asks).
+    await press(byRole("combobox", "Source", inspector()));
+    await click(byRole("option", /Costs$/));
+    await settle(20);
+    expect(byRole("combobox", "Source", inspector()).textContent).toContain(
+      "Costs",
+    );
+    await press(formatOf("Amount"));
+    await click(byRole("option", "Amount of money"));
+    expect(box()!.value).toBe("");
+    await click(byRole("button", "Save", bar()));
+    await settle();
+    expect(held()).toBe(false);
+  });
+
+  it("a cancelled Add column keeps a removed column's code for Undo (A-I2)", async () => {
+    await open(amountInCurrency, notAmount);
+    await type(box()!, "eu");
+    await click(button("Remove column 2"));
+    const removed = removal();
+    expect(held()).toBe(false);
+    // Amount asked for again (personal, no longer confirmed), cancelled.
+    const add = byRole("combobox", "Add column", columns());
+    await press(add);
+    await click(byRole("option", "Amount (personal)"));
+    await settle(20);
+    await answerDialog("Cancel");
+    await settle(20);
+    expect(names()).toEqual(["Country"]);
+    // The removal undone: the column and the code it held are back.
+    await act(async () => removed.action!.onAction());
+    await settle();
+    expect(box()!.value).toBe("EU");
+    await click(byRole("button", "Save", bar()));
+    await settle();
+    expect(held()).toBe(true);
+  });
+
+  it("a type changed and back starts without the old column's code (A-I2)", async () => {
+    await open(amountInCurrency);
+    await type(box()!, "eu");
+    await press(byRole("combobox", "Type", inspector()));
+    await click(byRole("option", /^Text/));
+    await settle(20);
+    await press(byRole("combobox", "Type", inspector()));
+    await click(byRole("option", /^Rows/));
+    await settle(20);
+    // A new binding: Amount added again (asked and confirmed) and given
+    // a currency shows an empty box, and nothing is held.
+    await press(byRole("combobox", "Add column", columns()));
+    await click(byRole("option", "Amount (personal)"));
+    await settle(20);
+    await answerDialog("Show on screens");
+    await settle(20);
+    await press(formatOf("Amount"));
+    await click(byRole("option", "Amount of money"));
+    expect(box()!.value).toBe("");
+    await click(byRole("button", "Save", bar()));
+    await settle();
+    expect(held()).toBe(false);
+  });
+
+  it("an edited heading keeps the column's code; another format kind drops it (A-I2)", async () => {
+    await open(amountInCurrency);
+    await type(box()!, "eu");
+    await type(byRole("textbox", "Heading", section("Amount")), "Fee");
+    expect(box()!.value).toBe("EU");
+    await click(byRole("button", "Save", bar()));
+    await settle();
+    expect(
+      document.body.textContent?.includes(
+        "Finish or clear “Fee: currency code”.",
+      ),
+    ).toBe(true);
+    await press(formatOf("Fee"));
+    await click(byRole("option", "Number"));
+    expect(
+      document.body.textContent?.includes(
+        "Finish or clear “Fee: currency code”.",
+      ),
+    ).toBe(false);
+  });
+
+  it("the Style tab says where the columns' number formats are (B-I3)", async () => {
+    await open([{ id: "country" }]);
+    await click(byRole("tab", "Style", inspector()));
+    expect(
+      inspector().textContent?.includes(
+        "Number formats are set per column, on the Data tab.",
+      ),
+    ).toBe(true);
+  });
+
+  it("a cancelled Add column does not pull the focus later (minor)", async () => {
+    await open([{ id: "country" }, { id: "amount" }], notAmount);
+    await click(button("Remove column 2"));
+    const removed = removal();
+    // Amount asked for again, cancelled: nothing is added.
+    await press(byRole("combobox", "Add column", columns()));
+    await click(byRole("option", "Amount (personal)"));
+    await settle(20);
+    await answerDialog("Cancel");
+    await settle(20);
+    expect(names()).toEqual(["Country"]);
+    // Later, working elsewhere, the removal is undone: Amount is back, and
+    // the focus stays where the person is.
+    const heading = byRole("textbox", "Heading", section("Country"));
+    heading.focus();
+    await act(async () => removed.action!.onAction());
+    await settle(20);
+    expect(names()).toEqual(["Country", "Amount"]);
+    expect(document.activeElement).toBe(heading);
   });
 });

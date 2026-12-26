@@ -128,7 +128,9 @@ export function WidgetInspector({
   const { unfinished } = studio;
   const model = useStudioModelContext();
   const { slide, draft, dispatch, problems, format, clipboard, theme } = model;
-  const props = useWidgetFieldsProps(widget);
+  // The region's notice: a column removed in the fields keeps its Undo
+  // when the tab, the widget or the selection changes.
+  const props = { ...useWidgetFieldsProps(widget), removed };
   const entries = useSyncExternalStore(
     unfinished.subscribe,
     () => unfinished.items,

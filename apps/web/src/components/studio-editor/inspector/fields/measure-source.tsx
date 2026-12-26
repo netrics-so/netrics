@@ -171,6 +171,7 @@ export function MeasureSourceField({
   usable,
   unusableLabel,
   unusableHelp,
+  notLoadedLabel,
   onModel,
   onTable,
 }: {
@@ -196,6 +197,11 @@ export function MeasureSourceField({
   ) => boolean;
   unusableLabel?: (name: string) => string;
   unusableHelp?: string;
+  /**
+   * The trigger's words for a source that is not listed because its list
+   * failed ("Not loaded"): it is not called missing then.
+   */
+  notLoadedLabel?: string;
   onModel: (model: CatalogModel) => void;
   onTable: (table: BindableTable) => void;
 }) {
@@ -301,7 +307,12 @@ export function MeasureSourceField({
         searchLabel={t("sourceSearch")}
         emptyLabel={t("sourceEmpty")}
         unavailableLabel={
-          "modelId" in current ? data("missingModel") : data("table.missing")
+          notLoadedLabel &&
+          ("modelId" in current ? Boolean(modelsFailed) : tablesFailed)
+            ? notLoadedLabel
+            : "modelId" in current
+              ? data("missingModel")
+              : data("table.missing")
         }
         onValueChange={(next) => {
           const [kind, ...rest] = next.split(":");

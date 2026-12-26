@@ -223,10 +223,10 @@ describe("the rows widget's fields (#948)", () => {
     );
     expect((byRole("spinbutton", "Rows") as HTMLInputElement).value).toBe("10");
     // A number format per numeric column (#959), over its field's.
-    expect(
-      queryByRole("combobox", "Number format", column("Total")),
-    ).not.toBeNull();
-    expect(queryByRole("combobox", "Number format", column("ID"))).toBeNull();
+    // Named once: the column's format group, then its list.
+    const format = byRole("group", "Total: number format", column("Total"));
+    expect(queryByRole("combobox", "Format", format)).not.toBeNull();
+    expect(queryByRole("group", "ID: number format", column("ID"))).toBeNull();
     expect(hasText("Shows the table's rows.")).toBe(true);
     // Nothing personal shown: no confirmation section.
     expect(queryByRole("group", "Personal fields")).toBeNull();

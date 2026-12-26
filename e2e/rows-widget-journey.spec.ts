@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
@@ -27,10 +27,13 @@ import {
   widgetTypeField,
   widgetTypeLabel,
   dashboardNameField,
+  addColumnField,
   addRowsColumn,
+  chooseAsking,
   rowsColumnAt,
   rowsColumnField,
   rowsColumns,
+  noticeUndo,
   stateText,
 } from "./support/studio.ts";
 import { becomeViewer } from "./support/viewer.ts";
@@ -60,19 +63,6 @@ const catalogs = (locale: Locale) => {
       .kiosk,
   };
 };
-
-/**
- * Chooses an option that asks a question at once (a personal field): the
- * question's dialog takes the page, so the list's own close is not
- * waited for (`choose` would look for the combobox behind the dialog).
- */
-async function pickAsking(page: Page, control: Locator, name: string) {
-  await control.click();
-  await page
-    .locator('[data-slot="combobox-content"]:visible')
-    .getByRole("option", { name, exact: true })
-    .click();
-}
 
 /** The slide's only widget on the canvas. */
 const onlyWidget = (page: Page, locale: Locale) =>
@@ -201,14 +191,27 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
   // The personal field is marked, and asks before it is shown.
   const personalLabel = fill(t.rows.personalOption, { name: "Email" });
   const dialog = page.getByRole("dialog", { name: t.rows.personalTitle });
-  await pickAsking(page, fieldOf(1), personalLabel);
+  // Asked from "Add column": the question has the focus; Cancel adds
+  // nothing and gives the focus back to "Add column".
+  const add = addColumnField(page, locale);
+  await chooseAsking(page, add, personalLabel);
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Email");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
   await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
   await expect(dialog).toBeHidden();
+  await expect(add).toBeFocused();
+  await expect(canvas.locator("thead th")).toHaveText(["ID", "Name", "Amount"]);
+  // Asked from a column's Field: back on that Field after Cancel.
+  await chooseAsking(page, fieldOf(1), personalLabel);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Email");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+  await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
+  await expect(dialog).toBeHidden();
+  await expect(fieldOf(1)).toBeFocused();
   await expect(fieldOf(1)).toHaveText("ID");
   await expect(canvas.locator("thead th")).toHaveText(["ID", "Name", "Amount"]);
-  await pickAsking(page, fieldOf(1), personalLabel);
+  await chooseAsking(page, fieldOf(1), personalLabel);
   await dialog.getByRole("button", { name: t.rows.personalConfirm }).click();
   await expect(canvas.locator("thead th")).toHaveText([
     "Email",
@@ -247,11 +250,14 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
     exact: true,
   });
   await expect(sourcePicker).toContainText("Customers");
-  await pickAsking(page, sourcePicker, `Contacts ${t.manualTable}`);
+  await chooseAsking(page, sourcePicker, `Contacts ${t.manualTable}`);
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Phone");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
   await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
   await expect(dialog).toBeHidden();
+  // Back on the Source that asked.
+  await expect(sourcePicker).toBeFocused();
   await expect(sourcePicker).toContainText("Customers");
   await expect(pending).toBeVisible();
   await expect(conditionColumn).toContainText("Name");
@@ -288,7 +294,10 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
   );
   // The amount's own format (#959): a whole number, in its column.
   await choose(
-    column(3).getByRole("combobox", { name: t.numberFormats, exact: true }),
+    column(3).getByRole("combobox", {
+      name: t.fieldFormat.label,
+      exact: true,
+    }),
     t.fieldFormat.kinds.number,
   );
   await choose(
@@ -1144,9 +1153,14 @@ test("a rows widget's columns, sort and rows work by keyboard alone", async ({
   const button = (name: string, number: number) =>
     columns.getByRole("button", { name: fill(name, { number }), exact: true });
 
-  // Add column: Enter opens its list with the search, keys choose City.
-  const add = columns.getByRole("combobox", { name: t.rows.add, exact: true });
-  await add.focus();
+  // Add column, reached by Tab from the last column's Heading: Enter
+  // opens its list with the search, keys choose City.
+  const add = addColumnField(page, locale);
+  const heading = (number: number) =>
+    column(number).getByRole("textbox", { name: t.rows.label, exact: true });
+  await heading(2).focus();
+  await page.keyboard.press("Tab");
+  await expect(add).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("listbox")).toBeVisible();
   await expect(
@@ -1194,13 +1208,24 @@ test("a rows widget's columns, sort and rows work by keyboard alone", async ({
   const idField = rowsColumnField(column(1), locale);
   await expect(idField).toHaveText("ID");
   await expect(idField).toBeFocused();
+  // Undo, once, by keys: City is back in its place.
+  const undo = noticeUndo(page, locale);
+  await undo.focus();
+  await page.keyboard.press("Enter");
+  await expect(canvas.locator("thead th")).toHaveText(["City", "ID", "Name"]);
+  await expect(undo).toHaveCount(0);
 
-  // Sort by Name by keys; the focus stays on the list's button.
+  // Sort by, reached by Tab from the last column's Heading past Add
+  // column: Name by keys; the focus stays on the list's button.
   const sort = inspectorFields(page).getByRole("combobox", {
     name: t.rows.sort,
     exact: true,
   });
-  await sort.focus();
+  await heading(3).focus();
+  await page.keyboard.press("Tab");
+  await expect(add).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(sort).toBeFocused();
   await page.keyboard.press("Enter");
   // The list is open with the chosen column in focus, then the arrow.
   await expect(

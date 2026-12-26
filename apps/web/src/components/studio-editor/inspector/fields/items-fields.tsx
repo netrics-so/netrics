@@ -65,6 +65,7 @@ export function ModelField({
   searchLabel,
   emptyLabel,
   failedLabel,
+  notLoadedLabel,
   workspaceId,
   onChange,
 }: {
@@ -76,6 +77,8 @@ export function ModelField({
   searchLabel: string;
   emptyLabel: string;
   failedLabel: string;
+  /** The trigger's words while the list failed: the error is said once. */
+  notLoadedLabel: string;
   workspaceId: string;
   onChange: (model: CatalogModel) => void;
 }) {
@@ -106,7 +109,7 @@ export function ModelField({
           // Not read: nothing to choose from until Try again reads them; the
           // bound model is not called missing.
           readOnly={failed && candidates.length === 0}
-          unavailableLabel={failed ? failedLabel : data("missingModel")}
+          unavailableLabel={failed ? notLoadedLabel : data("missingModel")}
           onValueChange={(next) => {
             const model = candidates.find((entry) => entry.modelId === next);
             if (model && next !== value) onChange(model);
@@ -182,6 +185,7 @@ export function ItemsDataFields({
         searchLabel={own("modelSearch")}
         emptyLabel={own("modelEmpty")}
         failedLabel={own("modelsFailed")}
+        notLoadedLabel={own("notLoaded")}
         workspaceId={workspaceId}
         onChange={(next) => {
           const binding = itemsBindingFor(next, filters);
@@ -288,7 +292,10 @@ export function ItemsStyleFields({
           options({ layout: layout as ItemsWidget["options"]["layout"] })
         }
       />
-      <Field label={t("count")}>
+      <Field
+        label={t("count")}
+        description={own("countRange", { max: CUSTOM_API_IMAGE_NEWEST_MAX })}
+      >
         <NumberField
           id={countId}
           value={widget.options.count}
@@ -305,7 +312,7 @@ export function ItemsStyleFields({
         />
       </Field>
       {widget.options.layout === "rotate" ? (
-        <Field label={t("rotateSeconds")}>
+        <Field label={t("rotateSeconds")} description={own("secondsRange")}>
           <NumberField
             id={secondsId}
             value={widget.options.rotateSeconds}

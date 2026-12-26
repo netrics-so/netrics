@@ -69,7 +69,9 @@ export const WIDGET_TABS: Record<WidgetType, Tabs> = {
   // measures do), where its binding can take them; how the items and the
   // states show is a group of its own, in Style (spec "Per type").
   items: { first: "data", data: ["type", "items"], style: ["itemsStyle"] },
-  rows: { first: "data", data: ["type", "rows"], style: [] },
+  // A rows column's number format sits in its column (Data); Style says
+  // so (fix round 1).
+  rows: { first: "data", data: ["type", "rows"], style: ["rowsStyle"] },
   state: { first: "data", data: ["type", "state"], style: ["stateStyle"] },
   text: { first: "content", data: ["type", "text"], style: [] },
   clock: { first: "content", data: ["type", "clock"], style: [] },

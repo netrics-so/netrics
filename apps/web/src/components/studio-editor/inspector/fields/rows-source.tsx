@@ -7,7 +7,8 @@ import { NumberField } from "@netrics/ui/components/number-field";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Select } from "@netrics/ui/components/select";
 import { TextLink } from "@netrics/ui/components/text-link";
-import { useMemo, useState } from "react";
+import { focusables } from "@netrics/ui/lib/focusable";
+import { useMemo, useRef, useState, type RefObject } from "react";
 
 import type { PublishedModelCatalog, RowsWidgetData } from "@netrics/contracts";
 import {
@@ -15,6 +16,7 @@ import {
   type DashboardDataFilter,
   type DataField,
   type RowsWidgetBinding,
+  type RowsWidgetColumn,
 } from "@netrics/domain";
 
 import { useRowsData } from "@/components/studio/rows-widget";
@@ -53,10 +55,11 @@ import {
   type PreparationVersion,
 } from "@/lib/use-preparation-versions";
 
+import { useUnfinishedRegistry } from "../../context/studio-context";
 import { useNumberText } from "../use-number-text";
 import { FilterExclusions } from "./filter-exclusions";
 import { MeasureSourceField } from "./measure-source";
-import { columnName, RowsColumns } from "./rows-columns";
+import { columnName, followEditedColumn, RowsColumns } from "./rows-columns";
 import { TableFilterMappings } from "./table-mappings";
 import { TableSourceSummary } from "./table-source";
 import { TableVersionField } from "./table-version";
@@ -175,8 +178,21 @@ export function RowsFields({
     () => rowsSourceFields(source, tables, models, table),
     [source, tables, models, table],
   );
-  const { confirm, dialog } = usePersonalConfirmation();
+  // Where the focus goes once a personal-field question is answered: the
+  // control that asked, told when it asks (read at the answer).
+  const asker = useRef<() => HTMLElement | null>(() => null);
+  const [returnTo] = useState<RefObject<HTMLElement | null>>(() => ({
+    get current() {
+      return asker.current();
+    },
+  }));
+  const sourceRef = useRef<HTMLDivElement>(null);
+  const fromSource = () => {
+    asker.current = () => focusables(sourceRef.current)[0] ?? null;
+  };
+  const { confirm, dialog } = usePersonalConfirmation(returnTo);
   const track = useTrackEdit();
+  const registry = useUnfinishedRegistry();
   // A field classified personal after the widget was chosen (a
   // preparation's input, say): the read refuses it and names the columns
   // (#948 review), which the confirmation then names too.
@@ -266,6 +282,30 @@ export function RowsFields({
       setShowFilter: () => undefined,
       setFilterError: () => undefined,
     });
+  /**
+   * One column edited (its heading, its format): a new column object, so
+   * a code held for its currency box goes with it (`followEditedColumn`).
+   */
+  const editColumn = (
+    index: number,
+    edit: (column: RowsWidgetColumn) => RowsWidgetColumn,
+  ) => {
+    const before = binding.columns[index];
+    if (!before) return;
+    const after = edit(before);
+    followEditedColumn(
+      registry,
+      widget.id,
+      before,
+      after,
+      own("currencyOf", { name: columnName(after, fields) }),
+    );
+    update({
+      columns: binding.columns.map((column, at) =>
+        at === index ? after : column,
+      ),
+    });
+  };
   const sortLabel = (columnId: string) => {
     const column = binding.columns.find((entry) => entry.id === columnId);
     return column ? columnName(column, fields) : columnId;
@@ -290,40 +330,45 @@ export function RowsFields({
   return (
     <>
       {dialog}
-      <MeasureSourceField
-        current={"table" in source ? source : { modelId: source.modelId }}
-        models={models}
-        tables={tables}
-        {...(connections ? { connections } : {})}
-        tablesFailed={tablesFailed}
-        {...(onRetryTables ? { onRetryTables } : {})}
-        modelsFailed={modelsFailed ? own("modelsFailed") : null}
-        {...(onRetryModels ? { onRetryModels } : {})}
-        usable={(candidate) =>
-          rowsSourceFields(candidate, tables, models).length > 0
-        }
-        unusableLabel={(name) => t("noColumnsOption", { name })}
-        unusableHelp={t("noColumnsHelp")}
-        onModel={(next) => {
-          if (sameRowsSource(source, { modelId: next.modelId })) return;
-          const made = rowsBindingForModel(next, tables, models);
-          if (!made) return;
-          void switchSource(
-            made,
-            rowsSourceFields(made.source, tables, models),
-          );
-        }}
-        onTable={(next) => {
-          if (sameRowsSource(source, { table: { ref: next.id } })) return;
-          const made = rowsBindingForTable(next, filters, models);
-          if (!made) return;
-          void switchSource(
-            made.binding,
-            rowsSourceFields(made.binding.source, [next], models),
-            made.filters,
-          );
-        }}
-      />
+      <div ref={sourceRef}>
+        <MeasureSourceField
+          current={"table" in source ? source : { modelId: source.modelId }}
+          models={models}
+          tables={tables}
+          {...(connections ? { connections } : {})}
+          tablesFailed={tablesFailed}
+          {...(onRetryTables ? { onRetryTables } : {})}
+          modelsFailed={modelsFailed ? own("modelsFailed") : null}
+          notLoadedLabel={own("notLoaded")}
+          {...(onRetryModels ? { onRetryModels } : {})}
+          usable={(candidate) =>
+            rowsSourceFields(candidate, tables, models).length > 0
+          }
+          unusableLabel={(name) => t("noColumnsOption", { name })}
+          unusableHelp={t("noColumnsHelp")}
+          onModel={(next) => {
+            if (sameRowsSource(source, { modelId: next.modelId })) return;
+            fromSource();
+            const made = rowsBindingForModel(next, tables, models);
+            if (!made) return;
+            void switchSource(
+              made,
+              rowsSourceFields(made.source, tables, models),
+            );
+          }}
+          onTable={(next) => {
+            if (sameRowsSource(source, { table: { ref: next.id } })) return;
+            fromSource();
+            const made = rowsBindingForTable(next, filters, models);
+            if (!made) return;
+            void switchSource(
+              made.binding,
+              rowsSourceFields(made.binding.source, [next], models),
+              made.filters,
+            );
+          }}
+        />
+      </div>
       {table && tableRef ? (
         <TableSourceSummary
           table={listed ?? (table as BindableTable)}
@@ -379,34 +424,32 @@ export function RowsFields({
             columns={binding.columns}
             fields={fields}
             canAdd={canAddColumn(binding)}
+            fieldsKnown={fields.length > 0}
+            onAsk={(target) => {
+              asker.current = target;
+            }}
             onField={(index, fieldId) => {
               const column = binding.columns[index];
               if (!column) return;
-              void changeColumns(
+              return changeColumns(
                 replaceColumnField(column.id, fieldId),
                 [fieldId],
                 column.id,
               );
             }}
             onAdd={(fieldId) =>
-              void changeColumns(addColumnField(fieldId), [fieldId], fieldId)
+              changeColumns(addColumnField(fieldId), [fieldId], fieldId)
             }
             onLabel={(index, label) =>
-              update({
-                columns: binding.columns.map((entry, at) => {
-                  if (at !== index) return entry;
-                  const { label: _label, ...rest } = entry;
-                  return label.trim() ? { ...rest, label } : rest;
-                }),
+              editColumn(index, (entry) => {
+                const { label: _label, ...rest } = entry;
+                return label.trim() ? { ...rest, label } : rest;
               })
             }
             onFormat={(index, format) =>
-              update({
-                columns: binding.columns.map((column, at) => {
-                  if (at !== index) return column;
-                  const { format: _format, ...rest } = column;
-                  return format ? { ...rest, format } : rest;
-                }),
+              editColumn(index, (column) => {
+                const { format: _format, ...rest } = column;
+                return format ? { ...rest, format } : rest;
               })
             }
             onMove={(index, by) =>
@@ -523,7 +566,9 @@ export function RowsFields({
                     <Button
                       size="small"
                       variant="secondary"
-                      onClick={() =>
+                      onClick={(event) => {
+                        const button = event.currentTarget;
+                        asker.current = () => button;
                         void track(
                           (async () => {
                             if (!(await confirm(toConfirm))) return;
@@ -548,8 +593,8 @@ export function RowsFields({
                               ),
                             );
                           })(),
-                        )
-                      }
+                        );
+                      }}
                     >
                       {t("personalAllow")}
                     </Button>

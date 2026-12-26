@@ -85,6 +85,12 @@ export interface WidgetPanelProps {
   canPublishData?: boolean;
   /** Loads the published models again (after publishing elsewhere). */
   onRefreshModels?: () => void;
+  /**
+   * The inspector's removal notice with Undo (`useRemovalNotice`, held by
+   * the region): it outlives a tab, the widget's fields and the selection,
+   * so a removal made in them keeps its Undo (Task 16, fix round 1).
+   */
+  removed?: (input: { text: string }) => void;
 }
 
 const noItems: readonly UnfinishedText[] = [];

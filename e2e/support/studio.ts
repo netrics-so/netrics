@@ -675,18 +675,38 @@ export function rowsColumnField(column: Locator, locale: Locale): Locator {
   });
 }
 
-/** "Add column": a new last column of `field` (checked by the server). */
+/**
+ * Chooses an option that may ask a question at once (a personal field,
+ * a source with one): opens the list and clicks the option by its name.
+ * The question's dialog then takes the page, so the list's own close is
+ * not waited for (`choose` would look for the control behind the dialog).
+ */
+export async function chooseAsking(
+  page: Page,
+  control: Locator,
+  option: string,
+): Promise<void> {
+  await control.click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+/** The rows widget's "Add column" (Data tab). */
+export function addColumnField(page: Page, locale: Locale): Locator {
+  return rowsColumns(page, locale).getByRole("combobox", {
+    name: rowsWords(locale).add,
+    exact: true,
+  });
+}
+
+/**
+ * "Add column": a new last column of `field` (checked by the server, and
+ * asked for when personal). Once the last free field is taken, "Add
+ * column" goes, so its close is not waited for either.
+ */
 export async function addRowsColumn(
   page: Page,
   locale: Locale,
   field: string,
 ): Promise<void> {
-  // Not `choose`: once the last free field is taken, "Add column" goes.
-  await rowsColumns(page, locale)
-    .getByRole("combobox", { name: rowsWords(locale).add, exact: true })
-    .click();
-  await page
-    .locator('[data-slot="combobox-content"]:visible')
-    .getByRole("option", { name: field, exact: true })
-    .click();
+  await chooseAsking(page, addColumnField(page, locale), field);
 }

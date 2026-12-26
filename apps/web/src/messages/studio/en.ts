@@ -1021,6 +1021,9 @@ export const studioEn = {
         increase: "Increase",
         decrease: "Decrease",
         currencyOf: "{name}: currency code",
+        formatOf: "{name}: number format",
+        notLoaded: "Not loaded",
+        styleHere: "Number formats are set per column, on the Data tab.",
       },
       /** A latest-items widget's fields (Task 16); see `studio.items`. */
       items: {
@@ -1028,6 +1031,9 @@ export const studioEn = {
         modelEmpty: "No model matches.",
         modelsFailed: "Published models could not be loaded.",
         seconds: "s",
+        countRange: "1 to {max}.",
+        secondsRange: "3 to 60 seconds.",
+        notLoaded: "Not loaded",
         increase: "Increase",
         decrease: "Decrease",
       },
@@ -1039,6 +1045,11 @@ export const studioEn = {
         itemSearch: "Search or type an item",
         itemEmpty: "No item in the preview matches.",
         useItem: "Use “{label}”",
+        limitRange: "At most {max}.",
+        notLoaded: "Not loaded",
+        itemOnData: "Choose the item on the Data tab.",
+        changedOnData:
+          "To show when it changed, choose its “Changed” field on the Data tab.",
         increase: "Increase",
         decrease: "Decrease",
       },

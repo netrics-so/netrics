@@ -1,9 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { SemanticModelDefinition } from "@netrics/domain";
 
 import { dataDe } from "../../apps/web/src/messages/data/de.ts";
 import { dataEn } from "../../apps/web/src/messages/data/en.ts";
 import { studioDe } from "../../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../../apps/web/src/messages/studio/en.ts";
+import { createModel } from "../support/api.ts";
+import { ORIGIN } from "../support/origin.ts";
+import { seedReferenceTable } from "../support/session.ts";
 import { checkAreaPage } from "./area-page.ts";
 import {
   INSPECTOR,
@@ -12,17 +16,24 @@ import {
   studioVariants,
   SURFACE_AXE_EXCLUDE,
 } from "./studio-page.ts";
-import type { Variant } from "./variants.ts";
+import { replaceDashboard, type StudioSeed } from "./studio-seed.ts";
+import { pageVariants, type Variant } from "./variants.ts";
 
 /*
- * A rows widget's Data tab with three columns (web UI redesign, stage 5,
- * Task 16): the Source with its mark, one section per column (its field,
- * heading, Move up, Move down, Remove), "Add column", Sort by, Order, Rows
- * and the row filter, on the package. The seed's widget has two columns;
- * the third ("Changed") is added here, as a person adds one. A region
- * state: it snaps the inspector (the sheet at tablet, half open with a
- * widget selected, Task 8's rule), and German at tablet too.
+ * A rows widget's Data tab (web UI redesign, stage 5, Task 16, fix round
+ * 1), on a table of its own: "studio-rows" is the top of the tab (Type,
+ * the Source with its mark, the source's lines, the first column);
+ * "studio-rows-columns" its columns' end with a column's number format,
+ * then Add column, Sort by, Order and Rows. And "studio-items-style" a
+ * latest-items widget's Style tab in German, where "Show"'s two segments
+ * must fit the 304 px inspector. Each state turns the seed's rows widget
+ * ("Services", selected by the seed's `widget: "rows"`) into its own, in
+ * this test's own seed only: the shared seed is not changed. Region
+ * states: they snap the inspector (the sheet at tablet, half open with a
+ * widget selected, Task 8's rule).
  */
+
+type Json = Record<string, unknown>;
 
 const studio = (v: Variant) =>
   (v.locale === "de" ? studioDe : studioEn).studio as typeof studioEn.studio;
@@ -46,44 +57,83 @@ async function resumeForChecks(page: Page, v: Variant) {
     await page.clock.resume();
 }
 
+/** The seed's rows widget replaced by `widget` (its place and title kept). */
+async function replaceRowsWidget(
+  page: Page,
+  seeded: StudioSeed,
+  widget: (rows: Json) => Json,
+) {
+  const response = await page.request.get(
+    `/v1/workspaces/${seeded.workspaceId}/dashboards/${seeded.dashboardId}`,
+  );
+  const { dashboard } = (await response.json()) as { dashboard: Json };
+  const slides = dashboard.slides as { widgets: Json[] }[];
+  for (const slide of slides)
+    slide.widgets = slide.widgets.map((entry) =>
+      entry.type === "rows" ? widget(entry) : entry,
+    );
+  await replaceDashboard(page, seeded.workspaceId, dashboard);
+}
+
+/** The rows widget on a sales table: a store and an amount in euros. */
+async function salesRows(page: Page, seeded: StudioSeed) {
+  const table = await seedReferenceTable(page, seeded.workspaceId, {
+    name: "Sales",
+    key: "sales",
+    keyFields: ["id"],
+    fields: [
+      { id: "id", name: "ID", type: "string", nullable: false },
+      { id: "store", name: "Store", type: "string", nullable: false },
+      { id: "amount", name: "Amount", type: "decimal", nullable: false },
+    ],
+    rows: [
+      { id: "s1", store: "App Store", amount: "42.00" },
+      { id: "s2", store: "Google Play", amount: "18.50" },
+    ],
+  });
+  await replaceRowsWidget(page, seeded, (entry) => ({
+    ...entry,
+    binding: {
+      source: { table: { ref: table } },
+      columns: [
+        { id: "store" },
+        {
+          id: "amount",
+          format: { kind: "currency", currency: "EUR", decimals: 2 },
+        },
+      ],
+      sort: { columnId: "store", direction: "asc" },
+      limit: 10,
+      exclusions: [],
+    },
+  }));
+}
+
+/** The rows widget's Data tab open on the sales table. */
+async function openSalesRows(page: Page, v: Variant) {
+  await openStudioState(page, v, { widget: "rows" }, (seeded) =>
+    salesRows(page, seeded),
+  );
+  const inspector = page.locator(INSPECTOR);
+  await expect(
+    inspector.getByRole("combobox", {
+      name: studio(v).fields.measure.source,
+      exact: true,
+    }),
+  ).toContainText("Sales");
+  await expect(
+    inspector.getByRole("group", {
+      name: studio(v).fields.rows.formatOf.replace("{name}", "Amount"),
+      exact: true,
+    }),
+  ).toBeVisible();
+}
+
 test.describe("studio-rows", () => {
   studioVariants(
     (v) => {
       test(`studio-rows ${v.id}`, async ({ page }) => {
-        await openStudioState(page, v, { widget: "rows" });
-        const inspector = page.locator(INSPECTOR);
-        const columns = inspector.getByRole("group", {
-          name: rows(v).columns,
-          exact: true,
-        });
-        await expect(
-          inspector.getByRole("combobox", {
-            name: studio(v).fields.measure.source,
-            exact: true,
-          }),
-        ).toContainText("Services");
-        // The third column, added as a person adds one. The popup's
-        // transitions run on the paused clock too.
-        await columns
-          .getByRole("combobox", { name: rows(v).add, exact: true })
-          .click();
-        await page.clock.runFor(500);
-        await page
-          .locator('[data-slot="combobox-content"]:visible')
-          .getByRole("option", { name: "Changed", exact: true })
-          .click();
-        await page.clock.runFor(1_500);
-        await expect(
-          columns.getByText(rows(v).columnNumber.replace("{number}", "3"), {
-            exact: true,
-          }),
-        ).toBeVisible();
-        await expect(
-          columns.getByRole("button", {
-            name: rows(v).moveDown.replace("{number}", "3"),
-            exact: true,
-          }),
-        ).toHaveAttribute("aria-disabled", "true");
+        await openSalesRows(page, v);
         await resumeForChecks(page, v);
         await checkAreaPage(page, "studio-rows", v, {
           window: true,
@@ -94,5 +144,151 @@ test.describe("studio-rows", () => {
       });
     },
     ["tablet-de-light"],
+  );
+});
+
+test.describe("studio-rows-columns", () => {
+  studioVariants((v) => {
+    test(`studio-rows-columns ${v.id}`, async ({ page }) => {
+      await openSalesRows(page, v);
+      // The tab's lower part: its last field at the body's foot.
+      await page
+        .locator(INSPECTOR)
+        .getByRole("spinbutton", { name: rows(v).limit, exact: true })
+        .evaluate((element) => element.scrollIntoView({ block: "end" }));
+      await resumeForChecks(page, v);
+      await checkAreaPage(page, "studio-rows-columns", v, {
+        window: true,
+        target: inspectorRegion(page, v),
+        mask: studioMasks(page),
+        axeExclude: AXE_EXCLUDE,
+      });
+    });
+  });
+});
+
+/** The rows widget turned into a latest-items widget on a photos model. */
+async function photoItems(page: Page, seeded: StudioSeed) {
+  const datasetId = await seedReferenceTable(page, seeded.workspaceId, {
+    name: "Photos",
+    key: "photos",
+    keyFields: ["id"],
+    fields: [
+      { id: "id", name: "ID", type: "string", nullable: false },
+      { id: "taken_at", name: "Taken", type: "timestamp", nullable: false },
+      { id: "title", name: "Title", type: "string", nullable: false },
+      {
+        id: "photo",
+        name: "Photo",
+        type: "string",
+        nullable: true,
+        role: "image",
+      },
+    ],
+    rows: [
+      {
+        id: "p1",
+        taken_at: "2026-11-01T08:00:00.000Z",
+        title: "Alpha",
+        photo: null,
+      },
+    ],
+  });
+  const definition: SemanticModelDefinition = {
+    version: 1,
+    datasets: [datasetId],
+    relationships: [],
+    dimensions: [
+      {
+        id: "taken_at",
+        name: "Taken",
+        datasetId,
+        fieldId: "taken_at",
+        timeAlignment: "instant",
+      },
+      { id: "title", name: "Title", datasetId, fieldId: "title" },
+      { id: "photo", name: "Photo", datasetId, fieldId: "photo" },
+    ],
+    measures: [
+      {
+        id: "photos",
+        name: "Photos",
+        kind: "aggregate",
+        datasetId,
+        aggregate: { id: "photos", name: "Photos", op: "count" },
+      },
+    ],
+  };
+  const modelId = await createModel(page, seeded.workspaceId, {
+    name: "Photos",
+    definition,
+  });
+  const published = await page.request.post(
+    `/v1/workspaces/${seeded.workspaceId}/data/models/${modelId}/publish`,
+    { headers: { origin: ORIGIN }, data: { version: 1 } },
+  );
+  expect(published.status(), await published.text()).toBe(200);
+  await replaceRowsWidget(page, seeded, (entry) => {
+    const { binding: _binding, options: _options, ...place } = entry;
+    return {
+      ...place,
+      type: "items",
+      binding: {
+        modelId,
+        imageDimensionId: "photo",
+        titleDimensionId: "title",
+        timeDimensionId: "taken_at",
+        exclusions: [],
+      },
+      options: {
+        layout: "rotate",
+        count: 6,
+        rotateSeconds: 8,
+        imageFit: "cover",
+        showTime: true,
+      },
+    };
+  });
+}
+
+test.describe("studio-items-style", () => {
+  // German only, at the 304 px inspector: "Show"'s segments must fit.
+  pageVariants(
+    ["laptop-de-light"],
+    (v) => {
+      test(`studio-items-style ${v.id}`, async ({ page }) => {
+        await openStudioState(page, v, { widget: "rows" }, (seeded) =>
+          photoItems(page, seeded),
+        );
+        const inspector = page.locator(INSPECTOR);
+        const style = inspector.getByRole("tab", {
+          name: new RegExp(`^${studio(v).inspector.style}`),
+        });
+        await style.click();
+        await page.clock.runFor(500);
+        const show = inspector.getByRole("radiogroup", {
+          name: studio(v).items.layout,
+          exact: true,
+        });
+        await expect(show).toBeVisible();
+        // Both segments whole: no label is cut.
+        for (const radio of await show.getByRole("radio").all())
+          expect(
+            await radio.evaluate((element) =>
+              [element, ...element.querySelectorAll("*")]
+                .filter((part) => part.clientWidth > 0)
+                .every((part) => part.scrollWidth <= part.clientWidth + 1),
+            ),
+          ).toBe(true);
+        await resumeForChecks(page, v);
+        await checkAreaPage(page, "studio-items-style", v, {
+          window: true,
+          target: inspectorRegion(page, v),
+          mask: studioMasks(page),
+          axeExclude: AXE_EXCLUDE,
+        });
+      });
+    },
+    { checks: ["laptop-de-light"] },
   );
 });

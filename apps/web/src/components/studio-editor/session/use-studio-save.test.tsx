@@ -17,10 +17,11 @@ import { deferred, renderHook } from "../test-hook";
 import { formulaDraftKey } from "@/lib/studio-document";
 
 import {
+  columnCurrencyBox,
   columnCurrencyId,
-  columnCurrencyShown,
   columnFormatKey,
 } from "../inspector/fields/rows-columns";
+import { identityOf } from "../inspector/fields/measure-formats";
 import { liveUnfinished, unfinishedTexts } from "./unfinished-texts";
 import { useStudioSave } from "./use-studio-save";
 
@@ -465,7 +466,15 @@ describe("useStudioSave", () => {
       }),
     );
     await view.run(() =>
-      view.current().unfinished.set(columnFormatText(rows.id, "id", "EU")),
+      view
+        .current()
+        .unfinished.set(
+          columnFormatText(
+            rows.id,
+            rowsOf(view.current().state).binding.columns[0]!,
+            "EU",
+          ),
+        ),
     );
     await view.run(() => view.current().session.save());
     expect(api.saveDashboard).not.toHaveBeenCalled();
@@ -613,17 +622,22 @@ describe("useStudioSave", () => {
 
 /**
  * The entry a rows column's format field registers for a partial code
- * (`rows-columns.tsx`): its key, box and liveness are the field's own.
+ * (`rows-columns.tsx`): keyed by the column object, as the field keys it.
  */
-function columnFormatText(widgetId: string, columnId: string, text: string) {
+function columnFormatText(
+  widgetId: string,
+  column: { id: string },
+  text: string,
+) {
+  const identity = identityOf(column);
   return {
-    key: columnFormatKey(widgetId, columnId),
+    key: columnFormatKey(widgetId, identity),
     widgetId,
     slideId: ID(3),
     tab: "data" as const,
-    fieldId: columnCurrencyId(widgetId, columnId),
+    fieldId: columnCurrencyId(widgetId, column.id),
     text,
     label: "ID: currency code",
-    live: (widget: unknown) => columnCurrencyShown(widget, columnId),
+    live: (widget: unknown) => columnCurrencyBox(widget, identity),
   };
 }

@@ -5,7 +5,13 @@ import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { Modal } from "@netrics/ui/components/modal";
 import { isComposing } from "@netrics/ui/lib/composing";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 /** What a confirmation asks: a title, the question, and its two answers. */
 export interface Question {
@@ -40,6 +46,12 @@ export interface Question {
    * only reads data."); the dialog then opens on Cancel.
    */
   acknowledge?: string;
+  /**
+   * Where the focus goes once it is answered, read then: the control that
+   * asked, when the opener the dialog saw is gone (a list that was closing
+   * as it opened). Missing or gone: the dialog's opener, as before.
+   */
+  returnFocusTo?: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -188,6 +200,9 @@ function ConfirmModal({
       description={question.text}
       tone={destructive ? "danger" : "default"}
       icon={destructive ? "warning" : undefined}
+      {...(question.returnFocusTo
+        ? { returnFocusTo: question.returnFocusTo }
+        : {})}
       // Where the focus starts: the name field, else cancel for a
       // destructive answer, else confirm.
       initialFocus={

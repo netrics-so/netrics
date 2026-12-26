@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import type { PublishedModelCatalog } from "@netrics/contracts";
 import type {
@@ -64,12 +64,21 @@ export function personalQuestion(
   };
 }
 
-/** Asks `personalQuestion` in the app's dialog; render `dialog`. */
-export function usePersonalConfirmation() {
+/**
+ * Asks `personalQuestion` in the app's dialog; render `dialog`. With
+ * `returnFocusTo` the focus goes there once it is answered (the control
+ * that asked, read then).
+ */
+export function usePersonalConfirmation(
+  returnFocusTo?: RefObject<HTMLElement | null>,
+) {
   const locale = useLocale();
   const { ask, dialog } = useConfirmation();
   const confirm = (names: readonly string[]) =>
-    ask(personalQuestion(names, locale));
+    ask({
+      ...personalQuestion(names, locale),
+      ...(returnFocusTo ? { returnFocusTo } : {}),
+    });
   return { confirm, dialog };
 }
 

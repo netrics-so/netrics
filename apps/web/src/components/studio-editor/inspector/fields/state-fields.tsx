@@ -196,6 +196,7 @@ export function StateDataFields({
         searchLabel={own("modelSearch")}
         emptyLabel={own("modelEmpty")}
         failedLabel={own("modelsFailed")}
+        notLoadedLabel={own("notLoaded")}
         workspaceId={workspaceId}
         onChange={(next) => {
           const binding = stateBindingFor(next, filters);
@@ -349,8 +350,17 @@ export function StateStyleFields({
           options({ layout: layout as StateWidget["options"]["layout"] })
         }
       />
+      {widget.options.layout === "single" ? (
+        // The item is a data choice (spec "Per type"): say where it is.
+        <p className="m-0 text-[13px] leading-5 text-ink-muted">
+          {own("itemOnData")}
+        </p>
+      ) : null}
       {widget.options.layout === "list" ? (
-        <Field label={t("limit")}>
+        <Field
+          label={t("limit")}
+          description={own("limitRange", { max: STATE_LIST_MAX })}
+        >
           <NumberField
             id={limitId}
             value={widget.options.limit}
@@ -373,7 +383,12 @@ export function StateStyleFields({
           checked={widget.options.showChanged}
           onCheckedChange={(showChanged) => options({ showChanged })}
         />
-      ) : null}
+      ) : (
+        // Its field is a data choice: say where it is.
+        <p className="m-0 text-[13px] leading-5 text-ink-muted">
+          {own("changedOnData")}
+        </p>
+      )}
     </>
   );
 }
