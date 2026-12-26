@@ -346,19 +346,34 @@ function useFocusAcrossSwitch(
     return () => document.removeEventListener("focusin", onFocusIn);
   }, []);
   const shown = useRef(review);
+  // What has the focus as the switch renders, before the old tree goes:
+  // read here too, as a focus moved without a focusin event (a browser's
+  // emulated focus, a page in the background) would leave `last` behind.
+  const atSwitch = useRef<Element | null>(null);
+  if (
+    shown.current !== review &&
+    typeof document !== "undefined" &&
+    document.activeElement !== document.body
+  )
+    atSwitch.current = document.activeElement;
   useLayoutEffect(() => {
     const before = shown.current;
     shown.current = review;
+    const focusedThen = atSwitch.current;
+    atSwitch.current = null;
     if (before === null || review === null || before === review) return;
-    const left = last.current;
-    // Only when the switch took the focus away with the tree it left.
-    if (!left || left.isConnected) return;
+    const left =
+      focusedThen && !focusedThen.isConnected ? focusedThen : last.current;
+    // A focus that survived the switch (in a layer above both trees) stays.
     const lost = () => {
       const active = document.activeElement;
       return !active || active === document.body || !active.isConnected;
     };
     const restore = () => {
-      const same = left.id ? document.getElementById(left.id) : null;
+      const same =
+        left && !left.isConnected && left.id
+          ? document.getElementById(left.id)
+          : null;
       if (same instanceof HTMLElement) {
         same.focus();
         if (document.activeElement === same) return;

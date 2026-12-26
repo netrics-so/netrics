@@ -196,6 +196,26 @@ test("crossing 720 px keeps the focus: from a field to the heading, from the sli
   await openStudio(page, workspaceId, dashboardId);
   // A field of the inspector: review mode has none, its heading has it.
   await inspectorField(page, t.slideTab.name).focus();
+  // The focus's way, said in the failure if it does not end on the heading.
+  await page.evaluate(() => {
+    const said = (node: EventTarget | null) =>
+      node instanceof Element
+        ? `${node.tagName.toLowerCase()}${node.isConnected ? "" : "(gone)"}`
+        : "none";
+    const log: string[] = [];
+    (window as unknown as { focusLog: string[] }).focusLog = log;
+    document.addEventListener(
+      "focusin",
+      (event) => log.push(`in ${said(event.target)}`),
+      true,
+    );
+    document.addEventListener(
+      "focusout",
+      (event) =>
+        log.push(`out ${said(event.target)} > ${said(event.relatedTarget)}`),
+      true,
+    );
+  });
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(reviewNote(page, locale)).toBeVisible();
   // What has the focus, said in the failure if it is not the heading.
@@ -208,7 +228,11 @@ test("crossing 720 px keeps the focus: from a field to the heading, from the sli
           active.getAttribute("aria-label") ??
           active.textContent?.trim().slice(0, 40) ??
           "";
-        return `${active.tagName.toLowerCase()} ${name}`;
+        const log = (window as unknown as { focusLog?: string[] }).focusLog;
+        const tag = active.tagName.toLowerCase();
+        return tag === "h1"
+          ? `h1 ${name}`
+          : `${tag} ${name} [${(log ?? []).join(", ")}]`;
       }),
     )
     .toBe("h1 Focus across");
