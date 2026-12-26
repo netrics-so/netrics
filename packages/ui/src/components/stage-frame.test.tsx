@@ -595,6 +595,52 @@ describe("focus in a region the frame hides (Review Focus 1)", () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it("opens a collapsed inspector whose field the browser blurred as it hid it, and gives the field its focus back", async () => {
+    // A real window: the docked inspector's CSS hides the collapsed
+    // region at the new width before the frame hears of the change, and
+    // the browser moves the focus to the body (Task 20's journey).
+    width = 768;
+    function Turned() {
+      const [collapsed, setCollapsed] = useState(true);
+      return frame({
+        inspector: <Field label="Title" />,
+        inspectorCollapsed: collapsed,
+        onInspectorCollapsedChange: setCollapsed,
+      });
+    }
+    await mount(<Turned />);
+    const input = q<HTMLInputElement>('input[aria-label="Title"]');
+    input.focus();
+    // Hidden by the breakpoint's CSS, then dropped by the browser.
+    input.checkVisibility = () => false;
+    input.blur();
+    expect(document.activeElement).toBe(document.body);
+    await resizeWindow(1024);
+    expect(
+      q('[data-slot="stage-frame-inspector"]').hasAttribute("data-collapsed"),
+    ).toBe(false);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("leaves a collapsed inspector alone when its field was left for nothing while it showed", async () => {
+    width = 768;
+    const onInspectorCollapsedChange = vi.fn();
+    await mount(
+      frame({
+        inspector: <Field label="Title" />,
+        inspectorCollapsed: true,
+        onInspectorCollapsedChange,
+      }),
+    );
+    const input = q<HTMLInputElement>('input[aria-label="Title"]');
+    input.focus();
+    // A press on nothing: the field still showed when it lost the focus.
+    input.checkVisibility = () => true;
+    input.blur();
+    await resizeWindow(1024);
+    expect(onInspectorCollapsedChange).not.toHaveBeenCalled();
+  });
+
   it("opens a collapsed rail that holds the focus", async () => {
     width = 768;
     const onRailCollapsedChange = vi.fn();
