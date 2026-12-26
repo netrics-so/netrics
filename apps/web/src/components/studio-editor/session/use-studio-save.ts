@@ -58,6 +58,42 @@ function focusInBanner(): boolean {
   );
 }
 
+/**
+ * The control that had the focus when a save or a load began, to give it
+ * back afterwards: a field or a canvas widget loses it while the regions
+ * are inert (Cmd/Ctrl+S from a text field is allowed). Null for the body
+ * and for the banner, whose buttons go with it.
+ */
+function focusBefore(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || active === document.body) return null;
+  return active.closest(`[${STUDIO_BANNER}]`) ? null : active;
+}
+
+/** Where the focus goes once a save or a load has rendered its answer. */
+type Refocus = { fromBanner: boolean; before: HTMLElement | null };
+
+/**
+ * After a save or a load, once its answer is drawn (the regions no longer
+ * inert, the banner gone): the focus back where it was when that control
+ * is still in the page and can take it, else on the heading. Only when
+ * the focus was lost (the body) or was in the banner, which is gone or
+ * keeps nothing to press; a place the person chose meanwhile stands.
+ */
+function refocus(
+  { fromBanner, before }: Refocus,
+  heading: RefObject<HTMLHeadingElement | null>,
+) {
+  const active = document.activeElement;
+  if (!fromBanner && active !== document.body && !focusInBanner()) return;
+  if (before?.isConnected && !before.closest("[inert]")) {
+    before.focus({ preventScroll: true });
+    if (document.activeElement === before) return;
+  }
+  heading.current?.focus();
+}
+
 /** What `useStudioSave` reads from the editor. */
 export interface StudioSaveInput {
   workspaceId: string;
@@ -141,6 +177,21 @@ export function useStudioSave({
     () => 0,
   );
   const editsPending = useCallback(() => pending.count > 0, [pending]);
+  // The focus after a save or a load, once its answer is drawn.
+  const afterAnswer = useRef<Refocus | null>(null);
+  const [answers, setAnswers] = useState(0);
+  const refocusAfter = useCallback((request: Refocus) => {
+    afterAnswer.current = request;
+    setAnswers((count) => count + 1);
+  }, []);
+  useEffect(() => {
+    const request = afterAnswer.current;
+    if (saving || !request) return;
+    afterAnswer.current = null;
+    // After a question (Load theirs over unsaved changes) has closed and
+    // given the focus back to its opener, which the banner took along.
+    afterFocusReturn(() => refocus(request, heading));
+  }, [answers, saving, heading]);
 
   /**
    * A failed request: the conflict, the network, or the server's word. It
@@ -289,6 +340,7 @@ export function useStudioSave({
       // The banner's Try again keeps its banner until the answer (review
       // B-I3); on success the focus goes to the heading, not the body.
       const fromBanner = focusInBanner();
+      const before = focusBefore();
       const sent = state.draft;
       // The draft waits for the answer: the server's copy (its ids, the
       // field types it recorded, a re-based primary) replaces it, and no
@@ -303,10 +355,7 @@ export function useStudioSave({
         dispatch({ type: "saved", dashboard: saved });
         setSavedSlides(saved.slides);
         cleared();
-        setTimeout(() => {
-          if (fromBanner || document.activeElement === document.body)
-            heading.current?.focus();
-        }, 0);
+        refocusAfter({ fromBanner, before });
         notify({ kind: "success", title: session("saved") });
         if (rebaseTo && saved.primaryFormat === rebaseTo) {
           dispatch({
@@ -341,7 +390,7 @@ export function useStudioSave({
       onPersonalRefusal,
       failed,
       cleared,
-      heading,
+      refocusAfter,
     ],
   );
 
@@ -362,6 +411,8 @@ export function useStudioSave({
       clearUnfinished();
       setSavedSlides(current.slides);
       cleared();
+      // The banner and its Load theirs go: the focus to the heading.
+      refocusAfter({ fromBanner: false, before: null });
       notify({ kind: "success", title: session("reloaded") });
     } catch (cause) {
       failed(cause, conflict ? "reload" : "save");

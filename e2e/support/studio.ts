@@ -838,3 +838,31 @@ export function goalButton(
 export function goalFlyout(page: Page, name: string): Locator {
   return page.getByRole("dialog", { name, exact: true });
 }
+
+// ── Final review of stage 5: the widget's menu, the regions' toggles ────
+
+/** The widget inspector's head menu (Copy, Duplicate, Delete widget). */
+export function widgetMenuButton(page: Page, locale: Locale): Locator {
+  return studioInspector(page).getByRole("button", {
+    name: studio(locale).inspector.widgetMenu,
+    exact: true,
+  });
+}
+
+/** The bar's button that hides or shows the inspector. */
+export function inspectorToggle(page: Page, locale: Locale): Locator {
+  const { hideInspector, showInspector } = studio(locale).bar;
+  return studioBar(page).getByRole("button", {
+    name: new RegExp(
+      `^(${escapeText(hideInspector)}|${escapeText(showInspector)})$`,
+    ),
+  });
+}
+
+/** The bar's button that hides or shows the slides. */
+export function railToggle(page: Page, locale: Locale): Locator {
+  const { hideSlides, showSlides } = studio(locale).bar;
+  return studioBar(page).getByRole("button", {
+    name: new RegExp(`^(${escapeText(hideSlides)}|${escapeText(showSlides)})$`),
+  });
+}

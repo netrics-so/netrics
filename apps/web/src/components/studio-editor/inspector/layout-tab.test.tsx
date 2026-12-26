@@ -192,4 +192,39 @@ describe("the Layout tab", () => {
     ]);
     expect(notices).toEqual([t.widgetHidden.replace("{ratio}", "9:16")]);
   });
+
+  it('"Looks good" goes once pressed: the focus moves to "Hide in this format" (final review B-I4)', async () => {
+    const widget = textWidget(11);
+    const auto = autoAsCustom({ widgets: [widget] }, "16x9", "9x16");
+    const custom = toSlideLayout("9x16", {
+      ...auto,
+      placements: auto.placements.map((placement) => ({
+        ...placement,
+        autoPlaced: true,
+      })),
+    });
+    const actions: StudioAction[] = [];
+    ({ unmount } = await mountI18n(
+      <LayoutTab
+        widget={widget}
+        slide={{ ...slide([widget]), layouts: [custom] }}
+        primaryFormat="16x9"
+        customFormat="9x16"
+        dispatch={(action) => actions.push(action)}
+        label="Hello"
+        fontScale={1}
+        showHeader
+      />,
+    ));
+    await click(byRole("button", t.looksGood));
+    expect(actions).toEqual([
+      {
+        type: "confirmPlacement",
+        slideId: ID(2),
+        format: "9x16",
+        widgetId: ID(11),
+      },
+    ]);
+    expect(document.activeElement).toBe(byRole("switch", t.hideInFormat));
+  });
 });

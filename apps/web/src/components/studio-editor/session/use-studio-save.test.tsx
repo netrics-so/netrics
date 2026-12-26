@@ -183,11 +183,19 @@ function useEditor() {
       liveUnfinished(unfinished.items, state.draft.slides).length > 0,
     heading,
   });
-  return { state, dispatch, session, unfinished };
+  return { state, dispatch, session, unfinished, heading };
 }
 
 let hook: Awaited<ReturnType<typeof mount>> | null = null;
-const mount = () => renderHook(useEditor, undefined);
+// The Studio's heading, which takes the focus when nothing else can.
+const mount = () =>
+  renderHook(useEditor, undefined, {
+    show: (result) => (
+      <h1 tabIndex={-1} ref={result.heading}>
+        Overview
+      </h1>
+    ),
+  });
 
 beforeEach(() => {
   actions.length = 0;
@@ -594,6 +602,65 @@ describe("useStudioSave", () => {
       expect(session.refused).toMatchObject({ kind: "server" });
       expect(session.failedAction).toBe("reload");
       expect(session.attempt).toBe(1);
+    });
+  });
+
+  describe("the focus after an answer (final review A-I4)", () => {
+    it("Load theirs: its banner goes, the focus goes to the heading", async () => {
+      const view = await edited();
+      api.saveDashboard.mockRejectedValue(
+        new ApiError(409, "version_conflict"),
+      );
+      await view.run(() => view.current().session.save());
+      api.loadDashboard.mockResolvedValue({
+        dashboard: { ...dashboard, name: "Theirs", version: 4 },
+      });
+      // The banner's button had the focus; it goes with the banner.
+      (document.activeElement as HTMLElement | null)?.blur();
+      await view.run(() => view.current().session.loadTheirs());
+      await view.run(() => asked.questions[0]!.resolve(true));
+      await view.flush();
+      expect(view.current().state.draft.name).toBe("Theirs");
+      expect(document.activeElement?.tagName).toBe("H1");
+    });
+
+    it("Cmd/Ctrl+S from a field: the field has the focus again after the save", async () => {
+      const view = await edited();
+      const field = document.createElement("input");
+      document.body.append(field);
+      field.focus();
+      const answer = deferred<{ dashboard: Dashboard }>();
+      api.saveDashboard.mockReturnValue(answer.promise);
+      await view.run(() => view.current().session.save());
+      // The regions turn inert while saving: the browser takes the focus.
+      field.blur();
+      expect(document.activeElement).toBe(document.body);
+      await view.run(() =>
+        answer.resolve({
+          dashboard: { ...dashboard, name: "Renamed", version: 4 },
+        }),
+      );
+      await view.flush();
+      expect(document.activeElement).toBe(field);
+      field.remove();
+    });
+
+    it("a field gone meanwhile: the heading", async () => {
+      const view = await edited();
+      const field = document.createElement("input");
+      document.body.append(field);
+      field.focus();
+      const answer = deferred<{ dashboard: Dashboard }>();
+      api.saveDashboard.mockReturnValue(answer.promise);
+      await view.run(() => view.current().session.save());
+      field.remove();
+      await view.run(() =>
+        answer.resolve({
+          dashboard: { ...dashboard, name: "Renamed", version: 4 },
+        }),
+      );
+      await view.flush();
+      expect(document.activeElement?.tagName).toBe("H1");
     });
   });
 

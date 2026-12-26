@@ -62,8 +62,13 @@ afterEach(async () => {
 
 const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')];
 /** A tab's name: its text (it has no aria-label), as a browser reads it. */
-const nameOf = (tab: Element) =>
-  (tab.textContent ?? "").replace(/\s+/g, " ").trim();
+/** A tab's name: its text but what is hidden from it (`aria-hidden`). */
+const nameOf = (tab: Element) => {
+  const copy = tab.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]'))
+    hidden.remove();
+  return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+};
 const tabNamed = (start: string) =>
   tabs().find((tab) => nameOf(tab).startsWith(start))!;
 const allFormats = () =>

@@ -110,9 +110,14 @@ export function SlideRail({
   const keysId = useId();
   const reasonId = useId();
   // After a deletion the focus goes to the row now in its place.
-  const focusAt = useRef<number | null>(null);
+  // Kept for the next change of the slides only: a deletion the reducer
+  // refused (while a save runs) leaves nothing for a later edit.
+  const focusAt = useRef<{ index: number; count: number } | null>(null);
   const remove = (slideId: string) => {
-    focusAt.current = slides.findIndex((slide) => slide.id === slideId);
+    focusAt.current = {
+      index: slides.findIndex((slide) => slide.id === slideId),
+      count: slides.length,
+    };
     onDelete(slideId);
   };
   const {
@@ -127,10 +132,11 @@ export function SlideRail({
   } = useSlideReorder({ slides, dispatch, onRequestDelete: remove });
 
   useEffect(() => {
-    const index = focusAt.current;
-    if (index === null || index < 0) return;
+    const pending = focusAt.current;
+    if (!pending) return;
     focusAt.current = null;
-    const next = slides[Math.min(index, slides.length - 1)];
+    if (pending.index < 0 || slides.length >= pending.count) return;
+    const next = slides[Math.min(pending.index, slides.length - 1)];
     if (next) buttons.current.get(next.id)?.focus();
   }, [slides, buttons]);
 

@@ -150,7 +150,7 @@ export function StageRegion() {
       onMoveOverflow={() =>
         dispatch({ type: "moveOverflowToSlides", format: other })
       }
-      onShowSlide={(slideId) => dispatch({ type: "selectSlide", slideId })}
+      onShowSlide={(slideId) => model.reveal("rail", { slideId })}
     />
   ) : null;
   /** The shown format's tab: where the focus goes when a view swaps. */
@@ -385,6 +385,7 @@ export function StageRegion() {
                   format={primaryFormat}
                   fit={fit}
                   onAddWidget={model.askAddWidget}
+                  removed={removed}
                 />
                 <div
                   ref={below}

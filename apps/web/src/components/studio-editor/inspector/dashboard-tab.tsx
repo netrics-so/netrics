@@ -346,7 +346,12 @@ export function DashboardTab(): ReactElement {
                 variant="ghost"
                 icon="reset"
                 label={t("useThemeAccent")}
-                onClick={() => update({ accentColor: null })}
+                onClick={() => {
+                  update({ accentColor: null });
+                  // The button goes: the focus to the accent's own text
+                  // (final review B-I4).
+                  document.getElementById(ACCENT_ID)?.focus();
+                }}
               />
             </div>
           ) : null}

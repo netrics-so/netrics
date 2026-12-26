@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
@@ -6,6 +7,7 @@ import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import type { Notice } from "@/lib/notify/notice-queue";
 import { autoAsCustom, toSlideLayout } from "@/lib/studio-layouts";
+import { dataEn } from "@/messages/data/en";
 import { studioEn } from "@/messages/studio/en";
 
 import { widgetTargetId } from "../studio-targets";
@@ -23,6 +25,7 @@ import {
   textWidget,
   type,
 } from "./test-studio";
+import { measureWidget } from "./fields/measure-fixtures";
 import { positionLine } from "./widget-inspector";
 
 /*
@@ -259,6 +262,83 @@ describe("the widget inspector", () => {
     await (async () => notices[0]!.action!.onAction())();
     await settle();
     expect(document.getElementById(widgetTargetId(ID(11)))).not.toBeNull();
+  });
+
+  it("a measure widget says the published models could not be loaded, with Try again (final review B-I7)", async () => {
+    // The Studio's reads all fail here (stubStudioBrowser): the models too.
+    await select([measureWidget("value", ["revenue"])]);
+    const words = studioEn.studio.fields.measure;
+    expect(inspector().textContent).toContain(words.modelsFailed);
+    const source = byRole("combobox", words.source, inspector());
+    expect(source.textContent).toContain(words.notLoaded);
+    expect(
+      allByRole("button", dataEn.data.dashboard.retry, inspector()).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("Delete widget from the head's menu: the notice with Undo, the focus on the canvas group (#1460)", async () => {
+    await select([textWidget(11), textWidget(12, { y: 4 })]);
+    await click(byRole("button", t.widgetMenu, inspector()));
+    await settle(50);
+    await click(byRole("menuitem", t.deleteWidget));
+    await settle(100);
+    expect(document.getElementById(widgetTargetId(ID(11)))).toBeNull();
+    expect(notices.map((notice) => notice.title)).toEqual([t.widgetDeleted]);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      studioEn.studio.canvas.label,
+    );
+  });
+
+  it("Delete on the canvas gives the same notice with Undo as the inspector's Delete", async () => {
+    await select([textWidget(11), textWidget(12, { y: 4 })]);
+    const button = document.getElementById(widgetTargetId(ID(11)))!;
+    button.focus();
+    await act(async () => {
+      button.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Delete",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await settle(20);
+    expect(document.getElementById(widgetTargetId(ID(11)))).toBeNull();
+    expect(notices.map((notice) => notice.title)).toEqual([t.widgetDeleted]);
+    expect(notices[0]!.action?.label).toBe(studioEn.studio.session.undo);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      studioEn.studio.canvas.label,
+    );
+    await (async () => notices[0]!.action!.onAction())();
+    await settle();
+    expect(document.getElementById(widgetTargetId(ID(11)))).not.toBeNull();
+  });
+
+  it("Backspace on a custom format's canvas hides the widget there, with its notice and Undo", async () => {
+    await select([textWidget(11), textWidget(12, { x: 6 })], true);
+    const nine = allByRole("tab").find((entry) =>
+      entry.textContent?.includes("9:16"),
+    )!;
+    await click(nine);
+    const button = document.getElementById(widgetTargetId(ID(11)))!;
+    button.focus();
+    await act(async () => {
+      button.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Backspace",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await settle(20);
+    expect(document.getElementById(widgetTargetId(ID(11)))).toBeNull();
+    expect(notices.map((notice) => notice.title)).toEqual([
+      webTranslator("en", "studio.inspector")("widgetHidden", {
+        ratio: "9:16",
+      }),
+    ]);
+    expect(notices[0]!.action?.label).toBe(studioEn.studio.session.undo);
   });
 
   it("a held Layout number of a custom format is dropped when the stage leaves that format (fix round 1)", async () => {

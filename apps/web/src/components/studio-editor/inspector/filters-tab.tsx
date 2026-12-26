@@ -35,6 +35,7 @@ import {
 
 import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
+import { useHeldText } from "./use-held-text";
 
 /*
  * The slide inspector's Filters tab (spec "The slide inspector", "Filters
@@ -64,6 +65,10 @@ const TYPES = [
 
 type Table = Pick<BindableTable, "id" | "name" | "fields">;
 type Model = PublishedModelCatalog["models"][number];
+
+/** The registry's key for a shared filter's emptied Label. */
+export const filterLabelKey = (filterId: string) =>
+  `field:filter:${filterId}:label`;
 
 /** A pinned preparation version's key: "<preparation>@<version>". */
 const pinKey = (preparationId: string, version: number) =>
@@ -140,9 +145,15 @@ export function FiltersTab({
   };
 
   // A change of the filters resets the bar's preview values (#56).
-  const save = (dataFilters: DashboardDataFilter[]) => {
+  // Adding or removing a filter is an undo step of its own, so the
+  // notice's Undo takes back exactly the removal (final review B-I1).
+  const save = (dataFilters: DashboardDataFilter[], step?: "own") => {
     setFilterValues({});
-    dispatch({ type: "updateSettings", patch: { dataFilters } });
+    dispatch({
+      type: "updateSettings",
+      patch: { dataFilters },
+      ...(step ? { step } : {}),
+    });
   };
   const update = (id: string, patch: Partial<DashboardDataFilter>) =>
     save(
@@ -181,17 +192,20 @@ export function FiltersTab({
         : null;
     if (!start || start.field.type === "json") return;
     const type = start.field.type;
-    save([
-      ...filters,
-      {
-        id: newDataId(),
-        name: start.field.name,
-        type,
-        mode: type === "date" || type === "timestamp" ? "range" : "values",
-        mappings: [start.mapping(start.field.id)],
-        defaultValue: null,
-      },
-    ]);
+    save(
+      [
+        ...filters,
+        {
+          id: newDataId(),
+          name: start.field.name,
+          type,
+          mode: type === "date" || type === "timestamp" ? "range" : "values",
+          mappings: [start.mapping(start.field.id)],
+          defaultValue: null,
+        },
+      ],
+      "own",
+    );
   };
 
   return (
@@ -222,7 +236,10 @@ export function FiltersTab({
           valuesFrom={{ versions }}
           onChange={(patch) => update(filter.id, patch)}
           onRemove={() => {
-            save(filters.filter((item) => item.id !== filter.id));
+            save(
+              filters.filter((item) => item.id !== filter.id),
+              "own",
+            );
             removed({ text: t("removed") });
             // The pressed button went with its section.
             addButton.current?.focus();
@@ -295,6 +312,22 @@ function FilterSection({
   const t = useT("studio.filtersTab");
   const data = useT("data.dashboard");
   const title = filter.name || t("untitled", { number: index + 1 });
+  // An emptied Label is held, as the Dashboard tab's Name: the contract
+  // needs a name, so the draft keeps the last one and Save waits.
+  const labelId = `inspector-filter-${filter.id}-label`;
+  const label = useHeldText({
+    key: filterLabelKey(filter.id),
+    value: filter.name,
+    at: {
+      widgetId: null,
+      slideId: null,
+      tab: "filters",
+      fieldId: labelId,
+      label: `${t("label")} (${title})`,
+    },
+  });
+  // After an orphaned mapping's Remove: the next one's, else the Label.
+  const orphanButtons = useRef(new Map<string, HTMLButtonElement>());
   const read = new Set(models.map((model) => model.modelId));
   const readTables = new Set(tables.map((table) => tableRefKey(table.id)));
   const orphans = filter.mappings.filter((mapping) =>
@@ -347,11 +380,24 @@ function FilterSection({
           }}
         />
       </Field>
-      <Field label={t("label")}>
+      <Field
+        label={t("label")}
+        {...(label.held ? { error: t("labelMissing") } : {})}
+      >
         <Input
-          value={filter.name}
+          id={labelId}
+          value={label.text}
           maxLength={100}
-          onChange={(event) => onChange({ name: event.target.value })}
+          required
+          onChange={(event) => {
+            const text = event.target.value;
+            if (text.trim() === "") {
+              label.hold(text);
+              return;
+            }
+            label.release();
+            onChange({ name: text });
+          }}
         />
       </Field>
       <SegmentedControl
@@ -476,13 +522,11 @@ function FilterSection({
           </div>
         </FieldGroup>
       ) : null}
-      {orphans.map((mapping) => {
+      {orphans.map((mapping, at) => {
         const { source, field } = orphanText(mapping);
+        const key = JSON.stringify(mapping);
         return (
-          <div
-            key={JSON.stringify(mapping)}
-            className="flex min-w-0 items-start gap-3"
-          >
+          <div key={key} className="flex min-w-0 items-start gap-3">
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="text-sm font-[560] break-words text-ink">
                 {t("orphaned", { source, field })}
@@ -492,16 +536,26 @@ function FilterSection({
               </span>
             </div>
             <Button
+              ref={(element) => {
+                if (element) orphanButtons.current.set(key, element);
+                else orphanButtons.current.delete(key);
+              }}
               variant="ghost"
               size="small"
               aria-label={t("orphanedRemove", { source })}
-              onClick={() =>
+              onClick={() => {
                 onChange({
                   mappings: filter.mappings.filter(
                     (entry) => entry !== mapping,
                   ),
-                })
-              }
+                });
+                // The pressed button goes with its row (final review B-I4).
+                const next = orphans[at + 1] ?? orphans[at - 1];
+                const target = next
+                  ? orphanButtons.current.get(JSON.stringify(next))
+                  : document.getElementById(labelId);
+                target?.focus();
+              }}
             >
               {t("remove")}
             </Button>

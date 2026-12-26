@@ -6,6 +6,7 @@ import { Select } from "@netrics/ui/components/select";
 import { FieldGroup } from "@netrics/ui/components/field-group";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
+import { useEffect, useRef, type Ref } from "react";
 
 import {
   effectiveFormat,
@@ -48,6 +49,7 @@ function TableValue({
   removable,
   onChange,
   onRemove,
+  removeRef,
 }: {
   index: number;
   value: TableMeasureValue;
@@ -55,6 +57,7 @@ function TableValue({
   removable: boolean;
   onChange: (value: TableMeasureValue) => void;
   onRemove: () => void;
+  removeRef?: Ref<HTMLButtonElement>;
 }) {
   const t = useT("data.dashboard"),
     formats = useT("data");
@@ -69,6 +72,7 @@ function TableValue({
         ? {
             actions: (
               <IconButton
+                ref={removeRef}
                 variant="ghost"
                 icon="trash"
                 label={t("table.removeValue", { number })}
@@ -176,6 +180,23 @@ export function TableValuesField({
   onRemove: (index: number) => void;
 }) {
   const t = useT("data.dashboard");
+  // After a Remove its button goes (and with one value left, every Remove
+  // does): the focus to the Remove now in its place, else the one before,
+  // else Add value (final review B-I4), as the filter rows do it.
+  const removeButtons = useRef(new Map<number, HTMLButtonElement>());
+  const addButton = useRef<HTMLButtonElement>(null);
+  const focusAfter = useRef<number | null>(null);
+  const count = values.length;
+  useEffect(() => {
+    const at = focusAfter.current;
+    if (at === null) return;
+    focusAfter.current = null;
+    const target =
+      count > 1
+        ? removeButtons.current.get(Math.min(at, count - 1))
+        : addButton.current;
+    target?.focus();
+  }, [count]);
   return (
     <FieldGroup label={t("table.values")} description={t("table.valuesHelp")}>
       {values.map((value, index) => (
@@ -186,12 +207,20 @@ export function TableValuesField({
           table={table}
           removable={values.length > 1}
           onChange={(next) => onValue(index, next)}
-          onRemove={() => onRemove(index)}
+          onRemove={() => {
+            focusAfter.current = index;
+            onRemove(index);
+          }}
+          removeRef={(element) => {
+            if (element) removeButtons.current.set(index, element);
+            else removeButtons.current.delete(index);
+          }}
         />
       ))}
       {view === "table" ? (
         <div>
           <Button
+            ref={addButton}
             size="small"
             variant="secondary"
             icon="plus"

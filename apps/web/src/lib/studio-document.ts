@@ -205,7 +205,16 @@ export type StudioAction =
   | { type: "selectWidget"; widgetId: string | null }
   | { type: "rename"; name: string }
   | { type: "setProject"; projectId: string | null }
-  | { type: "updateSettings"; patch: Partial<DashboardSettings> }
+  | {
+      type: "updateSettings";
+      patch: Partial<DashboardSettings>;
+      /**
+       * "own": an undo step of its own, as on `updateWidget` (a shared
+       * filter added or removed: the notice's Undo takes back exactly
+       * that). Otherwise edits of the same settings in a row are one step.
+       */
+      step?: "own";
+    }
   | { type: "addSlide" }
   | { type: "duplicateSlide"; slideId: string }
   | { type: "deleteSlide"; slideId: string }
@@ -1347,7 +1356,7 @@ function studioReducerOf(newId: () => string) {
         return edit(
           state,
           withSettings(draft, action.patch),
-          `settings:${keys}`,
+          action.step === "own" ? null : `settings:${keys}`,
         );
       }
       case "addSlide": {

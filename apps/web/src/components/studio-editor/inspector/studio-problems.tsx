@@ -11,7 +11,10 @@ import { useT } from "@/lib/i18n/client";
 import { widgetName, type StudioProblem } from "@/lib/studio-document";
 
 import { useStudio } from "../context/studio-context";
-import { useOptionalStudioModel } from "../context/studio-model";
+import {
+  useOptionalStudioModel,
+  type RevealPlace,
+} from "../context/studio-model";
 import { useReviewMode } from "../session/use-review-mode";
 import {
   isFormulaDraft,
@@ -159,10 +162,17 @@ export function StudioProblems({
   if (items.length === 0) return null;
 
   const reveal = (
+    place: RevealPlace,
     slideId: string | null,
     widgetId: string | null,
     tab: InspectorTab,
   ) => {
+    // The Studio's own: it also shows a collapsed region and leaves a
+    // preview for the canvas, so the list can focus the target.
+    if (model) {
+      model.reveal(place, { slideId, widgetId, tab });
+      return;
+    }
     if (slideId) dispatch({ type: "selectSlide", slideId });
     dispatch({ type: "selectWidget", widgetId });
     setInspectorTab(tab);
@@ -176,11 +186,16 @@ export function StudioProblems({
     }
     const problem = problems.find((entry) => problemTarget(entry) === target);
     if (problem) {
-      reveal(problem.slideId, problem.widgetId, problemTab(problem));
+      reveal(
+        problem.widgetId ? "canvas" : "rail",
+        problem.slideId,
+        problem.widgetId,
+        problemTab(problem),
+      );
       return;
     }
     const entry = (held ?? entries).find((item) => item.fieldId === target);
-    if (entry) reveal(entry.slideId, entry.widgetId, entry.tab);
+    if (entry) reveal("inspector", entry.slideId, entry.widgetId, entry.tab);
   };
   return <IssueList title={title} items={items} onReveal={onReveal} />;
 }

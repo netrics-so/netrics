@@ -316,7 +316,8 @@ export const studioEn = {
         "Publish a model with a state field first, for example from Railway, Vercel or Hetzner Cloud.",
       noMetrics: "Add a connection with metrics first.",
       noBreakdown: "No metric can be broken down yet.",
-      noImage: "Upload an image first (dashboard settings, Logo).",
+      noImage:
+        "Upload an image first: the Dashboard tab's Logo, or a slide's Background.",
       text: "## Heading\nSome text",
       notBreakable: "This metric cannot be broken down into bars.",
       noGoals: "Create a goal first (Goals page).",
@@ -409,6 +410,7 @@ export const studioEn = {
       customHead: "{ratio} arranged by hand for this slide",
       addPage: "Add page",
       removePage: "Remove page {page}",
+      pageRemoved: "Page {page} removed.",
       pagesFull: "A layout holds at most {count} pages.",
       pageEmpty: "Only an empty page can be removed.",
       looksGoodAll: "Looks good for all",
@@ -667,6 +669,7 @@ export const studioEn = {
       untitled: "Filter {number}",
       type: "Type",
       label: "Label",
+      labelMissing: "Enter a label.",
       control: "Choose",
       values: "Values",
       range: "Range",
@@ -835,6 +838,8 @@ export const studioEn = {
       /** A measure widget's fields (web UI redesign, stage 5, Task 15). */
       measure: {
         source: "Source",
+        modelsFailed: "Published models could not be loaded.",
+        notLoaded: "Not loaded",
         sourceSearch: "Search models and tables",
         sourceEmpty: "No model or table matches.",
         models: "Models",

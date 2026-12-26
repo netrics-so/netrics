@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+
+import type { TableMeasureValue } from "@netrics/domain";
 
 import type { StudioAction } from "@/lib/studio-document";
 import { mountI18n } from "@/lib/i18n/test-render";
@@ -19,6 +22,7 @@ import {
   tables,
   tableWidget as widget,
 } from "./measure-fixtures";
+import { TableValuesField } from "./table-values";
 
 // Moved from table-measure-fields.test.tsx (web UI redesign, stage 5,
 // Task 15): a table's values, grouping and own period, read by role.
@@ -105,6 +109,36 @@ describe("a table's values (#947)", () => {
     await mounted.unmount();
     mounted = await mountI18n(tableFieldsUi(widget({}, "table")));
     expect(queryByRole("button", "Remove value 1")).toBeNull();
+  });
+
+  it("after Remove value the focus goes to the Remove in its place, else Add value (final review B-I4)", async () => {
+    function Values() {
+      const [values, setValues] = useState<TableMeasureValue[]>([
+        { op: "sum", fieldId: "amount" },
+        { op: "count" },
+        { op: "max", fieldId: "amount" },
+      ]);
+      return (
+        <TableValuesField
+          view="table"
+          values={values}
+          table={tables[0]}
+          onValue={() => undefined}
+          onAdd={() => undefined}
+          onRemove={(index) =>
+            setValues((list) => list.filter((_, at) => at !== index))
+          }
+        />
+      );
+    }
+    mounted = await mountI18n(<Values />);
+    // The last of three: the one before takes its place.
+    await click(byRole("button", "Remove value 3"));
+    expect(document.activeElement).toBe(byRole("button", "Remove value 2"));
+    // One left: every Remove goes, the focus to Add value.
+    await click(byRole("button", "Remove value 1"));
+    expect(queryByRole("button", "Remove value 1")).toBeNull();
+    expect(document.activeElement).toBe(byRole("button", "Add value"));
   });
 
   it("groups by fields with a time grain on dates", async () => {

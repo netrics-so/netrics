@@ -34,6 +34,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { themeStyle } from "@/lib/studio-theme";
 import { scopedSlide, type StudioEnv } from "@/lib/studio-widgets";
 
+import { useRemoveWidget, type RemovalNotice } from "../remove-widget";
 import { widgetTargetId } from "../studio-targets";
 import type {
   CanvasDrag,
@@ -61,6 +62,8 @@ const DRAG_THRESHOLD = 4;
 const HELP_ID = "editor-canvas-help";
 
 const NO_LABELS: ReadonlyMap<string, UnreadableLabel> = new Map();
+
+const noNotice: RemovalNotice = () => {};
 
 /**
  * The selected slide on its canvas, with live data, as screens show it
@@ -93,6 +96,7 @@ export function EditorCanvas({
   pageLabel = null,
   fit = null,
   onAddWidget,
+  removed = noNotice,
 }: {
   slide: StudioSlide;
   dashboardName: string;
@@ -127,6 +131,12 @@ export function EditorCanvas({
    * in the primary format shows the stage's empty state over the canvas.
    */
   onAddWidget?: () => void;
+  /**
+   * The Studio's removal notice (`useRemovalNotice`): Delete on a widget
+   * says "Widget deleted." (or "Widget hidden in …") with Undo, as the
+   * inspector's Delete does. The harness shows none.
+   */
+  removed?: RemovalNotice;
 }) {
   const locale = useLocale();
   const t = useT("studio.canvas");
@@ -160,6 +170,7 @@ export function EditorCanvas({
   const [drag, setDrag] = useState<CanvasDrag | null>(initialDrag);
   /** The element holding pointer capture during a drag. */
   const captureRef = useRef<HTMLElement | null>(null);
+  const removeWidget = useRemoveWidget(dispatch, removed);
 
   function beginDrag(
     event: PointerEvent<HTMLElement>,
@@ -278,7 +289,9 @@ export function EditorCanvas({
       return;
     }
     event.preventDefault();
-    dispatch(action);
+    if (action.type === "deleteWidget" || action.type === "setWidgetHidden")
+      removeWidget(id, customFormat ?? null);
+    else dispatch(action);
     if (
       action.type === "deleteWidget" ||
       action.type === "setWidgetHidden" ||

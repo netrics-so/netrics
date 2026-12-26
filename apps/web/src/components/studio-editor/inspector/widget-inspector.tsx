@@ -38,6 +38,7 @@ import {
   liveUnfinished,
   type UnfinishedText,
 } from "../session/unfinished-texts";
+import { useRemoveWidget } from "../remove-widget";
 import type { FormatPlacement } from "../studio-types";
 import {
   hasWidgetFields,
@@ -179,24 +180,23 @@ export function WidgetInspector({
     }
     dispatch({ type: "selectWidget", widgetId: null });
   };
-  const deleteWidget = () => {
-    dispatch({ type: "deleteWidget", widgetId: widget.id });
-    removed({ text: t("widgetDeleted") });
-    // The next sensible place: the canvas's group of widgets.
+  const removeWidget = useRemoveWidget(dispatch, removed);
+  const focusCanvas = () =>
     document.querySelector<HTMLElement>("[data-editor-overlay]")?.focus();
+  const deleteWidget = (from: "footer" | "menu") => {
+    removeWidget(widget.id, null);
+    // The next sensible place: the canvas's group of widgets. From the
+    // head's menu once the menu is gone: while open it takes the focus
+    // back into itself, and it goes with this inspector (#1460).
+    if (from === "menu") setTimeout(focusCanvas, 0);
+    else focusCanvas();
   };
   const remove = () => {
     if (customFormat) {
-      dispatch({
-        type: "setWidgetHidden",
-        widgetId: widget.id,
-        format: customFormat,
-        hidden: true,
-      });
-      removed({ text: t("widgetHidden", { ratio }) });
+      removeWidget(widget.id, customFormat);
       return;
     }
-    deleteWidget();
+    deleteWidget("footer");
   };
   const marked = (at: WidgetTab) =>
     held.some((entry) => (entry.tab === "slide" ? "data" : entry.tab) === at) ||
@@ -250,7 +250,7 @@ export function WidgetInspector({
               <DropdownMenuItem
                 icon="trash"
                 tone="danger"
-                onClick={deleteWidget}
+                onClick={() => deleteWidget("menu")}
               >
                 {t("deleteWidget")}
               </DropdownMenuItem>

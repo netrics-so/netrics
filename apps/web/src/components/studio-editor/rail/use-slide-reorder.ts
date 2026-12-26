@@ -42,19 +42,25 @@ export function useSlideReorder({
   const items = useRef(new Map<string, HTMLLIElement>());
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const [drag, setDrag] = useState<DragState | null>(null);
-  const focusAfterMove = useRef<string | null>(null);
+  /** The slide moved and the place it left: kept for one change only. */
+  const focusAfterMove = useRef<{ slideId: string; from: number } | null>(null);
 
   // After a keyboard move the moved slide keeps focus in its new place.
+  // The next change of the slides decides, whether or not it was the
+  // move: a move the reducer refused (the rail's end, a save running)
+  // changes nothing, and a later edit must not take the focus.
   useEffect(() => {
-    const id = focusAfterMove.current;
-    if (id) {
-      focusAfterMove.current = null;
-      buttons.current.get(id)?.focus();
-    }
+    const pending = focusAfterMove.current;
+    if (!pending) return;
+    focusAfterMove.current = null;
+    const now = slides.findIndex((slide) => slide.id === pending.slideId);
+    if (now >= 0 && now !== pending.from)
+      buttons.current.get(pending.slideId)?.focus();
   }, [slides]);
 
   function move(slideId: string, to: number) {
-    focusAfterMove.current = slideId;
+    const from = slides.findIndex((slide) => slide.id === slideId);
+    focusAfterMove.current = { slideId, from };
     dispatch({ type: "moveSlide", slideId, to });
   }
 

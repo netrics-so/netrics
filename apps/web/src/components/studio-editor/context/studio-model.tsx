@@ -10,6 +10,7 @@ import {
   type SetStateAction,
 } from "react";
 
+import type { InspectorTab } from "../session/unfinished-texts";
 import type { StudioSession } from "../session/use-studio-save";
 import type { FormatView } from "../stage/use-format-view";
 import type { useWidgetClipboard } from "../stage/use-widget-clipboard";
@@ -23,6 +24,20 @@ import type { StudioModel } from "./use-studio-model";
  * regions read it here instead of through props; the slower-moving ids,
  * rights and catalogs are `StudioContext`'s.
  */
+/**
+ * Where a link to a problem or a blocker leads: a widget on the canvas, a
+ * slide's row in the rail, or a field in the inspector.
+ */
+export type RevealPlace = "canvas" | "rail" | "inspector";
+
+/** What `reveal` selects on the way: the slide, the widget, the tab. */
+export type RevealAt = {
+  slideId: string | null;
+  /** Left as it is when undefined (a slide's row). */
+  widgetId?: string | null;
+  tab?: InspectorTab;
+};
+
 export type StudioModelValue = StudioModel & {
   format: FormatView;
   session: StudioSession;
@@ -48,6 +63,13 @@ export type StudioModelValue = StudioModel & {
   askAddWidget: () => void;
   inspectorCollapsed: boolean;
   setInspectorCollapsed: (collapsed: boolean) => void;
+  /**
+   * Makes a link's target visible before the list focuses it (final
+   * review A-I3): selects its slide, widget and tab, lifts the tablet's
+   * sheet, shows the collapsed region it is in, and leaves a preview or
+   * "All formats" for the primary format's canvas.
+   */
+  reveal: (place: RevealPlace, at: RevealAt) => void;
 };
 
 const StudioModelContext = createContext<StudioModelValue | null>(null);

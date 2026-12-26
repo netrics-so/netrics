@@ -233,6 +233,7 @@ export function LayoutTab({
             </Field>
           ) : null}
           <Switch
+            id={`inspector-layout-hide-${widget.id}`}
             label={t("hideInFormat")}
             checked={own.hidden}
             onCheckedChange={(hidden) => {
@@ -256,14 +257,19 @@ export function LayoutTab({
                 variant="secondary"
                 size="small"
                 icon="check"
-                onClick={() =>
+                onClick={() => {
                   dispatch({
                     type: "confirmPlacement",
                     slideId: slide.id,
                     format: customFormat,
                     widgetId: widget.id,
-                  })
-                }
+                  });
+                  // The button goes once the placement is confirmed: the
+                  // focus to the switch above it (final review B-I4).
+                  document
+                    .getElementById(`inspector-layout-hide-${widget.id}`)
+                    ?.focus();
+                }}
               >
                 {t("looksGood")}
               </Button>

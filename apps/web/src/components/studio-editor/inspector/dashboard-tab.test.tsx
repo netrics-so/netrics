@@ -251,6 +251,9 @@ describe("the Dashboard tab", () => {
     expect(accessibleDescription(accent())).toContain(t.accentTheme);
     expect((accent() as HTMLInputElement).value).toBe(dark.accent);
     expect(allByRole("button", t.useThemeAccent, panel())).toHaveLength(0);
+    // The button went: the focus is on the accent's text (final review
+    // B-I4), not on the page.
+    expect(document.activeElement).toBe(accent());
   });
 
   it("Logo and Show header", async () => {
