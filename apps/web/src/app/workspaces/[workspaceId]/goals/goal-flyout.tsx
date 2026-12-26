@@ -31,6 +31,10 @@ import {
 } from "@/components/form-flyout";
 import { GuardedFlyout } from "@/components/guarded-flyout";
 import {
+  useFilterRows,
+  type FilterRow,
+} from "@/components/studio-editor/inspector/fields/use-filter-rows";
+import {
   useCurrencies,
   useDimensionValues,
   useResources,
@@ -100,8 +104,17 @@ type GoalFlyoutProps = {
   onOpenChange: (open: boolean) => void;
   /** Saved: the page says so and reads the list again; the flyout closes. */
   onSaved: (goal: Goal, created: boolean) => void;
-  /** The page's Delete (its question and request): true once deleted. */
-  onDelete: (goal: Goal) => Promise<boolean>;
+  /**
+   * The page's Delete (its question and request): true once deleted.
+   * Without it (the Studio) a goal's flyout offers no Delete.
+   */
+  onDelete?: (goal: Goal) => Promise<boolean>;
+  /**
+   * Tracks the save from its start until it settles (the Studio passes
+   * its pending edits' tracker, so its Save and leave guard wait for a
+   * goal being created); unset, the save runs as it is.
+   */
+  trackSave?: <T>(work: Promise<T>) => Promise<T>;
 };
 
 export function GoalFlyout(props: GoalFlyoutProps) {
@@ -131,6 +144,7 @@ function GoalPanel({
   onOpenChange,
   onSaved,
   onDelete,
+  trackSave,
   opening,
   open,
   current,
@@ -176,14 +190,14 @@ function GoalPanel({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (readOnly || unchanged !== null) return;
-    const saved = await form.save();
+    const saved = await (trackSave ? trackSave(form.save()) : form.save());
     if (!saved) return;
     onSaved(saved, existing === null);
     flyout.closeWhenClean();
   }
 
   async function remove(goal: Goal) {
-    if (!(await onDelete(goal))) return;
+    if (!onDelete || !(await onDelete(goal))) return;
     // Gone: nothing is unsaved any more, and it closes.
     form.conflict.dismiss();
     setDeleted(true);
@@ -210,7 +224,7 @@ function GoalPanel({
         closeLabel={common("close")}
         data-testid="goal-flyout"
         footerStart={
-          existing && can.edit ? (
+          existing && can.edit && onDelete ? (
             <Button
               variant="ghost"
               icon="trash"
@@ -286,8 +300,6 @@ function withoutDimension(
   ).dimensions;
 }
 
-type FilterRow = { dimension: string; value: string | null };
-
 /** The flyout's fields; each opening mounts them anew (filter rows too). */
 function GoalFields({
   workspaceId,
@@ -317,9 +329,20 @@ function GoalFields({
     binding?.period ?? "this_month",
     resourceId,
   );
-  // Filter rows chosen but without a value yet; the values live in the
-  // binding's dimensions.
-  const [pending, setPending] = useState<string[]>([]);
+  // Filters: every dimension filtered but the resource and the currency
+  // (fields of their own), in the binding's order, then those the metric
+  // offers. The rows are one ordered list (`useFilterRows`, shared with
+  // the Studio's metric filters): the values live in the binding.
+  const choosable = metric && binding ? filterDimensions(metric, binding) : [];
+  const filtered = Object.keys(binding?.dimensions ?? {}).filter(
+    (dimension) =>
+      dimension !== RESOURCE_DIMENSION && dimension !== CURRENCY_DIMENSION,
+  );
+  const filterRows = useFilterRows({
+    dimensions: [...new Set([...filtered, ...choosable])],
+    offered: choosable,
+    valueOf: (dimension) => binding?.dimensions[dimension] ?? null,
+  });
 
   if (!binding) return null;
   const patch = (next: object | null) => {
@@ -342,7 +365,6 @@ function GoalFields({
   }));
   const bind = (next: WorkspaceMetric | undefined) => {
     if (!next) return;
-    setPending([]);
     patch(bindMetricPatch(binding, next));
   };
 
@@ -350,29 +372,13 @@ function GoalFields({
     isGoalAggregation,
   );
 
-  // Filters: every dimension filtered but the resource and the currency
-  // (fields of their own), in the binding's order, then the rows chosen
-  // without a value yet.
-  const choosable = metric ? filterDimensions(metric, binding) : [];
   const nameOf = (dimension: string) =>
     metric?.dimensionNames?.[dimension] ?? dimensionLabel(dimension);
-  const filtered = Object.keys(binding.dimensions).filter(
-    (dimension) =>
-      dimension !== RESOURCE_DIMENSION && dimension !== CURRENCY_DIMENSION,
-  );
-  const rows: FilterRow[] = [
-    ...filtered.map((dimension) => ({
-      dimension,
-      value: binding.dimensions[dimension] ?? null,
-    })),
-    ...pending
-      .filter((dimension) => !filtered.includes(dimension))
-      .map((dimension) => ({ dimension, value: null })),
-  ];
-  const used = new Set(rows.map((row) => row.dimension));
-  const free = choosable.filter((dimension) => !used.has(dimension));
+  const { rows, free } = filterRows;
+  // The filters set, and the rows that wait for a value.
   const total =
-    Object.keys(binding.dimensions).length + (rows.length - filtered.length);
+    Object.keys(binding.dimensions).length +
+    rows.filter((row) => row.value === null).length;
   const addReason =
     total >= MAX_GOAL_FILTERS
       ? t("tooManyFilters")
@@ -380,27 +386,20 @@ function GoalFields({
         ? t("everyDimension")
         : null;
 
-  function setRow(index: number, next: FilterRow) {
-    const row = rows[index]!;
+  function setRow(
+    row: FilterRow,
+    next: { dimension: string; value: string | null },
+  ) {
     let dimensions = binding!.dimensions;
     if (row.dimension !== next.dimension || next.value === null)
       dimensions = withoutDimension(binding!, row.dimension);
     if (next.value !== null)
       dimensions = { ...dimensions, [next.dimension]: next.value };
-    form.patch({ dimensions });
-    setPending((list) => {
-      const others = list.filter(
-        (dimension) =>
-          dimension !== row.dimension && dimension !== next.dimension,
-      );
-      return next.value === null ? [...others, next.dimension] : others;
-    });
+    if (row.value !== null || next.value !== null) form.patch({ dimensions });
+    filterRows.changed(row, next);
   }
-  function removeRow(index: number) {
-    const row = rows[index]!;
-    setPending((list) =>
-      list.filter((dimension) => dimension !== row.dimension),
-    );
+  function removeRow(row: FilterRow) {
+    filterRows.removed(row);
     if (row.value !== null)
       form.patch({
         dimensions: withoutDimension(binding!, row.dimension),
@@ -594,21 +593,22 @@ function GoalFields({
           ) : null}
           <div className="flex min-w-0 flex-col gap-3">
             {rows.map((row, index) => (
-              <FilterRowFields
-                key={row.dimension}
-                workspaceId={workspaceId}
-                binding={binding}
-                row={row}
-                number={index + 1}
-                dimensions={[row.dimension, ...free]}
-                nameOf={nameOf}
-                readOnly={readOnly}
-                onChange={(next) => setRow(index, next)}
-                onRemove={() => removeRow(index)}
-              />
+              <div key={row.id} ref={filterRows.rowRef(row.id)}>
+                <FilterRowFields
+                  workspaceId={workspaceId}
+                  binding={binding}
+                  row={row}
+                  number={index + 1}
+                  dimensions={[row.dimension, ...free]}
+                  nameOf={nameOf}
+                  readOnly={readOnly}
+                  onChange={(next) => setRow(row, next)}
+                  onRemove={() => removeRow(row)}
+                />
+              </div>
             ))}
             {readOnly ? null : (
-              <div>
+              <div ref={filterRows.addRef}>
                 <Button
                   variant="secondary"
                   size="small"
@@ -616,8 +616,7 @@ function GoalFields({
                   disabled={addReason !== null}
                   {...(addReason ? { disabledReason: addReason } : {})}
                   onClick={() => {
-                    const next = free[0];
-                    if (next) setPending((list) => [...list, next]);
+                    if (total < MAX_GOAL_FILTERS) filterRows.added();
                   }}
                 >
                   {t("addFilter")}
@@ -693,7 +692,7 @@ function FilterRowFields({
   dimensions: readonly string[];
   nameOf: (dimension: string) => string;
   readOnly: boolean;
-  onChange: (row: FilterRow) => void;
+  onChange: (row: { dimension: string; value: string | null }) => void;
   onRemove: () => void;
 }) {
   const t = useT("goals.flyout");
