@@ -954,6 +954,8 @@ export const studioEn = {
         appHelp: "The newest review of one app, or of all apps.",
         appsLoading: "Loading apps…",
         minRating: "Lowest rating",
+        ratingName:
+          "{count, plural, one {# star and up} other {# stars and up}}",
         minRatingHelp: "In stars: reviews with fewer are skipped.",
         requireText: "Only reviews with text",
         hide: "Hide this review",
@@ -962,6 +964,7 @@ export const studioEn = {
           "Hides the review shown now from every widget; the next one takes its place.",
         hideConfirm: "Hide review",
         hidden: "Review hidden.",
+        loadingReview: "Loading the review shown now…",
         noneShown: "No review is shown right now.",
         showAuthor: "Show author",
         showAuthorHelp:
@@ -985,7 +988,8 @@ export const studioEn = {
         text: "Text",
         characters: "{count}/{max} characters",
         tooLong:
-          "At most {max} characters: this is {count}. Shorten it to keep it; screens show the last text that fitted.",
+          "At most {max} characters. Shorten it to keep it; screens show the last text that fitted.",
+        withinLimit: "Within {max} characters again.",
         preview: "Preview",
         textHelp:
           "# and ## start headings, **bold**, *italic*; an empty line starts a paragraph. Links and HTML show as typed.",
@@ -1022,6 +1026,7 @@ export const studioEn = {
       },
       countdown: {
         target: "Counts down to",
+        targetIssue: "Enter the date and time it counts down to.",
         targetHelp:
           "A moment in the time zone below. A past one still saves: the widget then shows its text.",
         date: "Date",
@@ -1037,9 +1042,10 @@ export const studioEn = {
       image: {
         image: "Image",
         fit: "Fit",
-        fitContain: "Fit",
+        fitContain: "Whole image",
         fitCover: "Fill",
-        fitHelp: "Fit shows the whole image; Fill covers the widget, cropped.",
+        fitHelp:
+          "Whole image shows all of it; Fill covers the widget, cropped.",
       },
     },
     // The phone's review mode and its slide sheet (stage 5, Task 20).

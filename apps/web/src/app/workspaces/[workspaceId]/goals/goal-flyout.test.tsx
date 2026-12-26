@@ -480,3 +480,127 @@ describe("GoalFlyout: trackSave", () => {
     expect(buttons(t.delete)).toHaveLength(0);
   });
 });
+
+/*
+ * Task 17, fix round 1: the opener gets the focus back when the opener
+ * was never focused (Safari and Firefox on macOS do not focus a clicked
+ * button); a filter row waiting for a value goes with its metric; a
+ * failed save settles its tracking.
+ */
+describe("GoalFlyout: fix round 1", () => {
+  it("returnFocusTo: Cancel gives the focus to the opener, though it was not focused when it opened", async () => {
+    const opener = { current: null as HTMLButtonElement | null };
+    function Host() {
+      const [target, setTarget] = useState<Goal | "new" | null>(null);
+      return (
+        <>
+          <button
+            type="button"
+            ref={(element) => {
+              opener.current = element;
+            }}
+            onClick={() => setTarget("new")}
+          >
+            Open
+          </button>
+          <GoalFlyout
+            workspaceId={WORKSPACE}
+            goal={target}
+            metrics={METRICS}
+            currency={{ displayCurrency: "EUR", convertible: ["EUR", "USD"] }}
+            can={{ edit: true, remove: false }}
+            returnFocusTo={opener}
+            onOpenChange={(next) => {
+              if (!next) setTarget(null);
+            }}
+            onSaved={() => setTarget(null)}
+          />
+        </>
+      );
+    }
+    ({ unmount } = await mountI18n(<Host />));
+    // A click that does not focus the button (the Safari case).
+    await click(opener.current!);
+    expect(document.activeElement).not.toBe(opener.current);
+    await click(buttons("Cancel")[0]!);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(document.querySelector('[data-testid="goal-flyout"]')).toBeNull();
+    expect(document.activeElement).toBe(opener.current);
+  });
+
+  it("a filter row waiting for a value goes when the metric changes", async () => {
+    const visits = {
+      ...signups,
+      key: "shop.visits",
+      name: "Visits",
+      unit: "visits",
+      dimensions: ["country", "device"],
+    } as unknown as WorkspaceMetric;
+    ({ unmount } = await mountI18n(
+      <GoalFlyout
+        workspaceId={WORKSPACE}
+        goal="new"
+        metrics={[signups, visits]}
+        currency={{ displayCurrency: "EUR", convertible: ["EUR", "USD"] }}
+        can={{ edit: true, remove: false }}
+        onOpenChange={() => {}}
+        onSaved={() => {}}
+      />,
+    ));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await click(buttons(t.addFilter)[0]!);
+    expect(control("Filter 1: dimension")).not.toBeNull();
+    await click(control(t.metric)!);
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (option) => option.textContent?.includes("Visits"),
+      )!,
+    );
+    expect(control(t.metric)?.textContent).toContain("Visits");
+    expect(control("Filter 1: dimension")).toBeNull();
+  });
+
+  it("a failed save settles its tracking and the flyout stays with the failure", async () => {
+    createGoal.mockReset();
+    createGoal.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const events: string[] = [];
+    const trackSave = <T,>(work: Promise<T>): Promise<T> => {
+      events.push("start");
+      return work.then(
+        (value) => {
+          events.push("settled");
+          return value;
+        },
+        (cause: unknown) => {
+          events.push("settled");
+          throw cause;
+        },
+      );
+    };
+    const onSaved = vi.fn();
+    ({ unmount } = await mountI18n(
+      <GoalFlyout
+        workspaceId={WORKSPACE}
+        goal="new"
+        metrics={METRICS}
+        currency={{ displayCurrency: "EUR", convertible: ["EUR", "USD"] }}
+        can={{ edit: true, remove: false }}
+        trackSave={trackSave}
+        onOpenChange={() => {}}
+        onSaved={onSaved}
+      />,
+    ));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await typeInto(control(t.name)!, "Signups");
+    await typeInto(control(t.target)!, "50");
+    await click(buttons(t.create)[0]!);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(events).toEqual(["start", "settled"]);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(flyout().querySelector('[role="alert"]')).not.toBeNull();
+  });
+});

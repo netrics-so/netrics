@@ -3,10 +3,11 @@
 import { Button } from "@netrics/ui/components/button";
 import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
+import { Icon } from "@netrics/ui/components/icon";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   RESOURCE_DIMENSION,
@@ -173,6 +174,7 @@ export function ReviewFilterFields({
         options={RATINGS.map((count) => ({
           value: String(count),
           label: String(count),
+          name: t("ratingName", { count }),
         }))}
         value={String(widget.options.minRating)}
         onValueChange={(value) => options({ minRating: Number(value) })}
@@ -209,10 +211,22 @@ export function HideReview({
     ? (scopedSlide({ scope: slideScope, widgets: [widget] }, productApps)
         .widgets[0] as ReviewWidget)
     : widget;
-  const { data } = useLatestReviewData(workspaceId, shown);
+  const { data, loading } = useLatestReviewData(workspaceId, shown);
   const [hiding, setHiding] = useState(false);
-  const [state, setState] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // The outcome: hidden (for that review, until another takes its place),
+  // or the request's error.
+  const [outcome, setOutcome] = useState<
+    | { kind: "hidden"; reviewId: string }
+    | { kind: "error"; text: string }
+    | null
+  >(null);
   const reviewId = data?.review?.id ?? null;
+  const waiting = data === null && loading;
+  // "Review hidden." until the next review takes its place.
+  const hidden = outcome?.kind === "hidden" && outcome.reviewId === reviewId;
+  const reason =
+    reviewId !== null ? null : waiting ? t("loadingReview") : t("noneShown");
 
   async function hide() {
     if (reviewId === null) return;
@@ -225,35 +239,56 @@ export function HideReview({
     });
     if (!confirmed) return;
     setHiding(true);
-    setState(null);
+    setOutcome(null);
     try {
       await hideReview(workspaceId, widget.connectionId, reviewId);
-      setState(t("hidden"));
+      setOutcome({ kind: "hidden", reviewId });
       reloadReviews();
     } catch (cause) {
-      setState(apiErrorMessage(cause, locale));
+      setOutcome({ kind: "error", text: apiErrorMessage(cause, locale) });
     } finally {
       setHiding(false);
+      // The question gives the focus back to the button, which is busy
+      // (natively disabled) while the request runs: if it fell to the
+      // page meanwhile, the button takes it back.
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (!active || active === document.body) button.current?.focus();
+      });
     }
   }
 
   return (
     <div className="flex min-w-0 flex-col items-start gap-1.5">
       <Button
+        ref={button}
         variant="ghost"
         tone="danger"
         size="small"
         icon="hide"
         loading={hiding}
-        disabled={reviewId === null}
-        {...(reviewId === null ? { disabledReason: t("noneShown") } : {})}
+        disabled={reason !== null}
+        {...(reason !== null
+          ? { disabledReason: reason }
+          : { description: t("hideHelp") })}
         onClick={() => void hide()}
       >
         {t("hide")}
       </Button>
-      <p role="status" className="text-[13px] text-ink-muted">
-        {state ?? (reviewId === null ? null : t("hideHelp"))}
+      {/* Only the outcome is live: "Review hidden." while the next review
+          has not taken its place, or the request's error. */}
+      <p role="status" className="text-[13px] text-ink-muted empty:hidden">
+        {hidden ? t("hidden") : null}
       </p>
+      {outcome?.kind === "error" ? (
+        <p
+          role="alert"
+          className="flex items-start gap-1.5 text-xs leading-4 font-[540] text-bad"
+        >
+          <Icon name="error" size={14} className="mt-px shrink-0" />
+          <span className="min-w-0">{outcome.text}</span>
+        </p>
+      ) : null}
       {confirmation.dialog}
     </div>
   );

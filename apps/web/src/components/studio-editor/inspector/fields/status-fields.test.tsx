@@ -6,7 +6,7 @@ import type { DashboardWidget } from "@netrics/contracts";
 import type { StudioLoad } from "../../studio-editor";
 import { accessibleDescription, allByRole, byRole } from "@/test/roles";
 
-import { ID, click, stubStudioBrowser } from "../test-studio";
+import { ID, click, settle, stubStudioBrowser } from "../test-studio";
 import { openOn, tabPanel } from "./family-test-harness";
 
 vi.mock("next/navigation", () => ({
@@ -90,9 +90,12 @@ describe("a status board's Data tab", () => {
         byRole("group", "Sources shown", tabPanel()),
       ),
     );
-    expect(
-      byRole("radio", "All sources", tabPanel()).getAttribute("aria-checked"),
-    ).toBe("true");
+    const all = byRole("radio", "All sources", tabPanel());
+    expect(all.getAttribute("aria-checked")).toBe("true");
+    // The list went with the focus in it: the focus is on the choice
+    // that now holds (fix round 1, B-I2), so the change is heard.
+    await settle(20);
+    expect(document.activeElement).toBe(all);
   });
 
   it("without connections, Chosen sources is disabled and says why", async () => {

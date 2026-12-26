@@ -75,7 +75,7 @@ describe("an image widget's Content tab", () => {
 });
 
 describe("an image widget's Style tab", () => {
-  it("Fit (Fit / Fill) and Align as icons", async () => {
+  it("Fit (Whole image / Fill) and Align as icons", async () => {
     unmount = await openOn(image(ID(50)), "Style", load);
     const fit = byRole("radiogroup", "Fit", tabPanel());
     expect(byRole("radio", "Fill", fit).getAttribute("aria-checked")).toBe(
@@ -85,7 +85,7 @@ describe("an image widget's Style tab", () => {
     expect(byRole("radio", "Left", align).getAttribute("aria-checked")).toBe(
       "true",
     );
-    await click(byRole("radio", "Fit", fit));
+    await click(byRole("radio", "Whole image", fit));
     expect(document.body.textContent).toContain("Unsaved changes");
   });
 });

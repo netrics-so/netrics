@@ -4,6 +4,8 @@ import { Field } from "@netrics/ui/components/field";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Textarea } from "@netrics/ui/components/textarea";
 
+import { useState } from "react";
+
 import type { DashboardWidget } from "@netrics/contracts";
 import { STUDIO_LIMITS, parseTextWidget } from "@netrics/domain";
 
@@ -52,18 +54,28 @@ export function TextDataFields({
     },
   });
   const count = text.text.length;
+  const over = count > max;
+  // One polite line when the limit is crossed back (crossing it, the
+  // field's error line appears, itself polite); never on every key.
+  const [announced, setAnnounced] = useState("");
+  const [wasOver, setWasOver] = useState(over);
+  if (over !== wasOver) {
+    setWasOver(over);
+    setAnnounced(over ? "" : t("withinLimit", { max }));
+  }
   return (
     <>
       <Field
         label={t("text")}
-        {...(count > max
-          ? { error: t("tooLong", { count, max }) }
-          : { description: t("characters", { count, max }) })}
+        // A stable text: the live error line is not re-read as one types.
+        {...(over ? { error: t("tooLong", { max }) } : {})}
       >
         <Textarea
           id={id}
           rows={6}
           value={text.text}
+          // The count and the syntax help, read with the field, not live.
+          aria-describedby={`${id}-count ${id}-help`}
           onChange={(event) => {
             const next = event.target.value;
             if (next.length > max) {
@@ -80,7 +92,16 @@ export function TextDataFields({
           }}
         />
       </Field>
-      <TextPreview text={widget.text} />
+      <p
+        id={`${id}-count`}
+        className="-mt-2 text-[13px] text-ink-muted tabular-nums"
+      >
+        {t("characters", { count, max })}
+      </p>
+      <p role="status" className="sr-only">
+        {announced}
+      </p>
+      <TextPreview text={widget.text} helpId={`${id}-help`} />
     </>
   );
 }
@@ -90,7 +111,14 @@ export function TextDataFields({
  * paragraphs, bold and italic; links and HTML show as typed. Then what the
  * marks do.
  */
-export function TextPreview({ text }: { text: string }) {
+export function TextPreview({
+  text,
+  helpId,
+}: {
+  text: string;
+  /** The help line's id, for the field it describes. */
+  helpId?: string;
+}) {
   const t = useT("studio.fields.text");
   const blocks = parseTextWidget(text);
   return (
@@ -124,7 +152,9 @@ export function TextPreview({ text }: { text: string }) {
           ),
         )}
       </div>
-      <p className="text-[13px] text-ink-muted">{t("textHelp")}</p>
+      <p id={helpId} className="text-[13px] text-ink-muted">
+        {t("textHelp")}
+      </p>
     </div>
   );
 }

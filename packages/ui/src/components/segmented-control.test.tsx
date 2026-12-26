@@ -67,6 +67,22 @@ describe("SegmentedControl", () => {
     expect(html).toMatch(new RegExp(`id="${labelledBy}"[^>]*>Edit as<`));
   });
 
+  it("name: a short visible label with a fuller accessible name", () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl
+        label="Lowest rating"
+        options={[
+          { value: "1", label: "1", name: "1 star and up" },
+          { value: "2", label: "2", name: "2 stars and up" },
+        ]}
+        value="1"
+        onValueChange={noop}
+      />,
+    );
+    expect(html).toMatch(/aria-label="2 stars and up"/);
+    expect(html).toMatch(/>2<\/span>/);
+  });
+
   it("can be disabled", () => {
     const html = renderToStaticMarkup(
       <SegmentedControl

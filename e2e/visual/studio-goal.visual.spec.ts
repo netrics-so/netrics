@@ -14,15 +14,23 @@ import {
   studioVariants,
   SURFACE_AXE_EXCLUDE,
 } from "./studio-page.ts";
-import { goalButton, goalFlyout } from "../support/studio.ts";
-import type { Variant } from "./variants.ts";
+import {
+  chooseWidgetType,
+  goalButton,
+  goalFlyout,
+  inspectorFields,
+} from "../support/studio.ts";
+import { pageVariants, type Variant } from "./variants.ts";
 
 /*
- * The goal flyout over the Studio (web UI redesign, stage 5, Task 17): a
- * gauge's New goal opens the Goals page's flyout in place. A layer state:
- * it snaps the window with everything behind the layer that other tasks
- * rebuild hidden (the rail, the stage, the inspector and the bar; Task 22
- * shows them again), as Task 13's Choose image.
+ * Task 17's states (web UI redesign, stage 5). The goal flyout over the
+ * Studio: a gauge's New goal opens the Goals page's flyout in place. A
+ * layer state: it snaps the window with everything behind the layer that
+ * other tasks rebuild hidden (the rail, the stage, the inspector and the
+ * bar; Task 22 shows them again), as Task 13's Choose image. And (fix
+ * round 1) a countdown's Content tab, where clipping is most likely in
+ * the 304 px inspector: Date and Time side by side, in German at laptop
+ * and in English in the three engines (native date fields differ).
  */
 
 const studio = (v: Variant) =>
@@ -90,4 +98,46 @@ test.describe("studio-goal-flyout", () => {
       });
     });
   });
+});
+
+/** The inspector as its region shows it (the docked pane at laptop). */
+const inspectorRegion = (page: Page, v: Variant) =>
+  page.getByRole("complementary", {
+    name: studio(v).editor.inspector,
+    exact: true,
+  });
+
+test.describe("studio-countdown-content", () => {
+  pageVariants(
+    ["laptop-de-light", "laptop-en-light"],
+    (v) => {
+      test(`studio-countdown-content ${v.id}`, async ({ page }) => {
+        await openStudioState(page, v, { widget: "gauge" });
+        await chooseWidgetType(page, v.locale, "countdown");
+        // Its lists open and close on the page's timers.
+        await page.clock.runFor(500);
+        const t = studio(v).fields.countdown;
+        const fields = inspectorFields(page);
+        // A fixed moment: the new countdown's own default is today's.
+        await fields.getByLabel(t.date, { exact: true }).fill("2027-03-01");
+        await fields.getByLabel(t.time, { exact: true }).fill("09:30");
+        await expect(
+          fields.getByRole("group", { name: t.target, exact: true }),
+        ).toBeVisible();
+        await page.mouse.move(0, 0);
+        await page.locator("body").evaluate(() => {
+          (document.activeElement as HTMLElement | null)?.blur();
+        });
+        await page.clock.runFor(500);
+        await resumeForChecks(page, v);
+        await checkAreaPage(page, "studio-countdown-content", v, {
+          window: true,
+          target: inspectorRegion(page, v),
+          mask: studioMasks(page),
+          axeExclude: AXE_EXCLUDE,
+        });
+      });
+    },
+    { checks: ["laptop-en-light"] },
+  );
 });

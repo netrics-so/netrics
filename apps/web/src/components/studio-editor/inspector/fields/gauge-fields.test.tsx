@@ -141,7 +141,12 @@ async function select(widgetId: string) {
 /**
  * A control behind the open flyout (hidden from the accessibility tree
  * while it is open): the race the test stands for is an edit that lands
- * while the goal is being created, so it is pressed as it is.
+ * while the goal is being created, so it is pressed as it is. A browser
+ * cannot do this (the layer stack makes everything behind the flyout
+ * inert, the Studio's shortcuts rest behind it and a busy flyout does
+ * not close), so this stays a unit test: the liveness check guards an
+ * Undo or redo, a reload of the draft or a later change that would land
+ * the same way, and must not be "fixed" into a journey.
  */
 function behind(selector: string, text: string | RegExp): HTMLElement {
   const found = [...inspector().querySelectorAll<HTMLElement>(selector)].filter(
@@ -300,6 +305,10 @@ describe("a goal made from a gauge (#1035 item 3)", () => {
       "Signups",
     );
     expect(document.body.textContent).not.toContain("Checking…");
+    // Closed after the save: the focus on Edit goal, which the new
+    // binding brought (fix round 1, B-I1).
+    await settle(400);
+    expect(document.activeElement).toBe(byRole("button", "Edit goal", panel()));
   });
 
   it("a goal created after its gauge was deleted is added to the list and binds nothing", async () => {
@@ -361,5 +370,70 @@ describe("a gauge's Style", () => {
     expect(
       byRole("switch", "Show time left", panel()).getAttribute("aria-checked"),
     ).toBe("false");
+  });
+});
+
+describe("the goal flyout gives the focus back (fix round 1, B-I1)", () => {
+  it("New goal opened by a click that does not focus it (Safari, Firefox on macOS): Escape returns the focus to New goal", async () => {
+    await open([gauge(11, monthly)]);
+    const newGoal = byRole("button", "New goal", panel());
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => {
+      newGoal.click();
+    });
+    await settle(50);
+    const dialog = flyout();
+    expect(document.activeElement).not.toBe(newGoal);
+    await act(async () => {
+      (document.activeElement ?? dialog).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await settle(400);
+    expect(allByRole("dialog", /^New goal$/)).toHaveLength(0);
+    expect(document.activeElement).toBe(byRole("button", "New goal", panel()));
+  });
+
+  it("Edit goal likewise: Cancel returns the focus to Edit goal", async () => {
+    await open([gauge(11, monthly)]);
+    const edit = byRole("button", "Edit goal", panel());
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => {
+      edit.click();
+    });
+    await settle(50);
+    await click(byRole("button", "Cancel", byRole("dialog", "Monthly visits")));
+    await settle(400);
+    expect(document.activeElement).toBe(byRole("button", "Edit goal", panel()));
+  });
+
+  it("a failed goal save leaves the Studio's Save free (A-M3)", async () => {
+    await open([gauge(11, monthly)]);
+    createGoal.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await click(byRole("button", "New goal", panel()));
+    await settle(20);
+    const dialog = flyout();
+    await typeInto(byRole("textbox", "Name", dialog), "Signups");
+    await typeInto(byRole("textbox", "Target", dialog), "50");
+    await click(byRole("button", "Create goal", dialog));
+    await settle(20);
+    expect(document.body.textContent).not.toContain("Checking…");
+    // The flyout stays with its failure; the gauge keeps its goal.
+    expect(flyout().querySelector('[role="alert"]')).not.toBeNull();
+    // Cancel asks first (typed input): Discard, and the focus is back on
+    // New goal.
+    await click(byRole("button", "Cancel", flyout()));
+    await click(
+      byRole(
+        "button",
+        "Discard",
+        byRole("alertdialog", "Discard your changes?"),
+      ),
+    );
+    await settle(400);
+    expect(byRole("combobox", "Goal", panel()).textContent).toContain(
+      "Monthly visits",
+    );
+    expect(document.activeElement).toBe(byRole("button", "New goal", panel()));
   });
 });

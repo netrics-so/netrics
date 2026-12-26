@@ -960,7 +960,7 @@ export const studioDe: Catalog<typeof studioEn> = {
           "Dieses Ziel gibt es nicht mehr: Bildschirme zeigen „Ziel gelöscht“. Wähl ein anderes Ziel.",
         newGoal: "Neues Ziel",
         editGoal: "Ziel bearbeiten",
-        showTimeLeft: "Verbleibende Zeit zeigen",
+        showTimeLeft: "Verbleibende Zeit anzeigen",
         showTimeLeftHelp:
           "„Noch 9 Tage“, solange es läuft, „2 Tage früher“, wenn erreicht.",
       },
@@ -973,7 +973,9 @@ export const studioDe: Catalog<typeof studioEn> = {
         appEmpty: "Keine App passt.",
         appHelp: "Die neueste Bewertung einer App oder aller Apps.",
         appsLoading: "Apps werden geladen…",
-        minRating: "Niedrigste Bewertung",
+        minRating: "Mindestbewertung",
+        ratingName:
+          "{count, plural, one {# Stern und mehr} other {# Sterne und mehr}}",
         minRatingHelp:
           "In Sternen: Bewertungen mit weniger werden übersprungen.",
         requireText: "Nur Bewertungen mit Text",
@@ -983,8 +985,9 @@ export const studioDe: Catalog<typeof studioEn> = {
           "Blendet die gerade gezeigte Bewertung in allen Widgets aus; die nächste rückt nach.",
         hideConfirm: "Bewertung ausblenden",
         hidden: "Bewertung ausgeblendet.",
+        loadingReview: "Die gezeigte Bewertung wird geladen…",
         noneShown: "Gerade wird keine Bewertung gezeigt.",
-        showAuthor: "Autor zeigen",
+        showAuthor: "Namen anzeigen",
         showAuthorHelp:
           "Der Spitzname der Person, die bewertet hat. Ausgeschaltet erreicht er keinen Bildschirm.",
         appIcon: "App-Icon",
@@ -999,7 +1002,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         chosenList: "Gezeigte Quellen",
         limit:
           "Bis zu {max}. Quellen, die Aufmerksamkeit brauchen, stehen auf dem Bildschirm oben.",
-        limitReached: "Höchstens {max} Quellen: Nimm zuerst eine heraus.",
+        limitReached: "Höchstens {max} Quellen: Entferne zuerst ein Häkchen.",
         showAge: "Alter anzeigen",
         showAgeHelp:
           "Wie lange die letzte Synchronisierung jeder Quelle her ist, etwa 14 Min.",
@@ -1008,7 +1011,8 @@ export const studioDe: Catalog<typeof studioEn> = {
         text: "Text",
         characters: "{count}/{max} Zeichen",
         tooLong:
-          "Höchstens {max} Zeichen: Das sind {count}. Kürz ihn, um ihn zu behalten; Bildschirme zeigen den letzten Text, der gepasst hat.",
+          "Höchstens {max} Zeichen. Kürz ihn, um ihn zu behalten; Bildschirme zeigen den letzten Text, der gepasst hat.",
+        withinLimit: "Wieder innerhalb von {max} Zeichen.",
         preview: "Vorschau",
         textHelp:
           "# und ## beginnen Überschriften, **fett**, *kursiv*; eine leere Zeile beginnt einen Absatz. Links und HTML erscheinen so, wie du sie tippst.",
@@ -1037,7 +1041,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         hours24: "24 h",
         hours12: "12 h",
         hoursHelp: "24 h zeigt 14:05, 12 h zeigt 2:05 PM.",
-        showDate: "Datum zeigen",
+        showDate: "Datum anzeigen",
         dateStyle: "Datumsformat",
         dateShort: "Kurz (Sa., 4. Okt.)",
         dateLong: "Lang (Samstag, 4. Oktober)",
@@ -1046,6 +1050,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       },
       countdown: {
         target: "Zählt bis",
+        targetIssue: "Gib Datum und Uhrzeit ein, bis zu denen gezählt wird.",
         targetHelp:
           "Ein Zeitpunkt in der Zeitzone darunter. Einer in der Vergangenheit wird trotzdem gespeichert: Das Widget zeigt dann seinen Text.",
         date: "Datum",
@@ -1053,7 +1058,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         dateInvalid: "Gib ein Datum von 2000 bis 2100 ein.",
         timeInvalid: "Gib eine Uhrzeit ein.",
         workspaceZone: "Workspace ({zone})",
-        showTarget: "Ziel anzeigen",
+        showTarget: "Zeitpunkt anzeigen",
         showTargetHelp: "Datum und Uhrzeit unter der verbleibenden Zeit.",
         doneText: "Text, wenn erreicht",
         doneTextHelp: "Bis zu 40 Zeichen. Leer zeigt „Jetzt“.",

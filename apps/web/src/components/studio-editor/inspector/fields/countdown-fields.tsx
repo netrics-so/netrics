@@ -64,6 +64,7 @@ export function CountdownDataFields({
       tab: "data",
       fieldId: ids.date,
       label: t("target"),
+      issue: t("targetIssue"),
       live: (shown) => (shown as { type?: string }).type === "countdown",
     },
   });

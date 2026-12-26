@@ -106,7 +106,7 @@ describe("a countdown's Content tab", () => {
     await click(byRole("button", "Save", studioBar()));
     await settle();
     expect(sent).toHaveLength(0);
-    await click(byRole("link", "Finish or clear “Counts down to”."));
+    await click(byRole("link", "Enter the date and time it counts down to."));
     await settle(50);
     expect(document.activeElement).toBe(date());
     await type(date(), "2027-04-02");
@@ -122,7 +122,7 @@ describe("a countdown's Content tab", () => {
     expect(time().getAttribute("aria-invalid")).toBe("true");
     await click(byRole("button", "Save", studioBar()));
     await settle();
-    await click(byRole("link", "Finish or clear “Counts down to”."));
+    await click(byRole("link", "Enter the date and time it counts down to."));
     await settle(50);
     expect(document.activeElement).toBe(time());
     await click(byRole("combobox", "Type", inspector()));
@@ -130,7 +130,7 @@ describe("a countdown's Content tab", () => {
     await click(byRole("button", "Save", studioBar()));
     await settle();
     expect(document.body.textContent).not.toContain(
-      "Finish or clear “Counts down to”.",
+      "Enter the date and time it counts down to.",
     );
   });
 });

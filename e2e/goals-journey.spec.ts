@@ -709,6 +709,30 @@ test("the Studio's gauge: the Goal, New goal and Edit goal by keyboard; a goal m
   await expect(edited).toHaveCount(0);
   await expect(editGoal).toBeFocused();
 
+  // Opened by the mouse, something typed: Escape asks first. "Keep
+  // editing" keeps it; Discard closes it and the focus is on New goal.
+  await newGoal.click();
+  await opened(created);
+  await created
+    .getByRole("textbox", { name: t.flyout.name })
+    .fill("Half typed");
+  await page.keyboard.press("Escape");
+  const discard = question(page);
+  await expect(discard).toBeVisible();
+  await discard
+    .getByRole("button", { name: t.common.keepEditing, exact: true })
+    .click();
+  await expect(discard).toHaveCount(0);
+  await expect(
+    created.getByRole("textbox", { name: t.flyout.name }),
+  ).toHaveValue("Half typed");
+  await page.keyboard.press("Escape");
+  await question(page)
+    .getByRole("button", { name: t.common.discard, exact: true })
+    .click();
+  await expect(created).toHaveCount(0);
+  await expect(newGoal).toBeFocused();
+
   // A goal made here joins the list and binds the gauge.
   await newGoal.click();
   await opened(created);
@@ -730,6 +754,8 @@ test("the Studio's gauge: the Goal, New goal and Edit goal by keyboard; a goal m
   await created.getByRole("button", { name: t.flyout.create }).click();
   await expect(created).toHaveCount(0);
   await expect(goal).toContainText("Lobby goal");
+  // The focus on Edit goal, which the new binding brought.
+  await expect(editGoal).toBeFocused();
   const saved = page.waitForResponse(
     (response) =>
       response.url().includes(`/dashboards/${lobbyId}`) &&

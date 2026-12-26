@@ -4,7 +4,7 @@ import { Button } from "@netrics/ui/components/button";
 import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { Switch } from "@netrics/ui/components/switch";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { Goal } from "@netrics/contracts";
 import { goalPercent } from "@netrics/domain";
@@ -52,6 +52,20 @@ export function GaugeDataFields({
   const failure = useCatalogFailure("goals");
   const track = useTrackEdit();
   const [shown, setShown] = useState<Goal | "new" | null>(null);
+  // Where the focus goes back when the flyout closes (package rule: a
+  // button that opens a flyout is passed to it; Safari and Firefox on
+  // macOS do not focus a clicked button): the button that opened it, and
+  // after a goal was made and bound, Edit goal (or the Goal field).
+  const newRef = useRef<HTMLButtonElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  const [created, setCreated] = useState(false);
+  const goalId = `gauge-goal-${widget.id}`;
+  useLayoutEffect(() => {
+    if (created)
+      returnTo.current =
+        editRef.current ?? document.getElementById(goalId) ?? newRef.current;
+  });
 
   const bound =
     widget.goalId === null
@@ -98,6 +112,7 @@ export function GaugeDataFields({
                 })}
       >
         <Combobox
+          id={goalId}
           options={options}
           value={widget.goalId}
           onValueChange={(id) => {
@@ -129,7 +144,12 @@ export function GaugeDataFields({
               variant="secondary"
               size="small"
               icon="plus"
-              onClick={() => setShown("new")}
+              ref={newRef}
+              onClick={() => {
+                returnTo.current = newRef.current;
+                setCreated(false);
+                setShown("new");
+              }}
             >
               {t("newGoal")}
             </Button>
@@ -139,7 +159,12 @@ export function GaugeDataFields({
               variant="secondary"
               size="small"
               icon="pencil"
-              onClick={() => setShown(bound)}
+              ref={editRef}
+              onClick={() => {
+                returnTo.current = editRef.current;
+                setCreated(false);
+                setShown(bound);
+              }}
             >
               {t("editGoal")}
             </Button>
@@ -161,7 +186,11 @@ export function GaugeDataFields({
         }}
         // A pending edit while the gauge it was opened from is one.
         trackSave={(work) => track(work, () => isGauge(gaugeId))}
-        onSaved={(goal, created) => onGoalSaved(goal, created ? gaugeId : null)}
+        returnFocusTo={returnTo}
+        onSaved={(goal, made) => {
+          onGoalSaved(goal, made ? gaugeId : null);
+          if (made) setCreated(true);
+        }}
       />
     </>
   );

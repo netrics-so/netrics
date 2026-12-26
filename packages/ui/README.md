@@ -390,7 +390,9 @@ container and how baselines are made.
   keeps that name but hides the label, for a toggle on one row with the
   title it switches (an editor's "Edit as" beside its section title).
   Its segments are 44 px touch targets on phones (34 px from the phone
-  breakpoint up); the track keeps to its container's width.
+  breakpoint up); the track keeps to its container's width. A segment whose
+  visible label is a short form of its meaning ("3" for a rating) takes
+  `name` ("3 stars and up") as its accessible name.
 - `Switch` is named by its visible `label`. Where many switches share a
   short label (one per table row), pass `aria-label` with the label in
   it ("Sync" shown, "Sync Orders" as the name); a caller's

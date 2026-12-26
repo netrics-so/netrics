@@ -38,6 +38,11 @@ export type UnfinishedText = {
   /** The field's label, or for a formula the widget's name. */
   label: string;
   /**
+   * The issue's own words when "Finish or clear “label”." would not help
+   * (a countdown's date: clearing it is not a way out).
+   */
+  issue?: string;
+  /**
    * Whether the field can still show for its widget as the draft has it
    * (a measure's format while it is a currency, "Maximum rows" while the
    * view has rows): false, true, or the field's element id where it has
@@ -163,9 +168,11 @@ export function unfinishedIssues(
 ): IssueListItem[] {
   return items.map((item) => ({
     id: `unfinished:${item.key}`,
-    label: t(isFormulaDraft(item) ? "unfinishedFormula" : "unfinished", {
-      label: item.label,
-    }),
+    label:
+      item.issue ??
+      t(isFormulaDraft(item) ? "unfinishedFormula" : "unfinished", {
+        label: item.label,
+      }),
     ...(item.fieldId ? { target: item.fieldId } : {}),
   }));
 }

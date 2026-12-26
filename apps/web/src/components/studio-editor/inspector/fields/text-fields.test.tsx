@@ -132,3 +132,38 @@ describe("a text's Style tab", () => {
     expect(document.body.textContent).toContain("Unsaved changes");
   });
 });
+
+/*
+ * Fix round 1 (B-I3, Minor 1): the error past the limit stays the same
+ * text while typing (a live line is not re-read on every key), the count
+ * is a quiet description, one polite line says when the limit is
+ * crossed either way, and the markdown help describes the textarea.
+ */
+describe("the text's limit, heard once (fix round 1)", () => {
+  it("the error is stable past 500; the count and the help describe the field; crossing back is announced once", async () => {
+    unmount = await openOn(text("Short"), "Content");
+    const field = () => byRole("textbox", "Text", tabPanel());
+    expect(accessibleDescription(field())).toContain("# and ## start headings");
+    await type(field(), "x".repeat(501));
+    const errorOf = () =>
+      [
+        ...tabPanel().querySelectorAll(
+          '[aria-live], [role="status"], [role="alert"]',
+        ),
+      ]
+        .map((element) => element.textContent?.trim() ?? "")
+        .filter(Boolean);
+    const first = errorOf();
+    expect(first.join(" ")).toContain("At most 500 characters.");
+    expect(first.join(" ")).not.toContain("501");
+    await type(field(), "x".repeat(502));
+    expect(errorOf()).toEqual(first);
+    expect(accessibleDescription(field())).toContain("502/500 characters");
+    expect(accessibleDescription(field())).toContain("# and ## start headings");
+    await type(field(), "x".repeat(499));
+    expect(errorOf().join(" ")).toContain("Within 500 characters again.");
+    await type(field(), "x".repeat(498));
+    expect(errorOf().join(" ")).toContain("Within 500 characters again.");
+    expect(errorOf().join(" ")).not.toContain("498");
+  });
+});

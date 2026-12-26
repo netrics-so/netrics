@@ -21,7 +21,7 @@ import { IconButton } from "@netrics/ui/components/icon-button";
 import { Input } from "@netrics/ui/components/input";
 import { Section } from "@netrics/ui/components/section";
 import { Select, type SelectOption } from "@netrics/ui/components/select";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type RefObject } from "react";
 
 import {
   FormFailure,
@@ -115,6 +115,12 @@ type GoalFlyoutProps = {
    * goal being created); unset, the save runs as it is.
    */
   trackSave?: <T>(work: Promise<T>) => Promise<T>;
+  /**
+   * Where the focus goes back on close: the button that opened it (the
+   * Studio's New goal and Edit goal; Safari and Firefox on macOS do not
+   * focus a clicked button). Unset: the package's default.
+   */
+  returnFocusTo?: RefObject<HTMLElement | null>;
 };
 
 export function GoalFlyout(props: GoalFlyoutProps) {
@@ -145,6 +151,7 @@ function GoalPanel({
   onSaved,
   onDelete,
   trackSave,
+  returnFocusTo,
   opening,
   open,
   current,
@@ -218,6 +225,7 @@ function GoalPanel({
     <>
       <GuardedFlyout
         {...flyout.flyoutProps}
+        {...(returnFocusTo ? { returnFocusTo } : {})}
         title={existing ? existing.name : t("newTitle")}
         {...(description ? { description } : {})}
         icon={<Icon name="goal" size={18} />}
@@ -365,6 +373,8 @@ function GoalFields({
   }));
   const bind = (next: WorkspaceMetric | undefined) => {
     if (!next) return;
+    // A row still waiting for a value goes with the metric it was for.
+    filterRows.dropPending();
     patch(bindMetricPatch(binding, next));
   };
 

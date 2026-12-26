@@ -35,12 +35,19 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/studio/use-widget-data", async (original) => ({
   ...(await original<typeof import("@/components/studio/use-widget-data")>()),
   useLatestReviewData: () => ({
-    data: shownReview ? { review: { id: ID(80) } } : { review: null },
+    data:
+      shown.state === "loading"
+        ? null
+        : { review: shown.state === "none" ? null : { id: shown.state } },
     error: null,
-    loading: false,
+    loading: shown.state === "loading",
   }),
+  // The next review takes the hidden one's place.
+  reloadReviews: () => {
+    shown.state = ID(81);
+  },
 }));
-let shownReview = true;
+const shown = vi.hoisted(() => ({ state: "" as string }));
 const hideReview = vi.fn(async () => undefined);
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
@@ -50,7 +57,7 @@ vi.mock("@/lib/api", async (original) => ({
 let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => {
   stubStudioBrowser();
-  shownReview = true;
+  shown.state = ID(80);
   hideReview.mockClear();
 });
 afterEach(async () => {
@@ -135,10 +142,11 @@ describe("a review's Data tab", () => {
     );
     const rating = byRole("radiogroup", "Lowest rating", panel());
     expect(allByRole("radio", undefined, rating)).toHaveLength(5);
-    expect(byRole("radio", "3", rating).getAttribute("aria-checked")).toBe(
-      "true",
-    );
-    await click(byRole("radio", "4", rating));
+    expect(
+      byRole("radio", "3 stars and up", rating).getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(byRole("radio", "1 star and up", rating).textContent).toBe("1");
+    await click(byRole("radio", "4 stars and up", rating));
     expect(document.body.textContent).toContain("Unsaved changes");
     expect(
       byRole("switch", "Only reviews with text", panel()).getAttribute(
@@ -165,11 +173,10 @@ describe("a review's Data tab", () => {
     );
     await settle(20);
     expect(hideReview).toHaveBeenCalledWith(ID(3), ID(9), ID(80));
-    expect(panel().textContent).toContain("Review hidden.");
   });
 
   it("with no review shown, Hide this review is disabled and says why", async () => {
-    shownReview = false;
+    shown.state = "none";
     await open();
     const hide = byRole("button", "Hide this review", panel());
     expect(hide.getAttribute("aria-disabled")).toBe("true");
@@ -188,5 +195,70 @@ describe("a review's Style tab", () => {
     const icon = byRole("group", "App icon", panel());
     expect(icon.textContent).toContain("None");
     expect(allByRole("button", /^Change/, icon)).toHaveLength(1);
+  });
+});
+
+/*
+ * Fix round 1 (Minor 2, A-M4): only the outcome is live, an error looks
+ * and is announced as one, "Review hidden." goes when the next review
+ * shows, the focus is back on the button after the question, and while
+ * the review loads the button says so.
+ */
+describe("Hide this review: its outcome (fix round 1)", () => {
+  it("a failed hide is an alert with the API's words; the button works again", async () => {
+    hideReview.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await open();
+    const button = () => byRole("button", "Hide this review", panel());
+    // The help is the button's description, not a live line.
+    expect(accessibleDescription(button())).toContain("the next one takes");
+    expect(panel().querySelector('[role="status"]')?.textContent ?? "").toBe(
+      "",
+    );
+    await click(button());
+    await click(
+      byRole(
+        "button",
+        "Hide review",
+        byRole("alertdialog", "Hide this review on every screen?"),
+      ),
+    );
+    await settle(20);
+    const alert = byRole("alert", undefined, panel());
+    expect(alert.textContent).not.toBe("");
+    expect(button().getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("Review hidden. is the status until the next review shows; the focus is back on the button", async () => {
+    await open();
+    await click(byRole("button", "Hide this review", panel()));
+    await click(
+      byRole(
+        "button",
+        "Hide review",
+        byRole("alertdialog", "Hide this review on every screen?"),
+      ),
+    );
+    await settle(400);
+    expect(document.activeElement).toBe(
+      byRole("button", "Hide this review", panel()),
+    );
+    // Still the same review on screen until the next is read.
+    shown.state = ID(80);
+    await click(byRole("switch", "Only reviews with text", panel()));
+    expect(byRole("status", undefined, panel()).textContent).toBe(
+      "Review hidden.",
+    );
+    shown.state = ID(81);
+    await click(byRole("switch", "Only reviews with text", panel()));
+    expect(panel().textContent).not.toContain("Review hidden.");
+  });
+
+  it("while the review loads, the button is disabled and says so", async () => {
+    shown.state = "loading";
+    await open();
+    const hide = byRole("button", "Hide this review", panel());
+    expect(hide.getAttribute("aria-disabled")).toBe("true");
+    expect(accessibleDescription(hide)).toContain("Loading the review");
+    expect(accessibleDescription(hide)).not.toContain("No review is shown");
   });
 });

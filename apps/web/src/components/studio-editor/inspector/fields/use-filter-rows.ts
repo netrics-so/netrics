@@ -38,6 +38,8 @@ export type FilterRows = {
   removed(row: FilterRow): void;
   /** Adds a row for the first free dimension (focused); null when none. */
   added(): string | null;
+  /** Drops the rows that wait for a value (the metric changed). */
+  dropPending(): void;
   /** A row's element (its first focusable control takes the focus). */
   rowRef(id: string): (element: HTMLElement | null) => void;
   /** The element around the Add control. */
@@ -139,6 +141,9 @@ export function useFilterRows({
       setLines([...current, line]);
       setFocus({ row: line.id });
       return dimension;
+    },
+    dropPending() {
+      setLines(current.filter((line) => !line.pending));
     },
     rowRef: (id) => (element) => {
       if (element) rowElements.current.set(id, element);
