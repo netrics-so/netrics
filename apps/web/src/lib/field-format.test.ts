@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { renderI18n } from "@/lib/i18n/test-render";
 import {
   currencyDraft,
   currencyDraftInvalid,
-  FormatEditor,
+  formatChoice,
   syncCurrencyDraft,
   typeCurrencyDraft,
-} from "./format-editor";
+} from "./field-format";
 
-// The currency box of a currency format (review of #1019): it keeps a
-// partial code while it is typed, and shows the format's code again when
-// that changes from outside (another field, a reset).
+// Moved with the helpers from format-editor.test.tsx and
+// format-field.test.tsx (web UI redesign, stage 5, Task 16): the currency
+// box of a currency format (review of #1019) keeps a partial code while it
+// is typed, and shows the format's code again when that changes from
+// outside (another field, a reset).
 describe("the currency box of a format", () => {
   it("keeps a partial code while it is typed", () => {
     expect(currencyDraft(undefined)).toEqual({ text: "", given: undefined });
@@ -51,23 +52,18 @@ describe("the currency box of a format", () => {
     expect(currencyDraftInvalid(typeCurrencyDraft("EU"))).toBe(true);
     expect(currencyDraftInvalid(typeCurrencyDraft(""))).toBe(false);
     expect(currencyDraftInvalid(typeCurrencyDraft("eur"))).toBe(false);
-    const html = renderI18n(
-      <FormatEditor value={{ kind: "currency" }} onChange={() => {}} />,
-      "de",
-    );
-    expect(html).not.toContain("aria-invalid");
   });
+});
 
-  it("shows the code of the format it is given", () => {
-    const html = (currency?: string) =>
-      renderI18n(
-        <FormatEditor
-          value={{ kind: "currency", ...(currency ? { currency } : {}) }}
-          onChange={() => {}}
-        />,
-        "en",
-      );
-    expect(html("CHF")).toContain('value="CHF"');
-    expect(html()).toContain('value=""');
+describe("the format list's choice", () => {
+  it("splits percent by its base, and none is empty", () => {
+    expect(formatChoice({ kind: "percent", base: "ratio" })).toBe(
+      "percentRatio",
+    );
+    expect(formatChoice({ kind: "percent", base: "points" })).toBe(
+      "percentPoints",
+    );
+    expect(formatChoice({ kind: "currency" })).toBe("currency");
+    expect(formatChoice(null)).toBe("");
   });
 });

@@ -224,6 +224,28 @@ describe("studio document reducer", () => {
     expect(state.future).toEqual([]);
   });
 
+  it("an edit marked as a step of its own is never joined with the edits around it (Task 16)", () => {
+    const title = (value: string, step?: "own"): StudioAction => ({
+      type: "updateWidget",
+      widgetId: ID(11),
+      patch: { title: value },
+      ...(step ? { step } : {}),
+    });
+    let state = run(
+      initialStudioState(dashboard(), "en"),
+      title("A"),
+      title("AB"),
+      // A removal, say: its own step.
+      title("ABC", "own"),
+      title("ABCD"),
+    );
+    expect(state.past).toHaveLength(3);
+    state = run(state, { type: "undo" });
+    expect(state.draft.slides[0]!.widgets[0]!.title).toBe("ABC");
+    state = run(state, { type: "undo" });
+    expect(state.draft.slides[0]!.widgets[0]!.title).toBe("AB");
+  });
+
   it("keeps the selection on undo when it still exists", () => {
     let state = run(initialStudioState(dashboard(), "en"), {
       type: "addSlide",

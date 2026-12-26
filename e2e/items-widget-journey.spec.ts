@@ -12,7 +12,13 @@ import type { Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { addWidget, inspectorFields, openStudio } from "./support/studio.ts";
+import { choose } from "./support/select.ts";
+import {
+  addWidget,
+  inspectorFields,
+  openInspectorTab,
+  openStudio,
+} from "./support/studio.ts";
 
 const catalogs = (locale: Locale) => {
   const de = locale === "de";
@@ -121,20 +127,25 @@ test("a latest items widget is added, configured and played on a screen", async 
   // ── Studio: add, configure, save ──────────────────────────────────────
   await openStudio(page, workspaceId, dashboardId);
   await addWidget(page, locale, "items");
-  const fields = inspectorFields(page).getByRole("group", {
-    name: t.items.legend,
-    exact: true,
-  });
-  await expect(fields).toBeVisible();
-  await fields
-    .getByRole("combobox", { name: t.items.model, exact: true })
-    .selectOption({ label: "Photos" });
-  await fields
-    .getByRole("combobox", { name: t.items.image, exact: true })
-    .selectOption({ label: "Photo" });
-  await fields
-    .getByRole("combobox", { name: t.items.title, exact: true })
-    .selectOption({ label: "Title" });
+  // Data: the model and its fields.
+  const fields = inspectorFields(page);
+  await expect(
+    fields.getByRole("combobox", { name: t.items.model, exact: true }),
+  ).toBeVisible();
+  await choose(
+    fields.getByRole("combobox", { name: t.items.model, exact: true }),
+    "Photos",
+  );
+  await choose(
+    fields.getByRole("combobox", { name: t.items.image, exact: true }),
+    "Photo",
+  );
+  await choose(
+    fields.getByRole("combobox", { name: t.items.title, exact: true }),
+    "Title",
+  );
+  // Style: how many and how they show.
+  await openInspectorTab(page, locale, "style");
   await fields
     .getByRole("spinbutton", { name: t.items.count, exact: true })
     .fill("3");
@@ -147,8 +158,9 @@ test("a latest items widget is added, configured and played on a screen", async 
     fields.getByRole("spinbutton", { name: t.items.rotateSeconds }),
   ).toHaveCount(0);
   await fields
-    .getByRole("combobox", { name: t.items.layout, exact: true })
-    .selectOption({ label: t.items.rotate });
+    .getByRole("radiogroup", { name: t.items.layout, exact: true })
+    .getByRole("radio", { name: t.items.rotate, exact: true })
+    .click();
   await expect(
     fields.getByRole("spinbutton", { name: t.items.rotateSeconds }),
   ).toBeVisible();

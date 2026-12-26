@@ -15,7 +15,7 @@ import { Modal } from "@netrics/ui/components/modal";
 import { StatusChip } from "@netrics/ui/components/status-chip";
 import { readDataImpact } from "@/lib/data-api";
 import { useLocale } from "@/lib/i18n/client";
-import { formatChoice } from "../fields/format-field";
+import { formatChoice } from "@/lib/field-format";
 import { ImpactList } from "@/components/page/publish-impact";
 import { measureComputes, problemText } from "./item-text";
 import { MeasureFlyout } from "./measure-flyout";

@@ -6,7 +6,7 @@ import { statusLayout } from "@netrics/domain";
 import {
   commitStateItem,
   stateMappingValues,
-} from "@/components/studio-editor/state-fields";
+} from "@/components/studio-editor/inspector/fields/state-fields";
 import { scrollStatePlacement } from "@/components/scroll/scroll-widgets";
 
 import { newWidget } from "./studio-new-widget";

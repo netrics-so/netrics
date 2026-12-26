@@ -11,10 +11,11 @@ import { ORIGIN } from "./support/origin.ts";
 import { gotoReady } from "./support/ready.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import {
+  addRowsColumn,
   canvasGroup,
-  inspectorFields,
   moreButton,
   openStudio,
+  rowsColumns,
   saveButton,
   stateText,
   studioBar,
@@ -82,7 +83,7 @@ test('a held rows check shows "Checking…", disables Save with its reason, and 
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
-  const { studio, common, data } = words(locale);
+  const { studio, common } = words(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   const table = await seedReferenceTable(page, workspaceId, {
     name: "Teams",
@@ -120,11 +121,7 @@ test('a held rows check shows "Checking…", disables Save with its reason, and 
   ]);
   await openStudio(page, workspaceId, dashboardId);
   await canvasGroup(page, locale).getByRole("button").click();
-  const fields = inspectorFields(page).getByRole("group", {
-    name: data.dashboard.rows.legend,
-    exact: true,
-  });
-  await expect(fields).toBeVisible();
+  await expect(rowsColumns(page, locale)).toBeVisible();
   await expect(stateText(page, locale, "saved")).toBeVisible();
 
   // The server's check of the new column is held until released.
@@ -136,9 +133,7 @@ test('a held rows check shows "Checking…", disables Save with its reason, and 
     await gate;
     await route.continue().catch(() => {});
   });
-  await fields
-    .getByRole("button", { name: data.dashboard.rows.add, exact: true })
-    .click();
+  await addRowsColumn(page, locale, "Team");
   await expect.poll(() => held).toBe(true);
 
   // Nothing else is unsaved: the chip says the check, Save says why.

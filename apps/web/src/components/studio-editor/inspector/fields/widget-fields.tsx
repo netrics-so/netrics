@@ -8,6 +8,7 @@ import type { DashboardWidget } from "@netrics/contracts";
 
 import { useStudioModelContext } from "../../context/studio-model";
 import { findMetric, type CompareWidget } from "@/lib/studio-inspector";
+import { useT } from "@/lib/i18n/client";
 import { isTableMeasureWidget } from "@/lib/studio-tables";
 import type { DataWidget } from "@/lib/studio-widgets";
 
@@ -39,6 +40,9 @@ import {
   TableViewField,
   useTablePickOrNull,
 } from "./table-source";
+import { ItemsDataFields, ItemsStyleFields } from "./items-fields";
+import { RowsFields } from "./rows-source";
+import { StateDataFields, StateStyleFields } from "./state-fields";
 import type { WidgetPanelProps } from "./widget-fields-props";
 
 /*
@@ -204,6 +208,80 @@ function Grouping({ props }: { props: WidgetPanelProps }) {
   );
 }
 
+/** Task 16: a rows widget's Data tab. */
+function RowsData({ props }: { props: WidgetPanelProps }) {
+  const { slide, catalog, tableCatalog } = useStudioModelContext();
+  const { widget } = props;
+  if (widget.type !== "rows") return null;
+  return (
+    <RowsFields
+      widget={widget}
+      models={props.models ?? []}
+      tables={props.tables ?? []}
+      tablesFailed={props.tablesFailed ?? false}
+      onRetryTables={tableCatalog.retry}
+      modelsFailed={catalog.error}
+      onRetryModels={catalog.retry}
+      {...(props.connections ? { connections: props.connections } : {})}
+      filters={props.dataFilters ?? []}
+      dispatch={props.dispatch}
+      workspaceId={props.workspaceId}
+      slideId={slide?.id ?? null}
+      {...(props.filterDraft !== undefined
+        ? { filterDraft: props.filterDraft }
+        : {})}
+      onFilterDraftChange={props.onFilterDraftChange ?? (() => undefined)}
+      {...(props.removed ? { removed: props.removed } : {})}
+    />
+  );
+}
+
+/**
+ * Task 16: a rows widget's Style tab, which has nothing of its own: its
+ * number formats are set per column on the Data tab, and it says so.
+ */
+function RowsStyleLine() {
+  const t = useT("studio.fields.rows");
+  return (
+    <p className="m-0 text-[13px] leading-5 text-ink-muted">{t("styleHere")}</p>
+  );
+}
+
+/** Task 16: a latest-items or state widget's Data tab. */
+function ModelData({ props }: { props: WidgetPanelProps }) {
+  const { catalog } = useStudioModelContext();
+  const { widget } = props;
+  const shared = {
+    models: props.models ?? [],
+    modelsFailed: catalog.error,
+    onRetryModels: catalog.retry,
+    filters: props.dataFilters ?? [],
+    dispatch: props.dispatch,
+    workspaceId: props.workspaceId,
+  };
+  if (widget.type === "items")
+    return <ItemsDataFields widget={widget} {...shared} />;
+  if (widget.type === "state")
+    return <StateDataFields widget={widget} {...shared} />;
+  return null;
+}
+
+/** Task 16: a latest-items or state widget's Style tab. */
+function ModelStyle({ props }: { props: WidgetPanelProps }) {
+  const { slide } = useStudioModelContext();
+  const { widget, dispatch } = props;
+  const slideId = slide?.id ?? null;
+  if (widget.type === "items")
+    return (
+      <ItemsStyleFields widget={widget} slideId={slideId} dispatch={dispatch} />
+    );
+  if (widget.type === "state")
+    return (
+      <StateStyleFields widget={widget} slideId={slideId} dispatch={dispatch} />
+    );
+  return null;
+}
+
 type Of<T extends DashboardWidget["type"]> = Extract<
   DashboardWidget,
   { type: T }
@@ -275,6 +353,20 @@ const FAMILIES: Partial<Record<WidgetType, Family>> = {
     formats: (props) => (
       <MeasureFormatsGroup key={props.widget.id} props={props} />
     ),
+  },
+  // Task 16: rows, latest items and state; each draws its exclusions
+  // inside its own fields, where its binding can take them.
+  rows: {
+    rows: (props) => <RowsData key={props.widget.id} props={props} />,
+    rowsStyle: () => <RowsStyleLine />,
+  },
+  items: {
+    items: (props) => <ModelData key={props.widget.id} props={props} />,
+    itemsStyle: (props) => <ModelStyle key={props.widget.id} props={props} />,
+  },
+  state: {
+    state: (props) => <ModelData key={props.widget.id} props={props} />,
+    stateStyle: (props) => <ModelStyle key={props.widget.id} props={props} />,
   },
 };
 

@@ -179,7 +179,6 @@ export const dataDe: Catalog<typeof dataEn> = {
       },
       /** Das Zeilen-Widget (#948, ADR 0032 §7). */
       rows: {
-        legend: "Zeilen",
         defaultTitle: "Zeilen",
         sourceHelpTable:
           "Zeigt die Zeilen der Tabelle. Wo die Tabelle keine Schlüssel hat oder zu viele zum Gruppieren, erscheinen gleiche Zeilen einmal.",
@@ -209,10 +208,6 @@ export const dataDe: Catalog<typeof dataEn> = {
         limitHelp:
           "Höchstens {max}. Ein Bildschirm zeigt die Zeilen, die passen, und sagt, wie viele.",
         filter: "Zeilenfilter",
-        addFilter: "Zeilenfilter hinzufügen",
-        removeFilter: "Zeilenfilter entfernen",
-        applyFilter: "Filter anwenden",
-        discardFilter: "Filteränderungen verwerfen",
         personal: "Personenbezogene Felder",
         personalShown:
           "Nach deiner Bestätigung auf TVs und Kiosken sichtbar: {names}.",

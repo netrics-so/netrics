@@ -12,10 +12,8 @@ import {
   type TableMeasureValue,
 } from "@netrics/domain";
 
-import {
-  FormatField,
-  formatChoice,
-} from "@/components/data/fields/format-field";
+import { FormatField } from "@/components/data/fields/format-field";
+import { formatChoice } from "@/lib/field-format";
 import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
 import { tableValueType } from "@/lib/studio-tables";

@@ -12,6 +12,7 @@ import { studioEn } from "../apps/web/src/messages/studio/en.ts";
 import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
+import { choose, optionsOf } from "./support/select.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
 import { ownerUrl } from "./support/store-template.ts";
 import {
@@ -26,6 +27,14 @@ import {
   widgetTypeField,
   widgetTypeLabel,
   dashboardNameField,
+  addColumnField,
+  addRowsColumn,
+  chooseAsking,
+  rowsColumnAt,
+  rowsColumnField,
+  rowsColumns,
+  noticeUndo,
+  stateText,
 } from "./support/studio.ts";
 import { becomeViewer } from "./support/viewer.ts";
 
@@ -42,8 +51,10 @@ const catalogs = (locale: Locale) => {
     saveCopy: studio.editor.saveCopy,
     rows: data.dashboard.rows,
     numberFormats: data.dashboard.numberFormats,
-    source: data.dashboard.table.source,
+    source: studio.fields.measure.source,
     applyBeforeSave: data.dashboard.applyBeforeSave,
+    discardFilter: data.dashboard.discardFilter,
+    manualTable: studio.fields.measure.manual,
     builder: data.builder,
     fieldFormat: data.fieldFormat,
     save: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
@@ -52,13 +63,6 @@ const catalogs = (locale: Locale) => {
       .kiosk,
   };
 };
-
-/** The rows widget's fields in the inspector: the group named "Rows". */
-const rowsFields = (page: Page, t: ReturnType<typeof catalogs>) =>
-  inspectorFields(page).getByRole("group", {
-    name: t.rows.legend,
-    exact: true,
-  });
 
 /** The slide's only widget on the canvas. */
 const onlyWidget = (page: Page, locale: Locale) =>
@@ -176,30 +180,38 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
   // ── Studio: add on the table, columns, a personal one, sort, limit ────
   await openStudio(page, workspaceId, dashboardId);
   await addWidget(page, locale, "rows");
-  const fields = rowsFields(page, t);
-  await expect(fields).toBeVisible();
+  const fields = inspectorFields(page);
+  await expect(rowsColumns(page, locale)).toBeVisible();
   const canvas = page.locator(".sw-rows").first();
   // The first three fields that are not personal; the email is left out.
   await expect(canvas.locator("thead th")).toHaveText(["ID", "Name", "Amount"]);
   await expect(canvas.locator("tbody tr")).toHaveCount(3);
-  const column = (number: number) =>
-    fields.getByRole("group", {
-      name: fill(t.rows.columnNumber, { number }),
-      exact: true,
-    });
-  const fieldOf = (number: number) =>
-    column(number).getByRole("combobox", { name: t.rows.field, exact: true });
+  const column = (number: number) => rowsColumnAt(page, locale, number);
+  const fieldOf = (number: number) => rowsColumnField(column(number), locale);
   // The personal field is marked, and asks before it is shown.
   const personalLabel = fill(t.rows.personalOption, { name: "Email" });
   const dialog = page.getByRole("dialog", { name: t.rows.personalTitle });
-  await fieldOf(1).selectOption({ label: personalLabel });
+  // Asked from "Add column": the question has the focus; Cancel adds
+  // nothing and gives the focus back to "Add column".
+  const add = addColumnField(page, locale);
+  await chooseAsking(page, add, personalLabel);
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Email");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
   await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
   await expect(dialog).toBeHidden();
-  await expect(fieldOf(1)).toHaveValue("id");
+  await expect(add).toBeFocused();
   await expect(canvas.locator("thead th")).toHaveText(["ID", "Name", "Amount"]);
-  await fieldOf(1).selectOption({ label: personalLabel });
+  // Asked from a column's Field: back on that Field after Cancel.
+  await chooseAsking(page, fieldOf(1), personalLabel);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Email");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+  await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
+  await expect(dialog).toBeHidden();
+  await expect(fieldOf(1)).toBeFocused();
+  await expect(fieldOf(1)).toHaveText("ID");
+  await expect(canvas.locator("thead th")).toHaveText(["ID", "Name", "Amount"]);
+  await chooseAsking(page, fieldOf(1), personalLabel);
   await dialog.getByRole("button", { name: t.rows.personalConfirm }).click();
   await expect(canvas.locator("thead th")).toHaveText([
     "Email",
@@ -223,48 +235,50 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
   ]);
   // A row filter being written, then another source asked for: cancelling
   // its confirmation keeps the source and the pending filter (#948 review).
-  await fields
-    .getByRole("button", { name: t.rows.addFilter, exact: true })
-    .click();
   const condition = fields.getByRole("group", {
     name: fill(t.builder.condition, { number: 1 }),
   });
-  await condition
-    .getByRole("combobox", { name: t.builder.column, exact: true })
-    .selectOption({ label: "Name" });
+  const conditionColumn = condition.getByRole("combobox", {
+    name: t.builder.column,
+    exact: true,
+  });
+  await choose(conditionColumn, "Name");
   const pending = fields.getByText(t.applyBeforeSave, { exact: true });
   await expect(pending).toBeVisible();
   const sourcePicker = fields.getByRole("combobox", {
     name: t.source,
     exact: true,
   });
-  const customersSource = await sourcePicker.inputValue();
-  await sourcePicker.selectOption({ label: "Contacts" });
+  await expect(sourcePicker).toContainText("Customers");
+  await chooseAsking(page, sourcePicker, `Contacts ${t.manualTable}`);
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Phone");
+  await expect(dialog.locator(":focus")).toHaveCount(1);
   await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
   await expect(dialog).toBeHidden();
-  await expect(sourcePicker).toHaveValue(customersSource);
+  // Back on the Source that asked.
+  await expect(sourcePicker).toBeFocused();
+  await expect(sourcePicker).toContainText("Customers");
   await expect(pending).toBeVisible();
-  await expect(
-    condition.getByRole("combobox", { name: t.builder.column, exact: true }),
-  ).toHaveValue("name");
+  await expect(conditionColumn).toContainText("Name");
   await expect(canvas.locator("thead th")).toHaveText([
     "Customer",
     "Email",
     "Amount",
   ]);
   await fields
-    .getByRole("button", { name: t.rows.discardFilter, exact: true })
+    .getByRole("button", { name: t.discardFilter, exact: true })
     .click();
   await expect(pending).toBeHidden();
   // The largest amounts first, two of them.
+  await choose(
+    fields.getByRole("combobox", { name: t.rows.sort, exact: true }),
+    "Amount",
+  );
   await fields
-    .getByRole("combobox", { name: t.rows.sort, exact: true })
-    .selectOption({ label: "Amount" });
-  await fields
-    .getByRole("combobox", { name: t.rows.direction, exact: true })
-    .selectOption({ label: t.rows.descending });
+    .getByRole("radiogroup", { name: t.rows.direction, exact: true })
+    .getByRole("radio", { name: t.rows.descending, exact: true })
+    .click();
   await fields
     .getByRole("spinbutton", { name: t.rows.limit, exact: true })
     .fill("2");
@@ -278,15 +292,21 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
   await expect(canvas).toContainText(
     fill(t.rows.shownRows, { shown: 2, total: 3 }),
   );
-  // The amount's own format (#959): a whole number.
-  const formats = fields;
-  await formats.getByText(t.numberFormats, { exact: true }).click();
-  await formats
-    .getByRole("combobox", { name: "Amount", exact: true })
-    .selectOption({ label: t.fieldFormat.kinds.number });
-  await formats
-    .getByRole("combobox", { name: t.fieldFormat.decimals, exact: true })
-    .selectOption("0");
+  // The amount's own format (#959): a whole number, in its column.
+  await choose(
+    column(3).getByRole("combobox", {
+      name: t.fieldFormat.label,
+      exact: true,
+    }),
+    t.fieldFormat.kinds.number,
+  );
+  await choose(
+    column(3).getByRole("combobox", {
+      name: t.fieldFormat.decimals,
+      exact: true,
+    }),
+    "0",
+  );
   await expect(
     canvas.locator("tbody tr").first().locator("td").nth(2),
   ).toHaveText("30");
@@ -585,19 +605,20 @@ test("a column personal only upstream is confirmed before it is added", async ({
 
   await openStudio(page, workspaceId, dashboard.id);
   await onlyWidget(page, locale).click();
-  const fields = rowsFields(page, t);
-  await expect(fields).toBeVisible();
+  await expect(rowsColumns(page, locale)).toBeVisible();
   const dialog = page.getByRole("dialog", { name: t.rows.personalTitle });
   const fieldOf = (number: number) =>
-    fields
-      .getByRole("group", {
-        name: fill(t.rows.columnNumber, { number }),
-        exact: true,
-      })
-      .getByRole("combobox", { name: t.rows.field, exact: true });
+    rowsColumnField(rowsColumnAt(page, locale, number), locale);
   // The catalogue (the output as published) does not know the name is
   // personal now: only the server's read can say so.
-  await expect(fieldOf(1).locator('option[value="name"]')).toHaveText("Name");
+  expect(
+    await optionsOf(
+      rowsColumns(page, locale).getByRole("combobox", {
+        name: t.rows.add,
+        exact: true,
+      }),
+    ),
+  ).toContain("Name");
   const preview = "**/dashboards/data/preview";
   const putDashboard = () =>
     page.waitForResponse(
@@ -611,8 +632,8 @@ test("a column personal only upstream is confirmed before it is added", async ({
   // and not the email confirmed before; confirmed, the next save goes
   // through (#948 review).
   await page.route(preview, (route) => route.abort());
-  await fields.getByRole("button", { name: t.rows.add, exact: true }).click();
-  await expect(fieldOf(2)).toHaveValue("name");
+  await addRowsColumn(page, locale, "Name");
+  await expect(fieldOf(2)).toHaveText("Name");
   await expect(dialog).toBeHidden();
   await page.unroute(preview);
   const refused = putDashboard();
@@ -668,7 +689,13 @@ test("a column personal only upstream is confirmed before it is added", async ({
   // measure as it is (#948 review).
   await railSlide(page, slideAt(t, 1)).click();
   await placed.nth(1).click();
-  await fields.getByRole("button", { name: t.rows.add, exact: true }).click();
+  // Whichever field is left.
+  const addColumn = rowsColumns(page, locale).getByRole("combobox", {
+    name: t.rows.add,
+    exact: true,
+  });
+  await addColumn.click();
+  await page.getByRole("option").first().click();
   await chooseWidgetType(page, locale, "measure");
   await expect(type).toContainText(widgetTypeLabel(locale, "measure"));
   await page.waitForTimeout(2500);
@@ -796,24 +823,14 @@ test("a save waits for a pending column check, and another slide drops a pending
 
   await openStudio(page, workspaceId, dashboard.id);
   await onlyWidget(page, locale).click();
-  const fields = rowsFields(page, t);
-  await expect(fields).toBeVisible();
+  await expect(rowsColumns(page, locale)).toBeVisible();
   const canvas = page.locator(".sw-rows").first();
   await expect(canvas.locator("tbody tr")).toHaveCount(2);
   const fieldOf = (number: number) =>
-    fields
-      .getByRole("group", {
-        name: fill(t.rows.columnNumber, { number }),
-        exact: true,
-      })
-      .getByRole("combobox", { name: t.rows.field, exact: true });
+    rowsColumnField(rowsColumnAt(page, locale, number), locale);
 
   // An edit to save: column 1's heading.
-  await fields
-    .getByRole("group", {
-      name: fill(t.rows.columnNumber, { number: 1 }),
-      exact: true,
-    })
+  await rowsColumnAt(page, locale, 1)
     .getByRole("textbox", { name: t.rows.label, exact: true })
     .fill("Code");
   await expect(canvas.locator("thead th")).toHaveText(["Code"]);
@@ -830,7 +847,7 @@ test("a save waits for a pending column check, and another slide drops a pending
   await page.route(preview, hold);
 
   // Add column: its check is pending, the column not added yet.
-  await fields.getByRole("button", { name: t.rows.add, exact: true }).click();
+  await addRowsColumn(page, locale, "Team");
   await expect.poll(() => held).toBeGreaterThan(0);
   await expect(fieldOf(2)).toHaveCount(0);
   // Save, by the keyboard and by the button: it waits, and Save says why
@@ -849,7 +866,7 @@ test("a save waits for a pending column check, and another slide drops a pending
   // The check answers: the column is added, and the save sends it.
   release();
   await page.unroute(preview, hold);
-  await expect(fieldOf(2)).toHaveValue("team");
+  await expect(fieldOf(2)).toHaveText("Team");
   await expect(canvas.locator("thead th")).toHaveText(["Code", "Team"]);
   const saved = page.waitForResponse(
     (response) =>
@@ -1059,4 +1076,193 @@ test("saving a copy asks for an unconfirmed personal field", async ({
     }
   ).dashboard.slides[0]!.widgets.find((widget) => widget.type === "rows");
   expect(made?.binding).toMatchObject({ personalFields: ["name"] });
+});
+
+/**
+ * A rows widget's Data tab by keyboard alone (web UI redesign, stage 5,
+ * Task 16): Add column takes a field from its list by keys and puts the
+ * focus on the new column's field; Shift+Tab reaches the column's buttons;
+ * Move up keeps the focus on the moved column (on Move down once Move up
+ * is disabled); Remove asks nothing, says so with Undo and puts the focus
+ * on the next column's field; Sort by, Order and Rows answer their keys.
+ */
+test("a rows widget's columns, sort and rows work by keyboard alone", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = catalogs(locale);
+  const own = (
+    (locale === "de" ? studioDe : studioEn)
+      .studio as (typeof studioEn)["studio"]
+  ).fields.rows;
+  const { workspaceId } = await startWorkspace(page, locale);
+  const ws = `/v1/workspaces/${workspaceId}`;
+  const datasetId = await seedReferenceTable(page, workspaceId, {
+    name: "Places",
+    key: "places",
+    fields: [
+      { id: "id", name: "ID", type: "string", nullable: false },
+      { id: "name", name: "Name", type: "string", nullable: false },
+      { id: "city", name: "City", type: "string", nullable: false },
+    ],
+    rows: [
+      { id: "p1", name: "Ada", city: "Berlin" },
+      { id: "p2", name: "Bob", city: "Paris" },
+      { id: "p3", name: "Cleo", city: "Rome" },
+    ],
+  });
+  const created = await page.request.post(`${ws}/dashboards`, {
+    headers: { origin: ORIGIN },
+    data: {
+      name: "Places board",
+      slides: [
+        {
+          widgets: [
+            {
+              type: "rows",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+              title: "Places",
+              binding: {
+                source: { table: { ref: datasetId } },
+                columns: [{ id: "id" }, { id: "name" }],
+                sort: { columnId: "id", direction: "asc" },
+                limit: 10,
+                exclusions: [],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+  const dashboardId = ((await created.json()) as { dashboard: { id: string } })
+    .dashboard.id;
+  await openStudio(page, workspaceId, dashboardId);
+  const widget = canvasGroup(page, locale).getByRole("button").first();
+  await widget.focus();
+  await page.keyboard.press("Enter");
+  const columns = rowsColumns(page, locale);
+  await expect(columns).toBeVisible();
+  const canvas = page.locator(".sw-rows").first();
+  await expect(canvas.locator("thead th")).toHaveText(["ID", "Name"]);
+  const column = (number: number) => rowsColumnAt(page, locale, number);
+  const button = (name: string, number: number) =>
+    columns.getByRole("button", { name: fill(name, { number }), exact: true });
+
+  // Add column, reached by Tab from the last column's Heading: Enter
+  // opens its list with the search, keys choose City.
+  const add = addColumnField(page, locale);
+  const heading = (number: number) =>
+    column(number).getByRole("textbox", { name: t.rows.label, exact: true });
+  await heading(2).focus();
+  await page.keyboard.press("Tab");
+  await expect(add).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: own.fieldSearch, exact: true }),
+  ).toBeFocused();
+  await page.keyboard.type("Cit");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(canvas.locator("thead th")).toHaveText(["ID", "Name", "City"]);
+  // The new column's field has the focus.
+  const cityField = rowsColumnField(column(3), locale);
+  await expect(cityField).toHaveText("City");
+  await expect(cityField).toBeFocused();
+
+  // Back to its buttons: Remove, Move down (disabled, still a stop with
+  // its reason), Move up.
+  await page.keyboard.press("Shift+Tab");
+  await expect(button(t.rows.remove, 3)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  const lastDown = button(t.rows.moveDown, 3);
+  await expect(lastDown).toBeFocused();
+  await expect(lastDown).toHaveAttribute("aria-disabled", "true");
+  await expect(lastDown).toHaveAccessibleDescription(own.lastColumn);
+  await page.keyboard.press("Shift+Tab");
+  await expect(button(t.rows.moveUp, 3)).toBeFocused();
+
+  // Move up twice: the focus stays with City, then goes to its Move down.
+  await page.keyboard.press("Enter");
+  await expect(canvas.locator("thead th")).toHaveText(["ID", "City", "Name"]);
+  await expect(button(t.rows.moveUp, 2)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(canvas.locator("thead th")).toHaveText(["City", "ID", "Name"]);
+  await expect(button(t.rows.moveDown, 1)).toBeFocused();
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+
+  // Remove: nothing asked, a notice with Undo, the focus on the next
+  // column's field.
+  await page.keyboard.press("Tab");
+  await expect(button(t.rows.remove, 1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(canvas.locator("thead th")).toHaveText(["ID", "Name"]);
+  await expect(
+    studioNotice(page, fill(own.columnRemoved, { name: "City" })),
+  ).toBeVisible();
+  const idField = rowsColumnField(column(1), locale);
+  await expect(idField).toHaveText("ID");
+  await expect(idField).toBeFocused();
+  // Undo, once, by keys: City is back in its place.
+  const undo = noticeUndo(page, locale);
+  await undo.focus();
+  await expect(undo).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(canvas.locator("thead th")).toHaveText(["City", "ID", "Name"]);
+  await expect(undo).toHaveCount(0);
+
+  // Every field is a column again: no "Add column", a line says why.
+  await expect(add).toHaveCount(0);
+  await expect(
+    columns.getByText(own.everyField, { exact: true }),
+  ).toBeVisible();
+
+  // Sort by, reached by Tab from the last column's Heading: Name by
+  // keys; the focus stays on the list's button.
+  const sort = inspectorFields(page).getByRole("combobox", {
+    name: t.rows.sort,
+    exact: true,
+  });
+  await heading(3).focus();
+  await page.keyboard.press("Tab");
+  await expect(sort).toBeFocused();
+  await page.keyboard.press("Enter");
+  // The list is open with the chosen column in focus, then the arrow.
+  await expect(
+    page.getByRole("listbox").getByRole("option", { name: "ID", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await expect(sort).toHaveText("Name");
+  await expect(sort).toBeFocused();
+  // Order: Tab reaches the chosen one; the arrow takes Descending.
+  await page.keyboard.press("Tab");
+  const order = inspectorFields(page).getByRole("radiogroup", {
+    name: t.rows.direction,
+    exact: true,
+  });
+  const ascending = order.getByRole("radio", { name: t.rows.ascending });
+  const descending = order.getByRole("radio", { name: t.rows.descending });
+  await expect(ascending).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(descending).toBeFocused();
+  await expect(descending).toBeChecked();
+  await expect(canvas.locator("tbody tr").first()).toContainText("Cleo");
+  // Rows: Tab to it; Home is the least, ArrowUp one more.
+  await page.keyboard.press("Tab");
+  const limit = inspectorFields(page).getByRole("spinbutton", {
+    name: t.rows.limit,
+    exact: true,
+  });
+  await expect(limit).toBeFocused();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowUp");
+  await expect(limit).toHaveValue("2");
+  await expect(canvas.locator("tbody tr")).toHaveCount(2);
 });

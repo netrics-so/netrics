@@ -59,11 +59,15 @@ const TODAY: Record<WidgetType, readonly FieldGroup[]> = {
   // Today's measure fieldset also drew the view and the number formats:
   // Task 15 makes them groups of their own.
   measure: ["type", "position", "fitCheck", "measure", "view", "formats"],
-  // Today's items, rows and state fieldsets also drew FilterExclusions:
-  // Task 14 makes it a group of its own.
-  items: ["type", "position", "fitCheck", "items", "exclusions"],
-  rows: ["type", "position", "fitCheck", "rows", "exclusions"],
-  state: ["type", "position", "fitCheck", "state", "exclusions"],
+  // Changed on purpose by Task 16 (the fixture names the groups the tab
+  // table may hold, read from today's panel where it still draws them):
+  // today's items, rows and state fieldsets also drew FilterExclusions
+  // (Task 16 draws them there again) and how the items and states show,
+  // now a group of its own; a rows widget's Style says where its columns'
+  // number formats are (`rowsStyle`).
+  items: ["type", "position", "fitCheck", "items", "itemsStyle"],
+  rows: ["type", "position", "fitCheck", "rows", "rowsStyle"],
+  state: ["type", "position", "fitCheck", "state", "stateStyle"],
   text: ["type", "position", "fitCheck", "text"],
   clock: ["type", "position", "fitCheck", "clock"],
   countdown: ["type", "position", "fitCheck", "countdown"],

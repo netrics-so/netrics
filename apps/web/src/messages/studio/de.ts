@@ -414,7 +414,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       },
     },
     items: {
-      legend: "Neueste Einträge",
       model: "Modell",
       image: "Bild",
       title: "Titel",
@@ -423,7 +422,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       time: "Zeit",
       layout: "Anzeigen",
       grid: "Als Raster",
-      rotate: "Einzeln nacheinander",
+      rotate: "Nacheinander",
       count: "Neueste Einträge",
       rotateSeconds: "Sekunden pro Eintrag",
       imageFit: "Bildanpassung",
@@ -433,7 +432,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       help: "Zeigt die neuesten Datensätze des Modells mit ihren Bildern. Die Bilder stammen aus den neuesten Datensätzen jedes Streams einer eigenen API.",
     },
     state: {
-      legend: "Dienststatus",
       model: "Modell",
       name: "Name",
       state: "Status",
@@ -1023,6 +1021,58 @@ export const studioDe: Catalog<typeof studioEn> = {
         fixedScope: "Ein fester Bereich gilt immer.",
         formats: "Zahlenformate",
         currencyOf: "{name}: Währungscode",
+      },
+      /**
+       * A rows widget's fields (web UI redesign, stage 5, Task 16); the
+       * rest of its words are `data.dashboard.rows`'.
+       */
+      rows: {
+        fieldSearch: "Felder suchen",
+        fieldEmpty: "Kein Feld passt.",
+        taken: "Schon eine Spalte",
+        addColumnPlaceholder: "Feld wählen",
+        maxColumns:
+          "Bis zu 8 Spalten: Entferne eine, um eine andere hinzuzufügen.",
+        everyField: "Jedes Feld der Quelle ist schon eine Spalte.",
+        firstColumn: "Das ist die erste Spalte.",
+        lastColumn: "Das ist die letzte Spalte.",
+        onlyColumn: "Ein Zeilen-Widget zeigt mindestens eine Spalte.",
+        columnRemoved: "Spalte „{name}“ entfernt.",
+        modelsFailed: "Veröffentlichte Modelle konnten nicht geladen werden.",
+        increase: "Erhöhen",
+        decrease: "Verringern",
+        currencyOf: "{name}: Währungscode",
+        formatOf: "{name}: Zahlenformat",
+        notLoaded: "Nicht geladen",
+        styleHere: "Zahlenformate legst du je Spalte im Tab Daten fest.",
+      },
+      /** A latest-items widget's fields (Task 16); see `studio.items`. */
+      items: {
+        modelSearch: "Modelle suchen",
+        modelEmpty: "Kein Modell passt.",
+        modelsFailed: "Veröffentlichte Modelle konnten nicht geladen werden.",
+        seconds: "s",
+        countRange: "1 bis {max}.",
+        secondsRange: "3 bis 60 Sekunden.",
+        notLoaded: "Nicht geladen",
+        increase: "Erhöhen",
+        decrease: "Verringern",
+      },
+      /** A state widget's fields (Task 16); see `studio.state`. */
+      state: {
+        modelSearch: "Modelle suchen",
+        modelEmpty: "Kein Modell passt.",
+        modelsFailed: "Veröffentlichte Modelle konnten nicht geladen werden.",
+        itemSearch: "Eintrag suchen oder eingeben",
+        itemEmpty: "Kein Eintrag der Vorschau passt.",
+        useItem: "„{label}“ verwenden",
+        limitRange: "Höchstens {max}.",
+        notLoaded: "Nicht geladen",
+        itemOnData: "Den Eintrag wählst du im Tab Daten.",
+        changedOnData:
+          "Um die Änderungszeit zu zeigen, wähle im Tab Daten ihr Feld unter „Geändert“.",
+        increase: "Erhöhen",
+        decrease: "Verringern",
       },
     },
   },

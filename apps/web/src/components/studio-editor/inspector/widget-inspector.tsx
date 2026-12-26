@@ -25,7 +25,6 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DashboardWidget } from "@netrics/contracts";
 import { STUDIO_LIMITS, isDataWidgetType } from "@netrics/domain";
 
-import { reportInvalidFormat } from "@/components/data/format-editor";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatRatio } from "@/lib/studio-formats";
@@ -129,7 +128,9 @@ export function WidgetInspector({
   const { unfinished } = studio;
   const model = useStudioModelContext();
   const { slide, draft, dispatch, problems, format, clipboard, theme } = model;
-  const props = useWidgetFieldsProps(widget);
+  // The region's notice: a column removed in the fields keeps its Undo
+  // when the tab, the widget or the selection changes.
+  const props = { ...useWidgetFieldsProps(widget), removed };
   const entries = useSyncExternalStore(
     unfinished.subscribe,
     () => unfinished.items,
@@ -166,10 +167,8 @@ export function WidgetInspector({
         : focusables(target ?? null)[0];
       (control ?? target)?.focus();
     }
-    // An old format editor's partial code (rows columns, until Task 16),
-    // else the Data panel itself.
-    else if (!reportInvalidFormat(dataPanel.current))
-      dataPanel.current?.focus();
+    // Without a field to lead to, the Data panel itself.
+    else dataPanel.current?.focus();
   }, [focus]);
 
   const done = () => {
@@ -178,13 +177,6 @@ export function WidgetInspector({
       const at = first.tab;
       onTab(at === "style" || at === "layout" ? at : "data");
       setFocus({ field: first.fieldId });
-      return;
-    }
-    // A partial currency code in an old format editor (until Task 16):
-    // reported again once the Data tab shows.
-    if (reportInvalidFormat(dataPanel.current)) {
-      onTab("data");
-      setFocus({ field: "" });
       return;
     }
     dispatch({ type: "selectWidget", widgetId: null });

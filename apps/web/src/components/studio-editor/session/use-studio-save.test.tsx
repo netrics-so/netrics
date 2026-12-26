@@ -16,6 +16,12 @@ import type { BindableTable } from "@/lib/studio-tables";
 import { deferred, renderHook } from "../test-hook";
 import { formulaDraftKey } from "@/lib/studio-document";
 
+import {
+  columnCurrencyBox,
+  columnCurrencyId,
+  columnFormatKey,
+} from "../inspector/fields/rows-columns";
+import { identityOf } from "../inspector/fields/measure-formats";
 import { liveUnfinished, unfinishedTexts } from "./unfinished-texts";
 import { useStudioSave } from "./use-studio-save";
 
@@ -444,6 +450,64 @@ describe("useStudioSave", () => {
         });
   });
 
+  it("a partial currency code in a rows column refuses Save through the registry (the DOM check removed; Task 16)", async () => {
+    const view = await edited();
+    await view.run(() =>
+      view.current().dispatch({
+        type: "updateWidget",
+        widgetId: rows.id,
+        patch: {
+          binding: {
+            ...rowsOf(view.current().state).binding,
+            columns: [{ id: "id", format: { kind: "currency" } }],
+            sort: { columnId: "id", direction: "asc" },
+          },
+        },
+      }),
+    );
+    await view.run(() =>
+      view
+        .current()
+        .unfinished.set(
+          columnFormatText(
+            rows.id,
+            rowsOf(view.current().state).binding.columns[0]!,
+            "EU",
+          ),
+        ),
+    );
+    await view.run(() => view.current().session.save());
+    expect(api.saveDashboard).not.toHaveBeenCalled();
+    // The registry refuses, with the banner that lists it: no page markup
+    // is asked (the old format editor's DOM check is gone).
+    expect(view.current().session.refused).toEqual({ kind: "problems" });
+    expect(
+      liveUnfinished(
+        view.current().unfinished.items,
+        view.current().state.draft.slides,
+      ).map((entry) => entry.label),
+    ).toEqual(["ID: currency code"]);
+    // Its column removed, the code holds nothing up: the save goes out.
+    api.saveDashboard.mockResolvedValue({
+      dashboard: { ...dashboard, name: "Renamed", version: 4 },
+    });
+    await view.run(() =>
+      view.current().dispatch({
+        type: "updateWidget",
+        widgetId: rows.id,
+        patch: {
+          binding: {
+            ...rowsOf(view.current().state).binding,
+            columns: [{ id: "email" }],
+            sort: { columnId: "email", direction: "asc" },
+          },
+        },
+      }),
+    );
+    await view.run(() => view.current().session.save());
+    expect(api.saveDashboard).toHaveBeenCalledOnce();
+  });
+
   describe("the conflict banner's own buttons (review A-I1)", () => {
     /** A conflict on the renamed draft: the second Save answered 409. */
     async function inConflict() {
@@ -555,3 +619,25 @@ describe("useStudioSave", () => {
     }
   });
 });
+
+/**
+ * The entry a rows column's format field registers for a partial code
+ * (`rows-columns.tsx`): keyed by the column object, as the field keys it.
+ */
+function columnFormatText(
+  widgetId: string,
+  column: { id: string },
+  text: string,
+) {
+  const identity = identityOf(column);
+  return {
+    key: columnFormatKey(widgetId, identity),
+    widgetId,
+    slideId: ID(3),
+    tab: "data" as const,
+    fieldId: columnCurrencyId(widgetId, column.id),
+    text,
+    label: "ID: currency code",
+    live: (widget: unknown) => columnCurrencyBox(widget, identity),
+  };
+}

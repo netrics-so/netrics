@@ -2,6 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 
 import { commonDe } from "../../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../../apps/web/src/messages/common/en.ts";
+import { dataDe } from "../../apps/web/src/messages/data/de.ts";
+import { dataEn } from "../../apps/web/src/messages/data/en.ts";
 import { screensDe } from "../../apps/web/src/messages/screens/de.ts";
 import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
 import { studioDe } from "../../apps/web/src/messages/studio/de.ts";
@@ -627,4 +629,84 @@ export function saveAsMeasure(page: Page, locale: Locale): Locator {
     name: studio(locale).fields.compare.saveTitle,
     exact: true,
   });
+}
+
+// ── Task 16: a rows widget's columns, the package's lists ───────────────
+
+function rowsWords(
+  locale: Locale,
+): (typeof dataEn)["data"]["dashboard"]["rows"] {
+  return ((locale === "de" ? dataDe : dataEn).data as (typeof dataEn)["data"])
+    .dashboard.rows;
+}
+
+/** A rows widget's Columns group (Data tab). */
+export function rowsColumns(page: Page, locale: Locale): Locator {
+  return inspectorFields(page).getByRole("group", {
+    name: rowsWords(locale).columns,
+    exact: true,
+  });
+}
+
+/**
+ * A rows widget's column by its place: the section that says "Column n"
+ * (it is named by the column's heading or field).
+ */
+export function rowsColumnAt(
+  page: Page,
+  locale: Locale,
+  number: number,
+): Locator {
+  return rowsColumns(page, locale)
+    .getByRole("group")
+    .filter({
+      has: page.getByText(
+        rowsWords(locale).columnNumber.replace("{number}", String(number)),
+        { exact: true },
+      ),
+    });
+}
+
+/** A column's Field (the field it shows). */
+export function rowsColumnField(column: Locator, locale: Locale): Locator {
+  return column.getByRole("combobox", {
+    name: rowsWords(locale).field,
+    exact: true,
+  });
+}
+
+/**
+ * Chooses an option that may ask a question at once (a personal field,
+ * a source with one): opens the list and clicks the option by its name.
+ * The question's dialog then takes the page, so the list's own close is
+ * not waited for (`choose` would look for the control behind the dialog).
+ */
+export async function chooseAsking(
+  page: Page,
+  control: Locator,
+  option: string,
+): Promise<void> {
+  await control.click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+/** The rows widget's "Add column" (Data tab). */
+export function addColumnField(page: Page, locale: Locale): Locator {
+  return rowsColumns(page, locale).getByRole("combobox", {
+    name: rowsWords(locale).add,
+    exact: true,
+  });
+}
+
+/**
+ * "Add column": a new last column of `field` (checked by the server, and
+ * asked for when personal). Once the last free field is taken, "Add
+ * column" goes, so its close is not waited for either.
+ */
+export async function addRowsColumn(
+  page: Page,
+  locale: Locale,
+  field: string,
+): Promise<void> {
+  await chooseAsking(page, addColumnField(page, locale), field);
 }
