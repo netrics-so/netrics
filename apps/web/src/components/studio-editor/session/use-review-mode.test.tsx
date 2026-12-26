@@ -62,7 +62,10 @@ describe("useReviewModeValue's wait for a typing focus", () => {
   it("ends when the focused field leaves the page with its layer (no focusout)", async () => {
     // A laptop window made low while a flyout holds the editor.
     const resize = stubWindow(1280, 800);
-    const hook = await renderHook(useReviewModeValue, true);
+    const hook = await renderHook<boolean, boolean | null>(
+      useReviewModeValue,
+      true,
+    );
     ({ unmount } = hook);
     const input = field();
     input.focus();
@@ -83,7 +86,10 @@ describe("useReviewModeValue's wait for a typing focus", () => {
 
   it("does not outlive its release: a later hold's release decides again", async () => {
     const resize = stubWindow(1280, 800);
-    const hook = await renderHook(useReviewModeValue, true);
+    const hook = await renderHook<boolean, boolean | null>(
+      useReviewModeValue,
+      true,
+    );
     ({ unmount } = hook);
     const input = field();
     input.focus();
