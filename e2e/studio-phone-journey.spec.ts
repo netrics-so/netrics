@@ -194,6 +194,9 @@ test("crossing 720 px keeps the focus: from a field to the heading, from the sli
   const dashboardId = await createBoard(page, workspaceId, "Focus across");
   await page.setViewportSize({ width: 1280, height: 800 });
   await openStudio(page, workspaceId, dashboardId);
+  // Hydrated to the end: the page's hidden copy of review mode (the
+  // phone's first paint) is gone, so the Studio follows the focus.
+  await expect(reviewNote(page, locale)).toHaveCount(0);
   // A field of the inspector: review mode has none, its heading has it.
   await inspectorField(page, t.slideTab.name).focus();
   // The focus's way, said in the failure if it does not end on the heading.

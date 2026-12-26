@@ -361,19 +361,21 @@ function useFocusAcrossSwitch(
     shown.current = review;
     const focusedThen = atSwitch.current;
     atSwitch.current = null;
-    if (before === null || review === null || before === review) return;
+    // From "both trees" (hydrating) too: the re-render after hydration
+    // and a resize can land in one commit (a slow machine).
+    if (review === null || before === review) return;
     const left =
       focusedThen && !focusedThen.isConnected ? focusedThen : last.current;
+    // Only when the switch took the focus away with the tree it left (on
+    // a page load nothing had it: nothing to give back).
+    if (!left || left.isConnected) return;
     // A focus that survived the switch (in a layer above both trees) stays.
     const lost = () => {
       const active = document.activeElement;
       return !active || active === document.body || !active.isConnected;
     };
     const restore = () => {
-      const same =
-        left && !left.isConnected && left.id
-          ? document.getElementById(left.id)
-          : null;
+      const same = left.id ? document.getElementById(left.id) : null;
       if (same instanceof HTMLElement) {
         same.focus();
         if (document.activeElement === same) return;
