@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { commonDe } from "../apps/web/src/messages/common/de.ts";
@@ -60,6 +60,19 @@ const catalogs = (locale: Locale) => {
       .kiosk,
   };
 };
+
+/**
+ * Chooses an option that asks a question at once (a personal field): the
+ * question's dialog takes the page, so the list's own close is not
+ * waited for (`choose` would look for the combobox behind the dialog).
+ */
+async function pickAsking(page: Page, control: Locator, name: string) {
+  await control.click();
+  await page
+    .locator('[data-slot="combobox-content"]:visible')
+    .getByRole("option", { name, exact: true })
+    .click();
+}
 
 /** The slide's only widget on the canvas. */
 const onlyWidget = (page: Page, locale: Locale) =>
@@ -188,14 +201,14 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
   // The personal field is marked, and asks before it is shown.
   const personalLabel = fill(t.rows.personalOption, { name: "Email" });
   const dialog = page.getByRole("dialog", { name: t.rows.personalTitle });
-  await choose(fieldOf(1), personalLabel);
+  await pickAsking(page, fieldOf(1), personalLabel);
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Email");
   await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
   await expect(dialog).toBeHidden();
   await expect(fieldOf(1)).toHaveText("ID");
   await expect(canvas.locator("thead th")).toHaveText(["ID", "Name", "Amount"]);
-  await choose(fieldOf(1), personalLabel);
+  await pickAsking(page, fieldOf(1), personalLabel);
   await dialog.getByRole("button", { name: t.rows.personalConfirm }).click();
   await expect(canvas.locator("thead th")).toHaveText([
     "Email",
@@ -234,7 +247,7 @@ test("a rows widget is added, configured, saved and shown everywhere", async ({
     exact: true,
   });
   await expect(sourcePicker).toContainText("Customers");
-  await choose(sourcePicker, "Contacts", t.manualTable);
+  await pickAsking(page, sourcePicker, `Contacts ${t.manualTable}`);
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Phone");
   await dialog.getByRole("button", { name: t.rows.personalCancel }).click();
