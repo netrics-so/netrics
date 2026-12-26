@@ -1216,15 +1216,19 @@ test("a rows widget's columns, sort and rows work by keyboard alone", async ({
   await expect(canvas.locator("thead th")).toHaveText(["City", "ID", "Name"]);
   await expect(undo).toHaveCount(0);
 
-  // Sort by, reached by Tab from the last column's Heading past Add
-  // column: Name by keys; the focus stays on the list's button.
+  // Every field is a column again: no "Add column", a line says why.
+  await expect(add).toHaveCount(0);
+  await expect(
+    columns.getByText(own.everyField, { exact: true }),
+  ).toBeVisible();
+
+  // Sort by, reached by Tab from the last column's Heading: Name by
+  // keys; the focus stays on the list's button.
   const sort = inspectorFields(page).getByRole("combobox", {
     name: t.rows.sort,
     exact: true,
   });
   await heading(3).focus();
-  await page.keyboard.press("Tab");
-  await expect(add).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(sort).toBeFocused();
   await page.keyboard.press("Enter");
