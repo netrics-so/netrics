@@ -198,6 +198,20 @@ test("crossing 720 px keeps the focus: from a field to the heading, from the sli
   await inspectorField(page, t.slideTab.name).focus();
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(reviewNote(page, locale)).toBeVisible();
+  // What has the focus, said in the failure if it is not the heading.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const active = document.activeElement;
+        if (!active) return "nothing";
+        const name =
+          active.getAttribute("aria-label") ??
+          active.textContent?.trim().slice(0, 40) ??
+          "";
+        return `${active.tagName.toLowerCase()} ${name}`;
+      }),
+    )
+    .toBe("h1 Focus across");
   await expect(studioHeading(page)).toBeFocused();
   // The slide sheet open, its duration focused: the inspector's.
   await editSlideButton(page, locale, 1).click();
