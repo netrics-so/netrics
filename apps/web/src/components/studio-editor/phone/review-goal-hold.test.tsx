@@ -33,6 +33,11 @@ import {
  * resize, the focus on review mode's heading.
  */
 
+const updateGoal = vi.fn();
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<typeof import("@/lib/api")>()),
+  updateGoal: (...args: unknown[]) => updateGoal(...args) as unknown,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/workspaces/w/dashboards/d/studio",
@@ -176,5 +181,45 @@ describe("a dirty goal flyout at the switch into review mode", () => {
     const heading = document.activeElement as HTMLElement;
     expect(heading.tagName).toBe("H1");
     expect(heading.textContent).toContain("Sales");
+  });
+
+  it("after Save likewise: review mode comes by itself, the focus on its heading", async () => {
+    const resize = stubWindow(1280, 800);
+    updateGoal.mockResolvedValueOnce({
+      goal: { ...monthly, name: "Monthly visits 2", version: 2 },
+    });
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2), widgets: [gauge] }]),
+      testLoad({
+        metrics: [visits],
+        degradable: {
+          projects: [],
+          devices: [],
+          convertible: [],
+          goals: [monthly],
+        },
+      } as never),
+    ));
+    await settle(20);
+    await click(document.getElementById(widgetTargetId(gauge.id))!);
+    const panel = inspector().querySelector<HTMLElement>(
+      '[role="tabpanel"]:not([hidden]):not([data-hidden])',
+    )!;
+    await click(byRole("button", "Edit goal", panel));
+    await settle(50);
+    const flyout = () => allByRole("dialog", "Monthly visits")[0] ?? null;
+    await typeInto(
+      byRole("textbox", "Name", flyout()!) as HTMLInputElement,
+      "Monthly visits 2",
+    );
+    await resize(375, 812);
+    expect(note()).toBeNull();
+    await click(byRole("button", "Save goal", flyout()!));
+    await settle(400);
+    expect(updateGoal).toHaveBeenCalledTimes(1);
+    expect(flyout()).toBeNull();
+    expect(note()).not.toBeNull();
+    const heading = document.activeElement as HTMLElement;
+    expect(heading.tagName).toBe("H1");
   });
 });
