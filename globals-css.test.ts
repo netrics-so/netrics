@@ -242,7 +242,11 @@ const KEPT_CLASSES: Record<(typeof KEPT_SECTIONS)[number], string[]> = {
     "tp-value",
     "tp-warning",
   ],
-  "Device screens": ["device-screen", "device-viewport", "device-viewport--scroll"],
+  "Device screens": [
+    "device-screen",
+    "device-viewport",
+    "device-viewport--scroll",
+  ],
   "Links that look like buttons": ["button", "primary"],
 };
 

@@ -142,11 +142,12 @@ describe("the tab table is what the inspector renders", () => {
     // group counts when any type of the family lists it.
     for (const type of WIDGET_TYPES) {
       const listed = new Set(
-        WIDGET_TYPES.filter((other) => familyOf(other) === familyOf(type))
-          .flatMap((other) => [
-            ...WIDGET_TABS[other].data,
-            ...WIDGET_TABS[other].style,
-          ]),
+        WIDGET_TYPES.filter(
+          (other) => familyOf(other) === familyOf(type),
+        ).flatMap((other) => [
+          ...WIDGET_TABS[other].data,
+          ...WIDGET_TABS[other].style,
+        ]),
       );
       for (const group of drawnGroups(type))
         expect(listed.has(group), `${type} draws ${group}`).toBe(true);

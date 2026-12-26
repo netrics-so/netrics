@@ -222,8 +222,7 @@ export function HideReview({
   // group.
   const [last, setOutcome] = useState<
     | ({ source: string } & (
-        | { kind: "hidden" }
-        | { kind: "error"; text: string }
+        { kind: "hidden" } | { kind: "error"; text: string }
       ))
     | null
   >(null);
