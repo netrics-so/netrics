@@ -7,7 +7,7 @@ import { Icon } from "@netrics/ui/components/icon";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   RESOURCE_DIMENSION,
@@ -219,13 +219,24 @@ export function HideReview({
   // The outcome of the last Hide: hidden, or the request's error; it
   // stays until the next Hide, a change of the source (another connection
   // or app shows another review, Task 22) or another widget remounts the
-  // group.
+  // group. A change of the source drops it for good, so going back to
+  // the first source does not bring it back; an answer that arrives
+  // after the source changed is not shown.
   const [last, setOutcome] = useState<
     | ({ source: string } & (
         { kind: "hidden" } | { kind: "error"; text: string }
       ))
     | null
   >(null);
+  const [outcomeSource, setOutcomeSource] = useState(source);
+  if (outcomeSource !== source) {
+    setOutcomeSource(source);
+    setOutcome(null);
+  }
+  const current = useRef(source);
+  useEffect(() => {
+    current.current = source;
+  }, [source]);
   const outcome = last?.source === source ? last : null;
   const reviewId = data?.review?.id ?? null;
   const waiting = data === null && loading;
@@ -248,14 +259,15 @@ export function HideReview({
     setOutcome(null);
     try {
       await hideReview(workspaceId, widget.connectionId, reviewId);
-      setOutcome({ kind: "hidden", source });
+      if (current.current === source) setOutcome({ kind: "hidden", source });
       reloadReviews();
     } catch (cause) {
-      setOutcome({
-        kind: "error",
-        text: apiErrorMessage(cause, locale),
-        source,
-      });
+      if (current.current === source)
+        setOutcome({
+          kind: "error",
+          text: apiErrorMessage(cause, locale),
+          source,
+        });
     } finally {
       setHiding(false);
       // The question gives the focus back to the button, which is busy

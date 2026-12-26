@@ -265,7 +265,7 @@ describe("Hide this review: its outcome (fix round 1)", () => {
     expect(region.textContent).toBe("Review hidden.");
   });
 
-  it("Review hidden. goes when the widget's source changes (another review shows)", async () => {
+  it("Review hidden. goes when the widget's source changes (another review shows), also on the way back", async () => {
     await open("Data", {
       [ID(7)]: {
         name: "Second store",
@@ -288,6 +288,23 @@ describe("Hide this review: its outcome (fix round 1)", () => {
     // Another connection: nothing was hidden there.
     await click(byRole("combobox", "Connection", panel()));
     await click(byRole("option", "Second store"));
+    await settle(20);
+    expect(byRole("status", undefined, panel()).textContent).toBe("");
+    // And back: the earlier outcome does not come back (review M1).
+    // The list's close after the first choice may still be running: open
+    // it again until it says so.
+    const connection = byRole("combobox", "Connection", panel());
+    await click(connection);
+    await settle(20);
+    if (connection.getAttribute("aria-expanded") !== "true") {
+      await click(connection);
+      await settle(20);
+    }
+    await click(
+      allByRole("option").find((option) =>
+        option.textContent?.includes("App Store"),
+      )!,
+    );
     await settle(20);
     expect(byRole("status", undefined, panel()).textContent).toBe("");
   });
