@@ -14,6 +14,7 @@ import {
   canvasGroup,
   chooseImageFlyout,
   imageField,
+  inspectorFields,
   openStudio,
   railSlide,
   stateText,
@@ -286,7 +287,12 @@ test("an upload started for widget A, then B, then A again is not applied (#1035
   const widgets = canvasGroup(page, locale).getByRole("button");
   await expect(widgets).toHaveCount(2);
   await widgets.nth(0).click();
-  const field = imageField(page, studio.fields.image.image);
+  // In the tab panel: the panel itself is named "Image" too (an untitled
+  // image widget).
+  const field = inspectorFields(page).getByRole("group", {
+    name: studio.fields.image.image,
+    exact: true,
+  });
   await field
     .getByRole("button", { name: studio.images.change, exact: true })
     .click();
