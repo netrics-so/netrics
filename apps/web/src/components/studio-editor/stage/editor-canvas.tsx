@@ -63,12 +63,6 @@ const HELP_ID = "editor-canvas-help";
 const NO_LABELS: ReadonlyMap<string, UnreadableLabel> = new Map();
 
 /**
- * The canvas height the whole empty state needs (icon, title, sentence
- * and button, with the overlay's padding); below it, its short form.
- */
-const EMPTY_STATE_ROOM = 280;
-
-/**
  * The selected slide on its canvas, with live data, as screens show it
  * (the #220 renderers): the primary format's grid, or (with `layout`) one
  * page of the slide's custom layout in `format` (ADR 0017 section 4). Every widget has a focusable handle on top: a
@@ -470,10 +464,7 @@ export function EditorCanvas({
         {widgets.length === 0 && onAddWidget && !custom ? (
           // A widget being dragged in shows its outline instead.
           outline ? null : (
-            <OverlayEmptyState
-              onAddWidget={onAddWidget}
-              compact={fit !== null && fit.height < EMPTY_STATE_ROOM}
-            />
+            <OverlayEmptyState onAddWidget={onAddWidget} />
           )
         ) : widgets.length === 0 ? (
           <OverlayEmpty>

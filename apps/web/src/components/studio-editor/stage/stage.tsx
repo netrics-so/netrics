@@ -49,7 +49,12 @@ function isTyping(target: EventTarget | null): boolean {
  * it and the status line below it, a custom format, a device preview or
  * the overview, read from the Studio's contexts. The canvas box takes the
  * largest size of its format that fits (`useStageFit`); the canvas inside
- * it is the unchanged surface, as is a preview's device screen. Escape
+ * it is the unchanged surface, as is a preview's device screen. On a
+ * tablet (720 to 1,019 px, the inspector a sheet below the stage) the
+ * lines above and below the canvas give their height to it: the widget
+ * clipboard moves into the head, the rest is said elsewhere (the slide's
+ * name in the sheet's title, its marks in the rail, the look in the
+ * Dashboard tab; Task 20). Escape
  * deselects while the focus is in the stage, never from the inspector,
  * the rail or the bar (call 30).
  */
@@ -205,6 +210,19 @@ export function StageRegion() {
                   }
                 }}
               />
+              {editing && !customFormat ? (
+                // The tablet's clipboard: the status line is not shown there.
+                <span className="hidden shrink-0 phone:max-narrow:flex">
+                  <ClipboardGroup
+                    selected={widget}
+                    clipboard={clipboard.clipboard}
+                    primary
+                    onCopy={clipboard.copy}
+                    onPaste={clipboard.paste}
+                    onDuplicate={clipboard.duplicate}
+                  />
+                </span>
+              ) : null}
             </div>
             {controls ? (
               // The shown format's own controls: a second row of the head
@@ -342,7 +360,7 @@ export function StageRegion() {
               >
                 <div
                   ref={above}
-                  className="min-w-0 pb-1 narrow:pb-2"
+                  className="min-w-0 pb-1 phone:max-narrow:hidden narrow:pb-2"
                   style={lineWidth}
                 >
                   <CanvasLine
@@ -370,7 +388,7 @@ export function StageRegion() {
                 />
                 <div
                   ref={below}
-                  className="min-w-0 pt-1 narrow:pt-2"
+                  className="min-w-0 pt-1 phone:max-narrow:hidden narrow:pt-2"
                   style={lineWidth}
                 >
                   <StatusLine

@@ -1075,6 +1075,35 @@ export const studioDe: Catalog<typeof studioEn> = {
         decrease: "Verringern",
       },
     },
+    // The phone's review mode and its slide sheet (stage 5, Task 20).
+    review: {
+      note: "Um Widgets anzuordnen, öffne das Studio auf einem größeren Bildschirm. Hier kannst du die Vorschau ansehen, umbenennen und Folien einrichten.",
+      format: "Format",
+      preview: "Vorschau",
+      slides: "Folien",
+      editSlide: "Folie {number} bearbeiten",
+      sheetTitle: "Folie {number}",
+      sheetText: "Änderungen landen in deinem Entwurf. Speichern behält sie.",
+      widgetTitles: "Widget-Titel",
+      noWidgets: "Diese Folie hat keine Widgets.",
+      noFilters:
+        "Geteilte Filter richtest du auf einem größeren Bildschirm ein.",
+      nothingToUndo: "Nichts rückgängig zu machen.",
+      nothingToRedo: "Nichts zu wiederholen.",
+      noSlideToPlay: "Es gibt keine Folie zum Abspielen.",
+      heldWidget:
+        "{label} von „{widget}“ ist nicht fertig. Du kannst es auf einem größeren Bildschirm fertigstellen.",
+      heldFormula:
+        "Die Filterformel von „{widget}“ ist nicht angewendet. Du kannst sie auf einem größeren Bildschirm fertigstellen.",
+      heldDashboard:
+        "{label} in den Einstellungen des Dashboards ist nicht fertig. Du kannst es auf einem größeren Bildschirm fertigstellen.",
+      heldSubjectWidget: "{label} von „{widget}“",
+      heldSubjectFormula: "die Filterformel von „{widget}“",
+      discardTextName: "Diesen Text verwerfen: {subject}",
+      discardText: "Diesen Text verwerfen",
+      textDiscarded:
+        "Text verworfen. Das Feld hat wieder seinen gespeicherten Wert.",
+    },
   },
   dashboard: {
     slideShow: "Diashow",

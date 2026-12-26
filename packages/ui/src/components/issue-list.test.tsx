@@ -31,6 +31,52 @@ describe("IssueList", () => {
     expect(group.querySelectorAll("li")[2]!.querySelector("a")).toBeNull();
   });
 
+  it("an item's action is a button under its words, named apart from the same action of another item", async () => {
+    const done: string[] = [];
+    await mount(
+      <IssueList
+        title="Before you continue"
+        items={[
+          { id: "name", label: "Enter a name.", target: "name" },
+          {
+            id: "a",
+            label: "Column of “Sales” is not finished.",
+            action: {
+              label: "Discard this text",
+              name: "Discard this text: Column of “Sales”",
+              onClick: () => done.push("a"),
+            },
+          },
+          {
+            id: "b",
+            label: "Row of “Sales” is not finished.",
+            action: {
+              label: "Discard this text",
+              name: "Discard this text: Row of “Sales”",
+              onClick: () => done.push("b"),
+            },
+          },
+        ]}
+      />,
+    );
+    // One list: one group, three items.
+    expect(document.querySelectorAll('[role="group"]')).toHaveLength(1);
+    const items = document.querySelectorAll("li");
+    expect(items).toHaveLength(3);
+    const buttons = [...document.querySelectorAll("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "Discard this text",
+      "Discard this text",
+    ]);
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Discard this text: Column of “Sales”",
+      "Discard this text: Row of “Sales”",
+    ]);
+    expect(items[1]!.querySelector("a")).toBeNull();
+    await act(async () => buttons[1]!.click());
+    expect(done).toEqual(["b"]);
+  });
+
   it("renders nothing while no item is open", async () => {
     const { container } = await mount(
       <IssueList title="Before you continue" items={[]} />,

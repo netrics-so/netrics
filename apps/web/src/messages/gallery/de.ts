@@ -1010,6 +1010,10 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       scopesError: "Gib mindestens einen Scope ein.",
       nameLabel: "Name",
       nameError: "Gib einen Namen ein.",
+      heldIssue:
+        "Spalte von „Umsatz“ ist nicht fertig. Du kannst es auf einem größeren Bildschirm fertigstellen.",
+      discardText: "Diesen Text verwerfen",
+      discardTextName: "Diesen Text verwerfen: Spalte von „Umsatz“",
       otherIssue: "Zwei Umgebungen haben denselben Namen.",
       before: "Bevor du weitermachst",
     },

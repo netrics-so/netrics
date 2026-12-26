@@ -328,6 +328,17 @@
 }
 
 /*
+ * review: a window below 720 px wide or 540 px high, where an editor that
+ * needs room (the Studio) shows its review mode instead (EDITING_QUERY in
+ * lib/breakpoints.ts is the window it needs; not-review: is that window).
+ */
+@custom-variant review {
+  @media not all and (min-width: theme(--breakpoint-phone)) and (min-height: 540px) {
+    @slot;
+  }
+}
+
+/*
  * A time in a DataTable cell is one unit, never two lines (#1140): a
  * relative time ("2 hours ago") or a date keeps its row one line high.
  * (Before the layouts' block: not one of its switches.)

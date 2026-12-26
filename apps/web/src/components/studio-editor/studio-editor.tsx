@@ -1,5 +1,12 @@
 "use client";
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import type {
   Dashboard,
@@ -15,6 +22,7 @@ import { DashboardDataProvider } from "@/components/studio/dashboard-data-provid
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { STUDIO_INSPECTOR, studioInspectorCookie } from "@/lib/preferences";
+import { UnsavedWorkScope } from "@/lib/leave-guard";
 import { isDirty } from "@/lib/studio-document";
 import { PendingEditsContext } from "@/lib/studio-pending";
 import type { StudioConnection } from "@/lib/studio-widgets";
@@ -34,6 +42,7 @@ import type { StudioDegradableInitial } from "./context/use-studio-catalogs";
 import { useStudioContextValue } from "./context/use-studio-context-value";
 import { useStudioModel } from "./context/use-studio-model";
 import { InspectorRegion, useInspectorTitle } from "./inspector/inspector";
+import { ReviewMode } from "./phone/review-mode";
 import { RailRegion } from "./rail/slide-rail";
 import { useStudioBanner } from "./session/studio-banner";
 import {
@@ -42,6 +51,11 @@ import {
   type InspectorTab,
   type UnfinishedText,
 } from "./session/unfinished-texts";
+import {
+  ReviewModeProvider,
+  useReviewModeState,
+  useReviewModeValue,
+} from "./session/use-review-mode";
 import { useSheetFollow } from "./session/use-sheet-follow";
 import { useStudioSave } from "./session/use-studio-save";
 import { useStudioShortcuts } from "./session/use-studio-shortcuts";
@@ -144,11 +158,16 @@ export function StudioEditor({
     setAddWidgetAsked((count) => count + 1);
   }, []);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  // A guarded layer with typed work in the tree shown holds the switch.
+  const [layerDirty, setLayerDirty] = useState(false);
+  // Review mode lays nothing out: no widget is copied or pasted there.
+  const reviewMode = useReviewModeValue(layerDirty);
+  const review = reviewMode === true;
   // Copy, paste and duplicate add widgets: in the primary format only.
   const clipboard = useWidgetClipboard(
     model.widget,
     dispatch,
-    !playing && format.editing && format.customFormat === null,
+    !playing && !review && format.editing && format.customFormat === null,
   );
 
   // What the regions work with that changes seldom (StudioContext).
@@ -199,7 +218,9 @@ export function StudioEditor({
             filters={state.draft.settings.dataFilters ?? []}
             values={model.filterValues}
           >
-            <StudioFrame />
+            <ReviewModeProvider value={reviewMode}>
+              <StudioFrame onLayerDirty={setLayerDirty} />
+            </ReviewModeProvider>
           </DashboardDataProvider>
         </StudioModelProvider>
       </StudioProvider>
@@ -209,11 +230,23 @@ export function StudioEditor({
 
 /**
  * The Studio on the package's frame: the bar, the one banner, the rail,
- * the stage and the inspector (a bottom sheet from 720 to 1,019 px), the
- * session's leave guard and shortcuts, and the live region the editor's
- * announcements go to.
+ * the stage and the inspector (a bottom sheet from 720 to 1,019 px); below
+ * 720 px wide or 540 px high review mode instead (Task 20); the session's
+ * leave guard and shortcuts, and the live region the editor's
+ * announcements go to, for both.
+ *
+ * Which of the two shows is CSS (the package's `review:` variant), so the
+ * server's paint is right on a phone; the server and the hydrating client
+ * render both, and from then on the client keeps only the one shown
+ * (`useReviewModeState`). Everything the switch must keep (the draft, the
+ * history, the unfinished texts, the sheet's detent) lives above both.
  */
-function StudioFrame() {
+function StudioFrame({
+  onLayerDirty,
+}: {
+  /** A guarded layer inside the tree shown has unsaved work (or not). */
+  onLayerDirty: (dirty: boolean) => void;
+}) {
   const t = useT("studio.editor");
   const rail = useT("studio.rail");
   const bar = useT("studio.bar");
@@ -243,6 +276,8 @@ function StudioFrame() {
   }, []);
   const title = useInspectorTitle();
   const banner = useStudioBanner();
+  const review = useReviewModeState();
+  useFocusAcrossSwitch(review, model.heading);
   return (
     <>
       <StudioLayers />
@@ -251,35 +286,122 @@ function StudioFrame() {
           <span key={state.announcement.id}>{state.announcement.text}</span>
         ) : null}
       </div>
-      <StageFrame
-        bar={<StudioBar chip={unsaved.chip} />}
-        banner={banner}
-        rail={<RailRegion />}
-        stage={<StageRegion />}
-        inspector={<InspectorRegion />}
-        railLabel={rail("title")}
-        stageLabel={t("stage")}
-        inspectorLabel={t("inspector")}
-        railCollapsed={model.railCollapsed}
-        onRailCollapsedChange={model.setRailCollapsed}
-        inspectorCollapsed={model.inspectorCollapsed}
-        onInspectorCollapsedChange={model.setInspectorCollapsed}
-        inspectorWidth={inspectorWidth}
-        onInspectorWidthChange={onInspectorWidthChange}
-        inspectorWidthLimits={INSPECTOR_LIMITS}
-        sheet={sheet}
-        onSheetChange={onSheetChange}
-        sheetTitle={title}
-        labels={{
-          divider: bar("inspectorWidth"),
-          sheetHandle: bar("sheetHandle"),
-          sheetExpand: bar("sheetExpand"),
-          sheetCollapse: bar("sheetCollapse"),
-        }}
-        busy={session.saving}
-      />
+      {/* A guarded layer (a flyout with typed work) inside the tree shown
+          holds the switch until it is clean or closed (fix round 2). */}
+      <UnsavedWorkScope onChange={onLayerDirty}>
+        {review === true ? null : (
+          // Before hydration CSS picks (the first paint); after it, the one
+          // tree kept is the one shown.
+          <div
+            className={review === null ? "contents review:hidden" : "contents"}
+          >
+            <StageFrame
+              bar={<StudioBar chip={unsaved.chip} />}
+              banner={banner}
+              rail={<RailRegion />}
+              stage={<StageRegion />}
+              inspector={<InspectorRegion />}
+              railLabel={rail("title")}
+              stageLabel={t("stage")}
+              inspectorLabel={t("inspector")}
+              railCollapsed={model.railCollapsed}
+              onRailCollapsedChange={model.setRailCollapsed}
+              inspectorCollapsed={model.inspectorCollapsed}
+              onInspectorCollapsedChange={model.setInspectorCollapsed}
+              inspectorWidth={inspectorWidth}
+              onInspectorWidthChange={onInspectorWidthChange}
+              inspectorWidthLimits={INSPECTOR_LIMITS}
+              sheet={sheet}
+              onSheetChange={onSheetChange}
+              sheetTitle={title}
+              labels={{
+                divider: bar("inspectorWidth"),
+                sheetHandle: bar("sheetHandle"),
+                sheetExpand: bar("sheetExpand"),
+                sheetCollapse: bar("sheetCollapse"),
+              }}
+              busy={session.saving}
+            />
+          </div>
+        )}
+        {review === false ? null : (
+          <ReviewMode
+            chip={unsaved.chip}
+            banner={banner}
+            className={review === null ? "hidden review:flex" : "flex"}
+          />
+        )}
+      </UnsavedWorkScope>
       {unsaved.dialog}
       {session.confirmation.dialog}
     </>
   );
+}
+
+/**
+ * The focus across the switch into review mode and back (Review Focus 1;
+ * fix round 1, I1): the tree left unmounts and the focus would fall to
+ * the body. It goes to the same field in the new tree when there is one
+ * (by its id: a slide's duration, a slide's row), else to the new tree's
+ * heading (the page's h1, which `heading` holds for the tree shown).
+ */
+function useFocusAcrossSwitch(
+  review: boolean | null,
+  heading: { current: HTMLHeadingElement | null },
+) {
+  // The element that last had the focus; forgotten when the focus leaves
+  // it for nothing while it is still in the page (a press on a blank
+  // spot), so a switch long after does not give it back.
+  const last = useRef<Element | null>(null);
+  useEffect(() => {
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    const onFocusIn = (event: FocusEvent) => {
+      last.current = event.target instanceof Element ? event.target : null;
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget !== null) return;
+      const left = event.target;
+      // A removal (the switch) takes the element out of the page: then it
+      // is not connected any more once the event is over.
+      if (pending) clearTimeout(pending);
+      pending = setTimeout(() => {
+        if (
+          left instanceof Element &&
+          left.isConnected &&
+          last.current === left &&
+          (document.activeElement === document.body ||
+            document.activeElement === null)
+        )
+          last.current = null;
+      }, 0);
+    };
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+      if (pending) clearTimeout(pending);
+    };
+  }, []);
+  const shown = useRef(review);
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = review;
+    // From "both trees" (hydrating) too: the re-render after hydration
+    // and a resize can land in one commit (a slow machine).
+    if (review === null || before === review) return;
+    const left = last.current;
+    // Only when the switch took the focus away with the tree it left (on
+    // a page load nothing had it: nothing to give back).
+    if (!left || left.isConnected) return;
+    // A focus that survived the switch (in a layer above both trees) stays.
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    const same = left.id ? document.getElementById(left.id) : null;
+    if (same instanceof HTMLElement) {
+      same.focus();
+      if (document.activeElement === same) return;
+    }
+    heading.current?.focus();
+  }, [review, heading]);
 }

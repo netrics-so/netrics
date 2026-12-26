@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
@@ -268,6 +269,50 @@ export function StageFrame(props: StageFrameProps): ReactElement {
 
   const value = useMemo(() => ({ layout, compactRail }), [layout, compactRail]);
 
+  // The element in the frame that last had the focus, kept while the
+  // browser drops the focus because the breakpoint's CSS hid it (a
+  // collapsed region at the new width): that CSS applies before the
+  // frame hears of the change. Left for nothing while it still showed (a
+  // press on an empty spot), or for something outside the frame, it is
+  // forgotten. A caller's own focus handlers still run (fix round 1, M1).
+  const lastFocus = useRef<HTMLElement | null>(null);
+  const own = native as {
+    onFocus?: (event: FocusEvent<HTMLDivElement>) => void;
+    onBlur?: (event: FocusEvent<HTMLDivElement>) => void;
+  };
+  const onFocusIn = (event: FocusEvent<HTMLDivElement>) => {
+    own.onFocus?.(event);
+    lastFocus.current = event.target as HTMLElement;
+  };
+  const onFocusOut = (event: FocusEvent<HTMLDivElement>) => {
+    own.onBlur?.(event);
+    const element = event.target as HTMLElement;
+    const next = event.relatedTarget as Node | null;
+    if (next !== null) {
+      if (!rootRef.current?.contains(next)) lastFocus.current = null;
+      return;
+    }
+    const showing =
+      typeof element.checkVisibility === "function"
+        ? element.checkVisibility()
+        : true;
+    if (showing) lastFocus.current = null;
+  };
+  // A region opened for the focus it held gets it back once it shows.
+  const refocus = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const element = refocus.current;
+    if (!element) return;
+    if (
+      (railCollapsed && railRef.current?.contains(element)) ||
+      (inspectorCollapsed && asideRef.current?.contains(element))
+    )
+      return;
+    refocus.current = null;
+    if (element.isConnected && document.activeElement !== element)
+      element.focus();
+  }, [railCollapsed, inspectorCollapsed]);
+
   // A region the frame hides as the window crosses a breakpoint never
   // takes the focus (and a half-typed field) with it: a collapsed rail or
   // inspector holding the focus opens again (the tablet showed it, the
@@ -277,8 +322,14 @@ export function StageFrame(props: StageFrameProps): ReactElement {
   useLayoutEffect(() => {
     if (shown.current === layout) return;
     shown.current = layout;
-    const active = document.activeElement;
-    if (!active || active === document.body) return;
+    // A focus kept for a region that did not open is not given later.
+    refocus.current = null;
+    // Dropped by the browser as the region hid: its last focus, which
+    // gets the focus back once its region opens.
+    const focused = document.activeElement;
+    const dropped = !focused || focused === document.body;
+    const active = dropped ? lastFocus.current : focused;
+    if (!active?.isConnected) return;
     if (
       layout !== "wide" &&
       active.getAttribute("data-slot") === "stage-frame-handle" &&
@@ -286,10 +337,14 @@ export function StageFrame(props: StageFrameProps): ReactElement {
     )
       asideRef.current.focus();
     if (layout !== "wide" && layout !== "narrow") return;
+    const reopen = (change: (collapsed: boolean) => void) => {
+      if (dropped) refocus.current = active as HTMLElement;
+      change(false);
+    };
     if (railCollapsed && railRef.current?.contains(active))
-      onRailCollapsedChange(false);
+      reopen(onRailCollapsedChange);
     if (inspectorCollapsed && asideRef.current?.contains(active))
-      onInspectorCollapsedChange(false);
+      reopen(onInspectorCollapsedChange);
   }, [
     layout,
     railCollapsed,
@@ -429,6 +484,8 @@ export function StageFrame(props: StageFrameProps): ReactElement {
         data-slot="stage-frame"
         data-layout={layout}
         aria-busy={busy || undefined}
+        onFocus={onFocusIn}
+        onBlur={onFocusOut}
         style={style}
         className={cn(
           "group/frame flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden [container-type:size]",

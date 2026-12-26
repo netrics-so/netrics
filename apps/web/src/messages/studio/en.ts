@@ -1054,6 +1054,33 @@ export const studioEn = {
         decrease: "Decrease",
       },
     },
+    // The phone's review mode and its slide sheet (stage 5, Task 20).
+    review: {
+      note: "To arrange widgets, open the Studio on a larger screen. Here you can preview, rename and set up slides.",
+      format: "Format",
+      preview: "Preview",
+      slides: "Slides",
+      editSlide: "Edit slide {number}",
+      sheetTitle: "Slide {number}",
+      sheetText: "Changes go into your draft. Save keeps them.",
+      widgetTitles: "Widget titles",
+      noWidgets: "This slide has no widgets.",
+      noFilters: "Shared filters are set up on a larger screen.",
+      nothingToUndo: "Nothing to undo.",
+      nothingToRedo: "Nothing to redo.",
+      noSlideToPlay: "There is no slide to play.",
+      heldWidget:
+        "{label} of “{widget}” is not finished. You can finish it on a larger screen.",
+      heldFormula:
+        "The filter formula of “{widget}” is not applied. You can finish it on a larger screen.",
+      heldDashboard:
+        "{label} in the dashboard's settings is not finished. You can finish it on a larger screen.",
+      heldSubjectWidget: "{label} of “{widget}”",
+      heldSubjectFormula: "the filter formula of “{widget}”",
+      discardTextName: "Discard this text: {subject}",
+      discardText: "Discard this text",
+      textDiscarded: "Text discarded. The field has its saved value again.",
+    },
   },
   dashboard: {
     slideShow: "slide show",

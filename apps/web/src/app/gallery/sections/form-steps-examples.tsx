@@ -6,7 +6,10 @@ import { Actions } from "@netrics/ui/components/actions";
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
-import { IssueList } from "@netrics/ui/components/issue-list";
+import {
+  IssueList,
+  type IssueListItem,
+} from "@netrics/ui/components/issue-list";
 
 /**
  * "Before you continue" whose fields are not all in sight: the Name field
@@ -68,5 +71,43 @@ export function IssueListRevealExample({
         }}
       />
     </div>
+  );
+}
+
+/**
+ * "Before you continue" with an item that has no field but an action
+ * (Task 20): its words and a small button under them; pressing it drops
+ * the item, as the Studio's "Discard this text" does.
+ */
+export function IssueListActionExample({
+  title,
+  items,
+  held,
+}: {
+  title: string;
+  items: IssueListItem[];
+  held: { id: string; label: string; action: string; name: string };
+}) {
+  const [discarded, setDiscarded] = useState(false);
+  return (
+    <IssueList
+      title={title}
+      items={[
+        ...items,
+        ...(discarded
+          ? []
+          : [
+              {
+                id: held.id,
+                label: held.label,
+                action: {
+                  label: held.action,
+                  name: held.name,
+                  onClick: () => setDiscarded(true),
+                },
+              },
+            ]),
+      ]}
+    />
   );
 }

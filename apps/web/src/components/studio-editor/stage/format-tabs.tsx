@@ -116,7 +116,10 @@ export function FormatTabs({
                         {status.target === "scroll" ? ", " : ` ${ratio}, `}
                       </span>
                     </span>
-                    <span className="text-xs leading-4 font-normal text-ink-muted">
+                    {/* Below 1,020 px one line: the canvas above the
+                        sheet keeps the height (Task 20); the words stay
+                        in the tab's name. */}
+                    <span className="text-xs leading-4 font-normal text-ink-muted max-narrow:sr-only">
                       {layout}
                     </span>
                   </span>

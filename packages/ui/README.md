@@ -253,8 +253,12 @@ so on. Utilities of our own:
 ring inside a box that must not paint beyond itself),
 `field-focus` and `field-invalid` (form control borders), `eyebrow` (small
 uppercase group headings), the `dark:` variant, which follows
-`data-theme`, and the `tile-compact:` variant (a StatTile's parts in a
-compact StatTileGroup, below 720 px).
+`data-theme`, the `tile-compact:` variant (a StatTile's parts in a
+compact StatTileGroup, below 720 px), and the `review:` variant (with
+`not-review:`): a window narrower than 720 px or lower than 540 px,
+where an editor that needs room (the Studio) shows its review mode
+instead; `EDITING_QUERY` and `REVIEW_HEIGHT` in `src/lib/breakpoints.ts`
+are the same window for behaviour (`matchMedia`).
 
 Text contrast is at least 4.5:1 in both themes; `tokens.test.ts` checks
 the pairs. A token change is a change to every screen: run the visual
@@ -539,6 +543,11 @@ container and how baselines are made.
   modifier key is the browser's. 44 px high on phones. With no items it
   renders nothing, so it goes as the last item is fixed. Put each item's
   issue at its field too (Field's `error`): the list is the overview.
+  An item may carry an `action` (`label`, `onClick`, and `name` when
+  several items carry the same action: its accessible name, which
+  contains `label`): a small secondary button under its words, for an
+  issue that has no field on the screen but can be settled there (the
+  Studio's "Discard this text" in review mode); such an item is no link.
   The gallery's "form-steps" section shows a field in a closed part.
 - `ColorField` is a colour as a swatch and its hex code: the native
   colour picker in a 44 × 44 px swatch (`pickerLabel` names it) joined to

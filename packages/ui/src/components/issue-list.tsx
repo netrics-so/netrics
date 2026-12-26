@@ -6,6 +6,7 @@ import { cn } from "#lib/cn";
 import { FOCUSABLE, focusables } from "#lib/focusable";
 import type { NativeAttributes } from "#lib/native";
 
+import { Button } from "./button";
 import { Icon } from "./icon";
 
 export type IssueListItem = {
@@ -18,6 +19,14 @@ export type IssueListItem = {
    * moves the focus to that control (click or Enter).
    */
   target?: string;
+  /**
+   * One thing the person can do about it right here (Task 20: "Discard
+   * this text" for a text no field on this screen can reach): a small
+   * secondary button under the label. `name` is its accessible name when
+   * several items carry the same action; it contains `label` ("Discard
+   * this text: Column of “Sales”").
+   */
+  action?: { label: string; name?: string; onClick: () => void };
 };
 
 export type IssueListProps = {
@@ -83,7 +92,8 @@ function focusWhenShown(target: string, frames = REVEAL_FRAMES) {
 /**
  * What still keeps a form or a wizard step from being complete (plan
  * Task 22): a quiet box under the form, its title, then one line per
- * open item. An item with a `target` is a link to its field: a click or
+ * open item. An item with an `action` says it and offers that button
+ * under its words (no link). An item with a `target` is a link to its field: a click or
  * Enter calls `onReveal` and moves the focus there, and never changes
  * the URL or the history (also when the field cannot take the focus).
  * The link's `href` is the field's fragment, so it works without script;
@@ -144,7 +154,21 @@ export function IssueList({
               data-slot="issue-list-item"
               className="break-words"
             >
-              {item.target ? (
+              {item.action ? (
+                <span className="flex min-w-0 flex-col items-start gap-1.5">
+                  <span>{item.label}</span>
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    {...(item.action.name
+                      ? { "aria-label": item.action.name }
+                      : {})}
+                    onClick={item.action.onClick}
+                  >
+                    {item.action.label}
+                  </Button>
+                </span>
+              ) : item.target ? (
                 <a
                   href={`#${item.target}`}
                   onClick={follow(item.target)}

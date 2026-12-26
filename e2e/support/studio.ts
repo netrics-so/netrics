@@ -710,3 +710,101 @@ export async function addRowsColumn(
 ): Promise<void> {
   await chooseAsking(page, addColumnField(page, locale), field);
 }
+
+// ── Task 20: the tablet's sheet, touch, and the phone's review mode ─────
+
+/** The inspector as a region (the tablet's bottom sheet below 1,020 px). */
+export function inspectorRegion(page: Page, locale: Locale): Locator {
+  return page.getByRole("complementary", {
+    name: studio(locale).editor.inspector,
+    exact: true,
+  });
+}
+
+/** The tablet sheet's handle: it cycles peek, half and full. */
+export function sheetHandle(page: Page, locale: Locale): Locator {
+  return page.getByRole("button", {
+    name: studio(locale).bar.sheetHandle,
+    exact: true,
+  });
+}
+
+/** The widget inspector's Title field (open on a selected widget). */
+export function widgetTitleField(page: Page, locale: Locale): Locator {
+  return studioInspector(page).getByRole("textbox", {
+    name: new RegExp(`^${escapeText(studio(locale).widgetPanel.title)}`),
+  });
+}
+
+/**
+ * Opens the Studio where it shows review mode (a phone, a short window)
+ * and waits until its bar answers: More is hydrated (Save shows there only
+ * when there is something to save).
+ */
+export async function openReview(
+  page: Page,
+  workspaceId: string,
+  dashboardId: string,
+  locale: Locale,
+): Promise<void> {
+  await gotoReady(
+    page,
+    `/workspaces/${workspaceId}/dashboards/${dashboardId}/studio`,
+  );
+  await hydrated(moreButton(page, locale));
+}
+
+/** Review mode's note: arranging widgets needs a larger screen. */
+export function reviewNote(page: Page, locale: Locale): Locator {
+  return page.getByText(studio(locale).review.note, { exact: true });
+}
+
+/** Review mode's list of slides. */
+export function reviewSlides(page: Page, locale: Locale): Locator {
+  return page.getByRole("list", {
+    name: studio(locale).review.slides,
+    exact: true,
+  });
+}
+
+/** A slide row's "Edit slide 3" in review mode. */
+export function editSlideButton(
+  page: Page,
+  locale: Locale,
+  number: number,
+): Locator {
+  return reviewSlides(page, locale).getByRole("button", {
+    name: studio(locale).review.editSlide.replace("{number}", String(number)),
+    exact: true,
+  });
+}
+
+/** The slide sheet of review mode ("Slide 3"). */
+export function slideSheet(
+  page: Page,
+  locale: Locale,
+  number: number,
+): Locator {
+  return page.getByRole("dialog", {
+    name: studio(locale).review.sheetTitle.replace("{number}", String(number)),
+    exact: true,
+  });
+}
+
+/** The rail's scrolling region (the slides' navigation landmark). */
+export function railScroller(page: Page, locale: Locale): Locator {
+  return page.getByRole("navigation", {
+    name: studio(locale).rail.title,
+    exact: true,
+  });
+}
+
+/** A layer's "Done" (the slide sheet's). */
+export function doneButton(layer: Locator, locale: Locale): Locator {
+  return layer.getByRole("button", { name: common(locale).done, exact: true });
+}
+
+/** The Studio's heading (the dashboard's name), in the bar shown. */
+export function studioHeading(page: Page): Locator {
+  return studioBar(page).getByRole("heading", { level: 1 });
+}

@@ -989,6 +989,10 @@ export const galleryEn = {
       scopesError: "Enter at least one scope.",
       nameLabel: "Name",
       nameError: "Enter a name.",
+      heldIssue:
+        "Column of “Sales” is not finished. You can finish it on a larger screen.",
+      discardText: "Discard this text",
+      discardTextName: "Discard this text: Column of “Sales”",
       otherIssue: "Two environments have the same name.",
       before: "Before you continue",
     },

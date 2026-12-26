@@ -40,8 +40,9 @@ function FieldShape() {
  * own skeleton, so nothing jumps when the editor arrives: the bar with a
  * name and the buttons' shapes, a rail of three slide thumbnails, a 16:9
  * picture in the stage, the inspector's title and four fields. Below
- * 720 px the review mode's shape (Task 20): the bar, the note, the format,
- * the preview and three slide rows. One busy region named "Loading the
+ * 720 px wide or 540 px high (the package's `review:` variant, as the
+ * Studio) the review mode's shape (Task 20): the bar, the note, the
+ * format, the preview and three slide rows. One busy region named "Loading the
  * Studio" by its one heading (visually hidden); nothing in it takes the
  * focus. It streams after
  * `layout.tsx` has answered (a 404 never shows it).
@@ -64,7 +65,7 @@ export default function StudioLoading() {
         <h1 id={heading} className="sr-only">
           {t("loading")}
         </h1>
-        <div inert className="flex min-h-0 flex-1 flex-col max-phone:hidden">
+        <div inert className="flex min-h-0 flex-1 flex-col review:hidden">
           <StageFrame
             bar={
               // The real bar's shapes in its order and widths (bar/studio-bar.tsx),
@@ -134,7 +135,7 @@ export default function StudioLoading() {
             }}
           />
         </div>
-        <div className="flex flex-col gap-4 phone:hidden">
+        <div className="flex flex-col gap-4 not-review:hidden">
           <div className="flex h-14 items-center gap-3 border-b border-line px-4">
             <ButtonShape className="w-8" />
             <Skeleton className="h-5 w-40" />

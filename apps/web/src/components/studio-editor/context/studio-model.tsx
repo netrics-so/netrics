@@ -69,3 +69,11 @@ export function useStudioModelContext(): StudioModelValue {
     throw new Error("useStudioModelContext() outside a StudioModelProvider");
   return value;
 }
+
+/**
+ * The Studio's draft and session, or null outside StudioModelProvider
+ * (a part that also renders on its own, as the problems list in a test).
+ */
+export function useOptionalStudioModel(): StudioModelValue | null {
+  return useContext(StudioModelContext);
+}
