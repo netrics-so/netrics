@@ -37,9 +37,16 @@ import { pageVariants, useSize, type Variant } from "./variants.ts";
 const studio = (v: Variant) =>
   (v.locale === "de" ? studioDe : studioEn).studio as typeof studioEn.studio;
 
-/** axe waits on timers the paused clock stops (a state's check variant). */
+/**
+ * axe waits on timers the paused clock stops: the clock runs again where
+ * checkAreaPage runs axe (the state's check variant, and every light
+ * phone).
+ */
 async function resumeForChecks(page: Page, v: Variant, check: string) {
-  if (test.info().project.name === "chromium" && v.id === check)
+  if (
+    test.info().project.name === "chromium" &&
+    (v.id === check || (v.size.name === "phone" && v.theme === "light"))
+  )
     await page.clock.resume();
 }
 
@@ -65,10 +72,11 @@ test.describe("studio-tablet-sheet-full", () => {
         // The handle keeps the focus ring out of the picture.
         await handle.blur();
         await resumeForChecks(page, v, "tablet-en-light");
+        // No mask: the canvas's clock is behind the sheet, out of sight
+        // (a mask would paint over the sheet).
         await checkAreaPage(page, "studio-tablet-sheet-full", v, {
           window: true,
           target: inspectorRegion(page, v.locale),
-          mask: studioMasks(page),
           axeExclude: SURFACE_AXE_EXCLUDE,
         });
       });
