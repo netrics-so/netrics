@@ -351,15 +351,30 @@ function useFocusAcrossSwitch(
     shown.current = review;
     if (before === null || review === null || before === review) return;
     const left = last.current;
-    const active = document.activeElement;
     // Only when the switch took the focus away with the tree it left.
     if (!left || left.isConnected) return;
-    if (active && active !== document.body) return;
-    const same = left.id ? document.getElementById(left.id) : null;
-    if (same instanceof HTMLElement) {
-      same.focus();
-      if (document.activeElement === same) return;
-    }
-    heading.current?.focus();
+    const lost = () => {
+      const active = document.activeElement;
+      return !active || active === document.body || !active.isConnected;
+    };
+    const restore = () => {
+      const same = left.id ? document.getElementById(left.id) : null;
+      if (same instanceof HTMLElement) {
+        same.focus();
+        if (document.activeElement === same) return;
+      }
+      heading.current?.focus();
+    };
+    if (lost()) restore();
+    // The browser, or a part closing with the old tree, may drop the
+    // focus a moment later (a slower machine): a few frames more.
+    let frames = 10;
+    let id = 0;
+    const check = () => {
+      if (lost()) restore();
+      if (--frames > 0) id = requestAnimationFrame(check);
+    };
+    id = requestAnimationFrame(check);
+    return () => cancelAnimationFrame(id);
   }, [review, heading]);
 }
