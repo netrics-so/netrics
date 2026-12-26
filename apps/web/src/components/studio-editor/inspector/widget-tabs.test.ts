@@ -135,6 +135,24 @@ describe("the tab table is what the inspector renders", () => {
           );
   });
 
+  it("every group a family draws is listed in a tab of one of its types", () => {
+    // The other direction (Task 22, from Task 17's re-review 2, m5): a
+    // group nobody lists would never show. A family shared by several
+    // types (metric, line, bar and table) draws the union of theirs, so a
+    // group counts when any type of the family lists it.
+    for (const type of WIDGET_TYPES) {
+      const listed = new Set(
+        WIDGET_TYPES.filter((other) => familyOf(other) === familyOf(type))
+          .flatMap((other) => [
+            ...WIDGET_TABS[other].data,
+            ...WIDGET_TABS[other].style,
+          ]),
+      );
+      for (const group of drawnGroups(type))
+        expect(listed.has(group), `${type} draws ${group}`).toBe(true);
+    }
+  });
+
   it("the Style tab has fields exactly when the table gives it groups", () => {
     for (const type of WIDGET_TYPES)
       expect(hasWidgetFields(type, "style"), type).toBe(
