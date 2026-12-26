@@ -948,7 +948,7 @@ section `editor-parts` shows each state.
   says what it does in a few words: a tooltip on hover and keyboard
   focus while it is enabled (with the `Kbd` of its `shortcut`, if any),
   and its accessible description, so the words are never in the tooltip
-  only. Not with `asChild`.
+  only. Not with `asChild` (an error in development).
 - A `Button` or `IconButton` that becomes disabled with a reason, or
   enabled again, stays the same element: the focus stays on it (Save
   while saving, Undo while a save runs).

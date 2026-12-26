@@ -422,9 +422,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       removePage: "Seite {page} entfernen",
       pagesFull: "Ein Layout hat höchstens {count} Seiten.",
       pageEmpty: "Nur eine leere Seite lässt sich entfernen.",
-      hideIn: "In {ratio} ausblenden",
-      moveToPage: "Auf Seite verschieben",
-      looksGood: "Passt so",
       looksGoodAll: "Passt so für alle",
       reviewNote:
         "{count, plural, one {# Widget wurde für dich platziert. Prüf es.} other {# Widgets wurden für dich platziert. Prüf sie.}}",
