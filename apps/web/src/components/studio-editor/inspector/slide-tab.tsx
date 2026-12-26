@@ -59,6 +59,7 @@ export function SlideTab({
   onShowFilters?: () => void;
 }) {
   const t = useT("studio.slideTab");
+  const review = useT("studio.review");
   const rail = useT("studio.rail");
   const inspector = useT("studio.inspector");
   const { workspaceId, dashboardId } = useStudio();
@@ -202,7 +203,8 @@ export function SlideTab({
         ) : (
           <div className="flex min-w-0 flex-col items-start gap-2">
             <p className="m-0 text-[13px] leading-5 text-ink-muted">
-              {t("noFilters")}
+              {/* Review mode has no Filters tab (fix round 1, M4). */}
+              {onShowFilters ? t("noFilters") : review("noFilters")}
             </p>
             {onShowFilters ? (
               <Button

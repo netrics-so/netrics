@@ -369,12 +369,12 @@ describe("in the stage (Task 11)", () => {
     expect(short!.textContent).toBe("This slide is emptyAdd widget");
     expect(short!.className).toContain("hidden");
     expect(short!.className).toContain(
-      "[@container_canvas-empty_(height<280px)]:flex",
+      "[@container_canvas-empty_(height<264px)]:flex",
     );
     // The whole empty state, hidden there.
     expect(whole!.querySelector('[data-slot="empty-state"]')).not.toBeNull();
     expect(whole!.className).toContain(
-      "[@container_canvas-empty_(height<280px)]:hidden",
+      "[@container_canvas-empty_(height<264px)]:hidden",
     );
   });
 

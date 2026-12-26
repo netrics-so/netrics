@@ -273,18 +273,30 @@ export function StageFrame(props: StageFrameProps): ReactElement {
   // browser drops the focus because the breakpoint's CSS hid it (a
   // collapsed region at the new width): that CSS applies before the
   // frame hears of the change. Left for nothing while it still showed (a
-  // press on an empty spot), it is forgotten.
+  // press on an empty spot), or for something outside the frame, it is
+  // forgotten. A caller's own focus handlers still run (fix round 1, M1).
   const lastFocus = useRef<HTMLElement | null>(null);
+  const own = native as {
+    onFocus?: (event: FocusEvent<HTMLDivElement>) => void;
+    onBlur?: (event: FocusEvent<HTMLDivElement>) => void;
+  };
   const onFocusIn = (event: FocusEvent<HTMLDivElement>) => {
+    own.onFocus?.(event);
     lastFocus.current = event.target as HTMLElement;
   };
   const onFocusOut = (event: FocusEvent<HTMLDivElement>) => {
+    own.onBlur?.(event);
     const element = event.target as HTMLElement;
+    const next = event.relatedTarget as Node | null;
+    if (next !== null) {
+      if (!rootRef.current?.contains(next)) lastFocus.current = null;
+      return;
+    }
     const showing =
       typeof element.checkVisibility === "function"
         ? element.checkVisibility()
         : true;
-    if (event.relatedTarget === null && showing) lastFocus.current = null;
+    if (showing) lastFocus.current = null;
   };
   // A region opened for the focus it held gets it back once it shows.
   const refocus = useRef<HTMLElement | null>(null);
@@ -310,6 +322,8 @@ export function StageFrame(props: StageFrameProps): ReactElement {
   useLayoutEffect(() => {
     if (shown.current === layout) return;
     shown.current = layout;
+    // A focus kept for a region that did not open is not given later.
+    refocus.current = null;
     // Dropped by the browser as the region hid: its last focus, which
     // gets the focus back once its region opens.
     const focused = document.activeElement;

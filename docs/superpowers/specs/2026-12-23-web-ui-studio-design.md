@@ -1601,11 +1601,17 @@ call). Which of the two shows is CSS, the package's `review:` variant
 (`not all and (min-width: 720px) and (min-height: 540px)`; its window
 is `EDITING_QUERY` in `src/lib/breakpoints.ts`), so the first paint is
 right: the server and the hydrating client render both, and from then on
-the client keeps only the one shown (`useReviewMode()` decides that and
-other behaviour only: no widget clipboard in review mode, problem links
-to the slide rows). The draft, the history and the unfinished-text
-registry live above both, so crossing the line mid-edit loses nothing;
-the loading skeleton has the review mode's shape by the same variant.
+the client keeps only the one shown (decided once per Studio, read with
+`useReviewMode()`; it also decides behaviour: no widget clipboard in
+review mode, problem links to the slide rows). The width rule is
+immediate; the height rule waits while a text field has the focus (an
+on-screen keyboard or a window made short while someone types keeps the
+editor) and applies once the focus leaves it. The draft, the history and
+the unfinished-text registry live above both, so crossing the line
+mid-edit loses nothing, and the focus does not vanish: it goes to the
+same field in the new tree when there is one (by its id, as a slide's
+duration), else to the new tree's heading. The loading skeleton has the
+review mode's shape by the same variant.
 
 What is on the screen, in one column:
 
@@ -1618,7 +1624,8 @@ What is on the screen, in one column:
    screen. Here you can preview, rename and set up slides." The banner
    slot (priorities 1 to 5) sits under it when needed.
 3. **Filter bar**: the rebuilt bar in its phone form (one "Filters"
-   button, below).
+   button, below); in a window that is wide but lower than 540 px it
+   keeps its row of buttons (its form follows the width only).
 4. **Format**: `Select` "Format" (TV, Portrait, …, Phone; Phone is the
    scroll view), and a page stepper when the format pages the slide.
 5. **Preview**: the selected slide in the chosen format, read-only,
@@ -1635,6 +1642,20 @@ type icon and name and a `Field` with its title `Input` (placeholder the
 default label, the fit warning under it). "Done" closes it; the changes
 are in the draft (not saved until Save, as on the desktop), so the
 flyout is not dirty on its own: the Studio's leave guard covers them.
+"Edit slide 3" also selects the slide, so the preview shows it. Without
+shared filters the Scope says "Shared filters are set up on a larger
+screen."
+
+Save's refusal in review mode: a problem or a held text whose field the
+slide sheet has leads to the slide's row. A text held in a field review
+mode does not have (a widget's data, format or layout field, a filter
+formula, the Dashboard tab) says what and where it is and that it can be
+finished on a larger screen ("Column of “Sales” is not finished. You can
+finish it on a larger screen."; "The filter formula of “Sales” is not
+applied. …"; "Name in the dashboard's settings is not finished. …"),
+with a button "Discard this text", which drops only that text (the field
+returns to its stored value; announced, not in the history, so not
+undone by Undo), so Save is never blocked on a phone without a way out.
 
 Not on a phone (each says why where a person would look for it): adding,
 removing, duplicating and reordering slides; adding, moving, resizing,

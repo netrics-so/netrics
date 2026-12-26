@@ -2,17 +2,23 @@
 
 import { useSyncExternalStore, type ReactElement } from "react";
 
+import { Button } from "@netrics/ui/components/button";
 import {
   IssueList,
   type IssueListItem,
 } from "@netrics/ui/components/issue-list";
 
-import type { StudioProblem } from "@/lib/studio-document";
+import { useT } from "@/lib/i18n/client";
+import { widgetName, type StudioProblem } from "@/lib/studio-document";
 
 import { useStudio } from "../context/studio-context";
 import { useOptionalStudioModel } from "../context/studio-model";
 import { useReviewMode } from "../session/use-review-mode";
-import type { InspectorTab, UnfinishedText } from "../session/unfinished-texts";
+import {
+  isFormulaDraft,
+  type InspectorTab,
+  type UnfinishedText,
+} from "../session/unfinished-texts";
 import { slideTargetId, widgetTargetId } from "../studio-targets";
 
 const noItems: readonly UnfinishedText[] = [];
@@ -64,7 +70,10 @@ export function StudioProblems({
     () => noItems,
   );
   const review = useReviewMode();
-  const slides = useOptionalStudioModel()?.draft?.slides ?? [];
+  const words = useT("studio.review");
+  const { locale } = useStudio();
+  const model = useOptionalStudioModel();
+  const slides = model?.draft?.slides ?? [];
   /** Review mode's target: the row of the slide that holds it. */
   const rowOf = (slideId: string | null, widgetId: string | null) => {
     const slide =
@@ -86,18 +95,32 @@ export function StudioProblems({
       };
     }),
     ...(review
-      ? extra.map(({ target: field, ...item }) => {
+      ? extra.flatMap(({ target: field, ...item }) => {
           const entry = (held ?? entries).find(
             (candidate) => candidate.fieldId === field,
           );
+          // Out of reach here: listed below with its way out.
+          if (entry && !reachableInReview(entry)) return [];
           const target = entry
             ? rowOf(entry.slideId, entry.widgetId)
             : undefined;
-          return target ? { ...item, target } : item;
+          return [target ? { ...item, target } : item];
         })
       : extra),
   ];
-  if (items.length === 0) return null;
+  // Review mode (fix round 1, I2): a held text whose field review mode
+  // does not have (a widget's data, format or layout field, a filter
+  // formula, the Dashboard tab) says what and where it is, that a larger
+  // screen finishes it, and offers to discard just that text, so Save is
+  // never blocked without a way out on a phone.
+  const outOfReach = review
+    ? (held ?? entries).filter(
+        (entry) =>
+          !reachableInReview(entry) &&
+          extra.some((item) => item.id === `unfinished:${entry.key}`),
+      )
+    : [];
+  if (items.length === 0 && outOfReach.length === 0) return null;
 
   const reveal = (
     slideId: string | null,
@@ -123,5 +146,64 @@ export function StudioProblems({
     const entry = (held ?? entries).find((item) => item.fieldId === target);
     if (entry) reveal(entry.slideId, entry.widgetId, entry.tab);
   };
-  return <IssueList title={title} items={items} onReveal={onReveal} />;
+  const where = (entry: UnfinishedText) => {
+    const widget = slides
+      .flatMap((slide) => slide.widgets)
+      .find((candidate) => candidate.id === entry.widgetId);
+    const name = widget ? widgetName(widget, locale) : entry.label;
+    if (isFormulaDraft(entry)) return words("heldFormula", { widget: name });
+    if (entry.widgetId)
+      return words("heldWidget", { label: entry.label, widget: name });
+    return words("heldDashboard", { label: entry.label });
+  };
+  const discard = (entry: UnfinishedText) => {
+    unfinished.clear(entry.key);
+    dispatch({ type: "announce", text: words("textDiscarded") });
+    // The button goes with its item: the focus to the page's heading.
+    model?.heading.current?.focus();
+  };
+  const list =
+    items.length > 0 ? (
+      <IssueList title={title} items={items} onReveal={onReveal} />
+    ) : null;
+  if (outOfReach.length === 0) return list;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      {list}
+      <ul
+        aria-label={title}
+        className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] leading-5 text-ink"
+      >
+        {outOfReach.map((entry) => (
+          <li
+            key={entry.key}
+            className="flex min-w-0 flex-col items-start gap-1.5 rounded-card bg-subtle px-3.5 py-3"
+          >
+            <p className="m-0 break-words">{where(entry)}</p>
+            <Button
+              size="small"
+              variant="secondary"
+              onClick={() => discard(entry)}
+            >
+              {words("discardText")}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Whether review mode has the field of a held text: a slide's own field
+ * (in the slide sheet). A widget's fields but the title, a formula and
+ * the Dashboard tab are not there.
+ */
+function reachableInReview(entry: UnfinishedText): boolean {
+  return (
+    entry.tab === "slide" &&
+    entry.widgetId === null &&
+    entry.slideId !== null &&
+    !isFormulaDraft(entry)
+  );
 }

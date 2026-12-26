@@ -8,7 +8,10 @@ import { startWorkspace } from "./support/session.ts";
 import {
   addSlideButton,
   canvasGroup,
+  doneButton,
   editSlideButton,
+  inspectorField,
+  openStudio,
   openMore,
   openReview,
   playLayer,
@@ -17,6 +20,7 @@ import {
   saveButton,
   slideSheet,
   stateText,
+  studioHeading,
 } from "./support/studio.ts";
 
 /**
@@ -117,7 +121,7 @@ test.describe("at 375 × 812", () => {
     });
     await titles.getByRole("textbox").first().fill("Greeting");
     // Not saved by the sheet: the draft has it, the bar says so.
-    await sheet.getByRole("button", { name: /^(Done|Fertig)$/ }).click();
+    await doneButton(sheet, locale).click();
     await expect(sheet).toBeHidden();
     await expect(stateText(page, locale, "unsaved")).toBeVisible();
     await saveButton(page, locale).click();
@@ -152,18 +156,54 @@ test.describe("at 375 × 812", () => {
   });
 });
 
-test("at a 500 px high window review mode shows", async ({
+test("at a 500 px high window review mode shows; taller again, the editor with the same draft", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
+  const t = words(locale);
   const { workspaceId } = await startWorkspace(page, locale);
   const dashboardId = await createBoard(page, workspaceId, "Short window");
   await page.setViewportSize({ width: 1280, height: 500 });
   await openReview(page, workspaceId, dashboardId, locale);
   await expect(reviewNote(page, locale)).toBeVisible();
   await expect(canvasGroup(page, locale)).toHaveCount(0);
+  // An edit in review mode: the slide sheet's name.
+  await editSlideButton(page, locale, 1).click();
+  const sheet = slideSheet(page, locale, 1);
+  await sheet
+    .getByRole("textbox", { name: t.slideTab.name, exact: true })
+    .fill("Sales today");
+  await doneButton(sheet, locale).click();
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
   // Taller again: the editor, the same draft.
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(canvasGroup(page, locale)).toBeVisible();
   await expect(reviewNote(page, locale)).toBeHidden();
+  await expect(stateText(page, locale, "unsaved")).toBeVisible();
+  await expect(inspectorField(page, t.slideTab.name)).toHaveValue(
+    "Sales today",
+  );
+});
+
+test("crossing 720 px keeps the focus: from a field to the heading, from the slide sheet's duration to the inspector's", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  const t = words(locale);
+  const { workspaceId } = await startWorkspace(page, locale);
+  const dashboardId = await createBoard(page, workspaceId, "Focus across");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openStudio(page, workspaceId, dashboardId);
+  // A field of the inspector: review mode has none, its heading has it.
+  await inspectorField(page, t.slideTab.name).focus();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(reviewNote(page, locale)).toBeVisible();
+  await expect(studioHeading(page)).toBeFocused();
+  // The slide sheet open, its duration focused: the inspector's.
+  await editSlideButton(page, locale, 1).click();
+  const sheet = slideSheet(page, locale, 1);
+  await sheet.getByLabel(t.slideTab.duration, { exact: true }).focus();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(reviewNote(page, locale)).toBeHidden();
+  await expect(inspectorField(page, t.slideTab.duration)).toBeFocused();
 });

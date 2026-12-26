@@ -18,7 +18,6 @@ import type { DataWidget } from "@/lib/studio-widgets";
 
 import { useStudioModelContext } from "../context/studio-model";
 import { SlideTab } from "../inspector/slide-tab";
-import { widgetTargetId } from "../studio-targets";
 
 /*
  * Review mode's slide sheet (spec "Phone, below 720 px: review mode"; web
@@ -53,8 +52,6 @@ function WidgetTitle({ widget }: { widget: DashboardWidget }) {
           : {})}
       >
         <Input
-          // A problem's link leads here in review mode (no canvas).
-          id={widgetTargetId(widget.id)}
           value={widget.title ?? ""}
           maxLength={STUDIO_LIMITS.widgetTitleLength}
           placeholder={preview?.defaultLabel || undefined}

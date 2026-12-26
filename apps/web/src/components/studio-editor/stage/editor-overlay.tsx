@@ -344,8 +344,9 @@ export function OverlayEmptyState({
           "pointer-events-auto hidden max-w-full min-w-0 items-center gap-2 rounded-card bg-background py-1.5 ps-3 pe-1.5 text-sm shadow-raised",
           // Below 280 px of canvas height (the whole state needs that):
           // the short form, by a container query on the canvas's own
-          // height, so the first paint is right (Task 20).
-          "[@container_canvas-empty_(height<280px)]:flex",
+          // height, so the first paint is right (Task 20). The container
+          // is this box less its 8 px padding each side: 280 − 16 = 264.
+          "[@container_canvas-empty_(height<264px)]:flex",
         )}
       >
         <p className="m-0 min-w-0 truncate font-semibold text-ink">
@@ -356,7 +357,7 @@ export function OverlayEmptyState({
       <div
         className={cn(
           "pointer-events-auto max-w-full rounded-card shadow-raised",
-          "[@container_canvas-empty_(height<280px)]:hidden",
+          "[@container_canvas-empty_(height<264px)]:hidden",
         )}
       >
         <EmptyState

@@ -1,5 +1,12 @@
 "use client";
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import type {
   Dashboard,
@@ -43,7 +50,11 @@ import {
   type InspectorTab,
   type UnfinishedText,
 } from "./session/unfinished-texts";
-import { useReviewMode, useReviewModeState } from "./session/use-review-mode";
+import {
+  ReviewModeProvider,
+  useReviewModeState,
+  useReviewModeValue,
+} from "./session/use-review-mode";
 import { useSheetFollow } from "./session/use-sheet-follow";
 import { useStudioSave } from "./session/use-studio-save";
 import { useStudioShortcuts } from "./session/use-studio-shortcuts";
@@ -147,7 +158,8 @@ export function StudioEditor({
   }, []);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   // Review mode lays nothing out: no widget is copied or pasted there.
-  const review = useReviewMode();
+  const reviewMode = useReviewModeValue();
+  const review = reviewMode === true;
   // Copy, paste and duplicate add widgets: in the primary format only.
   const clipboard = useWidgetClipboard(
     model.widget,
@@ -203,7 +215,9 @@ export function StudioEditor({
             filters={state.draft.settings.dataFilters ?? []}
             values={model.filterValues}
           >
-            <StudioFrame />
+            <ReviewModeProvider value={reviewMode}>
+              <StudioFrame />
+            </ReviewModeProvider>
           </DashboardDataProvider>
         </StudioModelProvider>
       </StudioProvider>
@@ -255,6 +269,7 @@ function StudioFrame() {
   const title = useInspectorTitle();
   const banner = useStudioBanner();
   const review = useReviewModeState();
+  useFocusAcrossSwitch(review, model.heading);
   return (
     <>
       <StudioLayers />
@@ -264,7 +279,11 @@ function StudioFrame() {
         ) : null}
       </div>
       {review === true ? null : (
-        <div className="contents review:hidden">
+        // Before hydration CSS picks (the first paint); after it, the one
+        // tree kept is the one shown.
+        <div
+          className={review === null ? "contents review:hidden" : "contents"}
+        >
           <StageFrame
             bar={<StudioBar chip={unsaved.chip} />}
             banner={banner}
@@ -298,11 +317,49 @@ function StudioFrame() {
         <ReviewMode
           chip={unsaved.chip}
           banner={banner}
-          className="hidden review:flex"
+          className={review === null ? "hidden review:flex" : "flex"}
         />
       )}
       {unsaved.dialog}
       {session.confirmation.dialog}
     </>
   );
+}
+
+/**
+ * The focus across the switch into review mode and back (Review Focus 1;
+ * fix round 1, I1): the tree left unmounts and the focus would fall to
+ * the body. It goes to the same field in the new tree when there is one
+ * (by its id: a slide's duration, a slide's row), else to the new tree's
+ * heading (the page's h1, which `heading` holds for the tree shown).
+ */
+function useFocusAcrossSwitch(
+  review: boolean | null,
+  heading: { current: HTMLHeadingElement | null },
+) {
+  const last = useRef<Element | null>(null);
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      last.current = event.target instanceof Element ? event.target : null;
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+  const shown = useRef(review);
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = review;
+    if (before === null || review === null || before === review) return;
+    const left = last.current;
+    const active = document.activeElement;
+    // Only when the switch took the focus away with the tree it left.
+    if (!left || left.isConnected) return;
+    if (active && active !== document.body) return;
+    const same = left.id ? document.getElementById(left.id) : null;
+    if (same instanceof HTMLElement) {
+      same.focus();
+      if (document.activeElement === same) return;
+    }
+    heading.current?.focus();
+  }, [review, heading]);
 }

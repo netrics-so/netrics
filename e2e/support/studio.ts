@@ -790,3 +790,21 @@ export function slideSheet(
     exact: true,
   });
 }
+
+/** The rail's scrolling region (the slides' navigation landmark). */
+export function railScroller(page: Page, locale: Locale): Locator {
+  return page.getByRole("navigation", {
+    name: studio(locale).rail.title,
+    exact: true,
+  });
+}
+
+/** A layer's "Done" (the slide sheet's). */
+export function doneButton(layer: Locator, locale: Locale): Locator {
+  return layer.getByRole("button", { name: common(locale).done, exact: true });
+}
+
+/** The Studio's heading (the dashboard's name), in the bar shown. */
+export function studioHeading(page: Page): Locator {
+  return studioBar(page).getByRole("heading", { level: 1 });
+}

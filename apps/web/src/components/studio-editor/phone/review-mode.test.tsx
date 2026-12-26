@@ -134,14 +134,9 @@ describe("review mode", () => {
     expect(sheet.querySelector("#inspector-slide-duration")).not.toBeNull();
     const titles = byRole("group", t.review.widgetTitles, sheet);
     expect(allByRole("textbox", undefined, titles)).toHaveLength(2);
-    for (const name of [
-      t.inspector.column,
-      t.inspector.row,
-      t.inspector.width,
-      t.inspector.height,
-      t.widgetPanel.type,
-    ])
-      expect(allByRole("textbox", name, sheet)).toHaveLength(0);
+    for (const edge of ["column", "row", "width", "height"])
+      expect(sheet.querySelector(`#inspector-layout-${edge}`)).toBeNull();
+    expect(allByRole("combobox", t.widgetPanel.type, sheet)).toHaveLength(0);
     expect(allByRole("button", t.inspector.deleteWidget, sheet)).toHaveLength(
       0,
     );
@@ -197,5 +192,52 @@ describe("review mode", () => {
       (byRole("textbox", t.slideTab.name, inspector()) as HTMLInputElement)
         .value,
     ).toBe("Sales");
+  });
+  it("the focus does not vanish at the switch: the same field in the new tree, else its heading", async () => {
+    const resize = stubWindow(1280, 800);
+    ({ unmount } = await mountStudio(board()));
+    await settle();
+    // A field of the editor's inspector has the focus; the window turns
+    // narrow: review mode has no such field, its heading takes the focus.
+    const name = byRole("textbox", t.slideTab.name, inspector());
+    name.focus();
+    await resize(375, 812);
+    expect(note()).not.toBeNull();
+    const heading = document.querySelector("h1");
+    expect(document.activeElement).toBe(heading);
+    expect(heading?.closest('[data-slot="studio-review"]')).not.toBeNull();
+
+    // The slide sheet open, its duration focused; the window widens: the
+    // inspector's duration field (the same id) takes the focus.
+    await click(byRole("button", "Edit slide 1"));
+    const sheet = byRole("dialog", "Slide 1");
+    sheet.querySelector<HTMLInputElement>("#inspector-slide-duration")!.focus();
+    await resize(1280, 800);
+    expect(note()).toBeNull();
+    const duration = inspector().querySelector("#inspector-slide-duration");
+    expect(duration).not.toBeNull();
+    expect(document.activeElement).toBe(duration);
+  });
+
+  it("a window made low while a field has the focus keeps the editor until the focus leaves; narrow is at once", async () => {
+    const resize = stubWindow(1280, 800);
+    ({ unmount } = await mountStudio(board()));
+    await settle();
+    const name = byRole("textbox", t.slideTab.name, inspector());
+    name.focus();
+    await resize(1280, 500);
+    // Typing goes on in the editor.
+    expect(note()).toBeNull();
+    expect(document.activeElement).toBe(name);
+    // The focus leaves the field: now review mode.
+    await act(async () => name.blur());
+    await settle(10);
+    expect(note()).not.toBeNull();
+    // Back to a tall window, then narrow while typing: at once.
+    await resize(1280, 800);
+    const again = byRole("textbox", t.slideTab.name, inspector());
+    again.focus();
+    await resize(375, 812);
+    expect(note()).not.toBeNull();
   });
 });

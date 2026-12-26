@@ -16,11 +16,13 @@ import {
   canvasWidgets,
   inspectorRegion,
   openStudio,
+  railScroller,
   railSlide,
   sheetHandle,
   stateText,
   studioBar,
   studioRail,
+  studioStage,
   widgetTitleField,
 } from "./support/studio.ts";
 
@@ -147,9 +149,10 @@ test.describe("at 768 × 1,024", () => {
     const handle = sheetHandle(page, locale);
     await handle.press("Enter");
     await settledTop(inspectorRegion(page, locale));
-    const add = page
-      .getByTestId("studio-stage")
-      .getByRole("button", { name: t.addWidget, exact: true });
+    const add = studioStage(page).getByRole("button", {
+      name: t.addWidget,
+      exact: true,
+    });
     const sentence = page.getByText(t.emptyText, { exact: true });
     // 768 × 1,024 at half: a canvas of 326 px, the whole state.
     await expect(add).toBeVisible();
@@ -329,10 +332,7 @@ test.describe("by touch", () => {
     await expect(stateText(page, locale, "unsaved")).toBeVisible();
 
     // A finger on a row's thumbnail scrolls the rail, never drags.
-    const scroller = page.getByRole("navigation", {
-      name: t.rail.title,
-      exact: true,
-    });
+    const scroller = railScroller(page, locale);
     const scrollTop = () => scroller.evaluate((element) => element.scrollTop);
     expect(await scrollTop()).toBe(0);
     const row = (await railSlide(page, /^4\b/).boundingBox())!;

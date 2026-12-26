@@ -641,6 +641,34 @@ describe("focus in a region the frame hides (Review Focus 1)", () => {
     expect(onInspectorCollapsedChange).not.toHaveBeenCalled();
   });
 
+  it("forgets a field the focus left for something outside the frame, and passes a caller's focus handlers on", async () => {
+    width = 768;
+    const onInspectorCollapsedChange = vi.fn();
+    const onFocus = vi.fn();
+    const onBlur = vi.fn();
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    await mount(
+      frame({
+        inspector: <Field label="Title" />,
+        inspectorCollapsed: true,
+        onInspectorCollapsedChange,
+        ...({ onFocus, onBlur } as object),
+      }),
+    );
+    const input = q<HTMLInputElement>('input[aria-label="Title"]');
+    input.focus();
+    expect(onFocus).toHaveBeenCalled();
+    // To the shell's search, say; later that closes and the focus drops.
+    input.checkVisibility = () => false;
+    outside.focus();
+    expect(onBlur).toHaveBeenCalled();
+    outside.remove();
+    expect(document.activeElement).toBe(document.body);
+    await resizeWindow(1024);
+    expect(onInspectorCollapsedChange).not.toHaveBeenCalled();
+  });
+
   it("opens a collapsed rail that holds the focus", async () => {
     width = 768;
     const onRailCollapsedChange = vi.fn();

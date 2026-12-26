@@ -1,42 +1,120 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
-import { EDITING_QUERY } from "@netrics/ui/lib/breakpoints";
+import { BREAKPOINTS, REVIEW_HEIGHT } from "@netrics/ui/lib/breakpoints";
 
 /*
  * Review mode (spec "Phone, below 720 px: review mode"; web UI redesign,
  * stage 5, Task 20): a window narrower than 720 px or lower than 540 px
- * shows the Studio's review mode instead of the editor. What shows is
- * CSS (the package's `review:` variant), right at the first paint; these
- * hooks decide behaviour only (which of the two the client keeps
- * mounted, which keys work, where a problem's link leads). The draft, the
- * history and the unfinished-text registry live above both, in
- * `StudioEditor`, so the switch never remounts them.
+ * shows the Studio's review mode instead of the editor. The first paint
+ * is CSS (the package's `review:` variant), right on a phone; from
+ * hydration on, `useReviewModeValue` decides, once per Studio, and the
+ * hooks below read it (which tree the client keeps, which keys work,
+ * where a problem's link leads). The draft, the history and the
+ * unfinished-text registry live above both trees, in `StudioEditor`, so
+ * the switch never remounts them.
+ *
+ * The width rule is immediate. The height rule waits while a text field
+ * has the focus (fix round 1, M2): an on-screen keyboard that shrinks the
+ * window, or a window made short while someone types, does not take the
+ * editor away under their fingers; review mode comes once the focus
+ * leaves the field.
  */
+
+const WIDE = `(min-width: ${BREAKPOINTS.phone}px)`;
+const TALL = `(min-height: ${REVIEW_HEIGHT}px)`;
 
 /** No media queries (a test's window): the editor. */
-const canQuery = () => typeof window.matchMedia === "function";
+const canQuery = () =>
+  typeof window !== "undefined" && typeof window.matchMedia === "function";
 
-function subscribe(change: () => void) {
-  if (!canQuery()) return () => {};
-  const list = window.matchMedia(EDITING_QUERY);
-  list.addEventListener("change", change);
-  return () => list.removeEventListener("change", change);
+/** Input types that take no typing. */
+const NOT_TYPED = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+/** Whether the focus is in a field that takes typing. */
+export function isTypingFocus(element: Element | null): boolean {
+  if (!(element instanceof HTMLElement)) return false;
+  if (element.isContentEditable) return true;
+  if (element instanceof HTMLTextAreaElement) return true;
+  return element instanceof HTMLInputElement && !NOT_TYPED.has(element.type);
 }
 
-const inReview = () => canQuery() && !window.matchMedia(EDITING_QUERY).matches;
+/** The mode the window asks for, from the mode it shows now. */
+function nextMode(shown: boolean | null): boolean {
+  if (!canQuery()) return false;
+  if (!window.matchMedia(WIDE).matches) return true;
+  if (window.matchMedia(TALL).matches) return false;
+  // Low: review mode, unless the editor shows and someone types.
+  if (shown === false && isTypingFocus(document.activeElement)) return false;
+  return true;
+}
 
-/** Unknown on the server and while hydrating. */
-const unknown = () => null;
+const noSubscribe = () => () => {};
 
 /**
- * Whether the window shows review mode: true, false, or null before
- * hydration (the server's paint and the first client render, which show
- * both the editor and review mode and let CSS pick).
+ * The Studio's review mode, decided once (in `StudioEditor`, which
+ * provides it): true, false, or null on the server and while hydrating
+ * (both trees are in the page then and CSS picks).
+ */
+export function useReviewModeValue(): boolean | null {
+  const hydrating = useSyncExternalStore(
+    noSubscribe,
+    () => false,
+    () => true,
+  );
+  const [mode, setMode] = useState<boolean>(() => nextMode(null));
+  useEffect(() => {
+    if (!canQuery()) return;
+    const update = () => setMode((shown) => nextMode(shown));
+    const lists = [window.matchMedia(WIDE), window.matchMedia(TALL)];
+    for (const list of lists) list.addEventListener("change", update);
+    // The focus leaving a field may let a low window into review mode;
+    // the focus has moved on once the event is over.
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    const onFocusOut = () => {
+      if (pending) clearTimeout(pending);
+      pending = setTimeout(update, 0);
+    };
+    document.addEventListener("focusout", onFocusOut);
+    update();
+    return () => {
+      for (const list of lists) list.removeEventListener("change", update);
+      document.removeEventListener("focusout", onFocusOut);
+      if (pending) clearTimeout(pending);
+    };
+  }, []);
+  return hydrating ? null : mode;
+}
+
+const ReviewModeContext = createContext<boolean | null>(null);
+
+/** Provides the Studio's review mode (`useReviewModeValue`). */
+export const ReviewModeProvider = ReviewModeContext.Provider;
+
+/**
+ * Whether the Studio shows review mode: true, false, or null before
+ * hydration (and outside a Studio).
  */
 export function useReviewModeState(): boolean | null {
-  return useSyncExternalStore(subscribe, inReview, unknown);
+  return useContext(ReviewModeContext);
 }
 
 /** Below 720 px wide or 540 px high (false until hydrated). */

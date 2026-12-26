@@ -1086,6 +1086,20 @@ export const studioDe: Catalog<typeof studioEn> = {
       sheetText: "Änderungen landen in deinem Entwurf. Speichern behält sie.",
       widgetTitles: "Widget-Titel",
       noWidgets: "Diese Folie hat keine Widgets.",
+      noFilters:
+        "Geteilte Filter richtest du auf einem größeren Bildschirm ein.",
+      nothingToUndo: "Nichts rückgängig zu machen.",
+      nothingToRedo: "Nichts zu wiederholen.",
+      noSlideToPlay: "Es gibt keine Folie zum Abspielen.",
+      heldWidget:
+        "{label} von „{widget}“ ist nicht fertig. Du kannst es auf einem größeren Bildschirm fertigstellen.",
+      heldFormula:
+        "Die Filterformel von „{widget}“ ist nicht angewendet. Du kannst sie auf einem größeren Bildschirm fertigstellen.",
+      heldDashboard:
+        "{label} in den Einstellungen des Dashboards ist nicht fertig. Du kannst es auf einem größeren Bildschirm fertigstellen.",
+      discardText: "Diesen Text verwerfen",
+      textDiscarded:
+        "Text verworfen. Das Feld hat wieder seinen gespeicherten Wert.",
     },
   },
   dashboard: {

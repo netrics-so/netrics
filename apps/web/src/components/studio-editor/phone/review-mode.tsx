@@ -25,6 +25,7 @@ import { Tooltip } from "@netrics/ui/components/tooltip";
 import { Truncate } from "@netrics/ui/components/truncate";
 import { cn } from "@netrics/ui/lib/cn";
 
+import { dashboardHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { slideDrawing } from "@/lib/screens";
 import { deviceOf, type PreviewTarget } from "@/lib/studio-formats";
@@ -65,6 +66,7 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
   const t = useT("studio.bar");
   const editor = useT("studio.editor");
   const common = useT("common");
+  const words = useT("studio.review");
   const { workspaceId, dashboardId, can } = useStudio();
   const model = useStudioModelContext();
   const {
@@ -156,6 +158,7 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
           <DropdownMenuItem
             icon="play"
             disabled={!playable}
+            disabledReason={words("noSlideToPlay")}
             onClick={() => setPlaying(true)}
           >
             {editor("play")}
@@ -172,7 +175,7 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
           <DropdownMenuItem
             icon="undo"
             disabled={state.past.length === 0 || saving}
-            disabledReason={saving ? common("saving") : undefined}
+            disabledReason={saving ? common("saving") : words("nothingToUndo")}
             onClick={() => dispatch({ type: "undo" })}
           >
             {editor("undo")}
@@ -180,7 +183,7 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
           <DropdownMenuItem
             icon="redo"
             disabled={state.future.length === 0 || saving}
-            disabledReason={saving ? common("saving") : undefined}
+            disabledReason={saving ? common("saving") : words("nothingToRedo")}
             onClick={() => dispatch({ type: "redo" })}
           >
             {editor("redo")}
@@ -197,11 +200,7 @@ function ReviewBar({ chip }: { chip: UnsavedChip }) {
           </DropdownMenuItem>
           <DropdownMenuItem
             icon="external-link"
-            render={
-              <Link
-                href={`/workspaces/${workspaceId}/dashboards/${dashboardId}`}
-              />
-            }
+            render={<Link href={dashboardHref(workspaceId, dashboardId)} />}
           >
             {t("openPage")}
           </DropdownMenuItem>
@@ -442,6 +441,7 @@ export function ReviewMode({
   className?: string;
 }) {
   const t = useT("studio.review");
+  const { dispatch } = useStudioModelContext();
   const [sheet, setSheet] = useState<{ slideId: string | null; open: boolean }>(
     { slideId: null, open: false },
   );
@@ -469,6 +469,8 @@ export function ReviewMode({
         <ReviewSlides
           onEdit={(slideId, button) => {
             opener.current = button;
+            // The slide edited is the one previewed (as the rail selects).
+            dispatch({ type: "selectSlide", slideId });
             setSheet({ slideId, open: true });
           }}
         />
