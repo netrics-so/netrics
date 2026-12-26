@@ -197,7 +197,54 @@ const KEPT_SECTIONS = [
   "Themes",
   "Device screens",
   "Links that look like buttons",
-];
+] as const;
+
+/** What each kept section styles: stage 6's list (spec "What stage 6 takes"). */
+const KEPT_CLASSES: Record<(typeof KEPT_SECTIONS)[number], string[]> = {
+  "Signal tokens": [
+    "error",
+    "field",
+    "field-error",
+    "help",
+    "label",
+    "muted",
+    "primary",
+    "tv",
+    "visually-hidden",
+  ],
+  Dashboards: ["sparkline", "tile", "tile-grid", "tile-skeleton"],
+  Themes: [
+    "theme-preview",
+    "theme-preview-bar",
+    "theme-preview-clock",
+    "theme-preview-grid",
+    "theme-preview-header",
+    "theme-preview-line",
+    "theme-preview-metric",
+    "theme-preview-title",
+    "theme-preview-widget",
+    "tp-area",
+    "tp-axis",
+    "tp-axis-label",
+    "tp-bar",
+    "tp-bar-label",
+    "tp-bar-track",
+    "tp-bar-value",
+    "tp-bars",
+    "tp-chart",
+    "tp-down",
+    "tp-label",
+    "tp-line",
+    "tp-muted",
+    "tp-previous",
+    "tp-spark",
+    "tp-up",
+    "tp-value",
+    "tp-warning",
+  ],
+  "Device screens": ["device-screen", "device-viewport", "device-viewport--scroll"],
+  "Links that look like buttons": ["button", "primary"],
+};
 
 /**
  * The classes app/styles/studio.css styled, deleted with it (stage 5,
@@ -523,6 +570,16 @@ describe("globals.css after the Studio", () => {
       "primary",
     ]);
   });
+
+  it.each(Object.entries(KEPT_CLASSES))(
+    "the kept section %s styles only its listed classes",
+    (heading, classes) => {
+      // A rule added under a kept heading (or a new section opened by a
+      // plain comment inside one) changes this list (Task 21 re-review,
+      // N4): stage 6 moves or deletes these, nothing joins them.
+      expect(classesOf(section(heading)).sort()).toEqual(classes);
+    },
+  );
 
   it("reads className values, props, templates and cn arguments", () => {
     const tokens = classNameTokens(
