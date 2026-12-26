@@ -325,20 +325,17 @@ describe("tokens only, outside the legacy parts", () => {
       ]);
   });
 
-  it("holds a new file in a Studio region folder to the tokens (stage 5)", async () => {
+  it("holds every file of the Studio's chrome to the tokens (stage 5)", async () => {
     const source = 'export const a = "#fff";\n';
-    // A folder under components/studio-editor: held from its first commit,
-    // so widening the surface glob back to the whole tree fails here.
-    expect(
-      await tokenErrors(
-        "apps/web/src/components/studio-editor/context/x.ts",
-        source,
-      ),
-    ).toEqual([expect.stringContaining("colour token")]);
-    // Today's files one level up are surfaces until each is rebuilt.
-    expect(
-      await tokenErrors("apps/web/src/components/studio-editor/x.tsx", source),
-    ).toEqual([]);
+    // The whole of components/studio-editor, its region folders and the
+    // files one level up: no part of it is a dashboard surface any more.
+    for (const file of [
+      "apps/web/src/components/studio-editor/context/x.ts",
+      "apps/web/src/components/studio-editor/x.tsx",
+    ])
+      expect(await tokenErrors(file, source), file).toEqual([
+        expect.stringContaining("colour token"),
+      ]);
   });
 
   it("rejects a colour in an inline style, but not a token", async () => {
@@ -502,7 +499,6 @@ describe("tokens only, outside the legacy parts", () => {
         "app/admin.css",
         "app/gallery/gallery.css",
         "app/globals.css",
-        "app/styles/studio.css",
         "app/tv.css",
       ].sort(),
     );

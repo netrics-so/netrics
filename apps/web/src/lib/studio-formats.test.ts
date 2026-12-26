@@ -18,7 +18,6 @@ import {
   isEditableTarget,
   previewTargets,
   screensByTarget,
-  tabKeyTarget,
   targetStatuses,
   type DraftReadabilityContext,
   type PreviewTarget,
@@ -440,16 +439,5 @@ describe("formatViewReducer", () => {
     );
     expect(state.page).toBe(0);
     expect(state.target).toBe("9x16");
-  });
-});
-
-describe("tabKeyTarget", () => {
-  it("moves with arrows (wrapping), Home and End", () => {
-    expect(tabKeyTarget("ArrowRight", 5, 6)).toBe(0);
-    expect(tabKeyTarget("ArrowLeft", 0, 6)).toBe(5);
-    expect(tabKeyTarget("ArrowDown", 1, 6)).toBe(2);
-    expect(tabKeyTarget("Home", 3, 6)).toBe(0);
-    expect(tabKeyTarget("End", 3, 6)).toBe(5);
-    expect(tabKeyTarget("a", 3, 6)).toBeNull();
   });
 });

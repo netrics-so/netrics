@@ -1,15 +1,15 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
 import { LEGACY_WEB } from "./eslint.config.mjs";
 
 // The old CSS of the admin shrinks stage by stage (milestone 18). After
-// stage 4 (the Admin area, sign-in and the first run) globals.css keeps
-// only the Signal tokens and what TV mode, the kiosk, the Studio and its
-// editors (the goal form, the expression builder, the format editor) still
-// read. The lists follow the stage 3 and stage 4 specs, "How the legacy CSS
-// shrinks".
+// stage 5 (the Studio) globals.css keeps only the Signal tokens, the bare
+// shared classes other readers name, the tiles and the sparkline, the theme
+// preview, `a.button` and the device screens: stage 6's (spec "What is
+// deleted at the end of the stage, and the guards"). The lists follow the
+// stage 3, 4 and 5 specs.
 const source = readFileSync("apps/web/src/app/globals.css", "utf8");
 const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -124,141 +124,172 @@ const removed = [
   "inline",
   "checkbox",
   "table",
-];
-
-// Read by the dashboard surfaces, the Studio and its editors (stage 5):
-// one class per section of the file, and the shared bare classes they
-// still name.
-const kept = [
-  // Dashboards: TV mode's and the Studio's loading.tsx, and the tiles.
-  "tile-grid",
-  "tile-skeleton",
-  "tile",
-  "sparkline",
-  // Themes: the theme preview.
-  "theme-preview",
-  "tp-",
-  // Studio slides.
-  "studio-slide-enter",
-  "slide-tabs",
-  // Display modes and scroll view.
-  "format-switcher",
-  "device-screen",
-  // Studio inspector.
-  "inspector-section",
-  "studio-dialog",
-  "assign-list",
-  "measure-fields",
-  "group-by-choice",
-  "studio-update-note",
-  // Shared bare classes the Studio, the goal form, the expression builder
-  // and the format editor still name.
-  "field",
-  "help",
-  "label",
-  "notice",
-  "error",
-  "muted",
-  "actions",
-  "primary",
-  "danger",
+  // The old format and measure editors' text button, orphaned in stage 5
+  // and deleted with the Studio's sections (Task 21).
   "link-button",
-  "visually-hidden",
-  // Built from a template in a className, not written whole: the Studio
-  // inspector's accent hint is `help contrast-${level}` (pass, warn, fail).
-  "contrast-warn",
-  "contrast-fail",
 ];
 
 /**
- * Stage 5 (the Studio) rebuilds, moves or deletes every file that reads
- * these classes of globals.css (by `named()` below: `components/studio-editor/`,
- * the Studio's page, the dashboard's slide viewer, loading and error
- * boundaries, the six legacy data editor files, the goal form, the
- * connector icon, the project select, the shared filter bar, and the
- * format field's import of `../format-editor`). Their rules stay in the
- * file until Task 21 deletes them and this list (plan "Shared files");
- * meanwhile a class here may lose its last reader without failing the
- * reader check. A later task that orphans a class not listed appends it
- * with its task number.
+ * The Studio's sections that stage 5 deleted (Task 21), by their heading,
+ * each with the classes its rules named: neither comes back.
  */
-const STAGE_5_LEAVING = [
-  "accent-row",
-  "assign-list",
-  "contrast-fail",
-  "contrast-warn",
-  "device-frame--monitor",
-  "device-frame--phone",
-  "device-frame--tablet",
-  "device-frame--tv",
-  "device-screen",
-  "device-viewport",
-  "device-viewport--scroll",
-  "format-blocked",
+const REMOVED_SECTIONS: Array<{ heading: string; classes: string[] }> = [
+  {
+    heading: "Boolean settings",
+    classes: ["studio-inspector", "rail-slide"],
+  },
+  { heading: "A status board's chosen sources", classes: ["status-sources"] },
+  {
+    heading: "Studio slides",
+    classes: [
+      "studio-slide-enter",
+      "slide-tab",
+      "slide-frame",
+      "slide-viewer-bar",
+    ],
+  },
+  {
+    heading: "Display modes and scroll view",
+    classes: ["format-switcher", "format-chip", "accent-row"],
+  },
+  { heading: "Custom layouts per format", classes: ["format-"] },
+  { heading: "Device frames", classes: ["device-frame"] },
+  {
+    heading: "The help line's own colour",
+    classes: ["contrast-", "image-picker-"],
+  },
+  { heading: "Use app icon", classes: ["studio-dialog", "assign-list"] },
+  {
+    heading: "Studio inspector",
+    classes: ["label-preview", "text-preview", "image-library", "inspector-"],
+  },
+  {
+    heading: "The Studio's measure fields",
+    classes: ["measure-fields", "group-by-choice"],
+  },
+  {
+    heading: "A store-template update concerning this dashboard",
+    classes: ["studio-update-note"],
+  },
+];
+
+/**
+ * The sections that stay for stage 6, by their heading, in the file's
+ * order: together they are the whole file.
+ */
+const KEPT_SECTIONS = [
+  "Signal tokens",
+  "Dashboards",
+  "Themes",
+  "Device screens",
+  "Links that look like buttons",
+];
+
+/**
+ * The classes app/styles/studio.css styled, deleted with it (stage 5,
+ * Task 21): the Studio's chrome before the rebuild.
+ */
+const STUDIO_CSS_CLASSES = [
+  "add-widget",
+  "add-widget-label",
+  "canvas-check--ok",
+  "canvas-check--warn",
+  "canvas-head",
+  "canvas-head-checks",
+  "canvas-head-title",
+  "data-builder",
+  "data-builder-currency",
+  "data-builder-group",
+  "data-builder-heading",
+  "data-builder-inline",
+  "data-builder-list",
+  "data-builder-row",
+  "data-builder-switch",
+  "data-builder-value",
+  "data-builder-views",
+  "data-expression-editor",
+  "data-form-actions",
+  "data-formula-hint",
+  "data-formula-suggestions",
+  "data-reference-buttons",
+  "field-pair",
+  "field-swatch",
+  "field-swatch-row",
+  "filter-add",
+  "filter-chip",
+  "filter-chip-remove",
+  "filter-chips",
+  "filter-group",
+  "filter-pickers",
+  "fit-check",
+  "fit-check--cut",
+  "fit-check--fits",
+  "fit-check--partial",
   "format-chip",
-  "format-chip--custom",
-  "format-chip--primary",
-  "format-chip-badge--attention",
-  "format-chip-badge--review",
-  "format-chip-head",
-  "format-chip-layout",
-  "format-chip-name",
-  "format-chip-ratio",
-  "format-chip-screens",
-  "format-chip-state",
-  "format-chips",
   "format-devices",
-  "format-editor",
-  "format-glyph",
-  "format-hidden",
-  "format-layout-actions",
-  "format-move-page",
-  "format-overview",
-  "format-overview-grid",
-  "format-overview-item",
-  "format-overview-open",
-  "format-overview-thumb",
   "format-overview-toggle",
   "format-pages",
-  "format-pages-group",
-  "format-preview",
-  "format-preview-bar",
-  "format-preview-stage",
-  "format-review",
-  "format-scope-note",
-  "format-switcher",
-  "format-warning",
-  "format-warning--attention",
-  "format-warning--info",
-  "format-warning-mark",
-  "format-warnings",
-  "format-widget-bar",
-  "group-by-choice",
-  "image-library",
-  "image-picker-icon",
-  "image-picker-preview",
-  "image-picker-row",
-  "image-picker-upload",
-  "image-picker-upload--drop",
-  "inspector-problems",
-  "inspector-section",
-  "label-preview",
-  "link-button",
-  "measure-fields",
+  "inspector-actions",
+  "inspector-head",
+  "inspector-head-meta",
+  "rail-actions",
+  "rail-add",
+  "rail-confirm",
+  "rail-foot",
+  "rail-handle",
+  "rail-head",
+  "rail-head-title",
+  "rail-item",
+  "rail-item--dragged",
+  "rail-item--drop-after",
+  "rail-item--drop-before",
+  "rail-item--off",
+  "rail-item--selected",
+  "rail-list",
+  "rail-list--dragging",
+  "rail-meta",
+  "rail-problem",
+  "rail-seconds",
+  "rail-select",
   "rail-slide",
-  "slide-frame",
-  "slide-fullscreen",
-  "slide-tab",
-  "slide-tab-off",
-  "slide-tabs",
-  "slide-viewer-bar",
-  "status-sources",
-  "studio-dialog",
-  "studio-slide-enter",
-  "studio-update-note",
-  "text-preview",
-  "tile-grid",
-  "tile-skeleton",
+  "rail-text",
+  "rail-thumb",
+  "rail-thumb-widget",
+  "rail-title",
+  "rail-unreadable",
+  "studio",
+  "studio-actions",
+  "studio-banner",
+  "studio-body",
+  "studio-breadcrumb",
+  "studio-discard",
+  "studio-history",
+  "studio-inspector",
+  "studio-live",
+  "studio-live-dot",
+  "studio-live-text",
+  "studio-page",
+  "studio-rail",
+  "studio-stage",
+  "studio-state",
+  "studio-state--attention",
+  "studio-state--dirty",
+  "studio-status",
+  "studio-status-keys",
+  "studio-status-swatch",
+  "studio-title",
+  "studio-toolbar",
+  "widget-clipboard",
+  // Its bare classes, scoped under .studio there.
+  "actions",
+  "check",
+  "field",
+  "field-label",
+  "help",
+  "icon-button",
+  "inspector-section",
+  "label",
+  "primary",
 ];
 
 /**
@@ -315,24 +346,94 @@ function named(names: ClassNames, name: string): boolean {
   );
 }
 
-describe("globals.css after the Admin area", () => {
-  it("defines no class that no code names", () => {
-    const names = classNames();
-    const classes = new Set(
-      selectors.flatMap((selector) =>
-        [...selector.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]!),
+/** The source text of the section under `heading`, to the next kept one. */
+function section(heading: string): string {
+  const starts = KEPT_SECTIONS.map((name) => source.indexOf(name));
+  const at = starts[KEPT_SECTIONS.indexOf(heading)]!;
+  const next = starts.filter((start) => start > at).sort((a, b) => a - b)[0];
+  return source.slice(at, next ?? source.length);
+}
+
+/** The classes the rules of a CSS text name. */
+function classesOf(text: string): string[] {
+  const rules = text.replace(/\/\*[\s\S]*?\*\//g, "");
+  return [
+    ...new Set(
+      [...rules.matchAll(/([^{}]+)\{/g)].flatMap((match) =>
+        [...match[1]!.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]!),
       ),
+    ),
+  ];
+}
+
+/** The text from `start` (a "{" or "(") to its matching close. */
+function balanced(text: string, start: number): string {
+  const open = text[start]!;
+  const close = open === "{" ? "}" : ")";
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === open) depth++;
+    else if (text[i] === close && --depth === 0)
+      return text.slice(start, i + 1);
+  }
+  return text.slice(start);
+}
+
+/**
+ * The class names a source text gives an element: the words of the string
+ * literals in its `className` values and props and its cn and clsx
+ * arguments, and the prefixes a template there builds a class from
+ * (stage 3's rule: a class built from a template counts).
+ */
+function classNameTokens(text: string): {
+  words: Set<string>;
+  prefixes: string[];
+} {
+  const expressions: string[] = [];
+  for (const match of text.matchAll(/className\s*=\s*(["'])[^"']*\1/g))
+    expressions.push(match[0]);
+  for (const match of text.matchAll(/className\s*=\s*\{|\bcn\(|\bclsx\(/g))
+    expressions.push(balanced(text, match.index + match[0].length - 1));
+  for (const match of text.matchAll(/className:\s*/g)) {
+    const at = match.index + match[0].length;
+    expressions.push(
+      text[at] === "{" || text[at] === "("
+        ? balanced(text, at)
+        : text.slice(at).split(/[,\n}]/)[0]!,
     );
-    // Stage 5's leaving classes may lose their readers before Task 21
-    // deletes them (STAGE_5_LEAVING); no other class may.
-    const leaving = new Set(STAGE_5_LEAVING);
-    expect(
-      [...classes].filter((name) => !named(names, name) && !leaving.has(name)),
-    ).toEqual([]);
+  }
+  const words = new Set<string>();
+  const prefixes: string[] = [];
+  for (const expression of expressions)
+    for (const literal of expression.matchAll(
+      /"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`/g,
+    )) {
+      const value = literal[1] ?? literal[2] ?? literal[3]!;
+      prefixes.push(...templateParts(`\`${value}\``).prefixes);
+      for (const word of value.replace(/\$\{[^}]*\}/g, " ").split(/\s+/))
+        // A template's own part ("fx-" of `fx-${kind}`) is a prefix above.
+        if (word && !/^-|-$/.test(word)) words.add(word);
+    }
+  return { words, prefixes };
+}
+
+/** The .ts and .tsx files under a folder, tests included or not. */
+function sources(root: string, tests: boolean): string[] {
+  return (readdirSync(root, { recursive: true }) as string[])
+    .filter((file) => /\.(ts|tsx)$/.test(file))
+    .filter((file) => tests || !/\.test\.tsx?$/.test(file))
+    .map((file) => `${root}/${file}`);
+}
+
+describe("globals.css after the Studio", () => {
+  it("defines no class that no code names", () => {
+    // Every class, with no exemption list (stage 5's leaving classes went).
+    const names = classNames();
+    expect(classesOf(source).filter((name) => !named(names, name))).toEqual([]);
   });
 
   it("counts a class a className template builds as named", () => {
-    // An inline fixture, not the Studio's files (stage 5 rebuilds them).
+    // An inline fixture, not the Studio's files (stage 5 rebuilt them).
     const fixture = addNames(
       { words: new Set(), prefixes: [], suffixes: [] },
       "<span className={`fx-badge fx-badge--${kind}`} />",
@@ -348,16 +449,9 @@ describe("globals.css after the Admin area", () => {
     expect(named(classNames(), "break-anywhere")).toBe(false);
   });
 
-  it("colours the Studio's contrast hint over its help line (#1327)", () => {
-    // `.studio .help` (studio.css) loads later with the same weight: the
-    // hint's rules must name .help as well to win.
-    for (const level of ["fail", "warn"])
-      expect(selectors).toContain(`.studio .help.contrast-${level}`);
-  });
-
   it("defines no attention notice and no replace-key form rules", () => {
-    // `.notice` stays for the Studio's "unsaved" line; its `.warning`
-    // variant and the old key card's form rules have no reader.
+    // The old attention notice and the old key card's form rules have no
+    // reader.
     expect(
       selectors.filter((s) => /\.notice\.warning|#replace-key/.test(s)),
     ).toEqual([]);
@@ -367,14 +461,86 @@ describe("globals.css after the Admin area", () => {
     expect(defines(name)).toBe(false);
   });
 
-  it.each(kept)("keeps .%s", (name) => {
-    expect(
-      selectors.some((selector) =>
-        new RegExp(
-          name.endsWith("-") ? `\\.${name}` : `\\.${name}(?![a-z0-9_-])`,
-        ).test(selector),
+  it.each(REMOVED_SECTIONS)(
+    "the Studio's section $heading stays removed",
+    ({ heading, classes }) => {
+      expect(source).not.toContain(heading);
+      for (const name of classes) expect(defines(name), name).toBe(false);
+    },
+  );
+
+  it.each(KEPT_SECTIONS)(
+    "the kept section %s still has a reader",
+    (heading) => {
+      expect(source).toContain(heading);
+      const given = { words: new Set<string>(), prefixes: [] as string[] };
+      for (const root of ["apps/web/src", "packages/ui/src"])
+        for (const file of sources(root, false)) {
+          const tokens = classNameTokens(readFileSync(file, "utf8"));
+          for (const word of tokens.words) given.words.add(word);
+          given.prefixes.push(...tokens.prefixes);
+        }
+      expect(
+        classesOf(section(heading)).filter(
+          (name) =>
+            given.words.has(name) ||
+            given.prefixes.some((prefix) => name.startsWith(prefix)),
+        ),
+      ).not.toEqual([]);
+    },
+  );
+
+  it("reads className values, props, templates and cn arguments", () => {
+    const tokens = classNameTokens(
+      'a = <p className="tile muted" />; b = { className: "x" }; ' +
+        "c = <p className={cn(`fx-${kind}`, open && 'y')} />; d = t(\"label\");",
+    );
+    expect([...tokens.words].sort()).toEqual(["muted", "tile", "x", "y"]);
+    expect(new Set(tokens.prefixes)).toEqual(new Set(["fx-"]));
+  });
+});
+
+describe("the Studio's files after stage 5", () => {
+  const STUDIO = "apps/web/src/components/studio-editor";
+
+  it("no file under components/studio-editor names a class of globals.css or studio.css", () => {
+    // The device screens are surface markup (`.device-screen` >
+    // `.device-viewport`, call 28): the preview renders them, kept.
+    const screens = new Set(classesOf(section("Device screens")));
+    const old = new Set([
+      ...classesOf(source).filter((name) => !screens.has(name)),
+      ...STUDIO_CSS_CLASSES,
+    ]);
+    const found = sources(STUDIO, true).flatMap((file) => {
+      const tokens = classNameTokens(readFileSync(file, "utf8"));
+      return [
+        ...[...tokens.words].filter((word) => old.has(word)),
+        ...[...old].filter((name) =>
+          tokens.prefixes.some((prefix) => name.startsWith(prefix)),
+        ),
+      ].map((name) => `${file}: ${name}`);
+    });
+    expect(found).toEqual([]);
+  });
+
+  it("app/styles/studio.css and its folder are gone", () => {
+    expect(existsSync("apps/web/src/app/styles")).toBe(false);
+  });
+
+  it("no element in apps/web carries studio-page", () => {
+    // Any string literal of the code (comments aside), as a class word.
+    const carriers = sources("apps/web/src", false).filter((file) =>
+      [
+        ...readFileSync(file, "utf8")
+          .replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "")
+          .matchAll(/"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`/g),
+      ].some((literal) =>
+        (literal[1] ?? literal[2] ?? literal[3]!)
+          .split(/[\s.]+/)
+          .includes("studio-page"),
       ),
-    ).toBe(true);
+    );
+    expect(carriers).toEqual([]);
   });
 });
 
@@ -397,35 +563,9 @@ describe("the Signal tokens", () => {
   });
 });
 
-describe("LEGACY_WEB after stage 4", () => {
-  // The legacy list in eslint.config.mjs, from its declaration to its end.
-  const config = readFileSync("eslint.config.mjs", "utf8");
-  const block = /export const LEGACY_WEB = \[([\s\S]*?)\n\];/.exec(config)?.[1];
-
-  it("LEGACY_WEB holds no entry marked stage 4", () => {
-    expect(block).toBeDefined();
-    expect(block).not.toMatch(/stage 4/i);
-  });
-
-  it("every LEGACY_WEB entry is one of today's twelve", () => {
-    // The Studio's page and the two boundaries beside it, the six data
-    // editor files, the goal form, the connector icon, the project select:
-    // stage 5 takes them off one by one (a removal needs no edit here),
-    // and nothing joins them.
-    const twelve = [
-      "apps/web/src/app/workspaces/\\[workspaceId\\]/dashboards/\\[dashboardId\\]/error.tsx",
-      "apps/web/src/app/workspaces/\\[workspaceId\\]/dashboards/\\[dashboardId\\]/loading.tsx",
-      "apps/web/src/app/workspaces/\\[workspaceId\\]/dashboards/\\[dashboardId\\]/studio/page.tsx",
-      "apps/web/src/components/data/calculation-builder.tsx",
-      "apps/web/src/components/data/condition-builder.tsx",
-      "apps/web/src/components/data/expression-editor.tsx",
-      "apps/web/src/components/data/format-editor.tsx",
-      "apps/web/src/components/data/formula-input.tsx",
-      "apps/web/src/components/data/literal-field.tsx",
-      "apps/web/src/components/goals/goal-form.tsx",
-      "apps/web/src/components/sources/connector-icon.tsx",
-      "apps/web/src/components/project-select.tsx",
-    ];
-    expect(LEGACY_WEB.filter((entry) => !twelve.includes(entry))).toEqual([]);
+describe("LEGACY_WEB after stage 5", () => {
+  it("is empty: every page and editor was rebuilt", () => {
+    // The constant stays, empty, with this test; stage 6 removes both.
+    expect(LEGACY_WEB).toEqual([]);
   });
 });
