@@ -361,6 +361,15 @@ function useFocusAcrossSwitch(
     const onFocusOut = (event: FocusEvent) => {
       if (event.relatedTarget !== null) return;
       const left = event.target;
+      // A control that turned disabled (a Save button busy with its
+      // request) loses the focus by itself, not by a press elsewhere: it
+      // is remembered, so a switch that comes when that save lets the
+      // hold go gives the focus to the new tree (Task 17, fix round 3).
+      if (
+        left instanceof HTMLElement &&
+        (left.matches(":disabled") || left.getAttribute("aria-busy") === "true")
+      )
+        return;
       // A removal (the switch) takes the element out of the page: then it
       // is not connected any more once the event is over.
       if (pending) clearTimeout(pending);

@@ -54,6 +54,11 @@ export type SegmentedOption = {
    * is its tooltip.
    */
   labelHidden?: boolean;
+  /**
+   * The segment's accessible name when the visible label is a short form
+   * of it (a rating's "3" for "3 stars and up"); the label stays shown.
+   */
+  name?: string;
 };
 
 export type SegmentedControlProps = ChoiceValueProps &
@@ -162,7 +167,9 @@ export function SegmentedControl({
               disabled={option.disabled}
               {...(iconOnly
                 ? { "aria-label": option.label }
-                : { title: option.label })}
+                : option.name
+                  ? { "aria-label": option.name, title: option.name }
+                  : { title: option.label })}
               data-slot="segment"
               className={cn(
                 // A finger's 44 px on phones (as every Button and the menu

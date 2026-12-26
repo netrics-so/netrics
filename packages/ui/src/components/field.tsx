@@ -121,8 +121,13 @@ export type FieldProps = {
   actionsAfterControl?: boolean;
   /** One line under the control saying what the value is for. */
   description?: string;
-  /** What is wrong and how to fix it; replaces the description while set. */
+  /**
+   * What is wrong and how to fix it; replaces the description while set,
+   * or follows it with `keepDescription`.
+   */
   error?: string;
+  /** The description stays beside an error (a count, a format). */
+  keepDescription?: boolean;
   /** The error's language when it is not the page's (`lang` on its text). */
   errorLang?: string;
   /** The single control: Input, Textarea, Select or anything taking id. */
@@ -163,6 +168,7 @@ export function Field({
   description,
   error,
   errorLang,
+  keepDescription = false,
   children,
   className,
   ...native
@@ -175,7 +181,12 @@ export function Field({
 
   const id = child.props.id ?? `${base}control`;
   const { describedBy, invalid, messages } = useFieldMessages(
-    { description, error, ...(errorLang ? { errorLang } : {}) },
+    {
+      description,
+      error,
+      keepDescription,
+      ...(errorLang ? { errorLang } : {}),
+    },
     child.props["aria-describedby"],
   );
   const disabled = Boolean(child.props.disabled);

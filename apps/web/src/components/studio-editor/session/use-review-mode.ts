@@ -79,6 +79,11 @@ const noSubscribe = () => () => {};
  * guarded layer inside the tree shown: a flyout with typed work), the
  * mode shown stays, so that layer is never unmounted without its discard
  * question; the switch comes once it is clean or closed (fix round 2).
+ * When it lets go while a field that takes typing has the focus (the
+ * layer is clean again because its text was cleared to retype it), the
+ * switch waits until the focus leaves that field (Task 17, fix round 3):
+ * nothing unmounts under the person's fingers, and a focusout always
+ * comes (closing the layer moves the focus too), so it cannot stick.
  */
 export function useReviewModeValue(hold = false): boolean | null {
   const hydrating = useSyncExternalStore(
@@ -89,10 +94,19 @@ export function useReviewModeValue(hold = false): boolean | null {
   const [mode, setMode] = useState<boolean>(() => nextMode(null));
   const held = useRef(hold);
   held.current = hold;
+  // Let go while someone types in a field: wait for the focus to leave.
+  const waitFocus = useRef(false);
   useEffect(() => {
     if (!canQuery()) return;
     const update = () =>
-      setMode((shown) => (held.current ? shown : nextMode(shown)));
+      setMode((shown) => {
+        if (held.current) return shown;
+        if (waitFocus.current) {
+          if (isTypingFocus(document.activeElement)) return shown;
+          waitFocus.current = false;
+        }
+        return nextMode(shown);
+      });
     const lists = [window.matchMedia(WIDE), window.matchMedia(TALL)];
     for (const list of lists) list.addEventListener("change", update);
     // The focus leaving a field may let a low window into review mode;
@@ -110,9 +124,18 @@ export function useReviewModeValue(hold = false): boolean | null {
       if (pending) clearTimeout(pending);
     };
   }, []);
-  // Let go: the window decides again.
+  // Let go: the window decides again, once no field that takes typing has
+  // the focus.
+  const wasHeld = useRef(hold);
   useEffect(() => {
-    if (!hold && canQuery()) setMode((shown) => nextMode(shown));
+    const released = wasHeld.current && !hold;
+    wasHeld.current = hold;
+    if (hold || !canQuery()) return;
+    if (released && isTypingFocus(document.activeElement)) {
+      waitFocus.current = true;
+      return;
+    }
+    setMode((shown) => nextMode(shown));
   }, [hold]);
   return hydrating ? null : mode;
 }

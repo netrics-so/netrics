@@ -72,12 +72,8 @@ export interface WidgetPanelProps {
   onUploadImage?: (file: File) => Promise<string | null>;
   /** Resolves to null when deleted, else why not. */
   onDeleteImage?: (imageId: string) => Promise<string | null>;
-  /** The workspace's goals with their progress (goal widgets). */
+  /** The workspace's goals (a type change to a gauge binds the first). */
   goals?: readonly Goal[];
-  /** Whether "New goal…" may create one (dashboards:create). */
-  canCreateGoals?: boolean;
-  /** A goal made from the inspector joins the list. */
-  onGoalCreated?: (goal: Goal) => void;
   /**
    * Whether the author may create and publish models (data:publish), for
    * a compare widget's "Save as measure" (#508).
@@ -97,8 +93,8 @@ const noItems: readonly UnfinishedText[] = [];
 
 /**
  * The selected widget's fields' props, read from the Studio's contexts
- * (moved from the frame's interim inspector, Task 8): what the old field
- * groups in `legacy-fields.tsx` and the type change take.
+ * (moved from the frame's interim inspector, Task 8): what the families'
+ * fields (`widget-fields.tsx`) and the type change take.
  */
 export function useWidgetFieldsProps(
   widget: DashboardWidget,
@@ -158,8 +154,6 @@ export function useWidgetFieldsProps(
     onUploadImage: model.onUploadImage,
     onDeleteImage: model.onDeleteImage,
     goals: model.goals,
-    canCreateGoals: can.createGoals,
-    onGoalCreated: model.onGoalCreated,
     canPublishData: can.publishData,
     onRefreshModels: model.catalog.retry,
   };

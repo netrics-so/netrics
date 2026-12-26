@@ -13,8 +13,8 @@ import { startWorkspace } from "./support/session.ts";
 import {
   canvasGroup,
   chooseImageFlyout,
-  inspectorFields,
   imageField,
+  inspectorFields,
   openStudio,
   railSlide,
   stateText,
@@ -238,10 +238,10 @@ test("an upload whose flyout was closed and slide left is not applied", async ({
 test("an upload started for widget A, then B, then A again is not applied (#1035)", async ({
   page,
 }, testInfo) => {
-  // One picker stays mounted while the selection moves between two image
-  // widgets (the image widget's own picker, until Task 17): A, then B,
-  // then A again is a new showing of A, and the answer started in the
-  // first is dropped.
+  // The inspector stays mounted while the selection moves between two
+  // image widgets (their Image field, Task 17): A, then B, then A again
+  // is a new showing of A, and the answer started in the first is
+  // dropped.
   const locale = testInfo.project.name as Locale;
   const { studio } = catalogs(locale);
   const { workspaceId } = await startWorkspace(page, locale);
@@ -287,13 +287,28 @@ test("an upload started for widget A, then B, then A again is not applied (#1035
   const widgets = canvasGroup(page, locale).getByRole("button");
   await expect(widgets).toHaveCount(2);
   await widgets.nth(0).click();
-  const fields = inspectorFields(page);
-  await fields
-    .getByLabel(studio.images.upload)
-    .setInputFiles(path.join(FIXTURES, "plain.png"));
+  // In the tab panel: the panel itself is named "Image" too (an untitled
+  // image widget).
+  const field = inspectorFields(page).getByRole("group", {
+    name: studio.fields.image.image,
+    exact: true,
+  });
+  await field
+    .getByRole("button", { name: studio.images.change, exact: true })
+    .click();
+  const flyout = chooseImageFlyout(page, locale);
+  await expect(flyout).toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
+  await flyout
+    .getByRole("button", { name: new RegExp(studio.images.chooseFile) })
+    .click();
+  await (await chooser).setFiles(path.join(FIXTURES, "plain.png"));
   await expect.poll(() => held).toBe(true);
   await expect(stateText(page, locale, "checking")).toBeVisible();
-  // B, then A again: the picker shows A once more, in a new showing.
+  // The flyout closed; B, then A again: the field shows A once more, in a
+  // new showing.
+  await page.keyboard.press("Escape");
+  await expect(flyout).toBeHidden();
   await widgets.nth(1).click();
   await widgets.nth(0).click();
   await expect(stateText(page, locale, "saved")).toBeVisible();
@@ -305,8 +320,6 @@ test("an upload started for widget A, then B, then A again is not applied (#1035
   release();
   expect((await answered).status()).toBe(200);
   // Landed in the library, not on widget A: nothing to save.
-  await expect(
-    fields.getByLabel(studio.widgetPanel.image, { exact: true }),
-  ).toHaveValue(office);
+  await expect(field).toContainText("Office.jpg");
   await expect(stateText(page, locale, "saved")).toBeVisible();
 });

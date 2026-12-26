@@ -34,10 +34,11 @@ import {
 } from "@/lib/studio-pending";
 import { referencedImageIds } from "@/lib/studio-widgets";
 
-// Images in the Studio (#226, #1022, #1035), moved unchanged from
-// image-picker.tsx and studio-editor.tsx (web UI redesign, stage 5, Task
-// 3): the upload check, "Use app icon", uploads and deletes in a picker,
-// and the editor's images.
+// Images in the Studio (#226, #1022, #1035), moved from the old image
+// picker and studio-editor.tsx (web UI redesign, stage 5, Task 3; the
+// picker itself went in Task 17, its parts live in image-field.tsx): the
+// upload check, "Use app icon", uploads and deletes, and the editor's
+// images.
 
 /**
  * Why a file cannot be uploaded, checked before it is sent (the server

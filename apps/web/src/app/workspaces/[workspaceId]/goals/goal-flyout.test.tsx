@@ -34,9 +34,11 @@ vi.mock(
 );
 
 const updateGoal = vi.fn();
+const createGoal = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   updateGoal: (...args: unknown[]) => updateGoal(...args) as unknown,
+  createGoal: (...args: unknown[]) => createGoal(...args) as unknown,
 }));
 
 const t = goalsEn.goals.flyout;
@@ -329,5 +331,276 @@ describe("GoalFlyout: a save conflict belongs to its draft (#1207)", () => {
     await act(async () => show("new"));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(conflictBanner()).toBeNull();
+  });
+});
+
+/*
+ * The filter rows are one ordered list (web UI redesign, stage 5, Task
+ * 17; as Task 14's metric filters): a row keeps its place and the focus
+ * when its dimension changes; Add focuses the new row, Remove the next
+ * row, else the previous, else "Add filter".
+ */
+describe("GoalFlyout: the filter rows keep their place and the focus", () => {
+  const visits = {
+    ...signups,
+    key: "shop.visits",
+    name: "Visits",
+    unit: "visits",
+    dimensions: ["country", "device", "os"],
+  } as unknown as WorkspaceMetric;
+  const visitsGoal: Goal = {
+    ...goal,
+    name: "Visits",
+    metricKey: "shop.visits",
+    dimensions: {},
+    displayCurrency: null,
+    target: 100,
+  };
+
+  async function openOn(dimensions: Record<string, string>) {
+    ({ unmount } = await mountI18n(
+      <GoalFlyout
+        workspaceId={WORKSPACE}
+        goal={{ ...visitsGoal, dimensions }}
+        metrics={[visits]}
+        currency={{ displayCurrency: "EUR", convertible: ["EUR", "USD"] }}
+        can={{ edit: true, remove: true }}
+        onOpenChange={() => {}}
+        onSaved={() => {}}
+        onDelete={async () => false}
+      />,
+    ));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const dimension = (n: number) => control(`Filter ${n}: dimension`);
+  const add = () => buttons(t.addFilter)[0]!;
+  /** Opens a Select and chooses the option named `name`. */
+  async function choose(trigger: HTMLElement, name: string) {
+    await click(trigger);
+    const option = [
+      ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((entry) => entry.textContent === name);
+    if (!option) throw new Error(`no option ${name}`);
+    await click(option);
+  }
+
+  it("Add filter puts the focus on the new row's dimension", async () => {
+    await openOn({});
+    await click(add());
+    expect(document.activeElement).toBe(dimension(1));
+    await click(add());
+    expect(document.activeElement).toBe(dimension(2));
+  });
+
+  it("changing a row's dimension keeps the row, its number and the focus", async () => {
+    await openOn({ country: "DE" });
+    await choose(dimension(1)!, "Device");
+    expect(dimension(1)?.textContent).toContain("Device");
+    expect(document.activeElement).toBe(dimension(1));
+    expect(dimension(2)).toBeNull();
+  });
+
+  it("Remove moves the focus to the next row, else the previous one, else Add filter", async () => {
+    await openOn({ country: "DE", device: "ios" });
+    await click(add());
+    const remove = (n: number) =>
+      flyout().querySelector<HTMLElement>(
+        `[aria-label="${t.removeFilter.replace("{number}", String(n))}"]`,
+      )!;
+    await click(remove(1));
+    expect(dimension(1)?.textContent).toContain("Device");
+    expect(document.activeElement).toBe(dimension(1));
+    await click(remove(2));
+    expect(document.activeElement).toBe(dimension(1));
+    await click(remove(1));
+    expect(dimension(1)).toBeNull();
+    expect(document.activeElement).toBe(add());
+  });
+});
+
+/*
+ * The Studio passes its pending edits' tracker (web UI redesign, stage 5,
+ * Task 17): a goal being created or saved holds its Save and its leave
+ * guard until the answer is in.
+ */
+describe("GoalFlyout: trackSave", () => {
+  it("with trackSave the save is tracked from start to settle", async () => {
+    let answer: (value: { goal: Goal }) => void = () => {};
+    createGoal.mockReset();
+    createGoal.mockReturnValueOnce(
+      new Promise<{ goal: Goal }>((resolve) => (answer = resolve)),
+    );
+    const events: string[] = [];
+    const trackSave = <T,>(work: Promise<T>): Promise<T> => {
+      events.push("start");
+      return work.then((value) => {
+        events.push("settled");
+        return value;
+      });
+    };
+    const onSaved = vi.fn(() => events.push("saved"));
+    ({ unmount } = await mountI18n(
+      <GoalFlyout
+        workspaceId={WORKSPACE}
+        goal="new"
+        metrics={METRICS}
+        currency={{ displayCurrency: "EUR", convertible: ["EUR", "USD"] }}
+        can={{ edit: true, remove: false }}
+        trackSave={trackSave}
+        onOpenChange={() => {}}
+        onSaved={onSaved}
+      />,
+    ));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await typeInto(control(t.name)!, "Signups");
+    await typeInto(control(t.target)!, "50");
+    await click(buttons(t.create)[0]!);
+    expect(createGoal).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(["start"]);
+    await act(async () => {
+      answer({ goal: { ...goal, name: "Signups" } });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(events).toEqual(["start", "settled", "saved"]);
+  });
+
+  it("without onDelete a goal's flyout offers no Delete", async () => {
+    ({ unmount } = await mountI18n(
+      <GoalFlyout
+        workspaceId={WORKSPACE}
+        goal={goal}
+        metrics={METRICS}
+        currency={{ displayCurrency: "EUR", convertible: ["EUR", "USD"] }}
+        can={{ edit: true, remove: false }}
+        onOpenChange={() => {}}
+        onSaved={() => {}}
+      />,
+    ));
+    expect(buttons(t.save)).toHaveLength(1);
+    expect(buttons(t.delete)).toHaveLength(0);
+  });
+});
+
+/*
+ * Task 17, fix round 1: the opener gets the focus back when the opener
+ * was never focused (Safari and Firefox on macOS do not focus a clicked
+ * button); a filter row waiting for a value goes with its metric; a
+ * failed save settles its tracking.
+ */
+describe("GoalFlyout: fix round 1", () => {
+  it("returnFocusTo: Cancel gives the focus to the opener, though it was not focused when it opened", async () => {
+    const opener = { current: null as HTMLButtonElement | null };
+    function Host() {
+      const [target, setTarget] = useState<Goal | "new" | null>(null);
+      return (
+        <>
+          <button
+            type="button"
+            ref={(element) => {
+              opener.current = element;
+            }}
+            onClick={() => setTarget("new")}
+          >
+            Open
+          </button>
+          <GoalFlyout
+            workspaceId={WORKSPACE}
+            goal={target}
+            metrics={METRICS}
+            currency={{ displayCurrency: "EUR", convertible: ["EUR", "USD"] }}
+            can={{ edit: true, remove: false }}
+            returnFocusTo={opener}
+            onOpenChange={(next) => {
+              if (!next) setTarget(null);
+            }}
+            onSaved={() => setTarget(null)}
+          />
+        </>
+      );
+    }
+    ({ unmount } = await mountI18n(<Host />));
+    // A click that does not focus the button (the Safari case).
+    await click(opener.current!);
+    expect(document.activeElement).not.toBe(opener.current);
+    await click(buttons("Cancel")[0]!);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(document.querySelector('[data-testid="goal-flyout"]')).toBeNull();
+    expect(document.activeElement).toBe(opener.current);
+  });
+
+  it("a filter row waiting for a value goes when the metric changes", async () => {
+    const visits = {
+      ...signups,
+      key: "shop.visits",
+      name: "Visits",
+      unit: "visits",
+      dimensions: ["country", "device"],
+    } as unknown as WorkspaceMetric;
+    ({ unmount } = await mountI18n(
+      <GoalFlyout
+        workspaceId={WORKSPACE}
+        goal="new"
+        metrics={[signups, visits]}
+        currency={{ displayCurrency: "EUR", convertible: ["EUR", "USD"] }}
+        can={{ edit: true, remove: false }}
+        onOpenChange={() => {}}
+        onSaved={() => {}}
+      />,
+    ));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await click(buttons(t.addFilter)[0]!);
+    expect(control("Filter 1: dimension")).not.toBeNull();
+    await click(control(t.metric)!);
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (option) => option.textContent?.includes("Visits"),
+      )!,
+    );
+    expect(control(t.metric)?.textContent).toContain("Visits");
+    expect(control("Filter 1: dimension")).toBeNull();
+  });
+
+  it("a failed save settles its tracking and the flyout stays with the failure", async () => {
+    createGoal.mockReset();
+    createGoal.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const events: string[] = [];
+    const trackSave = <T,>(work: Promise<T>): Promise<T> => {
+      events.push("start");
+      return work.then(
+        (value) => {
+          events.push("settled");
+          return value;
+        },
+        (cause: unknown) => {
+          events.push("settled");
+          throw cause;
+        },
+      );
+    };
+    const onSaved = vi.fn();
+    ({ unmount } = await mountI18n(
+      <GoalFlyout
+        workspaceId={WORKSPACE}
+        goal="new"
+        metrics={METRICS}
+        currency={{ displayCurrency: "EUR", convertible: ["EUR", "USD"] }}
+        can={{ edit: true, remove: false }}
+        trackSave={trackSave}
+        onOpenChange={() => {}}
+        onSaved={onSaved}
+      />,
+    ));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await typeInto(control(t.name)!, "Signups");
+    await typeInto(control(t.target)!, "50");
+    await click(buttons(t.create)[0]!);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(events).toEqual(["start", "settled"]);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(flyout().querySelector('[role="alert"]')).not.toBeNull();
   });
 });

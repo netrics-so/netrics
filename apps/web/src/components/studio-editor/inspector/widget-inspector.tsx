@@ -39,7 +39,6 @@ import {
   type UnfinishedText,
 } from "../session/unfinished-texts";
 import type { FormatPlacement } from "../studio-types";
-import { hasLegacyFields, LegacyFields } from "./fields/legacy-fields";
 import {
   hasWidgetFields,
   WidgetFields,
@@ -104,8 +103,7 @@ export function positionLine(
  * which refuses while the widget holds an unfinished text (it shows that
  * tab and focuses the field), and Delete, which never asks: the widget
  * goes, the focus moves to the canvas group and the notice offers Undo.
- * The families' fields are today's until Tasks 14 to 17 rebuild them
- * (`legacy-fields.tsx`); a rebuilt family's are in `widget-fields.tsx`.
+ * Each family's fields are in `widget-fields.tsx` (Tasks 14 to 17).
  */
 export function WidgetInspector({
   widget,
@@ -341,17 +339,12 @@ export function WidgetInspector({
             <div className="flex flex-col gap-4">
               <TypeField {...props} id="inspector-widget-type" />
               <WidgetFields tab="data" props={props} />
-              <LegacyFields tab="data" props={props} />
             </div>
           </TabsContent>
           <TabsContent value="style" keepMounted>
             <div className="flex flex-col gap-4">
-              {hasLegacyFields(widget.type, "style") ||
-              hasWidgetFields(widget.type, "style") ? (
-                <>
-                  <WidgetFields tab="style" props={props} />
-                  <LegacyFields tab="style" props={props} />
-                </>
+              {hasWidgetFields(widget.type, "style") ? (
+                <WidgetFields tab="style" props={props} />
               ) : (
                 <p className="m-0 text-[13px] leading-5 text-ink-muted">
                   {t("noStyle")}
