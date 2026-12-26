@@ -138,7 +138,14 @@ describe("AddWidget", () => {
       ["Add metric", ["Add a connection with metrics first."]],
       ["Add line chart", ["Add a connection with metrics first."]],
       ["Add bar chart", ["No metric can be broken down yet."]],
-      ["Add image", ["Upload an image first (dashboard settings, Logo)."]],
+      // Where the Studio uploads one (final review B-M4): not "dashboard
+      // settings", which it no longer has.
+      [
+        "Add image",
+        [
+          "Upload an image first: the Dashboard tab's Logo, or a slide's Background.",
+        ],
+      ],
       ["Add text", null],
       ["Add clock", null],
       ["Add table", ["No metric can be broken down yet."]],

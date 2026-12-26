@@ -316,7 +316,8 @@ export const studioEn = {
         "Publish a model with a state field first, for example from Railway, Vercel or Hetzner Cloud.",
       noMetrics: "Add a connection with metrics first.",
       noBreakdown: "No metric can be broken down yet.",
-      noImage: "Upload an image first (dashboard settings, Logo).",
+      noImage:
+        "Upload an image first: the Dashboard tab's Logo, or a slide's Background.",
       text: "## Heading\nSome text",
       notBreakable: "This metric cannot be broken down into bars.",
       noGoals: "Create a goal first (Goals page).",

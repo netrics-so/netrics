@@ -1900,6 +1900,15 @@ The spec's boundary ("What stage 6 takes"), which this stage kept:
   404 would read before TV's loading state, which changes what a wall
   shows, call 27).
 - `LEGACY_WEB`: the constant and its README paragraph removed.
+- From the final review of stage 5, each needing a design of its own:
+  the Studio's two contexts and its folders' boundaries (#1465); one
+  Undo per action in the data editors (#1466); one way to hold a
+  field's unfinished text (#1467); a package inline message for notes,
+  warnings and errors, and `ImageField` (#1468); the chrome the Studio
+  built beside the package (#1469); one way to load an option list and
+  say it failed (#1470); the blocks copied between the table measure
+  and rows editors (#1471); a typed family module per widget type
+  (#1472).
 - Everything else open in milestone 18, the "Stage 5:" lines of stage
   1's known gaps (above), #1273 and #1341.
 - The merge: its method (the owner's), branch protection, the deploy

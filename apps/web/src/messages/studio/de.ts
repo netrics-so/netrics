@@ -324,7 +324,8 @@ export const studioDe: Catalog<typeof studioEn> = {
         "Veröffentliche zuerst ein Modell mit einem Statusfeld, zum Beispiel aus Railway, Vercel oder Hetzner Cloud.",
       noMetrics: "Füg zuerst eine Verbindung mit Metriken hinzu.",
       noBreakdown: "Noch lässt sich keine Metrik aufschlüsseln.",
-      noImage: "Lade zuerst ein Bild hoch (Dashboard-Einstellungen, Logo).",
+      noImage:
+        "Lade zuerst ein Bild hoch: beim Logo im Tab „Dashboard“ oder beim Hintergrund einer Folie.",
       text: "## Überschrift\nEtwas Text",
       notBreakable: "Diese Metrik lässt sich nicht in Balken aufschlüsseln.",
       noGoals: "Leg zuerst ein Ziel an (Seite Ziele).",
