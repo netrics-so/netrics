@@ -9,6 +9,7 @@ import {
   tabOf,
   type FieldGroup,
 } from "./widget-tabs";
+import { drawnGroups, hasWidgetFields } from "./fields/widget-fields";
 
 /*
  * The field groups of today's WidgetPanel per type, read from the
@@ -46,11 +47,16 @@ const TODAY: Record<WidgetType, readonly FieldGroup[]> = {
     "compareChange",
   ],
   gauge: ["type", "position", "fitCheck", "goal", "exclusions", "style"],
+  // Today's review fieldset drew the connection, the app and the app
+  // icon; its "Style" the stars, the text and the author: Task 17 makes
+  // the stars and the text a group of their own (reviewFilters) and moves
+  // the icon to the author (reviewStyle).
   review: [
     "type",
     "position",
     "fitCheck",
     "review",
+    "reviewFilters",
     "reviewStyle",
     "hideReview",
     "exclusions",
@@ -68,10 +74,12 @@ const TODAY: Record<WidgetType, readonly FieldGroup[]> = {
   items: ["type", "position", "fitCheck", "items", "itemsStyle"],
   rows: ["type", "position", "fitCheck", "rows", "rowsStyle"],
   state: ["type", "position", "fitCheck", "state", "stateStyle"],
-  text: ["type", "position", "fitCheck", "text"],
-  clock: ["type", "position", "fitCheck", "clock"],
-  countdown: ["type", "position", "fitCheck", "countdown"],
-  image: ["type", "position", "fitCheck", "image"],
+  // Today's text, clock, countdown and image fieldsets drew their look
+  // too: Task 17 makes it a group of its own (textStyle, …).
+  text: ["type", "position", "fitCheck", "text", "textStyle"],
+  clock: ["type", "position", "fitCheck", "clock", "clockStyle"],
+  countdown: ["type", "position", "fitCheck", "countdown", "countdownStyle"],
+  image: ["type", "position", "fitCheck", "image", "imageStyle"],
 };
 
 describe("the widget inspector's tabs", () => {
@@ -106,5 +114,31 @@ describe("the widget inspector's tabs", () => {
   it("keeps a tab within a family: metric, line, bar and table are one", () => {
     expect(familyOf("line")).toBe(familyOf("bar"));
     expect(familyOf("metric")).not.toBe(familyOf("text"));
+  });
+});
+
+/*
+ * The tab table is what the inspector renders (moved from Task 13's
+ * legacy-fields.test.tsx when its last family was rebuilt, Task 17):
+ * every group a tab lists is drawn by its family, and the Style tab has
+ * content exactly when the table gives it groups (else it says so).
+ */
+describe("the tab table is what the inspector renders", () => {
+  it("every group a tab lists is drawn by its family", () => {
+    for (const type of WIDGET_TYPES)
+      for (const tab of ["data", "style"] as const)
+        for (const group of WIDGET_TABS[type][tab].filter(
+          (entry) => entry !== "type",
+        ))
+          expect(drawnGroups(type), `${type} ${tab}: ${group}`).toContain(
+            group,
+          );
+  });
+
+  it("the Style tab has fields exactly when the table gives it groups", () => {
+    for (const type of WIDGET_TYPES)
+      expect(hasWidgetFields(type, "style"), type).toBe(
+        WIDGET_TABS[type].style.length > 0,
+      );
   });
 });

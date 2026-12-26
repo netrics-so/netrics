@@ -1,4 +1,11 @@
 "use client";
+
+import { Button } from "@netrics/ui/components/button";
+import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
+import { Field } from "@netrics/ui/components/field";
+import { SegmentedControl } from "@netrics/ui/components/segmented-control";
+import { Select } from "@netrics/ui/components/select";
+import { Switch } from "@netrics/ui/components/switch";
 import { useState } from "react";
 
 import {
@@ -11,6 +18,7 @@ import {
   reloadReviews,
   useLatestReviewData,
 } from "@/components/studio/use-widget-data";
+import { useConfirmation } from "@/components/confirm-dialog";
 import { apiErrorMessage, hideReview } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { WidgetPatch } from "@/lib/studio-document";
@@ -21,16 +29,21 @@ import {
 } from "@/lib/studio-widgets";
 import { resourceOptionLabel } from "@/lib/tile-resource";
 
-import { ImagePicker } from "../../image-picker";
-import { Check } from "./field-parts";
+import { ImageField } from "../image-field";
 import { useResources } from "./use-metric-choices";
 import type { WidgetPanelProps } from "./widget-fields-props";
 
-// A latest review's fields (web UI redesign, stage 5, Task 13): moved unchanged from
-// widget-panel.tsx.
+/*
+ * A latest review's fields (ADR 0019 section 12; spec "Per type"; web UI
+ * redesign, stage 5, Task 17). Data: the connection (one with reviews),
+ * the app (or all apps), the lowest rating, only reviews with text, and
+ * "Hide this review" for the review the canvas shows now, which asks
+ * first ("Hide this review on every screen?") and then calls the API.
+ * Style: Show author and the app icon (an image of the library, or none).
+ */
 
-// ---------------------------------------------------------------------------
-// Latest review (ADR 0019 section 12)
+/** "All apps": the Combobox's value for no app (a value is text). */
+const ALL = "__all__";
 
 /** Connections that keep review text, by name. */
 export function reviewConnectionIds(
@@ -44,29 +57,23 @@ export function reviewConnectionIds(
     .map(([id]) => id);
 }
 
-/**
- * A latest review's binding and options: the connection (one with
- * reviews), the app (or all apps) and its icon, "Minimum stars", "Hide
- * reviews without text", "Show author", and "Hide this review" for the
- * review shown now (the Studio is for `dashboards:update`).
- */
-export function ReviewDataFields({
+const RATINGS = Array.from(
+  { length: REVIEW_MIN_RATING.max - REVIEW_MIN_RATING.min + 1 },
+  (_, index) => REVIEW_MIN_RATING.min + index,
+);
+
+/** The review's source: the connection and the app (the group "review"). */
+export function ReviewSourceFields({
   widget,
   workspaceId,
   metrics,
-  images,
   connections,
-  slideScope,
-  productApps,
   dispatch,
-  onUploadImage,
 }: WidgetPanelProps & { widget: ReviewWidget }) {
-  const locale = useLocale();
-  const t = useT("studio.widgetPanel");
+  const t = useT("studio.fields.review");
+  const states = useT("workspace.routeStates");
   const update = (patch: WidgetPatch) =>
     dispatch({ type: "updateWidget", widgetId: widget.id, patch });
-  const options = (patch: object) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   const ids = reviewConnectionIds(connections);
   if (!ids.includes(widget.connectionId)) ids.unshift(widget.connectionId);
   // The apps: those of a metric of the connection broken down by app.
@@ -75,8 +82,128 @@ export function ReviewDataFields({
       metric.connectionId === widget.connectionId &&
       metric.dimensions.includes(RESOURCE_DIMENSION),
   );
-  const { resources } = useResources(workspaceId, appMetric);
-  const resourceId = widget.dimensions[RESOURCE_DIMENSION] ?? "";
+  const [revision, setRevision] = useState(0);
+  const { resources, error } = useResources(workspaceId, appMetric, revision);
+  const resourceId = widget.dimensions[RESOURCE_DIMENSION] ?? null;
+  const appOptions: ComboboxOption[] = [
+    { value: ALL, label: t("allApps") },
+    ...(resourceId && !resources?.some((entry) => entry.id === resourceId)
+      ? [{ value: resourceId, label: widget.resourceName ?? resourceId }]
+      : []),
+    ...(resources ?? []).map((resource) => ({
+      value: resource.id,
+      label: resourceOptionLabel(resource),
+    })),
+  ];
+
+  return (
+    <>
+      <Field label={t("connection")}>
+        <Select
+          options={ids.map((id) => ({
+            value: id,
+            label: connections?.[id]?.name ?? t("removedConnection"),
+          }))}
+          value={widget.connectionId}
+          onValueChange={(connectionId) => {
+            if (connectionId && connectionId !== widget.connectionId)
+              update({
+                connectionId,
+                dimensions: {},
+                resourceName: null,
+              } as WidgetPatch);
+          }}
+        />
+      </Field>
+      <Field
+        label={t("app")}
+        {...(error
+          ? {
+              error,
+              actions: (
+                <Button
+                  size="small"
+                  variant="ghost"
+                  onClick={() => setRevision((value) => value + 1)}
+                >
+                  {states("retry")}
+                </Button>
+              ),
+            }
+          : {
+              description:
+                appMetric && resources === null
+                  ? t("appsLoading")
+                  : t("appHelp"),
+            })}
+      >
+        <Combobox
+          options={appOptions}
+          value={resourceId ?? ALL}
+          onValueChange={(id) => {
+            if (id === (resourceId ?? ALL)) return;
+            const chosen = resources?.find((entry) => entry.id === id);
+            if (id !== ALL && !chosen) return;
+            update({
+              dimensions: chosen ? { [RESOURCE_DIMENSION]: chosen.id } : {},
+              resourceName: chosen ? (chosen.name ?? chosen.id) : null,
+            } as WidgetPatch);
+          }}
+          searchLabel={t("appSearch")}
+          emptyLabel={t("appEmpty")}
+        />
+      </Field>
+    </>
+  );
+}
+
+/** Which reviews count: the lowest rating, only those with text. */
+export function ReviewFilterFields({
+  widget,
+  dispatch,
+}: Pick<WidgetPanelProps, "dispatch"> & { widget: ReviewWidget }) {
+  const t = useT("studio.fields.review");
+  const options = (patch: object) =>
+    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
+  return (
+    <>
+      <SegmentedControl
+        label={t("minRating")}
+        description={t("minRatingHelp")}
+        options={RATINGS.map((count) => ({
+          value: String(count),
+          label: String(count),
+        }))}
+        value={String(widget.options.minRating)}
+        onValueChange={(value) => options({ minRating: Number(value) })}
+      />
+      <Switch
+        label={t("requireText")}
+        checked={widget.options.requireText}
+        onCheckedChange={(requireText) => options({ requireText })}
+      />
+    </>
+  );
+}
+
+/**
+ * "Hide this review": the review the canvas shows now (on a scoped slide,
+ * the slide's app's, #705), hidden on every screen after the question;
+ * the next one takes its place. Disabled with its reason while none is
+ * shown.
+ */
+export function HideReview({
+  widget,
+  workspaceId,
+  slideScope,
+  productApps,
+}: Pick<WidgetPanelProps, "workspaceId" | "slideScope" | "productApps"> & {
+  widget: ReviewWidget;
+}) {
+  const t = useT("studio.fields.review");
+  const common = useT("common");
+  const locale = useLocale();
+  const confirmation = useConfirmation();
   // As the canvas reads it: on a scoped slide, the slide's app (#705).
   const shown = slideScope
     ? (scopedSlide({ scope: slideScope, widgets: [widget] }, productApps)
@@ -84,140 +211,86 @@ export function ReviewDataFields({
     : widget;
   const { data } = useLatestReviewData(workspaceId, shown);
   const [hiding, setHiding] = useState(false);
-  const [hideState, setHideState] = useState<string | null>(null);
+  const [state, setState] = useState<string | null>(null);
   const reviewId = data?.review?.id ?? null;
 
+  async function hide() {
+    if (reviewId === null) return;
+    const confirmed = await confirmation.ask({
+      title: t("hideQuestion"),
+      text: t("hideHelp"),
+      confirm: t("hideConfirm"),
+      cancel: common("cancel"),
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setHiding(true);
+    setState(null);
+    try {
+      await hideReview(workspaceId, widget.connectionId, reviewId);
+      setState(t("hidden"));
+      reloadReviews();
+    } catch (cause) {
+      setState(apiErrorMessage(cause, locale));
+    } finally {
+      setHiding(false);
+    }
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-1.5">
+      <Button
+        variant="ghost"
+        tone="danger"
+        size="small"
+        icon="hide"
+        loading={hiding}
+        disabled={reviewId === null}
+        {...(reviewId === null ? { disabledReason: t("noneShown") } : {})}
+        onClick={() => void hide()}
+      >
+        {t("hide")}
+      </Button>
+      <p role="status" className="text-[13px] text-ink-muted">
+        {state ?? (reviewId === null ? null : t("hideHelp"))}
+      </p>
+      {confirmation.dialog}
+    </div>
+  );
+}
+
+/** A review's Style: Show author and the app icon. */
+export function ReviewStyleFields({
+  widget,
+  dispatch,
+}: Pick<WidgetPanelProps, "dispatch"> & { widget: ReviewWidget }) {
+  const t = useT("studio.fields.review");
   return (
     <>
-      <fieldset>
-        <legend>{t("review")}</legend>
-        <div className="field">
-          <label htmlFor="widget-review-connection">
-            {t("reviewConnection")}
-          </label>
-          <select
-            id="widget-review-connection"
-            value={widget.connectionId}
-            onChange={(event) =>
-              update({
-                connectionId: event.target.value,
-                dimensions: {},
-                resourceName: null,
-              } as WidgetPatch)
-            }
-          >
-            {ids.map((id) => (
-              <option key={id} value={id}>
-                {connections?.[id]?.name ?? t("removedConnection")}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="widget-review-app">{t("reviewApp")}</label>
-          <select
-            id="widget-review-app"
-            value={resourceId}
-            aria-describedby="widget-review-app-help"
-            onChange={(event) => {
-              const id = event.target.value;
-              const chosen = resources?.find((entry) => entry.id === id);
-              update({
-                dimensions: id ? { [RESOURCE_DIMENSION]: id } : {},
-                resourceName: chosen ? (chosen.name ?? chosen.id) : null,
-              } as WidgetPatch);
-            }}
-          >
-            <option value="">{t("reviewAllApps")}</option>
-            {resourceId && !resources?.some((r) => r.id === resourceId) ? (
-              <option value={resourceId}>
-                {widget.resourceName ?? resourceId}
-              </option>
-            ) : null}
-            {(resources ?? []).map((resource) => (
-              <option key={resource.id} value={resource.id}>
-                {resourceOptionLabel(resource)}
-              </option>
-            ))}
-          </select>
-          <p id="widget-review-app-help" className="help">
-            {t("reviewAppHelp")}
-          </p>
-        </div>
-        <ImagePicker
-          id="widget-review-icon"
-          target={widget.id}
-          label={t("appIcon")}
-          noneLabel={t("noIcon")}
-          images={images}
-          value={widget.imageId}
-          onChange={(imageId) => update({ imageId } as WidgetPatch)}
-          {...(onUploadImage ? { onUpload: onUploadImage } : {})}
-        />
-      </fieldset>
-      <fieldset>
-        <legend>{t("style")}</legend>
-        <div className="field">
-          <label htmlFor="widget-review-stars">{t("minRating")}</label>
-          <select
-            id="widget-review-stars"
-            value={widget.options.minRating}
-            onChange={(event) =>
-              options({ minRating: Number(event.target.value) })
-            }
-          >
-            {Array.from(
-              { length: REVIEW_MIN_RATING.max - REVIEW_MIN_RATING.min + 1 },
-              (_, index) => REVIEW_MIN_RATING.min + index,
-            ).map((count) => (
-              <option key={count} value={count}>
-                {t("minRatingOption", { count })}
-              </option>
-            ))}
-          </select>
-        </div>
-        <Check
-          checked={widget.options.requireText}
-          onChange={(requireText) => options({ requireText })}
-        >
-          {t("requireText")}
-        </Check>
-        <Check
-          checked={widget.options.showAuthor}
-          onChange={(showAuthor) => options({ showAuthor })}
-        >
-          {t("showAuthor")}
-        </Check>
-        <p className="help">{t("showAuthorHelp")}</p>
-      </fieldset>
-      <div className="field">
-        <button
-          type="button"
-          className="danger"
-          disabled={reviewId === null || hiding}
-          aria-describedby="widget-review-hide-help"
-          onClick={() => {
-            if (reviewId === null) return;
-            setHiding(true);
-            setHideState(null);
-            hideReview(workspaceId, widget.connectionId, reviewId)
-              .then(() => {
-                setHideState(t("reviewHidden"));
-                reloadReviews();
-              })
-              .catch((cause: unknown) =>
-                setHideState(apiErrorMessage(cause, locale)),
-              )
-              .finally(() => setHiding(false));
-          }}
-        >
-          {hiding ? t("hidingReview") : t("hideReview")}
-        </button>
-        <p id="widget-review-hide-help" className="help" role="status">
-          {hideState ??
-            (reviewId === null ? t("noReviewShown") : t("hideReviewHelp"))}
-        </p>
-      </div>
+      <Switch
+        label={t("showAuthor")}
+        description={t("showAuthorHelp")}
+        checked={widget.options.showAuthor}
+        onCheckedChange={(showAuthor) =>
+          dispatch({
+            type: "updateWidgetOptions",
+            widgetId: widget.id,
+            patch: { showAuthor },
+          })
+        }
+      />
+      <ImageField
+        label={t("appIcon")}
+        value={widget.imageId}
+        allowNone
+        onChange={(imageId) =>
+          dispatch({
+            type: "updateWidget",
+            widgetId: widget.id,
+            patch: { imageId } as WidgetPatch,
+          })
+        }
+      />
     </>
   );
 }

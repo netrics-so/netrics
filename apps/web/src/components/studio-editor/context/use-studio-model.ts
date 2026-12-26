@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useMemo, useReducer, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 
 import type { Dashboard, Goal } from "@netrics/contracts";
 import type { DashboardFilterValue } from "@netrics/domain";
@@ -135,6 +142,39 @@ export function useStudioModel(
       ),
     [locale, setGoals],
   );
+  // The draft as it stands now, for answers that come later: a goal made
+  // from a gauge binds it only while that widget is still a gauge, also
+  // after an Undo or a redo that raced with the save (#1035 item 3).
+  const latestDraft = useRef(state.draft);
+  useEffect(() => {
+    latestDraft.current = state.draft;
+  });
+  const isGauge = useCallback(
+    (widgetId: string) =>
+      latestDraft.current.slides.some((slide) =>
+        slide.widgets.some(
+          (widget) => widget.id === widgetId && widget.type === "gauge",
+        ),
+      ),
+    [],
+  );
+  /**
+   * A goal saved from a gauge's flyout: it joins the list (or replaces
+   * its old copy there); a new one binds `gaugeId` while that is still a
+   * gauge (a liveness check apart from the creation, #1035 item 3).
+   */
+  const onGoalSaved = useCallback(
+    (goal: Goal, gaugeId: string | null) => {
+      onGoalCreated(goal);
+      if (gaugeId !== null && isGauge(gaugeId))
+        dispatch({
+          type: "updateWidget",
+          widgetId: gaugeId,
+          patch: { goalId: goal.id, goalName: goal.name },
+        });
+    },
+    [onGoalCreated, isGauge],
+  );
   const { draft } = state;
   const slide = selectedSlide(state);
   const slideIndex = Math.max(
@@ -252,7 +292,8 @@ export function useStudioModel(
     setSavedSlides,
     primaryFormat,
     goals,
-    onGoalCreated,
+    onGoalSaved,
+    isGauge,
     draft,
     slide,
     slideIndex,

@@ -19,7 +19,14 @@ import {
   CompareSaveMeasure,
   CompareStyleFields,
 } from "./compare-fields";
+import { ClockDataFields, ClockStyleFields } from "./clock-fields";
+import { CountdownDataFields, CountdownStyleFields } from "./countdown-fields";
 import { WidgetExclusions } from "./filter-exclusions";
+import { GaugeDataFields, GaugeStyleFields } from "./gauge-fields";
+import {
+  ImageWidgetDataFields,
+  ImageWidgetStyleFields,
+} from "./image-widget-fields";
 import { MeasureFormats } from "./measure-formats";
 import {
   MetricDataFields,
@@ -35,6 +42,13 @@ import {
 } from "./measure-source";
 import { isModelMeasureWidget, patchForView, ViewField } from "./measure-view";
 import {
+  HideReview,
+  ReviewFilterFields,
+  ReviewSourceFields,
+  ReviewStyleFields,
+} from "./review-fields";
+import { StatusDataFields, StatusStyleFields } from "./status-fields";
+import {
   TableMeasureDataFields,
   TablePickScope,
   TableViewField,
@@ -43,13 +57,13 @@ import {
 import { ItemsDataFields, ItemsStyleFields } from "./items-fields";
 import { RowsFields } from "./rows-source";
 import { StateDataFields, StateStyleFields } from "./state-fields";
+import { TextDataFields, TextStyleFields } from "./text-fields";
 import type { WidgetPanelProps } from "./widget-fields-props";
 
 /*
  * The rebuilt families' fields (web UI redesign, stage 5, Tasks 14 to
- * 17): per type, what its Data and Style tabs draw on the package. A
- * family listed here has no entry in `legacy-fields.tsx`; each task adds
- * its own.
+ * 17): per type, what its Data and Style tabs draw on the package. Every
+ * type is here since Task 17 (the old fields' `legacy-fields.tsx` went).
  */
 
 /** A measure widget's fields' shared props, from the inspector's. */
@@ -334,6 +348,152 @@ const COMPARE: Family = {
   ),
 };
 
+/** Task 17: a gauge's groups. */
+const GAUGE: Family = {
+  goal: (props) => (
+    <GaugeDataFields
+      key={props.widget.id}
+      {...props}
+      widget={props.widget as Of<"gauge">}
+    />
+  ),
+  exclusions: (props) => (
+    <WidgetExclusions key={props.widget.id} props={props} />
+  ),
+  style: (props) => (
+    <GaugeStyleFields
+      key={props.widget.id}
+      widget={props.widget as Of<"gauge">}
+      dispatch={props.dispatch}
+    />
+  ),
+};
+
+/** Task 17: a latest review's groups. */
+const REVIEW: Family = {
+  review: (props) => (
+    <ReviewSourceFields
+      key={props.widget.id}
+      {...props}
+      widget={props.widget as Of<"review">}
+    />
+  ),
+  reviewFilters: (props) => (
+    <ReviewFilterFields
+      key={props.widget.id}
+      widget={props.widget as Of<"review">}
+      dispatch={props.dispatch}
+    />
+  ),
+  hideReview: (props) => (
+    <HideReview
+      key={props.widget.id}
+      {...props}
+      widget={props.widget as Of<"review">}
+    />
+  ),
+  exclusions: (props) => (
+    <WidgetExclusions key={props.widget.id} props={props} />
+  ),
+  reviewStyle: (props) => (
+    <ReviewStyleFields
+      key={props.widget.id}
+      widget={props.widget as Of<"review">}
+      dispatch={props.dispatch}
+    />
+  ),
+};
+
+/** Task 17: a status board's groups. */
+const STATUS: Family = {
+  sources: (props) => (
+    <StatusDataFields
+      key={props.widget.id}
+      {...props}
+      widget={props.widget as Of<"status">}
+    />
+  ),
+  showAge: (props) => (
+    <StatusStyleFields
+      key={props.widget.id}
+      widget={props.widget as Of<"status">}
+      dispatch={props.dispatch}
+    />
+  ),
+};
+
+/** Task 17: a text's groups. */
+const TEXT: Family = {
+  text: (props) => (
+    <TextDataFields
+      key={props.widget.id}
+      widget={props.widget as Of<"text">}
+      dispatch={props.dispatch}
+    />
+  ),
+  textStyle: (props) => (
+    <TextStyleFields
+      key={props.widget.id}
+      widget={props.widget as Of<"text">}
+      dispatch={props.dispatch}
+    />
+  ),
+};
+
+/** Task 17: a clock's groups. */
+const CLOCK: Family = {
+  clock: (props) => (
+    <ClockDataFields
+      key={props.widget.id}
+      {...props}
+      widget={props.widget as Of<"clock">}
+    />
+  ),
+  clockStyle: (props) => (
+    <ClockStyleFields
+      key={props.widget.id}
+      widget={props.widget as Of<"clock">}
+      dispatch={props.dispatch}
+    />
+  ),
+};
+
+/** Task 17: a countdown's groups. */
+const COUNTDOWN: Family = {
+  countdown: (props) => (
+    <CountdownDataFields
+      key={props.widget.id}
+      {...props}
+      widget={props.widget as Of<"countdown">}
+    />
+  ),
+  countdownStyle: (props) => (
+    <CountdownStyleFields
+      key={props.widget.id}
+      widget={props.widget as Of<"countdown">}
+      dispatch={props.dispatch}
+    />
+  ),
+};
+
+/** Task 17: an image widget's groups. */
+const IMAGE: Family = {
+  image: (props) => (
+    <ImageWidgetDataFields
+      key={props.widget.id}
+      widget={props.widget as Of<"image">}
+      dispatch={props.dispatch}
+    />
+  ),
+  imageStyle: (props) => (
+    <ImageWidgetStyleFields
+      key={props.widget.id}
+      widget={props.widget as Of<"image">}
+      dispatch={props.dispatch}
+    />
+  ),
+};
+
 /** A rebuilt family: what each of its field groups draws. */
 type Family = Partial<
   Record<FieldGroup, (props: WidgetPanelProps) => ReactNode>
@@ -346,6 +506,14 @@ const FAMILIES: Partial<Record<WidgetType, Family>> = {
   bar: METRIC_FAMILY,
   table: METRIC_FAMILY,
   compare: COMPARE,
+  // Task 17: gauge, review, status, text, clock, countdown and image.
+  gauge: GAUGE,
+  review: REVIEW,
+  status: STATUS,
+  text: TEXT,
+  clock: CLOCK,
+  countdown: COUNTDOWN,
+  image: IMAGE,
   // Task 15: measures, bound to a model or to a table.
   measure: {
     measure: (props) => <MeasureData key={props.widget.id} props={props} />,
@@ -386,9 +554,9 @@ export function hasWidgetFields(
   return groupsIn(type, tab).length > 0;
 }
 
-/** Whether `type`'s family is rebuilt (it has no old parts). */
-export function isRebuilt(type: WidgetType): boolean {
-  return FAMILIES[type] !== undefined;
+/** The field groups `type`'s family draws (for the tab table's test). */
+export function drawnGroups(type: WidgetType): FieldGroup[] {
+  return Object.keys(FAMILIES[type] ?? {});
 }
 
 /**

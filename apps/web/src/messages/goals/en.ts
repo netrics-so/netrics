@@ -161,19 +161,5 @@ export const goalsEn = {
       discardTitle: "Discard your changes?",
       discardText: "What you entered is lost.",
     },
-    form: {
-      createTitle: "New goal",
-      editTitle: "Edit goal",
-      name: "Name",
-      namePlaceholder: "Monthly downloads",
-      target: "Target",
-      targetHelp: "What the metric should reach by the end of each period.",
-      targetHelpLast:
-        "What the metric's latest value should reach within each period.",
-      create: "Create goal",
-      save: "Save goal",
-      versionConflict:
-        "Someone else changed this goal in the meantime. Reload the page to see their changes.",
-    },
   },
 } as const;

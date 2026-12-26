@@ -54,6 +54,7 @@ export function ImageField({
   value,
   onChange,
   allowNone = false,
+  required = false,
   option,
 }: {
   label: string;
@@ -61,6 +62,11 @@ export function ImageField({
   onChange(id: string | null): void;
   /** Null is a choice ("None"): Remove is offered. */
   allowNone?: boolean;
+  /**
+   * An image is needed (an image widget): never Remove, also not for an
+   * image gone from the library, which Change replaces.
+   */
+  required?: boolean;
   /** Null is this choice, offered first in the flyout. */
   option?: ImageOption;
 }): ReactElement {
@@ -76,7 +82,8 @@ export function ImageField({
   const unavailable = value !== null && current === null;
   // What the field edits: an upload for it lands only while it still does.
   const target = widget?.id ?? slide?.id ?? "";
-  const removable = value !== null && (allowNone || option || unavailable);
+  const removable =
+    value !== null && !required && (allowNone || option || unavailable);
   return (
     <div
       role="group"

@@ -16,7 +16,6 @@ import {
 
 import type { StageSheet } from "@netrics/ui/components/stage-frame";
 
-import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
 import type { useTrackEdit } from "@/lib/studio-pending";
 import type { StudioConnection } from "@/lib/studio-widgets";
@@ -132,33 +131,4 @@ export function useCatalogFailure(
   return entry?.loadError
     ? { loadError: entry.loadError, retry: entry.retry }
     : null;
-}
-
-/**
- * A degradable list's load error, where the control that needs it is
- * (spec "States": the Project field, Show on screens, the Currency field,
- * the Goal field), with "Try again". Nothing outside the Studio (a control
- * rendered on its own in a test or elsewhere) or while the list is there.
- * Inside today's Studio regions (under tv.css's `.studio-page` root) it is
- * the old error line, as the Studio's model catalog error looks there;
- * each control's rebuild (Tasks 13 to 19) takes the package's load error.
- */
-export function CatalogLoadError({
-  catalog,
-}: {
-  catalog: keyof StudioDegradableCatalogs;
-}) {
-  const studio = useContext(StudioContext);
-  // The routes' "Try again" (RouteError's), one wording for every retry.
-  const t = useT("workspace.routeStates");
-  const entry: StudioCatalog<unknown> | undefined = studio?.catalogs[catalog];
-  if (!entry?.loadError) return null;
-  return (
-    <p className="error" role="status">
-      {entry.loadError}{" "}
-      <button type="button" onClick={entry.retry}>
-        {t("retry")}
-      </button>
-    </p>
-  );
 }

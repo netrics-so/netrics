@@ -1,118 +1,193 @@
 "use client";
 
+import { Field } from "@netrics/ui/components/field";
+import { SegmentedControl } from "@netrics/ui/components/segmented-control";
+import { Textarea } from "@netrics/ui/components/textarea";
+
 import type { DashboardWidget } from "@netrics/contracts";
 import { STUDIO_LIMITS, parseTextWidget } from "@netrics/domain";
 
 import { Spans } from "@/components/studio/text-widget";
 import { useT } from "@/lib/i18n/client";
-import type { WidgetPatch } from "@/lib/studio-document";
 
-import { AlignField } from "./field-parts";
+import { useStudioModelContext } from "../../context/studio-model";
+import { useHeldText } from "../use-held-text";
 import type { WidgetPanelProps } from "./widget-fields-props";
 
-// A text widget's fields (web UI redesign, stage 5, Task 13): moved unchanged from
-// widget-panel.tsx.
+/*
+ * A text widget's fields (spec "Per type"; web UI redesign, stage 5, Task
+ * 17). Content: the Text (`Textarea`, at most 500 characters, the count
+ * as its description) and under it the preview as markdown-lite renders
+ * it. A text past the limit is not cut: it is held as unfinished (the
+ * field says so, Save refuses and its issue leads here) until it is short
+ * enough, and the draft keeps the last text that fitted. Style: Size and
+ * Align (`SegmentedControl`s, the alignment as icons).
+ */
 
+type TextWidget = Extract<DashboardWidget, { type: "text" }>;
+
+/** The Text field's id: a held text's issue leads to it. */
+export function textFieldId(widgetId: string): string {
+  return `widget-text-${widgetId}`;
+}
+
+export function TextDataFields({
+  widget,
+  dispatch,
+}: Pick<WidgetPanelProps, "dispatch"> & { widget: TextWidget }) {
+  const t = useT("studio.fields.text");
+  const { slide } = useStudioModelContext();
+  const id = textFieldId(widget.id);
+  const max = STUDIO_LIMITS.textLength;
+  const text = useHeldText({
+    key: `field:${widget.id}:text`,
+    value: widget.text,
+    at: {
+      widgetId: widget.id,
+      slideId: slide?.id ?? null,
+      tab: "data",
+      fieldId: id,
+      label: t("text"),
+      live: (shown) => (shown as { type?: string }).type === "text",
+    },
+  });
+  const count = text.text.length;
+  return (
+    <>
+      <Field
+        label={t("text")}
+        {...(count > max
+          ? { error: t("tooLong", { count, max }) }
+          : { description: t("characters", { count, max }) })}
+      >
+        <Textarea
+          id={id}
+          rows={6}
+          value={text.text}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next.length > max) {
+              text.hold(next);
+              return;
+            }
+            text.release();
+            if (next !== widget.text)
+              dispatch({
+                type: "updateWidget",
+                widgetId: widget.id,
+                patch: { text: next },
+              });
+          }}
+        />
+      </Field>
+      <TextPreview text={widget.text} />
+    </>
+  );
+}
+
+/**
+ * The text as markdown-lite renders it, without the TV's sizes: headings,
+ * paragraphs, bold and italic; links and HTML show as typed. Then what the
+ * marks do.
+ */
+export function TextPreview({ text }: { text: string }) {
+  const t = useT("studio.fields.text");
+  const blocks = parseTextWidget(text);
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <div
+        role="group"
+        aria-label={t("preview")}
+        className="flex min-w-0 flex-col gap-2 rounded-control bg-subtle p-3 text-sm break-words text-ink"
+      >
+        {blocks.map((block, index) =>
+          block.kind === "heading" ? (
+            <p
+              key={index}
+              className={
+                block.level === 1
+                  ? "text-lg leading-6 font-[650]"
+                  : "text-base leading-5 font-[650]"
+              }
+            >
+              <Spans spans={block.spans} />
+            </p>
+          ) : (
+            <p key={index}>
+              {block.lines.map((line, lineIndex) => (
+                <span key={lineIndex}>
+                  {lineIndex > 0 ? <br /> : null}
+                  <Spans spans={line} />
+                </span>
+              ))}
+            </p>
+          ),
+        )}
+      </div>
+      <p className="text-[13px] text-ink-muted">{t("textHelp")}</p>
+    </div>
+  );
+}
+
+export const ALIGNMENTS = ["start", "center", "end"] as const;
+export type Alignment = (typeof ALIGNMENTS)[number];
+
+/** Align (left, centre, right) as icons: the text's and an image's. */
+export function AlignControl({
+  value,
+  onChange,
+}: {
+  value: Alignment;
+  onChange: (value: Alignment) => void;
+}) {
+  const t = useT("studio.fields.text");
+  return (
+    <SegmentedControl
+      label={t("align")}
+      options={ALIGNMENTS.map((key) => ({
+        value: key,
+        label: t(`alignments.${key}`),
+        icon: `align-${key}` as const,
+        labelHidden: true,
+      }))}
+      value={value}
+      onValueChange={(next) => {
+        const found = ALIGNMENTS.find((key) => key === next);
+        if (found) onChange(found);
+      }}
+    />
+  );
+}
+
+const SIZES = ["body", "heading", "display"] as const;
+
+/** A text's Style: Size and Align. */
 export function TextStyleFields({
   widget,
   dispatch,
-}: WidgetPanelProps & {
-  widget: Extract<DashboardWidget, { type: "text" }>;
-}) {
-  const t = useT("studio.widgetPanel");
-  const update = (patch: WidgetPatch) =>
-    dispatch({ type: "updateWidget", widgetId: widget.id, patch });
+}: Pick<WidgetPanelProps, "dispatch"> & { widget: TextWidget }) {
+  const t = useT("studio.fields.text");
   const options = (patch: object) =>
     dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
-
-  switch (widget.type) {
-    case "text":
-      return (
-        <fieldset>
-          <legend>{t("text")}</legend>
-          <div className="field">
-            <label htmlFor="widget-text">{t("text")}</label>
-            <textarea
-              id="widget-text"
-              rows={6}
-              value={widget.text}
-              maxLength={STUDIO_LIMITS.textLength}
-              aria-describedby="widget-text-help widget-text-count"
-              onChange={(event) => update({ text: event.target.value })}
-            />
-            <p id="widget-text-help" className="help">
-              {t("textHelp")}
-            </p>
-            <p
-              id="widget-text-count"
-              className={
-                widget.text.length >= STUDIO_LIMITS.textLength
-                  ? "help contrast-warn"
-                  : "help"
-              }
-            >
-              {t("characters", {
-                count: widget.text.length,
-                max: STUDIO_LIMITS.textLength,
-              })}
-            </p>
-          </div>
-          <TextPreview text={widget.text} />
-          <div className="field">
-            <label htmlFor="widget-size">{t("size")}</label>
-            <select
-              id="widget-size"
-              value={widget.options.size}
-              onChange={(event) =>
-                options({
-                  size: event.target.value as typeof widget.options.size,
-                })
-              }
-            >
-              <option value="body">{t("sizes.body")}</option>
-              <option value="heading">{t("sizes.heading")}</option>
-              <option value="display">{t("sizes.display")}</option>
-            </select>
-            <p className="help">{t("sizeHelp")}</p>
-          </div>
-          <AlignField
-            id="widget-align"
-            value={widget.options.align}
-            onChange={(align) => options({ align })}
-          />
-        </fieldset>
-      );
-  }
-}
-
-/** The text as markdown-lite renders it, without the TV's sizes. */
-export function TextPreview({ text }: { text: string }) {
-  const t = useT("studio.widgetPanel");
-  const blocks = parseTextWidget(text);
   return (
-    <div className="text-preview" aria-label={t("preview")}>
-      {blocks.map((block, index) =>
-        block.kind === "heading" ? (
-          block.level === 1 ? (
-            <h3 key={index}>
-              <Spans spans={block.spans} />
-            </h3>
-          ) : (
-            <h4 key={index}>
-              <Spans spans={block.spans} />
-            </h4>
-          )
-        ) : (
-          <p key={index}>
-            {block.lines.map((line, lineIndex) => (
-              <span key={lineIndex}>
-                {lineIndex > 0 ? <br /> : null}
-                <Spans spans={line} />
-              </span>
-            ))}
-          </p>
-        ),
-      )}
-    </div>
+    <>
+      <SegmentedControl
+        label={t("size")}
+        description={t("sizeHelp")}
+        options={SIZES.map((size) => ({
+          value: size,
+          label: t(`sizes.${size}`),
+        }))}
+        value={widget.options.size}
+        onValueChange={(next) => {
+          const size = SIZES.find((entry) => entry === next);
+          if (size) options({ size });
+        }}
+      />
+      <AlignControl
+        value={widget.options.align}
+        onChange={(align) => options({ align })}
+      />
+    </>
   );
 }

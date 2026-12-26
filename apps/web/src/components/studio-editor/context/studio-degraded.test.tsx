@@ -12,15 +12,12 @@ import type { DataWidget } from "@/lib/studio-widgets";
 import { click, optionsOf } from "@/test/interact";
 import { accessibleDescription, allByRole, byRole } from "@/test/roles";
 import { initialStudioState } from "@/lib/studio-document";
-import type { GaugeWidget } from "@/lib/studio-gauge";
 import { studioEn } from "@/messages/studio/en";
 import { workspaceEn } from "@/messages/workspace/en";
 
-import { GoalFields } from "../goal-fields";
 import { MetricDataFields } from "../inspector/fields/metric-fields";
 import { AddWidget } from "../rail/add-widget";
 import {
-  CatalogLoadError,
   StudioProvider,
   type StudioCatalog,
   type StudioContextValue,
@@ -259,67 +256,9 @@ describe("the editor renders and the control shows its load error", () => {
     vi.unstubAllGlobals();
   });
 
-  it("goals: the Goal field keeps the bound goal's name and says the goals could not be loaded", () => {
-    const gauge = {
-      type: "gauge",
-      id: ID(21),
-      x: 0,
-      y: 0,
-      w: 4,
-      h: 3,
-      title: null,
-      goalId: ID(30),
-      goalName: "Monthly downloads",
-      options: {},
-    } as unknown as GaugeWidget;
-    const html = renderI18n(
-      inStudio(
-        degraded(),
-        <GoalFields
-          widget={gauge}
-          workspaceId={ID(3)}
-          goals={[]}
-          metrics={[]}
-          canCreateGoals
-          dispatch={noop}
-        />,
-      ),
-    );
-    expect(html).toContain(
-      `<option value="${ID(30)}" selected="">Monthly downloads</option>`,
-    );
-    expect(html).toContain(t.goalsFailed);
-  });
-
-  it('goals: failed goals are not "no goals yet", in the Goal field and in the add menu', () => {
+  // The Goal field's load error: gauge-fields.test.tsx (Task 17).
+  it('goals: failed goals are not "no goals yet" in the add menu', () => {
     const words = studioEn.studio;
-    const gauge = {
-      type: "gauge",
-      id: ID(22),
-      x: 0,
-      y: 0,
-      w: 4,
-      h: 3,
-      title: null,
-      goalId: ID(31),
-      goalName: "Signups",
-      options: {},
-    } as unknown as GaugeWidget;
-    const field = renderI18n(
-      inStudio(
-        degraded(),
-        <GoalFields
-          widget={gauge}
-          workspaceId={ID(3)}
-          goals={[]}
-          metrics={[]}
-          canCreateGoals
-          dispatch={noop}
-        />,
-      ),
-    );
-    expect(field).toContain(t.goalsFailed);
-    expect(field).not.toContain(words.widgetPanel.noGoals);
     const draft = document(null);
     const menu = renderI18n(
       inStudio(
@@ -340,11 +279,5 @@ describe("the editor renders and the control shows its load error", () => {
     const reason = goal.getAttribute("aria-describedby")!;
     expect(parsed.getElementById(reason)?.textContent).toBe(t.goalsFailed);
     expect(menu).not.toContain(words.newWidget.noGoals);
-  });
-
-  it("outside the Studio a control shows no load error", () => {
-    const html = renderI18n(<CatalogLoadError catalog="devices" />);
-    expect(html).not.toContain(t.devicesFailed);
-    expect(html).toBe("");
   });
 });

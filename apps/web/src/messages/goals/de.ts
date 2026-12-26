@@ -163,19 +163,5 @@ export const goalsDe: Catalog<typeof goalsEn> = {
       discardTitle: "Deine Änderungen verwerfen?",
       discardText: "Was du eingegeben hast, geht verloren.",
     },
-    form: {
-      createTitle: "Neues Ziel",
-      editTitle: "Ziel bearbeiten",
-      name: "Name",
-      namePlaceholder: "Downloads im Monat",
-      target: "Zielwert",
-      targetHelp: "Was die Metrik bis zum Ende jedes Zeitraums erreichen soll.",
-      targetHelpLast:
-        "Was der neueste Wert der Metrik in jedem Zeitraum erreichen soll.",
-      create: "Ziel anlegen",
-      save: "Ziel speichern",
-      versionConflict:
-        "Jemand anderes hat dieses Ziel inzwischen geändert. Lade die Seite neu, um die Änderungen zu sehen.",
-    },
   },
 };

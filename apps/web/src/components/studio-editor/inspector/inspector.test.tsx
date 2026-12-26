@@ -58,6 +58,11 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 }));
 
 const t = studioEn.studio.inspector;
+/** The inspector's open tab. */
+const openTab = () =>
+  inspector().querySelector<HTMLElement>(
+    '[role="tabpanel"]:not([hidden]):not([data-hidden])',
+  )!;
 
 let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => {
@@ -157,10 +162,17 @@ describe("the inspector region", () => {
     const checking = () =>
       bar.textContent?.includes(studioEn.studio.bar.checking) ?? false;
     await select(ID(11));
-    // The image widget's own picker (until Task 17) uploads a file.
-    const file = document.getElementById(
-      "widget-image-file",
-    ) as HTMLInputElement;
+    // The Image field's Choose image uploads a file (Task 17).
+    await click(byRole("tab", /^Content/, inspector()));
+    const field = byRole(
+      "group",
+      studioEn.studio.fields.image.image,
+      openTab(),
+    );
+    await click(byRole("button", studioEn.studio.images.change, field));
+    const file = document.querySelector<HTMLInputElement>(
+      '[role="dialog"] input[type="file"]',
+    )!;
     Object.defineProperty(file, "files", {
       configurable: true,
       value: [new File(["x"], "photo.png", { type: "image/png" })],
@@ -170,8 +182,13 @@ describe("the inspector region", () => {
     });
     await settle();
     expect(checking()).toBe(true);
-    // Deleted while it runs, then restored by the notice's Undo.
-    await click(byRole("button", t.deleteWidget, inspector()));
+    // Deleted while it runs (the inspector is behind the flyout: pressed
+    // as it is, the race this stands for), then restored by the notice's
+    // Undo.
+    const remove = [
+      ...inspector().querySelectorAll<HTMLButtonElement>("button"),
+    ].find((button) => button.textContent?.trim() === t.deleteWidget)!;
+    await click(remove);
     expect(document.getElementById(widgetTargetId(ID(11)))).toBeNull();
     await act(async () => notices[0]!.action!.onAction());
     await settle();
@@ -182,9 +199,11 @@ describe("the inspector region", () => {
     await act(async () => answer.resolve({ image: PHOTO }));
     await settle();
     await select(ID(11));
+    await click(byRole("tab", /^Content/, inspector()));
     expect(
-      (document.getElementById("widget-image") as HTMLSelectElement).value,
-    ).toBe(LOGO.id);
+      byRole("group", studioEn.studio.fields.image.image, openTab())
+        .textContent,
+    ).toContain("Logo.png");
     expect(checking()).toBe(false);
   });
 

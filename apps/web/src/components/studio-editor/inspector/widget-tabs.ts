@@ -4,10 +4,9 @@ import type { WidgetType } from "@netrics/domain";
  * Which field group of a widget sits in which tab of the widget inspector
  * (spec "The widget inspector", "Per type"; web UI redesign, stage 5, Task
  * 13). Pure, and the one table the inspector renders from: the owner
- * moves a group by moving its name here (`legacy-fields.tsx` draws each
- * old part in the tab of its groups; a part that draws several groups,
- * such as DataFields' binding and grouping, moves with all of them until
- * its family is rebuilt; `legacy-fields.test.tsx` holds the two together). A group is one of today's WidgetPanel groups, named as the
+ * moves a group by moving its name here (each family's fields,
+ * `fields/widget-fields.tsx`, draw it in that tab; `widget-tabs.test.ts`
+ * holds the two together). A group is one of today's WidgetPanel groups, named as the
  * pre-split code drew them (a fieldset's legend or a field's id); the
  * Title is pinned above the tabs and in none. What is in neither `data`
  * nor `style` sits in Layout: the position and size, and the fit check.
@@ -49,15 +48,15 @@ export const WIDGET_TABS: Record<WidgetType, Tabs> = {
     data: ["type", "goal", "exclusions"],
     style: ["style"],
   },
-  // One old component draws these groups together until Task 17 splits
-  // them: the review's options and a status board's "Show age" stay in
-  // its first tab meanwhile.
+  // Task 17: the review's filters (lowest rating, only with text) stay in
+  // Data; the author and the app icon are its Style. A status board's
+  // "Show age" is Style.
   review: {
     first: "data",
-    data: ["type", "review", "reviewStyle", "hideReview", "exclusions"],
-    style: [],
+    data: ["type", "review", "reviewFilters", "hideReview", "exclusions"],
+    style: ["reviewStyle"],
   },
-  status: { first: "data", data: ["type", "sources", "showAge"], style: [] },
+  status: { first: "data", data: ["type", "sources"], style: ["showAge"] },
   // Task 15: the View and the number formats are groups of their own,
   // in Style (spec "Per type").
   measure: {
@@ -73,10 +72,16 @@ export const WIDGET_TABS: Record<WidgetType, Tabs> = {
   // so (fix round 1).
   rows: { first: "data", data: ["type", "rows"], style: ["rowsStyle"] },
   state: { first: "data", data: ["type", "state"], style: ["stateStyle"] },
-  text: { first: "content", data: ["type", "text"], style: [] },
-  clock: { first: "content", data: ["type", "clock"], style: [] },
-  countdown: { first: "content", data: ["type", "countdown"], style: [] },
-  image: { first: "content", data: ["type", "image"], style: [] },
+  // Task 17: what each drew in one fieldset splits into its content and
+  // its look (spec "Per type").
+  text: { first: "content", data: ["type", "text"], style: ["textStyle"] },
+  clock: { first: "content", data: ["type", "clock"], style: ["clockStyle"] },
+  countdown: {
+    first: "content",
+    data: ["type", "countdown"],
+    style: ["countdownStyle"],
+  },
+  image: { first: "content", data: ["type", "image"], style: ["imageStyle"] },
 };
 
 /** The tab a group of `type` sits in. */
