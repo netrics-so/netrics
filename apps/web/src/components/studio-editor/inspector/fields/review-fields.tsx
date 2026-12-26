@@ -223,8 +223,9 @@ export function HideReview({
   >(null);
   const reviewId = data?.review?.id ?? null;
   const waiting = data === null && loading;
-  // "Review hidden." until the next review takes its place.
-  const hidden = outcome?.kind === "hidden" && outcome.reviewId === reviewId;
+  // "Review hidden." until the person's next Hide (or another widget):
+  // the reload that brings the next review does not withdraw it.
+  const hidden = outcome?.kind === "hidden";
   const reason =
     reviewId !== null ? null : waiting ? t("loadingReview") : t("noneShown");
 
@@ -275,9 +276,11 @@ export function HideReview({
       >
         {t("hide")}
       </Button>
-      {/* Only the outcome is live: "Review hidden." while the next review
-          has not taken its place, or the request's error. */}
-      <p role="status" className="text-[13px] text-ink-muted empty:hidden">
+      {/* Only the outcome is live: "Review hidden.", or the request's error
+          below. The status stays in the accessibility tree while empty
+          (out of the layout, not hidden), so its text is announced when it
+          arrives (the package's live-line pattern). */}
+      <p role="status" className="text-[13px] text-ink-muted empty:absolute">
         {hidden ? t("hidden") : null}
       </p>
       {outcome?.kind === "error" ? (

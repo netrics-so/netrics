@@ -41,9 +41,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 const createGoal = vi.fn();
+const updateGoal = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   createGoal: (...args: unknown[]) => createGoal(...args) as unknown,
+  updateGoal: (...args: unknown[]) => updateGoal(...args) as unknown,
 }));
 
 let unmount: (() => Promise<void>) | null = null;
@@ -405,6 +407,30 @@ describe("the goal flyout gives the focus back (fix round 1, B-I1)", () => {
     await click(byRole("button", "Cancel", byRole("dialog", "Monthly visits")));
     await settle(400);
     expect(document.activeElement).toBe(byRole("button", "Edit goal", panel()));
+  });
+
+  it("Edit goal → Save: the focus is back on Edit goal (fix round 2, m4)", async () => {
+    await open([gauge(11, monthly)]);
+    updateGoal.mockResolvedValueOnce({
+      goal: { ...monthly, name: "Monthly visits 2", version: 2 },
+    });
+    const edit = byRole("button", "Edit goal", panel());
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => {
+      edit.click();
+    });
+    await settle(50);
+    const dialog = byRole("dialog", "Monthly visits");
+    await typeInto(byRole("textbox", "Name", dialog), "Monthly visits 2");
+    await click(byRole("button", "Save goal", dialog));
+    await settle(400);
+    expect(updateGoal).toHaveBeenCalledTimes(1);
+    expect(allByRole("dialog", /^Monthly visits/)).toHaveLength(0);
+    expect(document.activeElement).toBe(byRole("button", "Edit goal", panel()));
+    // The list has the new name; the gauge stays bound to the goal.
+    expect(byRole("combobox", "Goal", panel()).textContent).toContain(
+      "Monthly visits 2",
+    );
   });
 
   it("a failed goal save leaves the Studio's Save free (A-M3)", async () => {

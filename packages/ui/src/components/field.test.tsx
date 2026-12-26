@@ -72,6 +72,29 @@ describe("Field", () => {
     expect(html).not.toContain("Find it under Developers.");
   });
 
+  it("keepDescription: the description stays, the error follows it, both describe the control", () => {
+    const html = render(
+      <Field
+        label="Text"
+        description="523/500 characters"
+        error="At most 500 characters."
+        keepDescription
+      >
+        <Input defaultValue="long" />
+      </Field>,
+    );
+    expect(attr(html, "input", "aria-invalid")).toBe("true");
+    const described = (attr(html, "input", "aria-describedby") ?? "").split(
+      " ",
+    );
+    expect(described).toHaveLength(2);
+    expect(byId(html, described[0]!)).toContain("523/500 characters");
+    expect(byId(html, described[1]!)).toContain("At most 500 characters.");
+    expect(html.indexOf("523/500 characters")).toBeLessThan(
+      html.indexOf("At most 500 characters."),
+    );
+  });
+
   it("marks an error in another language with lang, and only then", () => {
     const marked = render(
       <Field label="Anbieternummer" error="vendor not found" errorLang="en">

@@ -13,6 +13,8 @@ import { Icon } from "./icon";
  *
  * - With an error, the error takes the description's place (mockup) and is
  *   shown and linked in its place; the error text should say how to fix the value.
+ *   With `keepDescription` the description stays (a count, a format the
+ *   error refers to) and the error follows it; both describe the control.
  * - The error line is a polite live region that is always in the DOM and
  *   in the accessibility tree, also while empty: an error that appears
  *   later is then a text change inside an existing region, which screen
@@ -70,8 +72,16 @@ export function FieldErrorText({
 export type FieldMessageProps = {
   /** One line saying what the value is for. */
   description?: string;
-  /** What is wrong and how to fix it; replaces the description while set. */
+  /**
+   * What is wrong and how to fix it; replaces the description while set
+   * (with `keepDescription`, follows it).
+   */
   error?: string;
+  /**
+   * The description stays beside an error, which comes after it: a live
+   * count ("523/500 characters") or a format the error refers to.
+   */
+  keepDescription?: boolean;
   /**
    * The error's language when it is not the page's (a provider's English
    * words in a German page): `lang` on the error text, so a screen reader
@@ -90,20 +100,25 @@ export type FieldMessages = {
 };
 
 export function useFieldMessages(
-  { description, error, errorLang }: FieldMessageProps,
+  { description, error, errorLang, keepDescription = false }: FieldMessageProps,
   ownDescribedBy?: string,
 ): FieldMessages {
   const base = useId();
   const descriptionId = `${base}description`;
   const errorId = `${base}error`;
   const invalid = Boolean(error);
+  const showDescription = Boolean(description) && (!invalid || keepDescription);
   const describedBy =
-    [ownDescribedBy, invalid ? errorId : description ? descriptionId : null]
+    [
+      ownDescribedBy,
+      showDescription ? descriptionId : null,
+      invalid ? errorId : null,
+    ]
       .filter(Boolean)
       .join(" ") || undefined;
   const messages = (
     <>
-      {description && !invalid ? (
+      {showDescription ? (
         <p
           id={descriptionId}
           data-slot="field-description"

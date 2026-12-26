@@ -228,8 +228,14 @@ describe("Hide this review: its outcome (fix round 1)", () => {
     expect(button().getAttribute("aria-disabled")).not.toBe("true");
   });
 
-  it("Review hidden. is the status until the next review shows; the focus is back on the button", async () => {
+  it("Review hidden. lands in a status region already in the tree and survives the reload; the focus is back on the button", async () => {
     await open();
+    // Before the outcome: the region is there and not hidden (an empty
+    // live region taken out of the tree would not announce its text).
+    const region = byRole("status", undefined, panel());
+    expect(region.textContent).toBe("");
+    expect(region.className.split(/\s+/)).not.toContain("empty:hidden");
+    expect(region.className.split(/\s+/)).not.toContain("hidden");
     await click(byRole("button", "Hide this review", panel()));
     await click(
       byRole(
@@ -242,15 +248,11 @@ describe("Hide this review: its outcome (fix round 1)", () => {
     expect(document.activeElement).toBe(
       byRole("button", "Hide this review", panel()),
     );
-    // Still the same review on screen until the next is read.
-    shown.state = ID(80);
+    // The reload brought the next review: the outcome stays, in the same
+    // region.
     await click(byRole("switch", "Only reviews with text", panel()));
-    expect(byRole("status", undefined, panel()).textContent).toBe(
-      "Review hidden.",
-    );
-    shown.state = ID(81);
-    await click(byRole("switch", "Only reviews with text", panel()));
-    expect(panel().textContent).not.toContain("Review hidden.");
+    expect(byRole("status", undefined, panel())).toBe(region);
+    expect(region.textContent).toBe("Review hidden.");
   });
 
   it("while the review loads, the button is disabled and says so", async () => {

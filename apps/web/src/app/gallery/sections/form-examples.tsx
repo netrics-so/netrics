@@ -165,6 +165,17 @@ export function FieldStates() {
           />
         </Field>
       </GalleryState>
+      <GalleryState caption={t("errorKept")}>
+        <Field
+          label={t("note")}
+          description={t("noteCount")}
+          error={t("noteTooLong")}
+          keepDescription
+          className="w-full"
+        >
+          <Textarea defaultValue={t("noteValue")} rows={2} />
+        </Field>
+      </GalleryState>
       <GalleryState caption={s("disabled")}>
         <Field label={t("name")} className="w-full">
           <Input disabled defaultValue={t("nameValue")} />

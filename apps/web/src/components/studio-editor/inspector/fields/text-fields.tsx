@@ -67,15 +67,19 @@ export function TextDataFields({
     <>
       <Field
         label={t("text")}
-        // A stable text: the live error line is not re-read as one types.
+        // The count stays beside the error; the error is a stable text, so
+        // its live line is not re-read as one types.
+        description={t("characters", { count, max })}
+        keepDescription
         {...(over ? { error: t("tooLong", { max }) } : {})}
       >
         <Textarea
           id={id}
           rows={6}
           value={text.text}
-          // The count and the syntax help, read with the field, not live.
-          aria-describedby={`${id}-count ${id}-help`}
+          // The syntax help, read with the field (the count is the
+          // Field's description, not live).
+          aria-describedby={`${id}-help`}
           onChange={(event) => {
             const next = event.target.value;
             if (next.length > max) {
@@ -92,12 +96,6 @@ export function TextDataFields({
           }}
         />
       </Field>
-      <p
-        id={`${id}-count`}
-        className="-mt-2 text-[13px] text-ink-muted tabular-nums"
-      >
-        {t("characters", { count, max })}
-      </p>
       <p role="status" className="sr-only">
         {announced}
       </p>

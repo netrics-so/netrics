@@ -101,19 +101,15 @@ test.describe("studio-goal-flyout", () => {
   });
 });
 
-/** The inspector as its region shows it (the docked pane at laptop). */
-const inspectorRegion = (page: Page, v: Variant) =>
-  page.getByRole("complementary", {
-    name: studio(v).editor.inspector,
-    exact: true,
-  });
-
 test.describe("studio-countdown-content", () => {
   pageVariants(
     ["laptop-de-light", "laptop-en-light"],
     (v) => {
       test(`studio-countdown-content ${v.id}`, async ({ page }) => {
         await openStudioState(page, v, { widget: "gauge" });
+        // A taller window at the laptop's width (the 304 px inspector):
+        // the whole panel above the inspector's footer, in German too.
+        await page.setViewportSize({ width: v.size.width, height: 1000 });
         // The Type list opens and closes on the page's timers, which the
         // paused clock holds.
         await widgetTypeField(page, v.locale).click();
@@ -126,6 +122,13 @@ test.describe("studio-countdown-content", () => {
         await page.clock.runFor(500);
         const t = studio(v).fields.countdown;
         const fields = inspectorFields(page);
+        // Its own title, not the gauge's it was switched from.
+        await page
+          .locator(INSPECTOR)
+          .getByRole("textbox", {
+            name: new RegExp(`^${studio(v).widgetPanel.title}`),
+          })
+          .fill(v.locale === "de" ? "Launch" : "Launch day");
         // A fixed moment: the new countdown's own default is today's.
         await fields.getByLabel(t.date, { exact: true }).fill("2027-03-01");
         await fields.getByLabel(t.time, { exact: true }).fill("09:30");
@@ -138,9 +141,14 @@ test.describe("studio-countdown-content", () => {
         });
         await page.clock.runFor(500);
         await resumeForChecks(page, v);
+        // Task 17's fields only (the tab panel, not the inspector's
+        // chrome other tasks own), the group and the zone whole.
+        await fields.evaluate((element) =>
+          element.scrollIntoView({ block: "start" }),
+        );
         await checkAreaPage(page, "studio-countdown-content", v, {
           window: true,
-          target: inspectorRegion(page, v),
+          target: fields,
           mask: studioMasks(page),
           axeExclude: AXE_EXCLUDE,
         });

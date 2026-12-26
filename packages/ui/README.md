@@ -357,7 +357,10 @@ container and how baselines are made.
   Select in a table row whose column header says what it is); the
   description and error lines stay. `actions` puts controls at the end
   of the label row (a SegmentedControl "Visual | Formula"), wrapping
-  under the label when the row is narrow. `FieldLabel` is that row on its
+  under the label when the row is narrow. An error replaces the
+  description; with `keepDescription` the description stays (a live
+  count, a format the error refers to), the error follows it and both
+  describe the control. `FieldLabel` is that row on its
   own, for an editor that is not one control (a formula beside visual
   rows); Field renders it, so both stay in step. The parts every
   labelled control shares (the label's look, the description and error
