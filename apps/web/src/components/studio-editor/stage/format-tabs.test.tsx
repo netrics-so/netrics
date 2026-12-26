@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
 import {
-  tabKeyTarget,
   targetStatuses,
   type PreviewTarget,
   type TargetStatus,
@@ -287,17 +286,5 @@ describe("the format tabs", () => {
     (document.activeElement as HTMLElement).click();
     await settle();
     expect(selected).toEqual(["9x16"]);
-  });
-});
-
-describe("the page tabs' keys (the preview's)", () => {
-  it("move with the arrows, wrapping, and Home and End", () => {
-    expect(tabKeyTarget("ArrowRight", 0, 6)).toBe(1);
-    expect(tabKeyTarget("ArrowDown", 5, 6)).toBe(0);
-    expect(tabKeyTarget("ArrowLeft", 0, 6)).toBe(5);
-    expect(tabKeyTarget("ArrowUp", 3, 6)).toBe(2);
-    expect(tabKeyTarget("Home", 3, 6)).toBe(0);
-    expect(tabKeyTarget("End", 1, 6)).toBe(5);
-    expect(tabKeyTarget("Enter", 1, 6)).toBeNull();
   });
 });

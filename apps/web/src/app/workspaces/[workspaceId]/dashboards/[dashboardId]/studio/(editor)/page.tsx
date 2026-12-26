@@ -14,8 +14,6 @@ import type { StudioConnection } from "@/lib/studio-widgets";
 
 import { loadStudioLists, openStudio } from "../load";
 
-import "@/app/styles/studio.css";
-
 export const dynamic = "force-dynamic";
 
 interface StudioPageProps {

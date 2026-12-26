@@ -55,4 +55,28 @@ describe("tv.css", () => {
     expect(tv.split(frame)).toHaveLength(2);
     expect(tv.split(variables)).toHaveLength(2);
   });
+
+  // The tv.css exception, change 2 (stage 5, Task 21): the Studio's root
+  // entry left once no element carried the class.
+  it("no .studio-page anywhere", () => {
+    expect(tv).not.toContain("studio-page");
+  });
+
+  // The header comment, its " * " margins taken out.
+  const header = (/^\/\*([\s\S]*?)\*\//.exec(tv)?.[1] ?? "")
+    .replace(/^\s*\* ?/gm, "")
+    .replace(/\s+/g, " ");
+
+  it("names the roots without the Studio's page, as change 2 words it", () => {
+    expect(header).toContain(
+      "The roots: .tv, .screen-rotation, .slide-screen, .kiosk-scroll, .kiosk-message, .play-mode, .slide-player, .studio-canvas, .editor-canvas, .scroll-view, .theme-preview and .device-screen. The Studio's editing overlay left this file in stage 5 of the web UI redesign. A new root joins every list.",
+    );
+  });
+
+  it("keeps .editor-* in the header's list of surface classes", () => {
+    // `.editor-canvas` is still one; change 2 leaves this list alone.
+    expect(header).toContain(
+      "rules on the surfaces' own classes (.tv-*, .kiosk-*, .studio-*, .sw-*, .editor-*, …) moved here unchanged;",
+    );
+  });
 });
