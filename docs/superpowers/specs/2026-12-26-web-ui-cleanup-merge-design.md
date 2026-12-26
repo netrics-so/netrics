@@ -17,9 +17,13 @@ and so do ADR 0033 (the UI foundation), ADR 0015 (the Studio) and ADR 0017
 (screen formats). This document adds what stage 6 decides. The milestone
 record, `docs/milestones/18-web-ui-redesign.md`, is called "the record".
 
-Paths are relative to the repository root. `web/` stands for
-`apps/web/src/`, `se/` for `web/components/studio-editor/`, `dash/` for
-`web/app/workspaces/[workspaceId]/dashboards/[dashboardId]/`.
+Paths are relative to the repository root. Four short forms, used
+throughout:
+
+- `web/` stands for `apps/web/src/`;
+- `ws/` for `web/app/workspaces/[workspaceId]/`;
+- `dash/` for `ws/dashboards/[dashboardId]/`;
+- `se/` for `web/components/studio-editor/`.
 
 ## Intent
 
@@ -136,7 +140,13 @@ Stage 6 fails, even with every check green, if any of these happens:
 
 - A `tv-safety` baseline is retaken, or `exact-pending.ts` gets an entry.
 - A flake is "fixed" by a retry, a longer timeout without a cause, a
-  `test.fixme`, a skip, or a re-run of the final pull request's checks.
+  `test.fixme` or a skip.
+- A failed job is re-run until it passes. The final pull request's two
+  full re-runs of all jobs (section 9, "The bar for the merge") are proof
+  runs started on purpose on a head that already passed, not retries:
+  any failed job in any of the three runs blocks the merge until its
+  cause is explained and fixed, and the count starts again at 1 on the
+  new head.
 - A refactor changes what a person can do or what Undo takes back without
   saying so in its pull request and in a test.
 - `globals.css` is "reduced" instead of deleted, or its rules are copied
@@ -144,8 +154,9 @@ Stage 6 fails, even with every check green, if any of these happens:
 - An issue is closed without its fix or without a stated reason.
 - The branch is squash-merged or rebased into `main` (the per-task history
   the record cites is lost).
-- The merge happens with a red check, a re-run check, an open owner
-  finding marked blocking, or branch protection not set.
+- The merge happens with a red check, with fewer than three consecutive
+  clean full runs on the final head, with an open owner finding marked
+  blocking, or with branch protection not set.
 - A page gains its own CSS, or the Studio keeps chrome built beside the
   package.
 
@@ -228,12 +239,19 @@ Binding on every task. Values are exact.
 6. **Both languages, both themes, four widths, three browsers,
    keyboard.** New strings in English and German ("du"); catalog keys no
    view reads are deleted in the task that drops their last reader.
-7. **Every issue is closed by hand.** Pull requests into
-   `redesign/web-ui` do not close issues (`Closes #N` works only against
-   the default branch), and the merge to `main` closes nothing: no commit
-   on the branch carries a closing keyword for an open issue. Each task
-   closes its issues after its pull request merges, with a comment naming
-   the pull request.
+7. **Issues, and what a closing keyword may do.** Each task has an issue
+   in milestone 18: its implementer files one (as in stages 1 to 5),
+   unless an existing issue is the task. Tasks 2, 3, 21 and 22 get one
+   like the others. The pull request body carries `Closes #N` for the
+   task issue and each issue it finishes, as `CLAUDE.md` asks. Into
+   `redesign/web-ui` that keyword does not fire, so the controller closes
+   those issues by hand after the pull request merges, with a comment
+   naming it. What this protects: the merge commit brings every branch
+   commit's message into `main`, and a closing keyword there would close
+   its issue at the merge. So no commit on the branch (title, body, or a
+   squash's message) carries a closing keyword for an issue that must
+   stay open after the merge to `main` (one carried to a later
+   milestone, or one still open on purpose). Today none does.
 8. **`/gallery` stays reachable in production**, every example inert.
 9. **CI.** A push to `redesign/web-ui` runs only `check`; pull requests
    run every job. The final pull request into `main` runs every job,
@@ -243,10 +261,32 @@ Binding on every task. Values are exact.
     of the previous release works on the new API during the window.
 11. **Schema.** A migration only moves forward and is tried on data in
     the previous shape (`CLAUDE.md`). New migrations are numbered in the
-    order they merge, from 0115.
+    order they merge, from 0115. `main` stays free of schema changes
+    until the merge (an owner item, blocking): Renovate's weekly pull
+    request and other changes without a migration may land on `main` and
+    are taken by Task 22. If a migration must land on `main`, stage 6
+    renumbers its own (0110 onward, snapshots and the drizzle journal
+    included) in a task of its own before the final pull request, with
+    the re-apply check of the `migrations` job.
 12. **Process residue.** New comments carry their reason, not a task or
     review id. Files a refactor touches lose their "fix round", "review
     M5", "Task 17" references (the reason stays).
+13. **Files several lanes edit.** The lanes are mostly apart, but these
+    are edited by more than one task: `eslint.config.mjs` (Tasks 4, 7),
+    `eslint.layering.test.ts` (Tasks 4, 7, 14), `packages/ui/README.md`
+    (Tasks 4, 5, 6, 13), `CLAUDE.md` (Tasks 1, 3, 4, 21), the `studio`
+    suite's baselines (Tasks 4, 9, 12) and the Studio's `se/session/`
+    (Tasks 7, 9, 12). The rule: edits to a shared file are additive where
+    possible (a new block, a new case, a new row, not a rewrite of a
+    neighbour's); the task that merges later rebases on the one that
+    merged first and resolves; a baseline is retaken only by the task that
+    owns its region at that time, after rebasing, so two tasks never
+    commit competing images of one picture.
+14. **File size.** A file a task creates or splits stays under 400 lines;
+    a view file holds markup and calls hooks; a hook file holds state and
+    effects; pure functions live in `web/lib/studio-*.ts` (stage 5's
+    rule). Files a task only edits are not split for the rule's sake,
+    except `se/studio-editor.tsx` (435 lines today), which Task 7 splits.
 
 ## The work, area by area
 
@@ -270,8 +310,11 @@ leftovers of decision 1 carry no milestone.
 
 **At the end.**
 
-- `main` is merged into `redesign/web-ui` by a merge commit (not by
-  re-applying commits). In `ci.yml` every job that `main` moved to
+- `main` is taken by a pull request into `redesign/web-ui` (its head
+  branch is `main` merged into a branch from `redesign/web-ui`, with the
+  conflicts resolved there) that is merged with **"Create a merge
+  commit"**, not squashed, so `main` becomes an ancestor of the branch and
+  the conflicts are resolved once. No direct push. In `ci.yml` every job that `main` moved to
   `ubuntu-26.04` is on it, and so are the branch's new jobs; `signing`
   uses `registry:3`. The docker matrix keeps `ubuntu-24.04` and
   `ubuntu-24.04-arm` as both sides have them.
@@ -281,18 +324,23 @@ leftovers of decision 1 carry no milestone.
 - A label `owner-review` exists (for the intake below).
 - The record gets a "Stage 6" heading with the owner's decisions of
   2026-12-26 and a link to this spec; `CLAUDE.md`'s item 6 under
-  "Definition of done" gets the exception: "Exception (owner,
-  2026-12-26): the web UI redesign's integration branch `redesign/web-ui`
-  merges into `main` once, by a merge commit, to keep its per-task
-  history."
+  "Definition of done" gets the exception, naming both kinds of merge:
+  "Exception (owner, 2026-12-26): for the web UI redesign, the pull
+  requests that take `main` into the integration branch `redesign/web-ui`
+  and the final pull request that merges `redesign/web-ui` into `main`
+  are merged with a merge commit, to keep `main` as an ancestor and the
+  per-task history."
+- #1390 is closed with decision 5's reason: TV mode keeps status 200
+  with the not-found state, because a 404 needs a read before the loading
+  state, which changes what a wall shows.
 
-**Proof.** The pull request of the merge runs every job, on the new
-runner image, and all are green, including the Playwright jobs on
+**Proof.** The pull request runs every job (full CI), on the new runner
+image, and all are green, including the Playwright jobs on
 `ubuntu-26.04` (untested before) and `netrics-tv` (its path set contains
-`ci.yml`, so it runs). `git log --merges -1` on the branch shows the
-merge commit with `main`'s head as second parent.
+`ci.yml`, so it runs). After it merges,
+`git merge-base --is-ancestor origin/main origin/redesign/web-ui` exits 0.
 
-**Closes** #1039 to #1050.
+**Closes** #1039 to #1050, #1390, and Task 1's own issue.
 
 ### 2. `tv.css`: rules nothing reads (Task 2)
 
@@ -355,8 +403,9 @@ reappears.
 `studio-canvas-inherit` check; the Studio's `studio` visual suite with no
 retake; the kiosk and TV journeys.
 
-**Closes** nothing by itself (no issue holds these lines); the record's
-"What stage 6 takes" lines for `tv.css` are ticked in the close-out.
+**Closes** Task 2's own issue (no earlier issue holds these lines); the
+record's "What stage 6 takes" lines for `tv.css` are ticked in the
+close-out.
 
 ### 3. `globals.css` removed (Tasks 3 and 4)
 
@@ -367,7 +416,7 @@ retake; the kiosk and TV journeys.
 
 | Section                      | Lines   | Readers today                                                                                                                                                                                                                                                                           |
 | ---------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Signal tokens                | 1–153   | the `:root` block (46 custom properties); `.label`, `.field*` (none); `.visually-hidden` (`components/studio/measure-widget.tsx`, also defined in `tv.css`); `button.primary` (`kiosk-view.tsx`'s `<button className="button primary">`); `.error*` and `.muted` (TV loading and error) |
+| Signal tokens                | 1–153   | the `:root` block (45 custom properties); `.label`, `.field*` (none); `.visually-hidden` (`components/studio/measure-widget.tsx`, also defined in `tv.css`); `button.primary` (`kiosk-view.tsx`'s `<button className="button primary">`); `.error*` and `.muted` (TV loading and error) |
 | Dashboards                   | 154–190 | `.tile-grid`, `.tile-skeleton` (TV loading only); `.tile` (TV loading, and `components/tile-view.tsx` inside surfaces); `.sparkline` (`components/sparkline.tsx`, inside surfaces)                                                                                                      |
 | Themes                       | 191–401 | `.theme-preview*`, `.tp-*`: `components/theme-preview.tsx` (a surface root, shown on the Themes page, in the theme editor and the Studio)                                                                                                                                               |
 | Device screens               | 402–423 | `.device-screen`, `.device-viewport`, `.device-viewport--scroll`: the Studio's device preview (`se/stage/format-preview.tsx`)                                                                                                                                                           |
@@ -421,6 +470,8 @@ images") and any comment in `e2e/visual/` that counts the images say 13.
 **Proof.** Both new tests pass twice in a row with the exact comparison
 on an unchanged build; the 11 existing images pass unchanged.
 
+**Closes** Task 3's own issue.
+
 #### Task 4: move what surfaces read, delete the rest, delete the file
 
 In this order, one commit per step, the wall check (13 images) after
@@ -453,7 +504,18 @@ each step that touches a surface's rules:
    `.muted` stays for the loading state and the surfaces.
 5. **Delete `globals.css`** and its import in `web/app/layout.tsx` (the
    order becomes `admin.css`, then `tv.css`), and the header comment of
-   `tv.css` drops "and globals.css".
+   `tv.css` drops "and globals.css". Comments elsewhere that name
+   `globals.css` are rewritten to name `tv.css` or what they mean now
+   (constraint 12): `packages/ui/src/styles/tokens.test.ts` (line 201),
+   `packages/domain/src/theme.ts` (57), `packages/domain/src/theme.test.ts`
+   (123), `packages/domain/src/studio-layout.ts` (1108),
+   `e2e/visual/tv-safety.visual.spec.ts` (24),
+   `web/app/gallery/studio-canvas/boxes.ts` (114),
+   `web/components/studio/line-widget.tsx` (287) and `web/fonts/fonts.ts`
+   (13); a final `grep -rn "globals.css"` over the repository finds only
+   history (specs, plans, the record) and
+   `web/app/app-boundaries.test.ts` (line 341), which asserts that
+   `global-error` does not import it and stays.
 6. **Then #1256** (the theme preview: High contrast label clipped; a
    bright frame in dark mode). The frame comes from
    `.theme-preview { border: 1px solid var(--border) }`, the old light
@@ -518,10 +580,9 @@ that use them (Task 9 on).
   `aria-busy`, presses ignored while busy, the spinner announced once.
   With it, the cheap part of review C's note: `DisabledReason` mounts its
   tooltip wrapper only while a reason is active (every `Button` renders
-  once more on mount today). And the Studio's wider case (review A,
-  I4b): while a save freezes the editor (`inert`), the element that had
-  the focus is remembered and gets it back after the save when it is
-  still in the page; the heading only as the fallback.
+  once more on mount today). The Studio's wider case (focus lost when a
+  save makes the editor `inert`) is in `se/session/` and goes with Task 7,
+  which owns that folder (section 5).
 - **#1443 and #1468 (package part).** One public `InlineMessage`:
   `tone: "muted" | "warn" | "bad"`, an icon by tone (optional), `live`
   (`role="status"` or `role="alert"`, or none), an optional action (for
@@ -591,9 +652,12 @@ gallery images in three engines retaken only for the components changed
 and reviewed one by one, axe on the gallery, `prop-naming.test.ts`,
 `package-map.test.ts` (for the new public exports).
 
-**Closes** #1457, #1443; #1468 and #1469 close with Task 9's sweep;
-#1220 and #1405 close when their last group is done (Task 14 and
-Task 15).
+**Closes** #1443 (Task 5), and the two tasks' own issues. #1457 closes
+with Task 7 (its Studio half); #1468 and #1469 with Task 9's sweep.
+#1220's items are spread over Tasks 6, 13 and 14; whichever of the three
+merges last closes it, its closing comment naming all three pull
+requests. #1405's items are spread over Tasks 4, 6, 13 and 15; Task 15
+closes it, after Tasks 4, 6 and 13 have merged.
 
 ### 5. The Studio's architecture (Tasks 7 to 10)
 
@@ -617,9 +681,9 @@ the families leave.
   tests, its journeys (`e2e/studio-*`, `e2e/support/studio.ts`), the
   `studio` visual suite (no retake, except where a task changes a look
   on purpose and says so: Task 9) and the wall check pass at each merge.
-- Every file stays under 400 lines; a view file holds markup and calls
-  hooks; a hook file holds state and effects; pure functions live in
-  `web/lib/studio-*.ts` (stage 5's rule).
+- File size as constraint 14: a file a task creates or splits stays
+  under 400 lines; `se/studio-editor.tsx` (435 lines today) is split in
+  Task 7, so the root only composes the providers and the frame.
 - The reducer (`web/lib/studio-document.ts`, `createStudioReducer`) stays
   the single source of the draft; only Task 7 (saved slides' warnings)
   and Task 10 (step kinds) change its state or actions, test first.
@@ -668,6 +732,15 @@ the reducer and `savedSlides` in `context/use-studio-model.ts` (it keeps
 - **One owner of the saved version.** The reducer's `saved` holds the
   saved slides with their `formatWarnings`; `savedSlides` and the two
   hand updates are gone; `saved` and `reload` are the only ways in.
+- **Focus across a save (#1457's Studio half, review A I4b).** While a
+  save freezes the editor (`inert` on rail, stage and inspector), the
+  element that had the focus is remembered (in `session/`), and after the
+  save it gets the focus back when it is still in the page and
+  focusable; the heading only as the fallback. Typing in a field, pressing
+  Cmd/Ctrl+S and typing on works.
+- **The root split.** `se/studio-editor.tsx` keeps only the providers and
+  the frame; what it computes today moves to `context/` and `session/`
+  hooks.
 - **A `shared/` folder** for what several regions use: image state
   (`useStudioImages` and the icon store, today a module-level singleton
   in `inspector/use-image-upload.ts`), rows consent (`use-rows-consent`
@@ -695,19 +768,22 @@ the reducer and `savedSlides` in `context/use-studio-model.ts` (it keeps
 **Proof.** The rule's cases; `pnpm lint` clean; a unit test of the stage
 handle (focus after Delete from the inspector menu and from the canvas,
 Escape on the stage, the palette drop geometry); a reducer test that
-`saved` and `reload` both refresh the bar's "formats to check"; the
+`saved` and `reload` both refresh the bar's "formats to check"; a unit
+test and a journey step for the focus after Cmd/Ctrl+S from a field; the
 Studio journeys and the `studio` suite unchanged.
 
-**Closes** #1465.
+**Closes** #1465, #1457 (with Task 5's package half).
 
 #### #1472 and #1471: a typed module per widget type, one copy of the table blocks (Task 8)
 
 **Today.** Adding a widget type costs seven places, two unchecked:
 `WIDGET_TABS` (`se/inspector/widget-tabs.ts`, a full `Record`),
 `FAMILIES` in `se/inspector/fields/widget-fields.tsx` (a `Partial`; a
-missing family draws an empty tab), group names as free strings, 47
-casts (`props.widget as Of<"x">`) and about 30 repeated keys, about 300 of
-`widget-fields.tsx`'s 607 lines of adapters between the optional-
+missing family draws an empty tab), group names as free strings, 22
+`props.widget as` casts in `widget-fields.tsx` (17 of them
+`as Of<"x">`; none elsewhere in `se/`) with a repeated
+`key={props.widget.id}`, about 300 of
+`widget-fields.tsx`'s 613 lines of adapters between the optional-
 everything `WidgetPanelProps` bag and each family's own contract, 11
 copies of `dispatch({ type: "updateWidgetOptions", … })`. `"type"`,
 `"position"` and `"fitCheck"` are names no renderer reads; `tabOf` and
@@ -737,7 +813,7 @@ hooks keep their order; the rows editor builds a `StudioEnv` by cast.
   Layout tab and the Type field are the inspector's, not groups; `tabOf`,
   `LAYOUT_GROUPS` and the unread names go. The filter exclusions are one
   shared group that every data family places in its `data` list.
-- `WidgetPanelProps` and the adapters are gone; the 47 casts and the
+- `WidgetPanelProps` and the adapters are gone; the 22 casts and the
   repeated keys are gone (the inspector keys the panel by widget id once).
 - **Shared table blocks** under `se/inspector/fields/table/`:
   `useBoundTable(ref, version)` (listed table, preparation, output,
@@ -776,7 +852,7 @@ directly in two `FormatField` adapters, `fields/measure-formats.tsx` and
 with a local revision counter in four files, `useCatalogFailure`,
 `modelsFailed`/`tablesFailed` props of two types, `usePreparationVersions`)
 and shown three ways. About 60 notes, warnings and errors under fields
-are styled by hand (`text-[13px]` 42 times; `role="alert"` and
+are styled by hand (`text-[13px]` 47 times in `se/` outside tests; `role="alert"` and
 `role="status"` paragraphs in about ten files). Chrome built beside the
 package: review mode's bar, the icon link twice, the rail's
 `aria-disabled` icon button, the add-widget `TILE`, review mode's list
@@ -865,8 +941,14 @@ the old grouping are changed and listed in the pull request (constraint
 
 ### 6. The Studio's behaviour leftovers (Tasks 11 and 12)
 
-After the architecture tasks, so each fix lands once, in its final home.
-Every line of #1455 is checked against the tree first: a line already
+After the architecture tasks, so each fix lands once, in its final home:
+both Task 11 and Task 12 start after Task 10 has merged (Task 9 rebuilds
+the chrome Task 12 fixes; Task 10 changes the Undo and Redo the bar's
+items touch). Three items of Task 12 do not depend on Tasks 8 to 10 and
+may go as its first pull request right after Task 7: #1463 (the route's
+`studio/load.ts`), #1461 (the canvas box in `se/stage/`) and the
+`/gallery/studio-states` addresses. Everything else waits; the longer
+path is accepted. Every line of #1455 is checked against the tree first: a line already
 fixed by Tasks 7 to 10 is ticked in the issue with the commit that fixed
 it.
 
@@ -1022,8 +1104,13 @@ retakes only; the wall check where a task touches the canvas box (#1461).
   markup (they use the table's API); their two entries in
   `eslint.layering.test.ts` (lines 474 and 475) go.
 - **#1182**: a cast step of a preparation shows its rejected-row count.
-  The builder checks first whether the API already returns it; if not,
-  the count is added to the contract (additive) in Task 17.
+  Today the preview contract already returns `rejectedRows`
+  (`packages/contracts/src/data-processing.ts`, line 623), but one number
+  for the whole preview, not per cast step, and the web shows it nowhere.
+  At the end the editor's preview shows the count at the cast step that
+  rejected the rows (and the issue's "a way to see examples"). If the
+  count is needed per step, it is added to the contract as an optional
+  per-step field (additive) in Task 17, and Task 14's part waits for it.
 - **#1220's page items**, by group (the issue lists each): Themes list
   (pending focus after delete, the notice tested on a mock, the discard
   question's Escape, empty wide slots); Goals (the metric and filter
@@ -1051,8 +1138,9 @@ retakes only; the wall check where a task touches the canvas box (#1461).
 `admin` and `pages` visual suites retaken only for the pages changed and
 reviewed; the journeys of the touched areas.
 
-**Closes** #1458, #1393, #1404, #1232, #1372, #1182, and #1405 and #1220
-when their last group is done.
+**Closes** #1458, #1393, #1404, #1232 (Task 13); #1372, #1182 (Task 14);
+#1220 when the last of Tasks 6, 13 and 14 merges; each task's own issue.
+#1405 is closed by Task 15 (section 8).
 
 ### 8. Server (Tasks 15 to 17)
 
@@ -1072,31 +1160,54 @@ here, not hotfixed to `main` (the standing rule; "Open for the owner").
 - **#1367.** Today `apps/server/src/mail/mailer.ts` (line 90) logs
   `{ to }` when SMTP is not configured, and the failure path likewise. At
   the end neither line names the recipient; a test captures the log.
-- **#1405, server.** `email_confirmation_sends` is pruned by the security
-  retention job: a migration replaces the `SECURITY DEFINER` function
-  `prune_security_records` (migration 0029's, called from
-  `packages/database/src/security-retention.ts`) so it also deletes
-  sends older than the confirmation budget's window, and the result type
-  reports the count. `POST /v1/email-confirmation` gets a limit per
-  client address (my call), through the same client-address resolution
-  the auth routes' limiter uses (`apps/server/src/auth/rate-limit.ts`,
-  trusted proxies included); its numbers are the builder's, stated in the
-  pull request.
+- **#1405, server.** Today, re-read from the issue and the code: rows of
+  `email_confirmation_sends` (account, kind, client address, time) are
+  already pruned on every write: each send deletes every row older than
+  `EMAIL_SENDS_KEPT_MS` (24 hours, `apps/server/src/auth/email-budget.ts`,
+  `takeEmailSend` in `packages/database`). The resend route
+  (`POST /v1/me/email-confirmation`) and the address change already have
+  a budget per account and per client address (5 in 15 minutes). What is
+  really missing is two things. First, rows stay when no further send
+  happens on an installation, so the last day's client addresses can be
+  kept indefinitely: the scheduler's retention deletes rows older than
+  `EMAIL_SENDS_KEPT_MS` as well, through the repository's pattern for it
+  (a migration that replaces the `SECURITY DEFINER` function
+  `prune_security_records` of migration 0029, called from
+  `packages/database/src/security-retention.ts`, with the count in its
+  result). Second, the token route `POST /v1/email-confirmation` has no
+  limit per client address: it gets one (my call), through the same
+  client-address resolution (`request.clientIp`, trusted proxies
+  included), its numbers the builder's, stated in the pull request.
 
 **Task 16: lost answers and duplicates.**
 
 - **#1363 and #1370** (my call for #1370, from the controller: one
   mechanism). `POST /v1/workspaces` and the project create route accept an
-  `Idempotency-Key` header (a client-made UUID). The key is stored with
-  the created row (my call: a nullable column on the workspace and the
-  project with a unique index per creating user and key, so row-level
-  security covers it as it covers the row), and cleared by the retention
-  job after 24 hours. A repeat with the same key answers the first
-  result (same status and body); a repeat with another body answers 422
-  `idempotency_key_reused`; two concurrent requests with one key make one
-  row. The web forms (new workspace page and flyout, new project flyout)
-  send one key per form instance and drop the client-side re-read of
-  #1360. One migration for both columns.
+  `Idempotency-Key` header (a client-made UUID). The keys live in **one
+  separate table** (the controller's call), not in columns of
+  `workspaces` and `projects` (which have no creator column today,
+  `packages/database/src/schema.ts`). Each row holds: the key; the route
+  (a fixed name per create route); a fingerprint of the request body (a
+  hash of its canonical form); the id of the created resource; the
+  creating user; the workspace where one exists; the time it was made.
+  It is unique on (creating user, route, key). Row-level security like
+  its neighbours: a row with a workspace is visible under the
+  `app.workspace_id` setting as workspace rows are; a workspace create's
+  row has no workspace yet and is keyed on the creating user, visible
+  under the `app.user_id` setting as the user-scoped policies already
+  read it. The key row and the created resource are written in the same
+  transaction. A repeat with the same key and the same fingerprint
+  answers the first result (same status, the resource read again); a
+  repeat with another fingerprint answers 422 `idempotency_key_reused`;
+  two concurrent requests with one key make one resource (the second
+  waits on the unique index, then answers the first result). Rows older
+  than 24 hours are deleted by the scheduler, through the pattern the
+  repository already uses (a migration-defined `SECURITY DEFINER` prune
+  function called by the scheduler, as `prune_security_records`; the
+  builder extends one or adds one). The web forms (new workspace page
+  and flyout, new project flyout) send one key per form instance and
+  drop the client-side re-read of #1360. One migration: the table, its
+  policies and the prune function.
 - **#1397.** `POST …/demo` answers with the existing demo when there is
   one, inside one transaction with a lock per workspace, so two tabs make
   one demo.
@@ -1116,7 +1227,8 @@ here, not hotfixed to `main` (the standing rule; "Open for the owner").
 - **#1322.** The cause of the 409 `version_conflict` on a template
   update's apply is found and fixed; then the browser retry on the
   products page (#1321) goes. #1282 is closed with it if its remaining
-  cause is this one (the issue says one of its two causes is).
+  cause is this one (the issue says one of its two causes is); if not,
+  #1282 is a flake of `developer-products-journey` and Task 19 owns it.
 - **#1054.** `readSourceConnections` orders its rows (by a stable key the
   builder names), so widget source notices come in a fixed order. A
   surface behaviour: the wall check before and after.
@@ -1130,8 +1242,10 @@ here, not hotfixed to `main` (the standing rule; "Open for the owner").
 offline; `pnpm openapi:check`; each migration tried on data in the
 previous shape; the `migrations` job.
 
-**Closes** #1341, #1367, #1363, #1370, #1397, #1170, #1161, #1306, #1322,
-#1282, #1054, #1146; #1405 with Task 13's part.
+**Closes** #1341, #1367, #1405 (Task 15, after Tasks 4, 6 and 13 have
+merged); #1363, #1370, #1397 (Task 16); #1170, #1161, #1306, #1322,
+#1054, #1146, and #1282 when #1322 explains it (Task 17); each task's
+own issue.
 
 ### 9. CI and tests (Tasks 18 and 19)
 
@@ -1184,6 +1298,8 @@ retry, no wider timeout without a cause, no skip.
   `connection-tabs-journey` line 200, `shell-layers.spec.ts` line 510,
   the 16 server and database files under load, the `field-formats` 5 s
   timeout.
+- **#1282** (`developer-products-journey`'s stale status text), if Task
+  17's fix of #1322 does not explain it.
 - **#1312** (phone top bar strip re-rendered after a layer closes; the
   exact compare back), **#1313** (shell popover snapshots depending on the
   page behind), **#1290** (`data-workspace-journey` Back before the form
@@ -1201,22 +1317,26 @@ journey`'s store install 409 (with #1322); `tv-mode-empty`'s 3 px under
 Not a flake and not in scope: GitHub having no `xcode-27` runner, a
 registry's 503 on download. These are recorded when met, with the run.
 
-**The bar for the merge** (my call, proposed by the controller): the
-final pull request (Task 22) passes every check on its first run, and
-then twice more on full re-runs of all jobs ("Re-run all jobs") with no
-code change: **three consecutive clean full runs**, every job, every
-engine. Playwright already runs with `retries: 0`. A failure in any of
-the three blocks the merge until it is explained: its cause found and
-fixed (and the count starts again), or shown to be outside the code
-(runner availability, a registry outage) with the run's evidence in the
-pull request.
+**The bar for the merge** (the controller's call): **three consecutive
+clean full runs** on the final pull request's final head, every job,
+every engine. Run 1 is the pull request's own CI on that head. Runs 2
+and 3 are deliberate full re-runs of all jobs ("Re-run all jobs") on the
+same head, started as proof after run 1 passed; their run URLs, with run
+1's, are written in the record. This is not re-running a failed check:
+any failed job in any of the three runs blocks the merge until its cause
+is explained and fixed, and the count starts again at 1 on the new head.
+If `main` moves during the count, Task 22 takes `main` again (a new
+head) and the count starts again at 1. A job that waits for a runner
+(`netrics-tv` and the `xcode-27` runner) is waited for; it is not a
+failure. Playwright already runs with `retries: 0`.
 
 **Proof.** Per flake, its forced reproduction before the fix and its
 pass after; across the stage, the ledger of failures on stage 6's pull
 requests (in the close-out).
 
-**Closes** #1263, #1373, #1383, #1260 (or carried, as above), #1392,
-#1424, #1312, #1313, #1290, #1323, #1324, #880, #1087, #1114.
+**Closes** #1263, #1373, #1383, #1260 (or carried, as above) (Task 18);
+#1392, #1424, #1312, #1313, #1290, #1323, #1324, #880, #1087, #1114, and
+#1282 unless Task 17 closed it (Task 19); each task's own issue.
 
 ### 10. Owner findings (intake, and Task 20)
 
@@ -1269,7 +1389,7 @@ onto Choose image, VoiceOver once through the canvas, a trackpad drag at
   `0110_sync_runs_workspace_index`, `0111_custom_api_definition_drafts`,
   `0112_failed_syncs`, `0113_email_confirmation`,
   `0114_terms_acceptance`, and stage 6's from 0115 (the retention
-  function, the idempotency key columns, any other), each with what it
+  function, the idempotency table, any other), each with what it
   does and whether it needs an order (all run with the API's release,
   before the web app).
 - **Documents.** `CLAUDE.md` ("Web UI": no `globals.css`, no
@@ -1285,12 +1405,17 @@ onto Choose image, VoiceOver once through the canvas, a trackpad drag at
 **Preconditions.** Task 21 done; no open pull request into
 `redesign/web-ui`; no `owner-review` issue open unless marked "after the
 merge"; every "blocking the merge" line under "Open for the owner"
-answered; branch protection set by the owner (below).
+answered (among them: no migration landed on `main`, and the hosted
+release deploys the API before the web app); branch protection set by
+the owner (below).
 
 **Take `main` again.** Right before the final pull request, `main` is
-merged into `redesign/web-ui` once more (a merge commit; `ci.yml`
-resolved as in Task 1 if `main` moved again), so the final pull request is
-up to date, as the ruleset requires.
+taken into `redesign/web-ui` once more, the same way as in Task 1: a pull
+request into the branch, full CI, merged with "Create a merge commit"
+(`ci.yml` resolved as in Task 1 if `main` moved again), so the final pull
+request is up to date, as the ruleset requires. Proof:
+`git merge-base --is-ancestor origin/main origin/redesign/web-ui` exits 0. If `main` gained a migration, the renumbering task of constraint 11
+comes first.
 
 **The owner's settings** (Settings, Rules, Rulesets, a branch ruleset on
 `main`), as prepared in the record ("Branch protection for `main`") with
@@ -1324,11 +1449,17 @@ verifies (full checks, migrations against a throwaway database with the
 re-apply check), builds the server and web images once per platform,
 checks them, publishes the multi-arch indexes tagged with the merge
 commit, signs and attests, and dispatches a release candidate to the
-hosted service's private release workflow. That workflow runs the
-migrations with the candidate server image as the API's pre-deploy step,
-deploys the API, then the web app, then the background services (the web
-deploy waits for the API's; checked on 2026-12-26), health-gates and
-smoke-tests the commit.
+hosted service's private repository. As `docs/release.md` says, the
+hosted release then runs the migrations with the candidate server image,
+deploys in order ("API/web, then worker/scheduler"), health-gates the
+rollout and smoke-tests the commit.
+
+**The requirement.** Stage 6, with stages 2 to 5, carries migrations and
+API changes the new web app depends on (the record, "Contracts, schema
+and the merge to `main`"), so the API must be live before the web app.
+The public description does not say whether "API/web" means one after
+the other. The owner confirms, before the merge, that the hosted release
+deploys the API before the web app ("Open for the owner", blocking).
 
 **Confirming the deploy.** The API's `/health/live` and the web's
 `/healthz` both report the merge commit (`X.Y.Z+<first 12 characters>`
@@ -1339,11 +1470,13 @@ once on the hosted service.
 
 **Task 23, on `main`, a normal squash-merged pull request:**
 
-- `ci.yml`: `redesign/web-ui` out of `on.push.branches` and its comment;
-  the 12 job conditions `github.ref != 'refs/heads/redesign/web-ui'`
-  removed (lines 127, 201, 259, 296, 381, 396, 427, 469, 503, 542, 600,
-  784 at 5adbb7e3; the `netrics-tv` one keeps its other two terms); the
-  dev-journeys comment that names the branch.
+- `ci.yml`: every `redesign/web-ui` trigger and condition removed, found
+  by `grep -n "redesign/web-ui" .github/workflows/*.yml` at that time
+  (at 5adbb7e3: the branch in `on.push.branches` and its comment, twelve
+  job conditions `github.ref != 'refs/heads/redesign/web-ui'`, and the
+  dev-journeys comment; Task 18's `build` job will add one more). A
+  condition with other terms (`netrics-tv`'s) keeps them. The grep finds
+  nothing afterwards.
 - `CLAUDE.md`: the sentence about pushes to the integration branch goes;
   the merge-commit exception stays as history.
 - Worktrees and the preview deployment that follow `redesign/web-ui`
@@ -1402,7 +1535,7 @@ Each is built in and can be overturned. "Cost" is what changes if it is.
 - **#1370 uses an idempotency key, the same mechanism as #1363**, not a
   client re-read. Reason: one mechanism for lost create answers, and a
   re-read cannot close the window where the server commits after the
-  check. Cost: the project route's key column and the flyout's header
+  check. Cost: the project route's key rows and the flyout's header
   become a re-read like #1360's; small.
 - **#1462: a soft hyphen in "Widget hinzufügen"** (after "hinzu"); the German rail
   pictures are retaken. Reason: the label stays the same word and breaks
@@ -1428,11 +1561,62 @@ Each is built in and can be overturned. "Cost" is what changes if it is.
   each later one is cheaper on the earlier one's shape. Cost: another
   order means moving the same code twice.
 - **The unstable tests get a root-cause task (Task 19)**, and the bar for
-  the merge is **three consecutive clean full runs** of the final pull
-  request; a failure blocks the merge until explained. Reason: the merge
-  is the last moment the whole suite gates a single change this large.
-  Cost: one run instead of three saves about two CI runs' time; it lets a
-  1 % flake through.
+  the merge is **three consecutive clean full runs** on the final head:
+  run 1 the pull request's own CI, runs 2 and 3 deliberate full re-runs
+  of all jobs started as proof, their URLs in the record; any failed job
+  in any of them blocks the merge until its cause is explained and fixed,
+  and the count starts again at 1 on the new head (also when `main` moves
+  and is taken again). Reason: the merge is the last moment the whole
+  suite gates a single change this large. Cost: one run instead of three
+  saves about two CI runs' time; it lets a 1 % flake through.
+- **Taking `main` is a pull request into the branch merged with a merge
+  commit** (Task 1 and Task 22), never a squash and never a direct push;
+  the `CLAUDE.md` exception names these merges and the final one. Reason:
+  `main` becomes an ancestor of the branch, so its conflicts are resolved
+  once and Task 22 does not meet them again; the pull request runs full
+  CI. Cost: a squash would drop `main` as a parent and bring the same
+  conflicts back at every take; a direct push would skip CI.
+- **Task 12 waits for Tasks 7 to 10**, with three independent items
+  allowed right after Task 7 (#1463, #1461, the gallery page's
+  addresses). Reason: Task 9 rebuilds the chrome Task 12 fixes and Task
+  10 changes Undo and Redo. Cost: lane D starts later and the Studio path
+  is six tasks in a row; starting earlier means fixing the same chrome
+  twice.
+- **Idempotency keys (#1363, #1370) in one separate table**, scoped to
+  the workspace where one exists and to the creating user for a
+  workspace create, with route, body fingerprint, created resource and
+  time; row-level security like its neighbours; 24-hour retention by the
+  repository's prune pattern. This replaces the earlier call to store the
+  key on the created rows, which is withdrawn: `workspaces` and
+  `projects` have no creator column, so it would add three or four
+  columns to each core table (creator, key, fingerprint, time), and
+  clearing them would need a job allowed to update every tenant's rows.
+  One table keeps the core tables unchanged and its retention a plain
+  delete. Cost: if wrong, the table's policies are new code to review;
+  columns on the rows would avoid a table but touch two core tables.
+- **Task issues and closing keywords**: each task's implementer files a
+  task issue in milestone 18 (Tasks 2, 3, 21 and 22 included) unless an
+  existing issue is the task; the pull request body carries `Closes #N`;
+  the controller closes by hand after the merge into the branch; no
+  branch commit carries a closing keyword for an issue that must stay
+  open after the merge to `main`. Reason: the stages' practice and
+  `CLAUDE.md`'s rule, while the merge commit brings every message into
+  `main`. Cost: "Refs #N" instead would lose the link GitHub shows from
+  the issue to its pull request.
+- **#1457's Studio half (focus across a save) is in Task 7**, which owns
+  `se/session/`; Task 5 keeps the package's busy `Button`. Reason: Task 7
+  restructures that folder at the same time. Cost: in Task 5 it means a
+  certain rebase conflict or the work done twice.
+- **`main` stays free of schema changes until the merge** (an owner
+  item, blocking); if a migration must land there, stage 6 renumbers its
+  own in a task of its own before the final pull request. Reason: both
+  sides number from 0110 and the drizzle journal and the re-apply check
+  break on a clash. Cost: a hotfix with a migration costs that
+  renumbering task.
+- **Shared files** (constraint 13): edits additive where possible, the
+  later-merging task rebases, baselines retaken only by the task that
+  owns the region. Cost: none; without it, competing images and
+  conflicting rewrites.
 
 **Mine, added to complete the design:**
 
@@ -1473,18 +1657,23 @@ Each is built in and can be overturned. "Cost" is what changes if it is.
 - **#1472's family module shape**, `WIDGET_TABS` derived from the
   families, the Layout tab and Type field outside the families. Cost: a
   different shape is a rename across nine files.
-- **#1405: a per-client-address limit on `POST /v1/email-confirmation`**,
-  on the auth routes' client-address resolution. Reason: cheap with the
-  existing mechanism; a signed token makes guessing pointless, but a
-  limit keeps the route from being used for load. Cost: none if removed.
-- **#1405's retention through the existing `prune_security_records`
-  function** (a migration replaces it). Cost: a separate prune call in the
-  scheduler; same migration count.
-- **#1363's key stored on the created row** (workspace, project), header
-  `Idempotency-Key`, 24 hours, 422 `idempotency_key_reused` for another
-  body, the client re-read dropped. Reason: row-level security covers the
-  key as it covers the row; no new table with its own policies. Cost: a
-  separate key table means its own RLS and retention.
+- **#1405: a per-client-address limit on `POST /v1/email-confirmation`**
+  (the token route; the resend route has one already), on the same
+  client-address resolution. Reason: cheap; a signed token makes guessing
+  pointless, but a limit keeps the route from being used for load. Cost:
+  none if removed.
+- **#1405's retention of `email_confirmation_sends` also by the
+  scheduler**, through the existing `prune_security_records` function (a
+  migration replaces it), for installations where no further send prunes
+  the rows. Cost: a separate prune function; same migration count.
+- **#1363's details**: header `Idempotency-Key`, 24 hours, the same
+  status and resource for a repeat, 422 `idempotency_key_reused` for
+  another body, the client re-read dropped. Cost: other names are a
+  rename; keeping the re-read is harmless but two mechanisms.
+- **#1182: the count shown at the cast step**, with a per-step field added
+  to the contract if the whole-preview `rejectedRows` cannot place it.
+  Cost: showing only the whole preview's number is smaller but does not
+  say which step emptied the rows.
 - **Stage 1's "Stage 5:" lines end in one of three states** (fixed with a
   test, shown fixed, or a stated limit recorded). Cost: none.
 - **`/gallery/studio-states` stays reachable**, its error state with real
@@ -1530,6 +1719,12 @@ One line each. **B** = blocks the merge; **–** = does not.
   allowed for this merge).
 - B: `netrics-tv` as a required check, or left out (recommended:
   required).
+- B: Confirm that the hosted release deploys the API (with its
+  migrations) before the web app. Stage 6 carries migrations and API
+  changes the new web app depends on.
+- B: No migration lands on `main` before the merge. Renovate's weekly
+  pull request and other changes without a migration may land; Task 22
+  takes them. If one must, stage 6 renumbers its own first.
 - –: After the merge, set the ruleset to squash only.
 - –: Cut a version tag for self-hosters after the merge, and which
   number.
@@ -1581,52 +1776,65 @@ One line each. **B** = blocks the merge; **–** = does not.
 
 ## Order of building
 
-One issue and one pull request into `redesign/web-ui` per task, except
-Tasks 22 and 23. 23 tasks.
+One task issue in milestone 18 and one pull request per task
+(constraint 7). Every pull request goes into `redesign/web-ui` except
+Task 22's final one (into `main`) and Task 23 (on `main`). 23 tasks.
 
-| #   | Task                                                                                                                                          | Depends on                           | Lane |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ---- |
-| 1   | Take `main` (`ci.yml` on `ubuntu-26.04`, `registry:3`); close #1039–#1050; milestone the 16; `owner-review`; record and `CLAUDE.md` exception | –                                    | –    |
-| 2   | `tv.css` unread rules; one copy of the filter helpers                                                                                         | 1                                    | A    |
-| 3   | TV loading and error pinned: two new `tv-safety` images                                                                                       | 2                                    | A    |
-| 4   | `globals.css` moved and deleted; guards replaced; `LEGACY_WEB` gone; #1256                                                                    | 3                                    | A    |
-| 5   | Package: #1457 (and the save focus), #1443, `InlineMessage`, `MediaField`                                                                     | 1                                    | B    |
-| 6   | Package: #1469's parts, #1220's and #1405's package items, stage 1's package lines                                                            | 5                                    | B    |
-| 7   | Studio: one context, pointer store, stage handle, one saved version, `shared/`, boundary lint (#1465)                                         | 1                                    | C    |
-| 8   | Studio: family modules, shared table blocks (#1472, #1471)                                                                                    | 7                                    | C    |
-| 9   | Studio: `useHeld`, `useOptionList`, the inline-message and chrome sweep (#1467, #1470, #1468, #1469)                                          | 5, 6, 8                              | C    |
-| 10  | Studio: one Undo per action (#1466)                                                                                                           | 9                                    | C    |
-| 11  | Studio behaviour: inspector and editors (#1455)                                                                                               | 10                                   | C    |
-| 12  | Studio behaviour: bar, rail, stage, Play, review mode, gallery page (#1455, #1456, #1461, #1462, #1463)                                       | 7; not beside 8–11 on the same files | D    |
-| 13  | Shell, entry, Admin (#1458, #1393, #1404, #1405, #1232, stage 1 shell lines)                                                                  | 1                                    | E    |
-| 14  | Build and Data pages (#1220's page items, #1372, #1182)                                                                                       | 13                                   | E    |
-| 15  | Server: logs and retention (#1341, #1367, #1405)                                                                                              | 1                                    | F    |
-| 16  | Server: idempotency keys and the demo (#1363, #1370, #1397)                                                                                   | 15                                   | F    |
-| 17  | Server: data API (#1170, #1161, #1306, #1322, #1282, #1054, #1146)                                                                            | 16                                   | F    |
-| 18  | CI: #1263, #1373, #1383, #1260's fixes and count                                                                                              | 1                                    | G    |
-| 19  | Unstable tests by cause (#1392, #1424, #1312, #1313, #1290, #1323, #1324, #880, #1087, #1114, the rest)                                       | 18                                   | G    |
-| 20  | Owner findings                                                                                                                                | 2–19                                 | –    |
-| 21  | Close-out                                                                                                                                     | 20                                   | –    |
-| 22  | The merge: take `main` again, the final pull request, three clean runs, merge commit, deploy confirmed                                        | 21, owner                            | –    |
-| 23  | On `main`: `ci.yml` triggers, `CLAUDE.md`, milestone closed, open owner lines filed                                                           | 22                                   | –    |
+| #   | Task                                                                                                                                                                                                 | Depends on                                                                                    | Lane |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---- |
+| 1   | Take `main` by a pull request merged with a merge commit (`ci.yml` on `ubuntu-26.04`, `registry:3`); close #1039–#1050 and #1390; milestone the 16; `owner-review`; record and `CLAUDE.md` exception | –                                                                                             | –    |
+| 2   | `tv.css` unread rules; one copy of the filter helpers                                                                                                                                                | 1                                                                                             | A    |
+| 3   | TV loading and error pinned: two new `tv-safety` images                                                                                                                                              | 2                                                                                             | A    |
+| 4   | `globals.css` moved and deleted; comments naming it; guards replaced; `LEGACY_WEB` gone; #1256                                                                                                       | 3                                                                                             | A    |
+| 5   | Package: #1457's busy `Button`, #1443, `InlineMessage`, `MediaField`                                                                                                                                 | 1                                                                                             | B    |
+| 6   | Package: #1469's parts, #1220's and #1405's package items, stage 1's package lines                                                                                                                   | 5                                                                                             | B    |
+| 7   | Studio: one context, pointer store, stage handle, one saved version, focus across a save (#1457's Studio half), the root split, `shared/`, boundary lint (#1465)                                     | 1                                                                                             | C    |
+| 8   | Studio: family modules, shared table blocks (#1472, #1471)                                                                                                                                           | 7                                                                                             | C    |
+| 9   | Studio: `useHeld`, `useOptionList`, the inline-message and chrome sweep (#1467, #1470, #1468, #1469)                                                                                                 | 5, 6, 8                                                                                       | C    |
+| 10  | Studio: one Undo per action (#1466)                                                                                                                                                                  | 9                                                                                             | C    |
+| 11  | Studio behaviour: inspector and editors (#1455)                                                                                                                                                      | 10                                                                                            | C    |
+| 12  | Studio behaviour: bar, rail, stage, Play, review mode, gallery page (#1455, #1456, #1461, #1462, #1463)                                                                                              | 10 (its first pull request with #1463, #1461 and the gallery page's addresses may go after 7) | D    |
+| 13  | Shell, entry, Admin (#1458, #1393, #1404, #1405's entry and Admin items, #1232, stage 1 shell lines)                                                                                                 | 1                                                                                             | E    |
+| 14  | Build and Data pages (#1220's page items, #1372, #1182)                                                                                                                                              | 13                                                                                            | E    |
+| 15  | Server: logs and retention (#1341, #1367, #1405's server items; closes #1405)                                                                                                                        | 1; closes #1405 after 4, 6, 13                                                                | F    |
+| 16  | Server: idempotency table and the demo (#1363, #1370, #1397)                                                                                                                                         | 15                                                                                            | F    |
+| 17  | Server: data API (#1170, #1161, #1306, #1322, #1282 if #1322 explains it, #1054, #1146, #1182's field if needed)                                                                                     | 16                                                                                            | F    |
+| 18  | CI: #1263, #1373, #1383, #1260's fixes and count                                                                                                                                                     | 1                                                                                             | G    |
+| 19  | Unstable tests by cause (#1392, #1424, #1312, #1313, #1290, #1323, #1324, #880, #1087, #1114, #1282 otherwise, the rest)                                                                             | 18                                                                                            | G    |
+| 20  | Owner findings                                                                                                                                                                                       | 2–19                                                                                          | –    |
+| 21  | Close-out                                                                                                                                                                                            | 20                                                                                            | –    |
+| 22  | The merge: take `main` again (merge-commit pull request), the final pull request, three clean runs, merge commit, deploy confirmed                                                                   | 21, owner                                                                                     | –    |
+| 23  | On `main`: every `redesign/web-ui` trigger and condition out of `ci.yml`, `CLAUDE.md`, milestone closed, open owner lines filed                                                                      | 22                                                                                            | –    |
 
-Lanes A (CSS), B (package), E (pages), F (server) and G (CI and tests)
-share no files and run side by side after Task 1. Lane C is strictly in
-order. Task 12 (lane D) shares Studio folders with lane C: it starts after
-Task 7 and does not run at the same time as a lane C task that edits the
-same folder. Task 9 waits for the package (5, 6). Task 14's #1182 may wait
-for Task 17's contract change. Owner findings are routed to the open task
-of their area as they come (section 10).
+The lanes are mostly apart and run side by side after Task 1, but they
+are not file-disjoint: the files several tasks edit, and the rule for
+them, are in constraint 13 (`eslint.config.mjs`,
+`eslint.layering.test.ts`, `packages/ui/README.md`, `CLAUDE.md`, the
+`studio` baselines, `se/session/`). Lane C is strictly in order. Lane D
+(Task 12) waits for Task 10, except its first pull request (above).
+Task 9 waits for the package (5, 6). Task 14's #1182 may wait for Task
+17's contract change. Owner findings are routed to the open task of their
+area as they come (section 10).
 
 ## Issues this stage closes
 
-Every open issue of milestone 18 after Task 1 (64): #1039–#1050 (Task 1);
-#1256 (4); #1457, #1443 (5); #1468, #1469, #1467, #1470 (9); #1465 (7);
-#1472, #1471 (8); #1466 (10); #1455 (11, 12); #1456, #1461, #1462, #1463
-(12); #1458, #1393, #1404, #1232 (13); #1372, #1182, #1220 (14, with 6);
-#1405 (13, 15, with 4 and 6); #1341, #1367 (15); #1363, #1370, #1397 (16);
-#1170, #1161, #1306, #1322, #1282, #1054, #1146 (17); #1263, #1373, #1383,
-#1260 (18); #1392, #1424, #1312, #1313, #1290, #1323, #1324, #880, #1087,
-#1114 (19); #1273 (20); #1390 (Task 1, closed by decision 5 with its
-reason: TV mode keeps status 200 with the not-found state, because a 404
-needs a read before the loading state, which changes what a wall shows).
+Every open issue of milestone 18 after Task 1 (64), plus the task issues
+filed by the tasks themselves:
+
+- Task 1: #1039–#1050; #1390 (closed by decision 5 with its reason: TV
+  mode keeps status 200 with the not-found state, because a 404 needs a
+  read before the loading state, which changes what a wall shows).
+- Task 4: #1256. Task 5: #1443. Task 7: #1465, #1457. Task 8: #1472,
+  #1471. Task 9: #1468, #1469, #1467, #1470. Task 10: #1466.
+- Tasks 11 and 12: #1455 (closed by whichever merges last); Task 12:
+  #1456, #1461, #1462, #1463.
+- Task 13: #1458, #1393, #1404, #1232. Task 14: #1372, #1182.
+- #1220: the last of Tasks 6, 13 and 14 to merge.
+- Task 15: #1341, #1367, and #1405 (after Tasks 4, 6 and 13).
+- Task 16: #1363, #1370, #1397. Task 17: #1170, #1161, #1306, #1322,
+  #1054, #1146, and #1282 if #1322 explains it.
+- Task 18: #1263, #1373, #1383, #1260 (or carried). Task 19: #1392,
+  #1424, #1312, #1313, #1290, #1323, #1324, #880, #1087, #1114, and #1282
+  otherwise.
+- Task 20: #1273, and every `owner-review` issue not marked "after the
+  merge".
