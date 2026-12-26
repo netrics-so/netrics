@@ -5,9 +5,6 @@ import { Fragment, type ReactNode } from "react";
 import type { DashboardWidget } from "@netrics/contracts";
 import type { WidgetType } from "@netrics/domain";
 
-import { ItemsFields } from "../../items-fields";
-import { RowsFields } from "../../rows-fields";
-import { StateFields } from "../../state-fields";
 import { ClockStyleFields } from "./clock-fields";
 import { CountdownStyleFields } from "./countdown-fields";
 import { WidgetExclusions } from "./filter-exclusions";
@@ -78,69 +75,6 @@ const EXCLUSIONS: LegacyPart = {
 /** The families' old fields, by type. */
 export const LEGACY_FIELDS: Partial<Record<WidgetType, readonly LegacyPart[]>> =
   {
-    // Task 16: rows, items and state.
-    rows: [
-      {
-        groups: ["rows"],
-        render: (props) => {
-          const widget = props.widget as Of<"rows">["widget"];
-          return (
-            <RowsFields
-              key={widget.id}
-              widget={widget}
-              filterDraft={props.filterDraft}
-              onFilterDraftChange={props.onFilterDraftChange}
-              models={props.models ?? []}
-              tables={props.tables ?? []}
-              tablesFailed={props.tablesFailed ?? false}
-              connections={props.connections}
-              filters={props.dataFilters ?? []}
-              workspaceId={props.workspaceId}
-              dispatch={props.dispatch}
-            />
-          );
-        },
-      },
-      EXCLUSIONS,
-    ],
-    items: [
-      {
-        groups: ["items"],
-        render: (props) => {
-          const widget = props.widget as Of<"items">["widget"];
-          return (
-            <ItemsFields
-              key={widget.id}
-              widget={widget}
-              models={props.models ?? []}
-              filters={props.dataFilters ?? []}
-              workspaceId={props.workspaceId}
-              dispatch={props.dispatch}
-            />
-          );
-        },
-      },
-      EXCLUSIONS,
-    ],
-    state: [
-      {
-        groups: ["state"],
-        render: (props) => {
-          const widget = props.widget as Of<"state">["widget"];
-          return (
-            <StateFields
-              key={widget.id}
-              widget={widget}
-              models={props.models ?? []}
-              filters={props.dataFilters ?? []}
-              workspaceId={props.workspaceId}
-              dispatch={props.dispatch}
-            />
-          );
-        },
-      },
-      EXCLUSIONS,
-    ],
     // Task 17: gauge, review, status, text, clock, countdown and image.
     gauge: [
       {

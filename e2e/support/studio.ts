@@ -2,6 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 
 import { commonDe } from "../../apps/web/src/messages/common/de.ts";
 import { commonEn } from "../../apps/web/src/messages/common/en.ts";
+import { dataDe } from "../../apps/web/src/messages/data/de.ts";
+import { dataEn } from "../../apps/web/src/messages/data/en.ts";
 import { screensDe } from "../../apps/web/src/messages/screens/de.ts";
 import { screensEn } from "../../apps/web/src/messages/screens/en.ts";
 import { studioDe } from "../../apps/web/src/messages/studio/de.ts";
@@ -627,4 +629,64 @@ export function saveAsMeasure(page: Page, locale: Locale): Locator {
     name: studio(locale).fields.compare.saveTitle,
     exact: true,
   });
+}
+
+// ── Task 16: a rows widget's columns, the package's lists ───────────────
+
+function rowsWords(
+  locale: Locale,
+): (typeof dataEn)["data"]["dashboard"]["rows"] {
+  return ((locale === "de" ? dataDe : dataEn).data as (typeof dataEn)["data"])
+    .dashboard.rows;
+}
+
+/** A rows widget's Columns group (Data tab). */
+export function rowsColumns(page: Page, locale: Locale): Locator {
+  return inspectorFields(page).getByRole("group", {
+    name: rowsWords(locale).columns,
+    exact: true,
+  });
+}
+
+/**
+ * A rows widget's column by its place: the section that says "Column n"
+ * (it is named by the column's heading or field).
+ */
+export function rowsColumnAt(
+  page: Page,
+  locale: Locale,
+  number: number,
+): Locator {
+  return rowsColumns(page, locale)
+    .getByRole("group")
+    .filter({
+      has: page.getByText(
+        rowsWords(locale).columnNumber.replace("{number}", String(number)),
+        { exact: true },
+      ),
+    });
+}
+
+/** A column's Field (the field it shows). */
+export function rowsColumnField(column: Locator, locale: Locale): Locator {
+  return column.getByRole("combobox", {
+    name: rowsWords(locale).field,
+    exact: true,
+  });
+}
+
+/** "Add column": a new last column of `field` (checked by the server). */
+export async function addRowsColumn(
+  page: Page,
+  locale: Locale,
+  field: string,
+): Promise<void> {
+  // Not `choose`: once the last free field is taken, "Add column" goes.
+  await rowsColumns(page, locale)
+    .getByRole("combobox", { name: rowsWords(locale).add, exact: true })
+    .click();
+  await page
+    .locator('[data-slot="combobox-content"]:visible')
+    .getByRole("option", { name: field, exact: true })
+    .click();
 }

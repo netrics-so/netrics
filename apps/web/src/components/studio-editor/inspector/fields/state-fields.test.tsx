@@ -10,13 +10,15 @@ import type {
 import { mountI18n } from "@/lib/i18n/test-render";
 import type { StudioAction } from "@/lib/studio-document";
 import { newWidget } from "@/lib/studio-new-widget";
+import { typeInto } from "@/test/interact";
+import { allByRole, byRole, queryByRole } from "@/test/roles";
 
-import { StateFields } from "./state-fields";
-import { byLabel, setValue } from "./test-hook";
+import { click, settle } from "../test-studio";
+import { StateDataFields, StateStyleFields } from "./state-fields";
 
-// A service status widget's fields (#875; web UI redesign, stage 5, Task
-// 3): what of them is logic, pinned before the state editor is rebuilt:
-// the optional fields, swapping name and state, and the one item typed.
+// A service status widget's fields (#875; web UI redesign, stage 5, Tasks
+// 3 and 16): the optional fields, swapping name and state, the one item
+// taken as typed, and the list's length only for a list.
 
 const MODEL = "00000000-0000-4000-8000-000000000082";
 const models: PublishedModelCatalog["models"] = [
@@ -64,17 +66,29 @@ afterEach(async () => {
 });
 const actions: StudioAction[] = [];
 const ui = (entry: StateWidget) => (
-  <StateFields
-    widget={entry}
-    models={models}
-    filters={[]}
-    dispatch={(action) => actions.push(action)}
-    workspaceId="workspace"
-  />
+  <>
+    <StateDataFields
+      widget={entry}
+      models={models}
+      filters={[]}
+      dispatch={(action) => actions.push(action)}
+      workspaceId="workspace"
+    />
+    <StateStyleFields
+      widget={entry}
+      slideId={null}
+      dispatch={(action) => actions.push(action)}
+    />
+  </>
 );
 async function mount(entry: StateWidget) {
   actions.length = 0;
   view = await mountI18n(ui(entry));
+}
+/** Opens a Select or Combobox (a plain click, as a key would). */
+async function press(control: HTMLElement) {
+  await act(async () => control.click());
+  await settle();
 }
 const bindingOf = (action: StudioAction | undefined) =>
   (action as { patch: { binding: StateWidget["binding"] } }).patch.binding;
@@ -89,49 +103,64 @@ describe("service status fields", () => {
   });
 
   it("sets and clears an optional field, keeping the rest of the binding", async () => {
-    await mount(widget());
-    await setValue(byLabel<HTMLSelectElement>("Changed"), "changed");
+    // Not chosen yet (the model's own would be the default).
+    await mount(widget({ changedAtDimensionId: undefined }));
+    await press(byRole("combobox", "Changed"));
+    await click(byRole("option", "Changed"));
     expect(bindingOf(actions.at(-1))).toMatchObject({
       nameDimensionId: "service",
       changedAtDimensionId: "changed",
     });
     await view!.unmount();
     await mount(widget({ changedAtDimensionId: "changed" }));
-    await setValue(byLabel<HTMLSelectElement>("Changed"), "");
+    await press(byRole("combobox", "Changed"));
+    await click(byRole("option", "None"));
     const cleared = bindingOf(actions.at(-1));
     expect("changedAtDimensionId" in cleared).toBe(false);
     expect(cleared.stateDimensionId).toBe("state");
   });
 
-  it("commits the one item as typed, on Enter or leaving the field, once", async () => {
+  it("takes the one item exactly as typed (#900)", async () => {
     await mount(widget({}, { layout: "single", item: null }));
-    const item = byLabel("Item");
-    await setValue(item, " Billing API ");
+    expect(byRole("combobox", "Item").textContent).toContain("All (a summary)");
+    await press(byRole("combobox", "Item"));
+    await typeInto(
+      byRole("combobox", "Search or type an item"),
+      " Billing API ",
+    );
+    await settle();
     expect(actions).toEqual([]);
-    await act(async () => {
-      item.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-      );
-    });
+    await click(byRole("option", /^Use “ Billing API ”$/));
     expect(actions.at(-1)).toMatchObject({
       type: "updateWidgetOptions",
       patch: { item: " Billing API " },
     });
   });
 
-  it("an empty item is the summary; an unchanged one sends nothing", async () => {
+  it("the summary is no item; choosing what is chosen sends nothing", async () => {
     await mount(widget({}, { layout: "single", item: "Billing" }));
-    const item = byLabel("Item");
-    await act(async () => {
-      item.focus();
-      item.blur();
-    });
-    expect(actions).toEqual([]);
-    await setValue(item, "   ");
-    await act(async () => {
-      item.focus();
-      item.blur();
-    });
+    expect(byRole("combobox", "Item").textContent).toContain("Billing");
+    await press(byRole("combobox", "Item"));
+    await click(byRole("option", "All (a summary)"));
     expect(actions.at(-1)).toMatchObject({ patch: { item: null } });
+    await view!.unmount();
+    await mount(widget({}, { layout: "single", item: null }));
+    await press(byRole("combobox", "Item"));
+    await click(byRole("option", "All (a summary)"));
+    expect(actions).toEqual([]);
+  });
+
+  it("offers the item for one item and the length for a list", async () => {
+    await mount(widget({}, { layout: "list" }));
+    expect(queryByRole("combobox", "Item")).toBeNull();
+    expect(queryByRole("spinbutton", "At most")).not.toBeNull();
+    // Shown as a list: its order is Single, then List.
+    expect(
+      allByRole("radio", undefined).map((radio) => radio.textContent),
+    ).toEqual(["One item", "As a list"]);
+    await view!.unmount();
+    await mount(widget({}, { layout: "single", item: null }));
+    expect(queryByRole("combobox", "Item")).not.toBeNull();
+    expect(queryByRole("spinbutton", "At most")).toBeNull();
   });
 });

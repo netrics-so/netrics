@@ -12,15 +12,7 @@ import {
   queryByRole,
 } from "@/test/roles";
 
-import {
-  currencyDraft,
-  currencyDraftInvalid,
-  FormatField,
-  formatChoice,
-  reportInvalidFormat,
-  syncCurrencyDraft,
-  typeCurrencyDraft,
-} from "./format-field";
+import { FormatField } from "./format-field";
 
 let mounted: { unmount(): Promise<void> } | null = null;
 afterEach(async () => {
@@ -50,47 +42,10 @@ function Editor({
 }
 
 // Ported from format-editor.test.tsx: the currency box of a currency
-// format (review of #1019) keeps a partial code while it is typed, and
-// shows the format's code again when that changes from outside.
+// format (review of #1019). Its pure helpers' cases moved with them to
+// lib/field-format.test.ts (web UI redesign, stage 5, Task 16).
 describe("the currency box of a format", () => {
-  it("keeps a partial code while it is typed", () => {
-    expect(currencyDraft(undefined)).toEqual({ text: "", given: undefined });
-    let draft = typeCurrencyDraft("e");
-
-    expect(draft).toEqual({ text: "E", given: undefined });
-    // The format gets no code yet, so its code stays none: still "E".
-    expect(syncCurrencyDraft(draft, undefined)).toBe(draft);
-    draft = typeCurrencyDraft("eur");
-    expect(draft).toEqual({ text: "EUR", given: "EUR" });
-    expect(syncCurrencyDraft(draft, "EUR")).toBe(draft);
-    // Deleting a letter leaves the format without a code, the box with "EU".
-    draft = typeCurrencyDraft("EU");
-    expect(syncCurrencyDraft(draft, undefined)).toEqual({
-      text: "EU",
-      given: undefined,
-    });
-  });
-
-  it("shows the format's code again when it changes from outside", () => {
-    const typed = typeCurrencyDraft("EUR");
-    expect(syncCurrencyDraft(typed, "USD")).toEqual({
-      text: "USD",
-      given: "USD",
-    });
-    expect(syncCurrencyDraft(typed, undefined)).toEqual({
-      text: "",
-      given: undefined,
-    });
-    expect(syncCurrencyDraft(typeCurrencyDraft("E"), "JPY")).toEqual({
-      text: "JPY",
-      given: "JPY",
-    });
-  });
-
-  it("calls a partial code invalid, an empty box or a whole code not (review of #1019)", async () => {
-    expect(currencyDraftInvalid(typeCurrencyDraft("EU"))).toBe(true);
-    expect(currencyDraftInvalid(typeCurrencyDraft(""))).toBe(false);
-    expect(currencyDraftInvalid(typeCurrencyDraft("eur"))).toBe(false);
+  it("calls an empty box not invalid (review of #1019)", async () => {
     mounted = await mountI18n(
       <FormatField value={{ kind: "currency" }} onChange={() => {}} />,
       "de",
@@ -115,13 +70,6 @@ describe("the currency box of a format", () => {
 });
 
 describe("FormatField", () => {
-  it("re-exports the legacy helpers", () => {
-    expect(formatChoice({ kind: "percent", base: "ratio" })).toBe(
-      "percentRatio",
-    );
-    expect(formatChoice(null)).toBe("");
-  });
-
   it("offers none and every kind, with the caller's word for none", async () => {
     mounted = await mountI18n(
       <FormatField
@@ -173,7 +121,7 @@ describe("FormatField", () => {
     );
   });
 
-  it("a partial code is an error tied to its box, and stops Done and Save", async () => {
+  it("a partial code is an error tied to its box, and stops its form", async () => {
     mounted = await mountI18n(<Editor initial={{ kind: "currency" }} />);
     const box = byLabel("Currency");
     await typeInto(box, "eu");
@@ -183,12 +131,12 @@ describe("FormatField", () => {
     expect(accessibleDescription(box)).toContain(
       "Enter a three-letter currency code",
     );
-    // The legacy helper (Studio, editors) finds the new field's box.
-    expect(reportInvalidFormat(document)).toBe(true);
+    // The box refuses a native form itself.
+    expect((box as HTMLInputElement).validity.valid).toBe(false);
     await typeInto(box, "eur");
     expect(latest).toEqual({ kind: "currency", currency: "EUR" });
     expect(box.getAttribute("aria-invalid")).toBeNull();
-    expect(reportInvalidFormat(document)).toBe(false);
+    expect((box as HTMLInputElement).validity.valid).toBe(true);
   });
 
   it('"EU" reports onTextChange with null and keeps the last value', async () => {
@@ -208,7 +156,7 @@ describe("FormatField", () => {
     expect(box.value).toBe("EU");
     expect(box.getAttribute("aria-invalid")).toBe("true");
     // The page holds it: the box does not stop a native form itself.
-    expect(reportInvalidFormat(document)).toBe(false);
+    expect(box.validity.valid).toBe(true);
     await typeInto(box, "eur");
     const eur = { kind: "currency", currency: "EUR", decimals: 2 };
     expect(heard.at(-1)).toEqual(["EUR", eur]);

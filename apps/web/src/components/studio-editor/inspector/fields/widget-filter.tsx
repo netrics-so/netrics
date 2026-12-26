@@ -71,6 +71,7 @@ function emptyDraft(draft: ExpressionDraft): boolean {
  */
 export function WidgetFilterField({
   widgetId,
+  label,
   fields,
   published,
   held,
@@ -79,6 +80,8 @@ export function WidgetFilterField({
 }: {
   /** Its widget: an issue about the unapplied filter leads here. */
   widgetId: string;
+  /** Its label; "Filter" unless the widget words it ("Row filter"). */
+  label?: string;
   /** What the filter may name: the source's fields, by name. */
   fields: readonly DataField[];
   published: DataExpression | undefined;
@@ -150,7 +153,7 @@ export function WidgetFilterField({
   return (
     <div id={widgetFilterId(widgetId)} className="flex min-w-0 flex-col gap-2">
       <ExpressionField
-        label={t("filter")}
+        label={label ?? t("filter")}
         target="condition"
         fields={fields}
         initial={published}

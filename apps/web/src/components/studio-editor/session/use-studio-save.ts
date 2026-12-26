@@ -39,7 +39,6 @@ import { pendingEdits } from "@/lib/studio-pending";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { personalQuestion } from "../inspector/fields/use-rows-consent";
 import { formatRatio } from "@/lib/studio-formats";
-import { reportInvalidFormat } from "@/components/data/format-editor";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { liveUnfinished, type UnfinishedTexts } from "./unfinished-texts";
 
@@ -277,9 +276,6 @@ export function useStudioSave({
       // land on the draft the save replaces (#1022). Save says so itself
       // (disabled with its reason, the chip "Checking…").
       if (editsPending()) return;
-      // A partial currency code is no format yet (review of #1019); the
-      // format box reports it (kept beside the registry until Task 16).
-      if (reportInvalidFormat(document)) return;
       if (
         problems.length > 0 ||
         liveUnfinished(unfinished.items, state.draft.slides).length > 0

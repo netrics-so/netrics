@@ -65,11 +65,12 @@ export const WIDGET_TABS: Record<WidgetType, Tabs> = {
     data: ["type", "measure"],
     style: ["view", "formats"],
   },
-  // Task 14: the exclusions are a group of their own (one component for
-  // every family, `fields/filter-exclusions.tsx`).
-  items: { first: "data", data: ["type", "items", "exclusions"], style: [] },
-  rows: { first: "data", data: ["type", "rows", "exclusions"], style: [] },
-  state: { first: "data", data: ["type", "state", "exclusions"], style: [] },
+  // Task 16: each draws its exclusions inside its own fields (as
+  // measures do), where its binding can take them; how the items and the
+  // states show is a group of its own, in Style (spec "Per type").
+  items: { first: "data", data: ["type", "items"], style: ["itemsStyle"] },
+  rows: { first: "data", data: ["type", "rows"], style: [] },
+  state: { first: "data", data: ["type", "state"], style: ["stateStyle"] },
   text: { first: "content", data: ["type", "text"], style: [] },
   clock: { first: "content", data: ["type", "clock"], style: [] },
   countdown: { first: "content", data: ["type", "countdown"], style: [] },

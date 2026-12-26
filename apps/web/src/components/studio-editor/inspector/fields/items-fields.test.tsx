@@ -1,15 +1,26 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { act } from "react";
+import { afterEach, describe, expect, it } from "vitest";
 import type {
   DashboardWidget,
   PublishedModelCatalog,
 } from "@netrics/contracts";
 
-import { renderI18n } from "@/lib/i18n/test-render";
+import { mountI18n } from "@/lib/i18n/test-render";
 import { newWidget } from "@/lib/studio-new-widget";
+import {
+  accessibleDescription,
+  allByRole,
+  byRole,
+  hasText,
+  queryByRole,
+} from "@/test/roles";
 
-import { ItemsFields } from "./items-fields";
+import { settle } from "../test-studio";
+import { ItemsDataFields, ItemsStyleFields } from "./items-fields";
 
-// The latest-items widget's inspector and its defaults (#810).
+// The latest-items widget's fields and its defaults (#810; web UI
+// redesign, stage 5, Task 16).
 
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -62,43 +73,59 @@ const widget = (
   },
 });
 
-const render = (
+let view: { unmount(): Promise<void> } | null = null;
+afterEach(async () => {
+  await view?.unmount();
+  view = null;
+  document.body.innerHTML = "";
+});
+
+async function mount(
   options: Parameters<typeof widget>[0] = {},
   locale: "en" | "de" = "en",
-) =>
-  renderI18n(
-    <ItemsFields
-      widget={widget(options)}
-      models={[sales, photos]}
-      filters={[]}
-      dispatch={() => {}}
-      workspaceId="workspace"
-    />,
+) {
+  const entry = widget(options);
+  view = await mountI18n(
+    <>
+      <ItemsDataFields
+        widget={entry}
+        models={[sales, photos]}
+        filters={[]}
+        dispatch={() => {}}
+        workspaceId="workspace"
+      />
+      <ItemsStyleFields widget={entry} slideId={null} dispatch={() => {}} />
+    </>,
     locale,
   );
+}
 
-const select = (html: string, label: string) => {
-  const id = html.match(
-    new RegExp(`<label for="([^"]+)">${label}</label>`),
-  )?.[1];
-  return html.match(new RegExp(`<select id="${id}"[^>]*>(.*?)</select>`))?.[1];
-};
+/** The options a Select or Combobox offers (opens it, reads, closes it). */
+async function offered(control: HTMLElement): Promise<string[]> {
+  await act(async () => control.click());
+  await settle();
+  const names = allByRole("option").map(
+    (option) => option.textContent?.trim() ?? "",
+  );
+  await act(async () => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+  });
+  await settle(400);
+  return names;
+}
 
 describe("latest items fields (#810)", () => {
-  it("offers only models with an image dimension", () => {
-    const models = select(render(), "Model")!;
+  it("offers only models with an image dimension", async () => {
+    await mount();
+    const models = await offered(byRole("combobox", "Model"));
     expect(models).toContain("Photos");
     expect(models).not.toContain("Sales");
     // Only image fields as the image, only dates and times as the time.
-    expect(select(render(), "Image")).toBe(
-      '<option value="photo" selected="">Photo</option>',
-    );
-    expect(select(render(), "Time")).toBe(
-      '<option value="taken" selected="">Taken</option>',
-    );
-    expect(select(render(), "Subtitle")).toContain(
-      '<option value="" selected="">None</option>',
-    );
+    expect(await offered(byRole("combobox", "Image"))).toEqual(["Photo"]);
+    expect(await offered(byRole("combobox", "Time"))).toEqual(["Taken"]);
+    expect(byRole("combobox", "Subtitle").textContent).toContain("None");
   });
 
   it("creates a widget with image, time and title picked from the model", () => {
@@ -142,13 +169,39 @@ describe("latest items fields (#810)", () => {
     });
   });
 
-  it("hides seconds per item for a grid", () => {
-    expect(render()).not.toContain("Seconds per item");
-    expect(render({ layout: "rotate" })).toContain("Seconds per item");
+  it("a model list that failed says so in its line, with Try again, and keeps no dead list", async () => {
+    let retried = 0;
+    view = await mountI18n(
+      <ItemsDataFields
+        widget={widget()}
+        models={[]}
+        modelsFailed
+        onRetryModels={() => (retried += 1)}
+        filters={[]}
+        dispatch={() => {}}
+        workspaceId="workspace"
+      />,
+    );
+    const model = byRole("combobox", "Model");
+    expect(accessibleDescription(model)).toContain(
+      "Published models could not be loaded.",
+    );
+    // Legible, but no empty list opens.
+    expect(model.getAttribute("aria-readonly")).toBe("true");
+    await act(async () => byRole("button", "Try again").click());
+    expect(retried).toBe(1);
   });
 
-  it("speaks German", () => {
-    const html = render({ layout: "rotate" }, "de");
+  it("hides seconds per item for a grid", async () => {
+    await mount();
+    expect(queryByRole("spinbutton", "Seconds per item")).toBeNull();
+    await view!.unmount();
+    await mount({ layout: "rotate" });
+    expect(queryByRole("spinbutton", "Seconds per item")).not.toBeNull();
+  });
+
+  it("speaks German", async () => {
+    await mount({ layout: "rotate" }, "de");
     for (const text of [
       "Neueste Einträge",
       "Modell",
@@ -158,6 +211,6 @@ describe("latest items fields (#810)", () => {
       "Zeit anzeigen",
       "Einpassen",
     ])
-      expect(html).toContain(text);
+      expect(hasText(text), text).toBe(true);
   });
 });

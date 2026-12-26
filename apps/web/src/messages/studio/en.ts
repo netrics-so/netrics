@@ -405,7 +405,6 @@ export const studioEn = {
       },
     },
     items: {
-      legend: "Latest items",
       model: "Model",
       image: "Image",
       title: "Title",
@@ -425,7 +424,6 @@ export const studioEn = {
     },
     /** The state widget's inspector (#875). */
     state: {
-      legend: "Service status",
       model: "Model",
       name: "Name",
       state: "State",
@@ -1003,6 +1001,46 @@ export const studioEn = {
         fixedScope: "A fixed scope always applies.",
         formats: "Number formats",
         currencyOf: "{name}: currency code",
+      },
+      /**
+       * A rows widget's fields (web UI redesign, stage 5, Task 16); the
+       * rest of its words are `data.dashboard.rows`'.
+       */
+      rows: {
+        fieldSearch: "Search fields",
+        fieldEmpty: "No field matches.",
+        taken: "Already a column",
+        addColumnPlaceholder: "Choose a field",
+        maxColumns: "Up to 8 columns: remove one to add another.",
+        everyField: "Every field of the source is a column.",
+        firstColumn: "It is the first column.",
+        lastColumn: "It is the last column.",
+        onlyColumn: "A rows widget shows at least one column.",
+        columnRemoved: "Column “{name}” removed.",
+        modelsFailed: "Published models could not be loaded.",
+        increase: "Increase",
+        decrease: "Decrease",
+        currencyOf: "{name}: currency code",
+      },
+      /** A latest-items widget's fields (Task 16); see `studio.items`. */
+      items: {
+        modelSearch: "Search models",
+        modelEmpty: "No model matches.",
+        modelsFailed: "Published models could not be loaded.",
+        seconds: "s",
+        increase: "Increase",
+        decrease: "Decrease",
+      },
+      /** A state widget's fields (Task 16); see `studio.state`. */
+      state: {
+        modelSearch: "Search models",
+        modelEmpty: "No model matches.",
+        modelsFailed: "Published models could not be loaded.",
+        itemSearch: "Search or type an item",
+        itemEmpty: "No item in the preview matches.",
+        useItem: "Use “{label}”",
+        increase: "Increase",
+        decrease: "Decrease",
       },
     },
   },

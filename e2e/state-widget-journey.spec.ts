@@ -12,7 +12,13 @@ import { fill, type Locale } from "./support/labels.ts";
 import { ORIGIN } from "./support/origin.ts";
 import { approvePairing, watchPairings } from "./support/pairing.ts";
 import { seedReferenceTable, startWorkspace } from "./support/session.ts";
-import { addWidget, inspectorFields, openStudio } from "./support/studio.ts";
+import { choose } from "./support/select.ts";
+import {
+  addWidget,
+  inspectorFields,
+  openInspectorTab,
+  openStudio,
+} from "./support/studio.ts";
 
 const catalogs = (locale: Locale) => {
   const de = locale === "de";
@@ -22,6 +28,7 @@ const catalogs = (locale: Locale) => {
     .screen as (typeof screenEn)["screen"];
   return {
     fields: studio.state,
+    own: studio.fields.state,
     words: screen.state,
     save: ((de ? commonDe : commonEn).common as (typeof commonEn)["common"])
       .save,
@@ -134,17 +141,13 @@ test("a state widget is added, configured and played on a screen", async ({
   // ── Studio: add, see the list, map, single item, save ─────────────────
   await openStudio(page, workspaceId, dashboardId);
   await addWidget(page, locale, "state");
-  const fields = inspectorFields(page).getByRole("group", {
-    name: t.fields.legend,
-    exact: true,
-  });
-  await expect(fields).toBeVisible();
+  const fields = inspectorFields(page);
   await expect(
     fields.getByRole("combobox", { name: t.fields.model, exact: true }),
-  ).toHaveValue(modelId);
+  ).toHaveText("Services");
   await expect(
     fields.getByRole("combobox", { name: t.fields.state, exact: true }),
-  ).toHaveValue("state");
+  ).toHaveText("State");
   const canvas = page.locator(".sw-svc").first();
   const rows = canvas.locator(".sw-svc-row");
   // Not healthy first, each a word and an icon.
@@ -163,17 +166,20 @@ test("a state widget is added, configured and played on a screen", async ({
   );
   await expect(canvas.locator(".sw-svc-icon")).toHaveCount(4);
   // "degraded" is no built-in word: map it to down.
-  await fields
-    .getByRole("combobox", { name: "degraded", exact: true })
-    .selectOption({ label: t.words.down });
+  await choose(
+    fields.getByRole("combobox", { name: "degraded", exact: true }),
+    t.words.down,
+  );
   await expect(rows.nth(0)).toHaveAttribute(
     "aria-label",
     `db: ${t.words.down}`,
   );
-  // One item at a large size.
+  // One item at a large size (Style).
+  await openInspectorTab(page, locale, "style");
   await fields
-    .getByRole("combobox", { name: t.fields.layout, exact: true })
-    .selectOption({ label: t.fields.single });
+    .getByRole("radiogroup", { name: t.fields.layout, exact: true })
+    .getByRole("radio", { name: t.fields.single, exact: true })
+    .click();
   // No item chosen: a summary of every item, the worst state first.
   await expect(canvas.locator(".sw-svc-word")).toHaveText(
     fill(t.words.summaryWorst, {
@@ -182,13 +188,23 @@ test("a state widget is added, configured and played on a screen", async ({
       state: t.words.lowerDown,
     }),
   );
+  // The item (Data), from the preview's names or as typed.
+  await openInspectorTab(page, locale, "data");
   await fields
     .getByRole("combobox", { name: t.fields.item, exact: true })
+    .click();
+  await page
+    .getByRole("combobox", { name: t.own.itemSearch, exact: true })
     .fill("site");
-  // The name is committed on leaving the field (it may hold spaces).
-  await fields
-    .getByRole("combobox", { name: t.fields.item, exact: true })
-    .press("Tab");
+  // The preview's name, or the typed one: either is taken as written.
+  await page
+    .getByRole("option", {
+      name: new RegExp(
+        `^(site|${t.own.useItem.replace("{label}", "site").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})$`,
+      ),
+    })
+    .first()
+    .click();
   await expect(canvas.locator(".sw-svc-word")).toHaveText(t.words.up);
   await expect(canvas.locator(".sw-svc-single")).toHaveAttribute(
     "aria-label",

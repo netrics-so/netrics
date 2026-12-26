@@ -21,16 +21,8 @@ import { Button } from "@netrics/ui/components/button";
 import { Textarea } from "@netrics/ui/components/textarea";
 import { cn } from "@netrics/ui/lib/cn";
 import { useT } from "@/lib/i18n/client";
-import { formulaKeyAction, opensByItself } from "../formula-input";
 import type { BuilderNoun } from "./condition-builder";
-
-// The legacy FormulaInput stays for the legacy ExpressionEditor; the key
-// handling is shared.
-export {
-  formulaKeyAction,
-  opensByItself,
-  type FormulaKey,
-} from "../formula-input";
+import { formulaKeyAction, opensByItself } from "./formula-keys";
 
 /**
  * The formula textarea with suggestions (functions, columns, operators),

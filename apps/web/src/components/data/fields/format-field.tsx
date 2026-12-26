@@ -16,20 +16,7 @@ import {
   formatChoice,
   syncCurrencyDraft,
   typeCurrencyDraft,
-} from "../format-editor";
-
-// The legacy FormatEditor stays for the Studio and the Build pages
-// (Finding 8); the Data area's editors use this one. The pure helpers
-// live in the legacy file until it goes.
-export {
-  currencyDraft,
-  currencyDraftInvalid,
-  formatChoice,
-  reportInvalidFormat,
-  syncCurrencyDraft,
-  typeCurrencyDraft,
-  type CurrencyDraft,
-} from "../format-editor";
+} from "@/lib/field-format";
 
 /** The choices of the format list; percent is split by its base. */
 const CHOICES = [
@@ -146,9 +133,9 @@ function CurrencyCode({
   const message = currencyDraftInvalid(draft)
     ? t("fieldFormat.currencyInvalid")
     : "";
-  // Without onTextChange the box marks itself invalid natively, so the
-  // legacy reportInvalidFormat finds it; with it the page holds the text
-  // and refuses itself (the Studio's unfinished-text registry).
+  // Without onTextChange the box marks itself invalid natively, so its
+  // form refuses it; with it the page holds the text and refuses itself
+  // (the Studio's unfinished-text registry).
   const native = onTextChange ? "" : message;
   useEffect(() => {
     input.current?.setCustomValidity(native);
@@ -194,8 +181,7 @@ function CurrencyCode({
  * How a number is shown (#959, ADR 0032 §8), on @netrics/ui: none (as its
  * type and unit show it), a number, a count, a percent of a ratio or in
  * points, an amount of money (from the field's currency column or a fixed
- * code) or a duration. The props of the legacy FormatEditor; its root
- * keeps the hook `reportInvalidFormat` looks for.
+ * code) or a duration.
  */
 export function FormatField({
   label,
@@ -246,12 +232,10 @@ export function FormatField({
       ? String(value.decimals)
       : AUTO;
   return (
-    // `data-format-editor` is the hook of reportInvalidFormat (legacy
-    // file), not a style: Done and Save stop on a partial currency code.
     <fieldset
       {...(groupLabel ? { "aria-label": groupLabel } : {})}
       data-slot="format-field"
-      className="data-format-editor m-0 grid min-w-0 gap-4 border-0 p-0"
+      className="m-0 grid min-w-0 gap-4 border-0 p-0"
       disabled={disabled}
     >
       <Field label={label ?? t("fieldFormat.label")} description={description}>

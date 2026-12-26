@@ -175,7 +175,6 @@ export const dataEn = {
       },
       /** The rows widget (#948, ADR 0032 §7). */
       rows: {
-        legend: "Rows",
         defaultTitle: "Rows",
         sourceHelpTable:
           "Shows the table's rows. Where the table declares no keys, or too many to group by, equal rows show once.",
@@ -205,10 +204,6 @@ export const dataEn = {
         limitHelp:
           "At most {max}. A screen shows the rows that fit and says how many.",
         filter: "Row filter",
-        addFilter: "Add row filter",
-        removeFilter: "Remove row filter",
-        applyFilter: "Apply filter",
-        discardFilter: "Discard filter changes",
         personal: "Personal fields",
         personalShown:
           "Shown on TVs and kiosks after your confirmation: {names}.",

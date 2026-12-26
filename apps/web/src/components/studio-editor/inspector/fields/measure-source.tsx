@@ -166,6 +166,11 @@ export function MeasureSourceField({
   connections = {},
   tablesFailed,
   onRetryTables,
+  modelsFailed,
+  onRetryModels,
+  usable,
+  unusableLabel,
+  unusableHelp,
   onModel,
   onTable,
 }: {
@@ -175,12 +180,30 @@ export function MeasureSourceField({
   connections?: Readonly<Record<string, StudioConnection>>;
   tablesFailed: boolean;
   onRetryTables?: () => void;
+  /**
+   * Whether listing the published models failed (Task 16, a rows
+   * widget's source): said in the field's line, with Try again.
+   */
+  modelsFailed?: string | null;
+  onRetryModels?: () => void;
+  /**
+   * Whether a source has what the widget needs (a rows widget: a field a
+   * column can show, #948 review); others are listed, disabled, as
+   * `unusableLabel` says, and `unusableHelp` says why. Absent: every one.
+   */
+  usable?: (
+    source: { modelId: string } | { table: { ref: string } },
+  ) => boolean;
+  unusableLabel?: (name: string) => string;
+  unusableHelp?: string;
   onModel: (model: CatalogModel) => void;
   onTable: (table: BindableTable) => void;
 }) {
   const t = useT("studio.fields.measure");
   const data = useT("data.dashboard");
   const value = sourceValue(current);
+  const unfit = (source: { modelId: string } | { table: { ref: string } }) =>
+    usable !== undefined && !usable(source);
   const tableOption = (table: BindableTable): ComboboxOption => {
     const connection = table.connectionId
       ? connections[table.connectionId]
@@ -192,9 +215,10 @@ export function MeasureSourceField({
         : table.kind === "prepared"
           ? t("prepared")
           : undefined;
+    const unusable = unfit({ table: { ref: table.id } });
     return {
       value: `table:${tableRefKey(table.id)}`,
-      label: table.name,
+      label: unusable && unusableLabel ? unusableLabel(table.name) : table.name,
       group: t("tables"),
       leading: (
         <ConnectorMark
@@ -208,15 +232,23 @@ export function MeasureSourceField({
         : kind
           ? { description: kind }
           : {}),
+      ...(unusable ? { disabled: true } : {}),
     };
   };
   const options: ComboboxOption[] = [
-    ...models.map((model) => ({
-      value: `model:${model.modelId}`,
-      label: model.modelName,
-      group: t("models"),
-      leading: <ConnectorMark name={model.modelName} tile />,
-    })),
+    ...models.map((model) => {
+      const unusable = unfit({ modelId: model.modelId });
+      return {
+        value: `model:${model.modelId}`,
+        label:
+          unusable && unusableLabel
+            ? unusableLabel(model.modelName)
+            : model.modelName,
+        group: t("models"),
+        leading: <ConnectorMark name={model.modelName} tile />,
+        ...(unusable ? { disabled: true } : {}),
+      };
+    }),
     // Connector data, manual tables, then preparations, each by name.
     ...(["source", "manual", "prepared"] as const).flatMap((kind) =>
       tables
@@ -226,21 +258,37 @@ export function MeasureSourceField({
     ),
   ];
   const help = [
+    modelsFailed ?? null,
     tablesFailed ? data("table.tablesFailed") : null,
     tables.some((table) => table.rowLimitExceeded)
       ? data("table.tooManyRowsHelp")
       : null,
+    unusableHelp &&
+    (tables.some((table) => unfit({ table: { ref: table.id } })) ||
+      models.some((model) => unfit({ modelId: model.modelId })))
+      ? unusableHelp
+      : null,
   ]
     .filter(Boolean)
     .join(" ");
+  const retry = [
+    ...(tablesFailed && onRetryTables ? [onRetryTables] : []),
+    ...(modelsFailed && onRetryModels ? [onRetryModels] : []),
+  ];
   return (
     <Field
       label={t("source")}
       {...(help ? { description: help } : {})}
-      {...(tablesFailed && onRetryTables
+      {...(retry.length
         ? {
             actions: (
-              <Button size="small" variant="ghost" onClick={onRetryTables}>
+              <Button
+                size="small"
+                variant="ghost"
+                onClick={() => {
+                  for (const again of retry) again();
+                }}
+              >
                 {data("retry")}
               </Button>
             ),
@@ -261,11 +309,16 @@ export function MeasureSourceField({
           if (next === value) return;
           if (kind === "model") {
             const model = models.find((entry) => entry.modelId === key);
-            if (model) onModel(model);
+            if (model && !unfit({ modelId: model.modelId })) onModel(model);
             return;
           }
           const table = findTable(tables, key);
-          if (table && !table.rowLimitExceeded) onTable(table);
+          if (
+            table &&
+            !table.rowLimitExceeded &&
+            !unfit({ table: { ref: table.id } })
+          )
+            onTable(table);
         }}
       />
     </Field>

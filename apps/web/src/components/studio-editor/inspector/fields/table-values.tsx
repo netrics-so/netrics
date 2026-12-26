@@ -17,7 +17,7 @@ import {
   type TableMeasureValue,
 } from "@netrics/domain";
 
-import { formatChoice } from "@/components/data/fields/format-field";
+import { formatChoice } from "@/lib/field-format";
 import { useLocale, useT } from "@/lib/i18n/client";
 import {
   defaultTableOp,

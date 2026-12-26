@@ -343,19 +343,6 @@ export const LEGACY_WEB = [
   // Nothing of a workspace's pages is left: the Build area was rebuilt in
   // stage 3, the Studio's route in stage 5 (Task 7; TV mode's boundaries
   // moved to tv/, a dashboard surface below).
-  // The Data area's editors are rebuilt (stage 2). Still legacy, file by
-  // file, for their callers outside it (Finding 8 of the stage 2 plan):
-  // the Studio's row filter and format fields keep the old expression
-  // builder and format editor until they are rebuilt with the Studio
-  // (stage 5).
-  ...[
-    "calculation-builder.tsx", // stage 5
-    "condition-builder.tsx", // stage 5
-    "expression-editor.tsx", // stage 5
-    "format-editor.tsx", // stage 5
-    "formula-input.tsx", // stage 5
-    "literal-field.tsx", // stage 5
-  ].map((file) => `apps/web/src/components/data/${file}`),
   // The goal form the Studio's gauge picker opens (stage 5); the Goals
   // page gets its own flyout.
   "apps/web/src/components/goals/goal-form.tsx", // stage 5
