@@ -4,7 +4,6 @@ import { dataDe } from "../../apps/web/src/messages/data/de.ts";
 import { dataEn } from "../../apps/web/src/messages/data/en.ts";
 import { studioDe } from "../../apps/web/src/messages/studio/de.ts";
 import { studioEn } from "../../apps/web/src/messages/studio/en.ts";
-import { choose } from "../support/select.ts";
 import { checkAreaPage } from "./area-page.ts";
 import {
   INSPECTOR,
@@ -63,11 +62,17 @@ test.describe("studio-rows", () => {
             exact: true,
           }),
         ).toContainText("Services");
-        // The third column, added as a person adds one.
-        await choose(
-          columns.getByRole("combobox", { name: rows(v).add, exact: true }),
-          "Changed",
-        );
+        // The third column, added as a person adds one. The popup's
+        // transitions run on the paused clock too.
+        await columns
+          .getByRole("combobox", { name: rows(v).add, exact: true })
+          .click();
+        await page.clock.runFor(500);
+        await page
+          .locator('[data-slot="combobox-content"]:visible')
+          .getByRole("option", { name: "Changed", exact: true })
+          .click();
+        await page.clock.runFor(1_500);
         await expect(
           columns.getByText(rows(v).columnNumber.replace("{number}", "3"), {
             exact: true,
