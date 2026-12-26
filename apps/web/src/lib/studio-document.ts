@@ -227,6 +227,13 @@ export type StudioAction =
       widgetId: string;
       patch: WidgetPatch;
       dataFilters?: DashboardDataFilter[];
+      /**
+       * "own": an undo step of its own, never joined with the edits of the
+       * same fields before or after it (a removal a notice's Undo takes
+       * back exactly, such as a rows widget's column). Otherwise edits of
+       * the same fields in a row are one step (typing).
+       */
+      step?: "own";
     }
   | { type: "deleteWidget"; widgetId: string }
   /**
@@ -1532,7 +1539,13 @@ function studioReducerOf(newId: () => string) {
               state,
               withSettings(changed, { dataFilters: action.dataFilters }),
             )
-          : edit(state, changed, `widget:${action.widgetId}:${keys}`);
+          : edit(
+              state,
+              changed,
+              action.step === "own"
+                ? null
+                : `widget:${action.widgetId}:${keys}`,
+            );
       }
       case "deleteWidget": {
         const slide = draft.slides.find((s) =>

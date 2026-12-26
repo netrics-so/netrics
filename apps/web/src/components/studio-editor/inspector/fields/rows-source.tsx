@@ -236,16 +236,18 @@ export function RowsFields({
     nullable: true,
   }));
 
-  const set = (next: RowsWidgetBinding) =>
+  const set = (next: RowsWidgetBinding, step?: "own") =>
     dispatch({
       type: "updateWidget",
       widgetId: widget.id,
       patch: { binding: next },
+      ...(step ? { step } : {}),
     });
   /** Applies an edit; `touched` are the fields it chose again. */
   const update = (
     patch: Partial<RowsWidgetBinding>,
     touched: readonly string[] = [],
+    step?: "own",
   ) =>
     set(
       rowsBindingAfterEdit(
@@ -255,6 +257,7 @@ export function RowsFields({
         touched,
         rowsAttribution(widget.id),
       ),
+      step,
     );
   const { latest, changeColumns, switchSource, switchVersion } =
     useRowsColumnChecks({
@@ -458,9 +461,13 @@ export function RowsFields({
             onRemove={(index) => {
               const column = binding.columns[index];
               if (!column || binding.columns.length <= 1) return;
-              update({
-                columns: binding.columns.filter((_, at) => at !== index),
-              });
+              // A step of its own: the notice's Undo takes back exactly
+              // the removal, not the column edits before it.
+              update(
+                { columns: binding.columns.filter((_, at) => at !== index) },
+                [],
+                "own",
+              );
               removed?.({
                 text: own("columnRemoved", {
                   name: columnName(column, fields),

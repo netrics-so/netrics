@@ -435,6 +435,18 @@ describe("a rows widget's columns, fix round 1", () => {
     ).toBe(false);
   });
 
+  it("the notice's Undo takes back exactly the removal, not the edits before it", async () => {
+    await open([{ id: "country" }, { id: "city" }, { id: "store" }]);
+    await type(byRole("textbox", "Heading", section("Country")), "Land");
+    await click(button("Move column 3 up"));
+    expect(names()).toEqual(["Land", "Store", "City"]);
+    await click(button("Remove column 3"));
+    expect(names()).toEqual(["Land", "Store"]);
+    await act(async () => removal().action!.onAction());
+    await settle();
+    expect(names()).toEqual(["Land", "Store", "City"]);
+  });
+
   it("the Style tab says where the columns' number formats are (B-I3)", async () => {
     await open([{ id: "country" }]);
     await click(byRole("tab", "Style", inspector()));

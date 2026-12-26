@@ -1211,6 +1211,7 @@ test("a rows widget's columns, sort and rows work by keyboard alone", async ({
   // Undo, once, by keys: City is back in its place.
   const undo = noticeUndo(page, locale);
   await undo.focus();
+  await expect(undo).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(canvas.locator("thead th")).toHaveText(["City", "ID", "Name"]);
   await expect(undo).toHaveCount(0);
