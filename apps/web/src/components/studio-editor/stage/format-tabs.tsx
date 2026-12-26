@@ -109,11 +109,17 @@ export function FormatTabs({
                 <span className="inline-flex items-center gap-2">
                   <Glyph target={status.target} />
                   <span className="flex flex-col items-start">
+                    {/* What shows is hidden from the name, which a hidden
+                        span says whole: a visually hidden span counts as
+                        a block, so "Phone" beside a hidden ", " would be
+                        named "Phone , Scroll view" (#1459). Phone's ratio
+                        is its second line: once is enough. */}
                     <span>
-                      {name}
-                      {/* Phone's ratio is its second line: once is enough. */}
+                      <span aria-hidden="true">{name}</span>
                       <span className="sr-only">
-                        {status.target === "scroll" ? ", " : ` ${ratio}, `}
+                        {status.target === "scroll"
+                          ? `${name}, `
+                          : `${name} ${ratio}, `}
                       </span>
                     </span>
                     {/* Below 1,020 px one line: the canvas above the

@@ -203,6 +203,9 @@ test('"Load theirs" over unsaved changes asks; Cancel keeps the draft; confirmin
     await expect(slides).toHaveCount(1);
     await expect(stateText(second, locale, "saved")).toBeVisible();
     await expect(conflict).toHaveCount(0);
+    // The banner went with the pressed button: the focus is on the
+    // heading, not on the page (final review of stage 5, A-I4).
+    await expect(heading).toBeFocused();
     await expect(nameField(second, locale)).toHaveValue("Their board");
   } finally {
     await context.close();

@@ -1997,6 +1997,22 @@ Told along the way, for the owner's look:
   width the editor shows its one-column layout until the flyout closes;
   a Combobox's half-typed search is lost when the window crosses the
   phone width (Task 20).
+- A number out of range is handled two ways: "0" typed in a widget's
+  Column (Layout tab) stays in the field as unfinished text, the widget
+  keeps its place and Save waits; "3" typed in a slide's Duration goes
+  into the draft and the field is marked invalid, and Save lists it
+  (Task 13).
+- A label cut off on TVs is marked with the error mark, not a warning
+  mark; a warning look for it needs a change in the component package
+  (Task 11).
+- On a format other than the primary, its controls (Shown on,
+  Customize, Make primary, the page stepper) are a second row of the
+  stage head, so the head is about 40 px taller there than on the
+  primary format (Task 12).
+- In the narrow slide rail (88 px) the note "Widgets are added in the
+  primary format. Switch to TV" wraps to about seven short lines; on the
+  primary format a band of about 80 px stays empty above the canvas
+  (Task 12).
 
 ## Security invariants
 

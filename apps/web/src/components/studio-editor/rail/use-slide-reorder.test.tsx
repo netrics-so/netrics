@@ -100,6 +100,22 @@ describe("useSlideReorder", () => {
     });
   });
 
+  it("a refused move (Alt+Up on the first slide) leaves no focus behind for a later edit", async () => {
+    const view = await mount();
+    // The reducer refuses: the order stays, `slides` is the same array.
+    await view.run(() => view.current().onItemKeyDown(key("ArrowUp", true), 0));
+    expect(actions).toEqual([{ type: "moveSlide", slideId: ID(1), to: -1 }]);
+    await view.rerender(input(slides));
+    // The person types in a field elsewhere; an unrelated edit comes.
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    await view.rerender(
+      input([{ ...slides[0]!, name: "A" }, ...slides.slice(1)]),
+    );
+    expect(document.activeElement).toBe(field);
+  });
+
   it("Arrows, Home and End move the focus only", async () => {
     const view = await mount();
     await view.run(() => view.current().onItemKeyDown(key("ArrowDown"), 0));

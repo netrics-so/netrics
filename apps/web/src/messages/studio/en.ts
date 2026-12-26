@@ -409,6 +409,7 @@ export const studioEn = {
       customHead: "{ratio} arranged by hand for this slide",
       addPage: "Add page",
       removePage: "Remove page {page}",
+      pageRemoved: "Page {page} removed.",
       pagesFull: "A layout holds at most {count} pages.",
       pageEmpty: "Only an empty page can be removed.",
       looksGoodAll: "Looks good for all",
@@ -667,6 +668,7 @@ export const studioEn = {
       untitled: "Filter {number}",
       type: "Type",
       label: "Label",
+      labelMissing: "Enter a label.",
       control: "Choose",
       values: "Values",
       range: "Range",
@@ -835,6 +837,8 @@ export const studioEn = {
       /** A measure widget's fields (web UI redesign, stage 5, Task 15). */
       measure: {
         source: "Source",
+        modelsFailed: "Published models could not be loaded.",
+        notLoaded: "Not loaded",
         sourceSearch: "Search models and tables",
         sourceEmpty: "No model or table matches.",
         models: "Models",

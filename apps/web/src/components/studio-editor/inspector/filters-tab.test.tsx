@@ -18,6 +18,7 @@ import {
   settle,
   stubStudioBrowser,
   testDashboard,
+  type,
 } from "./test-studio";
 
 /*
@@ -267,5 +268,92 @@ describe("the Filters tab", () => {
     expect(tableFields(SALES).map((field) => field.textContent)).toEqual([
       "Region",
     ]);
+    // The pressed button went with its row: the focus is on the Label
+    // (final review B-I4), not on the page.
+    expect(document.activeElement).toBe(labelOf("Region"));
+  });
+
+  it("two orphaned mappings: Remove on the first leaves the focus on the second's Remove", async () => {
+    const gone = `prepared:${ID(60)}:gone`;
+    const lost = `prepared:${ID(61)}:lost`;
+    ({ unmount } = await mountStudio(
+      dashboard([
+        filter("region", "Region", [
+          { table: gone, fieldId: "area" },
+          { table: lost, fieldId: "zone" },
+        ]),
+      ]),
+    ));
+    await openFilters();
+    const removes = () =>
+      allByRole(
+        "button",
+        t.orphanedRemove.replace("{source}", t.unknownSource),
+        inspector(),
+      );
+    expect(removes()).toHaveLength(2);
+    await click(removes()[0]!);
+    expect(removes()).toHaveLength(1);
+    expect(document.activeElement).toBe(removes()[0]);
+  });
+
+  it("Undo of Remove filter takes back the removal only, not the edits before it (final review B-I1)", async () => {
+    ({ unmount } = await mountStudio(
+      dashboard([
+        filter("region", "Region", [{ table: SALES, fieldId: "region" }]),
+        filter("channel", "Channel", [{ table: SALES, fieldId: "region" }]),
+      ]),
+    ));
+    await openFilters();
+    await type(labelOf("Channel"), "Channels");
+    const section = sectionOf("Region")!;
+    await click(byRole("button", t.removeFilter, section));
+    expect(sectionOf("Region")).toBeUndefined();
+    await act(async () => notices[0]!.action!.onAction());
+    await settle();
+    // The removed filter is back, and the label typed before stays.
+    expect(sectionOf("Region")).toBeDefined();
+    expect(sectionOf("Channels")).toBeDefined();
+    expect(labelOf("Channels").value).toBe("Channels");
+  });
+
+  it("an emptied Label is held, as the Dashboard's Name: the draft keeps the name, Save waits", async () => {
+    ({ unmount } = await mountStudio(
+      dashboard([
+        filter("region", "Region", [{ table: SALES, fieldId: "region" }]),
+      ]),
+    ));
+    await openFilters();
+    const bar = document.querySelector<HTMLElement>(
+      '[data-testid="studio-bar"]',
+    )!;
+    expect(bar.textContent).toContain(studioEn.studio.bar.saved);
+    await type(labelOf("Region"), "");
+    // The field shows what was typed, with its error; the section keeps
+    // the name the draft has.
+    const field = labelOf("Region");
+    expect(field.value).toBe("");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(sectionOf("Region")).toBeDefined();
+    // Unsaved: the held text counts; Save lists it and sends nothing.
+    expect(bar.textContent).toContain(studioEn.studio.bar.unsaved);
+    await click(byRole("button", studioEn.studio.bar.keys.save, bar));
+    expect(requests.filter((request) => request.startsWith("PUT"))).toEqual([]);
+    // A name again: taken, nothing held.
+    await type(labelOf("Region"), "Area");
+    expect(sectionOf("Area")).toBeDefined();
+    expect(labelOf("Area").getAttribute("aria-invalid")).toBeNull();
   });
 });
+
+/** The filter section titled `title`. */
+function sectionOf(title: string): HTMLElement | undefined {
+  return allByRole("group", title, inspector()).find((group) =>
+    group.querySelector("h3"),
+  );
+}
+
+/** The Label field of the filter section titled `title`. */
+function labelOf(title: string): HTMLInputElement {
+  return byRole("textbox", t.label, sectionOf(title)!) as HTMLInputElement;
+}

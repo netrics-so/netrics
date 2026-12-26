@@ -151,12 +151,19 @@ const widgetButton = (n: number) =>
 const selected = () =>
   overlay().querySelector<HTMLElement>("button[data-selected]")?.dataset
     .widgetId ?? null;
+/** A tab by the start of its name (its text but what `aria-hidden` hides). */
 const tab = (start: string) =>
   [
     ...region("studio-stage").querySelectorAll<HTMLElement>('[role="tab"]'),
-  ].find((element) =>
-    (element.textContent ?? "").replace(/\s+/g, " ").trim().startsWith(start),
-  )!;
+  ].find((element) => {
+    const copy = element.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll('[aria-hidden="true"]'))
+      hidden.remove();
+    return (copy.textContent ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .startsWith(start);
+  })!;
 const buttonIn = (root: ParentNode, name: string) =>
   [...root.querySelectorAll<HTMLElement>("button")].find(
     (button) =>

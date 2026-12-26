@@ -368,7 +368,7 @@ describe("CustomFormatEditor in a document", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it("Remove page on an empty page keeps the focus in the pages' line, on Add page", async () => {
+  it("Remove page on an empty page says so with Undo and keeps the focus in the pages' line, on Add page", async () => {
     // Page 2 holds nothing: card 16 is moved onto page 1's place.
     const emptied = {
       ...custom,
@@ -377,6 +377,7 @@ describe("CustomFormatEditor in a document", () => {
       ),
     };
     const dispatch = vi.fn();
+    const notifyRemoval = vi.fn();
     ({ unmount } = await mountI18n(
       <CustomFormatEditor
         slide={{ ...slide, layouts: [toSlideLayout("9x16", emptied)] }}
@@ -393,7 +394,7 @@ describe("CustomFormatEditor in a document", () => {
         panelId="stage"
         dispatch={dispatch}
         onPage={noop}
-        notifyRemoval={noop}
+        notifyRemoval={notifyRemoval}
         onShowElsewhere={noop}
       />,
     ));
@@ -407,6 +408,7 @@ describe("CustomFormatEditor in a document", () => {
       format: "9x16",
       page: 1,
     });
+    expect(notifyRemoval).toHaveBeenCalledWith({ text: "Page 2 removed." });
     expect(document.activeElement).toBe(buttonLabelled("Add page"));
   });
 

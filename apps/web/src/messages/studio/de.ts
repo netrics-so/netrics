@@ -420,6 +420,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       customHead: "{ratio} für diese Folie von Hand angeordnet",
       addPage: "Seite hinzufügen",
       removePage: "Seite {page} entfernen",
+      pageRemoved: "Seite {page} entfernt.",
       pagesFull: "Ein Layout hat höchstens {count} Seiten.",
       pageEmpty: "Nur eine leere Seite lässt sich entfernen.",
       looksGoodAll: "Passt so für alle",
@@ -681,6 +682,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       untitled: "Filter {number}",
       type: "Typ",
       label: "Bezeichnung",
+      labelMissing: "Gib eine Bezeichnung ein.",
       control: "Auswahl",
       values: "Werte",
       range: "Bereich",
@@ -854,6 +856,8 @@ export const studioDe: Catalog<typeof studioEn> = {
       /** A measure widget's fields (web UI redesign, stage 5, Task 15). */
       measure: {
         source: "Quelle",
+        modelsFailed: "Veröffentlichte Modelle konnten nicht geladen werden.",
+        notLoaded: "Nicht geladen",
         sourceSearch: "Modelle und Tabellen suchen",
         sourceEmpty: "Kein Modell und keine Tabelle passt.",
         models: "Modelle",

@@ -95,7 +95,8 @@ function measureProps(
  * stays on it.
  */
 function MeasureData({ props }: { props: WidgetPanelProps }) {
-  const { slide, tableCatalog } = useStudioModelContext();
+  const { slide, catalog, tableCatalog } = useStudioModelContext();
+  const words = useT("studio.fields.measure");
   const pick = useTablePickOrNull();
   const { widget } = props;
   if (widget.type !== "measure") return null;
@@ -109,6 +110,11 @@ function MeasureData({ props }: { props: WidgetPanelProps }) {
         {...(shared.connections ? { connections: shared.connections } : {})}
         tablesFailed={shared.tablesFailed}
         onRetryTables={tableCatalog.retry}
+        // The published models not read: said with Try again, as the
+        // rows, items and state widgets say it (final review B-I7).
+        modelsFailed={catalog.error ? words("modelsFailed") : null}
+        onRetryModels={catalog.retry}
+        notLoadedLabel={words("notLoaded")}
         onModel={(next) => {
           if (
             "modelId" in widget.binding &&

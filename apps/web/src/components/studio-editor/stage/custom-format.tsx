@@ -253,6 +253,7 @@ export function CustomFormatEditor({
                   format,
                   page,
                 });
+                notifyRemoval({ text: t("pageRemoved", { page: page + 1 }) });
                 onPage(Math.max(0, page - 1));
                 // The button goes with the page (and the tabs with the
                 // second page): the focus stays in the line, on Add page.
@@ -320,6 +321,7 @@ export function CustomFormatEditor({
             }}
             pageLabel={pageLabel(page, pages)}
             fit={fit}
+            removed={notifyRemoval}
           />
         </div>
         <div className="flex min-w-0 shrink-0 flex-col gap-3">

@@ -37,6 +37,8 @@ import {
 import {
   StudioModelProvider,
   useStudioModelContext,
+  type RevealAt,
+  type RevealPlace,
 } from "./context/studio-model";
 import type { StudioDegradableInitial } from "./context/use-studio-catalogs";
 import { useStudioContextValue } from "./context/use-studio-context-value";
@@ -158,6 +160,22 @@ export function StudioEditor({
     setAddWidgetAsked((count) => count + 1);
   }, []);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  // One way for every link that leads to a widget, a slide or a field.
+  const { formatDispatch } = format;
+  const onPrimaryCanvas = format.editing && format.customFormat === null;
+  const reveal = useCallback(
+    (place: RevealPlace, { slideId, widgetId, tab }: RevealAt) => {
+      if (slideId) dispatch({ type: "selectSlide", slideId });
+      if (widgetId !== undefined) dispatch({ type: "selectWidget", widgetId });
+      if (tab) setInspectorTab(tab);
+      setSheet((shown) => (shown === "peek" ? "half" : shown));
+      if (place === "rail") setRailCollapsed(false);
+      if (place === "inspector") setInspectorCollapsed(false);
+      if (place === "canvas" && !onPrimaryCanvas)
+        formatDispatch({ type: "select", target: model.primaryFormat });
+    },
+    [dispatch, formatDispatch, onPrimaryCanvas, model.primaryFormat],
+  );
   // A guarded layer with typed work in the tree shown holds the switch.
   const [layerDirty, setLayerDirty] = useState(false);
   // Review mode lays nothing out: no widget is copied or pasted there.
@@ -210,6 +228,7 @@ export function StudioEditor({
             askAddWidget,
             inspectorCollapsed,
             setInspectorCollapsed,
+            reveal,
           }}
         >
           <DashboardDataProvider

@@ -9,6 +9,7 @@ import { useStudio } from "../context/studio-context";
 import { useStudioModelContext } from "../context/studio-model";
 import type { InspectorTab } from "../session/unfinished-texts";
 import { useRemovalNotice } from "../session/use-removal-notice";
+import { filterLabelKey } from "./filters-tab";
 import { isLayoutTextIn } from "./layout-tab";
 import { SlideInspector } from "./slide-inspector";
 import { WidgetInspector, type WidgetTab } from "./widget-inspector";
@@ -65,18 +66,28 @@ export function InspectorRegion() {
   // colour, a duration that is no number) never change the draft: a
   // change of the value from elsewhere (Undo, Redo, Load theirs, a
   // save's answer) is newer than the text, which goes (Task 18). Kept
-  // here, where it outlives the tab.
+  // here, where it outlives the tab. A shared filter's emptied Label
+  // the same way; it also goes with its filter.
   const dashboardValues: Record<string, unknown> = {
     "field:dashboard:name": draft.name,
     "field:dashboard:accent": draft.settings.accentColor,
     "field:dashboard:duration": draft.settings.defaultSlideSeconds,
+    ...Object.fromEntries(
+      (draft.settings.dataFilters ?? []).map((filter) => [
+        filterLabelKey(filter.id),
+        filter.name,
+      ]),
+    ),
   };
   const shownValues = useRef(dashboardValues);
   useEffect(() => {
     const before = shownValues.current;
     shownValues.current = dashboardValues;
-    for (const [key, value] of Object.entries(dashboardValues))
-      if (!Object.is(before[key], value)) unfinished.clear(key);
+    for (const key of new Set([
+      ...Object.keys(before),
+      ...Object.keys(dashboardValues),
+    ]))
+      if (!Object.is(before[key], dashboardValues[key])) unfinished.clear(key);
   });
   // Here, where it outlives the widget it removes: its notice is shown
   // once the removal's render is seen (use-removal-notice.ts).
