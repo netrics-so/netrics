@@ -552,7 +552,8 @@ container and how baselines are made.
   several items carry the same action: its accessible name, which
   contains `label`): a small secondary button under its words, for an
   issue that has no field on the screen but can be settled there (the
-  Studio's "Discard this text" in review mode); such an item is no link.
+  Studio's "Discard this text" in review mode); such an item is no link,
+  and its type takes a `target` or an `action`, never both.
   The gallery's "form-steps" section shows a field in a closed part.
 - `ColorField` is a colour as a swatch and its hex code: the native
   colour picker in a 44 × 44 px swatch (`pickerLabel` names it) joined to

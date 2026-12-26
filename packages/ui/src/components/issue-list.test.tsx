@@ -5,7 +5,7 @@ import { act, useEffect, useState } from "react";
 
 import { cleanup, mount, press, settle } from "../test/dom";
 
-import { IssueList, REVEAL_FRAMES } from "./issue-list";
+import { IssueList, REVEAL_FRAMES, type IssueListItem } from "./issue-list";
 import { RadioGroup } from "./radio-group";
 
 afterEach(cleanup);
@@ -75,6 +75,18 @@ describe("IssueList", () => {
     expect(items[1]!.querySelector("a")).toBeNull();
     await act(async () => buttons[1]!.click());
     expect(done).toEqual(["b"]);
+  });
+
+  it("an item has a target or an action, never both (the type refuses it)", () => {
+    const both = {
+      id: "x",
+      label: "Column of “Sales” is not finished.",
+      target: "column",
+      action: { label: "Discard this text", onClick: () => {} },
+    };
+    // @ts-expect-error: an action stands where the link would be (Task 22).
+    const item: IssueListItem = both;
+    expect(item.target).toBe("column");
   });
 
   it("renders nothing while no item is open", async () => {
