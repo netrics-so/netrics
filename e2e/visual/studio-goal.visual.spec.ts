@@ -15,10 +15,11 @@ import {
   SURFACE_AXE_EXCLUDE,
 } from "./studio-page.ts";
 import {
-  chooseWidgetType,
   goalButton,
   goalFlyout,
   inspectorFields,
+  widgetTypeField,
+  widgetTypeLabel,
 } from "../support/studio.ts";
 import { pageVariants, type Variant } from "./variants.ts";
 
@@ -29,7 +30,7 @@ import { pageVariants, type Variant } from "./variants.ts";
  * other tasks rebuild hidden (the rail, the stage, the inspector and the
  * bar; Task 22 shows them again), as Task 13's Choose image. And (fix
  * round 1) a countdown's Content tab, where clipping is most likely in
- * the 304 px inspector: Date and Time side by side, in German at laptop
+ * the 304 px inspector: Date and Time (stacked: side by side they clipped in Firefox), in German at laptop
  * and in English in the three engines (native date fields differ).
  */
 
@@ -113,8 +114,15 @@ test.describe("studio-countdown-content", () => {
     (v) => {
       test(`studio-countdown-content ${v.id}`, async ({ page }) => {
         await openStudioState(page, v, { widget: "gauge" });
-        await chooseWidgetType(page, v.locale, "countdown");
-        // Its lists open and close on the page's timers.
+        // The Type list opens and closes on the page's timers, which the
+        // paused clock holds.
+        await widgetTypeField(page, v.locale).click();
+        await page.clock.runFor(500);
+        await page
+          .getByRole("option", {
+            name: new RegExp(`^${widgetTypeLabel(v.locale, "countdown")}`),
+          })
+          .click();
         await page.clock.runFor(500);
         const t = studio(v).fields.countdown;
         const fields = inspectorFields(page);

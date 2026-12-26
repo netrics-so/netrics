@@ -86,7 +86,9 @@ export function CountdownDataFields({
   return (
     <>
       <FieldGroup label={t("target")} description={t("targetHelp")}>
-        <div className="grid min-w-0 grid-cols-2 items-start gap-3">
+        {/* Stacked: side by side, Firefox's date field clips its year at
+            the 304 px inspector (fix round 1, checked in the three engines). */}
+        <div className="flex min-w-0 flex-col gap-3">
           <Field
             label={t("date")}
             {...(badDate ? { error: t("dateInvalid") } : {})}
