@@ -1672,8 +1672,9 @@ API, contract or schema change (`pnpm openapi:check` unchanged).
 Outside the task list: #1418 (a line chart's vertices in TV mode drawn
 differently by when the page hydrates; the wall's pictures are taken
 after a fresh drawing, #1423, with two `tv-safety` retakes the owner
-agreed to). The stage closed #1396, #848, #1035, #1302 and #1303 with
-its tasks, and touched #1390, #1016, #1220 and #1405 (each has a comment
+agreed to). The stage closed #1396, #848, #1035, #1302 and #1303 with its
+tasks (#1035 by hand at the close-out: its four items were done in
+#1426, #1430 and #1451), and touched #1390, #1016, #1220 and #1405 (each has a comment
 saying what stays open).
 
 ## Stage 5 close-out
@@ -1766,7 +1767,8 @@ minutes); WebKit's pages job is the closest.
 ### Spec walk
 
 The spec walked section by section in headless Chromium on a production
-build, against seeded workspaces (the values dashboard of the `studio`
+build, by a script that drives the browser through Playwright, not by a
+person at the keyboard (the look is the owner's, below), against seeded workspaces (the values dashboard of the `studio`
 suite's seed, a metric and a gauge on a second slide): English and
 German, light and dark, at 375, 768, 1,280 and 1,920 px, and at 1,439
 and 1,440 px once (English, light). The panel state each width shows
@@ -1777,7 +1779,8 @@ as a sheet (peek with nothing selected, 72 px; half with a widget); at
 widget button; from 1,440 px the 208 px rail with the docked palette and
 the 352 px inspector (the stage 764 px wide at 1,440, 1,244 px at
 1,920). No page scrolled sideways at any width (the format tabs scroll
-inside their row in German at 768 px, as designed). No console error.
+inside their row in German at 768 px, as designed; the held editor's
+clipped bar is below). No console error.
 
 - Keyboard only, once through the Studio at 1,280 px: the shell, then
   the bar (Hide slides, Dashboards, Play, Show on screens, Save, More,
@@ -1798,8 +1801,9 @@ inside their row in German at 768 px, as designed). No console error.
   heading. With the typed name cleared while its field has the focus,
   the editor waits; Tab moves the focus and review mode comes (the clean
   flyout goes with the editor). While held, the one-column editor's bar
-  is wider than the window under the flyout (Save and More out of
-  sight); the flyout covers it and closing the flyout ends the hold.
+  is wider than the window under the flyout: the page does not scroll
+  sideways, the bar's end (Save and More) is clipped out of sight; the
+  flyout covers it and closing the flyout ends the hold.
 - The error state, forced once: a proxy answered 500 to the themes read
   (an essential list): "The Studio could not be opened" with Try again,
   Back to the dashboard and a reference, inside the shell, in English
@@ -1835,8 +1839,7 @@ focus tests (Task 4); the gallery states for `DropdownMenuContent`'s
 `anchor` and the ghost danger button's focus and disabled looks, a flush
 `Disclosure` content option (the palette's `-ms-6.5`), `MediaCard`'s
 title alignment and app code copying the error line's look (all added
-to #1220); the tile-focus assertion of `image-field.test.tsx`, the
-Layout tab's tests of confirmPlacement and the page Select, an app test
+to #1220); the Layout tab's tests of confirmPlacement and the page Select, an app test
 for the "Saving…" reasons and Customize's description, the keyboard
 journeys' per-stop checks, `ScrollRow`'s bound test and an exactly-once
 test of the filter labels; the filter label reads' cost on phones; the
@@ -1849,6 +1852,25 @@ flyout's and the filter rows' list structure for screen readers; the
 gallery form example's sample count. The earlier stages' open issues
 stay where they were (#1220, #1392, #1404, #1405, #1424 for the visual
 clock helper).
+
+Found by the close-out's review, recorded for stage 6 without a fix:
+
+- Review mode's wait for a typing focus watches the whole document
+  (a MutationObserver on its subtree) while a wait lasts, so every
+  change of the page asks again; cheap, and it ends with the wait.
+- The hold is written in an effect after the commit: between a commit
+  that makes a layer dirty and that effect, a window change in the same
+  frame could still see the old hold (theoretical; a layout effect
+  would close it).
+- At tablet the sheet behind Choose image was scrolled differently from
+  run to run in the visual suite; the cause is not known (perhaps the
+  sheet's detent transition, which a person would see as a jump). The
+  `studio-choose-image` spec pins the scroll for its picture.
+
+The focus after deleting an image from Choose image's library, carried
+from Task 13, was checked by the close-out: a unit test and a journey
+(`studio-image-journey`) now see it go to the next tile and, after the
+last one, to the drop field, and both fail when it does not.
 
 Since stage 1's "Stage 5:" known-gap lines were left to this stage's
 design, they belong to stage 6 (above).
@@ -1902,33 +1924,63 @@ eye (the spec's "Manual" list):
 Decided in the owner's name (the spec's list; each is built and can be
 overruled at the cost the spec names), with what a person sees:
 
-- `StageFrame` is a package component (1), with its own gallery page.
-- Tabs in the inspector, not stacked sections (3), and Slide, Filters
-  and Dashboard tabs with nothing selected (4).
-- No zoom (5); the format tabs in the stage head (6).
-- No "still being checked" banner (8); the banner's priority (9).
-- Reads that can fail degrade (10): a field says it could not load,
-  the Studio stays.
-- Show on screens disabled with its reason without the right (11).
-- One catalog for format names: 3:4 reads "Tablet" (12).
-- The docked add palette from 1,440 px, a popover below (13).
-- The canvas harness is a gallery page (14); the resting overlay and
-  `.editor-canvas` keep their values and sizing (15).
-- The selection ring is two-toned (16); Play's controls are chrome
-  (17); the filter bar is a sheet on phones (18).
-- A slide's scope fields are shared with the screen flyout (19); Choose
-  image is a flyout (20).
-- A phone may change a slide's settings and its widgets' titles in
-  review mode, no layout (21); touch drags on tablets, no palette drag
-  (22).
-- The two leave messages (23); validation by state, not the DOM (24).
-- Unread `tv.css` rules left for stage 6 (25); the `studio` suite and
-  its cap of 380 (26).
-- TV mode's boundaries moved unchanged, TV's 404 left open (27); the
-  device screen's rules kept in `globals.css` (28).
-- Edit goal opens the goal flyout in place (29); Escape deselects only
-  on the stage (30).
-- No sortable list part (32).
+- (1) The Studio's frame is the package's `StageFrame`: bar on top, one
+  banner under it, slides at the start, the picture in the middle, the
+  inspector at the end; its gallery page is `/gallery/stage-frame`.
+- (3, 4) The inspector is tabs: a widget's Data (Content for a widget
+  without data), Style and Layout, its Title above the tabs; with
+  nothing selected, Slide, Filters and Dashboard.
+- (5) No zoom: the picture always fits its stage; hiding the slides and
+  the inspector (the bar's two buttons) makes it bigger.
+- (6) The format tabs (TV, Portrait, … Phone) sit at the top of the
+  stage, not in the bar.
+- (8) No "edits still being checked" banner: while a check runs, Save,
+  Discard and Load theirs are disabled with that reason and the state
+  reads "Checking…".
+- (9) One banner at a time, the most urgent first: someone else saved,
+  not saved, could not reach netrics, sources could not be listed, a
+  template update.
+- (10) A list the canvas does not need that fails to load shows its
+  error with Try again in its own field; the Studio stays open.
+- (11) Without the right to manage screens, Show on screens is there,
+  disabled, and says why.
+- (12) 3:4 reads "Tablet" in the Studio and in New dashboard.
+- (13) From 1,440 px the widget palette is docked at the rail's foot
+  (two columns, drag a tile onto the slide); below, an "Add widget"
+  button opens the same list in a popover (click to add, no drag).
+- (14, 15) Nothing a person sees: the canvas's test page is a gallery
+  page, and the resting grid lines on a slide look exactly as before.
+- (16) The selected widget has a two-tone ring (dark inside light), seen
+  on light and dark dashboards.
+- (17) Play's controls (position, back, pause, next, Exit) are the
+  admin's look over the unchanged player.
+- (18) On a phone the dashboard page's filters are one "Filters" button
+  that opens a sheet.
+- (19) A slide's filter scope uses the same per-filter rows as the
+  screen flyout.
+- (20) Images are chosen in a "Choose image" flyout (upload, app icons,
+  library); the field shows the chosen image with Change and Remove.
+- (21) On a phone (or a window lower than 540 px) the Studio is review
+  mode: preview, rename and set up slides and widget titles; arranging,
+  adding, removing and reordering need a larger screen.
+- (22) On a tablet widgets move and resize by touch; the palette has no
+  drag there (the popover adds by tap).
+- (23) Leaving during a save says the save finishes on its own; leaving
+  during a check says its result is lost.
+- (24) Nothing a person sees: an unfinished number format blocks Save
+  as before, now tracked in state.
+- (25, 26, 27, 28) Nothing a person sees: unread `tv.css` rules stay
+  for stage 6, the `studio` picture suite and its cap, TV mode's loading
+  and error states moved unchanged (an unknown dashboard in TV mode
+  still answers 200), the device screen's rules kept in `globals.css`.
+- (29) "Edit goal" opens the goal flyout in place, on the bound goal.
+- (30) Escape deselects only while the focus is on the canvas; in the
+  tablet sheet it lowers the sheet; elsewhere it does what the focused
+  control does.
+- (32) Slides reorder by drag or Alt+Arrow as before; a rows widget's
+  columns by Move up and Move down. No new drag list.
+
+(2, 7 and 31 were decided by the owner on 2026-12-23.)
 
 Told along the way, for the owner's look:
 
