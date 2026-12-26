@@ -868,8 +868,9 @@ container and how baselines are made.
   it inert. `peek` is 72 px (the handle, `sheetTitle` and an expand
   button) plus the bottom safe area, `half` half the frame's height (the
   stage ends at its top edge, so a picture that fits its stage stays
-  whole above it), `full` the frame's height less 112 px (the bar and the
-  stage's head stay in sight; the stage is `inert` behind it). The handle
+  whole above it), `full` the frame's height less 112 px, at most the
+  space under the stage's 56 px head (the bar and the stage's head stay
+  in sight; the stage is `inert` behind it). The handle
   (`labels.sheetHandle`, 24 px high) cycles peek, half, full, half on
   Enter, Space or a click, and follows a vertical drag past 4 px,
   settling on the nearest detent. Escape inside the sheet moves it to
@@ -1051,9 +1052,18 @@ toggle with `SecretInput`), `TextLink`, `Verbatim`, `Button size="form"`,
 a `DataTable` `ref` (`DataTableHandle`) and a row action column,
 `DataTableName`'s `badges` and `verbatim`, `Checkbox`'s `error`,
 `required` and links in its label, and a `ReactNode` for `PageState`'s
-description, `Modal`'s title and `Field`'s label. Each is described in its
-section below. The Data, Build and Admin areas' pages use them in the
-patterns below; the next stage reuses them as they are.
+description, `Modal`'s title and `Field`'s label. Stage 5 (the Studio)
+added `StageFrame` and `useStageFrameLayout()`, `InspectorPanel` and
+`InspectorSection`, `NumberField`, `Slider`, `FileDrop`, `DeviceFrame`
+and `ScrollRow`; the breakpoint `xwide` (1,440 px) and the `review:`
+variant; the Icon names of the editor and of each widget type;
+`Select`'s option `group`, `SegmentedControl`'s `width="full"` and icon
+segments (`labelHidden`), `Button`'s `description`, an `IssueListItem`'s
+`action`, `Field`'s `keepDescription`, an `anchor` for `PopoverContent`
+and `DropdownMenuContent`; and the tokens `--canvas-grid`,
+`--canvas-grid-strong` and `animate-fade-in`. Each is described in its
+section below. The Data, Build and Admin areas' pages and the Studio use
+them in the patterns below; the next stage reuses them as they are.
 
 - **List page.** `<Page width="full">` with a `PageHeader` (title,
   one-line description, primary action), an optional `StatTileGroup`
@@ -1316,6 +1326,16 @@ sees:
   reload on done does not. The walk stops on the tab's first entry (with
   the API: its first same-origin entry, so a page of another site below
   the wizard needs one more press).
+- **Stage editor.** An editor that works on a picture in place (the
+  Studio): `StageFrame` inside a `Page width="full" fill`, its bar the
+  page's header (back, the one `h1`, a state `StatusChip`, Undo and
+  Redo, the primary action, an overflow menu), one `Banner` in its
+  banner slot by a fixed priority, the rail at the start, the picture
+  in the stage fitted to it, the inspector an `InspectorPanel` at the
+  end (a bottom sheet below 1,020 px). Edits to the draft never ask and
+  offer Undo in a notice; what cannot be undone asks. Shortcuts are
+  registered once and stop at open layers and text fields. Phones get a
+  review mode of the same route.
 
 ## Tables
 
