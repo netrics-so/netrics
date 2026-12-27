@@ -18,7 +18,6 @@ import {
 import { Icon } from "@netrics/ui/components/icon";
 import { IconButton } from "@netrics/ui/components/icon-button";
 import { SlideThumbnail } from "@netrics/ui/components/slide-thumbnail";
-import { StatusChip } from "@netrics/ui/components/status-chip";
 import { Tooltip } from "@netrics/ui/components/tooltip";
 import { Truncate } from "@netrics/ui/components/truncate";
 import { cn } from "@netrics/ui/lib/cn";
@@ -28,6 +27,7 @@ import type { SlideDrawing } from "@/lib/screens";
 import type { StudioSlide } from "@/lib/studio-document";
 import { slideTitle } from "@/lib/studio-widgets";
 
+import { SlideRowMarks, useRowLabel } from "../shared/slide-row-content";
 import { slideTargetId } from "../shared/studio-targets";
 
 /** Pointer handlers that move a slide (the hook's, on the handle). */
@@ -77,30 +77,6 @@ export type SlideRowProps = {
   onMove: (to: number) => void;
   onDelete: () => void;
 };
-
-/**
- * "1 of 5: Sales, 20 seconds, hidden on screens, …": the row's accessible
- * name, and in the compact rail its tooltip.
- */
-export function useRowLabel(): (
-  input: Pick<
-    SlideRowProps,
-    "slide" | "index" | "count" | "seconds" | "problems" | "cutOff"
-  >,
-) => string {
-  const locale = useLocale();
-  const t = useT("studio.rail");
-  return ({ slide, index, count, seconds, problems, cutOff }) =>
-    t("itemLabel", {
-      number: index + 1,
-      count,
-      title: slideTitle(slide, index, locale),
-      seconds,
-      hidden: slide.enabled ? "no" : "yes",
-      problems: problems ? "yes" : "no",
-      cutOff,
-    });
-}
 
 /**
  * One slide in the rail (spec "The slides rail"): a button that selects
@@ -243,22 +219,12 @@ export function SlideRow(props: SlideRowProps) {
               </span>
               <Truncate>{title}</Truncate>
             </span>
-            <span className="flex flex-wrap items-center gap-1 text-xs leading-4 text-ink-muted">
-              <span className="me-0.5 tabular-nums">
-                {t("seconds", { seconds })}
-              </span>
-              {slide.enabled ? null : (
-                <StatusChip tone="neutral">{t("hidden")}</StatusChip>
-              )}
-              {problems ? (
-                <StatusChip tone="warning">{t("check")}</StatusChip>
-              ) : null}
-              {cutOff > 0 ? (
-                <StatusChip tone="warning">
-                  {t("cutOff", { count: cutOff })}
-                </StatusChip>
-              ) : null}
-            </span>
+            <SlideRowMarks
+              slide={slide}
+              seconds={seconds}
+              problems={problems}
+              cutOff={cutOff}
+            />
           </span>
         </button>
       </Tooltip>

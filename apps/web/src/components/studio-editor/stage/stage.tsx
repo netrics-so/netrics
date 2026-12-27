@@ -9,7 +9,6 @@ import {
 
 import { SCREEN_FORMATS, type ScreenFormat } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
-import { IconButton } from "@netrics/ui/components/icon-button";
 import { Select } from "@netrics/ui/components/select";
 import { cn } from "@netrics/ui/lib/cn";
 
@@ -21,7 +20,6 @@ import {
 } from "@/lib/studio-formats";
 import { useT } from "@/lib/i18n/client";
 import { isTyping } from "@/lib/studio-keys";
-import { draftSlidePages } from "@/lib/studio-preview";
 import { builtinThemeName } from "@/lib/theme-name";
 
 import { useStudio } from "../context/studio-context";
@@ -31,6 +29,7 @@ import {
   type StageHandle,
 } from "../context/use-stage-handle";
 import { useRemovalNotice } from "../session/use-removal-notice";
+import { PageStepper, previewPageCount } from "../shared/page-stepper";
 import { CustomFormatEditor } from "./custom-format";
 import { EditorCanvas } from "./editor-canvas";
 import { FormatOverview } from "./format-overview";
@@ -76,7 +75,6 @@ function PrimaryCanvas(
  */
 export function StageRegion() {
   const formatsT = useT("studio.formats");
-  const t = useT("studio.stage");
   const model = useStudio();
   const { locale } = model;
   // The canvas group shown (the primary format's or a custom format's),
@@ -154,9 +152,7 @@ export function StageRegion() {
 
   // A preview of a format the slide fills several pages of: the stepper.
   const pages =
-    slide && preview && target !== "scroll"
-      ? draftSlidePages(previewContext, slide.id, target).length
-      : 1;
+    slide && preview ? previewPageCount(previewContext, slide.id, target) : 1;
   const page = Math.min(formatView.page, pages - 1);
   function stepPage(next: number) {
     formatDispatch({ type: "page", page: next });
@@ -314,27 +310,12 @@ export function StageRegion() {
                   </span>
                 ) : null}
                 {pages > 1 ? (
-                  <div className="ms-auto flex shrink-0 items-center gap-1 text-sm text-ink-muted">
-                    <IconButton
-                      icon="chevron-left"
-                      variant="ghost"
-                      label={t("previousPage")}
-                      disabled={page === 0}
-                      disabledReason={t("firstPage")}
-                      onClick={() => stepPage(page - 1)}
-                    />
-                    <span className="tabular-nums whitespace-nowrap">
-                      {t("page", { page: page + 1, pages })}
-                    </span>
-                    <IconButton
-                      icon="chevron-right"
-                      variant="ghost"
-                      label={t("nextPage")}
-                      disabled={page === pages - 1}
-                      disabledReason={t("lastPage")}
-                      onClick={() => stepPage(page + 1)}
-                    />
-                  </div>
+                  <PageStepper
+                    page={page}
+                    pages={pages}
+                    onStep={stepPage}
+                    className="ms-auto"
+                  />
                 ) : null}
               </div>
             ) : null}
