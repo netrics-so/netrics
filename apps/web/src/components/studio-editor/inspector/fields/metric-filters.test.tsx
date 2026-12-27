@@ -45,6 +45,7 @@ vi.mock("./use-metric-choices", async (importOriginal) => ({
           ? [{ key: "ios", label: "iPhone" }]
           : [{ key: "17", label: "17" }],
     error: null,
+    list: { status: "ready", retry: () => undefined },
   }),
 }));
 

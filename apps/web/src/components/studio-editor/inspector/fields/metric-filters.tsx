@@ -19,21 +19,20 @@ import {
 } from "@/lib/studio-inspector";
 import type { DataWidget } from "@/lib/studio-widgets";
 
+import { useListLoadError } from "../../shared/use-option-list";
 import { useDimensionValues } from "./use-metric-choices";
 import { useFilterRows, type FilterRow as Row } from "./use-filter-rows";
 
 /*
- * A metric binding's filters (spec "Per type"; web UI redesign, stage 5,
- * Task 14): one row per dimension filtered on, its dimension and its value
+ * A metric binding's filters (spec "Per type"): one row per dimension filtered on, its dimension and its value
  * (one of the largest values over the widget's period, as before), and
  * Remove; "Add filter" adds a row for a dimension not filtered yet, which
  * counts once a value is chosen. The rows are the Goals flyout's
  * (`goal-flyout.tsx`), so a filter reads the same wherever a metric is
  * bound.
  *
- * The rows are one ordered list with ids of their own (fix round 1,
- * review I1; `use-filter-rows.ts`, shared with the Goals flyout since
- * Task 17): a row keeps its place, number and focus when its dimension
+ * The rows are one ordered list with ids of their own
+ * (`use-filter-rows.ts`, shared with the Goals flyout): a row keeps its place, number and focus when its dimension
  * or value changes; Add and Remove move the focus where it belongs.
  */
 
@@ -141,15 +140,13 @@ function FilterRow({
   onRemove: () => void;
 }) {
   const t = useT("studio.fields.metric");
-  const states = useT("workspace.routeStates");
   const [search, setSearch] = useState("");
-  const [revision, setRevision] = useState(0);
-  const { values, error } = useDimensionValues(
+  const { values, list } = useDimensionValues(
     workspaceId,
     widget,
     row.dimension,
-    revision,
   );
+  const loadError = useListLoadError({ values: list });
   const needle = search.trim().toLocaleLowerCase();
   const options: ComboboxOption[] = (values ?? [])
     .filter(
@@ -183,18 +180,10 @@ function FilterRow({
               onChange({ dimension: row.dimension, value })
             }
             search={{ value: search, onValueChange: setSearch }}
-            loading={values === null && error === null}
+            loading={list.status === "loading"}
             loadingLabel={t("valuesLoading")}
             statusLabel={t("valuesStatus", { count: values?.length ?? 0 })}
-            {...(error
-              ? {
-                  loadError: {
-                    label: error,
-                    retryLabel: states("retry"),
-                    onRetry: () => setRevision((value) => value + 1),
-                  },
-                }
-              : {})}
+            {...(loadError ? { loadError } : {})}
             // A saved value not among the largest reads as itself.
             labelOf={(key) =>
               values?.find((value) => value.key === key)?.label ?? key

@@ -43,10 +43,8 @@ import type { SaveFlow } from "./use-compare-measure";
 
 /*
  * "Save as measure" and the rebind of compare widgets (#508), state by
- * state, in English and German, found by role and name (web UI redesign,
- * stage 5, Task 14: moved from se/compare-measure-fields.test.tsx, the
- * views rebuilt on the package; the flow's hook tests,
- * use-compare-measure.test.tsx, are unchanged).
+ * state, in English and German, found by role and name (the views on
+ * the package; the flow's hook tests are use-compare-measure.test.tsx).
  */
 
 let mounted: { unmount(): Promise<void> } | null = null;
@@ -361,7 +359,7 @@ describe("save as measure: states", () => {
   });
 
   it("the retry waits for a currency, and says so", async () => {
-    // Fix round 1 (review M2): as before the rebuild, no retry without a pin.
+    // As before the rebuild, no retry without a pin.
     const flow: SaveFlow = {
       step: "refused",
       code: "compare_currency_unpinned",
@@ -374,7 +372,6 @@ describe("save as measure: states", () => {
   });
 
   it("a step that replaces the focused button puts the focus on the next step's first control", async () => {
-    // Fix round 1 (review M5).
     const previewFlow: SaveFlow = {
       step: "preview",
       currency: null,
@@ -436,15 +433,26 @@ describe("save as measure: states", () => {
       code: "compare_currency_unpinned",
       currency: null,
     };
+    let reloads = 0;
     const root = await save(flow, {
       currencies: null,
       currencyError: "Network down.",
+      onReloadCurrencies: () => (reloads += 1),
     });
-    expect(text(root)).toContain("Network down.");
+    // The picker says it, with its named retry (#1470).
+    const picker = byRole("combobox", "Currency to count");
+    // The API's reason stays, after the list's sentence.
+    expect(accessibleDescription(picker)).toContain(
+      "The widget’s currencies could not be loaded. Network down.",
+    );
     expect(text(root)).not.toContain("Loading currencies…");
-    expect(byRole("button", "Load the currencies again")).toBeDefined();
+    await click(picker);
+    await click(byRole("button", "Try again: currencies"));
+    expect(reloads).toBe(1);
     await save(flow, { currencies: null, currencyError: "Netz weg." }, "de");
-    expect(byRole("button", "Währungen erneut laden")).toBeDefined();
+    expect(
+      accessibleDescription(byRole("combobox", "Gezählte Währung")),
+    ).toContain("Die Währungen des Widgets konnten nicht geladen werden.");
   });
 
   it("other failures: the API's message", async () => {

@@ -117,7 +117,9 @@ export function useStudioBanner(problemsList: ProblemsSlot): ReactNode {
   if (save.conflict) active.add("conflict");
   if (refusedProblems || save.refused?.kind === "server") active.add("refused");
   if (save.unreachable) active.add("unreachable");
-  if (catalog.error || tableCatalog.error) active.add("lists");
+  const modelsFailed = catalog.status === "failed";
+  const tablesFailed = tableCatalog.status === "failed";
+  if (modelsFailed || tablesFailed) active.add("lists");
   if (catalogs.storeUpdate) active.add("store-update");
   const kind = pickBanner(active);
 
@@ -141,8 +143,8 @@ export function useStudioBanner(problemsList: ProblemsSlot): ReactNode {
             size="small"
             variant="secondary"
             onClick={() => {
-              if (catalog.error) catalog.retry();
-              if (tableCatalog.error) tableCatalog.retry();
+              if (modelsFailed) catalog.retry();
+              if (tablesFailed) tableCatalog.retry();
             }}
           >
             {t("tryAgain")}

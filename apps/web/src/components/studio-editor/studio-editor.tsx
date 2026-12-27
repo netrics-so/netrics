@@ -26,6 +26,7 @@ import {
   useReviewModeState,
 } from "./session/use-review-mode";
 import { useStudioValue } from "./session/use-studio-value";
+import { OptionListProvider } from "./shared/use-option-list";
 import { StageRegion } from "./stage/stage";
 import { StudioFilterBar } from "./stage/studio-filter-bar";
 
@@ -51,17 +52,26 @@ const slideTab = (slide: StudioSlide, index: number) => (
  * Save, which sends the whole document with its version; a conflict
  * offers the saved version or a copy. `useStudioValue` holds the state;
  * this component provides it in the one `StudioContext` and composes the
- * regions, which read it from there.
+ * regions, which read it from there. The lists its pickers offer are
+ * read once per session (`OptionListProvider`), the catalogs included.
  */
-export function StudioEditor({
-  dashboard,
-  load,
-}: {
+export function StudioEditor(props: StudioEditorProps) {
+  return (
+    <OptionListProvider>
+      <StudioSession {...props} />
+    </OptionListProvider>
+  );
+}
+
+type StudioEditorProps = {
   /** The saved dashboard the draft starts from. */
   dashboard: Dashboard;
   /** What the page read for it (`(editor)/page.tsx`). */
   load: StudioLoad;
-}) {
+};
+
+/** The Studio's state in its one context, around the frame. */
+function StudioSession({ dashboard, load }: StudioEditorProps) {
   const { studio, reviewMode, onLayerDirty } = useStudioValue(dashboard, load);
   const { state } = studio;
   return (

@@ -1,6 +1,5 @@
 "use client";
 
-import { Button } from "@netrics/ui/components/button";
 import { Combobox } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { NumberField } from "@netrics/ui/components/number-field";
@@ -27,6 +26,7 @@ import {
 
 import type { FamilyContext } from "../families/types";
 import { heldNumber, useHeld } from "../../session/use-held";
+import { useListLoadError, type ListState } from "../../shared/use-option-list";
 import { FilterExclusions } from "./filter-exclusions";
 import { dimensionOptions } from "./table/dimension-options";
 
@@ -44,49 +44,36 @@ export type ItemsWidget = Extract<DashboardWidget, { type: "items" }>;
 /** "None" as a Select value (never ""). */
 const NONE = ":none";
 
-/** A published model as a `Combobox` field, with the list's load error. */
+/**
+ * A published model as a `Combobox` field; a list that failed is said by
+ * the picker (`loadError`, with "Try again: published models").
+ */
 export function ModelField({
   label,
   value,
   candidates,
-  failed,
-  onRetry,
+  modelList,
   searchLabel,
   emptyLabel,
-  failedLabel,
-  notLoadedLabel,
   workspaceId,
   onChange,
 }: {
   label: string;
   value: string;
   candidates: readonly CatalogModel[];
-  failed: boolean;
-  onRetry?: () => void;
+  /** How the published models' read stands, and its retry. */
+  modelList?: ListState | undefined;
   searchLabel: string;
   emptyLabel: string;
-  failedLabel: string;
-  /** The trigger's words while the list failed: the error is said once. */
-  notLoadedLabel: string;
   workspaceId: string;
   onChange: (model: CatalogModel) => void;
 }) {
   const data = useT("data.dashboard");
+  const lists = useT("studio.lists");
+  const loadError = useListLoadError(modelList ? { models: modelList } : {});
   return (
     <>
-      <Field
-        label={label}
-        {...(failed ? { description: failedLabel } : {})}
-        {...(failed && onRetry
-          ? {
-              actions: (
-                <Button size="small" variant="ghost" onClick={onRetry}>
-                  {data("retry")}
-                </Button>
-              ),
-            }
-          : {})}
-      >
+      <Field label={label}>
         <Combobox
           value={value}
           options={candidates.map((model) => ({
@@ -95,10 +82,11 @@ export function ModelField({
           }))}
           searchLabel={searchLabel}
           emptyLabel={emptyLabel}
-          // Not read: nothing to choose from until Try again reads them; the
-          // bound model is not called missing.
-          readOnly={failed && candidates.length === 0}
-          unavailableLabel={failed ? notLoadedLabel : data("missingModel")}
+          // Not read: the bound model is not called missing.
+          unavailableLabel={
+            loadError ? lists("notLoaded") : data("missingModel")
+          }
+          {...(loadError ? { loadError } : {})}
           onValueChange={(next) => {
             const model = candidates.find((entry) => entry.modelId === next);
             if (model && next !== value) onChange(model);
@@ -119,16 +107,15 @@ export function ModelField({
 export function ItemsDataFields({
   widget,
   models,
-  modelsFailed = false,
-  onRetryModels,
+  modelList,
   filters,
   dispatch,
   workspaceId,
 }: {
   widget: ItemsWidget;
   models: readonly CatalogModel[];
-  modelsFailed?: boolean;
-  onRetryModels?: () => void;
+  /** How the published models' read stands, and its retry. */
+  modelList?: ListState | undefined;
   filters: DashboardDataFilter[];
   dispatch: (action: StudioAction) => void;
   workspaceId: string;
@@ -169,12 +156,9 @@ export function ItemsDataFields({
         label={t("model")}
         value={widget.binding.modelId}
         candidates={candidates}
-        failed={modelsFailed}
-        {...(onRetryModels ? { onRetry: onRetryModels } : {})}
+        modelList={modelList}
         searchLabel={own("modelSearch")}
         emptyLabel={own("modelEmpty")}
-        failedLabel={own("modelsFailed")}
-        notLoadedLabel={own("notLoaded")}
         workspaceId={workspaceId}
         onChange={(next) => {
           const binding = itemsBindingFor(next, filters);

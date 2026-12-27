@@ -14,8 +14,10 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { formatPercent } from "@/lib/studio-gauge";
 import { useTrackEdit } from "@/lib/studio-pending";
 
-import { useCatalogFailure, useStudio } from "../../context/studio-context";
+import { useDegradableCatalog, useStudio } from "../../context/studio-context";
+import { catalogList } from "../../context/use-studio-catalogs";
 import type { StudioCurrency } from "../../shared/studio-types";
+import { useListLoadError } from "../../shared/use-option-list";
 import type { FamilyContext } from "../families/types";
 
 /*
@@ -28,8 +30,8 @@ import type { FamilyContext } from "../families/types";
  * A goal the list does not hold is shown, never blank: a deleted one
  * (null) as "Goal deleted", one gone since the list was read under its
  * stored name as unavailable, and while the list failed to load under
- * its stored name with the load error and "Try again" in the field's
- * line. None of them changes the binding on its own.
+ * its stored name, the Goal picker saying so with "Try again: goals".
+ * None of them changes the binding on its own.
  *
  * A goal saved from the flyout joins the list; a new one binds the gauge
  * it was made from only while that widget is still a gauge (the model's
@@ -47,11 +49,14 @@ export function GaugeDataFields({
   currency?: StudioCurrency | undefined;
 }) {
   const t = useT("studio.fields.gauge");
-  const states = useT("workspace.routeStates");
   const locale = useLocale();
   const { workspaceId, can, goals, dispatch, onGoalSaved, isGauge, load } =
     useStudio();
-  const failure = useCatalogFailure("goals");
+  const catalog = useDegradableCatalog("goals");
+  const failure = catalog?.loadError ? catalog : null;
+  const loadError = useListLoadError(
+    failure ? { goals: catalogList(failure) } : {},
+  );
   const track = useTrackEdit();
   const [shown, setShown] = useState<Goal | "new" | null>(null);
   // Where the focus goes back when the flyout closes (package rule: a
@@ -96,14 +101,7 @@ export function GaugeDataFields({
       <Field
         label={t("goal")}
         {...(failure
-          ? {
-              error: failure.loadError,
-              actions: (
-                <Button variant="ghost" size="small" onClick={failure.retry}>
-                  {states("retry")}
-                </Button>
-              ),
-            }
+          ? {}
           : widget.goalId === null
             ? { error: t("deletedHelp") }
             : gone
@@ -137,6 +135,7 @@ export function GaugeDataFields({
           placeholder={t("deleted")}
           searchLabel={t("goalSearch")}
           emptyLabel={t("goalEmpty")}
+          {...(loadError ? { loadError } : {})}
         />
       </Field>
       {can.createGoals || bound ? (

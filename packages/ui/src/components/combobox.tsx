@@ -4,6 +4,7 @@ import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import {
   Fragment,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -73,7 +74,11 @@ import { SpinnerMark } from "./spinner";
  * - `loadError`: what failed, in the status row in place of the count;
  *   with `retryLabel` and `onRetry` the last row becomes its retry,
  *   without them (a failure a retry cannot mend, such as a role that may
- *   not read the values) there is none;
+ *   not read the values) there is none. It works without `search` too
+ *   (a list read once that failed): the popup then has the status row
+ *   and the retry, and the options it still holds stay offered. Either
+ *   way the trigger shows an error mark and is described by the label
+ *   while closed, as Select's;
  * - `createOption`: the typed text as an option with the value's own
  *   label ("4711"), offered last while no option has its value, so a
  *   value that is not in the list (or not loaded yet) can be taken. Its
@@ -209,9 +214,10 @@ export type ComboboxProps = ValueProps &
     /** With `search`: a last row that loads more ("Show 100 more"). */
     more?: { label: string; onLoad: () => void; loading?: boolean };
     /**
-     * With `search`: reading failed. `label` takes the status row; with
-     * `retryLabel` and `onRetry` the last row is a retry, without them
-     * (a retry cannot mend it) there is none.
+     * Reading failed. `label` takes the status row and describes the
+     * trigger (which shows an error mark); with `retryLabel` and `onRetry`
+     * the last row is a retry, without them (a retry cannot mend it) there
+     * is none. With or without `search`; the options given stay offered.
      */
     loadError?:
       | { label: string; retryLabel: string; onRetry: () => void }
@@ -338,6 +344,7 @@ export function Combobox(props: ComboboxProps) {
   const marks = new Map(given.map((option) => [option.value, option.leading]));
   const markOf = (item: string) => marks.get(item);
   const [open, setOpen] = useState(false);
+  const errorId = useId();
   const [ownQuery, setOwnQuery] = useState("");
   const query = search ? search.value : ownQuery;
   const setQuery = (next: string) => {
@@ -458,15 +465,13 @@ export function Combobox(props: ComboboxProps) {
     ]);
   // The last row: the retry of a failed read, else "more". One button
   // for both, so the focus survives a retry that brings "more" back.
-  const footer = !search
-    ? null
-    : loadError
-      ? loadError.onRetry
-        ? { label: loadError.retryLabel, run: loadError.onRetry, busy: false }
-        : null
-      : more
-        ? { label: more.label, run: more.onLoad, busy: !!more.loading }
-        : null;
+  const footer = loadError
+    ? loadError.onRetry
+      ? { label: loadError.retryLabel, run: loadError.onRetry, busy: false }
+      : null
+    : search && more
+      ? { label: more.label, run: more.onLoad, busy: !!more.loading }
+      : null;
   const footerFocused = useRef(false);
   const hasFooter = footer !== null;
   useEffect(() => {
@@ -477,10 +482,10 @@ export function Combobox(props: ComboboxProps) {
     const active = document.activeElement;
     if (!active || active === document.body) searchRef.current?.focus();
   }, [hasFooter]);
-  const status = !search
-    ? null
-    : loadError
-      ? loadError.label
+  const status = loadError
+    ? loadError.label
+    : !search
+      ? null
       : (loading || more?.loading) && loadingLabel
         ? loadingLabel
         : (statusLabel ?? null);
@@ -578,7 +583,11 @@ export function Combobox(props: ComboboxProps) {
       <ComboboxPrimitive.Trigger
         {...native}
         id={id}
-        aria-describedby={describedBy}
+        aria-describedby={
+          [describedBy, loadError ? `${errorId}trigger` : undefined]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
         aria-invalid={invalid === true || invalid === "true" || undefined}
         aria-required={required || undefined}
         aria-readonly={readOnly || undefined}
@@ -613,10 +622,24 @@ export function Combobox(props: ComboboxProps) {
             </span>
           ) : null}
         </span>
+        {loadError ? (
+          <span
+            data-slot="combobox-load-error-mark"
+            className="flex shrink-0 text-bad"
+          >
+            <Icon name="error" size={16} />
+          </span>
+        ) : null}
         <span className="flex shrink-0 in-data-readonly:hidden text-ink-muted transition-transform duration-fast ease-standard in-data-popup-open:rotate-180">
           <Icon name="chevron-down" size={16} />
         </span>
       </ComboboxPrimitive.Trigger>
+      {loadError ? (
+        // What failed describes the trigger while closed, too.
+        <span id={`${errorId}trigger`} hidden>
+          {loadError.label}
+        </span>
+      ) : null}
       <ComboboxPrimitive.Portal>
         <ComboboxPrimitive.Positioner
           side="bottom"
@@ -686,7 +709,7 @@ export function Combobox(props: ComboboxProps) {
                 </Button>
               </div>
             ) : null}
-            {search ? (
+            {search || loadError ? (
               // Always there while open, so screen readers announce what
               // changes in it; empty, it takes no room.
               <ComboboxPrimitive.Status
@@ -705,7 +728,7 @@ export function Combobox(props: ComboboxProps) {
               className="px-3.5 py-3 text-sm text-ink-muted empty:hidden"
             >
               {/* Not while reading or after a failure: nothing is known. */}
-              {search && (loading || loadError) ? null : emptyLabel}
+              {(search && loading) || loadError ? null : emptyLabel}
             </ComboboxPrimitive.Empty>
             <ComboboxPrimitive.List className="max-h-[min(var(--available-height),20rem)] min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:hidden">
               {grouped

@@ -29,8 +29,7 @@ import {
 import { documentFilterTables } from "@/lib/studio-tables";
 import { resolveDashboardTheme } from "@/lib/studio-theme";
 import { toStudioImage } from "@/lib/studio-widgets";
-import { boundTableRefs, useBindableTables } from "@/lib/use-bindable-tables";
-import { usePublishedModels } from "@/lib/use-published-models";
+import { boundTableRefs } from "@/lib/use-bindable-tables";
 import { useLocale } from "@/lib/i18n/client";
 import { randomUuid } from "@/lib/uuid";
 
@@ -40,6 +39,7 @@ import type { StudioLoad } from "./studio-load";
 import type { PickableImage } from "../shared/studio-types";
 import { useDraftProductApps } from "./use-draft-product-apps";
 import { useCanvasEnvironment } from "./use-canvas-environment";
+import { useBindableTables, usePublishedModels } from "./use-source-catalogs";
 import { useStudioCatalogs } from "./use-studio-catalogs";
 
 const reducer = createStudioReducer(randomUuid);

@@ -231,7 +231,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       },
       pinLabel: "Gezählte Währung",
       pinLoading: "Währungen werden geladen…",
-      pinReload: "Währungen erneut laden",
       pinNone:
         "In diesem Zeitraum gibt es keine Beträge, aus denen du eine Währung wählen kannst.",
       retry: "Mit {currency} erneut versuchen",
@@ -533,11 +532,58 @@ export const studioDe: Catalog<typeof studioEn> = {
       backToDashboards: "Zurück zu den Dashboards",
       errorTitle: "Das Studio konnte nicht geöffnet werden",
       backToDashboard: "Zurück zum Dashboard",
-      projectsFailed: "Die Projekte konnten nicht geladen werden.",
-      devicesFailed: "Die Bildschirme konnten nicht geladen werden.",
-      currencyFailed:
-        "Umgerechnete Währungen konnten nicht geladen werden: Es gibt nur die Anzeigewährung und genaue Währungen.",
-      goalsFailed: "Die Ziele konnten nicht geladen werden.",
+    },
+    lists: {
+      retry: "Erneut versuchen: {list}",
+      retryIn: "Erneut versuchen: {list} ({place})",
+      notLoaded: "Nicht geladen",
+      models: {
+        name: "veröffentlichte Modelle",
+        failed: "Veröffentlichte Modelle konnten nicht geladen werden.",
+      },
+      tables: {
+        name: "Tabellen",
+        failed: "Die Tabellen konnten nicht geladen werden.",
+      },
+      sources: {
+        name: "veröffentlichte Modelle und Tabellen",
+        failed:
+          "Veröffentlichte Modelle und Tabellen konnten nicht geladen werden.",
+      },
+      goals: {
+        name: "Ziele",
+        failed: "Die Ziele konnten nicht geladen werden.",
+      },
+      projects: {
+        name: "Projekte",
+        failed: "Die Projekte konnten nicht geladen werden.",
+      },
+      screens: {
+        name: "Bildschirme",
+        failed: "Die Bildschirme konnten nicht geladen werden.",
+      },
+      conversions: {
+        name: "umgerechnete Währungen",
+        failed:
+          "Umgerechnete Währungen konnten nicht geladen werden: Es gibt nur die Anzeigewährung und genaue Währungen.",
+      },
+      currencies: {
+        name: "Währungen",
+        failed: "Die Währungen des Widgets konnten nicht geladen werden.",
+      },
+      resources: {
+        name: "{plural}",
+        failed: "Die {plural} konnten nicht geladen werden.",
+      },
+      values: {
+        name: "Werte",
+        failed: "Die Werte konnten nicht geladen werden.",
+      },
+      versions: {
+        name: "Versionen",
+        failed:
+          "Veröffentlichte Versionen konnten nicht geladen werden. Ohne festgelegte Version folgt das Widget der neuesten.",
+      },
     },
     bar: {
       label: "Studio",
@@ -861,8 +907,6 @@ export const studioDe: Catalog<typeof studioEn> = {
       /** A measure widget's fields. */
       measure: {
         source: "Quelle",
-        modelsFailed: "Veröffentlichte Modelle konnten nicht geladen werden.",
-        notLoaded: "Nicht geladen",
         sourceSearch: "Modelle und Tabellen suchen",
         sourceEmpty: "Kein Modell und keine Tabelle passt.",
         models: "Modelle",
@@ -909,23 +953,19 @@ export const studioDe: Catalog<typeof studioEn> = {
         lastColumn: "Das ist die letzte Spalte.",
         onlyColumn: "Ein Zeilen-Widget zeigt mindestens eine Spalte.",
         columnRemoved: "Spalte „{name}“ entfernt.",
-        modelsFailed: "Veröffentlichte Modelle konnten nicht geladen werden.",
         increase: "Erhöhen",
         decrease: "Verringern",
         currencyOf: "{name}: Währungscode",
         formatOf: "{name}: Zahlenformat",
-        notLoaded: "Nicht geladen",
         styleHere: "Zahlenformate legst du je Spalte im Tab Daten fest.",
       },
       /** A latest-items widget's fields; see `studio.items`. */
       items: {
         modelSearch: "Modelle suchen",
         modelEmpty: "Kein Modell passt.",
-        modelsFailed: "Veröffentlichte Modelle konnten nicht geladen werden.",
         seconds: "s",
         countRange: "1 bis {max}.",
         secondsRange: "3 bis 60 Sekunden.",
-        notLoaded: "Nicht geladen",
         increase: "Erhöhen",
         decrease: "Verringern",
       },
@@ -933,12 +973,10 @@ export const studioDe: Catalog<typeof studioEn> = {
       state: {
         modelSearch: "Modelle suchen",
         modelEmpty: "Kein Modell passt.",
-        modelsFailed: "Veröffentlichte Modelle konnten nicht geladen werden.",
         itemSearch: "Eintrag suchen oder eingeben",
         itemEmpty: "Kein Eintrag der Vorschau passt.",
         useItem: "„{label}“ verwenden",
         limitRange: "Höchstens {max}.",
-        notLoaded: "Nicht geladen",
         itemOnData: "Den Eintrag wählst du im Tab Daten.",
         changedOnData:
           "Um die Änderungszeit zu zeigen, wähle im Tab Daten ihr Feld unter „Geändert“.",
