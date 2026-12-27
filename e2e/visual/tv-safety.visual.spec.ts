@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 import { screenEn } from "../../apps/web/src/messages/screen/en.ts";
+import { shellEn } from "../../apps/web/src/messages/shell/en.ts";
 import { studioEn } from "../../apps/web/src/messages/studio/en.ts";
 import { labels } from "../support/labels.ts";
 import { ORIGIN } from "../support/origin.ts";
@@ -37,6 +38,9 @@ import { snapSurface } from "./surface-snap.ts";
  *   screen is 2520 × 1080 (the 21x9 format): all twelve do not fit the
  *   grid of 1920 × 1080 at their minimum sizes. The test "seeds every
  *   widget type" fails when a new type is added and not seeded.
+ *
+ * Besides these nine pictures, the Studio's two device previews and TV
+ * mode's loading and error states: the wall check is 13 images.
  *
  * Chromium only (playwright.visual.config.ts), 1920 × 1080 (the widgets board
  * 2520 × 1080), English. The
@@ -252,6 +256,109 @@ for (const board of BOARDS) {
     }
   });
 }
+
+/**
+ * TV mode's own loading and error states, on the real route in the real
+ * root layout (owner's consent of 2026-12-26 for these two images). Both
+ * come from the server's reads inside the document's response, so the
+ * browser alone cannot cause them; the test does it in the visual stack's
+ * own database (ownerUrl), on what its own page reads, and undoes it
+ * whatever happens. Any seeded dashboard serves: neither state shows its
+ * data, nor a time (no masks).
+ */
+const tvAddress = (workspaceId: string, dashboardId: string) =>
+  `/workspaces/${workspaceId}/dashboards/${dashboardId}/tv`;
+
+async function seedStateBoard(page: Page) {
+  const { workspaceId } = await startWorkspace(page, "en");
+  const dashboardId = await seedValuesDashboard(page, workspaceId, "Wall");
+  return { workspaceId, dashboardId };
+}
+
+/**
+ * Loading (`tv/loading.tsx`): the page's read of the dashboard's slides
+ * waits on a lock the test holds, so the document streams the route's
+ * loading boundary and stops there. The workspace layout above it does
+ * not read slides and renders. The lock is the transaction's: it ends,
+ * committed or rolled back, when `run` does. Other tests reading slides
+ * meanwhile wait the same second or two; their pictures do not depend on
+ * when their answers come (stopClock, settle).
+ */
+async function withSlidesHeld(run: () => Promise<void>): Promise<void> {
+  const db = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    await db.begin(async (tx) => {
+      await tx`set local lock_timeout = '10s'`;
+      await tx`lock table dashboard_slides in access exclusive mode`;
+      await run();
+    });
+  } finally {
+    await db.end({ timeout: 5 });
+  }
+}
+
+test("TV mode, loading", async ({ page }) => {
+  const { workspaceId, dashboardId } = await seedStateBoard(page);
+  await stopClock(page);
+  await withSlidesHeld(async () => {
+    // The document never finishes while the read waits: wait for its
+    // first bytes, not its load event.
+    await page.goto(tvAddress(workspaceId, dashboardId), {
+      waitUntil: "commit",
+    });
+    await expect(
+      page.getByText(studioEn.dashboard.loading, { exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".tile.tile-skeleton")).toHaveCount(4);
+    await snapSurface(page, "tv-mode-loading", undefined);
+  });
+});
+
+/**
+ * Error (`tv/error.tsx`, its wall-screen branch): this dashboard's stored
+ * data filters are made unreadable (an entry the API's schema refuses), so
+ * the dashboard read fails with a server error and the route's error
+ * boundary shows. Only this test's dashboard is touched; its value is put
+ * back afterwards.
+ */
+async function withDashboardUnreadable(
+  dashboardId: string,
+  run: () => Promise<void>,
+): Promise<void> {
+  const db = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
+  try {
+    const [row] = await db<{ dataFilters: unknown }[]>`
+      select data_filters as "dataFilters" from dashboards
+      where id = ${dashboardId}`;
+    if (!row) throw new Error(`dashboard ${dashboardId} not found`);
+    await db`update dashboards
+      set data_filters = ${db.json([{ unreadable: true }])}
+      where id = ${dashboardId}`;
+    try {
+      await run();
+    } finally {
+      await db`update dashboards
+        set data_filters = ${db.json(row.dataFilters as postgres.JSONValue)}
+        where id = ${dashboardId}`;
+    }
+  } finally {
+    await db.end({ timeout: 5 });
+  }
+}
+
+test("TV mode, error", async ({ page }) => {
+  const { workspaceId, dashboardId } = await seedStateBoard(page);
+  const tick = await stopClock(page);
+  await withDashboardUnreadable(dashboardId, async () => {
+    await page.goto(tvAddress(workspaceId, dashboardId));
+    const error = page.getByTestId("surface-error");
+    await settle(tick, error, [
+      error.getByRole("alert").getByText(shellEn.shell.surfaceError.title),
+    ]);
+    await expect(page).toHaveURL(/\/tv$/);
+    await snapSurface(page, "tv-mode-error", undefined);
+  });
+});
 
 /**
  * The Studio's device previews on the `values` board (stage 5, call 28):

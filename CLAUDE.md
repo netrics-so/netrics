@@ -137,7 +137,7 @@ page `/gallery/studio-canvas`) with the baselines in
   largest difference and where. Each picture is taken after the page is
   drawn anew (`surface-snap.ts`, `repaint`), so it shows the settled
   frame, not what a slide's enter motion left in Chromium's tiles (#1418):
-  the wall check is 11 images, all exact, the same in every run.
+  the wall check is 13 images, all exact, the same in every run.
   `pnpm visual:update` rewrites a `tv-safety` baseline only when
   Playwright's comparison fails; a change only the exact check sees fails
   the run and is not written. A passing run writes nothing, so a clean
