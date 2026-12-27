@@ -95,6 +95,51 @@ describe("createSmtpMailer", () => {
     expect(lines.join("\n")).toContain("email delivery failed");
     expect(lines.join("\n")).not.toContain("super-secret-token");
   });
+
+  it("a delivery failure logs no recipient", async () => {
+    const transport = nodemailer.createTransport({ jsonTransport: true });
+    // An SMTP server's reply quotes the recipient; nodemailer copies it
+    // into the message and the response.
+    const refused = Object.assign(
+      new Error(
+        "Can't send mail - all recipients were rejected: 550 5.1.1 <person@example.org>: Recipient address rejected",
+      ),
+      {
+        code: "EENVELOPE",
+        responseCode: 550,
+        command: "RCPT TO",
+        response: "550 5.1.1 <person@example.org>: Recipient address rejected",
+        rejected: ["person@example.org"],
+      },
+    );
+    vi.spyOn(transport, "sendMail").mockRejectedValue(refused);
+    const { logger, lines } = captureLogger();
+
+    await expect(
+      createSmtpMailer({
+        from: "x@example.com",
+        transport,
+        logger,
+      }).sendVerificationEmail({
+        to: "person@example.org",
+        url: SECRET_URL,
+        locale: "en",
+      }),
+    ).rejects.toBe(refused);
+
+    expect(lines).toHaveLength(1);
+    const text = lines.join("\n");
+    expect(text).not.toContain("person@example.org");
+    expect(text).not.toContain("@example.org");
+    expect(text).not.toContain("super-secret-token");
+    expect(JSON.parse(lines[0]!)).toMatchObject({
+      msg: "email delivery failed (verification)",
+      kind: "verification",
+      code: "EENVELOPE",
+      responseCode: 550,
+      command: "RCPT TO",
+    });
+  });
 });
 
 describe("createUnavailableMailer", () => {
@@ -119,5 +164,28 @@ describe("createUnavailableMailer", () => {
 
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.join("\n")).not.toContain("super-secret-token");
+  });
+
+  it("SMTP not configured logs no recipient", async () => {
+    const { logger, lines } = captureLogger();
+    const mailer = createUnavailableMailer(logger);
+
+    await expect(
+      mailer.sendInvitationEmail({
+        to: "person@example.org",
+        url: SECRET_URL,
+        locale: "en",
+        workspaceName: "Acme",
+        inviterName: "Ada",
+      }),
+    ).rejects.toThrow(EmailNotConfiguredError);
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toContain("person@example.org");
+    expect(lines[0]).not.toContain("@example.org");
+    expect(JSON.parse(lines[0]!)).toMatchObject({
+      msg: "email not sent (invitation): SMTP not configured",
+      kind: "invitation",
+    });
   });
 });

@@ -854,14 +854,14 @@ Their retention follows the privacy policy and is fixed in code
 configuration; the same hourly maintenance applies it through the owner-role
 `prune_security_records` function, at most one batch per table per run:
 
-| Data                                                                                                      | Kept                                                                                                                                                     |
-| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Audit events (workspace and `auth.login`)                                                                 | 12 months after creation                                                                                                                                 |
-| Sign-in sessions                                                                                          | Until 24 hours after expiry; IP and browser cleared 12 months after sign-in                                                                              |
-| Auth rate-limit counters (keyed by client IP)                                                             | 24 hours after the last request                                                                                                                          |
-| Device pairings (hashed client IP)                                                                        | 24 hours after expiry                                                                                                                                    |
-| Removed screens (`devices` revoked: name, platform, last heartbeat, approving admin; with their pairings) | 90 days after removal (`REVOKED_DEVICE_RETENTION_DAYS`, owner-role `prune_revoked_devices`)                                                              |
-| Confirmation mail budget (`email_confirmation_sends`: account and client IP per mail or address change)   | 24 hours after the send, deleted at the next confirmation mail or change of any account; not by the hourly maintenance, so on a quiet installation later |
+| Data                                                                                                      | Kept                                                                                          |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Audit events (workspace and `auth.login`)                                                                 | 12 months after creation                                                                      |
+| Sign-in sessions                                                                                          | Until 24 hours after expiry; IP and browser cleared 12 months after sign-in                   |
+| Auth rate-limit counters (keyed by client IP)                                                             | 24 hours after the last request                                                               |
+| Device pairings (hashed client IP)                                                                        | 24 hours after expiry                                                                         |
+| Removed screens (`devices` revoked: name, platform, last heartbeat, approving admin; with their pairings) | 90 days after removal (`REVOKED_DEVICE_RETENTION_DAYS`, owner-role `prune_revoked_devices`)   |
+| Confirmation mail budget (`email_confirmation_sends`: account and client IP per mail or address change)   | 24 hours after the send (also deleted at the next confirmation mail or change of any account) |
 
 App Store review text (ADR 0019 §11) holds reviewer nicknames and text
 customers wrote. Its retention is fixed in code as well
@@ -875,7 +875,17 @@ applied by the same hourly maintenance through the owner-role
 
 Process logs go to stdout and are not stored in the database; their retention
 is set where they are collected (the hosting platform, or a self-hoster's log
-driver).
+driver). A request's log line holds its path (without the scheme and host of
+an absolute-form URL, and without empty segments) and its query's parameter
+names, every query value replaced by `[redacted]`, and the token segment of a
+password reset link (`/api/auth/reset-password/<token>`) and of an
+invitation (`/v1/invitations/<token>`) replaced too; a URL whose path cannot
+be read is logged as `[unparseable]` (`apps/server/src/log-serializers.ts`).
+With SMTP configured, a failed delivery's line names the kind of mail and the
+SMTP error code, command and reply code; without SMTP outside development,
+the "SMTP not configured" line names the kind of mail. Neither names the
+recipient. Only the development mailer (`NODE_ENV=development` without SMTP)
+logs each mail's recipient and link, so they can be clicked locally.
 
 ### Derived metrics
 

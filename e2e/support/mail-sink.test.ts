@@ -165,8 +165,12 @@ describe("a failed send", () => {
         expect(line).not.toContain("Confirm your email address");
         expect(line).not.toContain("password");
       }
-      // What the lines do hold: the recipient and the server's answer.
-      expect(logged[0]).toContain(to);
+      // The mailer's line names the kind of mail and the SMTP codes, not
+      // the recipient; the library's holds the server's answer.
+      expect(logged[0]).not.toContain(to);
+      expect(logged[0]).not.toContain("@example.org");
+      expect(logged[0]).toContain('"kind":"verification"');
+      expect(logged[0]).toContain("email delivery failed (verification)");
       expect(library).toContain("confirmation mail not delivered");
       expect(library).toMatch(stage === "at RCPT TO" ? /550/ : /554/);
     });

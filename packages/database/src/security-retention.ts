@@ -11,7 +11,10 @@ export const AUDIT_EVENT_RETENTION_MONTHS = 12;
 
 /**
  * How long expired sign-in sessions, idle auth rate-limit counters (keyed by
- * client IP) and expired device pairings (hashed client IP) outlive their use.
+ * client IP) and expired device pairings (hashed client IP) outlive their use,
+ * and how long a record of a confirmation mail or address change (client IP)
+ * is kept: the API's EMAIL_SENDS_KEPT_MS (apps/server auth/email-budget.ts),
+ * the longest window those records are counted in.
  */
 export const EXPIRED_AUTH_RECORD_HOURS = 24;
 
@@ -19,7 +22,10 @@ export const EXPIRED_AUTH_RECORD_HOURS = 24;
 export interface SecurityRetentionPolicy {
   /** Audit events by age; also when sessions lose their sign-in IP and browser. */
   auditEventsMonths: number;
-  /** Expired sessions, idle rate-limit rows and expired device pairings. */
+  /**
+   * Expired sessions, idle rate-limit rows, expired device pairings and
+   * confirmation mail records by age.
+   */
   expiredRecordsHours: number;
   /** Maximum rows touched per table per call. */
   batch: number;
@@ -37,12 +43,16 @@ export interface SecurityPruneResult {
   sessionAddressesCleared: number;
   rateLimitsDeleted: number;
   devicePairingsDeleted: number;
+  /** Rows of email_confirmation_sends older than expiredRecordsHours. */
+  emailSendsDeleted: number;
 }
 
 /**
  * Applies SecurityRetentionPolicy as of `now` (scheduler role;
- * prune_security_records is SECURITY DEFINER, migration 0029). A count equal
- * to `batch` means more rows remain for the next call.
+ * prune_security_records is SECURITY DEFINER, migration 0029; its email
+ * sends count since migration 0115). A count equal to `batch` means more
+ * rows remain for the next call. The columns are read by name, so a caller
+ * that does not know a column the function gained still works.
  */
 export async function pruneSecurityRecords(
   schedulerDb: Db | Transaction,
@@ -55,6 +65,7 @@ export async function pruneSecurityRecords(
     session_addresses_cleared: number;
     rate_limits_deleted: number;
     device_pairings_deleted: number;
+    email_sends_deleted: number;
   }>(
     sql`select * from prune_security_records(
           ${now.toISOString()}::timestamptz,
@@ -69,6 +80,7 @@ export async function pruneSecurityRecords(
     sessionAddressesCleared: row?.session_addresses_cleared ?? 0,
     rateLimitsDeleted: row?.rate_limits_deleted ?? 0,
     devicePairingsDeleted: row?.device_pairings_deleted ?? 0,
+    emailSendsDeleted: row?.email_sends_deleted ?? 0,
   };
 }
 

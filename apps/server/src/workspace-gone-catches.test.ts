@@ -24,6 +24,7 @@ const EXEMPT: Record<string, string> = {
   "reencrypt.ts": "operator command, owner role",
   "auth/index.ts": "sign-in, no workspace",
   "auth/closed-paths.ts": "path decoding",
+  "log-serializers.ts": "request URL decoding for a log line",
   "auth/email-confirmation.ts": "token parsing",
   "oauth/client.ts": "provider HTTP calls",
   "exchange-rates/job.ts": "installation-level job",

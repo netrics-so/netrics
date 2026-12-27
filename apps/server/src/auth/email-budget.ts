@@ -16,6 +16,8 @@
  * limit (auth/rate-limit.ts, 20 in 10 minutes).
  */
 
+import type { DeviceRateLimit } from "../routes/device-rate-limit.js";
+
 /** 5 sends in 15 minutes, per account and per client address. */
 export const EMAIL_SEND_LIMIT = { max: 5, windowMs: 15 * 60 * 1000 } as const;
 
@@ -27,3 +29,19 @@ export const EMAIL_CHANGE_LIMIT = {
 
 /** Rows older than the longest window are deleted on the next write. */
 export const EMAIL_SENDS_KEPT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * POST /v1/email-confirmation (the mailed link's token), per client address
+ * (`request.clientIp`): a token bucket in this process, as the device API's
+ * (routes/device-rate-limit.ts). The token is signed, so guessing gains
+ * nothing; the limit bounds how much work one address can make the route
+ * do. A person presses the confirm button once or twice: 60 at once, then
+ * one more every 15 seconds (240 an hour), so a shared address (a school or
+ * an office behind one NAT, signing up together) does not meet it either.
+ * Per process: with several API replicas an address may get up to the
+ * limit at each.
+ */
+export const EMAIL_CONFIRMATION_RATE_LIMIT: DeviceRateLimit = {
+  capacity: 60,
+  refillPerSecond: 1 / 15,
+};

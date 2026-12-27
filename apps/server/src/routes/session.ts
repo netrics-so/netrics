@@ -27,6 +27,7 @@ import { isLocale } from "@netrics/domain";
 
 import {
   EMAIL_CHANGE_LIMIT,
+  EMAIL_CONFIRMATION_RATE_LIMIT,
   EMAIL_SEND_LIMIT,
   EMAIL_SENDS_KEPT_MS,
 } from "../auth/email-budget.js";
@@ -36,6 +37,7 @@ import {
 } from "../auth/email-confirmation.js";
 import type { AuthService, SessionIdentity } from "../auth/index.js";
 import { parseBody, sendError } from "./access.js";
+import { createDeviceRateLimiter } from "./device-rate-limit.js";
 import { routeSchema } from "./openapi.js";
 
 declare module "fastify" {
@@ -445,7 +447,11 @@ export function registerSessionRoutes(
   // Public: the token is the credential. The web app's confirm page posts
   // it when the person presses the button; opening the link confirms
   // nothing. Every failure, a body that does not parse included, is one
-  // answer that names no address.
+  // answer that names no address. Past its limit per client address it
+  // answers 429 rate_limited, which names no address either.
+  const confirmationLimiter = createDeviceRateLimiter(
+    EMAIL_CONFIRMATION_RATE_LIMIT,
+  );
   app.post(
     "/v1/email-confirmation",
     {
@@ -454,17 +460,27 @@ export function registerSessionRoutes(
         tags: ["session"],
         body: confirmEmailRequestSchema,
         response: confirmEmailResponseSchema,
+        errors: [429],
         errorDescriptions: {
           400:
             `Invalid request: ${CONFIRMATION_LINK_INVALID} (a wrong, ` +
             "expired or used link, or an address confirmed already; one " +
             "answer for all)",
+          429:
+            "Too many requests: rate_limited (too many confirmations from " +
+            "this client address; Retry-After says when to try again)",
         },
         public: true,
       }),
-      // Every answer, a failure included, is kept out of caches.
-      onRequest: async (_request, reply) => {
+      // Every answer, a failure included, is kept out of caches. The limit
+      // comes before the body is read, so a body that does not parse counts.
+      onRequest: async (request, reply) => {
         reply.header("cache-control", "no-store");
+        const limited = confirmationLimiter(request.clientIp);
+        if (!limited.ok) {
+          void reply.header("retry-after", String(limited.retryAfterSeconds));
+          return sendError(reply, 429, "rate_limited");
+        }
       },
       // A body that does not validate gets the route's one answer, not the
       // generic validation error.
