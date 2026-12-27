@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -325,5 +325,254 @@ describe("the Studio's chrome", () => {
         ].join("\n"),
       ),
     ).toEqual(["<EmptyState title>", "<IssueList title>"]);
+  });
+});
+
+// The old Studio CSS (app/styles/studio.css, and the Studio's sections of
+// globals.css) went in stage 5; globals.css itself in stage 6. These
+// guards, from the deleted globals-css.test.ts, keep it gone.
+
+/**
+ * The classes app/styles/studio.css styled, deleted with it (stage 5): the
+ * Studio's chrome before the rebuild.
+ */
+const STUDIO_CSS_CLASSES = [
+  "add-widget",
+  "add-widget-label",
+  "canvas-check--ok",
+  "canvas-check--warn",
+  "canvas-head",
+  "canvas-head-checks",
+  "canvas-head-title",
+  "data-builder",
+  "data-builder-currency",
+  "data-builder-group",
+  "data-builder-heading",
+  "data-builder-inline",
+  "data-builder-list",
+  "data-builder-row",
+  "data-builder-switch",
+  "data-builder-value",
+  "data-builder-views",
+  "data-expression-editor",
+  "data-form-actions",
+  "data-formula-hint",
+  "data-formula-suggestions",
+  "data-reference-buttons",
+  "field-pair",
+  "field-swatch",
+  "field-swatch-row",
+  "filter-add",
+  "filter-chip",
+  "filter-chip-remove",
+  "filter-chips",
+  "filter-group",
+  "filter-pickers",
+  "fit-check",
+  "fit-check--cut",
+  "fit-check--fits",
+  "fit-check--partial",
+  "format-chip",
+  "format-devices",
+  "format-overview-toggle",
+  "format-pages",
+  "inspector-actions",
+  "inspector-head",
+  "inspector-head-meta",
+  "rail-actions",
+  "rail-add",
+  "rail-confirm",
+  "rail-foot",
+  "rail-handle",
+  "rail-head",
+  "rail-head-title",
+  "rail-item",
+  "rail-item--dragged",
+  "rail-item--drop-after",
+  "rail-item--drop-before",
+  "rail-item--off",
+  "rail-item--selected",
+  "rail-list",
+  "rail-list--dragging",
+  "rail-meta",
+  "rail-problem",
+  "rail-seconds",
+  "rail-select",
+  "rail-slide",
+  "rail-text",
+  "rail-thumb",
+  "rail-thumb-widget",
+  "rail-title",
+  "rail-unreadable",
+  "studio",
+  "studio-actions",
+  "studio-banner",
+  "studio-body",
+  "studio-breadcrumb",
+  "studio-discard",
+  "studio-history",
+  "studio-inspector",
+  "studio-live",
+  "studio-live-dot",
+  "studio-live-text",
+  "studio-page",
+  "studio-rail",
+  "studio-stage",
+  "studio-state",
+  "studio-state--attention",
+  "studio-state--dirty",
+  "studio-status",
+  "studio-status-keys",
+  "studio-status-swatch",
+  "studio-title",
+  "studio-toolbar",
+  "widget-clipboard",
+  // Its bare classes, scoped under .studio there.
+  "actions",
+  "check",
+  "field",
+  "field-label",
+  "help",
+  "icon-button",
+  "inspector-section",
+  "label",
+  "primary",
+];
+
+/** The text from `start` (a "{" or "(") to its matching close. */
+function balanced(text: string, start: number): string {
+  const open = text[start]!;
+  const close = open === "{" ? "}" : ")";
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === open) depth++;
+    else if (text[i] === close && --depth === 0)
+      return text.slice(start, i + 1);
+  }
+  return text.slice(start);
+}
+
+/**
+ * The class names a source text gives an element: the words of the string
+ * literals in its `className` values and props and its cn and clsx
+ * arguments, and the prefixes a template there builds a class from (a
+ * class built from a template counts).
+ */
+function classNameTokens(text: string): {
+  words: Set<string>;
+  prefixes: string[];
+} {
+  const expressions: string[] = [];
+  for (const match of text.matchAll(/className\s*=\s*(["'])[^"']*\1/g))
+    expressions.push(match[0]);
+  for (const match of text.matchAll(/className\s*=\s*\{|\bcn\(|\bclsx\(/g))
+    expressions.push(balanced(text, match.index + match[0].length - 1));
+  for (const match of text.matchAll(/className:\s*/g)) {
+    const at = match.index + match[0].length;
+    expressions.push(
+      text[at] === "{" || text[at] === "("
+        ? balanced(text, at)
+        : text.slice(at).split(/[,\n}]/)[0]!,
+    );
+  }
+  const words = new Set<string>();
+  const prefixes: string[] = [];
+  for (const expression of expressions)
+    for (const literal of expression.matchAll(
+      /"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`/g,
+    )) {
+      const value = literal[1] ?? literal[2] ?? literal[3]!;
+      prefixes.push(
+        ...[...`\`${value}\``.matchAll(/([\w-]+-)\$\{/g)].map((m) => m[1]!),
+      );
+      for (const word of value.replace(/\$\{[^}]*\}/g, " ").split(/\s+/))
+        // A template's own part ("fx-" of `fx-${kind}`) is a prefix above.
+        if (word && !/^-|-$/.test(word)) words.add(word);
+    }
+  return { words, prefixes };
+}
+
+/** The .ts and .tsx files under a folder, tests included or not. */
+function sources(root: string, tests: boolean): string[] {
+  return (readdirSync(root, { recursive: true }) as string[])
+    .filter((file) => /\.(ts|tsx)$/.test(file))
+    .filter((file) => tests || !/\.test\.tsx?$/.test(file))
+    .map((file) => `${root}/${file}`);
+}
+
+/**
+ * Whether a string literal or template of the code (the TypeScript parser's,
+ * so comments, JSX text and apostrophes in them are not literals) names
+ * `studio-page` as a class word.
+ */
+function carriesStudioPage(file: string, text: string): boolean {
+  let found = false;
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isStringLiteralLike(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    )
+      found ||= node.text.split(/[\s.]+/).includes("studio-page");
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(file, text));
+  return found;
+}
+
+describe("the old Studio CSS stays gone", () => {
+  it("no file under se/ names a class of the old Studio CSS", () => {
+    const old = new Set(STUDIO_CSS_CLASSES);
+    const found = sources(STUDIO, true).flatMap((file) => {
+      const tokens = classNameTokens(readFileSync(file, "utf8"));
+      return [
+        ...[...tokens.words].filter((word) => old.has(word)),
+        ...[...old].filter((name) =>
+          tokens.prefixes.some((prefix) => name.startsWith(prefix)),
+        ),
+      ].map((name) => `${file}: ${name}`);
+    });
+    expect(found).toEqual([]);
+  });
+
+  it("reads className values, props, templates and cn arguments", () => {
+    const tokens = classNameTokens(
+      'a = <p className="tile muted" />; b = { className: "x" }; ' +
+        "c = <p className={cn(`fx-${kind}`, open && 'y')} />; d = t(\"label\");",
+    );
+    expect([...tokens.words].sort()).toEqual(["muted", "tile", "x", "y"]);
+    expect(new Set(tokens.prefixes)).toEqual(new Set(["fx-"]));
+  });
+
+  it("no element in web/ carries studio-page", () => {
+    // Any string literal of the code (comments aside), as a class word.
+    const carriers = sources("apps/web/src", false).filter((file) =>
+      carriesStudioPage(file, readFileSync(file, "utf8")),
+    );
+    expect(carriers).toEqual([]);
+  });
+
+  it("finds studio-page in a literal, not in comments or text", () => {
+    // An apostrophe in a comment or in JSX text does not hide a literal.
+    expect(
+      carriesStudioPage(
+        "x.tsx",
+        "f(); // it's\nconst a = <p>Don't</p>;\nconst b = <div className=\"studio-page\" />;\n",
+      ),
+    ).toBe(true);
+    expect(
+      carriesStudioPage(
+        "x.tsx",
+        '// className="studio-page"\n/* `.studio-page` */\nconst a = <p>studio-page</p>;\n',
+      ),
+    ).toBe(false);
+    expect(
+      carriesStudioPage("x.ts", "const a = `x ${b} .studio-page`;\n"),
+    ).toBe(true);
+  });
+
+  it("web/app/styles/ does not exist", () => {
+    expect(existsSync("apps/web/src/app/styles")).toBe(false);
   });
 });
