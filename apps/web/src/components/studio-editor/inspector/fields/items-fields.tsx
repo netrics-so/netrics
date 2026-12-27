@@ -33,8 +33,8 @@ type CatalogModel = PublishedModelCatalog["models"][number];
 export type ItemsWidget = Extract<DashboardWidget, { type: "items" }>;
 
 /*
- * A latest-items widget's fields (#810; spec "Per type", the items row;
- * web UI redesign, stage 5, Task 16). Data: its model (only those with an
+ * A latest-items widget's fields (#810; spec "Per type", the items row).
+ * Data: its model (only those with an
  * image and a time), which dimensions give each item's image, title,
  * subtitle and time, and which shared filters apply. Style: how the items
  * show.

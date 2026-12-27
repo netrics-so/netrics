@@ -16,8 +16,8 @@ import { useHeldText } from "../use-held-text";
 import type { FamilyContext } from "../families/types";
 
 /*
- * A text widget's fields (spec "Per type"; web UI redesign, stage 5, Task
- * 17). Content: the Text (`Textarea`, at most 500 characters, the count
+ * A text widget's fields (spec "Per type"). Content: the Text (`Textarea`, at
+ * most 500 characters, the count
  * as its description) and under it the preview as markdown-lite renders
  * it. A text past the limit is not cut: it is held as unfinished (the
  * field says so, Save refuses and its issue leads here) until it is short

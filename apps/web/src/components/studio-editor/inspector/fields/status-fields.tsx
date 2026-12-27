@@ -15,8 +15,8 @@ import type { StudioConnection } from "@/lib/studio-widgets";
 import type { FamilyContext } from "../families/types";
 
 /*
- * A status board's fields (ADR 0019 section 7; spec "Per type"; web UI
- * redesign, stage 5, Task 17). Data: Sources, every connection or those
+ * A status board's fields (ADR 0019 section 7; spec "Per type"). Data:
+ * Sources, every connection or those
  * chosen (`RadioGroup`), and under "Chosen sources" one checkbox per
  * connection, at most twelve: once twelve are ticked the others are
  * disabled with the limit as their reason. Unticking the last one shows
@@ -41,7 +41,7 @@ export function StatusDataFields({
   const full = selected.size >= STATUS_MAX_CONNECTIONS;
   // Unticking the last source takes the list (and the focus in it) away:
   // the focus goes to "All sources", the choice that now holds, so the
-  // change is heard (fix round 1, B-I2).
+  // change is heard.
   const sources = useRef<HTMLDivElement>(null);
   const [focusAll, setFocusAll] = useState(false);
   useEffect(() => {

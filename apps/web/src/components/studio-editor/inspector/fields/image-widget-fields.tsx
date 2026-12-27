@@ -9,8 +9,8 @@ import { AlignControl } from "./text-fields";
 import type { FamilyContext } from "../families/types";
 
 /*
- * An image widget's fields (spec "Per type"; web UI redesign, stage 5,
- * Task 17). Content: the Image (`ImageField`: Change opens Choose image,
+ * An image widget's fields (spec "Per type"). Content: the Image
+ * (`ImageField`: Change opens Choose image,
  * with the upload, the app icons and the library and its deletes). An
  * image widget always has one, so there is no Remove: an image gone from
  * the library is replaced through Change. Style: Fit and Align.

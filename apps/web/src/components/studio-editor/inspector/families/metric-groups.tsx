@@ -2,12 +2,7 @@
 
 import { findMetric } from "@/lib/studio-inspector";
 
-import {
-  MetricDataFields,
-  MetricGrouping,
-  MetricStyleFields,
-  type MetricStylePatch,
-} from "../fields/metric-fields";
+import { MetricDataFields, MetricGrouping } from "../fields/metric-fields";
 import { studioCurrency } from "./context";
 import type { FamilyContext, SharedGroup } from "./types";
 
@@ -15,7 +10,9 @@ import type { FamilyContext, SharedGroup } from "./types";
  * The groups the metric family shares: metric, line, bar and table (one
  * family in the spec, so a tab chosen on one is kept on another). Each
  * type's module (`metric.tsx`, `line.tsx`, `bar.tsx`, `table.tsx`) lists
- * those it draws.
+ * those it draws, and draws its own Style (each type has its own options).
+ * A shared group reads only what its types have in common: the grouping
+ * sets only `limit`, which bars and tables both have.
  */
 
 type MetricType = "metric" | "line" | "bar" | "table";
@@ -55,17 +52,5 @@ export const groupingGroup: SharedGroup<
       dispatch={dispatch}
       updateOptions={updateOptions}
     />
-  ),
-};
-
-/** The switches of a metric, a line chart or a table. */
-export const metricStyleGroup: SharedGroup<
-  Pick<FamilyContext<MetricType>, "widget"> & {
-    updateOptions(patch: MetricStylePatch): void;
-  }
-> = {
-  id: "style",
-  render: ({ widget, updateOptions }) => (
-    <MetricStyleFields widget={widget} updateOptions={updateOptions} />
   ),
 };

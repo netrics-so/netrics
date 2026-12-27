@@ -33,7 +33,7 @@ import { MetricDataFields } from "./metric-fields";
 
 /*
  * A compare widget's fields (ADR 0019 section 10; spec "Per type", the
- * compare row; web UI redesign, stage 5, Task 14), on the package. Data:
+ * compare row), on the package. Data:
  * the two sides as `InspectorSection`s "Top" and "Bottom" (the numerator
  * with the shared period, the denominator edited through
  * `denominatorView` so the same fields serve both), or, while bound to a
@@ -152,7 +152,7 @@ export function CompareSaveMeasure(
       // the server on save, and the typed name and preview stay. Two
       // widgets with the same sides (a Duplicate) share the flow on
       // purpose: the same sides make the same measure, and "Use the
-      // measure" binds the selected one (review M8). Do not key by id.
+      // measure" binds the selected one. Do not key by id.
       key={compareMeasureSource(widget)}
       widget={widget}
       numerator={findMetric(metrics, widget)}

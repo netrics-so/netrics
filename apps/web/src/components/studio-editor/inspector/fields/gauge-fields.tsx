@@ -19,8 +19,8 @@ import type { StudioCurrency } from "../../shared/studio-types";
 import type { FamilyContext } from "../families/types";
 
 /*
- * A gauge's fields (spec "Per type", "Layers": Goal; web UI redesign,
- * stage 5). Data: the Goal (`Combobox` of the workspace's goals,
+ * A gauge's fields (spec "Per type", "Layers": Goal). Data: the Goal
+ * (`Combobox` of the workspace's goals,
  * each with its progress), and "New goal" (for `dashboards:create`) and
  * "Edit goal" (every Studio user has `dashboards:update`, the Goals
  * page's rule; my call 29), which open the Goals page's flyout in place,

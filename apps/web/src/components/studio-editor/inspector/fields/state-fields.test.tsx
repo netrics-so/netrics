@@ -23,8 +23,8 @@ import { optionsUpdater } from "../families/context";
 import { click, settle } from "../test-studio";
 import { StateDataFields, StateStyleFields } from "./state-fields";
 
-// A service status widget's fields (#875; web UI redesign, stage 5, Tasks
-// 3 and 16): the optional fields, swapping name and state, the one item
+// A service status widget's fields (#875): the optional fields, swapping name
+// and state, the one item
 // taken as typed, and the list's length only for a list.
 
 const MODEL = "00000000-0000-4000-8000-000000000082";
@@ -178,7 +178,7 @@ describe("service status fields", () => {
     expect(queryByRole("spinbutton", "At most")).toBeNull();
   });
 
-  it("says the list's range, and where the item and the change time are chosen (B-I1, B-I3)", async () => {
+  it("says the list's range, and where the item and the change time are chosen", async () => {
     await mount(widget({}, { layout: "list" }));
     expect(accessibleDescription(byRole("spinbutton", "At most"))).toBe(
       "At most 20.",

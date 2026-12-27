@@ -11,7 +11,7 @@ import type { FamilyContext } from "../families/types";
 import { ZoneField } from "./zone-field";
 
 /*
- * A clock's fields (spec "Per type"; web UI redesign, stage 5, Task 17).
+ * A clock's fields (spec "Per type").
  * Content: the Time zone ("Local time of the screen" first: each screen's
  * own, #736). Style: Hours (24 h / 12 h), Show date and, with a date, its
  * format, and Show time zone.

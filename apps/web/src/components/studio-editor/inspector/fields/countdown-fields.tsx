@@ -15,8 +15,8 @@ import type { FamilyContext } from "../families/types";
 import { ZoneField } from "./zone-field";
 
 /*
- * A countdown's fields (ADR 0019 section 8; spec "Per type"; web UI
- * redesign, stage 5). Content: Date and Time (a local date and
+ * A countdown's fields (ADR 0019 section 8; spec "Per type"). Content: Date
+ * and Time (a local date and
  * time in the years 2000 to 2100; a past one still saves, the widget then
  * shows its text) and the Time zone (the workspace's first). While the
  * two do not make a moment (a date cleared, a year past 2100) what was

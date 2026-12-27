@@ -25,7 +25,7 @@ import type { FamilyContext } from "../families/types";
 
 /*
  * The metric family's fields: metric, line, bar and table (spec "Per
- * type"; web UI redesign, stage 5, Task 14), on the package. Data: the
+ * type"), on the package. Data: the
  * binding (`metric-binding.tsx`) and its filters (`metric-filters.tsx`),
  * for a bar and a table the grouping; Style: the switches. Which group
  * sits in which tab is the family's (`families/metric.tsx`, …).
@@ -146,71 +146,78 @@ export function MetricGrouping({
   );
 }
 
-/** The metric family's Style (a bar chart has none: the tab says so). */
-/** The options the metric family's switches set (each type its own). */
-export type MetricStylePatch = {
-  showChange?: boolean;
-  showSparkline?: boolean;
-  showPrevious?: boolean;
-  showAxis?: boolean;
-  showOthers?: boolean;
-};
+/*
+ * The metric family's Style, one component per type with its own options
+ * (a bar chart has none: the tab says so).
+ */
 
+type StyleProps<T extends "metric" | "line" | "table"> = Pick<
+  FamilyContext<T>,
+  "widget" | "updateOptions"
+>;
+
+/** A metric's Style: Show change and the sparkline. */
 export function MetricStyleFields({
   widget,
   updateOptions: options,
-}: Pick<FamilyContext<"metric" | "line" | "bar" | "table">, "widget"> & {
-  /** The widget's family's `updateOptions`. */
-  updateOptions: (patch: MetricStylePatch) => void;
-}) {
+}: StyleProps<"metric">) {
   const t = useT("studio.fields.metric");
-  switch (widget.type) {
-    case "metric":
-      return (
-        <>
-          <Switch
-            label={t("showChange")}
-            checked={widget.options.showChange}
-            onCheckedChange={(showChange) => options({ showChange })}
-          />
-          <Switch
-            label={t("sparkline")}
-            checked={widget.options.showSparkline}
-            onCheckedChange={(showSparkline) => options({ showSparkline })}
-          />
-        </>
-      );
-    case "line":
-      return (
-        <>
-          <Switch
-            label={t("showPrevious")}
-            checked={widget.options.showPrevious}
-            onCheckedChange={(showPrevious) => options({ showPrevious })}
-          />
-          <Switch
-            label={t("axisLabels")}
-            checked={widget.options.showAxis}
-            onCheckedChange={(showAxis) => options({ showAxis })}
-          />
-        </>
-      );
-    case "bar":
-      return null;
-    case "table":
-      return (
-        <>
-          <Switch
-            label={t("showChange")}
-            checked={widget.options.showChange}
-            onCheckedChange={(showChange) => options({ showChange })}
-          />
-          <Switch
-            label={t("showOthers")}
-            checked={widget.options.showOthers}
-            onCheckedChange={(showOthers) => options({ showOthers })}
-          />
-        </>
-      );
-  }
+  return (
+    <>
+      <Switch
+        label={t("showChange")}
+        checked={widget.options.showChange}
+        onCheckedChange={(showChange) => options({ showChange })}
+      />
+      <Switch
+        label={t("sparkline")}
+        checked={widget.options.showSparkline}
+        onCheckedChange={(showSparkline) => options({ showSparkline })}
+      />
+    </>
+  );
+}
+
+/** A line chart's Style: the previous period and the axis labels. */
+export function LineStyleFields({
+  widget,
+  updateOptions: options,
+}: StyleProps<"line">) {
+  const t = useT("studio.fields.metric");
+  return (
+    <>
+      <Switch
+        label={t("showPrevious")}
+        checked={widget.options.showPrevious}
+        onCheckedChange={(showPrevious) => options({ showPrevious })}
+      />
+      <Switch
+        label={t("axisLabels")}
+        checked={widget.options.showAxis}
+        onCheckedChange={(showAxis) => options({ showAxis })}
+      />
+    </>
+  );
+}
+
+/** A table's Style: Show change and the others' row. */
+export function TableStyleFields({
+  widget,
+  updateOptions: options,
+}: StyleProps<"table">) {
+  const t = useT("studio.fields.metric");
+  return (
+    <>
+      <Switch
+        label={t("showChange")}
+        checked={widget.options.showChange}
+        onCheckedChange={(showChange) => options({ showChange })}
+      />
+      <Switch
+        label={t("showOthers")}
+        checked={widget.options.showOthers}
+        onCheckedChange={(showOthers) => options({ showOthers })}
+      />
+    </>
+  );
 }

@@ -20,14 +20,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@netrics/ui/components/tabs";
-import {
-  Fragment,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { DashboardWidget } from "@netrics/contracts";
 import { STUDIO_LIMITS, isDataWidgetType } from "@netrics/domain";
@@ -43,7 +36,7 @@ import {
 import { findMetric, labelPreview } from "@/lib/studio-inspector";
 import type { DataWidget } from "@/lib/studio-widgets";
 
-import { useStudio, type StudioContextValue } from "../context/studio-context";
+import { useStudio } from "../context/studio-context";
 import { useStageHandle } from "../context/use-stage-handle";
 import {
   liveUnfinished,
@@ -53,8 +46,7 @@ import { useRemoveWidget } from "../shared/remove-widget";
 import type { FormatPlacement } from "../shared/studio-types";
 import { familyFor } from "./families";
 import { familyContext } from "./families/context";
-import type { FamilyContext, Group } from "./families/types";
-import { TablePickScope } from "./fields/table-source";
+import { FamilyScope, Groups } from "./families/groups";
 import { LayoutTab } from "./layout-tab";
 import { StudioProblems } from "./studio-problems";
 import { TypeField } from "./type-field";
@@ -104,8 +96,8 @@ export function positionLine(
 }
 
 /*
- * A widget selected: the widget inspector (spec "The widget inspector";
- * web UI redesign, stage 5). Head: the type's icon and name, the
+ * A widget selected: the widget inspector (spec "The widget inspector").
+ * Head: the type's icon and name, the
  * position line, a menu (Copy, Duplicate, Hide in this format, Delete).
  * Notes: "Content changes apply in every format." in a custom format, and
  * the widget's problems. Pinned: the Title with "Shown as …" and the fit
@@ -399,61 +391,5 @@ export function WidgetInspector({
         </TabsContent>
       </InspectorPanel>
     </Tabs>
-  );
-}
-
-/**
- * A tab's groups, in the family's order. Each is drawn anew for another
- * widget (keyed by the widget here, once) unless it is kept across
- * widgets; a type change keeps the widget, so a group both types draw
- * stays mounted.
- */
-function Groups<T extends DashboardWidget["type"]>({
-  groups,
-  ctx,
-}: {
-  groups: readonly Group<T>[];
-  ctx: FamilyContext<T>;
-}) {
-  return (
-    <>
-      {groups.map((group) => (
-        <Fragment
-          key={
-            group.keptAcrossWidgets ? group.id : `${group.id}:${ctx.widget.id}`
-          }
-        >
-          {group.render(ctx)}
-        </Fragment>
-      ))}
-    </>
-  );
-}
-
-/**
- * What the families' tabs share, read once around them (a table-bound
- * measure's table). The same tree for every widget, so a type change
- * never remounts the tabs.
- */
-function FamilyScope({
-  studio,
-  widget,
-  children,
-}: {
-  studio: StudioContextValue;
-  widget: DashboardWidget;
-  children: ReactNode;
-}) {
-  return (
-    <TablePickScope
-      widget={widget}
-      models={studio.catalog.models}
-      tables={studio.tableCatalog.tables}
-      filters={studio.draft.settings.dataFilters ?? []}
-      dispatch={studio.dispatch}
-      workspaceId={studio.workspaceId}
-    >
-      {children}
-    </TablePickScope>
   );
 }

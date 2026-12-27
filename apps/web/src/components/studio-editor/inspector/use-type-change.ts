@@ -37,7 +37,7 @@ export type TypeChangeInput = {
 };
 
 /**
- * A widget's type change (#948 review, #1022): the types offered and why
+ * A widget's type change (#948, #1022): the types offered and why
  * one is blocked; a rows type made only after the server's check and the
  * personal-field question; a newer choice, another widget or the
  * inspector gone drops a pending one; the mappings proposed for its table
@@ -71,7 +71,7 @@ export function useTypeChange({
     made: convertWidget(widget, type, context),
   }));
   // A rows widget is made only after the confirmation of the personal
-  // fields it shows, which the server checks first (#948 review); cancel
+  // fields it shows, which the server checks first (#948); cancel
   // keeps the widget as it is.
   const { prepare, dialog } = useRowsWidgetConsent(
     workspaceId,
@@ -80,7 +80,7 @@ export function useTypeChange({
     models ?? [],
   );
   // A newer type choice, or another widget, makes a pending one moot
-  // (#948 review).
+  // (#948).
   const [sequence] = useState(requestSequence);
   const selected = useRef(widget.id);
   useEffect(() => {
@@ -100,7 +100,7 @@ export function useTypeChange({
     const next = await prepare(made.widget, current);
     if (!next || !current()) return;
     // The mappings proposed for its table come along, into the filters as
-    // they are when the change is made (#948 review).
+    // they are when the change is made (#948).
     const added = made.filters
       ? addedMappings(dataFilters ?? [], made.filters)
       : [];

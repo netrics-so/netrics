@@ -5,10 +5,13 @@ import { describe, expect, it } from "vitest";
 
 import { WIDGET_TYPES, dataWidgetCost, type WidgetType } from "@netrics/domain";
 
-import { WIDGET_TABS } from "../widget-tabs";
+import type { ComponentProps } from "react";
+
+import { MetricStyleFields } from "../fields/metric-fields";
+import { WIDGET_TABS, familyOf } from "../widget-tabs";
 import { exclusionsGroup } from "./filter-exclusions";
 import { FAMILIES } from "./index";
-import type { Family, Group } from "./types";
+import type { Family, FamilyContext, Group } from "./types";
 
 /*
  * The widget families' registry: one family per widget type, and the tab
@@ -149,19 +152,35 @@ describe("a widget's options change", () => {
     const files = sources(root);
     // The reader sees the web app (a glob matching nothing passes nothing).
     expect(files.length).toBeGreaterThan(500);
+    // Any mention of the action outside the reducer's module, which
+    // defines it.
     const dispatching = files
+      .map((file) => relative(root, file))
+      .filter((file) => file !== "lib/studio-document.ts")
       .filter((file) =>
-        /type:\s*"updateWidgetOptions"\s*,/.test(readFileSync(file, "utf8")),
-      )
-      .map((file) => relative(root, file));
+        readFileSync(join(root, file), "utf8").includes(
+          '"updateWidgetOptions"',
+        ),
+      );
     expect(dispatching).toEqual([
       "components/studio-editor/inspector/families/context.ts",
     ]);
   });
 });
 
-// Compile-time checks (`pnpm typecheck`): a registry missing one type, and
-// a group whose id is not a GroupId, do not compile.
+describe("the tab kept across widgets", () => {
+  it("is kept within a family: metric, line, bar and table are one", () => {
+    expect(familyOf("line")).toBe(familyOf("bar"));
+    expect(familyOf("metric")).toBe(familyOf("table"));
+    expect(familyOf("metric")).not.toBe(familyOf("text"));
+    expect(familyOf("compare")).not.toBe(familyOf("metric"));
+  });
+});
+
+// Compile-time checks (`pnpm typecheck`): a registry missing one type, a
+// group whose id is not a GroupId, and an options change with a key the
+// widget's type does not have (in its context and in the metric family's
+// Style) do not compile.
 const { image: _image, ...withoutImage } = FAMILIES;
 // @ts-expect-error a registry must hold every widget type
 const missing: { [T in WidgetType]: Family<T> } = withoutImage;
@@ -172,3 +191,13 @@ const misspelt: Group<"text"> = {
 };
 void missing;
 void misspelt;
+function onlyItsOwnOptions(
+  metric: FamilyContext<"metric">,
+  style: ComponentProps<typeof MetricStyleFields>,
+): void {
+  // @ts-expect-error a metric has no axis labels (a line chart's option)
+  metric.updateOptions({ showAxis: true });
+  // @ts-expect-error the metric's switches set only a metric's options
+  style.updateOptions({ showAxis: true });
+}
+void onlyItsOwnOptions;

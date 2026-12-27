@@ -19,8 +19,7 @@ import {
 import { settle } from "../test-studio";
 import { ItemsDataFields, ItemsStyleFields } from "./items-fields";
 
-// The latest-items widget's fields and its defaults (#810; web UI
-// redesign, stage 5, Task 16).
+// The latest-items widget's fields and its defaults (#810).
 
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -204,7 +203,7 @@ describe("latest items fields (#810)", () => {
     expect(queryByRole("spinbutton", "Seconds per item")).not.toBeNull();
   });
 
-  it("says each number's range on its field, so a held one has a reason (B-I1)", async () => {
+  it("says each number's range on its field, so a held one has a reason", async () => {
     await mount({ layout: "rotate" });
     expect(accessibleDescription(byRole("spinbutton", "Newest items"))).toBe(
       "1 to 50.",

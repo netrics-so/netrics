@@ -16,7 +16,7 @@ import type { BindableTable } from "@/lib/studio-tables";
 import { renderHook } from "../test-hook";
 import { useTypeChange, type TypeChangeInput } from "./use-type-change";
 
-// A widget's type change (web UI redesign, stage 5, Task 3): a rows type
+// A widget's type change: a rows type
 // waits for the server's check and the personal-field question; a newer
 // choice, another widget or the inspector gone drops it (#948, #1022);
 // the table mappings proposed with it come along (#947).

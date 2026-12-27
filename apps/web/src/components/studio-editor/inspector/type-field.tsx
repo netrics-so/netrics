@@ -10,8 +10,8 @@ import { widgetTypeName } from "@/lib/studio-document";
 import { useTypeChange, type TypeChangeInput } from "./use-type-change";
 
 /*
- * The widget's type (spec "The widget inspector", "Type"; web UI
- * redesign, stage 5, Task 13): the first field of the Data or Content
+ * The widget's type (spec "The widget inspector", "Type"): the first field of
+ * the Data or Content
  * tab, a Combobox of the 16 types. A type the widget cannot become is a
  * disabled option whose description is its own reason ("Needs a
  * published model"), so each reason sits under its type. Choosing one

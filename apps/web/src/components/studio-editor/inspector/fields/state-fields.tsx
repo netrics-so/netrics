@@ -42,8 +42,8 @@ type CatalogModel = PublishedModelCatalog["models"][number];
 export type StateWidget = Extract<DashboardWidget, { type: "state" }>;
 
 /*
- * A state widget's fields (#875; spec "Per type", the state row; web UI
- * redesign, stage 5, Task 16). Data: its model, which dimensions give each
+ * A state widget's fields (#875; spec "Per type", the state row). Data: its
+ * model, which dimensions give each
  * item's name, state, change time and rollback flag, the one item, how
  * source values map to states, and which shared filters apply. Style: the
  * list or one item, how many, and the change time.
@@ -147,7 +147,7 @@ export function StateDataFields({
     ? stateFieldChoices(model, widget.binding)
     : { names: [], states: [], changed: [], flags: [] };
   // The source values no built-in word knows, over every matching item,
-  // not only the rows shown (review).
+  // not only the rows shown.
   const mapping = stateMappingValues(
     widget.options.states,
     preview?.sourceValues ?? [],
