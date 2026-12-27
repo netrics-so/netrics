@@ -12,7 +12,7 @@ import { Spans } from "@/components/studio/text-widget";
 import { useT } from "@/lib/i18n/client";
 
 import { useStudio } from "../../context/studio-context";
-import { useHeldText } from "../use-held-text";
+import { useHeld } from "../../session/use-held";
 import type { FamilyContext } from "../families/types";
 
 /*
@@ -38,7 +38,8 @@ export function TextDataFields({
   const { slide } = useStudio();
   const id = textFieldId(widget.id);
   const max = STUDIO_LIMITS.textLength;
-  const text = useHeldText({
+  // A text past its limit is held; screens keep the last one that fitted.
+  const text = useHeld({
     key: `field:${widget.id}:text`,
     value: widget.text,
     at: {
@@ -49,6 +50,10 @@ export function TextDataFields({
       label: t("text"),
       live: (shown) => (shown as { type?: string }).type === "text",
     },
+    parse: (next) =>
+      next.length > max
+        ? { ok: false, issue: null }
+        : { ok: true, value: next },
   });
   const count = text.text.length;
   const over = count > max;
@@ -79,16 +84,12 @@ export function TextDataFields({
           aria-describedby={`${id}-help`}
           onChange={(event) => {
             const next = event.target.value;
-            if (next.length > max) {
-              text.hold(next);
-              return;
-            }
-            text.release();
-            if (next !== widget.text)
+            const read = text.onTextChange(next);
+            if (read.ok && read.value !== widget.text)
               dispatch({
                 type: "updateWidget",
                 widgetId: widget.id,
-                patch: { text: next },
+                patch: { text: read.value },
               });
           }}
         />

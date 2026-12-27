@@ -730,6 +730,7 @@ export const studioEn = {
       advance: "Advance automatically",
       advanceHelp: "Off: screens show the first slide only.",
       duration: "Default duration",
+      durationMissing: "Enter a default duration.",
       seconds: "s",
       transition: "Transition",
       fade: "Fade",
@@ -757,7 +758,6 @@ export const studioEn = {
        * plural: "apps", "sites").
        */
       appPicker: {
-        all: "All {plural}",
         search: "Search {plural}",
         empty: "Nothing matches.",
       },
@@ -875,8 +875,8 @@ export const studioEn = {
         currencyOf: "{name}: currency code",
       },
       /**
-       * A rows widget's fields; the
-       * rest of its words are `data.dashboard.rows`'.
+       * A rows widget's fields; the rest of its words are
+       * `data.dashboard.rows`'.
        */
       rows: {
         fieldSearch: "Search fields",

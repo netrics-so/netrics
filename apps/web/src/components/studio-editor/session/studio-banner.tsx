@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { Banner } from "@netrics/ui/components/banner";
 import type { IssueListItem } from "@netrics/ui/components/issue-list";
@@ -17,6 +17,7 @@ import {
   unfinishedIssues,
   type UnfinishedText,
 } from "./unfinished-texts";
+import { useUnfinishedItems } from "./use-held";
 import { STUDIO_BANNER } from "./use-save-focus";
 
 /**
@@ -89,8 +90,6 @@ export function StoreUpdateBanner({ update }: { update: StudioStoreUpdate }) {
   );
 }
 
-const noItems: readonly never[] = [];
-
 /**
  * The Studio's one banner (spec "One banner slot"), for `StageFrame`'s
  * `banner` (null when none applies, so the frame keeps no room for it): the version conflict, a refused save with what to fix first,
@@ -105,14 +104,10 @@ export function useStudioBanner(problemsList: ProblemsSlot): ReactNode {
   const session = useT("studio.session");
   const bar = useT("studio.bar");
   const common = useT("common");
-  const { catalogs, unfinished } = useStudio();
+  const { catalogs } = useStudio();
   const model = useStudio();
   const { session: save, problems, state, catalog, tableCatalog } = model;
-  const items = useSyncExternalStore(
-    unfinished.subscribe,
-    () => unfinished.items,
-    () => noItems,
-  );
+  const items = useUnfinishedItems();
   const held = liveUnfinished(items, state.draft.slides);
   const extra = unfinishedIssues(held, session);
   const refusedProblems =

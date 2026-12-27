@@ -25,10 +25,10 @@ import {
 
 /*
  * The Dashboard tab (spec "The slide inspector", "Dashboard tab"; web UI
- * redesign, stage 5, Task 18), in the real Studio with nothing selected:
- * the name as an unfinished text, references that no longer resolve
- * (Review Focus 5), the projects list that failed, the accent's contrast
- * hint (#1327), the look and the rotation, and the dashboard's problems.
+ * redesign, stage 5), in the real Studio with nothing selected: the name as an
+ * unfinished text, references that no longer resolve (Review Focus 5), the
+ * projects list that failed, the accent's contrast hint (#1327), the look and
+ * the rotation, and the dashboard's problems.
  */
 
 vi.mock("next/navigation", () => ({
@@ -86,9 +86,8 @@ describe("the Dashboard tab", () => {
     expect(accessibleDescription(name)).toContain(t.nameMissing);
     expect(bar().querySelector("h1")?.textContent).toBe("Sales");
     await click(byRole("button", commonEn.common.save, bar()));
-    expect(document.body.textContent).toContain(
-      studioEn.studio.session.unfinished.replace("{label}", t.name),
-    );
+    // Its own words: "Finish or clear" does not fit an empty name (#1467).
+    expect(byRole("link", t.nameMissing)).toBeTruthy();
     // A name again: taken, and nothing held.
     await type(name, "Revenue");
     expect(name.getAttribute("aria-invalid")).toBeNull();
@@ -99,7 +98,6 @@ describe("the Dashboard tab", () => {
     ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
     await openDashboardTab();
     const name = () => byRole("textbox", t.name, panel());
-    const held = studioEn.studio.session.unfinished.replace("{label}", t.name);
     // Renamed, then emptied: held. Undo takes the rename back, and the
     // held text with it.
     await type(name(), "Revenue");
@@ -109,7 +107,7 @@ describe("the Dashboard tab", () => {
     expect((name() as HTMLInputElement).value).toBe("Sales");
     expect(name().getAttribute("aria-invalid")).toBeNull();
     await click(byRole("button", commonEn.common.save, bar()));
-    expect(document.body.textContent).not.toContain(held);
+    expect(document.body.textContent).not.toContain(t.nameMissing);
     // Emptied again, then Discard: gone too.
     await type(name(), "");
     expect(name().getAttribute("aria-invalid")).toBe("true");
@@ -328,7 +326,7 @@ describe("the Dashboard tab", () => {
   });
 });
 
-describe("theme and accent (web UI redesign, stage 5, Task 3)", () => {
+describe("theme and accent (web UI redesign, stage 5)", () => {
   it("names a theme choice by builtin or custom id, the default when none", () => {
     expect(themeChoice({ themeBuiltin: "paper", themeId: null })).toBe(
       "builtin:paper",

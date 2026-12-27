@@ -22,8 +22,8 @@ import { useT } from "@/lib/i18n/client";
 import type { StudioSlide } from "@/lib/studio-document";
 
 import { useStudio } from "../context/studio-context";
+import { heldNumber, useHeld } from "../session/use-held";
 import { ImageField } from "./image-field";
-import { useNumberText } from "./use-number-text";
 
 type Scope = Record<string, DashboardFilterValue>;
 
@@ -67,10 +67,13 @@ export function SlideTab({
     dispatch(updateSlide(patch, slide.id));
   const defaultSeconds = draft.settings.defaultSlideSeconds;
   const filters = draft.settings.dataFilters ?? [];
-  const duration = useNumberText({
+  // A whole number outside 5 to 3,600 goes into the draft as before:
+  // the slide's problem says so and Save refuses it (the banner names the
+  // slide). Only a text that is no number ("1,", "abc") is held as
+  // unfinished; an empty one is the default.
+  const duration = useHeld({
     key: `field:slide:${slide.id}:duration`,
     value: slide.durationSeconds,
-    emptyIsValue: true,
     at: {
       widgetId: null,
       slideId: slide.id,
@@ -78,6 +81,10 @@ export function SlideTab({
       fieldId: "inspector-slide-duration",
       label: t("duration"),
     },
+    parse: (text, parsed: number | null) =>
+      /^\d+$/.test(text.trim())
+        ? { ok: true, value: Number(text.trim()) }
+        : heldNumber(true)(text, parsed),
   });
   // A filter ticked without a value yet limits nothing: it stays ticked
   // here and enters the slide's scope once it has a value.
@@ -113,16 +120,12 @@ export function SlideTab({
           placeholder={String(defaultSeconds)}
           text={duration.text}
           onTextChange={(text, parsed) => {
-            // A whole number outside 5 to 3,600 goes into the draft as
-            // before: the slide's problem says so and Save refuses it
-            // (the banner names the slide). Only a text that is no number
-            // ("1,", "abc") is held as unfinished.
-            if (parsed === null && /^\d+$/.test(text.trim())) {
-              duration.release();
-              update({ durationSeconds: Number(text.trim()) });
-              return;
-            }
-            duration.onTextChange(text, parsed);
+            // A number the field takes (or none, the default) reaches the
+            // draft through onValueChange; a whole number it does not
+            // take, here.
+            const read = duration.onTextChange(text, parsed);
+            if (read.ok && read.value !== null && parsed === null)
+              update({ durationSeconds: read.value });
           }}
           onValueChange={(durationSeconds) => update({ durationSeconds })}
           labels={{

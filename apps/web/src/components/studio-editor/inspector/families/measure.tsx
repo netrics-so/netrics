@@ -1,6 +1,7 @@
 "use client";
 
 import { useT } from "@/lib/i18n/client";
+import { formulaDraftKey } from "@/lib/studio-document";
 import { isTableMeasureWidget } from "@/lib/studio-tables";
 
 import { MeasureFormats } from "../fields/measure-formats";
@@ -21,7 +22,6 @@ import {
   useTablePickOrNull,
 } from "../fields/table-source";
 import { useTableEdit } from "../fields/table/use-table-edit";
-import { useFilterDraft } from "./use-filter-draft";
 import type { Family, FamilyContext } from "./types";
 
 type Ctx = FamilyContext<"measure">;
@@ -33,13 +33,9 @@ function useMeasureProps({
   studio,
   dispatch,
 }: Ctx): MeasureFieldsProps & {
-  onFilterDraftChange(value: string | undefined): void;
+  /** Drops the widget's unapplied filter (another source chosen). */
+  dropFilterDraft(): void;
 } {
-  const { filterDraft, onFilterDraftChange } = useFilterDraft(
-    widget,
-    slideId,
-    studio,
-  );
   return {
     models: studio.catalog.models,
     tables: studio.tableCatalog.tables,
@@ -50,8 +46,7 @@ function useMeasureProps({
     dispatch,
     workspaceId: studio.workspaceId,
     slideId,
-    ...(filterDraft !== undefined ? { filterDraft } : {}),
-    onFilterDraftChange,
+    dropFilterDraft: () => studio.unfinished.clear(formulaDraftKey(widget)),
   };
 }
 
@@ -85,7 +80,7 @@ function MeasureData({ ctx }: { ctx: Ctx }) {
             widget.binding.modelId === next.modelId
           )
             return;
-          shared.onFilterDraftChange(undefined);
+          shared.dropFilterDraft();
           dispatch({
             type: "updateWidget",
             widgetId: widget.id,
@@ -93,7 +88,7 @@ function MeasureData({ ctx }: { ctx: Ctx }) {
           });
         }}
         onTable={(next) => {
-          shared.onFilterDraftChange(undefined);
+          shared.dropFilterDraft();
           editTable(next);
         }}
       />

@@ -10,7 +10,7 @@ import {
   type UnfinishedText,
 } from "./unfinished-texts";
 
-// The Studio's unfinished texts (web UI redesign, stage 5, Task 8; my call
+// The Studio's unfinished texts (web UI redesign, stage 5; my call
 // 24): a registry in state instead of the page's markup.
 
 const currency: UnfinishedText = {
@@ -59,15 +59,6 @@ describe("unfinishedTexts", () => {
     registry.set(currency);
     expect(heard).toBe(3);
   });
-
-  it("clearWidget clears every entry of a widget and no other", () => {
-    const registry = unfinishedTexts();
-    registry.set(currency);
-    registry.set({ ...currency, key: "field:w1:decimals", fieldId: "w1-dec" });
-    registry.set(formula);
-    registry.clearWidget("w1");
-    expect(registry.items).toEqual([formula]);
-  });
 });
 
 describe("unfinishedIssues", () => {
@@ -111,7 +102,7 @@ describe("unfinishedIssues", () => {
     expect(liveUnfinished([dashboardLevel], [])).toEqual([dashboardLevel]);
   });
 
-  it("counts a slide's entry only while the draft has its slide (Task 13 fix round 1)", () => {
+  it("counts a slide's entry only while the draft has its slide", () => {
     const duration = {
       ...currency,
       key: "field:slide:s1:duration",

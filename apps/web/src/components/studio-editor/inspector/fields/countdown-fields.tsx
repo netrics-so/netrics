@@ -10,7 +10,7 @@ import { countdownDoneText, parseCountdownTarget } from "@netrics/domain";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import { useStudio } from "../../context/studio-context";
-import { useHeldText } from "../use-held-text";
+import { useHeld } from "../../session/use-held";
 import type { FamilyContext } from "../families/types";
 import { ZoneField } from "./zone-field";
 
@@ -55,7 +55,9 @@ export function CountdownDataFields({
   const t = useT("studio.fields.countdown");
   const { slide } = useStudio();
   const ids = countdownFieldIds(widget.id);
-  const target = useHeldText({
+  // A date or time that is not a moment yet is held; its issue leads to
+  // the date while that is not whole, else to the time.
+  const target = useHeld({
     key: `field:${widget.id}:target`,
     value: widget.options.target,
     at: {
@@ -67,18 +69,23 @@ export function CountdownDataFields({
       issue: t("targetIssue"),
       live: (shown) => (shown as { type?: string }).type === "countdown",
     },
+    parse: (text) =>
+      parseCountdownTarget(text)
+        ? { ok: true, value: text }
+        : {
+            ok: false,
+            issue: null,
+            fieldId: dateTakes(parts(text).date) ? ids.time : ids.date,
+          },
   });
   const { date, time } = parts(target.text);
   const badDate = target.held && !dateTakes(date);
   const badTime = target.held && !badDate;
   const change = (next: { date: string; time: string }) => {
     const text = `${next.date}T${next.time}`;
-    if (parseCountdownTarget(text)) {
-      target.release();
-      if (text !== widget.options.target) options({ target: text });
-      return;
-    }
-    target.hold(text, dateTakes(next.date) ? ids.time : ids.date);
+    const read = target.onTextChange(text);
+    if (read.ok && read.value !== widget.options.target)
+      options({ target: read.value });
   };
   const workspaceZone = timeZone ?? "UTC";
   return (

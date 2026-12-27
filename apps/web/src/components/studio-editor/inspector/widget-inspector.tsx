@@ -20,7 +20,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@netrics/ui/components/tabs";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { DashboardWidget } from "@netrics/contracts";
 import { STUDIO_LIMITS, isDataWidgetType } from "@netrics/domain";
@@ -38,10 +38,8 @@ import type { DataWidget } from "@/lib/studio-widgets";
 
 import { useStudio } from "../context/studio-context";
 import { useStageHandle } from "../context/use-stage-handle";
-import {
-  liveUnfinished,
-  type UnfinishedText,
-} from "../session/unfinished-texts";
+import { liveUnfinished } from "../session/unfinished-texts";
+import { useUnfinishedItems } from "../session/use-held";
 import { useRemoveWidget } from "../shared/remove-widget";
 import type { FormatPlacement } from "../shared/studio-types";
 import { familyFor } from "./families";
@@ -54,8 +52,6 @@ import { WIDGET_TABS } from "./widget-tabs";
 
 /** The widget inspector's tabs (the first is "Data" or "Content"). */
 export type WidgetTab = "data" | "style" | "layout";
-
-const noItems: readonly UnfinishedText[] = [];
 
 /** The Title field's id: an issue's link and Done lead to it. */
 const TITLE_ID = "inspector-widget-title";
@@ -128,17 +124,12 @@ export function WidgetInspector({
   const common = useT("common");
   const locale = useLocale();
   const model = useStudio();
-  const { unfinished, draft, dispatch, problems, format, clipboard, theme } =
-    model;
+  const { draft, dispatch, problems, format, clipboard, theme } = model;
   // The region's notice: a column removed in the fields keeps its Undo
   // when the tab, the widget or the selection changes.
   const ctx = familyContext(widget, slide.id, model, removed);
   const family = familyFor(widget.type);
-  const entries = useSyncExternalStore(
-    unfinished.subscribe,
-    () => unfinished.items,
-    () => noItems,
-  );
+  const entries = useUnfinishedItems();
   const held = liveUnfinished(entries, draft.slides).filter(
     (entry) => entry.widgetId === widget.id,
   );

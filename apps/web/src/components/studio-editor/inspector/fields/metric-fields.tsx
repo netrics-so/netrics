@@ -17,7 +17,7 @@ import {
 } from "@/lib/studio-inspector";
 import { resourceFieldLabel } from "@/lib/tile-resource";
 
-import { useNumberText } from "../use-number-text";
+import { heldNumber, useHeld } from "../../session/use-held";
 import { MetricBinding, type MetricBindingProps } from "./metric-binding";
 import { MetricFilters } from "./metric-filters";
 import { useResources } from "./use-metric-choices";
@@ -89,7 +89,7 @@ export function MetricGrouping({
   const noun = resources.noun ?? DEFAULT_RESOURCE_NOUN;
   const label = widget.type === "table" ? t("rows") : t("bars");
   const id = groupLimitId(widget.id);
-  const number = useNumberText({
+  const number = useHeld({
     key: `field:${widget.id}:groupLimit`,
     value: widget.options.limit,
     at: {
@@ -100,6 +100,7 @@ export function MetricGrouping({
       label,
       live: groupLimitShown,
     },
+    parse: heldNumber(),
   });
   const dimensions = metric ? groupByOptions(metric) : [widget.options.groupBy];
   return (

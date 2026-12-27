@@ -58,8 +58,6 @@ export type MeasureFieldsProps = {
   workspaceId: string;
   /** Where the widget's held texts sit. */
   slideId: string | null;
-  filterDraft?: string;
-  onFilterDraftChange: (value: string | undefined) => void;
 };
 
 /**
@@ -404,12 +402,11 @@ export function ModelMeasureDataFields({
         />
       ) : null}
       <WidgetFilterField
-        widgetId={widget.id}
+        widget={widget}
+        slideId={props.slideId}
         key={widget.binding.modelId}
         fields={dimensionFields(model)}
         published={widget.binding.filter}
-        held={props.filterDraft}
-        onHeld={props.onFilterDraftChange}
         onApply={(filter) => update({ filter })}
       />
       <FilterExclusions

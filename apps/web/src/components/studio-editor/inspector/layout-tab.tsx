@@ -24,7 +24,7 @@ import { placementBlocker, type PlacementBlocker } from "@/lib/studio-grid";
 import { customLayoutOf, moveInLayout } from "@/lib/studio-layouts";
 import type { UnreadableLabel } from "@/lib/studio-readability";
 
-import { useNumberText } from "./use-number-text";
+import { heldNumber, useHeld } from "../session/use-held";
 
 type Edge = "column" | "row" | "width" | "height";
 
@@ -47,13 +47,12 @@ export function isLayoutTextIn(key: string, format: ScreenFormat): boolean {
 }
 
 /*
- * The widget's Layout tab (spec "The widget inspector", "Layout tab"; web
- * UI redesign, stage 5, Task 13): its column and row, its width and
- * height, each change one `placeWidget` (in the format edited, #284),
- * refused with the field's error when it would overlap another widget or
- * leave the grid, and dispatching nothing then; in a custom format its
- * page, "Hide in this format" and "Looks good" on a flagged widget; the
- * fit check as a line with its icon.
+ * The widget's Layout tab (spec "The widget inspector", "Layout tab"; web UI
+ * redesign, stage 5): its column and row, its width and height, each change one
+ * `placeWidget` (in the format edited, #284), refused with the field's error
+ * when it would overlap another widget or leave the grid, and dispatching
+ * nothing then; in a custom format its page, "Hide in this format" and "Looks
+ * good" on a flagged widget; the fit check as a line with its icon.
  */
 export function LayoutTab({
   widget,
@@ -340,7 +339,9 @@ function EdgeField({
 }) {
   const t = useT("studio.inspector");
   const id = `inspector-layout-${edge}`;
-  const number = useNumberText({
+  // A number the widget cannot take here is held as its number ("07"
+  // as "7"), so its error shows with it.
+  const number = useHeld({
     key: layoutTextKey(widgetId, format, edge),
     value,
     at: {
@@ -350,6 +351,10 @@ function EdgeField({
       fieldId: id,
       label: t(edge),
     },
+    parse: (text, parsed: number | null) =>
+      parsed !== null && parsed !== value && refusalOf(parsed)
+        ? { ok: false, issue: null }
+        : heldNumber()(text, parsed),
   });
   // The error goes with the held text, not with this component: shown
   // again after a reselection, gone once the place is free or the text
@@ -369,11 +374,16 @@ function EdgeField({
         step={1}
         disabled={disabled}
         text={number.text}
-        onTextChange={number.onTextChange}
+        onTextChange={(text, parsed) =>
+          number.onTextChange(
+            parsed !== null && parsed !== value && refusalOf(parsed)
+              ? String(parsed)
+              : text,
+            parsed,
+          )
+        }
         onValueChange={(next) => {
-          if (next === null) return;
-          if (refusalOf(next)) number.hold(String(next));
-          else onTake(next);
+          if (next !== null && !refusalOf(next)) onTake(next);
         }}
         labels={{ increment: t("increase"), decrement: t("decrease") }}
       />

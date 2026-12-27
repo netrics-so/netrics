@@ -43,8 +43,10 @@ export function AppPicker({
   storedName?: string | null;
 }): ReactElement {
   const t = useT("studio.fields.appPicker");
+  // "All apps" in the widget panel's words, the one place that says it.
+  const panel = useT("studio.widgetPanel");
   const options: ComboboxOption[] = [
-    { value: ALL_APPS, label: t("all", { plural }) },
+    { value: ALL_APPS, label: panel("allResources", { plural }) },
     ...(value !== ALL_APPS && !apps?.some((app) => app.id === value)
       ? [{ value, label: storedName ?? value }]
       : []),

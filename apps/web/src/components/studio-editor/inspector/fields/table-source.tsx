@@ -270,14 +270,13 @@ export function TableMeasureDataFields({
             }}
           />
           <WidgetFilterField
-            widgetId={widget.id}
+            widget={widget}
+            slideId={props.slideId}
             key={tableRefKey(binding.table.ref)}
             fields={fields.filter((field) =>
               refs.some((ref) => ref.id === field.id),
             )}
             published={binding.filter}
-            held={props.filterDraft}
-            onHeld={props.onFilterDraftChange}
             onApply={(filter) => {
               const { filter: _previous, ...rest } = binding;
               // Applying a filter chooses the fields it names again.

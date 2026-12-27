@@ -1,7 +1,6 @@
 "use client";
 
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
-import { useSyncExternalStore } from "react";
 
 import type { DashboardWidget } from "@netrics/contracts";
 import {
@@ -12,22 +11,15 @@ import {
   type TableMeasureValue,
 } from "@netrics/domain";
 
-import { FormatField } from "@/components/data/fields/format-field";
 import { formatChoice } from "@/lib/field-format";
 import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
 import { tableValueType } from "@/lib/studio-tables";
 
-import { useUnfinishedRegistry } from "../../context/studio-context";
-import type {
-  UnfinishedText,
-  UnfinishedTexts,
-} from "../../session/unfinished-texts";
+import type { UnfinishedTexts } from "../../session/unfinished-texts";
+import { HeldFormatField } from "./held-format-field";
 
 type MeasureOptions = Extract<DashboardWidget, { type: "measure" }>["options"];
-
-const noItems: readonly UnfinishedText[] = [];
-const subscribeNone = () => () => undefined;
 
 /**
  * Who a table value is, for the code typed in its format: the value
@@ -170,13 +162,12 @@ export function followEditedValue(
 }
 
 /**
- * A measure widget's own number formats (#959, ADR 0032 §8; spec "Per
- * type", the measure rows; web UI redesign, stage 5, Task 15): per
- * measure it shows, a `FormatField` over the one its measure or column
- * has (the choice "As its measure or column"). Model- and table-bound
- * widgets alike. A partial currency code is the Studio's unfinished
- * text: Save refuses while it is held, its issue leads to the box, and
- * the box shows it again after a reselection.
+ * A measure widget's own number formats (#959, ADR 0032 §8; spec "Per type",
+ * the measure rows; web UI redesign, stage 5): per measure it shows, a
+ * `FormatField` over the one its measure or column has (the choice "As its
+ * measure or column"). Model- and table-bound widgets alike. A partial currency
+ * code is the Studio's unfinished text: Save refuses while it is held, its
+ * issue leads to the box, and the box shows it again after a reselection.
  */
 export function MeasureFormats({
   widgetId,
@@ -206,12 +197,6 @@ export function MeasureFormats({
   const t = useT("data.dashboard"),
     fields = useT("studio.fields.measure"),
     data = useT("data");
-  const registry = useUnfinishedRegistry();
-  const items = useSyncExternalStore(
-    registry?.subscribe ?? subscribeNone,
-    () => registry?.items ?? noItems,
-    () => noItems,
-  );
   // A format is for numbers (review of #1019): a measure whose result is
   // a day, a text or unknown is offered none, unless it has one to remove.
   const numeric = measures.filter(
@@ -247,13 +232,23 @@ export function MeasureFormats({
           ? identityOf(values[tableMeasureIds(values).indexOf(measure.id)])
           : undefined;
         const key = formatTextKey(widgetId, measure.id, identity);
-        const held = items.find((item) => item.key === key)?.text;
-        const boxId = currencyBoxId(widgetId, measure.id);
         return (
-          <FormatField
+          <HeldFormatField
             // Its position and its value: a value whose identity changes
             // (an edit, a removal, an Undo) gets a box of its own.
             key={`${measure.id}:${key}`}
+            heldKey={key}
+            at={{
+              widgetId,
+              slideId,
+              tab: "style",
+              fieldId: currencyBoxId(widgetId, measure.id),
+              label: fields("currencyOf", { name: measure.name }),
+              live:
+                identity === undefined
+                  ? (widget) => currencyShown(widget, measure.id)
+                  : (widget) => valueCurrencyBox(widget, identity),
+            }}
             label={measure.name}
             value={options.formats?.[measure.id] ?? null}
             noneLabel={
@@ -265,34 +260,8 @@ export function MeasureFormats({
                   })
                 : t("defaultFormat")
             }
-            currencyId={boxId}
             groupLabel={measure.name}
-            // The registry is the one source of a held code: the box shows
-            // it, or the format's code when none is held.
-            {...(registry ? { text: held ?? null } : {})}
-            onChange={(format) => {
-              // Another kind has no code: nothing is left unfinished.
-              if (format?.kind !== "currency") registry?.clear(key);
-              change(measure.id, format);
-            }}
-            onTextChange={(text, value) => {
-              if (!registry) return;
-              if (value !== null) registry.clear(key);
-              else
-                registry.set({
-                  key,
-                  widgetId,
-                  slideId,
-                  tab: "style",
-                  fieldId: boxId,
-                  text,
-                  label: fields("currencyOf", { name: measure.name }),
-                  live:
-                    identity === undefined
-                      ? (widget) => currencyShown(widget, measure.id)
-                      : (widget) => valueCurrencyBox(widget, identity),
-                });
-            }}
+            onValueChange={(format) => change(measure.id, format)}
           />
         );
       })}
