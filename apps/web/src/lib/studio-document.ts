@@ -2359,4 +2359,3 @@ function editLayout(state: StudioState, action: LayoutAction): StudioState {
     text(result.layout),
   );
 }
-

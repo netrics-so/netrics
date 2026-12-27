@@ -24,7 +24,7 @@ import type { FormatPlacement } from "../shared/studio-types";
 
 /**
  * The stage's format view (ADR 0017 section 10, #283; web UI redesign,
- * stage 5, Task 8: moved unchanged out of `StudioEditor`): which format the
+ * stage 5: moved unchanged out of `StudioEditor`): which format the
  * stage shows, its page and device, whether it edits (the primary format
  * or one arranged by hand, #284) or previews, the formats' statuses and
  * what is announced on a change.

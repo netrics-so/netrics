@@ -10,7 +10,7 @@ import { StudioEditor } from "../studio-editor";
 import { type StudioLoad } from "../context/studio-load";
 
 /*
- * For the inspector's tests (web UI redesign, stage 5, Task 13): the real
+ * For the inspector's tests (web UI redesign, stage 5): the real
  * Studio mounted in jsdom on a dashboard of the test's making, and the
  * page found by role and name, as a person finds it. Each test file mocks
  * `next/navigation` itself (vi.mock is hoisted per file) and calls

@@ -40,7 +40,7 @@ function useBlockerTexts(
 
 /**
  * "Make primary" in the stage head (ADR 0017 section 4; web UI redesign,
- * stage 5, Task 12; spec "Custom formats"): asks ("Make 9:16 the primary
+ * stage 5; spec "Custom formats"): asks ("Make 9:16 the primary
  * format?") and saves. While a slide continues on more pages or hides
  * widgets in that format (the server refuses those too) it is disabled
  * with the rule and the number of blocked slides as its reason, still

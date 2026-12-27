@@ -11,7 +11,7 @@ import { openOn, tabPanel } from "./family-test-harness";
 
 /*
  * An image widget's fields (spec "Per type"; web UI redesign, stage 5,
- * Task 17), in the real Studio, by role and name.
+ * in the real Studio, by role and name.
  */
 
 vi.mock("next/navigation", () => ({

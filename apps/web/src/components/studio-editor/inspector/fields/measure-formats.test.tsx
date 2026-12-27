@@ -33,7 +33,7 @@ import { widgetFilterId } from "./widget-filter";
 
 /*
  * A measure widget's number formats (#959, ADR 0032 §8; web UI redesign,
- * stage 5, Task 15). Moved from measure-format-fields.test.tsx (numbers
+ * stage 5). Moved from measure-format-fields.test.tsx (numbers
  * only, cases unchanged), and a partial currency code as an unfinished
  * text of the Studio.
  */
@@ -384,7 +384,7 @@ describe("a partial currency code in the Studio (spec call 24)", () => {
   });
 });
 
-describe("a held code of a table's value follows its value (fix rounds 2, 3)", () => {
+describe("a held code of a table's value follows its value", () => {
   const TABLE = ID(40);
   const decimal = (id: string, name: string) => ({
     id,
@@ -553,7 +553,7 @@ describe("a held code of a table's value follows its value (fix rounds 2, 3)", (
     expect(heldLinks()).toHaveLength(0);
   });
 
-  it("editing the equal sibling leaves the code in its own box, where Save and the link lead (round 4)", async () => {
+  it("editing the equal sibling leaves the code in its own box, where Save and the link lead", async () => {
     await open([{ op: "count" }, { op: "count" }]);
     await type(boxOf("v2")!, "eu");
     // The first count becomes the sum of Amount.

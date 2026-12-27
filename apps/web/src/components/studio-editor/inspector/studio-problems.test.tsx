@@ -13,7 +13,7 @@ import { unfinishedTexts } from "../session/unfinished-texts";
 import { slideTargetId, widgetTargetId } from "../shared/studio-targets";
 import { StudioProblems } from "./studio-problems";
 
-// The Studio's one problems list (web UI redesign, stage 5, Task 8; spec
+// The Studio's one problems list (web UI redesign, stage 5; spec
 // "Problems"): each item leads to its widget, slide or field and reveals
 // it first.
 

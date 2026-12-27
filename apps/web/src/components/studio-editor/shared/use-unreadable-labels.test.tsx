@@ -8,7 +8,7 @@ import type { StudioDocument } from "@/lib/studio-document";
 import { renderHook } from "../test-hook";
 import { useUnreadableLabels } from "./use-unreadable-labels";
 
-// Labels cut off on TVs (#241; web UI redesign, stage 5, Task 3): a data
+// Labels cut off on TVs (#241; web UI redesign, stage 5): a data
 // widget's label as its renderer says it (the metric's name when it has
 // no title), by widget and counted per slide.
 

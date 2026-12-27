@@ -17,7 +17,7 @@ import {
 } from "./test-studio";
 
 // Dashboards and the Studio in English and German (#253, ADR 0016; web UI
-// redesign, stage 5, Task 13: rewritten on roles with the inspector): the
+// redesign, stage 5: rewritten on roles with the inspector): the
 // inspector in German, by role and name.
 
 vi.mock("next/navigation", () => ({
@@ -115,7 +115,7 @@ describe("the Studio in German", () => {
     expect(byRole("button", "Fertig", inspector())).toBeDefined();
     expect(byRole("button", "Widget löschen", inspector())).toBeDefined();
     expect(byRole("button", "Widget-Aktionen", inspector())).toBeDefined();
-    // The metric's fields, in German too (Task 14).
+    // The metric's fields, in German too.
     expect(byRole("combobox", "Quelle", inspector())).toBeDefined();
     expect(byRole("combobox", "Zeitraum", inspector())).toBeDefined();
     expect(inspector().textContent).not.toMatch(

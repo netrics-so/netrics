@@ -15,7 +15,7 @@ import { StudioEditor } from "../studio-editor";
 import { type StudioLoad } from "../context/studio-load";
 import { StudioBar } from "./studio-bar";
 
-// The Studio's top bar (web UI redesign, stage 5, Task 8; spec "The top
+// The Studio's top bar (web UI redesign, stage 5; spec "The top
 // bar"): Save's reasons, Undo and Redo, the name as the page's h1, Show on
 // screens by role, and the frame inert while a save runs (#9).
 
@@ -242,7 +242,7 @@ describe("the Studio's bar", () => {
 
   it("a failed devices read says the screens are unknown, with Try again", async () => {
     // Not just absent: no count and no live chip could read as "on no
-    // screen" (Task 19, the old dialog's load error).
+    // screen" (the old dialog's load error).
     const model = await mountBar({ devicesFailed: true });
     const unknown = [
       ...bar().querySelectorAll('[data-slot="status-chip"]'),
@@ -361,7 +361,7 @@ describe("while saving (#9)", () => {
   });
 });
 
-describe("the live line in More (review B-I1)", () => {
+describe("the live line in More", () => {
   async function moreItems() {
     const more = [...bar().querySelectorAll("button")].find(
       (button) => button.getAttribute("aria-label") === "More",

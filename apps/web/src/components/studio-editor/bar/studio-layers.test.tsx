@@ -9,7 +9,7 @@ import {
 } from "../context/studio-context";
 import { StudioLayers } from "./studio-bar";
 
-// The bar's layers (stage 5, Task 19): Show on screens is the Build
+// The bar's layers (stage 5): Show on screens is the Build
 // area's flyout; a save there reads the Studio's devices again, and a
 // devices list that failed to load is read again when it opens (so the
 // bar's count and live chip come back with the flyout's screens).

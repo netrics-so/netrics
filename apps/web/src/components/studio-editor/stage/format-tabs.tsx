@@ -9,10 +9,7 @@ import { Tooltip } from "@netrics/ui/components/tooltip";
 import { SCREEN_FORMATS } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
-import {
-  type PreviewTarget,
-  type TargetStatus,
-} from "@/lib/studio-formats";
+import { type PreviewTarget, type TargetStatus } from "@/lib/studio-formats";
 
 import { useTargetName } from "../shared/use-target-name";
 

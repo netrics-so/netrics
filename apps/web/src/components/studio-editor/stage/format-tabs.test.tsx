@@ -12,7 +12,7 @@ import { studioEn } from "@/messages/studio/en";
 import { keyboardFocus, press, settle } from "../rail/test-dom";
 import { FormatTabs } from "./format-tabs";
 
-// The stage head's format tabs (web UI redesign, stage 5, Task 11; spec
+// The stage head's format tabs (web UI redesign, stage 5; spec
 // "Stage head"; ADR 0017 section 10, #283; from format-switcher.test.tsx
 // and the FormatSwitcher cases of format-preview.test.tsx): the names
 // from the one catalog (#1220), the order, each tab's marks and name,

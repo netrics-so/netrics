@@ -24,7 +24,7 @@ import {
 } from "./use-add-widget-drag";
 
 // Dragging a new widget from the add menu onto the canvas (#241, web UI
-// redesign, stage 5, Task 3): the outline follows the pointer over the
+// redesign, stage 5): the outline follows the pointer over the
 // canvas's grid, and a drop where there is no room is refused, announced.
 
 const ID = (n: number) =>

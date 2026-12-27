@@ -8,7 +8,7 @@ import {
   isTypingFocus,
 } from "./studio-keys";
 
-// The canvas's keys (web UI redesign, stage 5, Task 3): every key and
+// The canvas's keys (web UI redesign, stage 5): every key and
 // modifier of today's tables, in the primary format and in a format
 // arranged by hand.
 
@@ -172,7 +172,11 @@ describe("isTyping and isTypingFocus", () => {
     editable.contentEditable = "true";
     // jsdom does not derive isContentEditable from the attribute.
     Object.defineProperty(editable, "isContentEditable", { value: true });
-    for (const typed of [element("input", "text"), element("textarea"), editable]) {
+    for (const typed of [
+      element("input", "text"),
+      element("textarea"),
+      editable,
+    ]) {
       expect(isTyping(typed)).toBe(true);
       expect(isTypingFocus(typed)).toBe(true);
     }

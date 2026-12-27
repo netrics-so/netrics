@@ -17,7 +17,7 @@ import {
 } from "../rail/test-dom";
 
 /*
- * The stage in the Studio (web UI redesign, stage 5, Task 11; spec "The
+ * The stage in the Studio (web UI redesign, stage 5; spec "The
  * stage", call 30): Escape deselects while the focus is in the stage
  * only, the page stepper steps a preview's pages, another slide starts
  * its formats on their first page (`formatViewReducer`, #77), and the
@@ -347,7 +347,7 @@ describe("the stage", () => {
   });
 });
 
-describe("previews in the stage (Task 12)", () => {
+describe("previews in the stage", () => {
   /** The picture's panel: the tab panel the format tabs control. */
   const panel = () =>
     region("studio-stage").querySelector<HTMLElement>('[role="tabpanel"]')!;
@@ -411,7 +411,7 @@ describe("previews in the stage (Task 12)", () => {
   });
 });
 
-describe("another slide's warning in a custom format (Task 12, review N1)", () => {
+describe("another slide's warning in a custom format", () => {
   const panel = () =>
     region("studio-stage").querySelector<HTMLElement>('[role="tabpanel"]')!;
   /** A text too long for a 2 × 1 card in 9:16: a "text cut" warning. */

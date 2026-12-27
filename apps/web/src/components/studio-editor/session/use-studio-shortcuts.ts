@@ -6,7 +6,6 @@ import { isAnyLayerOpen } from "@netrics/ui/lib/layer-stack";
 
 import { clipboardKey, isTyping } from "@/lib/studio-keys";
 
-
 /**
  * What a shortcut runs. A clipboard handler returns false when it did not
  * take the key (nothing selected or copied, another format): the key is

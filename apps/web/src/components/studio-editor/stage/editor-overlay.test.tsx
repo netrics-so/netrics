@@ -17,8 +17,8 @@ import type { StudioEnv } from "@/lib/studio-widgets";
 import type { CanvasDrag } from "../shared/studio-types";
 import { EditorCanvas } from "./editor-canvas";
 
-// The canvas box and its editing overlay (web UI redesign, stage 5,
-// Task 9; spec "The editing overlay" and the tv.css exception, change 1):
+// The canvas box and its editing overlay (web UI redesign, stage 5;
+// spec "The editing overlay" and the tv.css exception, change 1):
 // the overlay is a sibling of the unchanged `.editor-canvas`, never inside
 // it, and says each part's state in roles and attributes.
 
@@ -131,7 +131,7 @@ async function mount(extra: Partial<Props> = {}) {
 const widget = (group: HTMLElement, n: number) =>
   group.querySelector<HTMLButtonElement>(`button[data-widget-id="${ID(n)}"]`)!;
 
-// Today's string, pasted (the base of Task 9, c8d50d82): the class, the
+// Today's string, pasted (c8d50d82): the class, the
 // theme's variables and, for a format other than 16:9, the sizing.
 const STYLE =
   "--t-background:#07090c;--t-surface:#11141a;--t-border:#23272e;--t-text:#e6e9ed;--t-label:#c5cad3;--t-muted:#8a919c;--t-accent:#7aa2f7;--t-up:#9fd6a8;--t-down:#f0a3a3;--t-warning:#e3b341;--t-chart-line:#7aa2f7;--t-chart-fill:#7aa2f7;--t-font-scale:1";
@@ -307,8 +307,8 @@ describe("the overlay's parts", () => {
   });
 });
 
-// Task 11: the stage's box, its empty slide and Task 9's review minors.
-describe("in the stage (Task 11)", () => {
+// The stage's box and its empty slide.
+describe("in the stage", () => {
   for (const format of ["16x9", "21x9"] as const satisfies ScreenFormat[])
     it(`the box takes the stage's fit; .editor-canvas keeps its inline style (${format})`, () => {
       const html = renderI18n(
@@ -360,7 +360,7 @@ describe("in the stage (Task 11)", () => {
     const empty = group.querySelector<HTMLElement>(
       '[data-slot="canvas-empty"]',
     )!;
-    // The canvas's box is the container the query reads (Task 20: CSS,
+    // The canvas's box is the container the query reads (CSS,
     // not a measurement, so the first paint is right).
     expect(empty.className).toContain("[container:canvas-empty/size]");
     const [short, whole] = [...empty.children] as HTMLElement[];

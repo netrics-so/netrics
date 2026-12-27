@@ -38,7 +38,6 @@ import {
   type StudioImages,
 } from "@/lib/studio-widgets";
 
-
 /**
  * What the canvas environment reads: the draft and its theme, and the
  * catalogs the Studio holds, by the names `StudioEditor` gives them.
@@ -69,8 +68,8 @@ export type CanvasEnvironmentInput = {
  * The environment the Studio's canvas, previews, Play and the format
  * warnings render with: the widgets' environment, the draft's layouts, its
  * readability warnings per slide (ADR 0017 section 6) and the previews'
- * context. Moved unchanged out of `StudioEditor` (web UI redesign, stage 5,
- * Task 1), with the memo dependencies it had there.
+ * context. Moved unchanged out of `StudioEditor` (web UI redesign, stage 5),
+ * with the memo dependencies it had there.
  */
 export function useCanvasEnvironment(input: CanvasEnvironmentInput): {
   env: StudioEnv;

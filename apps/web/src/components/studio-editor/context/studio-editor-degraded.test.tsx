@@ -115,7 +115,7 @@ describe("the Studio with its degradable lists failed", () => {
     const inspector = document.querySelector(
       '[data-testid="studio-inspector"]',
     );
-    // The Project field is on the inspector's Dashboard tab (Task 13).
+    // The Project field is on the inspector's Dashboard tab.
     const dashboardTab = [
       ...(inspector?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
     ].find((tab) => tab.textContent === studioEn.studio.inspector.dashboard);

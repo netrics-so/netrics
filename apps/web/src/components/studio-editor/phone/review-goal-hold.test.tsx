@@ -26,9 +26,9 @@ import {
 
 /*
  * The goal flyout is the first real guarded layer with typed work in the
- * Studio (web UI redesign, stage 5, Task 17, fix round 3): a dirty one
+ * Studio (web UI redesign, stage 5): a dirty one
  * registers through its GuardedFlyout's leave guard into the frame's
- * UnsavedWorkScope (Task 20), so crossing into review mode waits until
+ * UnsavedWorkScope, so crossing into review mode waits until
  * its discard question was answered, and then comes without another
  * resize, the focus on review mode's heading.
  */

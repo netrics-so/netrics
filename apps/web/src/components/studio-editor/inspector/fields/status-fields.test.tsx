@@ -27,7 +27,7 @@ afterEach(async () => {
 
 /*
  * A status board's fields (spec "Per type"; web UI redesign, stage 5,
- * Task 17), in the real Studio, by role and name.
+ * in the real Studio, by role and name.
  */
 
 const status = (connectionIds: string[] | null) =>
@@ -93,7 +93,7 @@ describe("a status board's Data tab", () => {
     const all = byRole("radio", "All sources", tabPanel());
     expect(all.getAttribute("aria-checked")).toBe("true");
     // The list went with the focus in it: the focus is on the choice
-    // that now holds (fix round 1, B-I2), so the change is heard.
+    // that now holds, so the change is heard.
     await settle(20);
     expect(document.activeElement).toBe(all);
   });

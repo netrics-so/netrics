@@ -18,7 +18,7 @@ import {
 } from "../test-studio";
 
 /*
- * A metric binding's filter rows (Task 14, fix round 1, review I1): one
+ * A metric binding's filter rows: one
  * ordered list that never reorders by itself, a row that keeps its place
  * and the focus when its dimension changes, and the focus moved to the
  * next sensible place on Add and Remove (spec "Consistency rules").

@@ -85,7 +85,6 @@ export function frameRoom(
   };
 }
 
-
 /**
  * The package's `DeviceFrame` (bezel, stand, label) around a device's
  * screen fitted to `available` (`frameRoom` keeps room for the stand and

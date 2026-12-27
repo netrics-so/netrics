@@ -17,7 +17,7 @@ import {
 } from "../test-studio";
 
 /*
- * For the family tests of Task 17 (web UI redesign, stage 5): the real
+ * For the widget families' tests (web UI redesign, stage 5): the real
  * Studio on one widget, selected, on one of its tabs, and that tab's
  * panel. Each test file mocks `next/navigation` itself and stubs the
  * browser (`stubStudioBrowser`) in its beforeEach.

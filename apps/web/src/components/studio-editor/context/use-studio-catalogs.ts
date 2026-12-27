@@ -153,7 +153,7 @@ export function useStudioCatalogs({
   canManageDevices: boolean;
   displayCurrency: string | null;
 }): StudioDegradableCatalogs & {
-  /** Reads the devices again (Show on screens saved, Task 19). */
+  /** Reads the devices again (Show on screens saved). */
   reloadDevices(): void;
   setGoals: Dispatch<SetStateAction<Goal[] | null>>;
 } {

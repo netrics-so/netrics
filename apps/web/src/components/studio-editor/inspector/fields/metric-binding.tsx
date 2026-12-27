@@ -292,7 +292,7 @@ function ResourceField({
         value={resourceId ?? ALL}
         onValueChange={(value) => {
           // Until the list is read nothing changes: "All" would forget
-          // the scope's name (review M3); "Try again" reads it again.
+          // the scope's name; "Try again" reads it again.
           if (!resources.resources) return;
           const picked =
             resources.resources.find((option) => option.id === value) ?? null;

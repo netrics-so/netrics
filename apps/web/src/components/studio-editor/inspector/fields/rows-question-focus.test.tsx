@@ -25,13 +25,13 @@ import {
 import { answerDialog } from "../../test-hook";
 
 /*
- * The personal-field question of "Add column" and where the focus goes
- * (Task 16, fix round 1, B-I4), in a file of its own: the question's
+ * The personal-field question of "Add column" and where the focus goes,
+ * in a file of its own: the question's
  * focus return reads the package's layer stack, which a file's earlier
  * tests leave behind in jsdom. Setup as rows-columns.test.tsx's.
  *
  * A rows widget's columns in the Studio (spec "Per type", the rows row,
- * "Consistency rules"; web UI redesign, stage 5, Task 16): Move up, Move
+ * "Consistency rules"; web UI redesign, stage 5): Move up, Move
  * down and Remove as today's buttons, a removal that never asks and says
  * so with Undo, the focus moved to the next sensible place, and a column's
  * partial currency code held by the Studio's registry.
@@ -193,7 +193,7 @@ const section = (name: string) => byRole("group", name, columns());
 
 describe("the question of a personal column", () => {
   const notAmount = ["country", "city", "store"];
-  it("the question of a personal Add column: focus back on Add after Cancel, on the new Field after confirming (B-I4)", async () => {
+  it("the question of a personal Add column: focus back on Add after Cancel, on the new Field after confirming", async () => {
     await open([{ id: "country" }], notAmount);
     const add = () => byRole("combobox", "Add column", columns());
     await press(add());

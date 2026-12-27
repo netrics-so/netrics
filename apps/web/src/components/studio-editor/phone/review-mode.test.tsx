@@ -23,7 +23,7 @@ import { setIncoming, useIncoming } from "../context/use-pointer-store";
 
 /*
  * The phone's review mode (spec "Phone, below 720 px: review mode"; web
- * UI redesign, stage 5, Task 20): only a slide's settings and its
+ * UI redesign, stage 5): only a slide's settings and its
  * widgets' titles can change; nothing adds, removes, reorders or lays
  * out. Crossing into review mode and back (a phone turned, a window made
  * lower than 540 px) keeps the draft, the history and the unfinished
