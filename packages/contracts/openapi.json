@@ -47520,6 +47520,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -47598,6 +47602,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -47634,6 +47642,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -47896,6 +47908,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -47974,6 +47990,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -48010,6 +48030,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -48068,7 +48092,7 @@
     },
     "/v1/workspaces/{workspaceId}/data/manual": {
       "post": {
-        "summary": "Publish an entered reference table",
+        "summary": "Publish an entered reference table (400 data_key_invalid: an empty key value; 409 data_key_not_unique: a key value two rows share, named with fieldId and value)",
         "tags": [
           "data"
         ],
@@ -48466,6 +48490,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -48544,6 +48572,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -48580,6 +48612,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -48638,7 +48674,7 @@
     },
     "/v1/workspaces/{workspaceId}/data/manual/{id}": {
       "put": {
-        "summary": "Replace an entered reference table with optimistic concurrency",
+        "summary": "Replace an entered reference table with optimistic concurrency (400 data_key_invalid: an empty key value; 409 data_key_not_unique: a key value two rows share, named with fieldId and value)",
         "tags": [
           "data"
         ],
@@ -49044,6 +49080,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -49122,6 +49162,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -49158,6 +49202,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -49639,6 +49687,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -49717,6 +49769,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -49753,6 +49809,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -49811,7 +49871,7 @@
     },
     "/v1/workspaces/{workspaceId}/data/manual/pages": {
       "post": {
-        "summary": "Stage a reference-table edit and publish only its complete final page",
+        "summary": "Stage a reference-table edit and publish only its complete final page (400 data_key_invalid: an empty key value; 409 data_key_not_unique: a key value two rows share, named with fieldId and value)",
         "tags": [
           "data"
         ],
@@ -50238,6 +50298,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -50316,6 +50380,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -50352,6 +50420,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -50519,6 +50591,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -50597,6 +50673,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -50633,6 +50713,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -51468,6 +51552,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -51546,6 +51634,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -51582,6 +51674,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -53028,6 +53124,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -53106,6 +53206,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -53142,6 +53246,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -54047,6 +54155,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -54125,6 +54237,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -54161,6 +54277,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -54970,6 +55090,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -55048,6 +55172,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -55084,6 +55212,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -56538,6 +56670,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -56616,6 +56752,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -56652,6 +56792,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -56806,6 +56950,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -56842,6 +56990,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     },
                     "usedBy": {
                       "type": "object",
@@ -57774,6 +57926,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -57852,6 +58008,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -57888,6 +58048,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -58677,6 +58841,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -58755,6 +58923,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -58791,6 +58963,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -60145,6 +60321,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -60223,6 +60403,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -60259,6 +60443,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -61302,6 +61490,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -61380,6 +61572,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -61416,6 +61612,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -62179,6 +62379,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -62257,6 +62461,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -62293,6 +62501,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -63655,6 +63867,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -63733,6 +63949,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -63769,6 +63989,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -63923,6 +64147,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -63959,6 +64187,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     },
                     "usedBy": {
                       "type": "object",
@@ -64845,6 +65077,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -64923,6 +65159,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -64959,6 +65199,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -66267,6 +66511,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -66345,6 +66593,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -66381,6 +66633,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -66843,6 +67099,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -66921,6 +67181,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -66957,6 +67221,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -67389,6 +67657,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -67467,6 +67739,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -67503,6 +67779,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -69035,6 +69315,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -69113,6 +69397,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -69149,6 +69437,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -69985,6 +70277,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -70063,6 +70359,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -70099,6 +70399,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -70553,6 +70857,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -70631,6 +70939,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -70667,6 +70979,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -72153,6 +72469,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -72231,6 +72551,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -72267,6 +72591,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -73057,6 +73385,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -73135,6 +73467,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -73171,6 +73507,10 @@
                       "type": "integer",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1024
                     }
                   },
                   "required": [
@@ -74318,6 +74658,12 @@
                               {
                                 "type": "null"
                               }
+                            ]
+                          },
+                          "unreadable": {
+                            "type": "boolean",
+                            "enum": [
+                              true
                             ]
                           }
                         },
@@ -83123,6 +83469,12 @@
                               {
                                 "type": "null"
                               }
+                            ]
+                          },
+                          "unreadable": {
+                            "type": "boolean",
+                            "enum": [
+                              true
                             ]
                           }
                         },
@@ -93209,7 +93561,7 @@
         }
       },
       "get": {
-        "summary": "The connections of a custom API definition, with their pinned version and whether a newer one is available",
+        "summary": "The connections of a custom API definition, each as the connection list shows it (state included), with its pinned version and environment and whether a newer version is available",
         "tags": [
           "custom-api"
         ],
@@ -93255,7 +93607,231 @@
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
                           "name": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "connectorId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "connectorName": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "connectorVersion": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "projectId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hasCredentials": {
+                            "type": "boolean"
+                          },
+                          "oauth": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "accountEmail": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "grantedScopes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "provider",
+                                  "accountEmail",
+                                  "grantedScopes"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "setupPending": {
+                            "type": "boolean"
+                          },
+                          "customApi": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "definitionId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "version": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "environmentId": {
+                                    "type": "string"
+                                  },
+                                  "environmentName": {
+                                    "type": "string"
+                                  },
+                                  "currentVersion": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "updateAvailable": {
+                                    "type": "boolean"
+                                  },
+                                  "loginMissing": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "definitionId",
+                                  "version",
+                                  "environmentId",
+                                  "environmentName",
+                                  "currentVersion",
+                                  "updateAvailable",
+                                  "loginMissing"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "state": {
+                            "type": "object",
+                            "properties": {
+                              "health": {
+                                "type": "string",
+                                "enum": [
+                                  "ok",
+                                  "auth_failed",
+                                  "needs_reauthorization",
+                                  "outage",
+                                  "pending"
+                                ]
+                              },
+                              "authState": {
+                                "type": "string",
+                                "enum": [
+                                  "ok",
+                                  "auth_failed",
+                                  "needs_reauthorization",
+                                  "outage"
+                                ]
+                              },
+                              "authReason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "invalid_grant",
+                                      "scope_missing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "lastSuccessAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "nextDueAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "consecutiveFailures": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "failedSyncs": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "pollIntervalSeconds": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "rateLimitedUntil": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "health",
+                              "authState",
+                              "authReason",
+                              "lastSuccessAt",
+                              "nextDueAt",
+                              "consecutiveFailures",
+                              "pollIntervalSeconds"
+                            ],
+                            "additionalProperties": false
                           },
                           "environmentId": {
                             "type": "string"
@@ -93272,6 +93848,17 @@
                         "required": [
                           "id",
                           "name",
+                          "connectorId",
+                          "connectorName",
+                          "connectorVersion",
+                          "projectId",
+                          "hasCredentials",
+                          "oauth",
+                          "setupPending",
+                          "customApi",
+                          "createdAt",
+                          "updatedAt",
+                          "state",
                           "environmentId",
                           "version",
                           "updateAvailable"

@@ -468,20 +468,8 @@ export type CustomApiUpdateErrorResponse = z.infer<
   typeof customApiUpdateErrorResponseSchema
 >;
 
-export const customApiDefinitionConnectionsResponseSchema = z.object({
-  connections: z.array(
-    z.object({
-      id: z.uuid(),
-      name: z.string(),
-      environmentId: z.string(),
-      version: z.number().int().positive(),
-      updateAvailable: z.boolean(),
-    }),
-  ),
-});
-export type CustomApiDefinitionConnectionsResponse = z.infer<
-  typeof customApiDefinitionConnectionsResponseSchema
->;
+// A definition's connections (customApiDefinitionConnectionsResponseSchema)
+// are in the index, beside the connection list whose shape they share.
 
 // --------------------------------------------------- export and import (#808)
 

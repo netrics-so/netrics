@@ -49,19 +49,17 @@ async function openTemplates(page: Page, workspaceId: string) {
 
 /**
  * Makes the Developer Portfolio's install list unreadable for this
- * workspace: an update row whose stored drafts are not a list, which the
- * server's list fails on (503; that one row takes the whole list down:
- * #1306). The App Portfolio's list is untouched.
+ * workspace: the install's stored result is not an object, which the
+ * server's list fails on (503) when it reads the install's items. The App
+ * Portfolio's list is untouched. (An unreadable update row no longer
+ * does: the list leaves that install's updates out, #1306.)
  */
 async function breakDeveloperList(workspaceId: string, requestId: string) {
   const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
   try {
     await sql`
-      insert into data_template_updates
-        (workspace_id, request_id, from_version, to_version, decisions,
-         drafts, dashboards)
-      values (${workspaceId}, ${requestId}, 1, 1, '[]'::jsonb,
-        '"unreadable"'::jsonb, '[]'::jsonb)`;
+      update data_template_installs set result = '"unreadable"'::jsonb
+      where workspace_id = ${workspaceId} and request_id = ${requestId}`;
   } finally {
     await sql.end({ timeout: 5 });
   }
@@ -219,7 +217,7 @@ test("an installed row opens its page; its menu's Review update opens the update
   await expect(page).toHaveURL(url(templatesHref(ws)));
 });
 
-test('with the developer list failing (an unreadable update row) the banner says so and "Nothing installed yet" is not shown', async ({
+test('with the developer list failing (an unreadable install) the banner says so and "Nothing installed yet" is not shown', async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;

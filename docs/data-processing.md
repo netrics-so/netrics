@@ -1085,7 +1085,11 @@ snapshot. Concurrent edits require the current generation; retries cannot publis
 duplicates. Cancelled staged edits do not publish rows or reserve the next editor's
 definition permanently. Staging data follows dataset retention/maintenance policy;
 there is no separate cancel-upload garbage collector yet. Empty text, null, false,
-zero and exact decimal strings remain distinct. The UI renders 50 rows at a time
+zero and exact decimal strings remain distinct, except in a key: the API refuses
+an empty or blank key value with 400 `data_key_invalid` and a key value two rows
+share (across the pages of one save too) with 409 `data_key_not_unique`, whose body
+names the key field (`fieldId`, the first of a key of several) and the value
+(`value`, #1170); the editor stops both before sending. The UI renders 50 rows at a time
 but currently holds the whole editable table in browser memory. Source and query
 budgets still apply; paging does not claim warehouse-scale execution.
 
@@ -1482,7 +1486,10 @@ record and reads each table once). Updates use the App Portfolio's engine
 copy, swap and swap back, under the template's own routes and web pages.
 A plan or an apply that cannot read the install's tables or defaults under
 the workspace's row limit answers 413 `data_source_row_limit`, never "up
-to date"; the list of installs then keeps the stored items (#913). The App
+to date"; the list of installs then keeps the stored items (#913). An update
+row whose stored drafts or dashboards do not read leaves its install in the
+list without `openUpdate` and `lastUpdate`, marked `unreadable: true`; the
+other installs are listed as usual (#1306). The App
 Portfolio's product routes (identity read, edit, icon retry) find App
 Portfolio installs only: a Developer Portfolio install ID is 404 there.
 

@@ -12,11 +12,14 @@ import ConnectCustomApiPage from "./connect/page";
 import CustomApiPage from "./page";
 
 const role = vi.hoisted(() => ({ current: "editor" }));
-/** The connections of the Connections tab, as both endpoints list them. */
+/** The connections of the Connections tab, as its endpoint lists them. */
 const listed = vi.hoisted(() => ({
   connections: [] as { id: string; name: string; failedSyncs?: number }[],
 }));
 const definition = definitionFixture();
+const workspaceConnections = vi.hoisted(() =>
+  vi.fn(async () => ({ connections: [] })),
+);
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -40,10 +43,14 @@ vi.mock("@/lib/api", async (original) => ({
   }),
   getCustomApiDefinition: async () => ({ definition }),
   listProjects: async () => ({ projects: [] }),
-  listConnections: async () => ({
+  // The tab reads the definition's endpoint only (#1161).
+  listConnections: workspaceConnections,
+  listCustomApiDefinitionConnections: async () => ({
     connections: listed.connections.map(({ id, name, failedSyncs }) => ({
       id,
       name,
+      version: 2,
+      updateAvailable: false,
       setupPending: false,
       state: {
         health: "outage",
@@ -52,14 +59,6 @@ vi.mock("@/lib/api", async (original) => ({
         rateLimitedUntil: null,
         ...(failedSyncs === undefined ? {} : { failedSyncs }),
       },
-    })),
-  }),
-  listCustomApiDefinitionConnections: async () => ({
-    connections: listed.connections.map(({ id, name }) => ({
-      id,
-      name,
-      version: 2,
-      updateAvailable: false,
     })),
   }),
   listCustomApiVersions: async () => ({ versions: [], nextBefore: null }),
@@ -75,6 +74,7 @@ let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => {
   role.current = "editor";
   listed.connections = [];
+  workspaceConnections.mockClear();
 });
 afterEach(async () => {
   await unmount?.();
@@ -144,6 +144,19 @@ describe("a custom API's page", () => {
     expect(chipOf("Shop EU")).toBe(states.sync_failed);
     expect(chipOf("Shop US")).toBe(states.outage);
     expect(chipOf("Shop UK")).toBe(states.outage);
+  });
+
+  it("the tab reads the definition's endpoint", async () => {
+    listed.connections = [{ id: "c1", name: "Shop EU" }];
+    await open({ tab: "connections" });
+    const row = [...document.querySelectorAll("tr")].find((each) =>
+      each.textContent?.includes("Shop EU"),
+    );
+    // Status from the definition's endpoint, not the workspace's list.
+    expect(row?.querySelector('[data-slot="status-chip"]')?.textContent).toBe(
+      workspaceEn.health.states.outage,
+    );
+    expect(workspaceConnections).not.toHaveBeenCalled();
   });
 
   it("the connect page gives a viewer the no-access state", async () => {

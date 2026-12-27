@@ -305,6 +305,58 @@ beforeEach(() => {
 });
 
 describe("custom API connection updates", () => {
+  it("a definition's connections come with their state, and only its own", async () => {
+    const mine = await define(doc("bearer"));
+    const other = await define(doc("bearer"));
+    const id = await connect(mine.id, LOGINS.bearer);
+    const elsewhere = await connect(other.id, LOGINS.bearer);
+    await t.admin`update connection_state
+      set last_success_at = '2026-12-01T08:00:00Z'
+      where connection_id = ${id}`;
+    // Another workspace's connection of its own definition.
+    const strangerWorkspace = await t.newWorkspace(owner, "Elsewhere");
+    const foreign = await t.call(
+      "POST",
+      `/v1/workspaces/${strangerWorkspace}/custom-api/definitions`,
+      owner,
+      { document: doc("bearer") },
+    );
+    expect(foreign.statusCode, foreign.body).toBe(201);
+    const foreignId = customApiDefinitionResponseSchema.parse(foreign.json())
+      .definition.id;
+    const list = (definitionId: string, cookie = viewer) =>
+      t.call(
+        "GET",
+        ws(`/custom-api/definitions/${definitionId}/connections`),
+        cookie,
+      );
+
+    // The viewer reads it, as the connection list.
+    const res = await list(mine.id);
+    expect(res.statusCode, res.body).toBe(200);
+    const listed = customApiDefinitionConnectionsResponseSchema.parse(
+      res.json(),
+    );
+    expect(listed.connections.map((c) => c.id)).toEqual([id]);
+    expect(listed.connections[0]).toMatchObject({
+      name: "Shop",
+      environmentId: "production",
+      version: 1,
+      updateAvailable: false,
+      setupPending: false,
+      hasCredentials: true,
+      customApi: { definitionId: mine.id, version: 1 },
+      state: { lastSuccessAt: "2026-12-01T08:00:00.000Z" },
+    });
+    expect(listed.connections[0]!.state.health).toEqual(expect.any(String));
+    // The connection list's shape, with no secret in it.
+    expect(res.body).not.toContain(FIXTURE_SECRETS.token);
+    expect(res.body).not.toContain("credentials_encrypted");
+    expect(res.body).not.toContain(elsewhere);
+    // Another workspace's definition is not found here.
+    expect((await list(foreignId)).statusCode).toBe(404);
+  });
+
   it("offers the update on the connection and applies it with a fresh basis", async () => {
     const definition = await define(doc("bearer"));
     const id = await connect(definition.id, LOGINS.bearer);
@@ -326,13 +378,13 @@ describe("custom API connection updates", () => {
       ).json(),
     );
     expect(listed.connections).toEqual([
-      {
+      expect.objectContaining({
         id,
         name: "Shop",
         environmentId: "production",
         version: 1,
         updateAvailable: true,
-      },
+      }),
     ]);
     const offer = await plan(id);
     expect(offer).toMatchObject({

@@ -13,6 +13,7 @@ import {
 import type { TextReading } from "@netrics/domain";
 import {
   dataErrorKey,
+  manualKeyRefusal,
   newDataId,
   referenceRecordPages,
 } from "@/lib/data-editing";
@@ -494,7 +495,7 @@ export function useReferenceEditor({
   // The editor is mounted per table (the host keys it): its id is the key.
   const conflict = useSaveConflict({
     key: initial?.datasetId ?? "new",
-    errorText: (failure) => t(`errors.${dataErrorKey(failure)}`),
+    errorText: (failure) => saveErrorText(failure),
     // The table itself gone (it reads no other record).
     isGone: goneBy("data_source_not_found"),
     leave: { label: t("back"), onLeave: onClose },
@@ -529,8 +530,23 @@ export function useReferenceEditor({
         if (valid()) await send(initial?.generationId ?? null);
       });
     } catch (failure) {
-      setError(t(`errors.${dataErrorKey(failure)}`));
+      setError(saveErrorText(failure));
     }
+  }
+
+  /**
+   * What a refused save says: a key the API refused (#1170) with its
+   * field and value, any other failure as every data editor says it.
+   */
+  function saveErrorText(failure: unknown): string {
+    const refusal = manualKeyRefusal(failure);
+    if (!refusal) return t(`errors.${dataErrorKey(failure)}`);
+    const field =
+      fields.find((each) => each.id === refusal.fieldId)?.name ??
+      refusal.fieldId;
+    return refusal.kind === "empty"
+      ? t("referenceEditor.keyEmptyRefused", { field })
+      : t("referenceEditor.keySharedRefused", { field, value: refusal.value });
   }
 
   /**

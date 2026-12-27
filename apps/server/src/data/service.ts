@@ -11,6 +11,7 @@ import {
   or,
   isNull,
   inArray,
+  ne,
 } from "drizzle-orm";
 import { z } from "zod";
 import { CUSTOM_API_CONNECTOR_ID } from "@netrics/connectors/custom-api";
@@ -86,6 +87,7 @@ import {
   loadImpactGraph,
   redactDataImpact,
 } from "./impact.js";
+import { manualKeyProblem, type ManualKeyProblem } from "./manual-keys.js";
 
 export class DataServiceError extends Error {
   constructor(
@@ -97,6 +99,25 @@ export class DataServiceError extends Error {
     super(code);
     this.name = "DataServiceError";
   }
+}
+/**
+ * A manual table's key refused (#1170): 400 data_key_invalid, 409
+ * data_key_not_unique. Carries the key field and, for a shared value, that
+ * value (the sender's own cell) for the error body.
+ */
+export class ManualKeyError extends DataServiceError {
+  readonly fieldId: string;
+  readonly value: string | undefined;
+  constructor(problem: ManualKeyProblem) {
+    super(problem.code, problem.code === "data_key_not_unique" ? 409 : 400);
+    this.name = "ManualKeyError";
+    this.fieldId = problem.fieldId;
+    this.value = "value" in problem ? problem.value : undefined;
+  }
+}
+function assertManualKeys(...args: Parameters<typeof manualKeyProblem>) {
+  const problem = manualKeyProblem(...args);
+  if (problem) throw new ManualKeyError(problem);
 }
 /**
  * Deleting a model (#671) waits for every transaction writing data_models,
@@ -2731,6 +2752,39 @@ export function createDataService(
           ...input.definition,
           version: refresh?.version ?? (latestSchema?.version ?? 0) + 1,
         };
+        // Keys an entered table must not hold (#1170): on each page its
+        // own, on the last one also against the pages staged before it
+        // (a page sent again is not counted twice).
+        const seen = new Set<string>();
+        if (input.complete && dataset && input.page > 0) {
+          const staged = await tx
+            .select({ payload: schema.dataPages.payload })
+            .from(schema.dataPages)
+            .innerJoin(
+              schema.dataRefreshes,
+              and(
+                eq(schema.dataRefreshes.id, schema.dataPages.refreshId),
+                eq(schema.dataRefreshes.workspaceId, actor.workspaceId),
+              ),
+            )
+            .where(
+              and(
+                eq(schema.dataPages.workspaceId, actor.workspaceId),
+                eq(schema.dataRefreshes.datasetId, dataset.id),
+                eq(schema.dataRefreshes.refreshKey, input.refreshId),
+                ne(schema.dataPages.pageKey, "page-" + input.page),
+              ),
+            )
+            .orderBy(asc(schema.dataPages.sequence));
+          for (const { payload } of staged)
+            assertManualKeys(
+              definition,
+              (payload as { records: Parameters<typeof manualKeyProblem>[1] })
+                .records,
+              seen,
+            );
+        }
+        assertManualKeys(definition, input.records, seen);
         const result = await ingestDatasetPage(tx, {
           workspaceId: actor.workspaceId,
           connectionId: null,
@@ -2819,6 +2873,8 @@ export function createDataService(
             .limit(1);
           if (input.generationId !== current?.id) fail("version_conflict", 409);
         }
+        // Keys an entered table must not hold (#1170).
+        assertManualKeys(input.definition, input.records);
         let result: {
           datasetId: string;
           generationId: string | null;

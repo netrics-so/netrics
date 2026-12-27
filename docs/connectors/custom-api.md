@@ -177,6 +177,10 @@ redacted from the preview either way.
   blocker 400 `custom_api_update_blocked`. Data of removed streams and
   fields stays. The refresh interval changes only when the definition's
   changed.
+  `GET …/custom-api/definitions/:definitionId/connections` lists a
+  definition's connections as the connection list shows each (state
+  included: health, setup pending, last success, rate limit), with the
+  pinned version and environment and `updateAvailable` (#1161).
 - **The login and other hosts.** Secrets and tokens are bound to the hosts
   they were entered for. An update to a version that sends them to other
   hosts (environment host with port, token or revoke host), or that uses

@@ -16,6 +16,7 @@ import {
   createDataService,
   DataInUseError,
   DataServiceError,
+  ManualKeyError,
 } from "../data/service.js";
 import {
   parseBody,
@@ -49,6 +50,7 @@ export function registerDataRoutes(
       fieldId?: string | undefined;
       nodeId?: string | undefined;
       count?: number | undefined;
+      value?: string | undefined;
     },
   ) => {
     const located = contracts.dataErrorResponseSchema.safeParse({
@@ -56,6 +58,7 @@ export function registerDataRoutes(
       ...(location.fieldId ? { fieldId: location.fieldId } : {}),
       ...(location.nodeId ? { nodeId: location.nodeId } : {}),
       ...(location.count ? { count: location.count } : {}),
+      ...(location.value !== undefined ? { value: location.value } : {}),
     });
     // A location that does not fit the contract never turns the error into a 500.
     return located.success
@@ -82,6 +85,11 @@ export function registerDataRoutes(
             usedBy: error.usedBy,
           }),
         );
+      if (error instanceof ManualKeyError)
+        return sendDataError(reply, error.status, error.code, {
+          fieldId: error.fieldId,
+          value: error.value,
+        });
       if (error instanceof DataServiceError)
         return sendDataError(reply, error.status, error.code, {
           nodeId: error.nodeId,
@@ -189,7 +197,7 @@ export function registerDataRoutes(
         "/workspaces/:workspaceId/data/manual",
         {
           schema: doc(
-            "Publish an entered reference table",
+            "Publish an entered reference table (400 data_key_invalid: an empty key value; 409 data_key_not_unique: a key value two rows share, named with fieldId and value)",
             contracts.manualDatasetResponseSchema,
             contracts.manualDatasetInputSchema,
           ),
@@ -209,7 +217,7 @@ export function registerDataRoutes(
         "/workspaces/:workspaceId/data/manual/:id",
         {
           schema: doc(
-            "Replace an entered reference table with optimistic concurrency",
+            "Replace an entered reference table with optimistic concurrency (400 data_key_invalid: an empty key value; 409 data_key_not_unique: a key value two rows share, named with fieldId and value)",
             contracts.manualDatasetResponseSchema,
             contracts.manualDatasetInputSchema,
           ),
@@ -252,7 +260,7 @@ export function registerDataRoutes(
         "/workspaces/:workspaceId/data/manual/pages",
         {
           schema: doc(
-            "Stage a reference-table edit and publish only its complete final page",
+            "Stage a reference-table edit and publish only its complete final page (400 data_key_invalid: an empty key value; 409 data_key_not_unique: a key value two rows share, named with fieldId and value)",
             contracts.manualDatasetPageResponseSchema,
             contracts.manualDatasetPageInputSchema,
           ),

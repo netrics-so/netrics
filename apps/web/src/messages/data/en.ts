@@ -891,6 +891,10 @@ export const dataEn = {
       },
       jsonKeyOption: "Structured data (not for a key)",
       jsonKeyProblem: "{field}: Structured data cannot be a key.",
+      keyEmptyRefused:
+        "{field}: a row has an empty key. Nothing was saved: enter a key in every row, then save again.",
+      keySharedRefused:
+        "{field}: “{value}” is the key of more than one row. Nothing was saved: give each row its own key, then save again.",
       sharedFieldId:
         "{field} and {other} share one internal id, so their values cannot be told apart. Nothing was saved: remove one of them, or reload the table.",
       cellsDisagree:

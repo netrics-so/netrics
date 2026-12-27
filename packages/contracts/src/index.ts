@@ -1298,6 +1298,28 @@ export type ConnectionListResponse = z.infer<
 >;
 
 /**
+ * The connections of one custom API definition (#808, #1161): each in the
+ * connection list's shape, with its state (health, setup pending, last
+ * success, rate limit), plus the pinned version and environment and
+ * whether a newer version is offered. The state fields are new: an older
+ * server sends only id, name, environmentId, version and updateAvailable.
+ */
+export const customApiDefinitionConnectionSchema = connectionSchema.extend({
+  environmentId: z.string(),
+  version: z.number().int().positive(),
+  updateAvailable: z.boolean(),
+});
+export type CustomApiDefinitionConnection = z.infer<
+  typeof customApiDefinitionConnectionSchema
+>;
+export const customApiDefinitionConnectionsResponseSchema = z.object({
+  connections: z.array(customApiDefinitionConnectionSchema),
+});
+export type CustomApiDefinitionConnectionsResponse = z.infer<
+  typeof customApiDefinitionConnectionsResponseSchema
+>;
+
+/**
  * The stored key of a signed-key connection (ADR 0014), by its non-secret
  * fields only (e.g. issuer ID and key ID), so the user can tell which key
  * to revoke after rotating. Secret fields such as the private key are never

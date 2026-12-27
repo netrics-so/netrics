@@ -10,6 +10,7 @@ import {
   deviceTileStatusSchema,
   metricPeriodSchema,
   metricQueryRequestSchema,
+  storeTemplateInstallListSchema,
   healthLiveResponseSchema,
   healthReadyResponseSchema,
   meResponseSchema,
@@ -326,5 +327,35 @@ describe("terms acceptance contracts", () => {
         }),
       ),
     ).toBe("https://example.org/terms/v2 https://example.org/privacy/v3");
+  });
+});
+
+describe("store-template installs with an unreadable update (#1306)", () => {
+  const install = {
+    requestId: "5b3c2a1e-0f4d-4c2b-9a8e-7d6c5b4a3f21",
+    name: "App portfolio",
+    templateVersion: 1,
+    latestVersion: 1,
+    updateAvailable: false,
+    newerVersion: false,
+    summary: null,
+    error: null,
+    dashboardIds: [],
+    modelIds: [],
+    preparationIds: [],
+    openUpdate: null,
+    lastUpdate: null,
+  };
+  it("marks the install, and reads an install without the mark", () => {
+    const { installs } = storeTemplateInstallListSchema.parse({
+      installs: [{ ...install, unreadable: true }, install],
+    });
+    expect(installs[0]!.unreadable).toBe(true);
+    expect(installs[1]).not.toHaveProperty("unreadable");
+    expect(
+      storeTemplateInstallListSchema.safeParse({
+        installs: [{ ...install, unreadable: false }],
+      }).success,
+    ).toBe(false);
   });
 });

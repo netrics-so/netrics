@@ -568,6 +568,17 @@ export const parseFormulaResponseSchema = z.object({
   expression: dataExpressionSchema,
 });
 
+/**
+ * What a manual table refuses about its keys (#1170): a key value that is
+ * empty or only spaces (400, `fieldId` names the key field) and a key value
+ * two rows share (409, `fieldId` and `value` name it). A key of several
+ * fields is named by its first field.
+ */
+export const MANUAL_KEY_ERROR_CODES = {
+  invalid: "data_key_invalid",
+  notUnique: "data_key_not_unique",
+} as const;
+
 export const manualDatasetInputSchema = z.strictObject({
   // An amount with a currency field needs its unit (#1024).
   definition: sourceDatasetAuthoringSchema.refine(
@@ -597,6 +608,13 @@ export const dataErrorResponseSchema = z.object({
   nodeId: z.string().min(1).max(240).optional(),
   /** How many values the error concerns (model_filter_label_several_values). */
   count: z.number().int().positive().optional(),
+  /**
+   * The entered value the error is about: the key value a manual table
+   * holds twice (`data_key_not_unique`, with the key field in `fieldId`).
+   * Only the sender's own cell, never another field of a row. Optional: an
+   * older server leaves it out.
+   */
+  value: z.string().max(1024).optional(),
 });
 export type DataErrorResponse = z.infer<typeof dataErrorResponseSchema>;
 

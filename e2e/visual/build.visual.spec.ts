@@ -1301,7 +1301,7 @@ test.describe("dashboard-page", () => {
 // source`: a workspace with no source and nothing installed (the cards'
 // warnings and what to add first, the one line "Nothing installed
 // yet"; each card still opens its template). `templates-unread`: the
-// Developer portfolio's list cannot be read (an unreadable update row),
+// Developer portfolio's list cannot be read (an unreadable install),
 // so its banner with Try again stands above the App portfolio's row and
 // no count is given. 10 baselines.
 test.describe("templates", () => {
@@ -1370,19 +1370,16 @@ test.describe("templates", () => {
         (s) => `/workspaces/${s.workspaceId}/templates`,
         { installs: ["stores", "developer"] },
       );
-      // An update row whose drafts are not a list: the server cannot list
-      // the Developer portfolio's installs (503; one row takes the whole
-      // list down: #1306).
+      // An install whose stored result is not an object: the server
+      // cannot list the Developer portfolio's installs (503).
       const { default: postgres } = await import("postgres");
       const { ownerUrl } = await import("../support/owner-db.ts");
       const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
       try {
         await sql`
-          insert into data_template_updates
-            (workspace_id, request_id, from_version, to_version, decisions,
-             drafts, dashboards)
-          values (${seed.workspaceId}, ${seed.installs.developer!}, 1, 1,
-            '[]'::jsonb, '"unreadable"'::jsonb, '[]'::jsonb)`;
+          update data_template_installs set result = '"unreadable"'::jsonb
+          where workspace_id = ${seed.workspaceId}
+            and request_id = ${seed.installs.developer!}`;
       } finally {
         await sql.end({ timeout: 5 });
       }

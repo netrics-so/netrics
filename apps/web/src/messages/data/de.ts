@@ -904,6 +904,10 @@ export const dataDe: Catalog<typeof dataEn> = {
       jsonKeyOption: "Strukturierte Daten (nicht als Schlüssel)",
       jsonKeyProblem:
         "{field}: Strukturierte Daten können kein Schlüssel sein.",
+      keyEmptyRefused:
+        "{field}: Eine Zeile hat einen leeren Schlüssel. Nichts wurde gespeichert: Gib jeder Zeile einen Schlüssel und speichere dann erneut.",
+      keySharedRefused:
+        "{field}: „{value}“ ist der Schlüssel mehrerer Zeilen. Nichts wurde gespeichert: Gib jeder Zeile einen eigenen Schlüssel und speichere dann erneut.",
       sharedFieldId:
         "{field} und {other} haben dieselbe interne ID, ihre Werte lassen sich nicht auseinanderhalten. Nichts wurde gespeichert: Entferne eines der beiden Felder oder lade die Tabelle neu.",
       cellsDisagree:

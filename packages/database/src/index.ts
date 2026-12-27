@@ -346,6 +346,7 @@ export {
   insertConnection,
   listConnectionIds,
   listConnections,
+  listCustomApiDefinitionConnectionsWithState,
   latestObservationByResource,
   notDraftConnection,
   listObservations,
@@ -521,7 +522,6 @@ export {
   insertCustomApiDefinitionDraft,
   insertCustomApiDefinitionVersion,
   lockCustomApiLimit,
-  listCustomApiDefinitionConnections,
   listCustomApiDefinitionDrafts,
   listCustomApiDefinitionVersionHashes,
   listCustomApiDefinitionVersions,
@@ -536,7 +536,6 @@ export {
   pruneDraftConnections,
 } from "./draft-connections.js";
 export type {
-  CustomApiDefinitionConnectionRow,
   CustomApiDefinitionDraftContent,
   CustomApiDefinitionDraftRow,
   CustomApiDefinitionRow,
