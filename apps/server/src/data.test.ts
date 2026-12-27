@@ -431,6 +431,39 @@ describe("data API authorization and contract", () => {
       "rejectedExamples",
     );
   });
+  it("answers a preview whose rejected text is long in UTF-16 units (#1182)", async () => {
+    const saved = await call("POST", "/manual", editor, {
+      ...manual,
+      definition: { ...manual.definition, key: "emoji_ids" },
+      records: [{ values: { id: "😀".repeat(70), amount: "1.00" } }],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const preview = await call("POST", "/preparations/preview", editor, {
+      graph: {
+        version: 1,
+        nodes: [
+          {
+            id: "f_original",
+            type: "source",
+            datasetId: saved.json().datasetId,
+          },
+          {
+            id: "source",
+            type: "cast",
+            input: "f_original",
+            fieldId: "id",
+            to: "decimal",
+            onError: "null",
+          },
+        ],
+        outputs: ["source"],
+      },
+    });
+    expect(preview.statusCode, preview.body).toBe(200);
+    expect(preview.json().outputs.source.rejectedExamples).toEqual([
+      "😀".repeat(59) + "…",
+    ]);
+  });
   it("reads text as people write it in a type change with a reading (#958)", async () => {
     const source = await call("POST", "/manual", editor, {
       definition: {

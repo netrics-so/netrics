@@ -752,7 +752,7 @@ export const CAST_FAILURE_CODES: ReadonlySet<string> = new Set([
 
 /** Examples a cast step keeps of the texts it rejected (#1182). */
 export const REJECTED_EXAMPLES = 5;
-/** Characters an example keeps; a longer text is cut and ends in "…". */
+/** UTF-16 units an example keeps; a longer text is cut and ends in "…". */
 export const REJECTED_EXAMPLE_LENGTH = 120;
 /**
  * The rows one cast step rejected (stored empty, "Use an empty value"):
@@ -771,13 +771,26 @@ function rejectStep(
   const step = (steps[nodeId] ??= { rows: 0, examples: [] });
   step.rows++;
   if (step.examples.length >= REJECTED_EXAMPLES) return;
-  const text = typeof value === "string" ? value : JSON.stringify(value);
-  const characters = [...text];
-  const example =
-    characters.length > REJECTED_EXAMPLE_LENGTH
-      ? characters.slice(0, REJECTED_EXAMPLE_LENGTH - 1).join("") + "…"
-      : text;
-  if (!step.examples.includes(example)) step.examples.push(example);
+  const text =
+    typeof value === "string"
+      ? value
+      : (JSON.stringify(value) ?? String(value));
+  if (!step.examples.includes(shortened(text)))
+    step.examples.push(shortened(text));
+}
+/**
+ * `text` within REJECTED_EXAMPLE_LENGTH UTF-16 units, the unit the
+ * contract's limit counts (string length): a longer text is cut before a
+ * whole character (never inside a surrogate pair) and ends in "…".
+ */
+function shortened(text: string): string {
+  if (text.length <= REJECTED_EXAMPLE_LENGTH) return text;
+  let cut = "";
+  for (const character of text) {
+    if (cut.length + character.length > REJECTED_EXAMPLE_LENGTH - 1) break;
+    cut += character;
+  }
+  return cut + "…";
 }
 
 export function executePreparation(

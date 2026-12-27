@@ -650,7 +650,8 @@ export const preparationPreviewResponseSchema = z.object({
        * Only when the output is a cast step (#1182): the rows this step
        * itself rejected (a text it could not read, stored empty with "Use
        * an empty value"), with up to 5 of those texts, each at most 120
-       * characters. Optional: an older server leaves them out. The top-level
+       * UTF-16 units (string length; cut before a whole character, ending
+       * in "…"). Optional: an older server leaves them out. The top-level
        * `rejectedRows` counts every step that dropped or emptied rows.
        */
       rejectedRows: z.number().int().nonnegative().optional(),

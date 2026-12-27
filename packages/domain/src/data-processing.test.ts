@@ -919,6 +919,34 @@ describe("reusable preparation graphs", () => {
     });
     expect(result.rejectedRows).toBe(9);
   });
+  it("keeps a rejected example within 120 UTF-16 units, never splitting a pair (#1182)", () => {
+    const emoji = "😀".repeat(70); // 70 code points, 140 UTF-16 units
+    const bmp = "é".repeat(120); // exactly 120 units: kept whole
+    const table: DataTable = {
+      fields: [{ id: "count", name: "Count", type: "string", nullable: true }],
+      rows: [{ count: emoji }, { count: bmp }],
+    };
+    const graph: PreparationGraph = {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: "counts" },
+        {
+          id: "count",
+          type: "cast",
+          input: "source",
+          fieldId: "count",
+          to: "integer",
+          onError: "null",
+        },
+      ],
+      outputs: ["count"],
+    };
+    const [cut, whole] = executePreparation(graph, new Map([["counts", table]]))
+      .rejectedBySteps.count!.examples;
+    expect(cut).toBe("😀".repeat(59) + "…");
+    expect(cut!.length).toBeLessThanOrEqual(120);
+    expect(whole).toBe(bmp);
+  });
   it("does not let ignore-cast-errors bypass the execution budget", () => {
     const graph: PreparationGraph = {
       version: 1,
