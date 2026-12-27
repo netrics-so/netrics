@@ -104,6 +104,9 @@ describe("Tabs", () => {
       // The label stays centred in the taller box.
       expect(classes).toContain("inline-flex");
       expect(classes).toContain("items-center");
+      // A short label ("A", "1") is still 44 px wide there, centred.
+      expect(classes).toContain("max-phone:min-w-11");
+      expect(classes).toContain("justify-center");
     }
   });
 
@@ -260,6 +263,10 @@ describe("LinkTabs", () => {
     const html = renderToStaticMarkup(links("overview"));
     expect(html).toMatch(
       /data-slot="link-tab"[^>]*class="[^"]*max-phone:min-h-11/,
+    );
+    // And at least as wide, whatever its label.
+    expect(html).toMatch(
+      /data-slot="link-tab"[^>]*class="[^"]*max-phone:min-w-11/,
     );
   });
 });

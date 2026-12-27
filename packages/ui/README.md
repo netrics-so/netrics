@@ -112,8 +112,10 @@ around the canvas do.
   description first, and Tab reaches the close button, then the body.
 
 - Touch targets (#1185): below 720 px every Button is at least 44 px
-  high (the small size too) and every IconButton 44 × 44, so no page
-  has to remember it; a square tap area of at least 44 × 44 px around
+  high (the small size too), every IconButton 44 × 44, every tab
+  (TabsTrigger, LinkTab) and segment at least 44 × 44 (a short label or
+  an icon alone too), and a Breadcrumb link has a 44 × 44 tap area
+  around its text, so no page has to remember it; a square tap area of at least 44 × 44 px around
   the control (its `::after`, `lib/phone-target.ts`) takes the taps, the
   corners of a round button included. In a dense row (a table's row
   menu) `phoneTarget="area"` keeps the visible size and grows only the
@@ -450,8 +452,8 @@ axe runs on the whole page with the menu open.
 - `SegmentedControl` is named by its visible `label`; `labelHidden`
   keeps that name but hides the label, for a toggle on one row with the
   title it switches (an editor's "Edit as" beside its section title).
-  Its segments are 44 px touch targets on phones (34 px from the phone
-  breakpoint up); the track keeps to its container's width. A segment whose
+  Its segments are 44 × 44 px touch targets on phones, at least (34 px
+  high from the phone breakpoint up); the track keeps to its container's width. A segment whose
   visible label is a short form of its meaning ("3" for a rating) takes
   `name` ("3 stars and up") as its accessible name.
 - `Switch` is named by its visible `label`. Where many switches share a

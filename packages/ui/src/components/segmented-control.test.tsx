@@ -193,6 +193,8 @@ describe("SegmentedControl", () => {
       const classes = segment.match(/class="([^"]*)"/)?.[1]?.split(/\s+/);
       expect(classes).toContain("max-phone:min-h-11");
       expect(classes).toContain("min-h-[34px]");
+      // A short label ("3", an icon) is still 44 px wide on a phone.
+      expect(classes).toContain("max-phone:min-w-11");
       // No other height that could undercut the touch target.
       expect(classes?.filter((c) => /(^|:)(min-)?h-/.test(c))).toEqual([
         "min-h-[34px]",
