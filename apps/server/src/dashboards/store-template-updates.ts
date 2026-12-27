@@ -241,6 +241,20 @@ const storedDashboardsSchema = z.array(
   }),
 );
 type StoredDashboard = z.infer<typeof storedDashboardsSchema>[number];
+/**
+ * Whether an update row's stored drafts and dashboards read (#1306): the
+ * jsonb columns have no check, so a shape changed without a data migration
+ * is possible. Only the list of installs asks; it leaves such an update
+ * out instead of failing every install, and never shows its content.
+ */
+function readableUpdate(row: { drafts: unknown; dashboards: unknown }) {
+  return (
+    storedDraftsSchema.safeParse(row.drafts).success &&
+    storedDashboardsSchema.safeParse(row.dashboards).success
+  );
+}
+/** Told by the list of installs when an update row does not read. */
+type OnUnreadable = () => void;
 
 /**
  * A publish-all step refused after its publish (#783): thrown inside the
@@ -1237,6 +1251,8 @@ export function createStoreTemplateUpdateService(deps: {
     tx: Transaction,
     workspaceId: string,
     requestId: string,
+    /** The list of installs: an unreadable update is told, not thrown. */
+    onUnreadable?: OnUnreadable,
   ): Promise<StoreTemplateUpdate | null> {
     const [row] = await tx
       .select()
@@ -1249,6 +1265,10 @@ export function createStoreTemplateUpdateService(deps: {
         ),
       );
     if (!row) return null;
+    if (onUnreadable && !readableUpdate(row)) {
+      onUnreadable();
+      return null;
+    }
     const view = await updateView(tx, workspaceId, row);
     if (
       view.dashboards.length > 0 ||
@@ -1275,6 +1295,8 @@ export function createStoreTemplateUpdateService(deps: {
     tx: Transaction,
     workspaceId: string,
     requestId: string,
+    /** The list of installs: an unreadable update is told, not thrown. */
+    onUnreadable?: OnUnreadable,
   ): Promise<StoreTemplateUpdate | null> {
     const [row] = await tx
       .select()
@@ -1291,7 +1313,12 @@ export function createStoreTemplateUpdateService(deps: {
         desc(schema.dataTemplateUpdates.closedAt),
       )
       .limit(1);
-    return row ? updateView(tx, workspaceId, row) : null;
+    if (!row) return null;
+    if (onUnreadable && !readableUpdate(row)) {
+      onUnreadable();
+      return null;
+    }
+    return updateView(tx, workspaceId, row);
   }
   /**
    * Whether a published preparation version or model release reads, for
@@ -3327,10 +3354,17 @@ export function createStoreTemplateUpdateService(deps: {
                   )
               : [];
             const inputs = install.inputs as StoreTemplateInputs | null;
+            // One unreadable update row leaves this install without its
+            // updates; the other installs are listed as usual (#1306).
+            let unreadable = false;
+            const onUnreadable = () => {
+              unreadable = true;
+            };
             const openUpdate = await openUpdateOf(
               tx,
               actor.workspaceId,
               install.requestId,
+              onUnreadable,
             );
             result.push({
               requestId: install.requestId,
@@ -3353,7 +3387,15 @@ export function createStoreTemplateUpdateService(deps: {
               // The open update is the newest; read further only without one.
               lastUpdate:
                 openUpdate ??
-                (await lastUpdateOf(tx, actor.workspaceId, install.requestId)),
+                (unreadable
+                  ? null
+                  : await lastUpdateOf(
+                      tx,
+                      actor.workspaceId,
+                      install.requestId,
+                      onUnreadable,
+                    )),
+              ...(unreadable ? { unreadable: true as const } : {}),
             });
           }
           return { installs: result };

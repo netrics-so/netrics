@@ -5,7 +5,10 @@ import {
 } from "@netrics/connector-sdk";
 import type { DataFieldRole } from "@netrics/domain";
 import {
+  dataErrorResponseSchema,
   dataFieldViewSchema,
+  isBlankKeyValue,
+  MANUAL_KEY_ERROR_CODES,
   dataImpactQuerySchema,
   modelMeasureCellSchema,
   preparationNodeSchema,
@@ -158,5 +161,60 @@ describe("data field roles (dataset contract v1, ADR 0026)", () => {
     const fromSdk: DataFieldRole[] = [...DATASET_FIELD_ROLES];
     const fromDomain: DatasetFieldRole[] = fromSdk;
     expect(fromDomain).toEqual(["image"]);
+  });
+});
+
+describe("manual table key errors (#1170)", () => {
+  it("names both codes", () => {
+    expect(MANUAL_KEY_ERROR_CODES).toEqual({
+      invalid: "data_key_invalid",
+      notUnique: "data_key_not_unique",
+    });
+  });
+  it("carries the key field, and the shared value", () => {
+    expect(
+      dataErrorResponseSchema.parse({
+        error: "data_key_invalid",
+        fieldId: "id",
+      }),
+    ).toEqual({ error: "data_key_invalid", fieldId: "id" });
+    expect(
+      dataErrorResponseSchema.parse({
+        error: "data_key_not_unique",
+        fieldId: "id",
+        value: "a",
+      }),
+    ).toEqual({ error: "data_key_not_unique", fieldId: "id", value: "a" });
+  });
+  it("still reads an error without a value, and an old reader drops it", () => {
+    expect(dataErrorResponseSchema.parse({ error: "x" })).toEqual({
+      error: "x",
+    });
+    // The previous web app's schema had no `value`: it reads the new body.
+    const previous = dataErrorResponseSchema.omit({ value: true });
+    expect(
+      previous.parse({
+        error: "data_key_not_unique",
+        fieldId: "id",
+        value: "a",
+      }),
+    ).toEqual({ error: "data_key_not_unique", fieldId: "id" });
+  });
+  it("refuses a value past the key limit", () => {
+    expect(
+      dataErrorResponseSchema.safeParse({
+        error: "data_key_not_unique",
+        value: "x".repeat(1025),
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("a blank key value (#1170)", () => {
+  it("is nothing but white space and invisible format characters", () => {
+    for (const blank of ["", "  ", "​", " ", "﻿", "⁠\t"])
+      expect(isBlankKeyValue(blank), JSON.stringify(blank)).toBe(true);
+    for (const key of ["a", " a ", "a​b", "0"])
+      expect(isBlankKeyValue(key), key).toBe(false);
   });
 });

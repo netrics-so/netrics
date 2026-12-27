@@ -14,7 +14,6 @@ import { RouteTabs } from "@/components/page/route-tabs";
 import { tabFromParam } from "@/components/page/tab-param";
 import {
   getCustomApiDefinition,
-  listConnections,
   listCustomApiDefinitionConnections,
   listCustomApiVersions,
   listProjects,
@@ -70,7 +69,7 @@ export async function generateMetadata({
 }
 
 /**
- * A saved custom API (#807, plan Task 20, spec "Detail page"): the header
+ * A saved custom API (#807, spec "Detail page"): the header
  * (back to Custom APIs, name, version, Connect and a menu), then three
  * tabs that are URLs: Builder (default; `?tab=` unknown shows it),
  * Connections and History. Only the shown tab's data is loaded. The
@@ -139,13 +138,12 @@ export default async function CustomApiPage({
       content = <CustomApiSummary definition={definition} />;
     }
   } else if (tab === "connections") {
-    const [{ connections }, all] = await Promise.all([
-      listCustomApiDefinitionConnections(forwarded, workspaceId, definition.id),
-      listConnections(forwarded, workspaceId),
-    ]);
-    // Status and last sync from the workspace's connections until the
-    // definition's endpoint returns them (#1161).
-    const byId = new Map(all.connections.map((each) => [each.id, each]));
+    // Each with its state, from the definition's own endpoint (#1161).
+    const { connections } = await listCustomApiDefinitionConnections(
+      forwarded,
+      workspaceId,
+      definition.id,
+    );
     content = (
       <DefinitionConnections
         workspaceId={workspaceId}
@@ -154,20 +152,17 @@ export default async function CustomApiPage({
         connectHref={
           access.canCreate && !archived ? `${basePath}/connect` : null
         }
-        connections={connections.map((connection) => {
-          const detail = byId.get(connection.id);
-          return {
-            id: connection.id,
-            name: connection.name,
-            version: connection.version,
-            updateAvailable: connection.updateAvailable,
-            setupPending: detail?.setupPending ?? false,
-            // As every admin page says it (#1193): one failed sync.
-            health: detail ? displayHealth(detail.state) : "pending",
-            lastSuccessAt: detail?.state.lastSuccessAt ?? null,
-            rateLimitedUntil: detail?.state.rateLimitedUntil ?? null,
-          };
-        })}
+        connections={connections.map((connection) => ({
+          id: connection.id,
+          name: connection.name,
+          version: connection.version,
+          updateAvailable: connection.updateAvailable,
+          setupPending: connection.setupPending,
+          // As every admin page says it (#1193): one failed sync.
+          health: displayHealth(connection.state),
+          lastSuccessAt: connection.state.lastSuccessAt,
+          rateLimitedUntil: connection.state.rateLimitedUntil ?? null,
+        }))}
       />
     );
   } else {

@@ -553,7 +553,7 @@ export function registerCustomApiBuilderRoutes(
         {
           schema: routeSchema({
             summary:
-              "The connections of a custom API definition, with their pinned version and whether a newer one is available",
+              "The connections of a custom API definition, each as the connection list shows it (state included), with its pinned version and environment and whether a newer version is available",
             tags: TAGS,
             response: customApiDefinitionConnectionsResponseSchema,
             errors: [403, 404],

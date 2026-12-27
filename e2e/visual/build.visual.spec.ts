@@ -217,7 +217,7 @@ test("the build seed is the same twice", async ({ page }) => {
   expect(first.dashboards.archived).not.toBeNull();
 });
 
-// Themes (Task 19): the seeded custom theme "Signal" (from netrics Dark,
+// Themes: the seeded custom theme "Signal" (from netrics Dark,
 // shown by Brand) above the five built-ins, each card's picture the
 // theme's sample slide (ThemePreview, as it is).
 test.describe("themes", () => {
@@ -239,7 +239,7 @@ test.describe("themes", () => {
   });
 });
 
-// Screens (Task 10): the seed's five screens, the revoked one only under
+// Screens: the seed's five screens, the revoked one only under
 // its tile, so four rows under All: two TVs on Lobby (one online, one
 // offline for three days), the iPad last opened an hour ago on a
 // dashboard with a long name, and the wall screen with a long name fixed
@@ -272,7 +272,7 @@ test.describe("screens", () => {
   });
 });
 
-// Goals (Task 18): the seeded goals (reached, in progress, no data, and an
+// Goals: the seeded goals (reached, in progress, no data, and an
 // amount goal in EUR with a country filter) as a table with progress bars;
 // and that amount goal's flyout, open (`layer`), its currency and filter
 // value read from the metric routes.
@@ -315,7 +315,7 @@ test.describe("goals", () => {
   });
 });
 
-// Screen flyout (Task 11). Opened as the page opens it, unscrolled (it
+// Screen flyout. Opened as the page opens it, unscrolled (it
 // starts on itself, not in a field), the day each screen was paired
 // masked (the seed's own day):
 // - "screen-flyout", at phone and laptop: the flyout's main case, the
@@ -399,7 +399,7 @@ test.describe("screen-flyout-scoped", () => {
   );
 });
 
-// Dashboards (Task 13): the project's dashboards as cards, last changed
+// Dashboards: the project's dashboards as cards, last changed
 // first: Lobby on two screens, Sales on one (fixed to a country), Brand on
 // none since its screen was revoked, the swapped copy of the updated
 // install, the iPad's long-named one, the template install with an update
@@ -525,7 +525,7 @@ test.describe("dashboards", () => {
   });
 });
 
-// The template update's Review step (Task 27): the App portfolio with an
+// The template update's Review step: the App portfolio with an
 // update (seed `installs: ["update"]`) at its update page, nothing decided
 // yet: the frame with its Stepper on Review, the summary line, "Remove all
 // suggested" and "Keep all", one Card per record (the dashboard's conflict
@@ -559,7 +559,7 @@ test.describe("update-review", () => {
   });
 });
 
-// Pairing a screen (Task 12). The code in each is the tests' obviously
+// Pairing a screen. The code in each is the tests' obviously
 // fake fixture code, and the API's pairing answers are stood in for
 // (fakePairing), so no state pairs a real screen or meets the pairing
 // rate limit:
@@ -679,7 +679,7 @@ test.describe("approve", () => {
   );
 });
 
-// The template update's Publish and Switch screens steps (Task 28), from
+// The template update's Publish and Switch screens steps, from
 // the same install (seed `installs: ["update"]`) carried through the API
 // to the step shown (finishUpdate, stopped before it).
 const updatePath = (s: BuildWorkspace) =>
@@ -797,7 +797,7 @@ test.describe("update-switch", () => {
   });
 });
 
-// Theme editor (Task 20): the seeded theme "Signal" (from netrics Dark)
+// Theme editor: the seeded theme "Signal" (from netrics Dark)
 // in the editor frame, as the window shows it (the panes scroll on their
 // own).
 // - "theme-editor": clean, all pairs AA: the form (Name and Text size,
@@ -888,7 +888,7 @@ test.describe("theme-editor", () => {
   });
 });
 
-// Show on screens (Task 15), three states in ten baselines:
+// Show on screens, three states in ten baselines:
 // - "show-on-screens": Lobby's flyout opened from the list
 //   (`?onscreens=<id>`), its screens read: "Lobby entrance" (offline) and
 //   "Lobby TV" ticked, "Sales iPad" showing the long-named dashboard, and
@@ -997,7 +997,7 @@ test.describe("show-on-screens", () => {
   });
 });
 
-// Create dashboard (Task 14): the "New dashboard" flyout open over the
+// Create dashboard: the "New dashboard" flyout open over the
 // Dashboards list (the layer), unscrolled, Name first with the focus, in
 // three states and the task's 10 baselines:
 // - "dashboards-create-brand", at laptop in all three engines: Brand
@@ -1100,7 +1100,7 @@ test.describe("dashboards-create-error", () => {
   });
 });
 
-// The dashboard page (Task 16): its chrome around the surface, which is
+// The dashboard page: its chrome around the surface, which is
 // masked (its look is tv-safety's job) and left out of axe (tv.css draws
 // it in the dashboard's theme, not the admin tokens). Three states over
 // the task's 10 baselines:
@@ -1156,7 +1156,7 @@ async function openDashboardPage(
  * What axe leaves out: the slide's canvas, drawn by tv.css in the
  * dashboard's theme, not the admin tokens. The shared filter bar, the
  * slide tabs and the full screen button around the canvas are chrome
- * since stage 5 (Task 18, #1302) and are checked.
+ * since stage 5 (#1302) and are checked.
  */
 const SURFACE = ['[data-testid="dashboard-surface"] .studio-canvas'];
 
@@ -1230,7 +1230,7 @@ test.describe("dashboard-page", () => {
     });
   });
 
-  // The slide tabs (Task 18): a dashboard of three slides, the second
+  // The slide tabs: a dashboard of three slides, the second
   // hidden from screens, in screen view. The tabs row, the hidden
   // slide's second line and Full screen are pictured and checked; the
   // canvas is masked. Snapped on the surface only: the page's header
@@ -1291,7 +1291,7 @@ test.describe("dashboard-page", () => {
   });
 });
 
-// The Templates index (Task 21): "Start from a template" (five CardLinks
+// The Templates index: "Start from a template" (five CardLinks
 // with what each needs) above "Installed" (a DataTable with the status
 // of each install). `templates`: all four installs (an App portfolio up
 // to date, a Developer portfolio, one with an update available, standing
@@ -1301,7 +1301,7 @@ test.describe("dashboard-page", () => {
 // source`: a workspace with no source and nothing installed (the cards'
 // warnings and what to add first, the one line "Nothing installed
 // yet"; each card still opens its template). `templates-unread`: the
-// Developer portfolio's list cannot be read (an unreadable update row),
+// Developer portfolio's list cannot be read (an unreadable install),
 // so its banner with Try again stands above the App portfolio's row and
 // no count is given. 10 baselines.
 test.describe("templates", () => {
@@ -1370,19 +1370,16 @@ test.describe("templates", () => {
         (s) => `/workspaces/${s.workspaceId}/templates`,
         { installs: ["stores", "developer"] },
       );
-      // An update row whose drafts are not a list: the server cannot list
-      // the Developer portfolio's installs (503; one row takes the whole
-      // list down: #1306).
+      // An install whose stored result is not an object: the server
+      // cannot list the Developer portfolio's installs (503).
       const { default: postgres } = await import("postgres");
       const { ownerUrl } = await import("../support/owner-db.ts");
       const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
       try {
         await sql`
-          insert into data_template_updates
-            (workspace_id, request_id, from_version, to_version, decisions,
-             drafts, dashboards)
-          values (${seed.workspaceId}, ${seed.installs.developer!}, 1, 1,
-            '[]'::jsonb, '"unreadable"'::jsonb, '[]'::jsonb)`;
+          update data_template_installs set result = '"unreadable"'::jsonb
+          where workspace_id = ${seed.workspaceId}
+            and request_id = ${seed.installs.developer!}`;
       } finally {
         await sql.end({ timeout: 5 });
       }
@@ -1441,7 +1438,7 @@ test.describe("save-conflict-goal", () => {
   });
 });
 
-// The Overview (Task 17), each state in its own variants (18 baselines):
+// The Overview, each state in its own variants (18 baselines):
 // - "overview", what needs a person (every size and theme): the seed's
 //   project with its screens and an App portfolio that offers an update,
 //   and one of its sources failing (the warning banner); the cards say
@@ -1554,7 +1551,7 @@ test.describe("overview", () => {
   });
 });
 
-// The App Portfolio install wizard (Task 22), on the `storeApps` seed
+// The App Portfolio install wizard, on the `storeApps` seed
 // (two store sources of thirteen apps, a third whose setup is
 // unfinished; build-seed.ts). Seven states, 29 baselines; each but the
 // open picker with the light English phone (axe and the 320 px check)
@@ -1748,7 +1745,7 @@ test.describe("stores-wizard", () => {
   });
 });
 
-// The Developer Portfolio install wizard (Task 23): `developer-wizard-
+// The Developer Portfolio install wizard: `developer-wizard-
 // sources` (the name and four sources: Railway in the seed's project,
 // PostHog and Vercel without one, an HTTP check still being set up with
 // its reason, chip and "Finish setting up"), laptop in all three
@@ -1859,7 +1856,7 @@ test.describe("developer-wizard", () => {
   });
 });
 
-// An installed App Portfolio (Task 24): its Apps tab (the sources, one
+// An installed App Portfolio: its Apps tab (the sources, one
 // more ticked, Review changes ready) and its Identity tab (the products'
 // icon, paid or free and website, a suggested website under a row), on
 // the "stores" install with its apps (installApps). Pickers closed.
@@ -1899,7 +1896,7 @@ test.describe("installed-app-portfolio", () => {
   });
 });
 
-// A Developer Portfolio's products (Task 25), on a Developer portfolio of
+// A Developer Portfolio's products, on a Developer portfolio of
 // four sources (Railway, Vercel, HTTP checks, PostHog) with two products
 // linked through the API: "Focus" (a service, a site, a check and a
 // PostHog project) and "Blog" (a service and a site; no check, no

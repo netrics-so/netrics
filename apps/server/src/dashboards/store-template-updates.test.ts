@@ -682,6 +682,57 @@ describe("store-template updates", { timeout: TIMEOUT_MS }, () => {
       updates(v2).plan(actor(workspaceId), requestId),
     ).rejects.toThrow("store_template_baseline_unavailable");
   });
+
+  it("one unreadable update row leaves the other installs readable", async () => {
+    const { workspaceId, requestId, connections } = await installIn([
+      "google-play",
+    ]);
+    const other = randomUUID();
+    await createStoreTemplateService({
+      db,
+      registry,
+      now: () => new Date(now),
+      template: storeTemplateV1,
+    }).install(actor(workspaceId), {
+      requestId: other,
+      name: "Second portfolio",
+      connections: [connections[0]!.id],
+      groups: [],
+    });
+    // Drafts in a shape no version of the server wrote: the jsonb column
+    // has no check (#1306). Its content must not reach the answer.
+    await owner`insert into data_template_updates
+      (workspace_id, request_id, from_version, to_version, decisions,
+       drafts, dashboards)
+      values (${workspaceId}, ${requestId}, 1, 2, '[]'::jsonb,
+        ${owner.json({ stored: "unreadable-marker" })}, '[]'::jsonb)`;
+    const list = storeTemplateInstallListSchema.parse(
+      await updates().list(actor(workspaceId)),
+    );
+    expect(list.installs.map((install) => install.requestId).sort()).toEqual(
+      [requestId, other].sort(),
+    );
+    const broken = list.installs.find((i) => i.requestId === requestId)!;
+    expect(broken).toMatchObject({
+      unreadable: true,
+      openUpdate: null,
+      lastUpdate: null,
+      name: "App portfolio",
+    });
+    const readable = list.installs.find((i) => i.requestId === other)!;
+    expect(readable).not.toHaveProperty("unreadable");
+    expect(readable).toMatchObject({ name: "Second portfolio" });
+    expect(JSON.stringify(list)).not.toContain("unreadable-marker");
+    // Closed, it is the install's last update (no open one): reported the
+    // same way, not read.
+    await owner`update data_template_updates set closed_at = now()
+      where request_id = ${requestId}`;
+    expect(
+      (await updates().list(actor(workspaceId))).installs.find(
+        (i) => i.requestId === requestId,
+      ),
+    ).toMatchObject({ unreadable: true, openUpdate: null, lastUpdate: null });
+  });
 });
 
 type Decisions = {

@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   count,
   countDistinct,
   desc,
@@ -10,12 +11,15 @@ import {
   max,
   ne,
   sql,
+  type SQL,
 } from "drizzle-orm";
 
 import {
   nextDueAfterIntervalChange,
   type FreshnessExpectation,
 } from "@netrics/domain";
+
+import type { PgColumn } from "drizzle-orm/pg-core";
 
 import type { Transaction } from "./context.js";
 import * as schema from "./schema.js";
@@ -215,6 +219,40 @@ export async function listConnections(
   /** Narrows to a project (#572); absent: the full list. */
   filter: ProjectFilter = {},
 ): Promise<ConnectionWithState[]> {
+  return selectConnections(
+    tx,
+    workspaceId,
+    projectFilterSql(schema.connections.projectId, workspaceId, filter),
+    [schema.connections.createdAt],
+  );
+}
+
+/**
+ * The connections pinned to a version of one custom API definition (#1161),
+ * with their state, by name: what the definition's Connections tab lists.
+ */
+export async function listCustomApiDefinitionConnectionsWithState(
+  tx: Transaction,
+  workspaceId: string,
+  definitionId: string,
+): Promise<ConnectionWithState[]> {
+  return selectConnections(
+    tx,
+    workspaceId,
+    eq(schema.customApiDefinitionVersions.definitionId, definitionId),
+    [
+      asc(sql`lower(${schema.connections.name})`),
+      asc(schema.connections.createdAt),
+    ],
+  );
+}
+
+async function selectConnections(
+  tx: Transaction,
+  workspaceId: string,
+  where: SQL | undefined,
+  orderBy: (SQL | PgColumn)[],
+): Promise<ConnectionWithState[]> {
   const rows = await tx
     .select({
       row: schema.connections,
@@ -242,10 +280,10 @@ export async function listConnections(
       and(
         eq(schema.connections.workspaceId, workspaceId),
         notDraftConnection(),
-        projectFilterSql(schema.connections.projectId, workspaceId, filter),
+        where,
       ),
     )
-    .orderBy(schema.connections.createdAt);
+    .orderBy(...orderBy);
   return rows.map(({ pin, ...rest }) => ({
     ...rest,
     customApi: connectionCustomApi(rest.row.customApiEnvironmentId, pin),

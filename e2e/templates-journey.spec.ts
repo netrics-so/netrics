@@ -23,7 +23,7 @@ import { seedBuildWorkspace } from "./visual/build-seed.ts";
 import { expectNoHorizontalOverflow } from "./visual/variants.ts";
 
 /**
- * The Templates index (stage 3, plan Task 21; spec "Templates"): the menu
+ * The Templates index (stage 3; spec "Templates"): the menu
  * item opens `…/templates` and stays marked on the template pages below
  * Dashboards; the cards start each template (App Portfolio and Developer
  * Portfolio at their pages, Overview, Brand and Blank in the create
@@ -49,19 +49,17 @@ async function openTemplates(page: Page, workspaceId: string) {
 
 /**
  * Makes the Developer Portfolio's install list unreadable for this
- * workspace: an update row whose stored drafts are not a list, which the
- * server's list fails on (503; that one row takes the whole list down:
- * #1306). The App Portfolio's list is untouched.
+ * workspace: the install's stored result is not an object, which the
+ * server's list fails on (503) when it reads the install's items. The App
+ * Portfolio's list is untouched. (An unreadable update row no longer
+ * does: the list leaves that install's updates out, #1306.)
  */
 async function breakDeveloperList(workspaceId: string, requestId: string) {
   const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
   try {
     await sql`
-      insert into data_template_updates
-        (workspace_id, request_id, from_version, to_version, decisions,
-         drafts, dashboards)
-      values (${workspaceId}, ${requestId}, 1, 1, '[]'::jsonb,
-        '"unreadable"'::jsonb, '[]'::jsonb)`;
+      update data_template_installs set result = '"unreadable"'::jsonb
+      where workspace_id = ${workspaceId} and request_id = ${requestId}`;
   } finally {
     await sql.end({ timeout: 5 });
   }
@@ -219,7 +217,7 @@ test("an installed row opens its page; its menu's Review update opens the update
   await expect(page).toHaveURL(url(templatesHref(ws)));
 });
 
-test('with the developer list failing (an unreadable update row) the banner says so and "Nothing installed yet" is not shown', async ({
+test('with the developer list failing (an unreadable install) the banner says so and "Nothing installed yet" is not shown', async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -277,7 +275,7 @@ test("a viewer sees the install cards disabled with the reason", async ({
   await expectNoHorizontalOverflow(page);
 
   // The App Portfolio's wizard by its URL: the reason, not a form that
-  // fails when sent (plan Task 22), and the way back to Templates.
+  // fails when sent, and the way back to Templates.
   await gotoReady(page, appPortfolioHref(ws));
   const states = (locale === "de" ? workspaceDe : workspaceEn).workspace
     .routeStates;
@@ -288,7 +286,7 @@ test("a viewer sees the install cards disabled with the reason", async ({
   await expect(
     page.getByTestId("content").getByRole("link", { name: states.back }),
   ).toHaveAttribute("href", templatesHref(ws));
-  // The Developer Portfolio's wizard (plan Task 23) alike.
+  // The Developer Portfolio's wizard alike.
   await gotoReady(page, developerPortfolioHref(ws));
   await expect(
     page.getByRole("heading", { level: 1, name: states.noAccessTitle }),
@@ -318,7 +316,7 @@ test("a workspace without a source: each card says what it needs and still opens
   await expect(page.getByText($.p.empty)).toBeVisible();
   await expect($.table).toHaveCount(0);
 
-  // The App Portfolio's wizard (plan Task 22): its first step says what
+  // The App Portfolio's wizard: its first step says what
   // it needs, how to come back, and leads on to Add source.
   await hydrated(stores);
   await stores.click();
@@ -336,7 +334,7 @@ test("a workspace without a source: each card says what it needs and still opens
   await addSource.click();
   await expect(page).toHaveURL(url(addSourceHref(workspaceId)));
 
-  // The Developer Portfolio's wizard (plan Task 23): its first step
+  // The Developer Portfolio's wizard: its first step
   // says what it reads and how to come back, and leads to Add source.
   await openTemplates(page, workspaceId);
   const developer = $.card($.titles.developer);

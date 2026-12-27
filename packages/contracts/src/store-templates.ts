@@ -229,6 +229,12 @@ export const storeTemplateInstallListSchema = z.object({
        * back, and swapped again after a swap back.
        */
       lastUpdate: storeTemplateUpdateSchema.nullable(),
+      /**
+       * An update of this install is stored in a shape this server cannot
+       * read (#1306): `openUpdate` and `lastUpdate` are null then, and the
+       * other installs are listed as usual. Absent when every update reads.
+       */
+      unreadable: z.literal(true).optional(),
     }),
   ),
 });

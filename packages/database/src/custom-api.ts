@@ -513,49 +513,6 @@ export async function listCustomApiDefinitionVersionHashes(
     .orderBy(asc(versions.version));
 }
 
-export interface CustomApiDefinitionConnectionRow {
-  id: string;
-  name: string;
-  environmentId: string;
-  version: number;
-}
-
-/** The workspace's connections pinned to any version of the definition (drafts aside). */
-export async function listCustomApiDefinitionConnections(
-  tx: Transaction,
-  workspaceId: string,
-  definitionId: string,
-): Promise<CustomApiDefinitionConnectionRow[]> {
-  const rows = await tx
-    .select({
-      id: connections.id,
-      name: connections.name,
-      environmentId: connections.customApiEnvironmentId,
-      version: versions.version,
-    })
-    .from(connections)
-    .innerJoin(
-      versions,
-      and(
-        eq(versions.id, connections.customApiDefinitionVersionId),
-        eq(versions.workspaceId, connections.workspaceId),
-      ),
-    )
-    .where(
-      and(
-        eq(connections.workspaceId, workspaceId),
-        eq(versions.workspaceId, workspaceId),
-        eq(versions.definitionId, definitionId),
-        ne(connections.status, "draft"),
-      ),
-    )
-    .orderBy(asc(sql`lower(${connections.name})`), asc(connections.createdAt));
-  return rows.map((row) => ({
-    ...row,
-    environmentId: row.environmentId ?? "",
-  }));
-}
-
 // ------------------------------------------------------------------ drafts
 
 /**

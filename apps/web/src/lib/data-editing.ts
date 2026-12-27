@@ -13,6 +13,7 @@ import {
   type DataField,
   type DataType,
 } from "@netrics/domain";
+import { MANUAL_KEY_ERROR_CODES } from "@netrics/contracts";
 import { ApiError } from "./api";
 import { ZodError } from "zod";
 import { randomUuid } from "./uuid";
@@ -102,6 +103,26 @@ export function dataErrorKey(error: unknown) {
       ? error.code
       : "";
   return dataErrorCodeKey(code);
+}
+/**
+ * A manual table's key the API refused (#1170): an empty key value
+ * (`data_key_invalid`) or one two rows share (`data_key_not_unique`), with
+ * the key field and the shared value. Null for every other error; those
+ * read through dataErrorKey, as the previous web app reads these too.
+ */
+export function manualKeyRefusal(
+  error: unknown,
+):
+  | { kind: "empty"; fieldId: string }
+  | { kind: "shared"; fieldId: string; value: string }
+  | null {
+  if (!(error instanceof ApiError) || !error.details.fieldId) return null;
+  const { fieldId, value } = error.details;
+  if (error.code === MANUAL_KEY_ERROR_CODES.invalid)
+    return { kind: "empty", fieldId };
+  if (error.code === MANUAL_KEY_ERROR_CODES.notUnique && value !== undefined)
+    return { kind: "shared", fieldId, value };
+  return null;
 }
 export interface DataErrorLocation {
   nodeId?: string;

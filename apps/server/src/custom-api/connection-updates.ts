@@ -40,7 +40,7 @@ import {
   findConnection,
   findCustomApiDefinition,
   insertAuditEvent,
-  listCustomApiDefinitionConnections,
+  listCustomApiDefinitionConnectionsWithState,
   lockConnectionOAuth,
   resetConnectionAuth,
   schema,
@@ -54,7 +54,10 @@ import {
 import type { Locale } from "@netrics/domain";
 import { and, eq, sql } from "drizzle-orm";
 
-import { presentConnectionDetail } from "../connections/present.js";
+import {
+  presentConnection,
+  presentConnectionDetail,
+} from "../connections/present.js";
 import {
   decryptCredentials,
   encryptCredentials,
@@ -851,7 +854,10 @@ export function createCustomApiConnectionUpdateService(deps: {
           definitionId,
         );
         if (!found) return fail(404, "custom_api_definition_not_found");
-        const rows = await listCustomApiDefinitionConnections(
+        // As the connection list shows each (state included, #1161), with
+        // the pinned version and environment; RLS and the workspace and
+        // definition predicates keep it to this definition's connections.
+        const rows = await listCustomApiDefinitionConnectionsWithState(
           tx,
           actor.workspaceId,
           definitionId,
@@ -859,10 +865,19 @@ export function createCustomApiConnectionUpdateService(deps: {
         return {
           ok: true,
           value: {
-            connections: rows.map((row) => ({
-              ...row,
-              updateAvailable: row.version < found.definition.currentVersion,
-            })),
+            connections: rows.flatMap((loaded) => {
+              const pin = loaded.customApi;
+              if (!pin) return [];
+              return [
+                {
+                  ...presentConnection(deps.registry, loaded, actor.locale),
+                  environmentId: pin.environmentId,
+                  version: pin.version,
+                  updateAvailable:
+                    pin.version < found.definition.currentVersion,
+                },
+              ];
+            }),
           },
         };
       });
