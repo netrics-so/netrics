@@ -1,13 +1,9 @@
 "use client";
 
-import { useCallback } from "react";
-
 import type { IssueListItem } from "@netrics/ui/components/issue-list";
 import { WIDGET_TYPES } from "@netrics/domain";
 
 import { formulaDraftKey } from "@/lib/studio-document";
-
-import { useUnfinishedRegistry } from "../context/studio-context";
 
 /*
  * The Studio's unfinished texts (spec "Validation by state", my call 24):
@@ -58,8 +54,6 @@ export type UnfinishedText = {
 export type UnfinishedTexts = {
   set(entry: UnfinishedText): void;
   clear(key: string): void;
-  /** Every entry of a widget (it was removed for good). */
-  clearWidget(widgetId: string): void;
   readonly items: readonly UnfinishedText[];
   /** Called on every change; returns the unsubscribe. */
   subscribe(listener: () => void): () => void;
@@ -94,10 +88,6 @@ export function unfinishedTexts(): UnfinishedTexts {
     clear(key) {
       if (items.some((item) => item.key === key))
         change(items.filter((item) => item.key !== key));
-    },
-    clearWidget(widgetId) {
-      if (items.some((item) => item.widgetId === widgetId))
-        change(items.filter((item) => item.widgetId !== widgetId));
     },
     get items() {
       return items;
@@ -175,25 +165,4 @@ export function unfinishedIssues(
       }),
     ...(item.fieldId ? { target: item.fieldId } : {}),
   }));
-}
-
-/**
- * A field's handle on the registry: `report(entry)` holds its unfinished
- * text (call it with every change of the text, synchronously), `null`
- * clears it. Unmounting keeps it: the text stays held until the field
- * clears it or its widget goes. Outside the Studio it does nothing.
- */
-export function useUnfinishedText(key: string): {
-  report(entry: Omit<UnfinishedText, "key"> | null): void;
-} {
-  const registry = useUnfinishedRegistry();
-  const report = useCallback(
-    (entry: Omit<UnfinishedText, "key"> | null) => {
-      if (!registry) return;
-      if (entry) registry.set({ ...entry, key });
-      else registry.clear(key);
-    },
-    [registry, key],
-  );
-  return { report };
 }
