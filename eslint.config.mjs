@@ -333,19 +333,6 @@ const noNavigatorClipboard = {
 };
 
 /**
- * The parts of apps/web not rebuilt on @netrics/ui yet (milestone 18):
- * their pages keep the old CSS and may still use raw values. Everything
- * else in apps/web/src gets the token-only rules below. Each stage of the
- * redesign removes the folders it rebuilds from this list; stage 5 ends
- * with it empty. Never add a folder to it for new code.
- */
-export const LEGACY_WEB = [
-  // Nothing of a workspace's pages is left: the Build area was rebuilt in
-  // stage 3, the Studio's route in stage 5 (Task 7; TV mode's boundaries
-  // moved to tv/, a dashboard surface below).
-];
-
-/**
  * What TV mode, kiosks and the Studio canvas draw (tv.css, ADR 0018): not
  * part of the admin redesign, so not under its token rules, for good.
  */
@@ -374,7 +361,7 @@ export const DASHBOARD_SURFACES_WEB = [
 
 /**
  * New admin code uses the semantic tokens of @netrics/ui (tokens.css, ADR
- * 0033): the package itself, and all of apps/web/src but the legacy and
+ * 0033): the package itself, and all of apps/web/src but the
  * dashboard-surface parts above.
  */
 export const TOKEN_ONLY_FILES = [
@@ -383,7 +370,6 @@ export const TOKEN_ONLY_FILES = [
   "apps/web/src/**/*.{ts,tsx}",
 ];
 const TOKEN_ONLY_IGNORES = [
-  ...LEGACY_WEB,
   ...DASHBOARD_SURFACES_WEB,
   // Catalogs: text ("Enter a colour like #7aa2f7"), not styling.
   "apps/web/src/messages/**",
@@ -488,7 +474,7 @@ function webSyntaxBlocks() {
       ["apps/web/src/lib/api-fetch.ts", "apps/web/src/**/*.test.ts"],
       ts,
     ),
-    // The token rules on top, outside the legacy and dashboard parts.
+    // The token rules on top, outside the dashboard parts.
     web(
       ["apps/web/src/**/*.tsx"],
       ["apps/web/src/**/*.test.tsx", ...TOKEN_ONLY_IGNORES],
@@ -605,7 +591,7 @@ const layering = [
   //   same-origin relative paths; no cookie header is built (#770);
   // - components (.tsx) have no hard-coded UI text (ADR 0016) and format
   //   with the viewer's locale; helpers (.ts) format with the caller's;
-  // - outside the legacy and dashboard-surface parts: tokens only.
+  // - outside the dashboard-surface parts: tokens only.
   // Component tests stand in for the browser and may spell a cookie
   // header; the API helper may read NETRICS_API_URL and the cookie.
   ...webSyntaxBlocks(),

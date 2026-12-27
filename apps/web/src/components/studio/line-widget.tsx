@@ -284,7 +284,7 @@ export function LineChartSvg({
       {geometry.last ? (
         <>
           {/* The last point's pulse: a ring growing 21 units out from the
-              dot and fading (on player slides only, see globals.css). */}
+              dot and fading (on player slides only, see tv.css). */}
           <circle
             className="sw-line-pulse"
             cx={geometry.last.x}

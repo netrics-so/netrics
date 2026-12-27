@@ -53,15 +53,15 @@ New admin UI is built only from `@netrics/ui` (`packages/ui`, ADR 0033):
 its components, tokens and Tailwind theme. Pages do not restyle components
 locally and add no page CSS; a missing component or variant is added to
 the package and its gallery first. `packages/ui/README.md` has the rules,
-the token list and how to add a component. What is left of the old CSS,
-in `globals.css`, goes in stage 6 of milestone 18 (the folder
-`apps/web/src/app/styles/` went in stage 5); TV mode, kiosks and the
+the token list and how to add a component. No old admin CSS is left:
+what a dashboard surface still read of `globals.css` moved to `tv.css`
+and the file went in stage 6 of milestone 18 (the folder
+`apps/web/src/app/styles/` in stage 5); TV mode, kiosks and the
 Studio canvas keep `tv.css` and are not touched; the one exception, the
 Studio's editing overlay and its root entry (stage 5), is stated in
 `docs/superpowers/specs/2026-12-23-web-ui-studio-design.md`. Lint holds
 all of `apps/web/src` to the tokens except the dashboard surfaces listed
-in `DASHBOARD_SURFACES_WEB` (`LEGACY_WEB` is empty since stage 5;
-`eslint.config.mjs`).
+in `DASHBOARD_SURFACES_WEB` (`eslint.config.mjs`).
 Every dirty editor registers a leave guard (`lib/leave-guard.ts`); a
 flyout does it through `GuardedFlyout`, and a form in a flyout takes its
 lifecycle from `components/form-flyout.tsx` (a new form per opening, the

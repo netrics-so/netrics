@@ -10,9 +10,10 @@
  * the dark block exactly (tokens.test.ts checks this).
  *
  * Every block is :root[data-theme…] (specificity 0,2,0), never bare :root:
- * the old globals.css defines some of the same names (--accent, --surface,
- * --radius-card, --radius-control) on :root, and these must win whatever
- * order the two stylesheets load in. Later blocks override earlier ones of
+ * the app's tv.css declares the dashboard surfaces' old tokens on :root
+ * (the old admin CSS had some of the same names: --accent, --surface,
+ * --radius-card, --radius-control), and these must win whatever order the
+ * stylesheets load in. Later blocks override earlier ones of
  * the same specificity, so the order below matters: light, dark, system
  * dark, reduced motion.
  *

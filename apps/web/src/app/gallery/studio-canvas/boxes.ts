@@ -111,7 +111,8 @@ export const HARNESS_BOXES: Record<HarnessBoxId, HarnessBox> = {
     window: WALL,
     ground: STUDIO_PAPER,
     layer: CONTENT,
-    // `.device-frame--phone` (globals.css) as the measured preview sized it.
+    // `.device-frame--phone` (the old admin CSS) as the measured preview
+    // sized it.
     frame: {
       left: 760.84375,
       top: 258.4375,

@@ -4,7 +4,7 @@ import { sep } from "node:path";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { LEGACY_WEB, SHADOW_TOKENS } from "./eslint.config.mjs";
+import { SHADOW_TOKENS } from "./eslint.config.mjs";
 
 // The package layering rule in eslint.config.mjs (#39), exercised on source
 // text placed in each package.
@@ -241,10 +241,9 @@ describe("secure-context-only browser APIs (#993)", () => {
 });
 
 // New admin code uses the tokens of @netrics/ui (ADR 0033): the package
-// and all of apps/web/src but its legacy and dashboard-surface parts
-// (LEGACY_WEB, DASHBOARD_SURFACES_WEB in eslint.config.mjs), which each
-// stage of the redesign shrinks.
-describe("tokens only, outside the legacy parts", () => {
+// and all of apps/web/src but its dashboard-surface parts
+// (DASHBOARD_SURFACES_WEB in eslint.config.mjs).
+describe("tokens only, outside the dashboard surfaces", () => {
   async function tokenErrors(filePath: string, source: string) {
     const [result] = await eslint.lintText(source, { filePath });
     return (result?.messages ?? [])
@@ -453,12 +452,9 @@ describe("tokens only, outside the legacy parts", () => {
   });
 
   it.each([
-    // Each path LEGACY_WEB lists, unescaped, while there is one: stage 5
-    // takes them off one by one.
-    ...LEGACY_WEB.map((path) => path.replaceAll("\\", "")),
     "apps/web/src/components/studio/x.ts",
     "apps/web/src/messages/settings/en.ts",
-  ])("leaves the legacy, dashboard and catalog file %s alone", async (file) => {
+  ])("leaves the dashboard and catalog file %s alone", async (file) => {
     expect(await tokenErrors(file, 'export const a = "#fff";\n')).toEqual([]);
   });
 
@@ -493,14 +489,9 @@ describe("tokens only, outside the legacy parts", () => {
       .filter((file) => file.endsWith(".css"))
       .map((file) => file.split(sep).join("/"))
       .sort();
-    // The old CSS shrinks page by page (milestone 18); nothing is added.
+    // The old admin CSS is gone (milestone 18); nothing is added.
     expect(sheets).toEqual(
-      [
-        "app/admin.css",
-        "app/gallery/gallery.css",
-        "app/globals.css",
-        "app/tv.css",
-      ].sort(),
+      ["app/admin.css", "app/gallery/gallery.css", "app/tv.css"].sort(),
     );
   });
 });

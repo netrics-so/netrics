@@ -77,10 +77,9 @@ branch takes `main` at least at every stage boundary.
 
 Issues for stages 2 to 6 are filed when each stage is designed.
 
-Lint holds every page to the tokens of `@netrics/ui` except the legacy
-folders and files listed one by one in `LEGACY_WEB` (`eslint.config.mjs`).
-Each stage removes the folders it rebuilds from that list; stage 5 ends
-with it empty. A new folder is covered without being added anywhere.
+Lint holds every page to the tokens of `@netrics/ui` except the
+dashboard surfaces (`DASHBOARD_SURFACES_WEB`, `eslint.config.mjs`). A new
+folder is covered without being added anywhere.
 
 ## Issues, stage 1
 

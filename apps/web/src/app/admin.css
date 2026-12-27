@@ -1,9 +1,8 @@
 /*
  * The admin interface's stylesheet (ADR 0033): Tailwind with the theme of
- * @netrics/ui, for the whole app (app/layout.tsx). What is left of the old
- * CSS is in globals.css, which loads after this (stage 6 removes it); the
- * dashboard surfaces keep theirs in tv.css, which loads last and takes
- * Tailwind's reset back inside them.
+ * @netrics/ui, for the whole app (app/layout.tsx). The dashboard surfaces
+ * keep theirs in tv.css, which loads after this and takes Tailwind's reset
+ * back inside them.
  */
 
 @import "tailwindcss";

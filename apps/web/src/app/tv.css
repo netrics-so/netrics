@@ -2,9 +2,9 @@
  * The dashboard surfaces' stylesheet (ADR 0033, web UI redesign): TV mode,
  * the browser kiosk, the slide player and screen, the Studio canvas, the
  * scroll view, theme previews and device screens. It holds every rule
- * those surfaces used from the old admin stylesheets, so the admin CSS
- * can be deleted page by page without reaching them; the tv-safety visual
- * check proves it.
+ * those surfaces used from the old admin stylesheets, which were deleted
+ * page by page without reaching them; the tv-safety visual check proved
+ * each step.
  *
  * Kept apart from the admin:
  * - rules on the surfaces' own classes (.tv-*, .kiosk-*, .studio-*, .sw-*,
@@ -15,9 +15,12 @@
  *   surface is what it was;
  * - the old Signal tokens (--text, --accent, --surface, …) and the old body
  *   text settings are declared on the outermost surface root, so the
- *   admin's new tokens (same names, other values) and fonts stop there.
+ *   admin's new tokens (same names, other values) and fonts stop there;
+ * - the last rules of globals.css a surface or TV mode's loading state
+ *   read, moved unchanged into the section "Moved from globals.css",
+ *   which is not limited to a root.
  *
- * Load it after admin.css and globals.css (app/layout.tsx). The roots:
+ * Load it after admin.css (app/layout.tsx). The roots:
  * .tv, .screen-rotation, .slide-screen, .kiosk-scroll, .kiosk-message,
  * .play-mode, .slide-player, .studio-canvas, .editor-canvas, .scroll-view,
  * .theme-preview and .device-screen. The Studio's editing overlay left

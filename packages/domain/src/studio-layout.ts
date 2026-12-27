@@ -1105,7 +1105,7 @@ export function tableLayout(input: TableLayoutInput): TableLayout {
 
 /**
  * A measure widget's sizes in units, as both renderers draw it (`.sw-measure`
- * in the web's globals.css, `MeasureWidgetView` on tvOS): the title (36,
+ * in the web's tv.css, `MeasureWidgetView` on tvOS): the title (36,
  * semibold, at most two lines), a 12 unit gap between its parts, the table's
  * rows (28 with 10 units of padding above and below and a hairline, the
  * column heads the same) and the footer lines (24; the freshness line at

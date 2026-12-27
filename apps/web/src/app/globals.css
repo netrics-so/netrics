@@ -1,6 +1,0 @@
-/* ─── Signal tokens (ADR 0018 section 2) ────────────────────────────────
-
-   The admin is light: warm paper, white surfaces, one teal accent. No admin
-   rule hard-codes a colour; it uses these. TV surfaces (.tv, kiosk, slide
-   player and screen, Studio canvas, scroll view, theme previews) keep the
-   dashboard theme's --t-* tokens and stay dark (see "TV surfaces" below). */
