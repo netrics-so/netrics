@@ -6311,6 +6311,27 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests: rate_limited (too many confirmations from this client address; Retry-After says when to try again)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Too many requests: rate_limited (too many confirmations from this client address; Retry-After says when to try again)"
+                }
+              }
+            }
           }
         }
       }

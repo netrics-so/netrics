@@ -84,12 +84,11 @@ export function createLoggingMailer(logger: FastifyBaseLogger): Mailer {
  * send (and to log) the secret link, so the request fails visibly instead.
  */
 export function createUnavailableMailer(logger: FastifyBaseLogger): Mailer {
-  const refuse =
-    (kind: string) =>
-    async ({ to }: LinkEmail) => {
-      logger.warn({ to }, `email not sent (${kind}): SMTP not configured`);
-      throw new EmailNotConfiguredError();
-    };
+  const refuse = (kind: string) => async (_email: LinkEmail) => {
+    // Neither the link nor the recipient: an address is personal data.
+    logger.warn({ kind }, `email not sent (${kind}): SMTP not configured`);
+    throw new EmailNotConfiguredError();
+  };
   return {
     delivers: false,
     sendVerificationEmail: refuse("verification"),
@@ -103,6 +102,28 @@ export interface SmtpMailerOptions {
   /** SMTP URL, or a prebuilt transport (tests). */
   transport: string | Transporter;
   logger: FastifyBaseLogger;
+}
+
+/**
+ * What a log line may say about a failed SMTP send: nodemailer's error code
+ * (e.g. "EAUTH", "ECONNECTION", "EENVELOPE"), the SMTP reply code and the
+ * command that failed. None of them names the recipient.
+ */
+function smtpFailure(error: unknown): {
+  code?: string;
+  responseCode?: number;
+  command?: string;
+} {
+  if (typeof error !== "object" || error === null) {
+    return {};
+  }
+  const { code, responseCode, command } = error as Record<string, unknown>;
+  return {
+    ...(typeof code === "string" ? { code } : {}),
+    ...(typeof responseCode === "number" ? { responseCode } : {}),
+    // "RCPT TO" names the command only; nodemailer keeps the address out.
+    ...(typeof command === "string" ? { command } : {}),
+  };
 }
 
 export function createSmtpMailer(options: SmtpMailerOptions): Mailer {
@@ -121,9 +142,11 @@ export function createSmtpMailer(options: SmtpMailerOptions): Mailer {
         html: email.html,
       });
     } catch (error) {
-      // Log the failure without the message body (it contains the link).
+      // Log the failure without the message body (it contains the link)
+      // and without the recipient (personal data). The SMTP server's own
+      // message often quotes the recipient, so only its codes are kept.
       options.logger.error(
-        { to, err: error instanceof Error ? error.message : String(error) },
+        { kind, ...smtpFailure(error) },
         `email delivery failed (${kind})`,
       );
       throw error;

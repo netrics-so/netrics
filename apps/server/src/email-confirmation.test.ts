@@ -13,6 +13,7 @@ import {
 
 import { buildApp } from "./app.js";
 import { CLOSED_AUTH_PATHS } from "./auth/closed-paths.js";
+import { EMAIL_CONFIRMATION_RATE_LIMIT } from "./auth/email-budget.js";
 import { INVITATION_TOKEN_HEADER, createAuthService } from "./auth/index.js";
 import { loadConfig } from "./env.js";
 import { VERIFICATION_TTL_SECONDS } from "./link-lifetimes.js";
@@ -714,6 +715,72 @@ describe("POST /v1/email-confirmation", () => {
   });
 });
 
+describe("POST /v1/email-confirmation's limit per client address", () => {
+  const LIMIT = EMAIL_CONFIRMATION_RATE_LIMIT.capacity;
+
+  /** A confirm call from `remoteAddress` (no proxy is trusted here). */
+  function confirmFrom(remoteAddress: string, payload: unknown) {
+    return mail.app.inject({
+      method: "POST",
+      url: "/v1/email-confirmation",
+      remoteAddress,
+      payload: payload as InjectOptions["payload"],
+    });
+  }
+
+  it("below the limit it answers as before", async () => {
+    await signUp(mail, "below-limit@example.org");
+    const token = mailedToken(mail, "below-limit@example.org");
+    for (let i = 1; i < LIMIT; i += 1) {
+      const wrong = await confirmFrom("192.0.2.61", { token: `x${i}` });
+      expect(wrong.statusCode).toBe(400);
+      expect(wrong.body).toBe('{"error":"confirmation_link_invalid"}');
+    }
+    // The last request the bucket holds.
+    const response = await confirmFrom("192.0.2.61", { token });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      confirmedEmail: "below-limit@example.org",
+      session: "none",
+    });
+    expect(response.headers["retry-after"]).toBeUndefined();
+    expect(await isConfirmed(mail, "below-limit@example.org")).toBe(true);
+  });
+
+  it("the token route answers 429 past its per-address limit", async () => {
+    await signUp(mail, "past-limit@example.org");
+    const token = mailedToken(mail, "past-limit@example.org");
+    for (let i = 0; i < LIMIT; i += 1) {
+      const wrong = await confirmFrom("192.0.2.62", { token: `x${i}` });
+      expect(wrong.statusCode).toBe(400);
+    }
+
+    const limited = await confirmFrom("192.0.2.62", { token });
+    expect(limited.statusCode).toBe(429);
+    expect(limited.body).toBe('{"error":"rate_limited"}');
+    expect(Number(limited.headers["retry-after"])).toBeGreaterThanOrEqual(1);
+    expect(limited.headers["cache-control"]).toBe("no-store");
+    expect(limited.headers["set-cookie"]).toBeUndefined();
+    // Refused before the token is read: the account stays unconfirmed.
+    expect(await isConfirmed(mail, "past-limit@example.org")).toBe(false);
+    // A body that does not parse counts and gets the same answer.
+    const raw = await mail.app.inject({
+      method: "POST",
+      url: "/v1/email-confirmation",
+      remoteAddress: "192.0.2.62",
+      headers: { "content-type": "application/json" },
+      payload: "{not json",
+    });
+    expect(raw.statusCode).toBe(429);
+    expect(raw.body).toBe('{"error":"rate_limited"}');
+
+    // Per address: another client is not limited.
+    const other = await confirmFrom("192.0.2.63", { token });
+    expect(other.statusCode).toBe(200);
+    expect(await isConfirmed(mail, "past-limit@example.org")).toBe(true);
+  });
+});
+
 describe("accepting an invitation", () => {
   async function ownerWorkspace(inst: Instance, email: string) {
     const cookie = await signUp(inst, email);
@@ -824,6 +891,30 @@ describe("accepting an invitation", () => {
 });
 
 describe("logs", () => {
+  it("a request with a token in its URL logs neither the token nor any query value", async () => {
+    const secret = "url-secret-c2VjcmV0LXRva2VuLWluLWEtdXJs";
+    const at = logs.length;
+    for (const url of [
+      `/api/auth/reset-password/${secret}?callbackURL=%2Freset-password`,
+      `/v1/invitations/${secret}`,
+      `/v1/invitations/${secret}/accept`,
+      `/health/live?token=${secret}&next=%2F`,
+    ]) {
+      await call(mail, "GET", url);
+    }
+    const lines = logs.slice(at);
+    // The requests were logged, or this proves nothing.
+    expect(
+      lines.some((line) =>
+        line.includes('"url":"/health/live?token=[redacted]&next=[redacted]"'),
+      ),
+    ).toBe(true);
+    for (const line of lines) {
+      expect(line).not.toContain(secret);
+      expect(line).not.toContain(secret.slice(12, 28));
+    }
+  });
+
   it('no log line of the whole suite holds a token, the string "confirm-email?token=" or "verify-email?token="', () => {
     const tokens = instances.flatMap((inst) =>
       inst.mails

@@ -521,6 +521,57 @@ describe("createScheduler loop", () => {
     }
   });
 
+  it("prunes confirmation mail records older than 24 hours and logs their count", async () => {
+    const now = new Date("2031-03-15T12:00:00.000Z");
+    const admin = createRawSqlClient(testDb.adminUrl, { max: 1 });
+    const lines: string[] = [];
+    const logger = pino(
+      { level: "info" },
+      { write: (line: string) => void lines.push(line) },
+    );
+    try {
+      const [user] = await admin`
+        select id from users where email = 'scheduler@example.com'`;
+      const [old] = await admin`
+        insert into email_confirmation_sends
+          (user_id, kind, client_address, created_at)
+        values (${user!.id as string}, 'send', '192.0.2.9',
+                '2031-03-14T11:00:00Z')
+        returning id`;
+      const [recent] = await admin`
+        insert into email_confirmation_sends
+          (user_id, kind, client_address, created_at)
+        values (${user!.id as string}, 'send', '192.0.2.9',
+                '2031-03-14T13:00:00Z')
+        returning id`;
+      const scheduler = createScheduler({
+        schedulerDb,
+        pollMs: 50,
+        schedulerId: "scheduler-email-sends-prune-test",
+        now: () => now,
+        logger,
+      });
+      scheduler.start();
+      try {
+        await waitFor(async () =>
+          lines.some((line) => line.includes('"pruned security records"')),
+        );
+      } finally {
+        await scheduler.stop();
+      }
+      const line = lines.find((l) => l.includes('"pruned security records"'));
+      expect(JSON.parse(line!)).toMatchObject({ emailSendsDeleted: 1 });
+      expect(line).not.toContain("192.0.2.9");
+      const rows = await admin`
+        select id from email_confirmation_sends
+        where id in (${old!.id as string}, ${recent!.id as string})`;
+      expect(rows.map((row) => row.id)).toEqual([recent!.id]);
+    } finally {
+      await admin`delete from email_confirmation_sends`;
+      await admin.end({ timeout: 5 }).catch(() => undefined);
+    }
+  });
+
   it("prunes review text older than 90 days by its clock (ADR 0019 §11)", async () => {
     const now = new Date("2031-03-15T12:00:00.000Z");
     const admin = createRawSqlClient(testDb.adminUrl, { max: 1 });

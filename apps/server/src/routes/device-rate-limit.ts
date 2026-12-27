@@ -43,10 +43,14 @@ export function createDeviceRateLimiter(
   const clock = options.clock ?? Date.now;
   const maxEntries = options.maxEntries ?? 10_000;
   const buckets = new Map<string, { tokens: number; at: number }>();
+  // A clock that goes back (a corrected system clock) refills nothing and
+  // takes nothing away: without the floor a bucket would sit below zero
+  // until the clock caught up again.
   const refill = (bucket: { tokens: number; at: number }, at: number) =>
     Math.min(
       limit.capacity,
-      bucket.tokens + ((at - bucket.at) / 1000) * limit.refillPerSecond,
+      bucket.tokens +
+        (Math.max(0, at - bucket.at) / 1000) * limit.refillPerSecond,
     );
   return (deviceId) => {
     const at = clock();

@@ -49,6 +49,7 @@ let appClient: postgres.Sql;
 let schedulerDb: PostgresJsDatabase<typeof schema & typeof authSchema>;
 let workspaceId: string;
 let authUserId: string;
+let domainUserId: string;
 
 async function auditEvent(
   createdAt: Date,
@@ -104,8 +105,23 @@ async function pairing(expiresAt: Date): Promise<string> {
   return row!.id as string;
 }
 
+/** A confirmation mail record (client IP) written at `createdAt`. */
+async function emailSend(createdAt: Date): Promise<string> {
+  const [row] = await admin`
+    insert into email_confirmation_sends
+      (user_id, kind, client_address, created_at)
+    values (${domainUserId}, 'send', '203.0.113.7',
+            ${createdAt.toISOString()}::timestamptz)
+    returning id`;
+  return row!.id as string;
+}
+
 async function ids(
-  table: "auth.session" | "auth.rate_limit" | "device_pairings",
+  table:
+    | "auth.session"
+    | "auth.rate_limit"
+    | "device_pairings"
+    | "email_confirmation_sends",
 ): Promise<string[]> {
   const rows = await admin.unsafe(`select id from ${table} order by id`);
   return rows.map((row) => row.id as string);
@@ -129,6 +145,11 @@ beforeAll(async () => {
   await admin`
     insert into auth.user (id, name, email, updated_at)
     values (${authUserId}, 'U', 'u@example.com', now())`;
+  const [user] = await admin`
+    insert into users (auth_user_id, email, display_name)
+    values (${authUserId}, 'u@example.com', 'U')
+    returning id`;
+  domainUserId = user!.id as string;
 }, TEST_DATABASE_SETUP_TIMEOUT_MS);
 
 afterAll(async () => {
@@ -143,6 +164,7 @@ beforeEach(async () => {
   await admin`delete from auth.rate_limit`;
   await admin`delete from device_pairings`;
   await admin`delete from devices`;
+  await admin`delete from email_confirmation_sends`;
 });
 
 describe("pruneSecurityRecords", () => {
@@ -263,6 +285,20 @@ describe("pruneSecurityRecords", () => {
 
     expect(result.devicePairingsDeleted).toBe(1);
     expect(await ids("device_pairings")).toEqual([pending, justExpired].sort());
+  });
+
+  it("deletes email sends older than 24 hours and counts them; keeps younger ones", async () => {
+    await emailSend(new Date(NOW.getTime() - 2 * DAY));
+    await emailSend(new Date(NOW.getTime() - DAY - 1000));
+    const young = await emailSend(new Date(NOW.getTime() - DAY + 60_000));
+    const recent = await emailSend(new Date(NOW.getTime() - 60_000));
+
+    const result = await pruneSecurityRecords(schedulerDb, NOW);
+
+    expect(result.emailSendsDeleted).toBe(2);
+    expect(await ids("email_confirmation_sends")).toEqual(
+      [young, recent].sort(),
+    );
   });
 
   it("is callable by the scheduler role only", async () => {

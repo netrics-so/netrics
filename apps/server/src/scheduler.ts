@@ -283,8 +283,9 @@ export function createScheduler(deps: SchedulerDeps): SchedulerHandle {
         );
       }
     });
-    // Audit events after 12 months; expired sessions, rate-limit counters and
-    // pairings soon after (privacy policy; SECURITY_RETENTION).
+    // Audit events after 12 months; expired sessions, rate-limit counters,
+    // pairings and confirmation mail records (emailSendsDeleted) soon after
+    // (privacy policy; SECURITY_RETENTION). The line logs every count.
     await runTask("security_records", async () => {
       const security = await pruneSecurityRecords(
         schedulerDb,
