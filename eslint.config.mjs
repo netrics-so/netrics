@@ -506,15 +506,22 @@ function studioBoundaryBlocks() {
     },
     {
       regex:
-        "^\\.\\.?/(?:.*/)?studio-editor(?:/|$)|^@/components/studio-editor(?:/studio-editor)?$",
+        "^\\.\\.?/(?:.*/)?studio-editor(?:\\.tsx?)?(?:/|$)|^@/components/studio-editor(?:/studio-editor(?:\\.tsx?)?)?$",
       message:
         "Studio boundary: no path leaves studio-editor/ and comes back, and nothing imports studio-editor.tsx, which composes the Studio.",
     },
     {
       regex: `(?:^|/)(?:${STUDIO_TEST_HELPERS.map((helper) =>
         literal(helper.replace(/^.*\//, "").replace(/\.tsx$/, "")),
-      ).join("|")})$`,
+      ).join("|")})(?:\\.tsx?)?$`,
       message: "Studio boundary: only tests import the Studio's test helpers.",
+    },
+    {
+      // "..", "../" or "../..": an index at a folder of the Studio or at
+      // its root, which no allowlist reads.
+      regex: "^\\.\\.(?:/\\.\\.)*/?$",
+      message:
+        "Studio boundary: name the module, not a folder (no bare .. or ../..).",
     },
   ];
   const block = (files, patterns) => ({

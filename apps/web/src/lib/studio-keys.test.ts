@@ -179,7 +179,8 @@ describe("isTyping and isTypingFocus", () => {
     ]) {
       expect(isTyping(typed)).toBe(true);
       expect(isTypingFocus(typed)).toBe(true);
-    } // The editable div counts by its editable text, not as a div.
+    }
+    // The editable div counts by its editable text, not as a div.
     expect(isTyping(editable)).toBe(true);
     expect(isTypingFocus(editable)).toBe(true);
     expect(isTyping(element("div"))).toBe(false);

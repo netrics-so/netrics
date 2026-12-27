@@ -695,6 +695,26 @@ describe("the Studio's regions (studio-editor/)", () => {
     [`${se}/inspector/fields/deeper/x.tsx`, "../../../stage/stage"],
     [`${se}/newfolder/x.tsx`, "../stage/stage"],
     [`${se}/newfolder/x.tsx`, "@/components/studio-editor/shared/x"],
+    // A test helper named with its extension.
+    [`${se}/inspector/x.tsx`, "./test-studio.tsx"],
+    [`${se}/inspector/x.tsx`, "./fields/family-test-harness.tsx"],
+    [
+      `${se}/inspector/x.tsx`,
+      "@/components/studio-editor/inspector/test-studio.tsx",
+    ],
+    [`${se}/studio-editor.tsx`, "./test-hook.tsx"],
+    // Another region named with its extension.
+    [`${se}/rail/x.tsx`, "../stage/stage.tsx"],
+    [`${se}/rail/x.tsx`, "@/components/studio-editor/stage/stage.ts"],
+    [`${se}/rail/x.tsx`, "../studio-editor.tsx"],
+    [`${se}/rail/x.tsx`, "@/components/studio-editor/studio-editor.tsx"],
+    [`${se}/context/x.ts`, "../inspector/inspector.tsx"],
+    [`${se}/shared/x.ts`, "../context/studio-context.tsx"],
+    [`${se}/session/x.ts`, "../bar/studio-bar.tsx"],
+    // The studio-editor/ root by a bare path (an index there).
+    [`${se}/rail/x.tsx`, ".."],
+    [`${se}/rail/x.tsx`, "../"],
+    [`${se}/inspector/fields/x.tsx`, "../.."],
   ])("refuses %s importing %s (every spelling)", async (filePath, from) => {
     // One error per rule the path breaks (a redundant spelling into
     // another region breaks two).
@@ -731,6 +751,16 @@ describe("the Studio's regions (studio-editor/)", () => {
     expect([...STUDIO_FOLDERS].sort()).toEqual(folders);
   });
 
+  // The root holds only the composer and the test hook: a new file there
+  // (an index re-exporting a region) would sit outside every allowlist.
+  it("holds no other source file at the studio-editor/ root", () => {
+    const files = readdirSync(se, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.[cm]?[jt]sx?$/.test(entry.name))
+      .map((entry) => entry.name)
+      .sort();
+    expect(files).toEqual(["studio-editor.tsx", "test-hook.tsx"]);
+  });
+
   it("has no file deeper than the blocks reach", () => {
     const depths = readdirSync(se, { recursive: true, encoding: "utf8" })
       .filter((file) => /\.tsx?$/.test(file))
@@ -742,9 +772,11 @@ describe("the Studio's regions (studio-editor/)", () => {
   // (a dynamic import or a type query) is linted as a static import from
   // the same file.
   async function dynamicImportErrors(filePath: string, source: string) {
-    const specs = [...source.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)];
+    const specs = [
+      ...source.matchAll(/\bimport\(\s*(["'`])((?:(?!\1|\$\{).)+)\1\s*\)/g),
+    ];
     const errors = [];
-    for (const [, spec] of specs)
+    for (const [, , spec] of specs)
       errors.push(...(await layeringErrors(filePath, importing(spec!))));
     return errors;
   }
@@ -769,6 +801,12 @@ describe("the Studio's regions (studio-editor/)", () => {
         'export type T = import("@/lib/studio-document").StudioAction;\n',
       ),
     ).toEqual([]);
+    expect(
+      await dynamicImportErrors(
+        file,
+        "export const load = () => import(`../stage/stage`);\n",
+      ),
+    ).toHaveLength(1);
   });
 
   it("finds no dynamic import across the boundary in the Studio", async () => {
@@ -786,5 +824,25 @@ describe("the Studio's regions (studio-editor/)", () => {
       found.push(...errors.map((error) => `${file}: ${error.message}`));
     }
     expect(found).toEqual([]);
+  });
+
+  // The import rules cover .ts and .tsx; with allowJs on, a .js or .jsx
+  // source would be outside them.
+  const scriptSources = (files: readonly string[]) =>
+    files.filter((file) => /\.(?:[cm]?js|jsx)$/.test(file));
+
+  it("finds a .js or .jsx source among files (self-test)", () => {
+    expect(
+      scriptSources(["a/x.tsx", "a/y.js", "b/z.jsx", "c/w.mjs", "d/v.ts"]),
+    ).toEqual(["a/y.js", "b/z.jsx", "c/w.mjs"]);
+  });
+
+  it("has no .js or .jsx source file under apps/web/src", () => {
+    const files = readdirSync("apps/web/src", {
+      recursive: true,
+      encoding: "utf8",
+    }).map((file) => file.split(sep).join("/"));
+    expect(files.length).toBeGreaterThan(500);
+    expect(scriptSources(files)).toEqual([]);
   });
 });
