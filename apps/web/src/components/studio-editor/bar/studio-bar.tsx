@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Button } from "@netrics/ui/components/button";
 import {
@@ -27,7 +33,6 @@ import { ShowOnScreensFlyout } from "@/components/build/show-on-screens-flyout";
 import { useT } from "@/lib/i18n/client";
 
 import { useStudio } from "../context/studio-context";
-import { PlayMode } from "../play/play-mode";
 import { CHIP, useBarState } from "../session/use-bar-state";
 import type { UnsavedChip } from "../session/use-unsaved-work";
 import { FormatAttention } from "./format-attention";
@@ -405,35 +410,29 @@ function TemplateUpdateItem({ href }: { href: string }) {
 }
 
 /**
- * The layers the bar opens (spec "Layers"; web UI redesign, stage 5, Task
- * 19): Play, full screen, and "Show on screens", the Build area's flyout
+ * The layers the bar opens (spec "Layers"): Play, full screen, and "Show on screens", the Build area's flyout
  * with the Studio's dashboard (its saved name) and, while the draft is
  * unsaved, the line that screens show the saved version. A save there
  * reads the devices again, so the live indicator and the count follow.
  * Rendered beside the frame, not in the bar: both are portalled, and
  * events in them then bubble through no region's handlers.
  */
-export function StudioLayers() {
+export function StudioLayers({
+  play,
+}: {
+  /** Play (`StudioPlay`), mounted by the Studio. */
+  play: ReactNode;
+}) {
   const t = useT("studio.showOnScreens");
   const {
     workspaceId,
     can,
     state,
-    draft,
-    slide,
-    theme,
-    env,
-    primaryFormat,
-    draftLayouts,
-    playing,
-    setPlaying,
     assigning,
     setAssigning,
     degradable,
-    heading,
     dirty,
   } = useStudio();
-  const stopPlaying = useCallback(() => setPlaying(false), [setPlaying]);
   // The Studio's devices list failed to load: opening Show on screens
   // (which reads its own) reads it again too, so the bar's count and live
   // chip come back with it.
@@ -444,18 +443,7 @@ export function StudioLayers() {
   }, [assigning, devicesFailed, retryDevices]);
   return (
     <>
-      {playing && slide ? (
-        <PlayMode
-          document={draft}
-          tokens={theme.tokens}
-          env={env}
-          primaryFormat={primaryFormat}
-          layouts={draftLayouts}
-          startSlideId={slide.id}
-          onClose={stopPlaying}
-          returnFocusTo={heading}
-        />
-      ) : null}
+      {play}
       {can.manageDevices ? (
         <ShowOnScreensFlyout
           workspaceId={workspaceId}

@@ -137,7 +137,7 @@ const StudioContext = createContext<StudioContextValue | null>(null);
 
 /**
  * Gives the Studio's regions what they work with (StudioEditor provides
- * it). Memoised on what it holds: a value whose members are all the same
+ * it, from `useStudioValue`). Memoised on what it holds: a value whose members are all the same
  * as before keeps the context as it was, so no reader renders for it.
  */
 export function StudioProvider({
@@ -147,8 +147,11 @@ export function StudioProvider({
   value: StudioContextValue;
   children: ReactNode;
 }): ReactElement {
-  // The members in their order (always the same keys, from one object
-  // literal): the value is kept while none of them changes.
+  // The members in their order as the dependency list: always the same
+  // keys, from one object literal (`useStudioValue`), so the list keeps its
+  // length. Lint cannot check a list built at run time; the identity cases
+  // of studio-provider.test.tsx pin it (an unchanged render keeps the
+  // object, a change of one member gives a new one).
   const held = useMemo(() => value, Object.values(value));
   return <StudioContext value={held}>{children}</StudioContext>;
 }

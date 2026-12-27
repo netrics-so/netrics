@@ -24,8 +24,8 @@ function Glyph({ target }: { target: PreviewTarget }) {
 }
 
 /**
- * The stage head's format switcher (web UI redesign, stage 5, Task 11;
- * spec "Stage head"; ADR 0017 section 10, #283): the package's `Tabs`,
+ * The stage head's format switcher (spec "Stage head"; ADR 0017 section
+ * 10, #283): the package's `Tabs`,
  * one tab per target in `previewTargets()` order (the primary first, the
  * others, Phone last), each with its shape, its name and a quieter second
  * line ("Primary", "Auto", "Custom", "Scroll view"); widgets to review as
@@ -107,7 +107,7 @@ export function FormatTabs({
                       </span>
                     </span>
                     {/* Below 1,020 px one line: the canvas above the
-                        sheet keeps the height (Task 20); the words stay
+                        sheet keeps the height; the words stay
                         in the tab's name. */}
                     <span className="text-xs leading-4 font-normal text-ink-muted max-narrow:sr-only">
                       {layout}

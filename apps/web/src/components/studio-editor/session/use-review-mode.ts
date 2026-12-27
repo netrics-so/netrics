@@ -14,8 +14,7 @@ import { BREAKPOINTS, REVIEW_HEIGHT } from "@netrics/ui/lib/breakpoints";
 import { isTypingFocus } from "@/lib/studio-keys";
 
 /*
- * Review mode (spec "Phone, below 720 px: review mode"; web UI redesign,
- * stage 5, Task 20): a window narrower than 720 px or lower than 540 px
+ * Review mode (spec "Phone, below 720 px: review mode"): a window narrower than 720 px or lower than 540 px
  * shows the Studio's review mode instead of the editor. The first paint
  * is CSS (the package's `review:` variant), right on a phone; from
  * hydration on, `useReviewModeValue` decides, once per Studio, and the
@@ -58,14 +57,14 @@ const noSubscribe = () => () => {};
  * (both trees are in the page then and CSS picks). While `hold` (a dirty
  * guarded layer inside the tree shown: a flyout with typed work), the
  * mode shown stays, so that layer is never unmounted without its discard
- * question; the switch comes once it is clean or closed (fix round 2).
+ * question; the switch comes once it is clean or closed.
  * When it lets go while a field that takes typing has the focus (the
  * layer is clean again because its text was cleared to retype it), the
- * switch waits until the focus leaves that field (Task 17, fix round 3):
+ * switch waits until the focus leaves that field:
  * nothing unmounts under the person's fingers. The focus leaving is a
  * focusout, a focusin elsewhere, or the field leaving the page with its
  * layer (Enter saves and closes the flyout: browsers send no focusout for
- * a removed element), so the wait cannot stick (Task 22). A new hold ends
+ * a removed element), so the wait cannot stick. A new hold ends
  * the wait: its own release decides again.
  */
 export function useReviewModeValue(hold = false): boolean | null {

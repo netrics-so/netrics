@@ -8,7 +8,7 @@ import type {
   WorkspaceMetric,
 } from "@netrics/contracts";
 
-import type { StudioLoad } from "../../studio-editor";
+import type { StudioLoad } from "../../context/studio-load";
 import { widgetTargetId } from "../../shared/studio-targets";
 import { typeInto } from "@/test/interact";
 import { accessibleDescription, allByRole, byRole } from "@/test/roles";

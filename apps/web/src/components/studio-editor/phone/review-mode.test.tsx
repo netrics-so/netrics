@@ -18,6 +18,8 @@ import {
   textWidget,
   type,
 } from "../inspector/test-studio";
+import { mountI18n } from "@/lib/i18n/test-render";
+import { setIncoming, useIncoming } from "../context/use-pointer-store";
 
 /*
  * The phone's review mode (spec "Phone, below 720 px: review mode"; web
@@ -193,6 +195,33 @@ describe("review mode", () => {
         .value,
     ).toBe("Sales");
   });
+  it("a palette drag cut off by the switch into review mode leaves no outline for the editor shown again", async () => {
+    const resize = stubWindow(1280, 800);
+    ({ unmount } = await mountStudio(board()));
+    await settle();
+    // What the canvas's outline reads of the store, in its own tree.
+    let outline: unknown = "unread";
+    function Reader() {
+      outline = useIncoming((incoming) => incoming);
+      return null;
+    }
+    const reader = await mountI18n(<Reader />);
+    // A widget dragged from the rail over the canvas, its pointer still down.
+    await act(async () => {
+      setIncoming({
+        placement: { x: 0, y: 0, w: 4, h: 2 },
+        blocked: false,
+        label: "Column 1",
+      });
+    });
+    expect(outline).not.toBeNull();
+    // The window turns low: review mode takes the rail and its drag away.
+    await resize(1280, 500);
+    expect(note()).not.toBeNull();
+    expect(outline).toBeNull();
+    await reader.unmount();
+  });
+
   it("the focus does not vanish at the switch: the same field in the new tree, else its heading", async () => {
     const resize = stubWindow(1280, 800);
     ({ unmount } = await mountStudio(board()));

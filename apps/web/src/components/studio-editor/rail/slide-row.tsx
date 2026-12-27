@@ -151,7 +151,7 @@ export function SlideRow(props: SlideRowProps) {
           // The compact rail drags by the whole row, but not by touch,
           // which scrolls the rail: on coarse pointers the handle is a
           // strip above the thumbnail, and only it takes the touch; the
-          // row's menu sits at its end (Task 20).
+          // row's menu sits at its end.
           "@max-[159px]/stage-rail:hidden",
           "@max-[159px]/stage-rail:pointer-coarse:static @max-[159px]/stage-rail:pointer-coarse:grid @max-[159px]/stage-rail:pointer-coarse:h-10 @max-[159px]/stage-rail:pointer-coarse:w-full @max-[159px]/stage-rail:pointer-coarse:translate-y-0 @max-[159px]/stage-rail:pointer-coarse:justify-items-start @max-[159px]/stage-rail:pointer-coarse:ps-2.5",
         )}
@@ -242,7 +242,7 @@ export function SlideRow(props: SlideRowProps) {
                 "group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100 aria-expanded:opacity-100",
                 // Compact: by the context menu key and Shift+F10, and on a
                 // coarse pointer in sight at the grip strip's end, as a
-                // touch has no other way to it (Task 20).
+                // touch has no other way to it.
                 "@max-[159px]/stage-rail:hidden @max-[159px]/stage-rail:pointer-coarse:grid @max-[159px]/stage-rail:pointer-coarse:end-0 @max-[159px]/stage-rail:pointer-coarse:top-0",
               )}
             />

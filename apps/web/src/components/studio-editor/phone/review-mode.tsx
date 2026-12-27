@@ -41,9 +41,8 @@ import { DeviceScreen, PreviewScreen } from "../shared/device-screen";
 import { PageStepper, previewPageCount } from "../shared/page-stepper";
 import { SlideRowMarks, useRowLabel } from "../shared/slide-row-content";
 import { useTargetName } from "../shared/use-target-name";
-import { StudioFilterBar } from "../stage/studio-filter-bar";
 import { slideTargetId } from "../shared/studio-targets";
-import { SlideSheet } from "./slide-sheet";
+import { SlideSheet, type SlideTabSlot } from "./slide-sheet";
 
 /*
  * The Studio's review mode (spec "Phone, below 720 px: review mode"; web
@@ -391,11 +390,17 @@ function ReviewSlides({
 export function ReviewMode({
   chip,
   banner,
+  filterBar,
+  slideTab,
   className,
 }: {
   chip: UnsavedChip;
   /** The Studio's one banner (its slot under the note). */
   banner: ReactNode;
+  /** The Studio's filter bar (the stage's, handed in by the Studio). */
+  filterBar: ReactNode;
+  /** The slide sheet's Slide tab (the inspector's, handed in). */
+  slideTab: SlideTabSlot;
   className?: string;
 }) {
   const t = useT("studio.review");
@@ -421,7 +426,7 @@ export function ReviewMode({
           <span className="min-w-0">{t("note")}</span>
         </p>
         {banner}
-        <StudioFilterBar />
+        {filterBar}
         <FormatChoice />
         <ReviewPreview />
         <ReviewSlides
@@ -438,6 +443,7 @@ export function ReviewMode({
         open={sheet.open}
         onClose={() => setSheet((last) => ({ ...last, open: false }))}
         returnFocusTo={opener}
+        slideTab={slideTab}
       />
     </div>
   );

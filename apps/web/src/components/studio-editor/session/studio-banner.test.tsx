@@ -26,12 +26,16 @@ import {
   pickBanner,
   useStudioBanner,
   type BannerKind,
+  type ProblemsSlot,
 } from "./studio-banner";
+import { StudioProblems } from "../inspector/studio-problems";
 import { unfinishedTexts } from "./unfinished-texts";
 import { useStudioSave } from "./use-studio-save";
 
-// The Studio's one banner (web UI redesign, stage 5, Task 8; spec "The
-// banner slot", call 9): one at a time, by priority; a server's refusal
+/** The problems list the Studio hands the banner. */
+const problemsList: ProblemsSlot = (input) => <StudioProblems {...input} />;
+
+// The Studio's one banner (spec "The banner slot", call 9): one at a time, by priority; a server's refusal
 // in the reader's language (#24); the store-template update (11E, moved
 // here from store-update.test.tsx, its cases unchanged in meaning).
 
@@ -257,9 +261,9 @@ describe("store-template updates in the Studio (11E)", () => {
   });
 });
 
-describe("the conflict banner says what its own buttons met (review A-I1)", () => {
+describe("the conflict banner says what its own buttons met", () => {
   function Probe() {
-    return <>{useStudioBanner()}</>;
+    return <>{useStudioBanner(problemsList)}</>;
   }
   const cases = [
     {
@@ -286,7 +290,7 @@ describe("the conflict banner says what its own buttons met (review A-I1)", () =
       text: "Finish or clear “Rows”.",
     },
     {
-      // Names what to fix first (Task 8 re-review N8).
+      // Names what to fix first.
       name: "a copy refused for an unfinished text, in German",
       locale: "de",
       session: {

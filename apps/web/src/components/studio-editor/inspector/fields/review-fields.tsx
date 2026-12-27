@@ -199,7 +199,7 @@ export function HideReview({
   const source = `${shown.connectionId} ${shown.dimensions[RESOURCE_DIMENSION] ?? ""}`;
   // The outcome of the last Hide: hidden, or the request's error; it
   // stays until the next Hide, a change of the source (another connection
-  // or app shows another review, Task 22) or another widget remounts the
+  // or app shows another review) or another widget remounts the
   // group. A change of the source drops it for good, so going back to
   // the first source does not bring it back; an answer that arrives
   // after the source changed is not shown.

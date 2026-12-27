@@ -35,8 +35,8 @@ import { useElementSize, useViewportSize } from "@/lib/use-screen";
 import { DeviceScreen, PreviewScreen } from "../shared/device-screen";
 import { slideTargetId, widgetTargetId } from "../shared/studio-targets";
 
-// Device previews of the Studio (ADR 0017 section 10, #283; web UI
-// redesign, stage 5, Task 12): the draft in a format, through the real
+// Device previews of the Studio (ADR 0017 section 10, #283): the draft
+// in a format, through the real
 // renderers (SlideCanvas in screen view, ScrollView for the scroll view)
 // with live data, on the device's real screen size scaled into its
 // screen. The screen (`.device-screen` > `.device-viewport`, call 28) is

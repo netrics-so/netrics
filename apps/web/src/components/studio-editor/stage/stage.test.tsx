@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountI18n } from "@/lib/i18n/test-render";
 import { studioEn } from "@/messages/studio/en";
 
-import { StudioEditor, type StudioLoad } from "../studio-editor";
+import { StudioEditor } from "../studio-editor";
+import { type StudioLoad } from "../context/studio-load";
 import {
   click,
   keyboardFocus,

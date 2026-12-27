@@ -15,8 +15,9 @@ export type IncomingDrop = CanvasOutline;
  * drop outline on every pointer move, and only what reads it (the
  * canvas's outline, the palette) renders again; the regions that read the
  * Studio's context do not. One Studio is open at a time, so the store is
- * the module's; the Studio clears it when it goes (a drag cut off before
- * its pointer was let go leaves no outline for the next one).
+ * the module's; the Studio clears it when it goes and when review mode
+ * replaces the editor (a drag cut off before its pointer was let go
+ * leaves no outline for the next Studio or the editor shown again).
  */
 
 let incoming: IncomingDrop | null = null;

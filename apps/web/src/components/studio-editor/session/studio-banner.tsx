@@ -4,15 +4,32 @@ import Link from "next/link";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import { Banner } from "@netrics/ui/components/banner";
+import type { IssueListItem } from "@netrics/ui/components/issue-list";
 import { Button } from "@netrics/ui/components/button";
 import { TextLink } from "@netrics/ui/components/text-link";
 
 import { useT } from "@/lib/i18n/client";
+import type { StudioProblem } from "@/lib/studio-document";
 
 import { useStudio, type StudioStoreUpdate } from "../context/studio-context";
-import { StudioProblems } from "../inspector/studio-problems";
-import { liveUnfinished, unfinishedIssues } from "./unfinished-texts";
+import {
+  liveUnfinished,
+  unfinishedIssues,
+  type UnfinishedText,
+} from "./unfinished-texts";
 import { STUDIO_BANNER } from "./use-save-focus";
+
+/**
+ * The problems list the banner shows (the inspector's `StudioProblems`,
+ * handed in by the Studio): the draft's problems, then `extra` (the
+ * unfinished texts `held` lists, as they count now), under `title`.
+ */
+export type ProblemsSlot = (input: {
+  problems: readonly StudioProblem[];
+  extra?: readonly IssueListItem[];
+  held?: readonly UnfinishedText[];
+  title: string;
+}) => ReactNode;
 
 /** What competes for the Studio's one banner (spec "The banner slot"). */
 export type BannerKind =
@@ -82,7 +99,7 @@ const noItems: readonly never[] = [];
  * Save: they take the focus as they appear (their title, as a form's
  * failure does) and are alerts.
  */
-export function useStudioBanner(): ReactNode {
+export function useStudioBanner(problemsList: ProblemsSlot): ReactNode {
   const t = useT("studio.banner");
   const editor = useT("studio.editor");
   const session = useT("studio.session");
@@ -170,12 +187,12 @@ export function useStudioBanner(): ReactNode {
       </p>
     ) : save.refused?.kind === "problems" && extra.length > 0 ? (
       <div className="mt-2 flex flex-col gap-2 text-ink">
-        <StudioProblems
-          problems={[]}
-          extra={extra}
-          held={held}
-          title={t("copyFixFirst")}
-        />
+        {problemsList({
+          problems: [],
+          extra,
+          held,
+          title: t("copyFixFirst"),
+        })}
       </div>
     ) : null;
   if (kind === "conflict")
@@ -236,12 +253,12 @@ export function useStudioBanner(): ReactNode {
         save.refused.message
       ) : (
         <div className="mt-2 flex flex-col gap-2 text-ink">
-          <StudioProblems
-            held={held}
-            problems={problems}
-            extra={extra}
-            title={t("refusedText")}
-          />
+          {problemsList({
+            held,
+            problems,
+            extra,
+            title: t("refusedText"),
+          })}
         </div>
       )}
     </Banner>

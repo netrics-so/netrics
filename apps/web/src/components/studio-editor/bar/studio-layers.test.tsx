@@ -68,7 +68,7 @@ async function mountLayers({
   } as unknown as StudioContextValue;
   ({ unmount } = await mountI18n(
     <StudioProvider value={{ ...studio, ...model }}>
-      <StudioLayers />
+      <StudioLayers play={null} />
     </StudioProvider>,
   ));
   return { retry, reloadDevices };

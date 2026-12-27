@@ -2,7 +2,7 @@ import { vi } from "vitest";
 
 import type { DashboardWidget } from "@netrics/contracts";
 
-import type { StudioLoad } from "../../studio-editor";
+import type { StudioLoad } from "../../context/studio-load";
 import { widgetTargetId } from "../../shared/studio-targets";
 import { byRole } from "@/test/roles";
 

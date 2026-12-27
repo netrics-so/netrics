@@ -11,7 +11,8 @@ import {
   type StudioContextValue,
 } from "../context/studio-context";
 import type { UnsavedChip } from "../session/use-unsaved-work";
-import { StudioEditor, type StudioLoad } from "../studio-editor";
+import { StudioEditor } from "../studio-editor";
+import { type StudioLoad } from "../context/studio-load";
 import { StudioBar } from "./studio-bar";
 
 // The Studio's top bar (web UI redesign, stage 5, Task 8; spec "The top

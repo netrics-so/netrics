@@ -6,7 +6,8 @@ import type { Dashboard, DashboardWidget } from "@netrics/contracts";
 import { mountI18n } from "@/lib/i18n/test-render";
 import type { Locale } from "@netrics/domain";
 
-import { StudioEditor, type StudioLoad } from "../studio-editor";
+import { StudioEditor } from "../studio-editor";
+import { type StudioLoad } from "../context/studio-load";
 
 /*
  * For the inspector's tests (web UI redesign, stage 5, Task 13): the real

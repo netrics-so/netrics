@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget } from "@netrics/contracts";
 
-import type { StudioLoad } from "../../studio-editor";
+import type { StudioLoad } from "../../context/studio-load";
 import { allByRole, byRole } from "@/test/roles";
 
 import { ID, click, stubStudioBrowser } from "../test-studio";

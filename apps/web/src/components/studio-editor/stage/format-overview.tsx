@@ -25,8 +25,7 @@ import { PreviewFrame } from "./format-preview";
 const THUMBNAIL: ScreenSize = { width: 208, height: 168 };
 
 /**
- * "All formats" (ADR 0017 section 10; web UI redesign, stage 5, Task 12;
- * spec "The picture", view 4): a `CardGrid` with one card per target, in
+ * "All formats" (ADR 0017 section 10; spec "The picture", view 4): a `CardGrid` with one card per target, in
  * the tabs' order, each the target's device with the selected slide (the
  * scroll view shows the dashboard) at card size, its name, its state and
  * its marks. A card is one button that opens its target; its name says
