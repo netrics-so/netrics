@@ -295,6 +295,9 @@ const APPLY_LOCK = {
  * The retries of an apply or a scope change: an install of another
  * workspace still runs beside it and SSI may cancel either. Longer than a
  * request's default budget, since one attempt takes seconds under load.
+ * The budget only stops new attempts: one that starts near its end may
+ * still wait up to APPLY_LOCK's 60 s and then run, so the worst case for
+ * a request is about 30 s + 60 s + one attempt before it answers.
  */
 const APPLY_RETRY = { attempts: 30, budgetMs: 30_000 } as const;
 /**

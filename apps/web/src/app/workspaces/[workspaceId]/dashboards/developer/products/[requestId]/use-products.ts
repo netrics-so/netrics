@@ -46,8 +46,8 @@ import {
 } from "@/lib/template-update-run";
 
 /*
- * The state of a Developer Portfolio's products page (#879; stage 3,
- * plan Task 25): the products as last read, and every change to them.
+ * The state of a Developer Portfolio's products page (#879): the
+ * products as last read, and every change to them.
  *
  * A change runs in three parts, as the old page did:
  * 1. the Developer Portfolio's own write (link, unlink, rename), on the

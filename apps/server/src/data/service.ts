@@ -130,7 +130,10 @@ function assertManualKeys(...args: Parameters<typeof manualKeyProblem>) {
  * model gone (a read committed one), or fails with a serialization failure
  * and is retried (a serializable one). Nothing else is locked: other
  * models, other workspaces, syncs and readers never wait for a delete, and
- * a delete never waits for them.
+ * a delete never waits for them. A deadlock is possible only with a
+ * writer that holds one of the model's child rows (a release, a query
+ * snapshot) and then needs the model's row: Postgres breaks it (40P01)
+ * and both sides retry.
  */
 export const MODEL_DELETE_ISOLATION = "read committed";
 /**
@@ -149,8 +152,9 @@ export async function lockMappedModels(
   workspaceId: string,
   modelIds: readonly string[],
 ) {
-  // An id that is no UUID names no model (and would fail the query).
-  const ids = modelIds.filter((id) => z.uuid().safeParse(id).success);
+  // An id that is no UUID names no model (and would fail the query); any
+  // 8-4-4-4-12 hex id, as Postgres reads one.
+  const ids = modelIds.filter((id) => z.guid().safeParse(id).success);
   if (!ids.length) return;
   await tx
     .select({ id: schema.dataModels.id })

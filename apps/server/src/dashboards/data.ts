@@ -356,7 +356,7 @@ export function safeDataError(error: unknown): string {
  * The connections a model reads, once each (those it binds and those its
  * preparations read, as its freshness resolves them, #721), with their
  * sync state, read in one query: what both a widget's connection health
- * and its stale flag derive from (#948 review). By name, then id: a
+ * and its stale flag derive from (#948). By name, then id: a
  * widget's source notices come in that order on every load (#1054).
  */
 export interface SourceConnectionState {
