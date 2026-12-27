@@ -9,12 +9,10 @@ import {
 } from "react";
 
 import { STUDIO_LIMITS, type Locale, type ScreenFormat } from "@netrics/domain";
-import { Icon } from "@netrics/ui/components/icon";
-import { iconButtonClasses } from "@netrics/ui/components/icon-button";
+import { IconButton } from "@netrics/ui/components/icon-button";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { useStageFrameLayout } from "@netrics/ui/components/stage-frame";
-import { TextLink } from "@netrics/ui/components/text-link";
 import type { SlideColors } from "@netrics/ui/components/slide-thumbnail";
-import { DisabledReason } from "@netrics/ui/lib/disabled-reason-tooltip";
 
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -108,7 +106,6 @@ export function SlideRail({
   const locale = useLocale();
   const t = useT("studio.rail");
   const keysId = useId();
-  const reasonId = useId();
   // After a deletion the focus goes to the row now in its place.
   // Kept for the next change of the slides only: a deletion the reducer
   // refused (while a save runs) leaves nothing for a later edit.
@@ -168,31 +165,17 @@ export function SlideRail({
             {t("summary", { count: slides.length, total })}
           </p>
         </div>
-        <DisabledReason
-          reason={full ? fullReason : undefined}
-          reasonId={reasonId}
-          content={
-            <span className="flex flex-col">
-              <span>{addLabel}</span>
-              <span className="font-normal">
-                {full
-                  ? fullReason
-                  : t("summaryWords", { count: slides.length, total })}
-              </span>
-            </span>
-          }
-        >
-          <button
-            type="button"
-            aria-label={addLabel}
-            aria-disabled={full || undefined}
-            aria-describedby={full ? reasonId : undefined}
-            className={iconButtonClasses("ghost")}
-            onClick={() => dispatch({ type: "addSlide" })}
-          >
-            <Icon name="plus" size={18} />
-          </button>
-        </DisabledReason>
+        {/* Its tooltip's second line, and its description: what it adds
+            to, or why it cannot add. */}
+        <IconButton
+          variant="ghost"
+          icon="plus"
+          label={addLabel}
+          description={t("summaryWords", { count: slides.length, total })}
+          disabled={full}
+          disabledReason={fullReason}
+          onClick={() => dispatch({ type: "addSlide" })}
+        />
       </div>
       <p id={keysId} hidden>
         {t("keys")}
@@ -312,18 +295,19 @@ export function RailRegion() {
       compact={compactRail}
     />
   ) : (
-    <p className="m-0 flex flex-col items-start gap-1 px-1 text-xs leading-4 text-ink-muted">
-      {t("widgetsInPrimary")}
-      <TextLink asChild size="small">
-        <button
-          type="button"
-          className="cursor-pointer text-start"
-          onClick={() => format.selectTarget(primaryFormat)}
-        >
-          {t("toPrimary", { name: targetName(primaryFormat).name })}
-        </button>
-      </TextLink>
-    </p>
+    // The way back to the primary format is the note's action (a text
+    // button in the link's look).
+    <div className="px-1">
+      <InlineMessage
+        tone="muted"
+        action={{
+          label: t("toPrimary", { name: targetName(primaryFormat).name }),
+          onAction: () => format.selectTarget(primaryFormat),
+        }}
+      >
+        {t("widgetsInPrimary")}
+      </InlineMessage>
+    </div>
   );
   return (
     <SlideRail
