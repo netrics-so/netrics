@@ -22,14 +22,14 @@ import type { StudioEnv } from "@/lib/studio-widgets";
 
 import { click, settle, stubLayout } from "../rail/test-dom";
 import { widgetTargetId } from "../studio-targets";
+import { orientationOf, type PreviewContext } from "@/lib/studio-preview";
+
+import { DeviceScreen } from "../shared/device-screen";
 import {
-  DeviceScreen,
   FormatPreview,
   FormatWarnings,
   availableFor,
   frameRoom,
-  orientationOf,
-  type PreviewContext,
 } from "./format-preview";
 
 // A format's device preview (ADR 0017 section 10, #283; web UI redesign,

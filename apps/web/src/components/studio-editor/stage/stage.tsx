@@ -20,6 +20,8 @@ import {
   type PreviewDeviceId,
 } from "@/lib/studio-formats";
 import { useT } from "@/lib/i18n/client";
+import { isTyping } from "@/lib/studio-keys";
+import { draftSlidePages } from "@/lib/studio-preview";
 import { builtinThemeName } from "@/lib/theme-name";
 
 import { useStudio } from "../context/studio-context";
@@ -32,7 +34,7 @@ import { useRemovalNotice } from "../session/use-removal-notice";
 import { CustomFormatEditor } from "./custom-format";
 import { EditorCanvas } from "./editor-canvas";
 import { FormatOverview } from "./format-overview";
-import { FormatPreview, draftSlidePages } from "./format-preview";
+import { FormatPreview } from "./format-preview";
 import { FormatTabs } from "./format-tabs";
 import { MakePrimaryBlockers, MakePrimaryButton } from "./make-primary";
 import { CanvasLine, ClipboardGroup, StatusLine } from "./status-line";
@@ -51,15 +53,6 @@ function PrimaryCanvas(
 ) {
   const incoming = useIncoming(wholeOutline);
   return <EditorCanvas {...props} incoming={incoming} />;
-}
-
-/** Whether a key goes to a text field, which keeps its own Escape. */
-function isTyping(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable ||
-      ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
-  );
 }
 
 /**

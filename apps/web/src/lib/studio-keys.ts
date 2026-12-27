@@ -67,3 +67,43 @@ export function clipboardKey(
       return null;
   }
 }
+
+/**
+ * Whether a key goes to a text field or editable text, which keeps its
+ * own keys (Escape, undo, copy): the Studio's shortcuts and the stage's
+ * Escape leave those keys to it.
+ */
+export function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+  );
+}
+
+/** Input types that take no typing. */
+const NOT_TYPED = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+/**
+ * Whether the focus is in a field that takes typing (anywhere on the page).
+ * Unlike `isTyping` (where a key goes), a select, a checkbox or a button
+ * input does not count: only typing holds review mode's switch, which
+ * would take a phone's on-screen keyboard and the text with it.
+ */
+export function isTypingFocus(element: Element | null): boolean {
+  if (!(element instanceof HTMLElement)) return false;
+  if (element.isContentEditable) return true;
+  if (element instanceof HTMLTextAreaElement) return true;
+  return element instanceof HTMLInputElement && !NOT_TYPED.has(element.type);
+}

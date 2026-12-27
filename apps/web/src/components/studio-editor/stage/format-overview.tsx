@@ -12,13 +12,11 @@ import {
   type PreviewTarget,
   type TargetStatus,
 } from "@/lib/studio-formats";
+import type { PreviewContext } from "@/lib/studio-preview";
 
+import { PreviewScreen } from "../shared/device-screen";
 import { useTargetName } from "./format-tabs";
-import {
-  PreviewFrame,
-  PreviewScreen,
-  type PreviewContext,
-} from "./format-preview";
+import { PreviewFrame } from "./format-preview";
 
 /**
  * Room for a device on a card: the card is at least 14 rem wide (the

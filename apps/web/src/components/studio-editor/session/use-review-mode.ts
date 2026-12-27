@@ -11,6 +11,8 @@ import {
 
 import { BREAKPOINTS, REVIEW_HEIGHT } from "@netrics/ui/lib/breakpoints";
 
+import { isTypingFocus } from "@/lib/studio-keys";
+
 /*
  * Review mode (spec "Phone, below 720 px: review mode"; web UI redesign,
  * stage 5, Task 20): a window narrower than 720 px or lower than 540 px
@@ -24,7 +26,7 @@ import { BREAKPOINTS, REVIEW_HEIGHT } from "@netrics/ui/lib/breakpoints";
  *
  * The width rule is immediate. The height rule waits while a field that
  * takes typing has the focus, any such field on the page (the Studio
- * fills it; the shell's search counts too) (fix round 1, M2): an
+ * fills it; the shell's search counts too): an
  * on-screen keyboard that shrinks the window, or a window made short
  * while someone types, does not take the editor away under their
  * fingers; review mode comes once the focus leaves the field, also for
@@ -37,28 +39,6 @@ const TALL = `(min-height: ${REVIEW_HEIGHT}px)`;
 /** No media queries (a test's window): the editor. */
 const canQuery = () =>
   typeof window !== "undefined" && typeof window.matchMedia === "function";
-
-/** Input types that take no typing. */
-const NOT_TYPED = new Set([
-  "button",
-  "checkbox",
-  "color",
-  "file",
-  "hidden",
-  "image",
-  "radio",
-  "range",
-  "reset",
-  "submit",
-]);
-
-/** Whether the focus is in a field that takes typing (anywhere on the page). */
-export function isTypingFocus(element: Element | null): boolean {
-  if (!(element instanceof HTMLElement)) return false;
-  if (element.isContentEditable) return true;
-  if (element instanceof HTMLTextAreaElement) return true;
-  return element instanceof HTMLInputElement && !NOT_TYPED.has(element.type);
-}
 
 /** The mode the window asks for, from the mode it shows now. */
 function nextMode(shown: boolean | null): boolean {

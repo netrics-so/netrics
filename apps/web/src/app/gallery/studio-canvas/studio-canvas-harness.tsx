@@ -14,11 +14,11 @@ import { DashboardDataProvider } from "@/components/studio/dashboard-data-provid
 import { useUnreadableLabels } from "@/components/studio-editor/stage/use-unreadable-labels";
 import { useCanvasEnvironment } from "@/components/studio-editor/context/use-canvas-environment";
 import { EditorCanvas } from "@/components/studio-editor/stage/editor-canvas";
+import { availableFor } from "@/components/studio-editor/stage/format-preview";
 import {
   DeviceScreen,
   PreviewScreen,
-  availableFor,
-} from "@/components/studio-editor/stage/format-preview";
+} from "@/components/studio-editor/shared/device-screen";
 import { useDraftProductApps } from "@/components/studio-editor/use-draft-product-apps";
 import { useLocale } from "@/lib/i18n/client";
 import {

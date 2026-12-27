@@ -16,9 +16,9 @@ import {
   type PreviewTarget,
 } from "@/lib/studio-formats";
 import { useT } from "@/lib/i18n/client";
+import { draftSlidePages } from "@/lib/studio-preview";
 
 import type { StudioModel } from "../context/use-studio-model";
-import { draftSlidePages } from "./format-preview";
 import { useTargetName } from "./format-tabs";
 import type { FormatPlacement } from "../studio-types";
 

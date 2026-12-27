@@ -29,6 +29,7 @@ import { dashboardHref } from "@/lib/build-links";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { slideDrawing } from "@/lib/screens";
 import { deviceOf, type PreviewTarget } from "@/lib/studio-formats";
+import { draftSlidePages, orientationOf } from "@/lib/studio-preview";
 import { slideTitle } from "@/lib/studio-widgets";
 import { useElementSize } from "@/lib/use-screen";
 
@@ -37,12 +38,7 @@ import { useStudio } from "../context/studio-context";
 import { useRowLabel } from "../rail/slide-row";
 import type { UnsavedChip } from "../session/use-unsaved-work";
 import { useReviewMode } from "../session/use-review-mode";
-import {
-  DeviceScreen,
-  PreviewScreen,
-  draftSlidePages,
-  orientationOf,
-} from "../stage/format-preview";
+import { DeviceScreen, PreviewScreen } from "../shared/device-screen";
 import { useTargetName } from "../stage/format-tabs";
 import { StudioFilterBar } from "../stage/studio-filter-bar";
 import { slideTargetId } from "../studio-targets";

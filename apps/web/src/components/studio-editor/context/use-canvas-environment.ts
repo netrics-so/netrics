@@ -23,6 +23,7 @@ import type { SlideLayouts } from "@/lib/screen-view";
 import type { StudioDocument } from "@/lib/studio-document";
 import { draftFormatWarnings } from "@/lib/studio-formats";
 import { gaugeLabel } from "@/lib/studio-gauge";
+import type { PreviewContext } from "@/lib/studio-preview";
 import {
   findTable,
   tableCatalogModel,
@@ -37,7 +38,6 @@ import {
   type StudioImages,
 } from "@/lib/studio-widgets";
 
-import type { PreviewContext } from "../stage/format-preview";
 
 /**
  * What the canvas environment reads: the draft and its theme, and the
