@@ -871,6 +871,82 @@ describe("reusable preparation graphs", () => {
       ),
     ).toThrow("preparation_join_cardinality_violation");
   });
+  it("reports each cast step's own rejected rows with up to 5 examples (#1182)", () => {
+    const long = "y".repeat(200);
+    const table: DataTable = {
+      fields: [
+        { id: "count", name: "Count", type: "string", nullable: true },
+        { id: "day", name: "Day", type: "string", nullable: true },
+      ],
+      rows: ["1", "n/a", "x", "n/a", long, "2", "a", "b", "c"].map(
+        (count, index) => ({
+          count,
+          day: index < 2 ? "soon" : "2026-11-01",
+        }),
+      ),
+    };
+    const graph: PreparationGraph = {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: "counts" },
+        {
+          id: "count",
+          type: "cast",
+          input: "source",
+          fieldId: "count",
+          to: "integer",
+          onError: "null",
+        },
+        {
+          id: "day",
+          type: "cast",
+          input: "count",
+          fieldId: "day",
+          to: "date",
+          onError: "null",
+        },
+      ],
+      outputs: ["day"],
+    };
+    const result = executePreparation(graph, new Map([["counts", table]]));
+    expect(result.rejectedBySteps).toEqual({
+      // Seven rows, five different texts kept, the long one cut.
+      count: {
+        rows: 7,
+        examples: ["n/a", "x", "y".repeat(119) + "…", "a", "b"],
+      },
+      day: { rows: 2, examples: ["soon"] },
+    });
+    expect(result.rejectedRows).toBe(9);
+  });
+  it("keeps a rejected example within 120 UTF-16 units, never splitting a pair (#1182)", () => {
+    const emoji = "😀".repeat(70); // 70 code points, 140 UTF-16 units
+    const bmp = "é".repeat(120); // exactly 120 units: kept whole
+    const table: DataTable = {
+      fields: [{ id: "count", name: "Count", type: "string", nullable: true }],
+      rows: [{ count: emoji }, { count: bmp }],
+    };
+    const graph: PreparationGraph = {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: "counts" },
+        {
+          id: "count",
+          type: "cast",
+          input: "source",
+          fieldId: "count",
+          to: "integer",
+          onError: "null",
+        },
+      ],
+      outputs: ["count"],
+    };
+    const [cut, whole] = executePreparation(graph, new Map([["counts", table]]))
+      .rejectedBySteps.count!.examples;
+    expect(cut).toBe("😀".repeat(59) + "…");
+    expect(cut!.length).toBeLessThanOrEqual(120);
+    expect(whole).toBe(bmp);
+  });
   it("does not let ignore-cast-errors bypass the execution budget", () => {
     const graph: PreparationGraph = {
       version: 1,

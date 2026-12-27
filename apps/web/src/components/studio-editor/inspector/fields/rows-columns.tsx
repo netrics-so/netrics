@@ -7,7 +7,7 @@ import { IconButton } from "@netrics/ui/components/icon-button";
 import { Input } from "@netrics/ui/components/input";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { focusables } from "@netrics/ui/lib/focusable";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   fieldFits,
@@ -15,43 +15,34 @@ import {
   type RowsWidgetColumn,
 } from "@netrics/domain";
 
-import { FormatField } from "@/components/data/fields/format-field";
 import { formatChoice } from "@/lib/field-format";
 import { useT } from "@/lib/i18n/client";
 import type { RowsField } from "@/lib/studio-rows";
 
-import { useUnfinishedRegistry } from "../../context/studio-context";
-import type {
-  UnfinishedText,
-  UnfinishedTexts,
-} from "../../session/unfinished-texts";
+import type { UnfinishedTexts } from "../../session/unfinished-texts";
+import { HeldFormatField } from "./held-format-field";
 import { identityOf, valueIndex, type ValueIdentity } from "./measure-formats";
 
 /*
- * A rows widget's columns (spec "Per type", the rows row; #948, #959; web
- * UI redesign, stage 5, Task 16): one `InspectorSection` per column, named
- * by the column, with its field, heading and number format, and Move up,
- * Move down and Remove as today's buttons; "Add column" chooses the field
- * of a new last column.
+ * A rows widget's columns (spec "Per type", the rows row; #948, #959; web UI
+ * redesign, stage 5): one `InspectorSection` per column, named by the column,
+ * with its field, heading and number format, and Move up, Move down and Remove
+ * as today's buttons; "Add column" chooses the field of a new last column.
  *
- * The columns are one ordered list that never reorders by itself, as the
- * metric binding's filter rows (Task 14): Add puts the focus on the new
- * column's field once it is there; Remove on the next column's field,
- * else the previous one's; Move up and Move down keep it on the moved
- * column's same button, or on its other one when that became disabled.
+ * The columns are one ordered list that never reorders by itself, as the metric
+ * binding's filter rows: Add puts the focus on the new column's field once it
+ * is there; Remove on the next column's field, else the previous one's; Move up
+ * and Move down keep it on the moved column's same button, or on its other one
+ * when that became disabled.
  */
 
-const noItems: readonly UnfinishedText[] = [];
-const subscribeNone = () => () => undefined;
-
 /**
- * The registry key of a column's partial currency code: by the column
- * object itself (`identityOf`, Task 15's model for a table value). The
- * draft keeps the object through a move, a removal, Undo and Redo; an edit
- * makes a new object for that column only (`followEditedColumn` moves the
- * code with it). A column of another binding (another source, a type
- * changed and back) is another object, so a code typed for one never shows
- * in another's box.
+ * The registry key of a column's partial currency code: by the column object
+ * itself (`identityOf`, as a table value's). The draft keeps the object through
+ * a move, a removal, Undo and Redo; an edit makes a new object for that column
+ * only (`followEditedColumn` moves the code with it). A column of another
+ * binding (another source, a type changed and back) is another object, so a
+ * code typed for one never shows in another's box.
  */
 export function columnFormatKey(
   widgetId: string,
@@ -197,12 +188,6 @@ export function RowsColumns({
 }) {
   const t = useT("data.dashboard.rows");
   const own = useT("studio.fields.rows");
-  const registry = useUnfinishedRegistry();
-  const items = useSyncExternalStore(
-    registry?.subscribe ?? subscribeNone,
-    () => registry?.items ?? noItems,
-    () => noItems,
-  );
 
   // By the column's field: a field is a column once in a binding.
   const fieldRefs = useRef(new Map<string, HTMLElement>());
@@ -280,7 +265,6 @@ export function RowsColumns({
             column.format !== undefined;
           const identity = identityOf(column);
           const key = columnFormatKey(widgetId, identity);
-          const held = items.find((item) => item.key === key)?.text;
           return (
             <InspectorSection
               // By the column's field, its id in the binding: a section
@@ -393,7 +377,6 @@ export function RowsColumns({
                   boxId={columnCurrencyId(widgetId, column.id)}
                   formatKey={key}
                   identity={identity}
-                  held={held}
                   onChange={(format) => onFormat(index, format)}
                 />
               ) : null}
@@ -429,12 +412,12 @@ export function RowsColumns({
 }
 
 /**
- * A column's own number format (#959, ADR 0032 §8) over the one its field
- * has ("As its measure or column"). A partial currency code is the
- * Studio's unfinished text, as a measure's (Task 15): the registry is its
- * one source, Save refuses while it is held, its issue leads to the box.
- * Inside the column's section, its fieldset is "{column}: number format"
- * and its list "Format", so neither is said twice.
+ * A column's own number format (#959, ADR 0032 §8) over the one its field has
+ * ("As its measure or column"). A partial currency code is the Studio's
+ * unfinished text, as a measure's: the registry is its one source, Save refuses
+ * while it is held, its issue leads to the box. Inside the column's section,
+ * its fieldset is "{column}: number format" and its list "Format", so neither
+ * is said twice.
  */
 function ColumnFormat({
   widgetId,
@@ -445,7 +428,6 @@ function ColumnFormat({
   boxId,
   formatKey,
   identity,
-  held,
   onChange,
 }: {
   widgetId: string;
@@ -456,15 +438,22 @@ function ColumnFormat({
   boxId: string;
   formatKey: string;
   identity: ValueIdentity;
-  held: string | undefined;
   onChange: (format: FieldFormat | null) => void;
 }) {
   const t = useT("data.dashboard"),
     data = useT("data"),
     own = useT("studio.fields.rows");
-  const registry = useUnfinishedRegistry();
   return (
-    <FormatField
+    <HeldFormatField
+      heldKey={formatKey}
+      at={{
+        widgetId,
+        slideId,
+        tab: "data",
+        fieldId: boxId,
+        label: own("currencyOf", { name }),
+        live: (widget) => columnCurrencyBox(widget, identity),
+      }}
       groupLabel={own("formatOf", { name })}
       value={value}
       noneLabel={
@@ -476,28 +465,7 @@ function ColumnFormat({
             })
           : t("defaultFormat")
       }
-      currencyId={boxId}
-      {...(registry ? { text: held ?? null } : {})}
-      onChange={(format) => {
-        // Another kind has no code: nothing is left unfinished.
-        if (format?.kind !== "currency") registry?.clear(formatKey);
-        onChange(format);
-      }}
-      onTextChange={(text, format) => {
-        if (!registry) return;
-        if (format !== null) registry.clear(formatKey);
-        else
-          registry.set({
-            key: formatKey,
-            widgetId,
-            slideId,
-            tab: "data",
-            fieldId: boxId,
-            text,
-            label: own("currencyOf", { name }),
-            live: (widget) => columnCurrencyBox(widget, identity),
-          });
-      }}
+      onValueChange={onChange}
     />
   );
 }

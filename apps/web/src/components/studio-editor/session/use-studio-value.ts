@@ -1,12 +1,5 @@
 "use client";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Dashboard } from "@netrics/contracts";
 import type { StageSheet } from "@netrics/ui/components/stage-frame";
@@ -31,12 +24,10 @@ import {
   liveUnfinished,
   unfinishedTexts,
   type InspectorTab,
-  type UnfinishedText,
 } from "./unfinished-texts";
+import { useRegistryItems } from "./use-held";
 import { useReviewModeValue } from "./use-review-mode";
 import { useStudioSave } from "./use-studio-save";
-
-const noItems: readonly UnfinishedText[] = [];
 
 /**
  * Everything the Studio holds above its two trees (the editor and review
@@ -61,11 +52,7 @@ export function useStudioValue(dashboard: Dashboard, load: StudioLoad) {
   const { workspaceId, timeZone, can, connections, themes, storeUpdate } = load;
 
   const [unfinished] = useState(unfinishedTexts);
-  const items = useSyncExternalStore(
-    unfinished.subscribe,
-    () => unfinished.items,
-    () => noItems,
-  );
+  const items = useRegistryItems(unfinished);
   // Two sorted-key strings of the document: once per change of the draft
   // or the saved version, not per render.
   const { draft, saved } = state;

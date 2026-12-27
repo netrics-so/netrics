@@ -327,7 +327,6 @@ export function tableFieldsUi(
         dispatch={dispatch}
         workspaceId="workspace"
         slideId={null}
-        onFilterDraftChange={() => {}}
       />
       <TableViewField widget={entry} />
     </TablePickFixture>

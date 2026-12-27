@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { useT } from "@/lib/i18n/client";
 import { useLeaveGuard } from "@/lib/leave-guard";
@@ -11,6 +11,7 @@ import {
   liveUnfinished,
   type UnfinishedText,
 } from "./unfinished-texts";
+import { useUnfinishedItems } from "./use-held";
 import { useOnline } from "./use-online";
 
 /** Why the Studio holds work that leaving would lose (spec "Leave guard"). */
@@ -85,16 +86,10 @@ export function useUnsavedWorkFor(input: UnsavedWorkInput): {
   return { dirty, reasons, chip, dialog };
 }
 
-const noItems: readonly UnfinishedText[] = [];
-
 /** `useUnsavedWorkFor` on the Studio's draft, registry and session. */
 export function useUnsavedWork() {
-  const { unfinished, state, session, isDirty } = useStudio();
-  const items = useSyncExternalStore(
-    unfinished.subscribe,
-    () => unfinished.items,
-    () => noItems,
-  );
+  const { state, session, isDirty } = useStudio();
+  const items = useUnfinishedItems();
   const online = useOnline();
   return useUnsavedWorkFor({
     draftDirty: isDirty,

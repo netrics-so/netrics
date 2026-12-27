@@ -53,6 +53,7 @@ import {
   normalizeTemplateDashboard,
 } from "./store-template-items.js";
 import {
+  storeTemplate as currentStoreTemplate,
   storeTemplateV1,
   type StoreTemplateDefinition,
   type StoreTemplateRecord,
@@ -732,6 +733,103 @@ describe("store-template updates", { timeout: TIMEOUT_MS }, () => {
         (i) => i.requestId === requestId,
       ),
     ).toMatchObject({ unreadable: true, openUpdate: null, lastUpdate: null });
+  });
+  it("an install at the current version whose stored result does not read leaves the other installs readable (#1495)", async () => {
+    const { workspaceId, connections } = await installIn(["google-play"]);
+    // Both at the current version: the list reads each one's apps from
+    // its stored result.
+    const install = (requestId: string, name: string) =>
+      createStoreTemplateService({
+        db,
+        registry,
+        now: () => new Date(now),
+        template: currentStoreTemplate,
+      }).install(actor(workspaceId), {
+        requestId,
+        name,
+        connections: [connections[0]!.id],
+        groups: [],
+      });
+    const broken = randomUUID(),
+      other = randomUUID();
+    await install(broken, "Broken portfolio");
+    await install(other, "Second portfolio");
+    await owner`update data_template_installs
+      set result = ${owner.json({ stored: "unreadable-marker" })}
+      where request_id = ${broken}`;
+    const list = storeTemplateInstallListSchema.parse(
+      await createStoreTemplateUpdateService({
+        db,
+        registry,
+        now: () => new Date(now),
+        template: currentStoreTemplate,
+      }).list(actor(workspaceId)),
+    );
+    expect(list.installs.find((i) => i.requestId === broken)).toMatchObject({
+      unreadable: true,
+      error: "store_template_baseline_unavailable",
+      updateAvailable: false,
+      openUpdate: null,
+      lastUpdate: null,
+      name: "Broken portfolio",
+    });
+    const readable = list.installs.find((i) => i.requestId === other)!;
+    expect(readable).not.toHaveProperty("unreadable");
+    expect(readable).toMatchObject({ name: "Second portfolio", error: null });
+    expect(JSON.stringify(list)).not.toContain("unreadable-marker");
+  });
+
+  it("an install whose own stored inputs do not read leaves the other installs readable (#1495)", async () => {
+    const { workspaceId, requestId, connections } = await installIn([
+      "google-play",
+    ]);
+    const other = randomUUID();
+    await createStoreTemplateService({
+      db,
+      registry,
+      now: () => new Date(now),
+      template: storeTemplateV1,
+    }).install(actor(workspaceId), {
+      requestId: other,
+      name: "Second portfolio",
+      connections: [connections[0]!.id],
+      groups: [],
+    });
+    // Inputs in a shape no version of the server wrote: the jsonb column
+    // has no check. Its content must not reach the answer.
+    await owner`update data_template_installs
+      set inputs = ${owner.json({ stored: "unreadable-marker" })}
+      where request_id = ${requestId}`;
+    // A newer version, so the list plans each install's update.
+    const list = storeTemplateInstallListSchema.parse(
+      await updates(v2).list(actor(workspaceId)),
+    );
+    expect(list.installs.map((install) => install.requestId).sort()).toEqual(
+      [requestId, other].sort(),
+    );
+    expect(list.installs.find((i) => i.requestId === requestId)).toEqual({
+      requestId,
+      name: "App portfolio",
+      templateVersion: 1,
+      latestVersion: 2,
+      updateAvailable: false,
+      newerVersion: false,
+      summary: null,
+      error: "store_template_baseline_unavailable",
+      dashboardIds: expect.any(Array),
+      modelIds: expect.any(Array),
+      preparationIds: expect.any(Array),
+      openUpdate: null,
+      lastUpdate: null,
+      unreadable: true,
+    });
+    const readable = list.installs.find((i) => i.requestId === other)!;
+    expect(readable).not.toHaveProperty("unreadable");
+    expect(readable).toMatchObject({
+      name: "Second portfolio",
+      updateAvailable: true,
+    });
+    expect(JSON.stringify(list)).not.toContain("unreadable-marker");
   });
 });
 

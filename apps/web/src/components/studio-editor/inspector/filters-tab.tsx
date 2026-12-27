@@ -34,7 +34,7 @@ import {
 } from "@/lib/use-preparation-versions";
 
 import { useStudio } from "../context/studio-context";
-import { useHeldText } from "./use-held-text";
+import { useHeld } from "../session/use-held";
 
 /*
  * The slide inspector's Filters tab (spec "The slide inspector", "Filters
@@ -314,7 +314,7 @@ function FilterSection({
   // An emptied Label is held, as the Dashboard tab's Name: the contract
   // needs a name, so the draft keeps the last one and Save waits.
   const labelId = `inspector-filter-${filter.id}-label`;
-  const label = useHeldText({
+  const label = useHeld({
     key: filterLabelKey(filter.id),
     value: filter.name,
     at: {
@@ -324,6 +324,10 @@ function FilterSection({
       fieldId: labelId,
       label: `${t("label")} (${title})`,
     },
+    parse: (text) =>
+      text.trim() === ""
+        ? { ok: false, issue: null }
+        : { ok: true, value: text },
   });
   // After an orphaned mapping's Remove: the next one's, else the Label.
   const orphanButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -390,12 +394,8 @@ function FilterSection({
           required
           onChange={(event) => {
             const text = event.target.value;
-            if (text.trim() === "") {
-              label.hold(text);
-              return;
-            }
-            label.release();
-            onChange({ name: text });
+            const read = label.onTextChange(text);
+            if (read.ok) onChange({ name: read.value });
           }}
         />
       </Field>

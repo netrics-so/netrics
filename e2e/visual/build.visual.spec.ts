@@ -1300,10 +1300,10 @@ test.describe("dashboard-page", () => {
 // all three engines, tablet, wide and both phones. `templates-needs-
 // source`: a workspace with no source and nothing installed (the cards'
 // warnings and what to add first, the one line "Nothing installed
-// yet"; each card still opens its template). `templates-unread`: the
-// Developer portfolio's list cannot be read (an unreadable install),
-// so its banner with Try again stands above the App portfolio's row and
-// no count is given. 10 baselines.
+// yet"; each card still opens its template). `templates-unread`
+// (the name kept): a Developer portfolio install whose stored result
+// cannot be read is listed as its own row with a problem beside the App
+// portfolio's row, not as a failed list (#1495). 10 baselines.
 test.describe("templates", () => {
   const templatesPage = dashboardsEn.templatesPage;
   const cards = (page: Page) =>
@@ -1362,7 +1362,10 @@ test.describe("templates", () => {
   });
 
   pageVariants(["tablet-en-dark"], (v) => {
-    test(`templates-unread ${v.id}`, async ({ page, context }) => {
+    test(`templates-unread (an unreadable install as its row) ${v.id}`, async ({
+      page,
+      context,
+    }) => {
       const seed = await openBuildPage(
         page,
         context,
@@ -1370,8 +1373,8 @@ test.describe("templates", () => {
         (s) => `/workspaces/${s.workspaceId}/templates`,
         { installs: ["stores", "developer"] },
       );
-      // An install whose stored result is not an object: the server
-      // cannot list the Developer portfolio's installs (503).
+      // An install whose stored result is not an object: listed as its
+      // own row with a problem (#1495).
       const { default: postgres } = await import("postgres");
       const { ownerUrl } = await import("../support/owner-db.ts");
       const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
@@ -1384,9 +1387,15 @@ test.describe("templates", () => {
         await sql.end({ timeout: 5 });
       }
       await page.reload();
+      const table = page.getByRole("table", {
+        name: templatesPage.table.label,
+      });
       await expect(
-        page.getByText(templatesPage.unread.developer),
-      ).toBeVisible();
+        table.getByRole("row", { name: /Developer portfolio/ }),
+      ).toContainText(templatesPage.status.problem);
+      await expect(page.getByText(templatesPage.unread.developer)).toHaveCount(
+        0,
+      );
       await hydrated(cards(page).first());
       await checkBuildPage(page, "templates-unread", v);
     });
@@ -1906,8 +1915,8 @@ test.describe("installed-app-portfolio", () => {
 // `product-flyout`: Change Focus (`?product=<id>`), each source's picker
 // closed on what it has, laptop in all three engines and dark, tablet
 // dark, phone light (6). `developer-products-decision`: in German, after
-// Unlink Blog when the update's apply is refused twice (409
-// version_conflict, given here by the route, #1322): the one Banner with
+// Unlink Blog when the update's apply is refused (409 version_conflict,
+// given here by the route): the one Banner with
 // its "Open the update" and Last change with the stopped update and its
 // way forward; laptop light, Chromium (1, in place of the wide image).
 // The empty list has no baseline (the journey and the gallery cover it).
@@ -2058,7 +2067,7 @@ test.describe("developer-products", () => {
         const { dashboardsDe } =
           await import("../../apps/web/src/messages/dashboards/de.ts");
         const d = dashboardsDe.developerProducts;
-        // The update's apply refused twice: the row stops (#1322's 409).
+        // The update's apply refused (409 version_conflict): the row stops.
         await page.route(
           /\/dashboard-templates\/developer\/installs\/[^/]+\/update$/,
           (route) =>

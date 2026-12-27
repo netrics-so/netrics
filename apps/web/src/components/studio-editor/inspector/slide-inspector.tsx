@@ -16,7 +16,7 @@ import {
   TabsTrigger,
 } from "@netrics/ui/components/tabs";
 
-import { useRef, useSyncExternalStore } from "react";
+import { useRef } from "react";
 
 import { STUDIO_LIMITS } from "@netrics/domain";
 
@@ -25,12 +25,11 @@ import type { StudioSlide } from "@/lib/studio-document";
 import { slideTitle } from "@/lib/studio-widgets";
 
 import { useStudio } from "../context/studio-context";
-import type { InspectorTab, UnfinishedText } from "../session/unfinished-texts";
+import type { InspectorTab } from "../session/unfinished-texts";
+import { useUnfinishedItems } from "../session/use-held";
 import { DashboardTab } from "./dashboard-tab";
 import { FiltersTab } from "./filters-tab";
 import { SlideTab } from "./slide-tab";
-
-const noItems: readonly UnfinishedText[] = [];
 
 type SlideInspectorTab = Extract<
   InspectorTab,
@@ -61,7 +60,7 @@ export function SlideInspector({
 }) {
   const t = useT("studio.inspector");
   const rail = useT("studio.rail");
-  const { inspectorTab, setInspectorTab, locale, unfinished } = useStudio();
+  const { inspectorTab, setInspectorTab, locale } = useStudio();
   const { draft, slideIndex, dispatch, problems } = useStudio();
   const count = draft.slides.length;
   const index = Math.max(0, slideIndex);
@@ -72,11 +71,7 @@ export function SlideInspector({
   const tab = slideInspectorTab(inspectorTab);
   // The Slide tab is marked for the slide's own problems (an out-of-range
   // duration) and its held texts, as a widget's tabs are.
-  const entries = useSyncExternalStore(
-    unfinished.subscribe,
-    () => unfinished.items,
-    () => noItems,
-  );
+  const entries = useUnfinishedItems();
   const slideMarked =
     problems.some(
       (problem) => problem.slideId === slide.id && problem.widgetId === null,

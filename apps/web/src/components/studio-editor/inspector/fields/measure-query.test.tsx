@@ -27,7 +27,7 @@ import { GroupByField, MeasuresField } from "./measure-query";
 import { ModelMeasureDataFields } from "./measure-source";
 import type { ModelMeasureWidget } from "./measure-view";
 
-// Moved from measure-fields.test.tsx (web UI redesign, stage 5, Task 15):
+// Moved from measure-fields.test.tsx (web UI redesign, stage 5):
 // what the old markup showed, read by role on the package's controls.
 
 let mounted: { unmount(): Promise<void> } | null = null;
@@ -53,7 +53,6 @@ async function fields(
       dispatch={dispatch}
       workspaceId="workspace"
       slideId={null}
-      onFilterDraftChange={() => {}}
     />,
     locale,
   );

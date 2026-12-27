@@ -397,6 +397,73 @@ describe("data API authorization and contract", () => {
     });
     expect(lenient.statusCode, lenient.body).toBe(200);
   });
+  it("a cast step that rejected rows reports its count and up to 5 examples (#1182)", async () => {
+    const graph = {
+      version: 1,
+      nodes: [
+        { id: "f_original", type: "source", datasetId },
+        {
+          id: "source",
+          type: "cast",
+          input: "f_original",
+          fieldId: "id",
+          to: "decimal",
+          onError: "null",
+        },
+      ],
+    };
+    const cast = await call("POST", "/preparations/preview", editor, {
+      graph: { ...graph, outputs: ["source"] },
+    });
+    expect(cast.statusCode, cast.body).toBe(200);
+    expect(cast.json().outputs.source).toMatchObject({
+      rejectedRows: 1,
+      rejectedExamples: ["one"],
+    });
+    expect(cast.json().rejectedRows).toBe(1);
+    // Another kind of step has neither field.
+    const source = await call("POST", "/preparations/preview", editor, {
+      graph: { ...graph, outputs: ["f_original"] },
+    });
+    expect(source.statusCode, source.body).toBe(200);
+    expect(source.json().outputs.f_original).not.toHaveProperty("rejectedRows");
+    expect(source.json().outputs.f_original).not.toHaveProperty(
+      "rejectedExamples",
+    );
+  });
+  it("answers a preview whose rejected text is long in UTF-16 units (#1182)", async () => {
+    const saved = await call("POST", "/manual", editor, {
+      ...manual,
+      definition: { ...manual.definition, key: "emoji_ids" },
+      records: [{ values: { id: "😀".repeat(70), amount: "1.00" } }],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const preview = await call("POST", "/preparations/preview", editor, {
+      graph: {
+        version: 1,
+        nodes: [
+          {
+            id: "f_original",
+            type: "source",
+            datasetId: saved.json().datasetId,
+          },
+          {
+            id: "source",
+            type: "cast",
+            input: "f_original",
+            fieldId: "id",
+            to: "decimal",
+            onError: "null",
+          },
+        ],
+        outputs: ["source"],
+      },
+    });
+    expect(preview.statusCode, preview.body).toBe(200);
+    expect(preview.json().outputs.source.rejectedExamples).toEqual([
+      "😀".repeat(59) + "…",
+    ]);
+  });
   it("reads text as people write it in a type change with a reading (#958)", async () => {
     const source = await call("POST", "/manual", editor, {
       definition: {

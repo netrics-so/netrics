@@ -18,16 +18,16 @@ import {
 
 import { useT } from "@/lib/i18n/client";
 
-import { useNumberText } from "../use-number-text";
+import { heldNumber, useHeld } from "../../session/use-held";
 import { groupsBySeveral, type MeasureView } from "./measure-view";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 
 /*
- * What a measure widget asks of its source (spec "Per type", the measure
- * rows; web UI redesign, stage 5, Task 15): its measures, what it is split
- * or grouped by with a time grain per date, how many rows, and the filter
- * on its rows. Model- and table-bound widgets share them.
+ * What a measure widget asks of its source (spec "Per type", the measure rows;
+ * web UI redesign, stage 5): its measures, what it is split or grouped by with
+ * a time grain per date, how many rows, and the filter on its rows. Model- and
+ * table-bound widgets share them.
  */
 
 /** Where a held text sits: the widget, its slide, the tab. */
@@ -286,7 +286,7 @@ export function LimitField({
   const t = useT("studio.fields.measure");
   const data = useT("data.dashboard");
   const id = `measure-limit-${at.widgetId}`;
-  const number = useNumberText({
+  const number = useHeld({
     key: `field:${at.widgetId}:limit`,
     value,
     at: {
@@ -296,6 +296,7 @@ export function LimitField({
       label: data("limit"),
       live: limitShown,
     },
+    parse: heldNumber(),
   });
   return (
     <Field label={data("limit")}>

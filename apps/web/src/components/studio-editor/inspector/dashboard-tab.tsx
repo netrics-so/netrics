@@ -11,7 +11,7 @@ import { Select, type SelectOption } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
 import { TextLink } from "@netrics/ui/components/text-link";
 import Link from "next/link";
-import { useSyncExternalStore, type ReactElement } from "react";
+import type { ReactElement } from "react";
 
 import type { DashboardSettings } from "@netrics/contracts";
 import {
@@ -28,16 +28,12 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { projectChoices } from "@/lib/project-scope";
 import { builtinThemeName } from "@/lib/theme-name";
 
-import { useStudio, useUnfinishedRegistry } from "../context/studio-context";
+import { useStudio } from "../context/studio-context";
 import type { StudioProject } from "../context/use-studio-catalogs";
-import type {
-  UnfinishedText,
-  UnfinishedTexts,
-} from "../session/unfinished-texts";
+import { heldNumber, useHeld } from "../session/use-held";
 import type { StudioThemes } from "../shared/studio-types";
 import { ImageField } from "./image-field";
 import { StudioProblems } from "./studio-problems";
-import { useNumberText } from "./use-number-text";
 
 /*
  * The slide inspector's Dashboard tab (spec "The slide inspector",
@@ -155,51 +151,6 @@ export function projectOptions(
   ];
 }
 
-const noItems: readonly UnfinishedText[] = [];
-const subscribeNone = () => () => undefined;
-
-/**
- * A text field's unfinished text in the Studio's registry (an empty
- * name): held while `unfinished(text)`, else released; what the field
- * shows is the held text, else the stored value.
- */
-function useHeldText(
-  key: string,
-  value: string,
-  at: Omit<UnfinishedText, "key" | "text">,
-): { text: string; held: boolean; change(text: string): boolean } {
-  const registry = useUnfinishedRegistry();
-  const items = useSyncExternalStore(
-    registry?.subscribe ?? subscribeNone,
-    () => registry?.items ?? noItems,
-    () => noItems,
-  );
-  const held = items.find((item) => item.key === key)?.text;
-  return {
-    text: held ?? value,
-    held: held !== undefined,
-    /** Holds an empty text (true) or releases it (false: take the text). */
-    change(text) {
-      return hold(registry, key, at, text.trim() === "" ? text : null);
-    },
-  };
-}
-
-function hold(
-  registry: UnfinishedTexts | null,
-  key: string,
-  at: Omit<UnfinishedText, "key" | "text">,
-  text: string | null,
-): boolean {
-  if (!registry) return text !== null;
-  if (text === null) {
-    registry.clear(key);
-    return false;
-  }
-  registry.set({ ...at, key, text });
-  return true;
-}
-
 const NAME_ID = "inspector-dashboard-name";
 const ACCENT_ID = "inspector-dashboard-accent";
 const DURATION_ID = "inspector-dashboard-duration";
@@ -215,14 +166,37 @@ export function DashboardTab(): ReactElement {
   const update = (patch: Partial<DashboardSettings>) =>
     dispatch({ type: "updateSettings", patch });
   const own = problems.filter((problem) => problem.slideId === null);
-  const registry = useUnfinishedRegistry();
-
-  const name = useHeldText("field:dashboard:name", draft.name, {
-    widgetId: null,
-    slideId: null,
-    tab: "dashboard",
-    fieldId: NAME_ID,
-    label: t("name"),
+  // An emptied Name is held: the draft keeps the last one and Save waits.
+  const name = useHeld({
+    key: "field:dashboard:name",
+    value: draft.name,
+    at: {
+      widgetId: null,
+      slideId: null,
+      tab: "dashboard",
+      fieldId: NAME_ID,
+      label: t("name"),
+    },
+    parse: (text) =>
+      text.trim() === ""
+        ? { ok: false, issue: t("nameMissing") }
+        : { ok: true, value: text },
+  });
+  // A colour not yet a colour is held; the field keeps its own text.
+  const accent = useHeld({
+    key: "field:dashboard:accent",
+    value: settings.accentColor,
+    at: {
+      widgetId: null,
+      slideId: null,
+      tab: "dashboard",
+      fieldId: ACCENT_ID,
+      label: t("accent"),
+    },
+    parse: (_text, colour: string | null) =>
+      colour === null
+        ? { ok: false, issue: null }
+        : { ok: true, value: colour },
   });
 
   // When the projects could not be read: the current one only, and the
@@ -240,7 +214,10 @@ export function DashboardTab(): ReactElement {
   const hint = settings.accentColor
     ? accentHint(settings.accentColor, baseTheme.tokens, locale)
     : null;
-  const duration = useNumberText({
+  // A whole number outside 5 to 3,600 goes into the draft as before: the
+  // dashboard's problem says so and Save refuses it. Only a text that is
+  // no number is held as unfinished; an emptied one says what to enter.
+  const duration = useHeld({
     key: "field:dashboard:duration",
     value: settings.defaultSlideSeconds,
     at: {
@@ -250,6 +227,12 @@ export function DashboardTab(): ReactElement {
       fieldId: DURATION_ID,
       label: t("duration"),
     },
+    parse: (text, parsed: number | null) =>
+      text.trim() === ""
+        ? { ok: false, issue: t("durationMissing") }
+        : /^\d+$/.test(text.trim())
+          ? { ok: true, value: Number(text.trim()) }
+          : heldNumber()(text, parsed),
   });
 
   return (
@@ -257,10 +240,7 @@ export function DashboardTab(): ReactElement {
       {own.length > 0 ? (
         <StudioProblems problems={own} title={session("problems")} />
       ) : null}
-      <Field
-        label={t("name")}
-        {...(name.held ? { error: t("nameMissing") } : {})}
-      >
+      <Field label={t("name")} {...(name.issue ? { error: name.issue } : {})}>
         <Input
           id={NAME_ID}
           value={name.text}
@@ -268,7 +248,8 @@ export function DashboardTab(): ReactElement {
           required
           onChange={(event) => {
             const text = event.target.value;
-            if (!name.change(text)) dispatch({ type: "rename", name: text });
+            const read = name.onTextChange(text);
+            if (read.ok) dispatch({ type: "rename", name: read.value });
           }}
         />
       </Field>
@@ -323,20 +304,7 @@ export function DashboardTab(): ReactElement {
                     ? { warning: hint.text }
                     : { description: hint.text })}
               onValueChange={(accentColor) => update({ accentColor })}
-              onTextChange={(text, colour) =>
-                hold(
-                  registry,
-                  "field:dashboard:accent",
-                  {
-                    widgetId: null,
-                    slideId: null,
-                    tab: "dashboard",
-                    fieldId: ACCENT_ID,
-                    label: t("accent"),
-                  },
-                  colour === null ? text : null,
-                )
-              }
+              onTextChange={accent.onTextChange}
             />
           </div>
           {settings.accentColor !== null ? (
@@ -389,15 +357,11 @@ export function DashboardTab(): ReactElement {
             unit={t("seconds")}
             text={duration.text}
             onTextChange={(text, parsed) => {
-              // A whole number outside 5 to 3,600 goes into the draft as
-              // before: the dashboard's problem says so and Save refuses
-              // it. Only a text that is no number is held as unfinished.
-              if (parsed === null && /^\d+$/.test(text.trim())) {
-                duration.release();
-                update({ defaultSlideSeconds: Number(text.trim()) });
-                return;
-              }
-              duration.onTextChange(text, parsed);
+              // A number the field takes reaches the draft through
+              // onValueChange; a whole number it does not take, here.
+              const read = duration.onTextChange(text, parsed);
+              if (read.ok && read.value !== null && parsed === null)
+                update({ defaultSlideSeconds: read.value });
             }}
             onValueChange={(seconds) => {
               // Emptied: held as unfinished above; the draft keeps its own.

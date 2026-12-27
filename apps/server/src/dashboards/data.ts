@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
   dashboardDataFiltersSchema,
@@ -356,7 +356,8 @@ export function safeDataError(error: unknown): string {
  * The connections a model reads, once each (those it binds and those its
  * preparations read, as its freshness resolves them, #721), with their
  * sync state, read in one query: what both a widget's connection health
- * and its stale flag derive from (#948 review).
+ * and its stale flag derive from (#948). By name, then id: a
+ * widget's source notices come in that order on every load (#1054).
  */
 export interface SourceConnectionState {
   id: string;
@@ -405,7 +406,8 @@ export async function readSourceConnections(
         notDraftConnection(),
         inArray(schema.connections.id, connections),
       ),
-    );
+    )
+    .orderBy(asc(schema.connections.name), asc(schema.connections.id));
 }
 
 /** Each connection's health, as widgets show it (#721). */

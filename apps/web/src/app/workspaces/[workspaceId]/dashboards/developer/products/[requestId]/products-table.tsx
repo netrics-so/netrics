@@ -53,7 +53,7 @@ import {
 
 /*
  * A Developer Portfolio's products (spec "A Developer Portfolio's
- * products"; stage 3, plan Task 25): the list page of one install.
+ * products"): the list page of one install.
  *
  * - Header: the way back to Templates, the install's name, the count,
  *   "Add product".
@@ -227,7 +227,7 @@ export function rowWords(
       ? t("decisions")
       : code === "drafts"
         ? t("drafts")
-        : // Twice in a row (#1322): the update page tries again.
+        : // Refused while other updates ran: the update page tries again.
           code === "version_conflict"
           ? t("conflict")
           : t("stopped");

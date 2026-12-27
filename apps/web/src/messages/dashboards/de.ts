@@ -265,7 +265,7 @@ export const dashboardsDe: Catalog<typeof dashboardsEn> = {
       decisions: "Das Update braucht eine Entscheidung von dir.",
       stopped: "Das Update hat vor dem Ende angehalten.",
       conflict:
-        "Das Update ließ sich zweimal hintereinander nicht anwenden; öffne es, um es noch einmal zu versuchen.",
+        "Das Update ließ sich nicht anwenden; öffne es, um es noch einmal zu versuchen.",
     },
     decision: {
       one: "{install}: Das Update des Dashboards braucht dich",

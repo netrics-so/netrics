@@ -29,9 +29,12 @@ import { expectNoHorizontalOverflow } from "./visual/variants.ts";
  * Portfolio at their pages, Overview, Brand and Blank in the create
  * flyout, on their own choice); an installed row opens its page and its
  * menu's Review update the update, whose back link returns here. An
- * install list that cannot be read is named, never taken for "nothing
- * installed" (Review Focus 5); a viewer sees the cards disabled with the
- * reason and a menu without Review update (Review Focus 3); a workspace
+ * install whose stored result cannot be read is its own row with a
+ * problem, not a failed list (#1495); a list that fails is named, never
+ * taken for "nothing installed" (Review Focus 5; the unit tests of
+ * loadTemplateInstalls and the installs table). A viewer sees the cards
+ * disabled with the reason and a menu without Review update (Review
+ * Focus 3); a workspace
  * without a store source is told what the App Portfolio needs and led to
  * Add source; the keyboard reaches each card, then each row's link and
  * its menu.
@@ -48,13 +51,11 @@ async function openTemplates(page: Page, workspaceId: string) {
 }
 
 /**
- * Makes the Developer Portfolio's install list unreadable for this
- * workspace: the install's stored result is not an object, which the
- * server's list fails on (503) when it reads the install's items. The App
- * Portfolio's list is untouched. (An unreadable update row no longer
- * does: the list leaves that install's updates out, #1306.)
+ * Stores a Developer Portfolio install's result in a shape the server
+ * cannot read (not an object). The list reports such an install as its
+ * own row with a problem and lists the rest (#1495); it no longer fails.
  */
-async function breakDeveloperList(workspaceId: string, requestId: string) {
+async function storeUnreadableResult(workspaceId: string, requestId: string) {
   const sql = postgres(ownerUrl(), { max: 1, onnotice: () => {} });
   try {
     await sql`
@@ -217,7 +218,7 @@ test("an installed row opens its page; its menu's Review update opens the update
   await expect(page).toHaveURL(url(templatesHref(ws)));
 });
 
-test('with the developer list failing (an unreadable install) the banner says so and "Nothing installed yet" is not shown', async ({
+test("an install whose stored result cannot be read is listed as its own row with a problem, never as a failed list (#1495)", async ({
   page,
 }, testInfo) => {
   const locale = testInfo.project.name as Locale;
@@ -226,21 +227,20 @@ test('with the developer list failing (an unreadable install) the banner says so
     installs: ["developer"],
   });
   const ws = seed.workspaceId;
-  await breakDeveloperList(ws, seed.installs.developer!);
+  await storeUnreadableResult(ws, seed.installs.developer!);
   await openTemplates(page, ws);
   const $ = templates(page, locale);
 
-  await expect(page.getByText($.p.unread.developer)).toBeVisible();
+  // The install is there, as one row saying it has a problem.
+  const row = $.row(seed.names.installDeveloper!);
+  await expect(row).toBeVisible();
+  await expect(row).toContainText($.p.status.problem);
+  // Neither list is reported unreadable, and nothing reads as empty.
+  await expect(page.getByText($.p.unread.developer)).toHaveCount(0);
   await expect(page.getByText($.p.unread.stores)).toHaveCount(0);
   await expect(page.getByText($.p.empty)).toHaveCount(0);
-  await expect($.table).toHaveCount(0);
   // The templates are all still there.
   await expect($.grid.getByRole("listitem")).toHaveCount(5);
-  const retry = page.getByRole("button", { name: $.p.retry });
-  await expect(retry).toHaveCount(1);
-  await hydrated(retry);
-  await retry.click();
-  await expect(page.getByText($.p.unread.developer)).toBeVisible();
 });
 
 test("a viewer sees the install cards disabled with the reason", async ({

@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore, type ReactElement } from "react";
+import type { ReactElement } from "react";
 
 import {
   IssueList,
@@ -17,10 +17,9 @@ import {
   type InspectorTab,
   type UnfinishedText,
 } from "../session/unfinished-texts";
+import { useUnfinishedItems } from "../session/use-held";
 import { problemTab, problemTarget } from "../shared/problems";
 import { slideTargetId } from "../shared/studio-targets";
-
-const noItems: readonly UnfinishedText[] = [];
 
 /**
  * The Studio's one problems list (spec "Problems"), on the package's
@@ -52,11 +51,7 @@ export function StudioProblems({
   const studio = useStudio();
   const { dispatch, setInspectorTab, sheet, setSheet, unfinished, locale } =
     studio;
-  const entries = useSyncExternalStore(
-    unfinished.subscribe,
-    () => unfinished.items,
-    () => noItems,
-  );
+  const entries = useUnfinishedItems();
   const review = useReviewMode();
   const words = useT("studio.review");
   // A part that also renders on its own (the list in a test) may find

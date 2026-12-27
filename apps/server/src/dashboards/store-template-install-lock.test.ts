@@ -27,10 +27,14 @@ import {
 
 /**
  * The install lock (#604): installs run one at a time, but the lock blocks
- * nothing else, and a wait for it is bounded. A second session holds the
- * lock in the install's own mode, as a running install in another
- * workspace does.
+ * nothing else, and a wait for it is bounded. Applies queue behind a lock
+ * of their own (#1322), which installs never wait for. A second session
+ * holds the lock in the install's own mode, as a running install in
+ * another workspace does (or the applies' lock, as an apply does).
  */
+/** What an apply holds while it runs, as another workspace's apply does. */
+const APPLY_LOCK_SQL =
+  "lock table data_template_updates in share update exclusive mode";
 let test: TestDatabase, db: Database, owner: Sql, holder: Sql, userId: string;
 const registry = createDefaultRegistry();
 /** The same template under a newer version: an update with no choices. */
@@ -106,6 +110,8 @@ const install = (
 async function whileLocked<T>(
   during: () => Promise<T>,
   holdMs?: number,
+  /** Another lock: an apply's (#1322). */
+  lock = `lock table data_template_installs in ${INSTALL_LOCK.mode} mode`,
 ): Promise<T> {
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
@@ -113,9 +119,7 @@ async function whileLocked<T>(
   let locked!: () => void;
   const holding = new Promise<void>((resolve) => (locked = resolve));
   const held = holder.begin(async (tx) => {
-    await tx.unsafe(
-      `lock table data_template_installs in ${INSTALL_LOCK.mode} mode`,
-    );
+    await tx.unsafe(lock);
     locked();
     await released;
   });
@@ -165,6 +169,101 @@ describe("the store-template install lock (#604)", () => {
       where workspace_id = ${w.id} and request_id = ${requestId}`;
     expect(row!.version).toBe(next.version);
   }, 30_000);
+
+  it("makes an apply wait its turn behind an apply of another workspace (#1322)", async () => {
+    const w = await workspace();
+    const requestId = randomUUID();
+    await createStoreTemplateService({ db, registry }).install(actor(w.id), {
+      requestId,
+      name: "App portfolio",
+      connections: w.connections,
+      groups: [],
+    });
+    const updates = createStoreTemplateUpdateService({
+      db,
+      registry,
+      template: next,
+    });
+    const plan = await updates.plan(actor(w.id), requestId);
+    // Applies that ran together cancelled each other under SSI until
+    // their retries ran out: they queue instead.
+    const holdMs = 2_000;
+    const started = Date.now();
+    const applied = await whileLocked(
+      () =>
+        updates
+          .apply(actor(w.id), requestId, { basis: plan.basis, decisions: [] })
+          .then(() => "applied"),
+      holdMs,
+      APPLY_LOCK_SQL,
+    );
+    expect(applied).toBe("applied");
+    expect(Date.now() - started).toBeGreaterThanOrEqual(holdMs);
+  }, 30_000);
+
+  it("lets an install run while an apply holds the applies' lock (#1322)", async () => {
+    const w = await workspace();
+    // The lock is held until the install settles: an install that waited
+    // for it would never finish (and the test would time out).
+    const result = await whileLocked(
+      () => install(w),
+      undefined,
+      APPLY_LOCK_SQL,
+    );
+    expect(result).toMatchObject({ dashboardId: expect.any(String) });
+  }, 60_000);
+
+  it("lets another workspace's apply run while an apply waits for its own install's lock (#1322)", async () => {
+    // Two installs at the template's last version, each with an update.
+    const installed = async () => {
+      const w = await workspace();
+      const requestId = randomUUID();
+      await createStoreTemplateService({ db, registry }).install(actor(w.id), {
+        requestId,
+        name: "App portfolio",
+        connections: w.connections,
+        groups: [],
+      });
+      return { w, requestId };
+    };
+    const a = await installed(),
+      b = await installed();
+    const updates = createStoreTemplateUpdateService({
+      db,
+      registry,
+      template: next,
+    });
+    const planA = await updates.plan(actor(a.w.id), a.requestId),
+      planB = await updates.plan(actor(b.w.id), b.requestId);
+    // Workspace A's install is busy (a publish step, a products change, a
+    // copy: whatever holds the install's lock), until B's apply answered.
+    let settledA = false;
+    const { first } = await whileLocked(
+      async () => {
+        const first = updates
+          .apply(actor(a.w.id), a.requestId, {
+            basis: planA.basis,
+            decisions: [],
+          })
+          .finally(() => (settledA = true));
+        const second = await updates
+          .apply(actor(b.w.id), b.requestId, {
+            basis: planB.basis,
+            decisions: [],
+          })
+          .then(() => "applied");
+        // B applied while A still waited for its install.
+        expect(second).toBe("applied");
+        expect(settledA).toBe(false);
+        // Wrapped: A's apply goes on once the lock is released.
+        return { first };
+      },
+      undefined,
+      `select pg_advisory_xact_lock(hashtext('netrics.store_template'),
+        hashtext('${a.w.id}:${a.requestId}'))`,
+    );
+    expect((await first).id).toEqual(expect.any(String));
+  }, 120_000);
 
   it("waits its turn behind an install that runs longer than a few seconds (#660)", async () => {
     // An install was ~1,100 statements in one transaction (~320 since

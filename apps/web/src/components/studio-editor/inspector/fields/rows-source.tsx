@@ -21,7 +21,7 @@ import {
 
 import { useRowsData } from "@/components/studio/rows-widget";
 import { useT } from "@/lib/i18n/client";
-import type { StudioAction } from "@/lib/studio-document";
+import { formulaDraftKey, type StudioAction } from "@/lib/studio-document";
 import { useTrackEdit } from "@/lib/studio-pending";
 import {
   addColumnField,
@@ -47,7 +47,7 @@ import type { StudioConnection, StudioEnv } from "@/lib/studio-widgets";
 import type { PreparationVersion } from "@/lib/use-preparation-versions";
 
 import { useUnfinishedRegistry } from "../../context/studio-context";
-import { useNumberText } from "../use-number-text";
+import { heldNumber, useHeld } from "../../session/use-held";
 import { FilterExclusions } from "./filter-exclusions";
 import { MeasureSourceField } from "./measure-source";
 import { columnName, followEditedColumn, RowsColumns } from "./rows-columns";
@@ -93,8 +93,6 @@ export function RowsFields({
   dispatch,
   workspaceId,
   slideId = null,
-  filterDraft,
-  onFilterDraftChange,
   removed,
   versions: givenVersions,
   preview,
@@ -119,9 +117,6 @@ export function RowsFields({
   workspaceId: string;
   /** Where the widget's held texts sit. */
   slideId?: string | null;
-  /** The row filter's unapplied text, kept by the Studio. */
-  filterDraft?: string;
-  onFilterDraftChange?: (value: string | undefined) => void;
   /** The Studio's removal notice with Undo (`useRemovalNotice`). */
   removed?: (input: { text: string }) => void;
   /** Published versions, for tests; otherwise loaded. */
@@ -199,10 +194,6 @@ export function RowsFields({
       ).some((id) => binding.personalFields?.includes(id)),
     )
     .map((column) => columnNames([column.id], binding.columns, fields)[0]!);
-  // Outside the Studio (a test) the unapplied filter is kept here.
-  const [ownDraft, setOwnDraft] = useState<string | undefined>();
-  const held = onFilterDraftChange ? filterDraft : ownDraft;
-  const setHeld = onFilterDraftChange ?? setOwnDraft;
   const filterFields: DataField[] = fields.map((field) => ({
     id: field.id,
     name: field.name,
@@ -254,7 +245,7 @@ export function RowsFields({
       // An accepted switch of the source drops the unapplied filter; the
       // field shows the filter as it is again.
       setDraft: (next) => {
-        if (next === undefined) setHeld(undefined);
+        if (next === undefined) registry?.clear(formulaDraftKey(widget));
       },
       setShowFilter: () => undefined,
       setFilterError: () => undefined,
@@ -287,7 +278,7 @@ export function RowsFields({
     const column = binding.columns.find((entry) => entry.id === columnId);
     return column ? columnName(column, fields) : columnId;
   };
-  const limit = useNumberText({
+  const limit = useHeld({
     key: `field:${widget.id}:rowsLimit`,
     value: binding.limit,
     at: {
@@ -298,6 +289,7 @@ export function RowsFields({
       label: t("limit"),
       live: rowsShown,
     },
+    parse: heldNumber(),
   });
   const kind =
     "modelId" in source
@@ -493,14 +485,13 @@ export function RowsFields({
             />
           </Field>
           <WidgetFilterField
-            widgetId={widget.id}
+            widget={widget}
+            slideId={slideId}
             // Another source: the filter field starts again.
             key={JSON.stringify(source)}
             label={t("filter")}
             fields={filterFields}
             published={binding.filter}
-            held={held}
-            onHeld={setHeld}
             onApply={(filter) => {
               if (filter) {
                 // Applying a filter chooses the fields it names again.
