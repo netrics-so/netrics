@@ -1,16 +1,16 @@
 /*
  * The dashboard surfaces' stylesheet (ADR 0033, web UI redesign): TV mode,
- * the browser kiosk, the slide player and screen, the Studio canvas and its
- * editing overlay, the scroll view, theme previews and device screens. It
- * holds every rule those surfaces used from the old globals.css and
- * app/styles/studio.css, so the admin CSS can be deleted page by page
- * without reaching them; the tv-safety visual check proves it.
+ * the browser kiosk, the slide player and screen, the Studio canvas, the
+ * scroll view, theme previews and device screens. It holds every rule
+ * those surfaces used from the old admin stylesheets, so the admin CSS
+ * can be deleted page by page without reaching them; the tv-safety visual
+ * check proves it.
  *
  * Kept apart from the admin:
  * - rules on the surfaces' own classes (.tv-*, .kiosk-*, .studio-*, .sw-*,
  *   .editor-*, …) moved here unchanged;
  * - rules the surfaces shared with old admin pages (bare elements, .button,
- *   .muted, .notice, …) are copied here limited to the surface roots below
+ *   .muted, .row, …) are copied here limited to the surface roots below
  *   with :where(), which adds no specificity, so the cascade inside a
  *   surface is what it was;
  * - the old Signal tokens (--text, --accent, --surface, …) and the old body
@@ -270,15 +270,12 @@
   box-sizing: border-box;
 }
 
-/* The Studio's canvas colours (styles/studio.css declares them on .studio
-   for its chrome), again on the canvas: --selection-ring-strong takes
-   --accent where it is declared, and the canvas has the old accent. */
+/* The canvas's colours: the grid lines' and the frame's shadow, which the
+   frame rule in the section "Canvas" reads. */
 .editor-canvas {
   --canvas-grid: rgb(138 145 156 / 12%);
   --canvas-grid-strong: rgb(138 145 156 / 40%);
   --canvas-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 8px 24px rgb(28 27 25 / 8%);
-  --selection-ring-strong: 0 0 0 3px
-    color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 /* ─── TV surfaces ───────────────────────────────────────────────────────
@@ -391,78 +388,6 @@ h2:where(
     .theme-preview,
     .device-screen
   )
-  .subtitle,
-.subtitle:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  color: var(--muted);
-  font-size: var(--size-13);
-  margin: 0 0 24px;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .nav,
-.nav:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--border);
-  padding-top: 14px;
-  padding-bottom: 14px;
-  margin-bottom: 24px;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
   a,
 a:where(
   .tv,
@@ -479,42 +404,6 @@ a:where(
   .device-screen
 ) {
   color: var(--accent-text);
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .card,
-.card:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  padding: 16px 20px;
-  background: var(--surface);
-  margin-bottom: 20px;
 }
 
 :where(
@@ -585,167 +474,6 @@ a:where(
     .device-screen
   ) {
   border-bottom: none;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .label,
-.label:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  color: var(--muted);
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .value,
-.value:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .field,
-.field:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .field
-  label {
-  font-size: var(--size-13);
-  font-weight: 600;
-  color: var(--text-2);
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .field
-  .help {
-  margin: 0;
-  font-size: var(--size-12);
-  color: var(--muted);
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .field
-  .help:empty {
-  display: none;
 }
 
 :where(
@@ -881,45 +609,6 @@ textarea:where(
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .notice
-  p {
-  margin: 0;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .notice
-  p
-  + p {
-  margin-top: 6px;
 }
 
 :where(
@@ -1603,76 +1292,6 @@ button.primary:hover:not(:disabled):where(
     .theme-preview,
     .device-screen
   )
-  .notice,
-.notice:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  padding: 12px 16px;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--surface));
-  border-radius: var(--radius-control);
-  background: var(--accent-wash);
-  color: var(--accent-text);
-  font-size: var(--size-13);
-}
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .notice.warning,
-.notice.warning:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  ) {
-  border-color: var(--warning-border);
-  background: var(--warning-wash);
-  color: var(--warning-text);
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
   .muted,
 .muted:where(
   .tv,
@@ -1690,174 +1309,6 @@ button.primary:hover:not(:disabled):where(
 ) {
   color: var(--muted);
   font-size: var(--size-13);
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .meta,
-.meta:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  margin-top: 16px;
-  color: var(--muted);
-  font-size: var(--size-12);
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .table,
-.table:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--size-13);
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .table
-  th {
-  text-align: left;
-  color: var(--muted);
-  font-size: var(--size-12);
-  font-weight: 700;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .table
-  td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .table
-  tr:last-child
-  td {
-  border-bottom: none;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .actions,
-.actions:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 12px 0;
 }
 
 :where(
@@ -2359,120 +1810,6 @@ a.tile-stale:hover {
   font-size: calc(var(--kiosk-unit) * 2);
   font-weight: 600;
   color: var(--warning-text);
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .choice,
-.choice:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: var(--radius-control);
-  font-size: 14px;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .choice:has(input:checked),
-.choice:has(input:checked):where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  ) {
-  border-color: var(--accent);
-  box-shadow: var(--selection-ring);
-  background: var(--accent-wash);
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .choice
-  input {
-  margin-top: 3px;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .notice
-  a {
-  color: inherit;
-  text-decoration: underline;
 }
 
 /* A slide. Positions are percentages and text sizes multiples of --u
@@ -3425,73 +2762,6 @@ a.tile-stale:hover {
 .sw-status-stream.stale {
   color: var(--t-warning);
 }
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .freshness-list,
-.freshness-list:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 6px;
-}
-
-:where(
-    .tv,
-    .screen-rotation,
-    .slide-screen,
-    .kiosk-scroll,
-    .kiosk-message,
-    .play-mode,
-    .slide-player,
-    .studio-canvas,
-    .editor-canvas,
-    .scroll-view,
-    .theme-preview,
-    .device-screen
-  )
-  .freshness-overdue,
-.freshness-overdue:where(
-  .tv,
-  .screen-rotation,
-  .slide-screen,
-  .kiosk-scroll,
-  .kiosk-message,
-  .play-mode,
-  .slide-player,
-  .studio-canvas,
-  .editor-canvas,
-  .scroll-view,
-  .theme-preview,
-  .device-screen
-) {
-  color: var(--warning-text);
-}
 
 /* Scroll cards grow: the line wraps instead of dropping parts. */
 .scroll-status-rows .sw-status-stream {
@@ -4297,14 +3567,6 @@ a.tile-stale:hover {
   margin-top: 12px;
 }
 
-.scroll-toolbar .actions {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
 .scroll-sections {
   display: flex;
   flex-direction: column;
@@ -4500,36 +3762,6 @@ a.tile-stale:hover {
 
 .play-empty {
   color: #e6e9ed;
-}
-
-.play-controls {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: #c7ccd4;
-  opacity: 0.25;
-  transition: opacity 150ms;
-}
-
-.play-controls:hover,
-.play-controls:focus-within {
-  opacity: 1;
-}
-
-.play-controls button {
-  padding: 4px 10px;
-  border-color: #2a3038;
-  background: rgba(20, 24, 30, 0.85);
-  color: #e6e9ed;
-}
-
-.play-controls button:hover:not(:disabled) {
-  border-color: #3a414c;
-  background: rgba(35, 39, 46, 0.95);
 }
 :where(
     .tv,
@@ -4926,74 +4158,6 @@ a.button.primary:hover:where(
 .scroll-items {
   min-height: 360px;
 }
-.dashboard-shared-filters {
-  padding: 16px 0;
-  display: flex;
-  align-items: end;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.dashboard-filter-controls {
-  display: flex;
-  align-items: start;
-  flex-wrap: wrap;
-  gap: 16px;
-  flex: 1;
-}
-.dashboard-filter-controls fieldset {
-  min-width: 180px;
-  max-width: 100%;
-  flex: 1 1 220px;
-}
-.dashboard-filter-range {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.dashboard-filter-range .field {
-  flex: 1 1 120px;
-}
-.dashboard-filter-entry {
-  display: flex;
-  gap: 8px;
-}
-.dashboard-filter-entry input,
-.dashboard-filter-entry select {
-  min-width: 0;
-  flex: 1;
-}
-.dashboard-filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 6px;
-}
-.dashboard-filter-chips button {
-  font-size: 12px;
-  padding: 4px 8px;
-}
-.dashboard-filter-browser {
-  margin-bottom: 8px;
-}
-.dashboard-filter-browser > div {
-  padding: 12px 0;
-}
-.dashboard-filter-options {
-  list-style: none;
-  padding: 0;
-  margin: 8px 0;
-  max-height: 220px;
-  overflow: auto;
-}
-.dashboard-filter-options button {
-  width: 100%;
-  text-align: start;
-  margin-block: 2px;
-}
-.dashboard-filter-options button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-wash);
-}
 .sw-measure-track {
   position: relative;
 }
@@ -5009,85 +4173,6 @@ a.button.primary:hover:where(
 .sw-measure-track span {
   position: absolute;
   top: 0;
-}
-
-.dashboard-shared-filters {
-  align-items: center;
-  padding-block: 12px;
-}
-.dashboard-filter-controls {
-  align-items: center;
-  gap: 8px;
-}
-.dashboard-filter-control {
-  position: relative;
-  max-width: 100%;
-}
-.dashboard-filter-trigger {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: 320px;
-  padding: 8px 12px;
-  font-size: 13px;
-}
-.dashboard-filter-trigger > span:first-child {
-  color: var(--muted);
-}
-.dashboard-filter-trigger strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-}
-.dashboard-filter-popover {
-  position: absolute;
-  inset: calc(100% + 6px) auto auto 0;
-  width: min(340px, calc(100vw - 40px));
-  z-index: 30;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
-}
-.dashboard-filter-popover-head {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 8px;
-}
-.dashboard-filter-popover input {
-  width: 100%;
-}
-.dashboard-filter-popover .actions {
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.dashboard-filter-popover .actions button {
-  font-size: 12px;
-  padding: 6px 8px;
-}
-
-.dashboard-filter-popover {
-  max-height: min(70dvh, 560px);
-  overflow: auto;
-}
-/* A wrapped or narrow filter bar opens its popover as a sheet in the page
-   flow below the bar, so it never covers another trigger (#624). */
-.dashboard-filter-sheet-slot {
-  flex: 1 0 100%;
-}
-.dashboard-filter-sheet-slot:empty {
-  display: none;
-}
-.dashboard-filter-popover.dashboard-filter-sheet {
-  position: static;
-  width: auto;
-  max-height: none;
-}
-.dashboard-filter-popover:focus-visible {
-  outline: 2px solid var(--accent, currentColor);
-  outline-offset: 2px;
 }
 
 /* Declared chart-to-filter interactions (#490): values that set a filter. */

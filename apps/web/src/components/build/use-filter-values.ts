@@ -17,9 +17,7 @@ import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 
 /*
  * One shared filter's values for the extended Combobox (spec "Shared
- * Build pieces"): the server searches them in pages of 100, as the
- * Studio's filter input does (components/studio/shared-filters.tsx, which
- * keeps its own loading until stage 5).
+ * Build pieces"): the server searches them in pages of 100.
  *
  * - A search is read 150 ms after the last keystroke (`loading`); a page
  *   ("Show 100 more") at once, appended (`loadingMore`).
