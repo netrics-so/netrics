@@ -213,6 +213,58 @@ describe("the store-template install lock (#604)", () => {
     expect(result).toMatchObject({ dashboardId: expect.any(String) });
   }, 60_000);
 
+  it("lets another workspace's apply run while an apply waits for its own install's lock (#1322)", async () => {
+    // Two installs at the template's last version, each with an update.
+    const installed = async () => {
+      const w = await workspace();
+      const requestId = randomUUID();
+      await createStoreTemplateService({ db, registry }).install(actor(w.id), {
+        requestId,
+        name: "App portfolio",
+        connections: w.connections,
+        groups: [],
+      });
+      return { w, requestId };
+    };
+    const a = await installed(),
+      b = await installed();
+    const updates = createStoreTemplateUpdateService({
+      db,
+      registry,
+      template: next,
+    });
+    const planA = await updates.plan(actor(a.w.id), a.requestId),
+      planB = await updates.plan(actor(b.w.id), b.requestId);
+    // Workspace A's install is busy (a publish step, a products change, a
+    // copy: whatever holds the install's lock), until B's apply answered.
+    let settledA = false;
+    const { first } = await whileLocked(
+      async () => {
+        const first = updates
+          .apply(actor(a.w.id), a.requestId, {
+            basis: planA.basis,
+            decisions: [],
+          })
+          .finally(() => (settledA = true));
+        const second = await updates
+          .apply(actor(b.w.id), b.requestId, {
+            basis: planB.basis,
+            decisions: [],
+          })
+          .then(() => "applied");
+        // B applied while A still waited for its install.
+        expect(second).toBe("applied");
+        expect(settledA).toBe(false);
+        // Wrapped: A's apply goes on once the lock is released.
+        return { first };
+      },
+      undefined,
+      `select pg_advisory_xact_lock(hashtext('netrics.store_template'),
+        hashtext('${a.w.id}:${a.requestId}'))`,
+    );
+    expect((await first).id).toEqual(expect.any(String));
+  }, 120_000);
+
   it("waits its turn behind an install that runs longer than a few seconds (#660)", async () => {
     // An install was ~1,100 statements in one transaction (~320 since
     // #668): ~0.7 s on CI, 3-7.5 s against a busy local Docker Postgres,

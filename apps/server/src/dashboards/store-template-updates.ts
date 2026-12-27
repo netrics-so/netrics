@@ -274,6 +274,17 @@ function readableUpdate(row: { drafts: unknown; dashboards: unknown }) {
  * workspace's apply (#604), and installs never queue behind applies.
  * Taken first, before any other lock, so it adds no deadlock. A wait past
  * its timeout answers 409 version_conflict, as an install's does.
+ *
+ * It is one lock for every workspace, so it is never held across a wait
+ * that another workspace's work could not end (applyUnderLock): an apply
+ * first waits for its own install's lock outside it, and holding it, takes
+ * the install's lock only if it is free and waits for any other lock at
+ * most APPLY_INNER_LOCK_TIMEOUT_MS, else gives the lock back and queues
+ * again. Lock order: (install lock, waited for and let go), APPLY_LOCK,
+ * the install's lock (tried), then rows. Capacity is global, a deliberate
+ * choice: applies run one at a time across workspaces, so a burst of
+ * applies longer than the 60 s timeout in total (about seven of 8.5 s
+ * each on a busy database) answers 409 for the last of them.
  */
 const APPLY_LOCK = {
   tables: [schema.dataTemplateUpdates],
@@ -286,6 +297,22 @@ const APPLY_LOCK = {
  * request's default budget, since one attempt takes seconds under load.
  */
 const APPLY_RETRY = { attempts: 30, budgetMs: 30_000 } as const;
+/**
+ * The longest an apply holding APPLY_LOCK waits for any lock of its own
+ * workspace (a row another request holds) before it gives APPLY_LOCK back
+ * and queues again.
+ */
+const APPLY_INNER_LOCK_TIMEOUT_MS = 5_000;
+/**
+ * An apply holding APPLY_LOCK found its install's lock taken, or waited
+ * past APPLY_INNER_LOCK_TIMEOUT_MS for a lock: retried (APPLY_RETRY), and
+ * 409 version_conflict once the retries run out.
+ */
+class InstallBusy extends Error {
+  constructor() {
+    super("store_template_install_busy");
+  }
+}
 /** Told by the list of installs when an update row does not read. */
 type OnUnreadable = () => void;
 
@@ -2250,6 +2277,73 @@ export function createStoreTemplateUpdateService(deps: {
   }
 
   /**
+   * Runs `write` in one serializable transaction under APPLY_LOCK and the
+   * install's lock, without holding APPLY_LOCK across an unbounded wait
+   * (see APPLY_LOCK): an apply's and a scope change's transaction.
+   */
+  async function applyUnderLock(
+    actor: Actor,
+    requestId: string,
+    write: (tx: Transaction) => Promise<StoreTemplateUpdate>,
+  ): Promise<StoreTemplateUpdate> {
+    const session = {
+      workspaceId: actor.workspaceId,
+      userId: actor.callerId,
+    };
+    try {
+      return await retryOnSerializationFailure(
+        async () => {
+          // Wait for the install outside APPLY_LOCK: let go at once.
+          await withWorkspace(deps.db, session, (tx) =>
+            lockInstall(tx, actor.workspaceId, requestId),
+          );
+          return withWorkspace(
+            deps.db,
+            session,
+            async (tx) => {
+              try {
+                await tx.execute(
+                  sql.raw(
+                    `set local lock_timeout = '${APPLY_INNER_LOCK_TIMEOUT_MS}ms'`,
+                  ),
+                );
+                const [row] = await tx.execute<{ locked: boolean }>(
+                  sql`select pg_try_advisory_xact_lock(hashtext('netrics.store_template'),hashtext(${actor.workspaceId + ":" + requestId})) as locked`,
+                );
+                if (!row?.locked) throw new InstallBusy();
+                return await write(tx);
+              } catch (error) {
+                rethrowWorkspaceGone(error);
+                // A lock of this workspace not granted in time.
+                if (hasSqlstate(error, "55P03")) throw new InstallBusy();
+                throw error;
+              }
+            },
+            { isolationLevel: "serializable", lockTables: APPLY_LOCK },
+          );
+        },
+        {
+          ...APPLY_RETRY,
+          retryable: (error, index) =>
+            error instanceof InstallBusy ||
+            isRetryableDataConflict(error, index),
+        },
+      );
+    } catch (error) {
+      // APPLY_LOCK's own wait past its timeout is a 55P03 too: busy.
+      if (
+        error instanceof InstallBusy ||
+        isDataConflict(error) ||
+        hasSqlstate(error, "55P03")
+      )
+        reject("version_conflict", 409);
+      if (error instanceof DatasetStoreError)
+        throw new DataServiceError(error.code, datasetStoreStatus(error.code));
+      throw error;
+    }
+  }
+
+  /**
    * The update and its dashboard entry under the install's lock, or 404
    * store_template_update_not_found (another workspace's id included).
    */
@@ -3197,33 +3291,9 @@ export function createStoreTemplateUpdateService(deps: {
       body: StoreTemplateApplyRequest,
     ): Promise<StoreTemplateUpdate> {
       await prefetchIcons(actor, requestId);
-      try {
-        return await retryOnSerializationFailure(
-          () =>
-            withWorkspace(
-              deps.db,
-              { workspaceId: actor.workspaceId, userId: actor.callerId },
-              async (tx) => {
-                // The install's lock (lockInstall).
-                await tx.execute(
-                  sql`select pg_advisory_xact_lock(hashtext('netrics.store_template'),hashtext(${actor.workspaceId + ":" + requestId}))`,
-                );
-                return writeUpdate(tx, actor, requestId, body);
-              },
-              { isolationLevel: "serializable", lockTables: APPLY_LOCK },
-            ),
-          { ...APPLY_RETRY, retryable: isRetryableDataConflict },
-        );
-      } catch (error) {
-        if (isDataConflict(error) || hasSqlstate(error, "55P03"))
-          reject("version_conflict", 409);
-        if (error instanceof DatasetStoreError)
-          throw new DataServiceError(
-            error.code,
-            datasetStoreStatus(error.code),
-          );
-        throw error;
-      }
+      return applyUnderLock(actor, requestId, (tx) =>
+        writeUpdate(tx, actor, requestId, body),
+      );
     },
     /** The connections and app scope an install is built from. */
     scope(actor: Actor, requestId: string): Promise<StoreTemplateScope> {
@@ -3317,36 +3387,15 @@ export function createStoreTemplateUpdateService(deps: {
         connections: body.connections,
         appScope: body.appScope,
       });
-      try {
-        return await retryOnSerializationFailure(
-          () =>
-            withWorkspace(
-              deps.db,
-              { workspaceId: actor.workspaceId, userId: actor.callerId },
-              async (tx) => {
-                await lockInstall(tx, actor.workspaceId, requestId);
-                return writeUpdate(
-                  tx,
-                  actor,
-                  requestId,
-                  { basis: body.basis, decisions: body.decisions ?? [] },
-                  { connections: body.connections, appScope: body.appScope },
-                );
-              },
-              { isolationLevel: "serializable", lockTables: APPLY_LOCK },
-            ),
-          { ...APPLY_RETRY, retryable: isRetryableDataConflict },
-        );
-      } catch (error) {
-        if (isDataConflict(error) || hasSqlstate(error, "55P03"))
-          reject("version_conflict", 409);
-        if (error instanceof DatasetStoreError)
-          throw new DataServiceError(
-            error.code,
-            datasetStoreStatus(error.code),
-          );
-        throw error;
-      }
+      return applyUnderLock(actor, requestId, (tx) =>
+        writeUpdate(
+          tx,
+          actor,
+          requestId,
+          { basis: body.basis, decisions: body.decisions ?? [] },
+          { connections: body.connections, appScope: body.appScope },
+        ),
+      );
     },
     list(actor: Actor): Promise<StoreTemplateInstallList> {
       return withWorkspace(
