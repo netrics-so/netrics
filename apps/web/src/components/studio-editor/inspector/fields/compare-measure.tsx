@@ -25,13 +25,11 @@ import {
 
 /*
  * "Save as measure" and the measure binding of a compare widget (#508;
- * spec "Per type", the compare row; web UI redesign, stage 5, Task 14:
- * moved from `se/compare-measure-fields.tsx` and rebuilt on the
- * package). The author sees what would be created (or why not), creates
+ * spec "Per type", the compare row; rebuilt on the package). The author sees what would be created (or why not), creates
  * the generated preparation and a draft model, publishes the model in
  * Data & measures (the existing flow, `data:publish`), and binds the
  * widget to it as a normal widget edit, which can be undone. The views
- * take their state as props; the hooks (`use-compare-measure.ts`, Task 3)
+ * take their state as props; the hooks (`use-compare-measure.ts`)
  * hold it, unchanged.
  */
 
@@ -97,7 +95,7 @@ export function CompareMeasureSaveView(props: CompareMeasureSaveViewProps) {
   const { flow } = props;
   // A step that replaces the focused button (Preview → the list, Create →
   // the draft, Back → the name) would drop the focus to the page: it moves
-  // to the new step's first control instead (review M5).
+  // to the new step's first control instead.
   const body = useRef<HTMLDivElement>(null);
   const focusedWithin = useRef(false);
   const step = `${flow.step}:${props.published ? 1 : 0}`;
@@ -332,7 +330,8 @@ function Refusal(
               value={null}
               onValueChange={props.onPin}
               loadError={{
-                label: words("currencies").failed,
+                // With the API's reason, as the note said it before.
+                label: words("currencies", {}, props.currencyError).failed,
                 retryLabel: words("currencies").retry,
                 onRetry: () => props.onReloadCurrencies?.(),
               }}

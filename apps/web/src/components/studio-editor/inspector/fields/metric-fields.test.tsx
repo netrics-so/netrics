@@ -399,6 +399,27 @@ describe("held texts", () => {
     expect(reads()).toBeGreaterThan(before);
   });
 
+  it("App or site whose list failed says the provider's reason, as before", async () => {
+    // The provider's own (redacted) words, which a retry may not mend.
+    const reason = "The App Store Connect key was revoked.";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("/metrics/resources")
+          ? new Response(JSON.stringify({ error: reason }), {
+              status: 502,
+              headers: { "content-type": "application/json" },
+            })
+          : new Response("{}", { status: 503 }),
+      ),
+    );
+    await open(metric);
+    const field = byRole("combobox", "Resource", panel());
+    expect(accessibleDescription(field)).toContain(
+      `The resources could not be loaded. ${reason}`,
+    );
+  });
+
   it("App or site whose list failed: choosing All changes nothing", async () => {
     vi.stubGlobal(
       "fetch",
@@ -468,6 +489,100 @@ describe("retries in sight (#1470)", () => {
     expect(names).toEqual(
       expect.arrayContaining(["Try again: resources", "Try again: currencies"]),
     );
+  });
+});
+
+describe("retries in sight on a compare widget (#1470)", () => {
+  it("two failed lists show retry buttons with distinct names: Top and Bottom, conversions and currencies", async () => {
+    // Every read fails, the conversions too; both sides count an amount
+    // per currency, so each side's Currency field offers its retry.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 503 })),
+    );
+    const compare = {
+      type: "compare",
+      id: ID(11),
+      ...place,
+      ...binding,
+      metricKey: "proceeds",
+      denominator: {
+        connectionId: ID(9),
+        metricKey: "proceeds",
+        aggregation: "sum",
+        dimensions: {},
+        resourceName: null,
+        allResourcesName: null,
+      },
+      options: { format: "percent", ratioLabel: null, showChange: true },
+    } as unknown as DashboardWidget;
+    await open(compare, "Data", {
+      degradable: {
+        projects: [],
+        devices: [],
+        convertible: null,
+        goals: [],
+      },
+    } as Partial<StudioLoad>);
+    await settle(20);
+    const names = allByRole("button", undefined, panel())
+      .map((button) => button.textContent?.trim() ?? "")
+      .filter((name) => name.startsWith("Try again"));
+    expect(names).toEqual([
+      "Try again: currencies (Top)",
+      "Try again: currencies (Bottom)",
+    ]);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("the conversions alone failing name their own list, per side", async () => {
+    // The widget's currencies read; only the conversions failed.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("/metrics/currencies")
+          ? new Response(
+              JSON.stringify({ currencies: [{ currency: "USD", total: 1 }] }),
+              {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              },
+            )
+          : new Response("{}", { status: 503 }),
+      ),
+    );
+    const compare = {
+      type: "compare",
+      id: ID(11),
+      ...place,
+      ...binding,
+      metricKey: "proceeds",
+      denominator: {
+        connectionId: ID(9),
+        metricKey: "proceeds",
+        aggregation: "sum",
+        dimensions: {},
+        resourceName: null,
+        allResourcesName: null,
+      },
+      options: { format: "percent", ratioLabel: null, showChange: true },
+    } as unknown as DashboardWidget;
+    await open(compare, "Data", {
+      degradable: {
+        projects: [],
+        devices: [],
+        convertible: null,
+        goals: [],
+      },
+    } as Partial<StudioLoad>);
+    await settle(20);
+    const names = allByRole("button", undefined, panel())
+      .map((button) => button.textContent?.trim() ?? "")
+      .filter((name) => name.startsWith("Try again"));
+    expect(names).toEqual([
+      "Try again: converted currencies (Top)",
+      "Try again: converted currencies (Bottom)",
+    ]);
   });
 });
 

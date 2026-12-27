@@ -76,7 +76,10 @@ export function ReviewSourceFields({
       metric.dimensions.includes(RESOURCE_DIMENSION),
   );
   const { resources, list } = useResources(workspaceId, appMetric);
-  const loadError = useListLoadError({ resources: list }, t("apps"));
+  const loadError = useListLoadError(
+    { resources: list },
+    { plural: t("apps") },
+  );
   const resourceId = widget.dimensions[RESOURCE_DIMENSION] ?? null;
 
   return (

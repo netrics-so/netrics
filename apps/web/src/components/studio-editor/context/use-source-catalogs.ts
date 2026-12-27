@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import type {
   ProjectFilterQuery,
@@ -45,7 +45,9 @@ export type TableCatalog = {
 /** What the draft binds, read when the catalog loads (a later bind is in it). */
 function useLatest<T>(value: T) {
   const ref = useRef(value);
-  ref.current = value;
+  useEffect(() => {
+    ref.current = value;
+  });
   return ref;
 }
 

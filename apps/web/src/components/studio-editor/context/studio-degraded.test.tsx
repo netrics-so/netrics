@@ -115,8 +115,7 @@ afterEach(async () => {
 
 describe("the editor renders and the control shows its load error", () => {
   // The Project field's cases (the current project and the load error,
-  // the projects read) are the Dashboard tab's: dashboard-tab.test.tsx
-  // (Task 18).
+  // the projects read) are the Dashboard tab's: dashboard-tab.test.tsx.
 
   it("currency: the Currency field offers the workspace's and exact currencies only, with the load error", async () => {
     const widget = {
@@ -258,7 +257,7 @@ describe("the editor renders and the control shows its load error", () => {
     vi.unstubAllGlobals();
   });
 
-  // The Goal field's load error: gauge-fields.test.tsx (Task 17).
+  // The Goal field's load error: gauge-fields.test.tsx.
   it('goals: failed goals are not "no goals yet" in the add menu', () => {
     const words = studioEn.studio;
     const draft = document(null);

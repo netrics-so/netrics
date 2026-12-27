@@ -527,6 +527,7 @@ export const studioEn = {
     // two retries in sight at once are told apart.
     lists: {
       retry: "Try again: {list}",
+      retryIn: "Try again: {list} ({place})",
       notLoaded: "Not loaded",
       models: {
         name: "published models",
@@ -541,7 +542,7 @@ export const studioEn = {
       projects: { name: "projects", failed: "Projects could not be loaded." },
       screens: { name: "screens", failed: "Screens could not be loaded." },
       conversions: {
-        name: "currencies",
+        name: "converted currencies",
         failed:
           "Converted currencies could not be loaded: only the display currency and exact currencies are offered.",
       },

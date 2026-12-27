@@ -136,7 +136,7 @@ export function AddWidget(
   const palette = useRef<HTMLDivElement>(null);
   const answered = useRef(asked);
   const focusPending = useRef(false);
-  // The empty slide's "Add widget" on the stage (Task 11): the popover in
+  // The empty slide's "Add widget" on the stage: the popover in
   // the compact rail; else the palette (opened first if it was closed)
   // and the focus on its first tile that can be added.
   useEffect(() => {

@@ -12,8 +12,8 @@ import {
   useResources,
 } from "./use-metric-choices";
 
-// What the inspector offers for a data widget's binding (#191, #194, #218;
-// web UI redesign, stage 5, Task 3): loaded per choice, nothing for a
+// What the inspector offers for a data widget's binding (#191, #194,
+// #218): loaded per choice, nothing for a
 // metric without them, and a slow answer for an earlier choice never
 // shows.
 

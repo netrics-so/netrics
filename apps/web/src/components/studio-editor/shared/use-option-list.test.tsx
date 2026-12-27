@@ -99,27 +99,90 @@ describe("useOptionList", () => {
   });
 
   it("an unmounted caller's answer is dropped", async () => {
-    const answer = deferred<string[]>();
-    let signal: AbortSignal | null = null;
-    const errors = vi.spyOn(console, "error");
-    const hook = await renderHook(
-      () =>
-        useOptionList("goals", (given) => {
-          signal = given;
-          return answer.promise;
-        }),
-      null,
-    );
-    const seen = hook.current();
-    await hook.unmount();
-    // The read nobody waits for is aborted, and its late answer changes
-    // nothing: no state set on an unmounted caller.
-    expect(signal!.aborted).toBe(true);
-    answer.resolve(["late"]);
-    await Promise.resolve();
-    expect(seen.status).toBe("loading");
-    expect(errors).not.toHaveBeenCalled();
-    errors.mockRestore();
+    const late = deferred<string[]>();
+    const signals: AbortSignal[] = [];
+    const load = vi
+      .fn<(signal: AbortSignal) => Promise<string[]>>()
+      .mockImplementationOnce((signal) => {
+        signals.push(signal);
+        return late.promise;
+      })
+      .mockResolvedValueOnce(["fresh"]);
+    let seen: string[] | null = null;
+    function Caller() {
+      seen = useOptionList("goals", load).options;
+      return null;
+    }
+    // One session; the caller comes and goes inside it.
+    const hook = await renderHook((shown: boolean) => shown, true as boolean, {
+      wrap: session,
+      show: (shown) => (shown ? <Caller /> : null),
+    });
+    views.push(hook);
+    await hook.rerender(false);
+    // Nobody waits for the read: it is aborted, and its late answer is
+    // not kept for the session.
+    expect(signals[0]!.aborted).toBe(true);
+    await hook.run(() => late.resolve(["late"]));
+    await hook.rerender(true);
+    await hook.flush();
+    expect(seen).toEqual(["fresh"]);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("two callers mounting together share one read", async () => {
+    const load = vi.fn(async () => ["a"]);
+    let second: string[] | null = null;
+    function Other() {
+      second = useOptionList("goals", load).options;
+      return null;
+    }
+    const hook = await renderHook(() => useOptionList("goals", load), null, {
+      wrap: session,
+      show: () => <Other />,
+    });
+    views.push(hook);
+    await hook.flush();
+    expect(hook.current().options).toEqual(["a"]);
+    expect(second).toEqual(["a"]);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("one caller's retry reaches every caller of the key", async () => {
+    const load = vi
+      .fn<() => Promise<string[]>>()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(["a"]);
+    let other: string | null = null;
+    function Other() {
+      other = useOptionList("goals", load).status;
+      return null;
+    }
+    const hook = await renderHook(() => useOptionList("goals", load), null, {
+      wrap: session,
+      show: () => <Other />,
+    });
+    views.push(hook);
+    await hook.flush();
+    expect(other).toBe("failed");
+    await hook.run(() => hook.current().retry());
+    expect(other).toBe("ready");
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("a failed refresh keeps the last good list", async () => {
+    const load = vi
+      .fn<() => Promise<string[]>>()
+      .mockResolvedValueOnce(["a", "b"])
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const hook = await renderHook(() => useOptionList("models", load), null);
+    views.push(hook);
+    await hook.flush();
+    await hook.run(() => hook.current().retry());
+    expect(hook.current()).toMatchObject({
+      status: "failed",
+      options: ["a", "b"],
+    });
   });
 
   it("an aborted read is not a failure: the next caller reads afresh", async () => {

@@ -40,8 +40,13 @@ export type OptionList<T> = {
   retry(): void;
 };
 
-/** What a control needs to say that its list failed. */
-export type ListState = Pick<OptionList<unknown>, "status" | "retry">;
+/**
+ * What a control needs to say that its list failed: its status, its retry
+ * and, for a list read through the API, the reason it gave.
+ */
+export type ListState = Pick<OptionList<unknown>, "status" | "retry"> & {
+  error?: string | null;
+};
 
 type Entry = {
   status: OptionListStatus;
@@ -111,9 +116,11 @@ export class OptionListStore {
       },
       (cause: unknown) => {
         if (owns())
+          // The last good answer stays (a refresh that fails, such as the
+          // models after Save as measure, keeps what the pickers offer).
           this.set(key, {
             status: "failed",
-            options: [],
+            options: before?.options ?? [],
             error: words(cause),
             controller: null,
           });
@@ -220,21 +227,41 @@ export type ListLoadError = {
   onRetry: () => void;
 };
 
+/** Where a list's words are said: a resource noun, the place of the field. */
+export type ListWordsAt = {
+  /** A metric's resources by their noun ("apps"). */
+  plural?: string | undefined;
+  /**
+   * Where the field is, when the same list's retry can be in sight twice
+   * (a compare widget's Top and Bottom): "Try again: currencies (Top)".
+   */
+  place?: string | undefined;
+};
+
 /**
- * The words of a list that failed: what failed and its retry's name
- * ("Try again: goals"), from the one place (`studio.lists`). `plural`
- * names a metric's resources ("apps").
+ * The words of a list that failed: what failed, with the reason the API
+ * gave when there is one (as the field said before, the provider's or the
+ * API's words), and its retry's name ("Try again: goals"), from the one
+ * place (`studio.lists`).
  */
 export function useListWords(): (
   name: ListName,
-  plural?: string,
+  at?: ListWordsAt,
+  reason?: string | null,
 ) => { failed: string; retry: string } {
   const t = useT("studio.lists");
   return useCallback(
-    (name, plural = "") => ({
-      failed: t(`${name}.failed`, { plural }),
-      retry: t("retry", { list: t(`${name}.name`, { plural }) }),
-    }),
+    (name, at = {}, reason = null) => {
+      const plural = at.plural ?? "";
+      const list = t(`${name}.name`, { plural });
+      const failed = t(`${name}.failed`, { plural });
+      return {
+        failed: reason ? `${failed} ${reason}` : failed,
+        retry: at.place
+          ? t("retryIn", { list, place: at.place })
+          : t("retry", { list }),
+      };
+    },
     [t],
   );
 }
@@ -242,11 +269,12 @@ export function useListWords(): (
 /**
  * A control's `loadError` for the lists it offers, or undefined while
  * none failed. Two lists in one control (a Source's models and tables)
- * are said together, and one retry reads each that failed.
+ * are said together, and one retry reads each that failed. A list that
+ * carries the API's reason (`error`) has it said after the sentence.
  */
 export function useListLoadError(
   lists: Partial<Record<Exclude<ListName, "sources">, ListState>>,
-  plural?: string,
+  at?: ListWordsAt,
 ): ListLoadError | undefined {
   const words = useListWords();
   const failed = (Object.entries(lists) as [ListName, ListState][]).filter(
@@ -259,7 +287,10 @@ export function useListLoadError(
       : failed.every(([key]) => key === "models" || key === "tables")
         ? "sources"
         : failed[0]![0];
-  const said = words(name, plural);
+  const reasons = [
+    ...new Set(failed.map(([, list]) => list.error).filter(Boolean)),
+  ].join(" ");
+  const said = words(name, at, reasons || null);
   return {
     label: said.failed,
     retryLabel: said.retry,

@@ -30,7 +30,8 @@ import type { FamilyContext } from "../families/types";
  * A goal the list does not hold is shown, never blank: a deleted one
  * (null) as "Goal deleted", one gone since the list was read under its
  * stored name as unavailable, and while the list failed to load under
- * its stored name, the Goal picker saying so with "Try again: goals". None of them changes the binding on its own.
+ * its stored name, the Goal picker saying so with "Try again: goals".
+ * None of them changes the binding on its own.
  *
  * A goal saved from the flyout joins the list; a new one binds the gauge
  * it was made from only while that widget is still a gauge (the model's

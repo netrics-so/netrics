@@ -20,11 +20,12 @@ import {
 import { useDegradableCatalog } from "../../context/studio-context";
 import { useListWords } from "../../shared/use-option-list";
 import type { MetricBindingProps } from "./metric-binding";
+import { useSidePlace } from "./metric-side";
 import { useCurrencies } from "./use-metric-choices";
 
 /*
- * A metric binding's Currency (spec "Per type", the metric row; web UI
- * redesign, stage 5, Task 14): a `Select` of the display currency, the
+ * A metric binding's Currency (spec "Per type", the metric row): a
+ * `Select` of the display currency, the
  * conversions and the exact currencies, for amounts. What a choice
  * writes is the old field's (`currencyPatch`), unchanged.
  */
@@ -46,10 +47,12 @@ export function CurrencyField({
   metric,
   workspaceId,
   currency,
+  side,
   update,
 }: MetricBindingProps & { update: (patch: WidgetPatch) => void }) {
   const t = useT("studio.fields.metric");
   const words = useListWords();
+  const place = useSidePlace(side);
   const locale = useLocale();
   const resourceId = widget.dimensions[RESOURCE_DIMENSION] ?? null;
   const perCurrency = needsCurrency(metric);
@@ -129,7 +132,12 @@ export function CurrencyField({
     <Field
       label={t("currency")}
       {...(currenciesFailed
-        ? { error: line(words("currencies").failed) }
+        ? {
+            // The reason the API gave stays in sight, as it was.
+            error: line(
+              words("currencies", { place }, currencies.error).failed,
+            ),
+          }
         : help || failure
           ? { description: line(help) }
           : {})}
@@ -146,7 +154,13 @@ export function CurrencyField({
                   if (currenciesFailed) currencies.list.retry();
                 }}
               >
-                {words("currencies").retry}
+                {
+                  // Named by what it reads again and, on a compare
+                  // widget, by its side: two can be in sight at once.
+                  words(currenciesFailed ? "currencies" : "conversions", {
+                    place,
+                  }).retry
+                }
               </Button>
             ),
           }

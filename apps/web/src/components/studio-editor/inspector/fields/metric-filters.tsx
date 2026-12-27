@@ -24,17 +24,15 @@ import { useDimensionValues } from "./use-metric-choices";
 import { useFilterRows, type FilterRow as Row } from "./use-filter-rows";
 
 /*
- * A metric binding's filters (spec "Per type"; web UI redesign, stage 5,
- * Task 14): one row per dimension filtered on, its dimension and its value
+ * A metric binding's filters (spec "Per type"): one row per dimension filtered on, its dimension and its value
  * (one of the largest values over the widget's period, as before), and
  * Remove; "Add filter" adds a row for a dimension not filtered yet, which
  * counts once a value is chosen. The rows are the Goals flyout's
  * (`goal-flyout.tsx`), so a filter reads the same wherever a metric is
  * bound.
  *
- * The rows are one ordered list with ids of their own (fix round 1,
- * review I1; `use-filter-rows.ts`, shared with the Goals flyout since
- * Task 17): a row keeps its place, number and focus when its dimension
+ * The rows are one ordered list with ids of their own
+ * (`use-filter-rows.ts`, shared with the Goals flyout): a row keeps its place, number and focus when its dimension
  * or value changes; Add and Remove move the focus where it belongs.
  */
 

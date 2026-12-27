@@ -43,10 +43,8 @@ import type { SaveFlow } from "./use-compare-measure";
 
 /*
  * "Save as measure" and the rebind of compare widgets (#508), state by
- * state, in English and German, found by role and name (web UI redesign,
- * stage 5, Task 14: moved from se/compare-measure-fields.test.tsx, the
- * views rebuilt on the package; the flow's hook tests,
- * use-compare-measure.test.tsx, are unchanged).
+ * state, in English and German, found by role and name (the views on
+ * the package; the flow's hook tests are use-compare-measure.test.tsx).
  */
 
 let mounted: { unmount(): Promise<void> } | null = null;
@@ -361,7 +359,7 @@ describe("save as measure: states", () => {
   });
 
   it("the retry waits for a currency, and says so", async () => {
-    // Fix round 1 (review M2): as before the rebuild, no retry without a pin.
+    // As before the rebuild, no retry without a pin.
     const flow: SaveFlow = {
       step: "refused",
       code: "compare_currency_unpinned",
@@ -374,7 +372,6 @@ describe("save as measure: states", () => {
   });
 
   it("a step that replaces the focused button puts the focus on the next step's first control", async () => {
-    // Fix round 1 (review M5).
     const previewFlow: SaveFlow = {
       step: "preview",
       currency: null,
@@ -444,8 +441,9 @@ describe("save as measure: states", () => {
     });
     // The picker says it, with its named retry (#1470).
     const picker = byRole("combobox", "Currency to count");
+    // The API's reason stays, after the list's sentence.
     expect(accessibleDescription(picker)).toContain(
-      "The widget’s currencies could not be loaded.",
+      "The widget’s currencies could not be loaded. Network down.",
     );
     expect(text(root)).not.toContain("Loading currencies…");
     await click(picker);

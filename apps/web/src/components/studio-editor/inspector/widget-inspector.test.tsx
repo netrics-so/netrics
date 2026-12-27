@@ -282,6 +282,39 @@ describe("the widget inspector", () => {
     ).toBeDefined();
   });
 
+  it("a measure widget's Source says when the published models alone failed, and its retry reads them again", async () => {
+    // The tables read; the published models do not.
+    const reads: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        reads.push(String(input));
+        return String(input).includes("/data/sources")
+          ? new Response(JSON.stringify({ sources: [] }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            })
+          : new Response("{}", { status: 503 });
+      }),
+    );
+    await select([measureWidget("value", ["revenue"])]);
+    const lists = studioEn.studio.lists;
+    const source = byRole(
+      "combobox",
+      studioEn.studio.fields.measure.source,
+      inspector(),
+    );
+    expect(accessibleDescription(source)).toContain(lists.models.failed);
+    expect(accessibleDescription(source)).not.toContain(lists.tables.failed);
+    const models = () =>
+      reads.filter((url) => url.includes("/published-models")).length;
+    const before = models();
+    await click(source);
+    await click(byRole("button", "Try again: published models"));
+    await settle(20);
+    expect(models()).toBeGreaterThan(before);
+  });
+
   it("Delete widget from the head's menu: the notice with Undo, the focus on the canvas group (#1460)", async () => {
     await select([textWidget(11), textWidget(12, { y: 4 })]);
     await click(byRole("button", t.widgetMenu, inspector()));

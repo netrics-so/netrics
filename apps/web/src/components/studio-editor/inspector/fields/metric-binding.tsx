@@ -33,6 +33,7 @@ import { useListLoadError } from "../../shared/use-option-list";
 import { CurrencyField } from "./metric-currency";
 import { ALL_APPS, AppPicker } from "./table/app-picker";
 import { PeriodField } from "./table/period-field";
+import { useSidePlace } from "./metric-side";
 import { useResources } from "./use-metric-choices";
 
 /*
@@ -193,6 +194,7 @@ function ResourceField({
   metric,
   workspaceId,
   dispatch,
+  side,
   update,
 }: MetricBindingProps & { update: (patch: WidgetPatch) => void }) {
   const t = useT("studio.fields.metric");
@@ -200,9 +202,10 @@ function ResourceField({
   const resources = useResources(workspaceId, metric);
   const noun = resources.noun ?? DEFAULT_RESOURCE_NOUN;
   const failed = resources.list.status === "failed";
+  const place = useSidePlace(side);
   const loadError = useListLoadError(
     { resources: resources.list },
-    noun.plural,
+    { plural: noun.plural, place },
   );
   const scope = scopePatch(
     widget,

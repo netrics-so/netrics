@@ -535,6 +535,7 @@ export const studioDe: Catalog<typeof studioEn> = {
     },
     lists: {
       retry: "Erneut versuchen: {list}",
+      retryIn: "Erneut versuchen: {list} ({place})",
       notLoaded: "Nicht geladen",
       models: {
         name: "veröffentlichte Modelle",
@@ -562,7 +563,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         failed: "Die Bildschirme konnten nicht geladen werden.",
       },
       conversions: {
-        name: "Währungen",
+        name: "umgerechnete Währungen",
         failed:
           "Umgerechnete Währungen konnten nicht geladen werden: Es gibt nur die Anzeigewährung und genaue Währungen.",
       },

@@ -18,8 +18,7 @@ import {
 } from "./measure-fixtures";
 import { MeasureSourceField } from "./measure-source";
 
-// Moved from table-measure-fields.test.tsx (web UI redesign, stage 5,
-// Task 15): the source picker and the table's pin, read by role.
+// The source picker and the table's pin, read by role.
 
 let mounted: { unmount(): Promise<void> } | null = null;
 afterEach(async () => {
