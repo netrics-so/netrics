@@ -32,7 +32,10 @@ export function BarTitleExamples() {
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <GalleryState caption={t("bar")}>
-        <div className="flex min-h-14 w-full min-w-0 items-center gap-2">
+        {/* As the Studio's bar: the title as wide as its words, cut
+            when the bar is not; a grid track, so its whole line never
+            sizes the page. */}
+        <div className="grid min-h-14 w-full min-w-0 grid-cols-[auto_minmax(4rem,max-content)_max-content] items-center gap-2">
           <IconButton
             asChild
             variant="ghost"
@@ -41,9 +44,7 @@ export function BarTitleExamples() {
           >
             <a href="#gallery-editor-parts-heading" />
           </IconButton>
-          <BarTitle headingLevel={4} className="min-w-16 shrink">
-            {t("dashboardName")}
-          </BarTitle>
+          <BarTitle headingLevel={4}>{t("dashboardName")}</BarTitle>
           <StatusChip tone="neutral" className="shrink-0">
             {t("saved")}
           </StatusChip>

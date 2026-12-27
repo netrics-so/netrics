@@ -59,7 +59,9 @@ export function ListRow({
           {leading}
         </span>
       ) : null}
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
+      {/* No width of its own (w-0): a long name is cut, never widens a
+          list sized by its content. */}
+      <span className="flex w-0 min-w-0 flex-1 flex-col gap-1">
         <span className="flex min-w-0 gap-1 text-sm leading-5 font-medium">
           {children}
         </span>
