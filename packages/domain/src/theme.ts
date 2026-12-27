@@ -54,7 +54,7 @@ export interface BuiltinTheme {
 }
 
 export const BUILTIN_THEMES: Readonly<Record<BuiltinThemeKey, BuiltinTheme>> = {
-  // Today's TV palette, value for value: apps/web globals.css (.tv,
+  // Today's TV palette, value for value: apps/web tv.css (.tv,
   // .tile, .sparkline) and the tvOS `Theme` enum. Charts (lines, bars, the
   // area under lines) take the accent blue (ADR 0018, section 5).
   netrics_dark: {

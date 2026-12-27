@@ -10,9 +10,10 @@ import localFont from "next/font/local";
  * next/font/local gives every call its own hashed family name and cannot
  * set unicode-range per file, so each subset is its own call with its range
  * (the latin and latin-ext ranges of Fontsource; next/font needs literals);
- * globals.css joins them into one stack (--font-admin, --font-tv,
- * --font-mono), and so does --font-sans in @netrics/ui's tokens.css for the
- * redesigned admin (ADR 0033): renaming a variable here means renaming it
+ * tv.css joins them into one stack on the dashboard surfaces' roots
+ * (--font-admin, --font-tv, --font-mono) and, for the admin's font-mono,
+ * on :root (--font-mono); so does --font-sans in @netrics/ui's tokens.css
+ * for the redesigned admin (ADR 0033): renaming a variable here means renaming it
  * there. Fallback metrics are off: a stack of two families cannot place the
  * generated fallback between them.
  */

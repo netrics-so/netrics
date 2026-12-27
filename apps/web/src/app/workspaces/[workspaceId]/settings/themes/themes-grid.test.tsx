@@ -210,7 +210,17 @@ describe("ThemesGrid", () => {
     for (const preview of document.querySelectorAll(".theme-preview")) {
       let element = preview.parentElement;
       while (element && element.tagName !== "ARTICLE") {
-        expect(element.className).not.toMatch(
+        // The frame draws the line around the preview in the package's
+        // line colour (#1256): chrome around the surface, not on it.
+        const frame =
+          element.getAttribute("data-slot") === "theme-preview-frame";
+        const classes = frame
+          ? element.className
+              .split(/\s+/)
+              .filter((name) => name !== "border-line")
+              .join(" ")
+          : element.className;
+        expect(classes).not.toMatch(
           /(^|\s)(bg|text|ring|border|fill|stroke)-(?!\[|\d|xs|sm|base|lg|xl|start|end|center|left|right)/,
         );
         element = element.parentElement;

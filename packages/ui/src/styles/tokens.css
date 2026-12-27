@@ -10,10 +10,13 @@
  * the dark block exactly (tokens.test.ts checks this).
  *
  * Every block is :root[data-theme…] (specificity 0,2,0), never bare :root:
- * the old globals.css defines some of the same names (--accent, --surface,
- * --radius-card, --radius-control) on :root, and these must win whatever
- * order the two stylesheets load in. Later blocks override earlier ones of
- * the same specificity, so the order below matters: light, dark, system
+ * Tailwind writes the names that equal a token (--radius-card,
+ * --radius-control, …) to :root in its theme layer, the app's tv.css puts
+ * a few old tokens of other names on bare :root, and these blocks must win
+ * on :root whatever order the stylesheets load in. (tv.css declares old
+ * tokens of the same names, --accent, --surface, …, only on the dashboard
+ * surface roots, where they are meant to win.) Later blocks override
+ * earlier ones of the same specificity, so the order below matters: light, dark, system
  * dark, reduced motion.
  *
  * Values start from the design mockup and are tuned for contrast

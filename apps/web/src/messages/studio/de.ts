@@ -1106,8 +1106,6 @@ export const studioDe: Catalog<typeof studioEn> = {
   },
   dashboard: {
     slideShow: "Diashow",
-    loadFailed: "Dieses Dashboard konnte nicht geladen werden.",
-    backToWorkspaces: "Zurück zu deinen Workspaces",
     loading: "Dashboard wird geladen…",
     pageTitle: "Dashboard · netrics",
     breadcrumb: "Dashboards",

@@ -21,8 +21,8 @@ import { snapSurface } from "./surface-snap.ts";
 
 /**
  * The safety net for removing the old admin CSS (ADR 0033): TV mode, a
- * paired kiosk and the Studio canvas, as they look before the redesign
- * touches globals.css. These baselines must not change in later tasks; a
+ * paired kiosk and the Studio canvas, as they looked before the redesign
+ * removed the old admin CSS. These baselines must not change in later tasks; a
  * diff here means the redesign reached a dashboard surface. Each picture
  * passes Playwright's comparison and then the exact one (surface-snap.ts:
  * every pixel within 1 level per channel, anti-aliased pixels included).

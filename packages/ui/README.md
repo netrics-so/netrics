@@ -30,10 +30,8 @@ around the canvas do.
   `hsl()` and other colour functions, arbitrary colour classes
   (`bg-[red]`) and colours in inline styles, ad-hoc breakpoints
   (`min-[800px]:`) and numeric durations (`duration-150`) in
-  `packages/ui/src` and in all of `apps/web/src` but the legacy folders
-  (`LEGACY_WEB` in `eslint.config.mjs`, the pages not rebuilt yet) and
-  the dashboard surfaces. Each stage of milestone 18 removes the folders
-  it rebuilds from `LEGACY_WEB`; nothing new is added to it. No new
+  `packages/ui/src` and in all of `apps/web/src` but the dashboard
+  surfaces (`DASHBOARD_SURFACES_WEB` in `eslint.config.mjs`). No new
   stylesheet either: a test lists the CSS files of `apps/web`.
 - No Next.js and no message catalogs in this package (lint).
 - Radii, durations, easing, shadows and breakpoints only through their

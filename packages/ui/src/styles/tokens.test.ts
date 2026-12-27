@@ -198,7 +198,7 @@ const themes = {
 };
 
 describe("tokens.css", () => {
-  // globals.css defines --accent, --surface and two radii on bare :root.
+  // Tailwind's theme layer and tv.css write variables on bare :root.
   // Every token rule is :root[data-theme…] (0,2,0) so it wins in any load
   // order; rules of equal specificity are ordered light, dark, system dark,
   // reduced motion so each overrides the one before.

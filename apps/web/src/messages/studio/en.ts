@@ -1080,8 +1080,6 @@ export const studioEn = {
   },
   dashboard: {
     slideShow: "slide show",
-    loadFailed: "This dashboard could not be loaded.",
-    backToWorkspaces: "Back to your workspaces",
     loading: "Loading dashboard…",
     pageTitle: "Dashboard · netrics",
     breadcrumb: "Dashboards",

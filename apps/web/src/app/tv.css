@@ -2,9 +2,9 @@
  * The dashboard surfaces' stylesheet (ADR 0033, web UI redesign): TV mode,
  * the browser kiosk, the slide player and screen, the Studio canvas, the
  * scroll view, theme previews and device screens. It holds every rule
- * those surfaces used from the old admin stylesheets, so the admin CSS
- * can be deleted page by page without reaching them; the tv-safety visual
- * check proves it.
+ * those surfaces used from the old admin stylesheets, which were deleted
+ * page by page without reaching them; the tv-safety visual check proved
+ * each step.
  *
  * Kept apart from the admin:
  * - rules on the surfaces' own classes (.tv-*, .kiosk-*, .studio-*, .sw-*,
@@ -15,9 +15,12 @@
  *   surface is what it was;
  * - the old Signal tokens (--text, --accent, --surface, …) and the old body
  *   text settings are declared on the outermost surface root, so the
- *   admin's new tokens (same names, other values) and fonts stop there.
+ *   admin's new tokens (same names, other values) and fonts stop there;
+ * - the last rules of globals.css a surface or TV mode's loading state
+ *   read, moved unchanged into the section "Moved from globals.css",
+ *   which is not limited to a root.
  *
- * Load it after admin.css and globals.css (app/layout.tsx). The roots:
+ * Load it after admin.css (app/layout.tsx). The roots:
  * .tv, .screen-rotation, .slide-screen, .kiosk-scroll, .kiosk-message,
  * .play-mode, .slide-player, .studio-canvas, .editor-canvas, .scroll-view,
  * .theme-preview and .device-screen. The Studio's editing overlay left
@@ -140,6 +143,336 @@
     all: revert-layer;
   }
 }
+
+/* ─── Moved from globals.css (stage 6): not limited to a root ─────────
+
+   The rules of the old admin stylesheet that TV mode, the kiosk and the
+   Studio still read, moved here unchanged and in their order when it was
+   deleted. They are not limited to a surface root: TV mode's loading state
+   draws them outside every root, with the old tokens of the :root block,
+   and the kiosk's button, the tiles, the sparkline, the theme preview and
+   the device screens take them wherever they are. globals.css loaded
+   directly before this file, so first among its unlayered rules they
+   cascade as they did. */
+:root {
+  color-scheme: light;
+
+  --raised: #faf9f6;
+  --border: #e4e0d8;
+  --muted: #6f6a62;
+  /* Fill behind white text: the accent darkened to a 4.5 contrast. */
+  --accent-fill: #0b807b;
+
+  /* Type sizes (px). */
+  --size-13: 13px;
+
+  /* Fonts (ADR 0018 section 3): the --font-* family names come from
+     next/font/local (src/fonts/fonts.ts), one per subset. Tailwind's
+     font-mono, which the admin uses, reads --font-mono: this unlayered
+     rule wins over Tailwind's theme layer, as it did in globals.css. */
+  --font-mono:
+    var(--font-jetbrains-mono, ui-monospace),
+    var(--font-jetbrains-mono-ext, ui-monospace), ui-monospace, SFMono-Regular,
+    Menlo, Consolas, monospace;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+button.primary {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: #fff;
+}
+
+button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-fill) 88%, black);
+  border-color: color-mix(in srgb, var(--accent-fill) 88%, black);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: var(--size-13);
+}
+
+/* .tile-grid and .tile-skeleton: TV mode's loading.tsx (tv/loading.tsx). */
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 16px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 170px;
+  border: 1px solid #23272e;
+  border-radius: 8px;
+  padding: 16px 18px 12px;
+  background: #11141a;
+}
+
+.tile-skeleton {
+  background: var(--raised);
+  border-color: var(--border);
+}
+
+.sparkline {
+  margin-top: 4px;
+}
+
+.sparkline svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  cursor: crosshair;
+}
+
+/* A sample slide drawn with a theme's tokens (CSS variables from
+   themeStyle). Sizes follow the preview's width, like a TV canvas. */
+.theme-preview {
+  container-type: inline-size;
+  aspect-ratio: 16 / 9;
+  background: var(--t-background);
+  border-radius: 8px;
+  padding: 3cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 2cqw;
+  overflow: hidden;
+  color: var(--t-text);
+  --s: var(--t-font-scale);
+  /* The canvas's line height, not the 1.45 of the surface roots: a
+     metric's five lines fit its widget at the built-in themes' font
+     scales (#1256). */
+  line-height: 1.15;
+}
+
+.theme-preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.theme-preview-title {
+  font-size: calc(3.4cqw * var(--s));
+  font-weight: 600;
+  color: var(--t-text);
+}
+
+.theme-preview-clock {
+  font-size: calc(3.4cqw * var(--s));
+  color: var(--t-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-preview-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.4fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2cqw;
+}
+
+.theme-preview-widget {
+  background: var(--t-surface);
+  border: 1px solid var(--t-border);
+  border-radius: 1.2cqw;
+  padding: 1.8cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6cqw;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.theme-preview-metric {
+  grid-row: span 1;
+}
+
+.theme-preview-line {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.theme-preview-bar {
+  grid-column: 1 / span 3;
+  grid-row: 2;
+}
+
+.theme-preview-grid > .theme-preview-metric:nth-child(1) {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.theme-preview-grid > .theme-preview-metric:nth-child(2) {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.theme-preview .tp-label {
+  font-size: calc(2.1cqw * var(--s));
+  color: var(--t-label);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* A widget's title keeps its whole line at every font scale: as the
+     column's one item with overflow: hidden it would otherwise give up
+     whatever does not fit (#1256). */
+  flex-shrink: 0;
+}
+
+.theme-preview .tp-muted {
+  font-size: calc(1.6cqw * var(--s));
+  color: var(--t-muted);
+}
+
+.theme-preview .tp-value {
+  font-size: calc(4.6cqw * var(--s));
+  font-weight: 600;
+  color: var(--t-text);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-preview .tp-up,
+.theme-preview .tp-down,
+.theme-preview .tp-warning {
+  font-size: calc(1.6cqw * var(--s));
+}
+
+.theme-preview .tp-up {
+  color: var(--t-up);
+}
+
+.theme-preview .tp-down {
+  color: var(--t-down);
+}
+
+.theme-preview .tp-warning {
+  color: var(--t-warning);
+}
+
+.theme-preview .tp-spark {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+.theme-preview .tp-spark polyline {
+  fill: none;
+  stroke: var(--t-chart-line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.theme-preview .tp-chart {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+.theme-preview .tp-area {
+  fill: var(--t-chart-fill);
+  opacity: 0.35;
+}
+
+.theme-preview .tp-line {
+  fill: none;
+  stroke: var(--t-chart-line);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.theme-preview .tp-previous {
+  fill: none;
+  stroke: var(--t-muted);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+
+.theme-preview .tp-axis {
+  stroke: var(--t-border);
+  stroke-width: 1;
+}
+
+.theme-preview .tp-axis-label {
+  fill: var(--t-muted);
+  font-size: calc(13px * var(--s));
+}
+
+.theme-preview .tp-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  flex: 1;
+}
+
+.theme-preview .tp-bars li {
+  display: grid;
+  grid-template-columns: 18cqw 1fr 7cqw;
+  align-items: center;
+  gap: 1.4cqw;
+  font-size: calc(1.7cqw * var(--s));
+}
+
+.theme-preview .tp-bar-label {
+  color: var(--t-label);
+}
+
+.theme-preview .tp-bar-track {
+  height: 1.6cqw;
+}
+
+.theme-preview .tp-bar {
+  display: block;
+  height: 100%;
+  border-radius: 0.4cqw;
+  background: var(--t-chart-fill);
+}
+
+.theme-preview .tp-bar-value {
+  color: var(--t-text);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.device-screen {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+}
+
+.device-viewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+
+.device-viewport--scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+/* ─── Surface roots ───────────────────────────────────────────────────── */
 
 :where(
   .tv,

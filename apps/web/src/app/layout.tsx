@@ -15,7 +15,6 @@ import { parseTheme, THEME_COOKIE } from "@/lib/preferences";
 import { RequestTimeProvider } from "@/lib/request-time";
 
 import "./admin.css";
-import "./globals.css";
 import "./tv.css";
 
 export async function generateMetadata(): Promise<Metadata> {
