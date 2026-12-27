@@ -53,7 +53,7 @@ import {
   normalizeTemplateDashboard,
 } from "./store-template-items.js";
 import {
-  storeTemplate,
+  storeTemplate as currentStoreTemplate,
   storeTemplateV1,
   type StoreTemplateDefinition,
   type StoreTemplateRecord,
@@ -743,6 +743,7 @@ describe("store-template updates", { timeout: TIMEOUT_MS }, () => {
         db,
         registry,
         now: () => new Date(now),
+        template: currentStoreTemplate,
       }).install(actor(workspaceId), {
         requestId,
         name,
@@ -761,7 +762,7 @@ describe("store-template updates", { timeout: TIMEOUT_MS }, () => {
         db,
         registry,
         now: () => new Date(now),
-        template: storeTemplate,
+        template: currentStoreTemplate,
       }).list(actor(workspaceId)),
     );
     expect(list.installs.find((i) => i.requestId === broken)).toMatchObject({
