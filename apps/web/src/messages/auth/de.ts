@@ -59,7 +59,7 @@ export const authDe: Catalog<typeof authEn> = {
     termsMissing: "Setze den Haken, um dein Konto zu erstellen.",
   },
   entryUnavailable: {
-    title: "netrics ist gerade nicht erreichbar",
+    title: "netrics ist nicht erreichbar",
     description:
       "Die Seite konnte nicht laden, was sie braucht. Versuch es gleich noch einmal.",
   },
@@ -132,7 +132,7 @@ export const authDe: Catalog<typeof authEn> = {
     passwordMissing: "Gib dein Passwort ein.",
     nameMissing: "Gib deinen Namen ein.",
     network:
-      "netrics ist nicht erreichbar. Prüf deine Verbindung und versuch es noch einmal.",
+      "netrics ist nicht erreichbar. Prüfe deine Verbindung und versuch es noch einmal.",
     userExists:
       "Mit dieser E-Mail gibt es schon ein Konto. Melde dich stattdessen an.",
     passwordTooShort: "Verwende mindestens {count} Zeichen.",

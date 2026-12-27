@@ -1,7 +1,14 @@
 "use client";
 
-import { useId, type ComponentProps } from "react";
+import {
+  cloneElement,
+  useId,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
+import { oneCallerElement } from "#lib/caller-element";
 import { cn } from "#lib/cn";
 import { describedBy, withoutHandlers } from "#lib/disabled-reason";
 import { DisabledReason } from "#lib/disabled-reason-tooltip";
@@ -11,8 +18,14 @@ import {
   type PhoneTarget,
 } from "#lib/phone-target";
 
+import { mergeChildProps } from "./button";
 import { Icon, type IconName } from "./icon";
 import { Kbd } from "./kbd";
+
+type ChildProps = Record<string, unknown> & {
+  className?: string;
+  children?: ReactNode;
+};
 
 export type IconButtonVariant = "surface" | "ghost";
 
@@ -23,7 +36,7 @@ const VARIANTS: Record<IconButtonVariant, string> = {
     "bg-transparent text-ink-muted not-aria-disabled:hover:bg-fill not-aria-disabled:hover:text-ink",
 };
 
-export type IconButtonProps = Omit<
+type IconButtonOwnProps = Omit<
   ComponentProps<"button">,
   "children" | "aria-label"
 > & {
@@ -49,7 +62,31 @@ export type IconButtonProps = Omit<
    * after the label in its tooltip (a `Kbd`). The caller handles the key.
    */
   shortcut?: string | null;
+  /**
+   * What it does or what it adds to, in a few words ("2 slides · 1 min"):
+   * the tooltip's second line under the label while it is enabled (a
+   * reason takes its place while disabled), and its accessible
+   * description (a hidden element its aria-describedby names), so the
+   * words are never in the tooltip only.
+   */
+  description?: string;
+  /**
+   * Render the single child element (a next/link `Link`, an `<a>`) with
+   * the button's look, name (`aria-label`), icon and tooltip instead of
+   * a <button>; the child brings no content of its own. It keeps its own
+   * semantics. Disabled, the child is not rendered: an inert span with
+   * role="link" and aria-disabled takes its place (focusable with a
+   * reason), so no child type can navigate.
+   */
+  asChild?: boolean;
 };
+
+/** Children only with `asChild` (the link element, without children of its own). */
+export type IconButtonProps = IconButtonOwnProps &
+  (
+    | { asChild: true; children: ReactElement }
+    | { asChild?: false; children?: never }
+  );
 
 /** The classes of an IconButton (for a stand-in with the same look). */
 export function iconButtonClasses(
@@ -69,9 +106,33 @@ export function iconButtonClasses(
   );
 }
 
+/** The tooltip: the label (and its shortcut), then a second line. */
+function tooltip(
+  label: string,
+  shortcut: string | null | undefined,
+  line: string | undefined,
+): ReactElement | string {
+  const head = shortcut ? (
+    <>
+      {label}
+      <Kbd>{shortcut}</Kbd>
+    </>
+  ) : (
+    label
+  );
+  if (!line) return head;
+  return (
+    <span className="flex flex-col">
+      <span>{head}</span>
+      <span className="font-normal">{line}</span>
+    </span>
+  );
+}
+
 /**
  * A round button with only an icon, named by its label: 40 px, 44 px
- * below 720 px (or its tap area only, with phoneTarget="area").
+ * below 720 px (or its tap area only, with phoneTarget="area"). With
+ * `asChild`, a link with the same look.
  */
 export function IconButton({
   icon,
@@ -83,63 +144,126 @@ export function IconButton({
   disabled,
   disabledReason,
   shortcut,
+  description,
+  asChild = false,
+  children,
   onClick,
   "aria-describedby": ownDescribedBy,
   ...props
 }: IconButtonProps) {
   const reasonId = useId();
+  const descriptionId = useId();
   const reason = disabled && disabledReason ? disabledReason : undefined;
   const classes = iconButtonClasses(variant, className, phoneTarget);
-  // One element whether or not it is disabled with a reason, so a button
-  // that becomes disabled (Undo while a save runs) keeps the focus.
-  return (
-    <DisabledReason
-      reason={reason}
-      reasonId={reasonId}
-      content={
-        reason ? (
-          <span className="flex flex-col">
-            <span>{label}</span>
-            <span className="font-normal">{reason}</span>
+  // The second line: the reason while disabled with one, else what it does.
+  const line = reason ?? description;
+  const content = tooltip(label, reason ? undefined : shortcut, line);
+  const describes = reason
+    ? describedBy(ownDescribedBy, reasonId)
+    : describedBy(ownDescribedBy, description ? descriptionId : undefined);
+  const shared = {
+    "aria-label": label,
+    "data-slot": "icon-button",
+    "data-variant": variant,
+    "data-phone-target": phoneTargetAttribute(phoneTarget),
+  };
+  // The icon, and the description's hidden text inside the control
+  // (read, never shown; only while no reason describes it instead), so
+  // the control stays one element for the caller's layout.
+  const glyph = (
+    <>
+      <Icon name={icon} size={18} />
+      {description && !reason ? (
+        <span id={descriptionId} hidden>
+          {description}
+        </span>
+      ) : null}
+    </>
+  );
+
+  if (
+    !asChild &&
+    children !== undefined &&
+    process.env.NODE_ENV !== "production"
+  )
+    console.error(
+      "IconButton: children are a link for `asChild` only; the icon is its content.",
+    );
+
+  if (asChild) {
+    const element = oneCallerElement<ChildProps>(
+      children,
+      "IconButton asChild",
+    );
+    const linkClasses = cn(classes, element.props.className);
+    if (disabled) {
+      // A disabled link must not exist as a link (as Button's asChild):
+      // the child is not rendered; a span that looks the same says it is
+      // a disabled link, focusable while a reason explains it.
+      const inert = withoutHandlers(props);
+      for (const key of ["id", "title"])
+        if (element.props[key] !== undefined) inert[key] = element.props[key];
+      return (
+        <DisabledReason reason={reason} reasonId={reasonId} content={content}>
+          <span
+            {...inert}
+            {...shared}
+            role="link"
+            aria-disabled="true"
+            tabIndex={reason ? 0 : undefined}
+            aria-describedby={describes}
+            className={linkClasses}
+          >
+            {glyph}
           </span>
-        ) : shortcut ? (
-          <>
-            {label}
-            <Kbd>{shortcut}</Kbd>
-          </>
-        ) : (
-          label
-        )
-      }
-    >
+        </DisabledReason>
+      );
+    }
+    const merged = mergeChildProps(
+      { ...props, ...shared, onClick },
+      element.props,
+    );
+    // The name, look and description are the IconButton's, whatever the
+    // child says; its own description comes first.
+    merged["aria-label"] = label;
+    merged.className = linkClasses;
+    merged["aria-describedby"] = describedBy(
+      element.props["aria-describedby"],
+      describes,
+    );
+    return (
+      <DisabledReason reason={undefined} reasonId={reasonId} content={content}>
+        {cloneElement(element, merged, glyph)}
+      </DisabledReason>
+    );
+  }
+
+  // One element whether or not it is disabled, so a button that becomes
+  // disabled (Undo while a save runs) keeps the focus.
+  return (
+    <DisabledReason reason={reason} reasonId={reasonId} content={content}>
       {reason ? (
         <button
           type={type}
-          aria-label={label}
-          data-slot="icon-button"
-          data-variant={variant}
-          data-phone-target={phoneTargetAttribute(phoneTarget)}
+          {...shared}
           className={classes}
           {...withoutHandlers(props)}
           aria-disabled={true}
-          aria-describedby={describedBy(ownDescribedBy, reasonId)}
+          aria-describedby={describes}
         >
-          <Icon name={icon} size={18} />
+          {glyph}
         </button>
       ) : (
         <button
           type={type}
-          aria-label={label}
-          data-slot="icon-button"
-          data-variant={variant}
-          data-phone-target={phoneTargetAttribute(phoneTarget)}
+          {...shared}
           className={classes}
           {...props}
           disabled={disabled}
-          aria-describedby={ownDescribedBy}
+          aria-describedby={describes}
           onClick={onClick}
         >
-          <Icon name={icon} size={18} />
+          {glyph}
         </button>
       )}
     </DisabledReason>

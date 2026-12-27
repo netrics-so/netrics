@@ -63,7 +63,7 @@ export const authEn = {
   },
   /** What an entry page says when it cannot reach the API while it renders. */
   entryUnavailable: {
-    title: "netrics cannot be reached right now",
+    title: "netrics cannot be reached",
     description:
       "The page could not load what it needs. Try again in a moment.",
   },
@@ -135,7 +135,7 @@ export const authEn = {
     emailMissing: "Enter your email address.",
     passwordMissing: "Enter your password.",
     nameMissing: "Enter your name.",
-    network: "Could not reach netrics. Check your connection and try again.",
+    network: "netrics cannot be reached. Check your connection and try again.",
     userExists: "An account with this email already exists. Sign in instead.",
     passwordTooShort: "Use at least {count} characters.",
     passwordTooLong: "Use at most {count} characters.",
