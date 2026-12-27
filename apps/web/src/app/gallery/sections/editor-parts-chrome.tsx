@@ -76,7 +76,10 @@ const PALETTE = ["metric", "line", "bar", "gauge", "review", "text"] as const;
 /**
  * The palette in a wide rail's width (two columns, one type blocked with
  * its reason) and the compact rail's Add widget tile, as high as its
- * German words need.
+ * German words need. A long German word is hyphenated where the engine
+ * knows German ("Liniendia-gramm" in Chromium and Firefox); the pinned
+ * Linux WebKit has no German hyphenation, so its images cut the word
+ * at the line's end ("Liniendiagra/mm"), as the Studio's tiles do there.
  */
 export function AddTileExamples() {
   const t = useT("gallery.editorParts");
@@ -104,7 +107,7 @@ export function AddTileExamples() {
       <GalleryState caption={t("compact")}>
         <div className="w-18">
           <AddTile
-            size="compact"
+            size="small"
             icon="plus"
             label={t("addWidget")}
             onSelect={() => {}}

@@ -78,7 +78,7 @@ describe("AddTile", () => {
         <AddTile
           icon="plus"
           label="Widget hinzufügen"
-          size="compact"
+          size="small"
           onSelect={() => {}}
         />,
       ),
@@ -114,7 +114,7 @@ describe("AddTile", () => {
         <PopoverTrigger
           render={
             <AddTile
-              size="compact"
+              size="small"
               icon="plus"
               label="Add widget"
               data-testid="add"
@@ -127,7 +127,7 @@ describe("AddTile", () => {
       </Popover>,
     );
     const tile = document.querySelector<HTMLElement>('[data-testid="add"]')!;
-    expect(tile.getAttribute("data-size")).toBe("compact");
+    expect(tile.getAttribute("data-size")).toBe("small");
     expect(document.querySelector('[data-testid="list"]')).toBeNull();
     await click(tile);
     expect(tile.getAttribute("aria-expanded")).toBe("true");

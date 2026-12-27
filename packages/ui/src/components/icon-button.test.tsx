@@ -218,6 +218,12 @@ describe("IconButton", () => {
     expect(ids.map((id) => document.getElementById(id)?.textContent)).toContain(
       "3 slides · 1 min",
     );
+    // Inside the control, not a sibling: the caller's row keeps one
+    // element per button.
+    const words = document.getElementById(ids[1]!)!;
+    expect(button.contains(words)).toBe(true);
+    expect(words.hidden).toBe(true);
+    expect(button.parentElement!.children).toHaveLength(1);
     await keyboardFocus(button);
     await waitFor(
       () => document.querySelector('[data-slot="tooltip-content"]') !== null,
@@ -254,5 +260,15 @@ describe("IconButton", () => {
     expect(
       document.querySelector('[data-slot="tooltip-content"]')?.textContent,
     ).toBe("Add slideA dashboard holds 50 slides at most");
+  });
+
+  it("takes children only with asChild (a type error otherwise)", () => {
+    const html = renderToStaticMarkup(
+      // @ts-expect-error children belong to asChild only
+      <IconButton icon="pencil" label="Edit">
+        <a href="#x" />
+      </IconButton>,
+    );
+    expect(html).toMatch(/^<button/);
   });
 });

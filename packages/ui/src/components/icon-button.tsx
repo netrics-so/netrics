@@ -36,7 +36,7 @@ const VARIANTS: Record<IconButtonVariant, string> = {
     "bg-transparent text-ink-muted not-aria-disabled:hover:bg-fill not-aria-disabled:hover:text-ink",
 };
 
-export type IconButtonProps = Omit<
+type IconButtonOwnProps = Omit<
   ComponentProps<"button">,
   "children" | "aria-label"
 > & {
@@ -79,9 +79,14 @@ export type IconButtonProps = Omit<
    * reason), so no child type can navigate.
    */
   asChild?: boolean;
-  /** With `asChild` only: the link element, without children. */
-  children?: ReactElement;
 };
+
+/** Children only with `asChild` (the link element, without children of its own). */
+export type IconButtonProps = IconButtonOwnProps &
+  (
+    | { asChild: true; children: ReactElement }
+    | { asChild?: false; children?: never }
+  );
 
 /** The classes of an IconButton (for a stand-in with the same look). */
 export function iconButtonClasses(
@@ -162,20 +167,19 @@ export function IconButton({
     "data-variant": variant,
     "data-phone-target": phoneTargetAttribute(phoneTarget),
   };
-  const glyph = <Icon name={icon} size={18} />;
-  // The description's hidden text, read and never shown (only while no
-  // reason describes the control instead).
-  const withDescription = (node: ReactElement) =>
-    description && !reason ? (
-      <>
-        {node}
+  // The icon, and the description's hidden text inside the control
+  // (read, never shown; only while no reason describes it instead), so
+  // the control stays one element for the caller's layout.
+  const glyph = (
+    <>
+      <Icon name={icon} size={18} />
+      {description && !reason ? (
         <span id={descriptionId} hidden>
           {description}
         </span>
-      </>
-    ) : (
-      node
-    );
+      ) : null}
+    </>
+  );
 
   if (
     !asChild &&
@@ -199,7 +203,7 @@ export function IconButton({
       const inert = withoutHandlers(props);
       for (const key of ["id", "title"])
         if (element.props[key] !== undefined) inert[key] = element.props[key];
-      return withDescription(
+      return (
         <DisabledReason reason={reason} reasonId={reasonId} content={content}>
           <span
             {...inert}
@@ -212,7 +216,7 @@ export function IconButton({
           >
             {glyph}
           </span>
-        </DisabledReason>,
+        </DisabledReason>
       );
     }
     const merged = mergeChildProps(
@@ -227,16 +231,16 @@ export function IconButton({
       element.props["aria-describedby"],
       describes,
     );
-    return withDescription(
+    return (
       <DisabledReason reason={undefined} reasonId={reasonId} content={content}>
         {cloneElement(element, merged, glyph)}
-      </DisabledReason>,
+      </DisabledReason>
     );
   }
 
   // One element whether or not it is disabled, so a button that becomes
   // disabled (Undo while a save runs) keeps the focus.
-  return withDescription(
+  return (
     <DisabledReason reason={reason} reasonId={reasonId} content={content}>
       {reason ? (
         <button
@@ -262,6 +266,6 @@ export function IconButton({
           {glyph}
         </button>
       )}
-    </DisabledReason>,
+    </DisabledReason>
   );
 }

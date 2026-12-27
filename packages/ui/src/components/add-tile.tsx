@@ -9,8 +9,8 @@ import type { NativeAttributes } from "#lib/native";
 
 import { Icon, type IconName } from "./icon";
 
-/** default: a palette's tile, 56 px. compact: as high as its words, the smallest type (an 88 px rail). */
-export type AddTileSize = "default" | "compact";
+/** default: a palette's tile, 56 px. small: the smallest type, as high as its words (an 88 px rail). */
+export type AddTileSize = "default" | "small";
 
 export type AddTileProps = NativeAttributes &
   Omit<
@@ -61,7 +61,7 @@ const SIZES: Record<AddTileSize, string> = {
   default: "h-14 text-xs",
   // As high as its words need: two whole lines of a long German word
   // ("Widget hinzufügen") in an 88 px rail.
-  compact: "min-h-14 py-2 text-2xs",
+  small: "min-h-14 py-2 text-2xs",
 };
 
 /**
@@ -84,7 +84,7 @@ export function AddTile({
   const reason = disabledReason || undefined;
   const classes = cn(BASE, SIZES[size], draggable && "touch-none", className);
   const words =
-    size === "compact" ? (
+    size === "small" ? (
       <span className="max-w-full break-words">{label}</span>
     ) : (
       <span className="line-clamp-2 max-w-full break-words hyphens-auto">
