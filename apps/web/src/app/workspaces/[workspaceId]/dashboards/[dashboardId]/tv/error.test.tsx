@@ -29,10 +29,8 @@ afterEach(async () => {
 
 async function mount(path: string | null, locale: "en" | "de" = "en") {
   state.pathname = path;
-  const reset = vi.fn();
-  ({ unmount } = await mountI18n(<DashboardError reset={reset} />, locale));
+  ({ unmount } = await mountI18n(<DashboardError />, locale));
   return {
-    reset,
     links: document.querySelectorAll("a").length,
     buttons: [...document.querySelectorAll("button")],
     bare: document.querySelector('[data-testid="surface-error"]'),
@@ -70,12 +68,5 @@ describe("tv/error", () => {
       await unmount!();
       unmount = null;
     }
-  });
-
-  it("a dashboard's own address keeps the existing page", async () => {
-    const result = await mount("/workspaces/w1/dashboards/d1");
-    expect(result.bare).toBe(null);
-    expect(result.links).toBe(1);
-    expect(result.buttons).toHaveLength(1);
   });
 });

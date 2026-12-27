@@ -154,19 +154,11 @@
 :root {
   color-scheme: light;
 
-  --surface: #ffffff;
   --raised: #faf9f6;
   --border: #e4e0d8;
   --muted: #6f6a62;
   /* Fill behind white text: the accent darkened to a 4.5 contrast. */
   --accent-fill: #0b807b;
-  --danger: #b3261e;
-  /* Derived from danger for error surfaces (the design names no tint). */
-  --danger-wash: color-mix(in srgb, var(--danger) 6%, var(--surface));
-  --danger-border: color-mix(in srgb, var(--danger) 35%, var(--surface));
-
-  /* Radii: buttons and inputs. */
-  --radius-control: 10px;
 
   /* Type sizes (px). */
   --size-13: 13px;
@@ -190,28 +182,6 @@ button.primary {
 button.primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent-fill) 88%, black);
   border-color: color-mix(in srgb, var(--accent-fill) 88%, black);
-}
-
-.error {
-  padding: 12px 16px;
-  border: 1px solid var(--danger-border);
-  border-radius: var(--radius-control);
-  background: var(--danger-wash);
-  color: var(--danger);
-  font-size: var(--size-13);
-}
-
-.error p {
-  margin: 0;
-}
-
-.error p + p {
-  margin-top: 6px;
-}
-
-.error a {
-  color: inherit;
-  text-decoration: underline;
 }
 
 .muted {
