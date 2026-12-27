@@ -42,11 +42,9 @@ describe("tv.css", () => {
   box-shadow: var(--canvas-shadow);
 }
 `;
-    const variables = `/* The canvas's colours: the grid lines' and the frame's shadow, which the
-   frame rule in the section "Canvas" reads. */
+    const variables = `/* The canvas's shadow, which the frame rule in the section "Canvas" reads.
+   The overlay's grid lines take the package's --canvas-grid tokens. */
 .editor-canvas {
-  --canvas-grid: rgb(138 145 156 / 12%);
-  --canvas-grid-strong: rgb(138 145 156 / 40%);
   --canvas-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 8px 24px rgb(28 27 25 / 8%);
 }
 `;
@@ -95,7 +93,14 @@ describe("tv.css", () => {
       new RegExp(`\\.${name}(?![\\w-])`).test(rules),
     );
     expect(found).toEqual([]);
-    expect(rules).not.toContain("--selection-ring-strong");
+    // The canvas grid's pair is the package's tokens (ui/styles/tokens.css),
+    // read by the overlay beside the canvas, never inside it.
+    for (const variable of [
+      "--selection-ring-strong",
+      "--canvas-grid",
+      "--canvas-grid-strong",
+    ])
+      expect(rules).not.toContain(`${variable}:`);
   });
 
   // Review focus 1 of stage 6: the renderers build these classes from
