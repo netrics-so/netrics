@@ -774,7 +774,6 @@ export const studioDe: Catalog<typeof studioEn> = {
        * plural: "apps", "sites").
        */
       appPicker: {
-        all: "Alle {plural}",
         search: "{plural} durchsuchen",
         empty: "Nichts passt.",
       },
@@ -895,8 +894,8 @@ export const studioDe: Catalog<typeof studioEn> = {
         currencyOf: "{name}: Währungscode",
       },
       /**
-       * A rows widget's fields; the
-       * rest of its words are `data.dashboard.rows`'.
+       * A rows widget's fields; the rest of its words are
+       * `data.dashboard.rows`'.
        */
       rows: {
         fieldSearch: "Felder suchen",

@@ -758,7 +758,6 @@ export const studioEn = {
        * plural: "apps", "sites").
        */
       appPicker: {
-        all: "All {plural}",
         search: "Search {plural}",
         empty: "Nothing matches.",
       },
@@ -876,8 +875,8 @@ export const studioEn = {
         currencyOf: "{name}: currency code",
       },
       /**
-       * A rows widget's fields; the
-       * rest of its words are `data.dashboard.rows`'.
+       * A rows widget's fields; the rest of its words are
+       * `data.dashboard.rows`'.
        */
       rows: {
         fieldSearch: "Search fields",
