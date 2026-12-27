@@ -579,6 +579,17 @@ export const MANUAL_KEY_ERROR_CODES = {
   notUnique: "data_key_not_unique",
 } as const;
 
+/**
+ * Whether a manual table's key value counts as not entered: nothing but
+ * white space and invisible format characters (zero-width and non-breaking
+ * spaces, the byte order mark). The API refuses such a key
+ * (`data_key_invalid`) and the reference editor marks it before sending,
+ * by this one rule. Storage keeps keys as they are.
+ */
+export function isBlankKeyValue(value: string): boolean {
+  return value.replace(/[\s\p{Cf}]/gu, "") === "";
+}
+
 export const manualDatasetInputSchema = z.strictObject({
   // An amount with a currency field needs its unit (#1024).
   definition: sourceDatasetAuthoringSchema.refine(

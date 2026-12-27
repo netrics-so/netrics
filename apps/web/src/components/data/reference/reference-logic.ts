@@ -10,6 +10,7 @@ import {
   DATASET_LIMITS,
   datasetRecordKey,
   datasetRowBytes,
+  isBlankKeyValue,
   sourceDatasetSchema,
   validDatasetValue,
 } from "@netrics/contracts";
@@ -60,7 +61,8 @@ export function valueProblem(
   text: string,
   key: boolean,
 ): CellProblem | null {
-  if (key && !text.trim()) return { kind: "keyMissing" };
+  // The API's own rule: invisible characters alone are no key (#1170).
+  if (key && isBlankKeyValue(text)) return { kind: "keyMissing" };
   const nullable = key ? false : field.nullable;
   let value: unknown;
   try {

@@ -86,6 +86,38 @@ describe("manualKeyProblem", () => {
     expect(value.endsWith("…")).toBe(true);
     expect(long.startsWith(value.slice(0, -1))).toBe(true);
   });
+  it("never cuts a surrogate pair at the limit and stays within it", () => {
+    // 1,022 units, then a pair that would straddle unit 1,023.
+    const long = "k".repeat(1022) + "😀" + "tail";
+    const problem = manualKeyProblem(parsed, rows([long, null], [long, null]));
+    const value = (problem as { value: string }).value;
+    expect(value.length).toBeLessThanOrEqual(1024);
+    expect(value).toBe("k".repeat(1022) + "…");
+    // A pair that fits whole is kept whole.
+    const fits = "k".repeat(1021) + "😀" + "tail";
+    const kept = (
+      manualKeyProblem(parsed, rows([fits, null], [fits, null])) as {
+        value: string;
+      }
+    ).value;
+    expect(kept).toBe("k".repeat(1021) + "😀…");
+    expect(kept.length).toBe(1024);
+  });
+  it("names a key two rows both leave out, and never throws on a malformed cell", () => {
+    expect(
+      manualKeyProblem(parsed, [
+        { values: { note: "x" } },
+        { values: { note: "y" } },
+      ]),
+    ).toEqual({ code: "data_key_not_unique", fieldId: "id", value: "null" });
+    for (const cell of [null, 7, true, { a: 1 }, [1, 2], undefined])
+      expect(() =>
+        manualKeyProblem(parsed, [
+          { values: { id: cell } },
+          { values: { id: cell } },
+        ]),
+      ).not.toThrow();
+  });
   it("carries the keys of earlier pages", () => {
     const seen = new Set<string>();
     expect(manualKeyProblem(parsed, rows(["a", null]), seen)).toBe(null);
@@ -145,6 +177,24 @@ describe("manual table keys over HTTP", () => {
       select count(*)::int as n from data_datasets
       where workspace_id = ${f.workspaceId} and key like 'keys_%'`;
     expect(stored!.n).toBe(0);
+  });
+
+  it("a malformed key cell is answered 400 or 409 with the key field, never 500", async () => {
+    // Rows without the key field, and every other JSON value in it.
+    for (const cell of [undefined, null, 7, true, { a: 1 }, [1, 2]]) {
+      const values = cell === undefined ? { note: "x" } : { id: cell };
+      const response = await save([{ values }, { values }]);
+      expect([400, 409], `${JSON.stringify(cell)}: ${response.body}`).toContain(
+        response.statusCode,
+      );
+      const body = dataErrorResponseSchema.parse(response.json());
+      if (body.error === "data_key_not_unique") expect(body.fieldId).toBe("id");
+    }
+    const missing = await save([
+      { values: { note: "x" } },
+      { values: { note: "y" } },
+    ]);
+    expect(missing.statusCode, missing.body).not.toBe(500);
   });
 
   it("a duplicate key names the key and value", async () => {

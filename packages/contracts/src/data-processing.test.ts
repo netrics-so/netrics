@@ -7,6 +7,7 @@ import type { DataFieldRole } from "@netrics/domain";
 import {
   dataErrorResponseSchema,
   dataFieldViewSchema,
+  isBlankKeyValue,
   MANUAL_KEY_ERROR_CODES,
   dataImpactQuerySchema,
   modelMeasureCellSchema,
@@ -206,5 +207,14 @@ describe("manual table key errors (#1170)", () => {
         value: "x".repeat(1025),
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("a blank key value (#1170)", () => {
+  it("is nothing but white space and invisible format characters", () => {
+    for (const blank of ["", "  ", "​", " ", "﻿", "⁠\t"])
+      expect(isBlankKeyValue(blank), JSON.stringify(blank)).toBe(true);
+    for (const key of ["a", " a ", "a​b", "0"])
+      expect(isBlankKeyValue(key), key).toBe(false);
   });
 });
