@@ -87,6 +87,7 @@ export function SyncIntervalSettings({
   const leaveDialog = useLeaveGuard(
     JSON.stringify(choice) !== JSON.stringify(saved),
     common("leaveUnsaved"),
+    { history: true },
   );
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

@@ -181,7 +181,9 @@ export function CustomApiConnectionLogin({
     "form" | "opener" | `field:${string}` | null
   >(null);
   const typed = Object.values(values).some((value) => value !== "");
-  const leaveDialog = useLeaveGuard(typed, common("leaveUnsaved"));
+  const leaveDialog = useLeaveGuard(typed, common("leaveUnsaved"), {
+    history: true,
+  });
   const focus = useKeepFocus();
   const entries = loginEntries(method, variables, (name) =>
     login(name as "apiKey"),

@@ -254,6 +254,7 @@ export function ConnectionUpdateReview({
   const leaveDialog = useLeaveGuard(
     typed && done === null,
     common("leaveUnsaved"),
+    { history: true },
   );
 
   // Only the plan of the environment chosen last is shown.

@@ -21,13 +21,13 @@ import {
   leavesPage,
   UnsavedWork,
 } from "./contexts";
-import { onBase, onSentinel, placeOfHere } from "./entries";
+import { onSentinel, placeOfHere } from "./entries";
 import {
   armSentinel,
   releaseHistoryGuard,
   retireSentinel,
 } from "./extra-entry";
-import { memory, SENTINEL, stateOf, UNDER } from "./model";
+import { memory } from "./model";
 
 /**
  * Asks before unsaved changes are lost (ADR 0015: explicit Save, no
@@ -255,24 +255,5 @@ export function useLeaveGuard(
       if (history && !needsSentinel()) retireSentinel();
     }
   }, [dirty, history, entryKey]);
-  // A router refresh may have rewritten the sentinel's state: mark it again.
-  useEffect(() => {
-    if (
-      !history ||
-      !memory.sentinel ||
-      stateOf()?.[SENTINEL] === memory.sentinel.token
-    )
-      return;
-    if (window.location.href === memory.sentinel.href && !onBase())
-      window.history.replaceState(
-        {
-          ...(stateOf() ?? {}),
-          [SENTINEL]: memory.sentinel.token,
-          [UNDER]: memory.under,
-        },
-        "",
-        memory.sentinel.href,
-      );
-  });
   return dialog;
 }

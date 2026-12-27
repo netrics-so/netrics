@@ -153,6 +153,8 @@ export const dashboardsEn = {
       "This project is archived: restore it in the workspace settings to change or rename it. Unlinking still works.",
     cannotRename: "Your role can’t rename projects.",
     busyReason: "Wait until the dashboards are updated.",
+    leaveRunning:
+      "The dashboards are still being updated. Leave anyway? You won’t see here how it ends.",
     menuLabel: "Actions for {name}",
     change: "Change",
     rename: "Rename",

@@ -242,6 +242,46 @@ test.describe("fix round 1: page states over a dirty editor, a flyout across a r
     await expect(page).toHaveURL(/\/gallery\/page-frame/);
   });
 
+  test("the router variant: two states pushed by the router (useUrlState().set) over a dirty editor: Back, Back walk them quietly; the next Back asks; Stay keeps everything; Leave leaves", async ({
+    page,
+  }, testInfo) => {
+    const locale = testInfo.project.name as Locale;
+    const t = text(locale);
+    await page.goto(`/gallery/page-frame?theme=light&locale=${locale}`);
+    await openGallery(page, locale, "&galleryEditor=1");
+    const notes = page.getByRole("textbox", { name: t.editorNotes });
+    await notes.fill("A note");
+    const step = page.getByRole("button", { name: t.editorStep });
+    await step.click();
+    await expect(page).toHaveURL(/galleryStep=1/);
+    await step.click();
+    await expect(page).toHaveURL(/galleryStep=2/);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/galleryStep=1/);
+    await expect(questions(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(page).not.toHaveURL(/galleryStep/);
+    await expect(questions(page)).toHaveCount(0);
+    await expect(notes).toHaveValue("A note");
+
+    await page.goBack();
+    await expect(questions(page)).toHaveCount(1);
+    await questions(page)
+      .getByRole("button", { name: common(locale).stay })
+      .click();
+    await expect(questions(page)).toHaveCount(0);
+    await expect(notes).toHaveValue("A note");
+    await expect(page).not.toHaveURL(/galleryStep/);
+
+    await page.goBack();
+    await expect(questions(page)).toHaveCount(1);
+    await questions(page)
+      .getByRole("button", { name: common(locale).leave })
+      .click();
+    await expect(page).toHaveURL(/\/gallery\/page-frame/);
+  });
+
   test("a flyout open across a reload closes by going back: no dead entry", async ({
     page,
   }, testInfo) => {

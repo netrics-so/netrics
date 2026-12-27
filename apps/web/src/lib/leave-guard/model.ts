@@ -171,12 +171,16 @@ import type { Finished } from "./finished";
  * - A key press or a click while a slow page still shows the form just
  *   left arms the guard for it once more; the form then unmounts and
  *   one entry is left: one Back shows the same view once.
- * - A jump through the browser's history list while dirty is not asked
- *   about (Back cannot be cancelled, and the module only learns of it
- *   afterwards). To another page: the work is gone. To an earlier entry
- *   of the same page: the work is still shown and the next untouched
- *   Back leaves without a question. A Forward press after such a jump
- *   can do nothing.
+ * - A jump through the browser's history list past the floor while
+ *   dirty is asked about where the browser lets the page hold it (the
+ *   Navigation API's cancelable `navigate` event, traverse.ts). Where it
+ *   does not (no Navigation API; no user activation since the page last
+ *   held a jump; another document), the jump goes through unasked: to
+ *   another page the work is gone; to an earlier entry of the same page
+ *   the work is still shown, and with the Navigation API the guard is
+ *   armed again there, so the next Back asks (without it, the next
+ *   untouched Back leaves without a question, and a Forward press after
+ *   such a jump can do nothing).
  * - Without the Navigation API, a Leave whose traversal takes over
  *   500 ms (a slow full load of an earlier document's page) is taken
  *   for having nothing below: `onLeaveInPlace` runs as well, and the
@@ -312,6 +316,8 @@ export const memory: {
   listening: boolean;
   /** The finished flow, if any (finishPageStates). */
   finished: Finished | null;
+  /** The key of a jump through the history list Leave lets through. */
+  passingJump: string | null;
 } = {
   armed: 0,
   ids: 0,
@@ -329,6 +335,7 @@ export const memory: {
   guardsOwnPop: false,
   listening: false,
   finished: null,
+  passingJump: null,
 };
 
 /** The own pops that only tell a release it is done (resetHistoryGuard). */

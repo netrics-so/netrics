@@ -283,7 +283,9 @@ export function EditConnectionForm({
       (configValues[field.key] ?? "") !== (saved.config[field.key] ?? ""),
   );
   const dirty = nameChanged || projectChanged || configChanged || token !== "";
-  const leaveDialog = useLeaveGuard(dirty, common("leaveUnsaved"));
+  const leaveDialog = useLeaveGuard(dirty, common("leaveUnsaved"), {
+    history: true,
+  });
   const canSave = finishing || dirty;
 
   const errorOf = (field: SaveFailure["field"]) =>

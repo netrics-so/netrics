@@ -306,6 +306,52 @@ describe("ProductsList", () => {
     expect(rows()[0]!.textContent).toContain("Shop");
   });
 
+  it("while a change runs, leaving asks (a link, a reload); once it is done, not", async () => {
+    let finish: (value: DeveloperProducts) => void = () => {};
+    changeDeveloperProducts.mockReturnValue(
+      new Promise<DeveloperProducts>((resolve) => (finish = resolve)),
+    );
+    await mount();
+    const elsewhere = document.createElement("a");
+    elsewhere.href = "/elsewhere";
+    document.body.append(elsewhere);
+    const leaving = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(leaving()).toBe(false);
+
+    const items = await openMenu("Actions for Shop");
+    await act(async () => {
+      items[2]!.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await act(async () => {
+      button(p.unlinkConfirm)!.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(changeDeveloperProducts).toHaveBeenCalledTimes(1);
+    expect(leaving()).toBe(true);
+    await act(async () => {
+      elsewhere.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(
+      document.querySelector('[role="alertdialog"]')?.textContent,
+    ).toContain(p.leaveRunning);
+    await act(async () => {
+      button("Stay")!.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    await act(async () => {
+      finish({ ...read, projects: read.projects.slice(1) });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(leaving()).toBe(false);
+  });
+
   it("?product=new opens the add flyout without crypto.randomUUID (a plain-HTTP origin, #879)", async () => {
     // An insecure context has getRandomValues, but no randomUUID or subtle.
     const { getRandomValues } = globalThis.crypto;

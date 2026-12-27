@@ -6,9 +6,16 @@
  */
 
 import { onHistoryPop } from "./back-pop";
-import { deadExtraToken, placeOfHere, underHere, write } from "./entries";
+import {
+  deadExtraToken,
+  navigationApi,
+  placeOfHere,
+  underHere,
+  write,
+} from "./entries";
 import { resetHistoryGuard } from "./extra-entry";
 import { HOME, memory, stateOf } from "./model";
+import { onNavigate } from "./traverse";
 
 /*
  * The page's history guards (useLeaveGuard with `{ history: true }`), any
@@ -90,8 +97,10 @@ export function syncHistoryListener() {
   if (wanted) {
     memory.lastStale = deadExtraToken();
     window.addEventListener("popstate", onHistoryPop);
+    navigationApi()?.addEventListener?.("navigate", onNavigate);
   } else {
     window.removeEventListener("popstate", onHistoryPop);
+    navigationApi()?.removeEventListener?.("navigate", onNavigate);
     memory.guardsOwnPop = false;
   }
 }

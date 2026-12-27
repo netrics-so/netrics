@@ -608,6 +608,7 @@ export const galleryEn = {
       editorFilter: "Filter the list",
       editorPartA: "Part A",
       editorPartB: "Part B",
+      editorStep: "Next step (by the router)",
       editorFormA: "Form A",
       editorFormB: "Form B",
       editorFormText: "Text of form {form}",

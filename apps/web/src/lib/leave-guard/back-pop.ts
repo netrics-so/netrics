@@ -35,6 +35,7 @@ import {
   stateOf,
   text,
 } from "./model";
+import { jumpedBelowFloor } from "./traverse";
 
 export function onHistoryPop() {
   memory.guardsOwnPop = false;
@@ -67,6 +68,16 @@ export function onHistoryPop() {
     return;
   }
   if (!memory.sentinel) return;
+  if (jumpedBelowFloor()) {
+    // A jump through the history list past the floor that the browser
+    // would not hold (traverse.ts). On the page's own path the work is
+    // still shown: guarded again here, so the next Back asks. On another
+    // path the page is left.
+    const onPage = onPathOf(memory.sentinel.href);
+    memory.sentinel = null;
+    if (onPage && needsSentinel()) armSentinel();
+    return;
+  }
   if (!onBase()) {
     // Somewhere else on the page's own path (a state the router pushed
     // above the extra entry, an in-page anchor): the work is still here
@@ -233,7 +244,7 @@ function leaveAtBack(target: HistoryGuard, href: string) {
  * still mounted and dirty on its page, does it guard again, armed at
  * that moment like any arming.
  */
-function landed(target: HistoryGuard, path: string) {
+export function landed(target: HistoryGuard, path: string) {
   if (window.location.pathname !== path) return;
   const stop = () => {
     for (const type of WORKING)

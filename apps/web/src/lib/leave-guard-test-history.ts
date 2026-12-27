@@ -65,10 +65,41 @@ history.go = (delta?: number) => {
   rawGo(delta);
 };
 
+/** The fake Navigation API's `navigate` listeners. */
+const navigateListeners = new Set<(event: Event) => void>();
+
+/**
+ * A traversal as the Navigation API announces it: a `navigate` event
+ * (cancelable when `cancelable`) to the entry `delta` away; it happens
+ * unless a listener cancelled it. Only with the fake Navigation API.
+ */
+function traverse(delta: number, cancelable: boolean): boolean {
+  const index = model.index + delta;
+  const event = Object.assign(new Event("navigate", { cancelable }), {
+    navigationType: "traverse",
+    destination: { index, key: String(index), url: model.urls[index] },
+  });
+  for (const listener of [...navigateListeners]) listener(event);
+  if (event.defaultPrevented) return false;
+  rawGo(delta);
+  return true;
+}
+
 /** The reader's own Back and Forward (the browser's buttons). */
 export const user = {
   back: () => rawBack(),
   forward: () => rawForward(),
+  /**
+   * A jump through the history list, `delta` entries away: with the
+   * fake Navigation API announced first (and held where a listener
+   * cancels it, when the browser lets it: `cancelable`); returns
+   * whether the jump happened.
+   */
+  jump: (delta: number, cancelable = true): boolean => {
+    if (model.fake) return traverse(delta, cancelable);
+    rawGo(delta);
+    return true;
+  },
 };
 
 // First, so the index is known before any other listener runs.
@@ -83,8 +114,18 @@ const fakeNavigation = {
     return { index: model.index };
   },
   entries: () => model.urls.map((url) => ({ sameDocument: true, url })),
-  addEventListener() {},
-  removeEventListener() {},
+  addEventListener(type: string, listener: (event: Event) => void) {
+    if (type === "navigate") navigateListeners.add(listener);
+  },
+  removeEventListener(type: string, listener: (event: Event) => void) {
+    if (type === "navigate") navigateListeners.delete(listener);
+  },
+  /** The code's own jump: announced as the browser would, not held. */
+  traverseTo(key: string) {
+    model.codeMoves += 1;
+    traverse(Number(key) - model.index, false);
+    return { finished: Promise.resolve() };
+  },
 };
 Object.defineProperty(window, "navigation", {
   configurable: true,
@@ -93,6 +134,7 @@ Object.defineProperty(window, "navigation", {
 
 /** Back to the test's own layer only: no module wrapper, no router. */
 function resetHistoryLayers() {
+  navigateListeners.clear();
   history.pushState = testPush;
   history.replaceState = testReplace;
   delete (history as unknown as Record<symbol, unknown>)[

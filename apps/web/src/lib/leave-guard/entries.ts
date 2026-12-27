@@ -199,8 +199,17 @@ export function navigationApi() {
       navigation?: {
         currentEntry?: { index: number } | null;
         entries?: () => HistoryEntryBelow[];
-        addEventListener?: (type: string, listener: () => void) => void;
-        removeEventListener?: (type: string, listener: () => void) => void;
+        addEventListener?: (
+          type: string,
+          listener: (event: Event) => void,
+        ) => void;
+        removeEventListener?: (
+          type: string,
+          listener: (event: Event) => void,
+        ) => void;
+        traverseTo?: (
+          key: string,
+        ) => { finished?: Promise<unknown> } | undefined;
       };
     }
   ).navigation;

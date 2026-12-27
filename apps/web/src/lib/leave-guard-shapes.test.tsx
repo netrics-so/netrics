@@ -620,6 +620,86 @@ describe.each(SETUPS)("the Build area's shapes: $name", (setup) => {
     expect(shown("editor")?.textContent).toBe("e");
   });
 
+  it("two router pushes above a dirty editor's entry, the second back to its URL, then saved and typed in again: Back steps to the tab before without a question, the URL never flips", async () => {
+    await start(setup, ["/before", "/ed"]);
+    await types(() => kit!.page.typeEditor("e"));
+    await does(() => routerPush("/ed?tab=b"));
+    await does(() => routerPush("/ed"));
+    // A render of the editor on the entry that shows the floor's URL.
+    await types(() => kit!.page.typeEditor("ee"));
+    await does(() => kit!.page.typeEditor(""));
+    await types(() => kit!.page.typeEditor("e2"));
+    expect(url()).toBe("/ed");
+
+    await back();
+    if (!setup.navigation) {
+      // A known limit without the Navigation API: the router's entry
+      // that shows the floor's URL is taken for the extra entry, so the
+      // question comes one Back early; Stay keeps everything.
+      expect(question(), describeHistory()).toContain(EDITOR_Q);
+      await answer("Stay");
+      expect(url()).toBe("/ed");
+      expect(shown("editor")?.textContent).toBe("e2");
+      return;
+    }
+    expect(question(), describeHistory()).toBeNull();
+    expect(url(), describeHistory()).toBe("/ed?tab=b");
+    expect(shown("editor")?.textContent).toBe("e2");
+    await back();
+    await back();
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    expect(url(), describeHistory()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e2");
+  });
+
+  it("a jump through the history list past a dirty editor's floor: asked; Stay keeps the work; Leave goes on with the jump", async () => {
+    await start(setup, ["/a", "/before", "/ed"]);
+    await types(() => kit!.page.typeEditor("e"));
+    const place = { index: model.index, length: window.history.length };
+
+    await does(() => user.jump(-3));
+    if (!setup.navigation) {
+      // The known limit without the Navigation API: nothing tells a jump
+      // from a Back, and the jump is not asked about.
+      expect(url()).toBe("/a");
+      return;
+    }
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    expect(url()).toBe("/ed");
+    await answer("Stay");
+    expect(url()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e");
+    expect({ index: model.index, length: window.history.length }).toEqual(
+      place,
+    );
+
+    await does(() => user.jump(-3));
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    await answer("Leave");
+    expect(url(), describeHistory()).toBe("/a");
+    expect(shown("editor")).toBeNull();
+  });
+
+  it("a jump the browser would not hold, onto an earlier entry of the dirty editor's page: the work is guarded again there, the next Back asks", async () => {
+    await start(setup, ["/before", "/ed"]);
+    await does(() => routerPush("/ed?tab=b"));
+    await types(() => kit!.page.typeEditor("e"));
+
+    await does(() => user.jump(-2, false));
+    expect(question()).toBeNull();
+    expect(url()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e");
+    if (!setup.navigation) return;
+    await back();
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    expect(url()).toBe("/ed");
+    await answer("Stay");
+    expect(shown("editor")?.textContent).toBe("e");
+    await back();
+    await answer("Leave");
+    expect(url(), describeHistory()).toBe("/before");
+  });
+
   it.each([0, 50, 120, 2000])(
     "M4-1: Leave from a tab's form while the page still shows that tab for %i ms: no entry is left behind, the next Back leaves the page",
     async (delay) => {

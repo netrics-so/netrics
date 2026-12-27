@@ -1463,11 +1463,15 @@ sees:
   change goes with the next untouched Back).
 - A key press or a click while a slow page still shows the form just
   left leaves one entry: one Back shows the same view once.
-- A jump through the browser's history list while dirty is not asked
-  about. To another page: the work is gone. To an earlier entry of the
-  same page: the work is still shown and the next untouched Back
-  leaves without a question. A Forward press after such a jump can do
-  nothing.
+- A jump through the browser's history list (a long press on Back)
+  past the work is asked about where the browser lets the page hold
+  it (the Navigation API's `navigate` event). Where it does not (no
+  Navigation API, no user activation since the page last held a jump,
+  another document), the jump goes through unasked: to another page
+  the work is gone; to an earlier entry of the same page the work is
+  still shown, and with the Navigation API the next Back asks (without
+  it, the next untouched Back leaves without a question, and a Forward
+  press after such a jump can do nothing).
 - Without the Navigation API, a Leave whose traversal takes over
   500 ms also runs `onLeaveInPlace`, and the reader lands one entry
   further back.
