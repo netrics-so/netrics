@@ -348,8 +348,9 @@ function classesOf(text: string): string[] {
 /**
  * The files that render the dashboard surfaces: DASHBOARD_SURFACES_WEB
  * (eslint.config.mjs, read as text: apps/web's project does not reach the
- * repository root), its folders walked, and the Studio's format preview,
- * which renders the device screens (`.device-screen` > `.device-viewport`).
+ * repository root), its folders walked, and the Studio's format preview
+ * and device screen, which render the device screens (`.device-screen` >
+ * `.device-viewport`).
  */
 function surfaceFiles(): string[] {
   const config = readFileSync("eslint.config.mjs", "utf8");
@@ -358,6 +359,9 @@ function surfaceFiles(): string[] {
   const entries = [...list.matchAll(/^\s*"([^"]+)",/gm)].map((m) => m[1]!);
   const files = [
     "apps/web/src/components/studio-editor/stage/format-preview.tsx",
+    // The device's screen (`.device-screen` > `.device-viewport`), drawn
+    // by the stage's previews and review mode.
+    "apps/web/src/components/studio-editor/shared/device-screen.tsx",
   ];
   for (const entry of entries) {
     const path = entry.replaceAll("\\", "");
