@@ -47,7 +47,11 @@ vi.mock(
   () => ({
     useCurrencies: (_workspace: string, metric: unknown) => {
       currencies.asked.push(metric);
-      return { totals: metric ? currencies.totals : null, error: null };
+      return {
+        totals: metric ? currencies.totals : null,
+        error: null,
+        list: { status: "ready", retry: () => undefined },
+      };
     },
   }),
 );

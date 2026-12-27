@@ -112,8 +112,6 @@ export const dataEn = {
         manual: "Manual tables",
         prepared: "Preparations",
         missing: "Table unavailable",
-        tablesFailed:
-          "Tables could not be loaded. Published models are still offered.",
         tooManyRows: "{name} (too many rows)",
         tooManyRowsHelp:
           "Tables with more rows than a query may read cannot be shown directly. Prepare a smaller table first.",
@@ -129,8 +127,6 @@ export const dataEn = {
         pinnedAt: "Version {version}, published {date}",
         versionHelp:
           "A pinned version keeps showing the same rows when the preparation is published again.",
-        versionsFailed:
-          "Published versions could not be loaded. The widget follows the latest unless a version is pinned.",
         values: "Values",
         valueNumber: "Value {number}",
         field: "Field",

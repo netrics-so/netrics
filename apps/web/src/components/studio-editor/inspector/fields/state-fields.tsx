@@ -35,6 +35,7 @@ import {
 
 import type { FamilyContext } from "../families/types";
 import { heldNumber, useHeld } from "../../session/use-held";
+import type { ListState } from "../../shared/use-option-list";
 import { FilterExclusions } from "./filter-exclusions";
 import { dimensionOptions } from "./table/dimension-options";
 import { ModelField } from "./items-fields";
@@ -92,16 +93,15 @@ const ITEM = "item:";
 export function StateDataFields({
   widget,
   models,
-  modelsFailed = false,
-  onRetryModels,
+  modelList,
   filters,
   dispatch,
   updateOptions: options,
   workspaceId,
 }: Pick<FamilyContext<"state">, "widget" | "dispatch" | "updateOptions"> & {
   models: readonly CatalogModel[];
-  modelsFailed?: boolean;
-  onRetryModels?: () => void;
+  /** How the published models' read stands, and its retry. */
+  modelList?: ListState | undefined;
   filters: DashboardDataFilter[];
   workspaceId: string;
 }) {
@@ -176,12 +176,9 @@ export function StateDataFields({
         label={t("model")}
         value={widget.binding.modelId}
         candidates={candidates}
-        failed={modelsFailed}
-        {...(onRetryModels ? { onRetry: onRetryModels } : {})}
+        modelList={modelList}
         searchLabel={own("modelSearch")}
         emptyLabel={own("modelEmpty")}
-        failedLabel={own("modelsFailed")}
-        notLoadedLabel={own("notLoaded")}
         workspaceId={workspaceId}
         onChange={(next) => {
           const binding = stateBindingFor(next, filters);

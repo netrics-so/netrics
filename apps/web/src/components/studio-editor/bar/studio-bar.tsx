@@ -32,6 +32,7 @@ import type { UnsavedChip } from "../session/use-unsaved-work";
 import { FormatAttention } from "./format-attention";
 import { LiveIndicator, useLiveLine } from "./live-indicator";
 import { ShortcutList, useKeys } from "../shared/shortcut-list";
+import { useListWords } from "../shared/use-option-list";
 
 /** Whether the window is at least `wide` (1,280 px): the live chip shows. */
 function wideWindow(): boolean {
@@ -137,7 +138,8 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
   // just no count and no live chip, which reads as "on no screen").
   const devices = can.manageDevices ? catalogs.devices : null;
   const screensUnknown = devices?.loadError ?? null;
-  const retryText = useT("workspace.routeStates")("retry");
+  // Named, so it is told apart from another retry in sight (#1470).
+  const retryText = useListWords()("screens").retry;
 
   const saving = session.saving;
   const name = draft.name.trim() || t("untitled");

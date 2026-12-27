@@ -1204,4 +1204,51 @@ describe("Combobox groups and leading marks", () => {
     expect(stale.textContent).toContain("Models");
     expect(stale.textContent).toContain("Tables");
   });
+
+  it("without search: a failed read says so in the popup with its retry, keeps what it still offers, and describes the trigger", async () => {
+    let retried = 0;
+    await mount(
+      <Combobox
+        options={DATASETS.slice(0, 1)}
+        value="gone"
+        onValueChange={() => {}}
+        unavailableLabel="Not loaded"
+        searchLabel="Search datasets"
+        emptyLabel="No dataset matches."
+        aria-label="Dataset"
+        loadError={{
+          label: "Datasets could not be loaded.",
+          retryLabel: "Try again: datasets",
+          onRetry: () => (retried += 1),
+        }}
+      />,
+    );
+    // Closed: the mark, and what failed in the trigger's description.
+    expect(
+      trigger().querySelector('[data-slot="combobox-load-error-mark"]'),
+    ).not.toBeNull();
+    const described = (trigger().getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent);
+    expect(described).toContain("Datasets could not be loaded.");
+    await click(trigger());
+    const status = document.querySelector<HTMLElement>(
+      '[data-slot="combobox-status"]',
+    )!;
+    expect(status.textContent!.replace(/\u2060/g, "")).toBe(
+      "Datasets could not be loaded.",
+    );
+    expect(options().map(nameOf)).toEqual(["Visitors by country"]);
+    await click(button("Try again: datasets"));
+    expect(retried).toBe(1);
+  });
+
+  it("without search and without a failure: no status row, no error mark", async () => {
+    await mount(<Single />);
+    expect(
+      trigger().querySelector('[data-slot="combobox-load-error-mark"]'),
+    ).toBeNull();
+    await click(trigger());
+    expect(document.querySelector('[data-slot="combobox-status"]')).toBeNull();
+  });
 });

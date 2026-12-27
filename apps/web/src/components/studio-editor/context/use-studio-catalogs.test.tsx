@@ -62,24 +62,24 @@ async function mount(
 
 describe("useStudioCatalogs", () => {
   it("each degradable catalog failing gives null and its load error; retry reads it again in the browser", async () => {
-    const t = studioEn.studio.states;
+    const words = studioEn.studio.lists;
     const hook = await mount(FAILED);
     const failed = hook.current();
     expect(failed.projects).toMatchObject({
       value: null,
-      loadError: t.projectsFailed,
+      loadError: words.projects.failed,
     });
     expect(failed.devices).toMatchObject({
       value: null,
-      loadError: t.devicesFailed,
+      loadError: words.screens.failed,
     });
     expect(failed.currency).toMatchObject({
       value: null,
-      loadError: t.currencyFailed,
+      loadError: words.conversions.failed,
     });
     expect(failed.goals).toMatchObject({
       value: null,
-      loadError: t.goalsFailed,
+      loadError: words.goals.failed,
     });
     // Nothing is read again on its own.
     for (const fn of Object.values(api)) expect(fn).not.toHaveBeenCalled();
@@ -134,7 +134,7 @@ describe("useStudioCatalogs", () => {
     await hook.flush();
     expect(hook.current().goals).toMatchObject({
       value: null,
-      loadError: studioDe.studio.states.goalsFailed,
+      loadError: studioDe.studio.lists.goals.failed,
     });
   });
 

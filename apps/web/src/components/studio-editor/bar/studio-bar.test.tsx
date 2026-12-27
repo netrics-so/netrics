@@ -249,13 +249,13 @@ describe("the Studio's bar", () => {
     ].find((chip) => chip.textContent?.startsWith("Screens unknown"));
     expect(unknown?.getAttribute("data-tone")).toBe("warning");
     expect(unknown?.textContent).toContain("Screens could not be loaded.");
-    await act(async () => button("Try again").click());
+    await act(async () => button("Try again: screens").click());
     expect(model.retryDevices).toHaveBeenCalledOnce();
     await unmount!();
     // Read: no such line.
     await mountBar({ liveScreens: [] });
     expect(bar().textContent).not.toContain("Screens unknown");
-    expect(button("Try again")).toBeUndefined();
+    expect(button("Try again: screens")).toBeUndefined();
   });
 
   it("says the state in a polite chip", async () => {

@@ -18,7 +18,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { addWidgetBlocker, widgetTypeName } from "@/lib/studio-document";
 import { newWidget } from "@/lib/studio-new-widget";
 
-import { useCatalogLoadError } from "../context/studio-context";
+import { useDegradableCatalog } from "../context/studio-context";
 import {
   useAddWidgetDrag,
   type AddWidgetMenuProps,
@@ -136,7 +136,7 @@ export function AddWidget(
   const palette = useRef<HTMLDivElement>(null);
   const answered = useRef(asked);
   const focusPending = useRef(false);
-  // The empty slide's "Add widget" on the stage (Task 11): the popover in
+  // The empty slide's "Add widget" on the stage: the popover in
   // the compact rail; else the palette (opened first if it was closed)
   // and the focus on its first tile that can be added.
   useEffect(() => {
@@ -160,7 +160,7 @@ export function AddWidget(
     }
   }, [asked, compact, paletteOpen]);
   // Goals that could not be loaded are not "no goals yet" (spec "States").
-  const goalsError = useCatalogLoadError("goals");
+  const goalsError = useDegradableCatalog("goals")?.loadError ?? null;
   const drag = useAddWidgetDrag(props);
   const { dialog, prepare, sameSlide, proposedMappings } = drag;
 

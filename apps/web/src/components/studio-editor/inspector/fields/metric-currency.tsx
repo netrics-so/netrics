@@ -3,7 +3,6 @@
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Select, type SelectOption } from "@netrics/ui/components/select";
-import { useState } from "react";
 
 import { RESOURCE_DIMENSION } from "@netrics/domain";
 
@@ -18,13 +17,15 @@ import {
   workspaceChoiceLabel,
 } from "@/lib/tile-currency";
 
-import { useCatalogFailure } from "../../context/studio-context";
+import { useDegradableCatalog } from "../../context/studio-context";
+import { useListWords } from "../../shared/use-option-list";
 import type { MetricBindingProps } from "./metric-binding";
+import { useSidePlace } from "./metric-side";
 import { useCurrencies } from "./use-metric-choices";
 
 /*
- * A metric binding's Currency (spec "Per type", the metric row; web UI
- * redesign, stage 5, Task 14): a `Select` of the display currency, the
+ * A metric binding's Currency (spec "Per type", the metric row): a
+ * `Select` of the display currency, the
  * conversions and the exact currencies, for amounts. What a choice
  * writes is the old field's (`currencyPatch`), unchanged.
  */
@@ -37,30 +38,33 @@ const WORKSPACE = ":workspace";
  * or the largest currency without one), a conversion into one currency,
  * or one currency exactly. While the conversion options cannot be read
  * (spec "States") the display currency and the exact ones are offered,
- * the field says why with "Try again", and a widget converted into a
- * currency keeps showing it.
+ * the field says why with "Try again: currencies", and a widget converted
+ * into a currency keeps showing it. The Select's own `loadError` is not
+ * used here: it would replace those options, which stay usable.
  */
 export function CurrencyField({
   widget,
   metric,
   workspaceId,
   currency,
+  side,
   update,
 }: MetricBindingProps & { update: (patch: WidgetPatch) => void }) {
   const t = useT("studio.fields.metric");
-  const states = useT("workspace.routeStates");
+  const words = useListWords();
+  const place = useSidePlace(side);
   const locale = useLocale();
   const resourceId = widget.dimensions[RESOURCE_DIMENSION] ?? null;
   const perCurrency = needsCurrency(metric);
-  const [revision, setRevision] = useState(0);
   const currencies = useCurrencies(
     workspaceId,
     perCurrency ? metric : undefined,
     widget.period,
     resourceId,
-    revision,
   );
-  const failure = useCatalogFailure("currency");
+  const catalog = useDegradableCatalog("currency");
+  const failure = catalog?.loadError ? catalog : null;
+  const currenciesFailed = currencies.list.status === "failed";
   if (!perCurrency) return null;
   const conversion = currency ?? { displayCurrency: null, convertible: [] };
   const conversionUnknown = failure !== null;
@@ -111,7 +115,7 @@ export function CurrencyField({
       group: exact,
     })),
   ];
-  const help = currencies.error
+  const help = currenciesFailed
     ? null
     : !currencies.totals
       ? t("loadingCurrencies")
@@ -127,25 +131,36 @@ export function CurrencyField({
   return (
     <Field
       label={t("currency")}
-      {...(currencies.error
-        ? { error: line(currencies.error) }
+      {...(currenciesFailed
+        ? {
+            // The reason the API gave stays in sight, as it was.
+            error: line(
+              words("currencies", { place }, currencies.error).failed,
+            ),
+          }
         : help || failure
           ? { description: line(help) }
           : {})}
-      {...(failure || currencies.error
+      {...(failure || currenciesFailed
         ? {
-            // One "Try again" reads again what failed: the conversions,
-            // the widget's currencies, or both.
+            // One retry reads again what failed: the conversions, the
+            // widget's currencies, or both.
             actions: (
               <Button
                 size="small"
                 variant="ghost"
                 onClick={() => {
                   failure?.retry();
-                  if (currencies.error) setRevision((value) => value + 1);
+                  if (currenciesFailed) currencies.list.retry();
                 }}
               >
-                {states("retry")}
+                {
+                  // Named by what it reads again and, on a compare
+                  // widget, by its side: two can be in sight at once.
+                  words(currenciesFailed ? "currencies" : "conversions", {
+                    place,
+                  }).retry
+                }
               </Button>
             ),
           }

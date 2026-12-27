@@ -20,6 +20,7 @@ import {
 import { useT } from "@/lib/i18n/client";
 
 import type { StudioCurrency } from "../shared/studio-types";
+import type { ListState } from "../shared/use-option-list";
 
 /**
  * A list the Studio can work without (spec "States", "The page's reads"):
@@ -34,6 +35,14 @@ export type StudioCatalog<T> = {
   loadError: string | null;
   retry(): void;
 };
+
+/** A degradable list as an option list's state, for its control's words. */
+export function catalogList(catalog: StudioCatalog<unknown>): ListState {
+  return {
+    status: catalog.loadError === null ? "ready" : "failed",
+    retry: catalog.retry,
+  };
+}
 
 /** A project as the Studio's pickers and the Project field use it. */
 export type StudioProject = {
@@ -59,9 +68,8 @@ export type StudioDegradableCatalogs = {
   goals: StudioCatalog<Goal[]>;
 };
 
-/** Messages of `studio.states` naming each list that failed. */
-type FailedKey =
-  "projectsFailed" | "devicesFailed" | "currencyFailed" | "goalsFailed";
+/** The lists of `studio.lists` these are. */
+type FailedKey = "projects" | "screens" | "conversions" | "goals";
 
 /**
  * One degradable list: its value, whether its last read failed, and a
@@ -157,8 +165,8 @@ export function useStudioCatalogs({
   reloadDevices(): void;
   setGoals: Dispatch<SetStateAction<Goal[] | null>>;
 } {
-  const t = useT("studio.states");
-  const failed = (key: FailedKey) => t(key);
+  const t = useT("studio.lists");
+  const failed = (key: FailedKey) => t(`${key}.failed`);
   const readProjects = useCallback(
     () =>
       fetchProjects(workspaceId).then(({ projects }) =>
@@ -185,26 +193,21 @@ export function useStudioCatalogs({
     initial.projects,
     readProjects,
     true,
-    failed("projectsFailed"),
+    failed("projects"),
   );
   const devices = useCatalog(
     initial.devices,
     readDevices,
     canManageDevices,
-    failed("devicesFailed"),
+    failed("screens"),
   );
   const convertible = useCatalog(
     initial.convertible,
     readConvertible,
     true,
-    failed("currencyFailed"),
+    failed("conversions"),
   );
-  const goals = useCatalog(
-    initial.goals,
-    readGoals,
-    true,
-    failed("goalsFailed"),
-  );
+  const goals = useCatalog(initial.goals, readGoals, true, failed("goals"));
   const currency = useMemo(
     (): StudioCatalog<StudioCurrency> => ({
       value:

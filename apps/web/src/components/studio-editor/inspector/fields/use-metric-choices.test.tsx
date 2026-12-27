@@ -12,8 +12,8 @@ import {
   useResources,
 } from "./use-metric-choices";
 
-// What the inspector offers for a data widget's binding (#191, #194, #218;
-// web UI redesign, stage 5, Task 3): loaded per choice, nothing for a
+// What the inspector offers for a data widget's binding (#191, #194,
+// #218): loaded per choice, nothing for a
 // metric without them, and a slow answer for an earlier choice never
 // shows.
 
@@ -84,7 +84,7 @@ describe("useResources", () => {
         resourceNoun: "app",
       }),
     );
-    expect(hook.current()).toEqual({
+    expect(hook.current()).toMatchObject({
       resources: [{ id: "b", name: "Wurfel" }],
       noun: "app",
       error: null,
@@ -111,18 +111,18 @@ describe("useResources", () => {
 });
 
 describe("useCurrencies", () => {
-  it("only for a per-currency amount, and again for a new revision", async () => {
+  it("only for a per-currency amount, and again on retry", async () => {
     api.listMetricCurrencies.mockResolvedValue({
       currencies: [{ currency: "EUR", total: 10 }],
     });
     const hook = await renderHook(
-      ({ m, revision }: { m: WorkspaceMetric; revision: number }) =>
-        useCurrencies("ws", m, "last_7_days", "app-1", revision),
-      { m: downloads, revision: 0 },
+      ({ m }: { m: WorkspaceMetric }) =>
+        useCurrencies("ws", m, "last_7_days", "app-1"),
+      { m: downloads },
     );
     view = hook;
     expect(api.listMetricCurrencies).not.toHaveBeenCalled();
-    await hook.rerender({ m: proceeds, revision: 0 });
+    await hook.rerender({ m: proceeds });
     await hook.flush();
     expect(api.listMetricCurrencies).toHaveBeenCalledWith("ws", {
       connectionId: "c1",
@@ -131,8 +131,7 @@ describe("useCurrencies", () => {
       dimensions: { resource: "app-1" },
     });
     expect(hook.current().totals).toEqual([{ currency: "EUR", total: 10 }]);
-    await hook.rerender({ m: proceeds, revision: 1 });
-    await hook.flush();
+    await hook.run(() => hook.current().list.retry());
     expect(api.listMetricCurrencies).toHaveBeenCalledTimes(2);
   });
 });
@@ -169,38 +168,35 @@ describe("useDimensionValues", () => {
       limit: 10,
       dimensions: { resource: "app-1" },
     });
-    expect(hook.current()).toEqual({
+    expect(hook.current()).toMatchObject({
       values: [{ key: "de", label: "Germany" }],
       error: null,
     });
   });
 });
 
-// Fix round 1 of Task 14 (review M1): a list read in the browser that
-// fails offers "Try again" (spec "Per type"), which reads it again.
-describe("a failed list is read again for a new revision", () => {
-  it("useResources: a new revision asks again and shows the new answer", async () => {
+// A list read in the browser that fails offers "Try again" (spec "Per
+// type"), which reads it again (the list's retry, #1470).
+describe("a failed list is read again on retry", () => {
+  it("useResources: retry asks again and shows the new answer", async () => {
     api.listMetricResources
       .mockRejectedValueOnce(new ApiError(500, "internal"))
       .mockResolvedValueOnce({
         resources: [{ id: "a", name: "Alpha" }],
         resourceNoun: "app",
       });
-    const hook = await renderHook(
-      (revision: number) => useResources("ws", downloads, revision),
-      0 as number,
-    );
+    const hook = await renderHook(() => useResources("ws", downloads), null);
     view = hook;
     await hook.flush();
     expect(hook.current().error).toEqual(expect.any(String));
-    await hook.rerender(1);
-    await hook.flush();
+    expect(hook.current().list.status).toBe("failed");
+    await hook.run(() => hook.current().list.retry());
     expect(api.listMetricResources).toHaveBeenCalledTimes(2);
     expect(hook.current().error).toBeNull();
     expect(hook.current().resources).toEqual([{ id: "a", name: "Alpha" }]);
   });
 
-  it("useDimensionValues: a new revision asks again", async () => {
+  it("useDimensionValues: retry asks again", async () => {
     api.queryMetricBreakdown
       .mockRejectedValueOnce(new ApiError(500, "internal"))
       .mockResolvedValueOnce({
@@ -215,17 +211,15 @@ describe("a failed list is read again for a new revision", () => {
       dimensions: {},
     };
     const hook = await renderHook(
-      (revision: number) =>
-        useDimensionValues("ws", binding, "territory", revision),
-      0 as number,
+      () => useDimensionValues("ws", binding, "territory"),
+      null,
     );
     view = hook;
     await hook.flush();
     expect(hook.current().error).toEqual(expect.any(String));
-    await hook.rerender(1);
-    await hook.flush();
+    await hook.run(() => hook.current().list.retry());
     expect(api.queryMetricBreakdown).toHaveBeenCalledTimes(2);
-    expect(hook.current()).toEqual({
+    expect(hook.current()).toMatchObject({
       values: [{ key: "de", label: "Germany" }],
       error: null,
     });

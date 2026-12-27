@@ -60,6 +60,7 @@ import {
   usePersonalConfirmation,
   useRowsColumnChecks,
 } from "../../shared/use-rows-consent";
+import type { ListState } from "../../shared/use-option-list";
 import { WidgetFilterField } from "./widget-filter";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
@@ -83,10 +84,8 @@ export function RowsFields({
   widget,
   models,
   tables,
-  tablesFailed = false,
-  onRetryTables,
-  modelsFailed = false,
-  onRetryModels,
+  tableList,
+  modelList,
   connections,
   filters,
   env,
@@ -101,11 +100,10 @@ export function RowsFields({
   widget: RowsWidget;
   models: readonly CatalogModel[];
   tables: readonly BindableTable[];
-  tablesFailed?: boolean;
-  onRetryTables?: () => void;
-  /** Whether listing the published models failed. */
-  modelsFailed?: boolean;
-  onRetryModels?: () => void;
+  /** How the tables' read stands, and its retry. */
+  tableList?: ListState | undefined;
+  /** How the published models' read stands, and its retry. */
+  modelList?: ListState | undefined;
   connections?: Readonly<Record<string, StudioConnection>>;
   filters: DashboardDataFilter[];
   /**
@@ -305,11 +303,8 @@ export function RowsFields({
           models={models}
           tables={tables}
           {...(connections ? { connections } : {})}
-          tablesFailed={tablesFailed}
-          {...(onRetryTables ? { onRetryTables } : {})}
-          modelsFailed={modelsFailed ? own("modelsFailed") : null}
-          notLoadedLabel={own("notLoaded")}
-          {...(onRetryModels ? { onRetryModels } : {})}
+          tableList={tableList}
+          modelList={modelList}
           usable={(candidate) =>
             rowsSourceFields(candidate, tables, models).length > 0
           }

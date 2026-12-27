@@ -321,7 +321,6 @@ export function tableFieldsUi(
         givenVersions
         models={tableModels}
         tables={tables}
-        tablesFailed={false}
         connections={connections}
         filters={filters}
         dispatch={dispatch}

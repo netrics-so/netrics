@@ -14,10 +14,8 @@ function RowsData({ ctx }: { ctx: FamilyContext<"rows"> }) {
       widget={widget}
       models={catalog.models}
       tables={tableCatalog.tables}
-      tablesFailed={tableCatalog.error}
-      onRetryTables={tableCatalog.retry}
-      modelsFailed={catalog.error}
-      onRetryModels={catalog.retry}
+      tableList={tableCatalog}
+      modelList={catalog}
       connections={studio.catalogs.connections}
       filters={studio.draft.settings.dataFilters ?? []}
       env={studio.env}

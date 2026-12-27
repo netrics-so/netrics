@@ -115,8 +115,6 @@ export const dataDe: Catalog<typeof dataEn> = {
         manual: "Manuelle Tabellen",
         prepared: "Aufbereitungen",
         missing: "Tabelle nicht verfügbar",
-        tablesFailed:
-          "Tabellen konnten nicht geladen werden. Veröffentlichte Modelle stehen weiter zur Wahl.",
         tooManyRows: "{name} (zu viele Zeilen)",
         tooManyRowsHelp:
           "Tabellen mit mehr Zeilen, als eine Abfrage lesen darf, lassen sich nicht direkt anzeigen. Bereite zuerst eine kleinere Tabelle auf.",
@@ -133,8 +131,6 @@ export const dataDe: Catalog<typeof dataEn> = {
         pinnedAt: "Version {version}, veröffentlicht am {date}",
         versionHelp:
           "Eine festgelegte Version zeigt weiter dieselben Zeilen, wenn die Aufbereitung erneut veröffentlicht wird.",
-        versionsFailed:
-          "Veröffentlichte Versionen konnten nicht geladen werden. Ohne festgelegte Version folgt das Widget der neuesten.",
         values: "Werte",
         valueNumber: "Wert {number}",
         field: "Feld",

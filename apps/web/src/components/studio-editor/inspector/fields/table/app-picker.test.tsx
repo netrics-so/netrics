@@ -87,7 +87,12 @@ describe("AppPicker", () => {
     expect(await offered(german)).toEqual(["Alle Apps", "Focus", "1002"]);
     // No other "all" sentinel in the Studio: the pickers read this one.
     const root = join(__dirname, "../../..");
-    const others = sources(root).filter(
+    const scanned = sources(root);
+    // The scan sees the Studio (the picker's own file among many), so an
+    // empty result means none, not a scan that read nothing.
+    expect(scanned.some((file) => file.endsWith("app-picker.tsx"))).toBe(true);
+    expect(scanned.length).toBeGreaterThan(100);
+    const others = scanned.filter(
       (file) =>
         /"__all__"|":all"/.test(readFileSync(file, "utf8")) &&
         !file.endsWith("app-picker.tsx"),

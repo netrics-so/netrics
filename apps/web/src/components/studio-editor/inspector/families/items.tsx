@@ -14,8 +14,7 @@ export const ITEMS: Family<"items"> = {
         <ItemsDataFields
           widget={widget}
           models={studio.catalog.models}
-          modelsFailed={studio.catalog.error}
-          onRetryModels={studio.catalog.retry}
+          modelList={studio.catalog}
           filters={studio.draft.settings.dataFilters ?? []}
           dispatch={dispatch}
           workspaceId={studio.workspaceId}

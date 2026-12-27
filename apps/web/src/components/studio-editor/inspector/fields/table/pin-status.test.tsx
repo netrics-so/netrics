@@ -30,7 +30,7 @@ describe("PinStatus", () => {
     expect(queryByRole("button")).toBeNull();
   });
 
-  it("says they could not be loaded, with Try again, in both languages", async () => {
+  it("says they could not be loaded, with Try again: versions, in both languages", async () => {
     const retry = vi.fn();
     mounted = await mountI18n(
       <PinStatus pin="failed" version={2} onRetry={retry} />,
@@ -38,7 +38,7 @@ describe("PinStatus", () => {
     expect(byRole("alert").textContent).toBe(
       "The fields of version 2 could not be loaded. Try again, or choose another version.",
     );
-    await click(byRole("button", "Try again"));
+    await click(byRole("button", "Try again: versions"));
     expect(retry).toHaveBeenCalledTimes(1);
     await mounted.unmount();
     mounted = await mountI18n(
@@ -46,7 +46,7 @@ describe("PinStatus", () => {
       "de",
     );
     expect(byRole("alert").textContent).toContain("Version 2");
-    expect(queryByRole("button", "Erneut versuchen")).not.toBeNull();
+    expect(queryByRole("button", "Erneut versuchen: Versionen")).not.toBeNull();
   });
 
   it("shows nothing while the pin is resolved or there is none", async () => {
