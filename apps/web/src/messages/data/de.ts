@@ -908,6 +908,8 @@ export const dataDe: Catalog<typeof dataEn> = {
         "{field}: Eine Zeile hat einen leeren Schlüssel. Nichts wurde gespeichert: Gib jeder Zeile einen Schlüssel und speichere dann erneut.",
       keySharedRefused:
         "{field}: „{value}“ ist der Schlüssel mehrerer Zeilen. Nichts wurde gespeichert: Gib jeder Zeile einen eigenen Schlüssel und speichere dann erneut.",
+      keyCombinationRefused:
+        "Der Schlüssel aus {fields} hat in mehreren Zeilen dieselben Werte ({field}: „{value}“). Nichts wurde gespeichert: Gib jeder Zeile einen eigenen Schlüssel und speichere dann erneut.",
       sharedFieldId:
         "{field} und {other} haben dieselbe interne ID, ihre Werte lassen sich nicht auseinanderhalten. Nichts wurde gespeichert: Entferne eines der beiden Felder oder lade die Tabelle neu.",
       cellsDisagree:

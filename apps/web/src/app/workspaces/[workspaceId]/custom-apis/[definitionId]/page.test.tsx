@@ -63,7 +63,7 @@ vi.mock("@/lib/api", async (original) => ({
   }),
   listCustomApiVersions: async () => ({ versions: [], nextBefore: null }),
 }));
-// The builder itself is the legacy one until Tasks 21 to 23.
+// The builder has tests of its own; here it only stands in.
 vi.mock("./builder-tab", () => ({
   BuilderTab: () => <div data-testid="builder">builder</div>,
 }));

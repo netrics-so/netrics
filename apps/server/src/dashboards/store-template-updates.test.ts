@@ -723,8 +723,8 @@ describe("store-template updates", { timeout: TIMEOUT_MS }, () => {
     expect(readable).not.toHaveProperty("unreadable");
     expect(readable).toMatchObject({ name: "Second portfolio" });
     expect(JSON.stringify(list)).not.toContain("unreadable-marker");
-    // An older closed update that does not read, under a readable open
-    // one, is never read: the open one is the install's last update.
+    // Closed, it is the install's last update (no open one): reported the
+    // same way, not read.
     await owner`update data_template_updates set closed_at = now()
       where request_id = ${requestId}`;
     expect(

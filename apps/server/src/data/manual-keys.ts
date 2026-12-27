@@ -20,8 +20,31 @@ export type ManualKeyProblem =
 
 type ManualRecord = { values: Record<string, unknown>; deleted?: boolean };
 
-const shown = (value: unknown) =>
-  typeof value === "string" ? value : JSON.stringify(value);
+/** The longest `value` an error body carries (dataErrorResponseSchema). */
+const VALUE_LIMIT = 1024;
+
+/**
+ * The shared value as the error body names it: past the body's limit it is
+ * shortened with an ellipsis, so the answer still names the key field.
+ */
+function shown(value: unknown): string {
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  if (text.length <= VALUE_LIMIT) return text;
+  // By whole characters, within the limit's UTF-16 length.
+  let kept = "";
+  for (const char of text) {
+    if (kept.length + char.length > VALUE_LIMIT - 1) break;
+    kept += char;
+  }
+  return kept + "…";
+}
+
+/**
+ * Blank: nothing but white space and invisible format characters (zero-
+ * width and non-breaking spaces, the byte order mark). Storage keeps keys
+ * as they are; this only decides what counts as entered.
+ */
+const blank = (value: string) => value.replace(/[\s\p{Cf}]/gu, "") === "";
 
 /**
  * The first key problem among a manual table's rows (removal markers
@@ -40,7 +63,7 @@ export function manualKeyProblem(
     if (record.deleted) continue;
     for (const field of definition.keyFields) {
       const value = record.values[field];
-      if (typeof value === "string" && value.trim() === "")
+      if (typeof value === "string" && blank(value))
         return { code: MANUAL_KEY_ERROR_CODES.invalid, fieldId: field };
     }
     const key = datasetRecordKey(definition, record.values);

@@ -541,12 +541,25 @@ export function useReferenceEditor({
   function saveErrorText(failure: unknown): string {
     const refusal = manualKeyRefusal(failure);
     if (!refusal) return t(`errors.${dataErrorKey(failure)}`);
-    const field =
-      fields.find((each) => each.id === refusal.fieldId)?.name ??
-      refusal.fieldId;
-    return refusal.kind === "empty"
-      ? t("referenceEditor.keyEmptyRefused", { field })
-      : t("referenceEditor.keySharedRefused", { field, value: refusal.value });
+    const nameOf = (id: string) =>
+      fields.find((each) => each.id === id)?.name ?? id;
+    const field = nameOf(refusal.fieldId);
+    if (refusal.kind === "empty")
+      return t("referenceEditor.keyEmptyRefused", { field });
+    // The answer names the first key field: with several, the combination
+    // of their values is what two rows share.
+    if (keyFields.length > 1)
+      return t("referenceEditor.keyCombinationRefused", {
+        fields: new Intl.ListFormat(locale, { type: "conjunction" }).format(
+          keyFields.map(nameOf),
+        ),
+        field,
+        value: refusal.value,
+      });
+    return t("referenceEditor.keySharedRefused", {
+      field,
+      value: refusal.value,
+    });
   }
 
   /**

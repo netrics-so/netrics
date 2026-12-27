@@ -1086,10 +1086,12 @@ duplicates. Cancelled staged edits do not publish rows or reserve the next edito
 definition permanently. Staging data follows dataset retention/maintenance policy;
 there is no separate cancel-upload garbage collector yet. Empty text, null, false,
 zero and exact decimal strings remain distinct, except in a key: the API refuses
-an empty or blank key value with 400 `data_key_invalid` and a key value two rows
-share (across the pages of one save too) with 409 `data_key_not_unique`, whose body
-names the key field (`fieldId`, the first of a key of several) and the value
-(`value`, #1170); the editor stops both before sending. The UI renders 50 rows at a time
+an empty or blank key value (only white space, zero-width or non-breaking spaces)
+with 400 `data_key_invalid` and a key value two rows share (across the pages of one
+save too) with 409 `data_key_not_unique`, whose body names the key field (`fieldId`,
+the first of a key of several) and the value (`value`, shortened with "…" past 1,024
+characters; #1170). Keys are compared as stored: case, spaces inside a key and
+Unicode forms are not normalised. The editor stops both before sending. The UI renders 50 rows at a time
 but currently holds the whole editable table in browser memory. Source and query
 budgets still apply; paging does not claim warehouse-scale execution.
 

@@ -611,8 +611,8 @@ export const dataErrorResponseSchema = z.object({
   /**
    * The entered value the error is about: the key value a manual table
    * holds twice (`data_key_not_unique`, with the key field in `fieldId`).
-   * Only the sender's own cell, never another field of a row. Optional: an
-   * older server leaves it out.
+   * Only the sender's own cell, never another field of a row; shortened
+   * with "…" past the limit. Optional: an older server leaves it out.
    */
   value: z.string().max(1024).optional(),
 });

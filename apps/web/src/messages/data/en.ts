@@ -371,7 +371,7 @@ export const dataEn = {
       "The draft now uses the latest published inputs. Preview it before publishing.",
     title: "Data & measures",
     subtitle: "Prepare your data and define measures you can reuse.",
-    /** The workspace page's lists (stage 2, Task 24). */
+    /** The workspace page's lists (stage 2). */
     list: {
       new: "New",
       newItems: {
@@ -895,6 +895,8 @@ export const dataEn = {
         "{field}: a row has an empty key. Nothing was saved: enter a key in every row, then save again.",
       keySharedRefused:
         "{field}: “{value}” is the key of more than one row. Nothing was saved: give each row its own key, then save again.",
+      keyCombinationRefused:
+        "The key of {fields} has the same values in more than one row ({field}: “{value}”). Nothing was saved: give each row its own key, then save again.",
       sharedFieldId:
         "{field} and {other} share one internal id, so their values cannot be told apart. Nothing was saved: remove one of them, or reload the table.",
       cellsDisagree:

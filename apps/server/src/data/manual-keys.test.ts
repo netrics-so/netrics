@@ -65,6 +65,27 @@ describe("manualKeyProblem", () => {
       ]),
     ).toBe(null);
   });
+  it("counts a key of only zero-width or non-breaking spaces as blank", () => {
+    for (const blank of ["\u200b", "\u00a0", "\ufeff", " \u200b\u00a0\ufeff "])
+      expect(manualKeyProblem(parsed, rows([blank, null])), blank).toEqual({
+        code: "data_key_invalid",
+        fieldId: "id",
+      });
+    // A real key with such a character in it is a key.
+    expect(manualKeyProblem(parsed, rows(["a\u00a0b", null]))).toBe(null);
+  });
+  it("shortens a long shared value to the error body's limit, visibly", () => {
+    const long = "k".repeat(2000);
+    const problem = manualKeyProblem(parsed, rows([long, null], [long, null]));
+    expect(problem).toMatchObject({
+      code: "data_key_not_unique",
+      fieldId: "id",
+    });
+    const value = (problem as { value: string }).value;
+    expect(value).toHaveLength(1024);
+    expect(value.endsWith("…")).toBe(true);
+    expect(long.startsWith(value.slice(0, -1))).toBe(true);
+  });
   it("carries the keys of earlier pages", () => {
     const seen = new Set<string>();
     expect(manualKeyProblem(parsed, rows(["a", null]), seen)).toBe(null);
@@ -103,7 +124,7 @@ describe("manual table keys over HTTP", () => {
     });
 
   it("a blank key is refused with data_key_invalid", async () => {
-    for (const blank of ["", "   "]) {
+    for (const blank of ["", "   ", "\u200b", "\u00a0\ufeff"]) {
       const response = await save(rows(["a", null], [blank, null]));
       expect(response.statusCode, response.body).toBe(400);
       expect(dataErrorResponseSchema.parse(response.json())).toEqual({
@@ -138,6 +159,15 @@ describe("manual table keys over HTTP", () => {
     });
     // The row's other cells stay out of the answer.
     expect(response.body).not.toContain("private note");
+    // A value past the body's limit is shortened, the key field still named.
+    const long = "k".repeat(2000);
+    const shortened = await save(rows([long, null], [long, null]));
+    expect(shortened.statusCode, shortened.body).toBe(409);
+    expect(dataErrorResponseSchema.parse(shortened.json())).toEqual({
+      error: "data_key_not_unique",
+      fieldId: "id",
+      value: "k".repeat(1023) + "…",
+    });
     // A key of two fields is named by its first.
     const pair = await save(
       [{ values: { id: "a", note: "x" } }, { values: { id: "a", note: "x" } }],

@@ -69,7 +69,7 @@ export async function generateMetadata({
 }
 
 /**
- * A saved custom API (#807, plan Task 20, spec "Detail page"): the header
+ * A saved custom API (#807, spec "Detail page"): the header
  * (back to Custom APIs, name, version, Connect and a menu), then three
  * tabs that are URLs: Builder (default; `?tab=` unknown shows it),
  * Connections and History. Only the shown tab's data is loaded. The

@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
-import { readError } from "@/lib/api";
+import { z } from "zod";
+
+import {
+  connectionErrorResponseSchema,
+  dashboardSaveErrorResponseSchema,
+  dataUsersSchema,
+  storeTemplateDashboardErrorSchema,
+  themeErrorResponseSchema,
+} from "@netrics/contracts";
+
+import { ApiError } from "@/lib/api";
 import { dataErrorKey } from "@/lib/data-editing";
 import { dataEn } from "@/messages/data/en";
 import { click, settle } from "@/test/interact";
@@ -71,36 +81,75 @@ describe("a key the API refuses: both errors show in the reader's language", () 
       });
 });
 
+describe("a key of several fields", () => {
+  // The answer names the first key field and its value; the message says
+  // the combination is shared, which is what the server found.
+  const said = {
+    en: "The key of Code and Label has the same values in more than one row (Code: “A-1”). Nothing was saved: give each row its own key, then save again.",
+    de: "Der Schlüssel aus Code und Label hat in mehreren Zeilen dieselben Werte (Code: „A-1“). Nichts wurde gespeichert: Gib jeder Zeile einen eigenen Schlüssel und speichere dann erneut.",
+  };
+  for (const locale of ["en", "de"] as const)
+    it(`says the combination is shared, ${locale}`, async () => {
+      refuse(answers.shared);
+      const both = table(2);
+      both.definition.keyFields = ["code", "label"];
+      await open(both, locale);
+      await editCell(1, 1, "Changed");
+      await click(locale === "en" ? save() : speichern());
+      await settle(50);
+      expect(hasText(said[locale])).toBe(true);
+    });
+});
+
 describe("the previous web app", () => {
-  // Its save failure reads `errors.<dataErrorKey>`, the path this app still
-  // takes for every other code: the new answers parse and land on a general
-  // message of the data area, never on nothing or a crash.
-  it("the previous web app's manual-table save shows the general error for the new codes", async () => {
+  // The previous web app's reading of an error, frozen as it was before
+  // `value` existed: its data error schema (dataErrorResponseSchema at
+  // the time) inside the error schema readError parsed with, the ApiError
+  // it built, and the message its save picked, `errors.<dataErrorKey>`
+  // (dataErrorKey and the code table it reads are unchanged since).
+  const previousDataError = z.object({
+    error: z.string().min(1),
+    fieldId: z.string().min(1).max(240).optional(),
+    nodeId: z.string().min(1).max(240).optional(),
+    count: z.number().int().positive().optional(),
+  });
+  const previousDetailedError = themeErrorResponseSchema
+    .extend(previousDataError.shape)
+    .extend(storeTemplateDashboardErrorSchema.shape)
+    .extend(dashboardSaveErrorResponseSchema.omit({ error: true }).shape)
+    .extend({
+      usedBy: dataUsersSchema.optional(),
+      errorCode: connectionErrorResponseSchema.shape.errorCode,
+    });
+  function previousReadError(status: number, body: unknown): ApiError {
+    try {
+      const { error, ...details } = previousDetailedError.parse(body);
+      return new ApiError(status, error, details);
+    } catch {
+      return new ApiError(status, "request_failed");
+    }
+  }
+  const previousMessage = (status: number, body: unknown) => {
     const errors = dataEn.data.errors;
-    const keyOf = async (answer: (typeof answers)[keyof typeof answers]) =>
-      dataErrorKey(
-        await readError(
-          new Response(JSON.stringify(answer.body), {
-            status: answer.status,
-          }),
-        ),
-      );
-    // As it said for the store's identity conflict before (#1170).
-    expect(await keyOf(answers.shared)).toBe(
-      dataErrorKey(
-        await readError(
-          new Response(
-            JSON.stringify({ error: "dataset_record_identity_conflict" }),
-            { status: 409 },
-          ),
-        ),
-      ),
+    return errors[
+      dataErrorKey(previousReadError(status, body)) as keyof typeof errors
+    ];
+  };
+
+  it("the previous web app's manual-table save shows the general error for the new codes", () => {
+    const errors = dataEn.data.errors;
+    const shared = previousMessage(answers.shared.status, answers.shared.body);
+    // What it said for the store's identity conflict before (#1170).
+    expect(shared).toBe(
+      previousMessage(409, { error: "dataset_record_identity_conflict" }),
     );
-    expect(errors[(await keyOf(answers.shared)) as keyof typeof errors]).toBe(
-      errors.cardinality,
-    );
-    expect(errors[(await keyOf(answers.empty)) as keyof typeof errors]).toBe(
+    expect(shared).toBe(errors.cardinality);
+    expect(previousMessage(answers.empty.status, answers.empty.body)).toBe(
       errors.invalid,
     );
+    // The new `value` is dropped by its parser, never refused by it.
+    expect(
+      previousReadError(answers.shared.status, answers.shared.body).code,
+    ).toBe("data_key_not_unique");
   });
 });
