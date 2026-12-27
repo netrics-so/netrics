@@ -60,12 +60,13 @@ export default async function DataPage({
   // The editors' pane split, remembered per browser (EditorFrame).
   const split = parseSplit((await cookies()).get(SPLIT_COOKIE)?.value);
   // Lists follow the active project (#573); the server reads an archived
-  // one back as null ("All projects").
+  // one back as null ("All projects"), so the projects list, read
+  // alongside, is not needed for them (null: not read yet).
   const [{ projects }, lists, { connections }] = await Promise.all([
     listProjects(forwarded, workspaceId),
     loadDataLists(
       workspaceId,
-      projectScope(membership.activeProjectId, []),
+      projectScope(membership.activeProjectId, null),
       forwarded,
     ),
     // Every connection's name, for the tables' Source column.

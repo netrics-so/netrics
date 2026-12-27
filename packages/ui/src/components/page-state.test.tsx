@@ -138,6 +138,31 @@ describe("PageState", () => {
     expect(line).toMatch(/<code[^>]*select-all[^>]*>7f3a9c2e41b8d065<\/code>$/);
   });
 
+  it("says its title and the detail's label in two languages, each part with its lang", () => {
+    const html = renderToStaticMarkup(
+      <PageState
+        kind="error"
+        title={
+          <>
+            <span lang="en">Failed</span> <span lang="de">Fehlgeschlagen</span>
+          </>
+        }
+        detailLabel={
+          <>
+            <span lang="en">Reference</span> / <span lang="de">Referenz</span>
+          </>
+        }
+        detail="7f3a9c2e41b8d065"
+      />,
+    );
+    expect(html).toMatch(
+      /<h1[^>]*><span lang="en">Failed<\/span> <span lang="de">Fehlgeschlagen<\/span><\/h1>/,
+    );
+    expect(html).toMatch(
+      /<span><span lang="en">Reference<\/span> \/ <span lang="de">Referenz<\/span><\/span> <code/,
+    );
+  });
+
   it("shows no label without a detail", () => {
     const html = renderToStaticMarkup(
       <PageState kind="error" title="T" detailLabel="Reference" />,

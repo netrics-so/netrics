@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { act, isValidElement, type ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { mountI18n } from "@/lib/i18n/test-render";
+import { NotifyProvider } from "@/lib/notify/notify-provider";
+
+/*
+ * The workspace layout's reads (#1458): the projects list is the
+ * switcher's, so a failed read leaves the page standing; the switcher
+ * says the list could not be loaded and offers to read it again.
+ */
+
+const W = "11111111-1111-4111-8111-111111111111";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({
+  usePathname: () => `/workspaces/${W}`,
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: () => {}, refresh, replace: () => {} }),
+}));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+}));
+vi.mock("@/lib/current-user", () => ({ getCurrentMe: async () => null }));
+vi.mock("@/lib/membership", () => ({
+  requireMembership: async () => ({
+    forwarded: new Headers(),
+    user: { id: "u", email: "a@example.com", name: "Ada" },
+    workspaces: [{ id: W, name: "Acme", role: "owner", activeProjectId: null }],
+    membership: { id: W, name: "Acme", role: "owner", activeProjectId: null },
+  }),
+}));
+
+const reads = vi.hoisted(() => ({
+  listProjects: vi.fn(),
+}));
+vi.mock("@/lib/api", async (original) => {
+  const api = await original<typeof import("@/lib/api")>();
+  return {
+    ...api,
+    listConnections: async () => ({ connections: [] }),
+    listProjects: reads.listProjects,
+  };
+});
+
+const { ApiError } = await import("@/lib/api");
+const { default: WorkspaceLayout } = await import("./layout");
+
+let unmount: (() => Promise<void>) | null = null;
+beforeEach(() => {
+  refresh.mockReset();
+  reads.listProjects.mockReset();
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+});
+afterEach(async () => {
+  await unmount?.();
+  unmount = null;
+  document.body.innerHTML = "";
+});
+
+const params = () => Promise.resolve({ workspaceId: W });
+
+describe("the workspace layout", () => {
+  it("a failed projects read renders the shell and the switcher's load error with a retry", async () => {
+    reads.listProjects.mockRejectedValue(new ApiError(500, "request_failed"));
+    const page = await WorkspaceLayout({
+      params: params(),
+      children: <p>The page</p>,
+    });
+    expect(isValidElement(page)).toBe(true);
+    // Unknown, not an empty list.
+    expect((page as ReactElement<{ projects: unknown }>).props.projects).toBe(
+      null,
+    );
+
+    ({ unmount } = await mountI18n(<NotifyProvider>{page}</NotifyProvider>));
+    expect(document.body.textContent).toContain("The page");
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-testid="workspace-switcher"]',
+    )!;
+    await act(async () => trigger.click());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const popover = document.querySelector<HTMLElement>(
+      '[data-testid="workspace-switcher-popover"]',
+    )!;
+    expect(popover.textContent).toContain("Projects could not be loaded.");
+    // No "All projects" to choose from a list nobody knows.
+    expect(popover.textContent).not.toContain("All projects");
+    const retry = Array.from(
+      popover.querySelectorAll<HTMLElement>('[data-slot="popover-item"]'),
+    ).find((item) => item.textContent === "Try again");
+    expect(retry).toBeDefined();
+    await act(async () => retry!.click());
+    // The layout's reads run again.
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("a projects read that works passes the projects on", async () => {
+    reads.listProjects.mockResolvedValue({
+      projects: [
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          name: "Marketing",
+          archivedAt: null,
+        },
+      ],
+    });
+    const page = (await WorkspaceLayout({
+      params: params(),
+      children: null,
+    })) as ReactElement<{ projects: unknown }>;
+    expect(page.props.projects).toEqual([
+      { id: "22222222-2222-4222-8222-222222222222", name: "Marketing" },
+    ]);
+  });
+});

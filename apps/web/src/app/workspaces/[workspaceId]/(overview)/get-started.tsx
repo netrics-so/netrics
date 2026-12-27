@@ -16,7 +16,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useRouteRefresh } from "@/components/page/use-route-refresh";
-import { addDemoContent } from "@/lib/api";
+import { addDemoContent, ApiError } from "@/lib/api";
 import { dashboardHref } from "@/lib/build-links";
 import { useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
@@ -32,6 +32,26 @@ const ICONS: Record<StartStep["id"], IconName> = {
   dashboard: "dashboard",
   screen: "screen",
 };
+
+/**
+ * Why the demo could not be added, by the server's answer: whether
+ * trying again can help (a temporary failure, or no answer at all) or
+ * what to do instead (a refusal).
+ */
+type DemoFailure =
+  "temporary" | "unreachable" | "forbidden" | "gone" | "signedOut" | "refused";
+
+function demoFailure(error: unknown): DemoFailure {
+  // No answer: the request did not reach the server (fetch's TypeError).
+  if (error instanceof TypeError) return "unreachable";
+  if (!(error instanceof ApiError)) return "temporary";
+  if (error.status === 401) return "signedOut";
+  if (error.status === 403) return "forbidden";
+  if (error.status === 404) return "gone";
+  if (error.status === 408 || error.status === 429 || error.status >= 500)
+    return "temporary";
+  return "refused";
+}
 
 /** This browser's cookie value for the hidden cards, as the server read it. */
 function hiddenNow(): ReadonlySet<string> {
@@ -54,7 +74,8 @@ function hiddenNow(): ReadonlySet<string> {
  *
  * Its quiet action, "Explore with demo data" (`exploreDemo`, while
  * canExploreDemo), adds the demo source and the sample dashboard with a
- * progress notice and opens the dashboard; a failure is an error notice.
+ * progress notice and opens the dashboard; a failure is an error notice
+ * that says whether trying again can help (demoFailure).
  * Its menu (`hideable`, once the project has a dashboard) hides the card
  * for this workspace in this browser: a preference cookie the server
  * reads, so a hidden card never flashes.
@@ -100,20 +121,25 @@ export function GetStarted({
     busy.current = true;
     setExploring(true);
     const notice = notify({ kind: "progress", title: t("exploring") });
-    // null: the server could not add it (or the request failed).
-    const dashboardId = await addDemoContent(workspaceId).then(
-      ({ demoDashboardId }) => demoDashboardId,
-      () => null,
+    // A dashboard, or why there is none: a null dashboard is the server
+    // saying it could not add the demo this time.
+    const outcome = await addDemoContent(workspaceId).then(
+      ({ demoDashboardId }) =>
+        demoDashboardId ?? { failure: "temporary" as const },
+      (error: unknown) => ({ failure: demoFailure(error) }),
     );
-    if (dashboardId === null) {
-      notice.update({ kind: "error", title: t("demoFailed") });
+    if (typeof outcome !== "string") {
+      notice.update({
+        kind: "error",
+        title: t(`demoFailed.${outcome.failure}`),
+      });
       busy.current = false;
       setExploring(false);
       return;
     }
     notice.update({ kind: "success", title: t("demo") });
     // Busy until the page leaves.
-    router.push(dashboardHref(workspaceId, dashboardId));
+    router.push(dashboardHref(workspaceId, outcome));
   }
 
   function hide() {

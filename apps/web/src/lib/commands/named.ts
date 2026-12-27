@@ -10,6 +10,7 @@ import {
 } from "@/lib/api";
 import { isScreenOnline, workspacePath } from "@/lib/app-nav";
 import { goalHref } from "@/lib/build-links";
+import type { ProjectList } from "@/lib/project-scope";
 
 import type { Command } from "./registry";
 
@@ -66,8 +67,11 @@ export interface NamedLabels {
 export interface NamedContext {
   workspaceId: string;
   things: NamedThings;
-  /** The workspace's projects that are not archived. */
-  projects: readonly Named[];
+  /**
+   * The workspace's projects that are not archived; null when they could
+   * not be read: no project to switch to then (the switcher says why).
+   */
+  projects: ProjectList<Named>;
   activeProjectId: string | null;
   /** The user's workspaces; the current one is left out. */
   workspaces: readonly Named[];
@@ -86,14 +90,15 @@ export function namedCommands(ctx: NamedContext): Command[] {
   const at = (route: string) => workspacePath(workspaceId, route);
   const go = (href: string) => () => actions.navigate(href);
   const now = ctx.now ?? Date.now();
-  const projectNames = new Map(ctx.projects.map((p) => [p.id, p.name]));
+  const known = ctx.projects;
+  const projectNames = new Map(known?.map((p) => [p.id, p.name]));
 
   const projects: Command[] =
-    ctx.projects.length === 0
+    known === null || known.length === 0
       ? []
       : [
           { id: null, name: labels.allProjects },
-          ...ctx.projects.map(({ id, name }) => ({ id, name })),
+          ...known.map(({ id, name }) => ({ id, name })),
         ].map(({ id, name }) => ({
           id: `project:${id ?? "all"}`,
           group: "projects" as const,

@@ -1,9 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type RefObject,
+} from "react";
 
 import { Icon } from "@netrics/ui/components/icon";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import {
   Popover,
   PopoverContent,
@@ -18,9 +26,11 @@ import { Tooltip } from "@netrics/ui/components/tooltip";
 import { Truncate } from "@netrics/ui/components/truncate";
 import { cn } from "@netrics/ui/lib/cn";
 
+import { useRouteRefresh } from "@/components/page/use-route-refresh";
 import { workspacePath } from "@/lib/app-nav";
 import { useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
+import type { ProjectList } from "@/lib/project-scope";
 
 import { useNewWorkspaceFlyout } from "./new-workspace-flyout";
 import { useMenuContext } from "./side-nav";
@@ -38,7 +48,9 @@ import type { ProjectSwitch } from "./use-project-switch";
  * (new-workspace-flyout.tsx; the phone drawer closes first); the current workspace's projects with All projects (the
  * active one marked), and Manage projects. Choosing a project stores it
  * (#573) and refreshes the page; a refused choice keeps the popover open
- * with the reason. A refusal that arrives after the popover closed is
+ * with the reason. When the projects could not be read (null), the
+ * projects group says so and offers "Try again", which reads the
+ * workspace layout again (#1458). A refusal that arrives after the popover closed is
  * announced in the search pill (useNotify), and the reason waits in the
  * popover for its next open. The phone drawer has its own instance; the popover
  * opens above the drawer, where the thumb is.
@@ -49,8 +61,11 @@ type Named = { id: string; name: string };
 export interface WorkspaceSwitcherProps {
   workspaces: readonly Named[];
   currentId: string;
-  /** The current workspace's projects that are not archived. */
-  projects: readonly Named[];
+  /**
+   * The current workspace's projects that are not archived; null when
+   * they could not be read.
+   */
+  projects: ProjectList<Named>;
   /** The active project and its switch: AppShell's one instance. */
   project: ProjectSwitch;
   minimized: boolean;
@@ -99,12 +114,16 @@ export function WorkspaceSwitcher({
   onNewWorkspace,
 }: WorkspaceSwitcherProps) {
   const t = useT("shell");
+  const common = useT("common");
   const newWorkspace = useNewWorkspaceFlyout();
+  const refreshRoute = useRouteRefresh();
+  const [retrying, startRetry] = useTransition();
+  const failedId = useId();
   const { placement } = useMenuContext();
   const [open, setOpen] = useState(false);
   const name = workspaces.find((w) => w.id === currentId)?.name ?? "";
   const context =
-    projects.length === 0
+    projects === null || projects.length === 0
       ? t("workspaceKind")
       : (projects.find((p) => p.id === project.activeId)?.name ??
         t("allProjects"));
@@ -135,7 +154,7 @@ export function WorkspaceSwitcher({
     const target =
       projectId === null
         ? t("allProjects")
-        : (projects.find((p) => p.id === projectId)?.name ?? "");
+        : (projects?.find((p) => p.id === projectId)?.name ?? "");
     const outcome = await project.choose(projectId);
     if (outcome === "switched") close();
     else if (outcome !== "busy" && !openNow.current) {
@@ -257,7 +276,25 @@ export function WorkspaceSwitcher({
           </PopoverItem>
         </PopoverGroup>
         <PopoverSeparator />
-        {projects.length > 0 ? (
+        {projects === null ? (
+          <PopoverGroup title={t("switcher.projects")}>
+            <div className="px-2.5 py-1">
+              <InlineMessage tone="bad" id={failedId}>
+                {t("switcher.projectsFailed")}
+              </InlineMessage>
+            </div>
+            <PopoverItem
+              icon="refresh"
+              pending={retrying}
+              aria-describedby={failedId}
+              onClick={() => {
+                if (!retrying) startRetry(() => refreshRoute());
+              }}
+            >
+              {common("retry")}
+            </PopoverItem>
+          </PopoverGroup>
+        ) : projects.length > 0 ? (
           <PopoverGroup title={t("switcher.projects")}>
             <PopoverItem
               current={project.activeId === null}

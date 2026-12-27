@@ -1,3 +1,7 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -58,6 +62,51 @@ describe("project scope (#573)", () => {
     expect(inPickerScope(B, projectScope(null, projects))).toBe(true);
   });
 
+  it("no picker treats an unknown project list as empty (#1458)", () => {
+    // null: the list could not be read (or is not read yet).
+    const unknown = projectScope(A, null);
+    expect(unknown.active).toBe(A);
+    // Not an empty set: which projects are archived is not known.
+    expect(unknown.archived).toBeNull();
+    // The server's queries need only the active project.
+    expect(pickerQuery(unknown)).toEqual({
+      project: A,
+      unassigned: "include",
+    });
+    expect(navigationQuery(projectScope(null, null))).toEqual({
+      project: "all",
+    });
+    // Nothing is hidden as archived on a guess.
+    expect(inPickerScope(B, projectScope(null, null))).toBe(true);
+    expect(inPickerScope(B, projectScope(A, null))).toBe(false);
+
+    // And no caller writes an unknown list as an empty one.
+    const offenders = webSources()
+      .filter(({ text }) => UNKNOWN_AS_EMPTY.some((ban) => ban.test(text)))
+      .map(({ path }) => path);
+    expect(offenders).toEqual([]);
+  });
+
+  it("the guard above sees what it bans (self-test)", () => {
+    const banned = [
+      "navigationQuery(projectScope(membership.activeProjectId, []))",
+      "projectScope(activeProjectId, projects ?? [])",
+      "projectScope(\n  activeProjectId,\n  [],\n)",
+    ];
+    for (const sample of banned)
+      expect(
+        UNKNOWN_AS_EMPTY.some((ban) => ban.test(sample)),
+        sample,
+      ).toBe(true);
+    expect(
+      UNKNOWN_AS_EMPTY.some((ban) =>
+        ban.test("projectScope(activeProjectId, projects)"),
+      ),
+    ).toBe(false);
+    // It reads the app's sources, not nothing.
+    expect(webSources().length).toBeGreaterThan(500);
+  });
+
   it("offers projects that are not archived, plus the current one", () => {
     expect(projectChoices(withArchived, null).map((p) => p.id)).toEqual([A]);
     expect(projectChoices(withArchived, B).map((p) => p.id)).toEqual([A, B]);
@@ -83,3 +132,24 @@ describe("project scope (#573)", () => {
     });
   });
 });
+
+/** A projects list passed to projectScope as `[]` or `… ?? []`. */
+const UNKNOWN_AS_EMPTY = [
+  /projectScope\(\s*[^()]*?,\s*\[\s*\]\s*,?\s*\)/,
+  /projectScope\(\s*[^()]*?,\s*[^()]*\?\?\s*\[\s*\]\s*,?\s*\)/,
+];
+
+/** Every source file of the web app but tests. */
+function webSources(): { path: string; text: string }[] {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const walk = (folder: string): string[] =>
+    readdirSync(folder).flatMap((name) => {
+      const path = join(folder, name);
+      if (statSync(path).isDirectory()) return walk(path);
+      return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
+    });
+  return walk(root).map((path) => ({
+    path: relative(root, path),
+    text: readFileSync(path, "utf8"),
+  }));
+}

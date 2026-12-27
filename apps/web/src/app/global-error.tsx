@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-
 import { Button } from "@netrics/ui/components/button";
 import { Logo } from "@netrics/ui/components/logo";
 import { PageState } from "@netrics/ui/components/page-state";
@@ -13,19 +11,26 @@ import { shellEn } from "@/messages/shell/en";
 import "./admin.css";
 
 /** Its words in both languages: there is no catalog provider here. */
-const WORDS = { en: shellEn.shell, de: shellDe.shell } as const;
-type Language = keyof typeof WORDS;
+const EN = shellEn.shell.globalError;
+const DE = shellDe.shell.globalError;
+type Words = keyof typeof EN;
 
 /**
- * The document's language as it was when the error happened: on the
- * client the root layout's `<html lang>` is still in place while this
- * renders the first time. On the server (the root layout itself failed)
- * there is no document: English, as when the language is unknown.
+ * One of its texts in English, then in German, each in an element of its
+ * own language; `block` puts the German on a line of its own.
  */
-function documentLanguage(): Language {
-  if (typeof document === "undefined") return "en";
-  const lang = document.documentElement.lang.toLowerCase();
-  return lang === "de" || lang.startsWith("de-") ? "de" : "en";
+function Both({ words, block = false }: { words: Words; block?: boolean }) {
+  return (
+    <>
+      <span lang="en" className={block ? "block" : undefined}>
+        {EN[words]}
+      </span>
+      {block ? null : " / "}
+      <span lang="de" className={block ? "mt-1 block" : undefined}>
+        {DE[words]}
+      </span>
+    </>
+  );
 }
 
 /**
@@ -37,11 +42,18 @@ function documentLanguage(): Language {
  * for, the admin stylesheet and the fonts, and no provider, frame, notice
  * bar or script of the app: the logo and one error state with "Reload".
  *
+ * It speaks English and German at once (#1393): the usual way here is a
+ * failure while the server renders the first load, when there is no
+ * earlier document whose language it could keep, and no catalog
+ * provider. So the heading, the line, the button and the reference's
+ * label each say it in English, then in German, each part marked with its
+ * language; the reference itself, a value of no language, once.
+ *
  * "Reload" is Next's `retry`: the route's server components are read
  * again and the tree re-rendered (`reset` within it), so a failure on the
- * server can recover; nothing is sent again. The language is read once,
- * on the first render. Nothing about the error is shown but Next's digest
- * (a reference without content) and nothing is logged here.
+ * server can recover; nothing is sent again. Nothing about the error is
+ * shown but Next's digest (a reference without content) and nothing is
+ * logged here.
  */
 export default function GlobalError({
   error,
@@ -51,12 +63,10 @@ export default function GlobalError({
   reset: () => void;
   retry: () => void;
 }) {
-  const [language] = useState(documentLanguage);
-  const t = WORDS[language];
-  // As every page's: "{title} · netrics".
-  const documentTitle = [t.globalError.title, t.brand].join(" · ");
+  // As every page's: "{title} · netrics", both titles.
+  const documentTitle = `${EN.title} / ${DE.title} · ${shellEn.shell.brand}`;
   return (
-    <html lang={language} className={fontVariables} data-theme="system">
+    <html lang="en" className={fontVariables} data-theme="system">
       <body>
         <title>{documentTitle}</title>
         <div
@@ -66,12 +76,12 @@ export default function GlobalError({
           <header className="flex items-center px-5 py-3 max-phone:px-4">
             <Logo
               variant="horizontal"
-              label={t.brand}
+              label={shellEn.shell.brand}
               className="w-31.5 max-phone:hidden"
             />
             <Logo
               variant="symbol"
-              label={t.brand}
+              label={shellEn.shell.brand}
               className="w-9.5 phone:hidden"
             />
           </header>
@@ -79,16 +89,16 @@ export default function GlobalError({
             <PageState
               kind="error"
               headingLevel={1}
-              title={t.globalError.title}
-              description={t.globalError.description}
+              title={<Both words="title" block />}
+              description={<Both words="description" block />}
               action={
                 <Button icon="refresh" onClick={() => retry()}>
-                  {t.globalError.reload}
+                  <Both words="reload" />
                 </Button>
               }
               {...(error.digest
                 ? {
-                    detailLabel: t.globalError.reference,
+                    detailLabel: <Both words="reference" />,
                     detail: error.digest,
                   }
                 : {})}

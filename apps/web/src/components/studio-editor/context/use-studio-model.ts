@@ -77,7 +77,8 @@ export function useStudioModel(
   });
   const projects = degradable.projects.value;
   const scope = useMemo(
-    () => projectScope(activeProjectId, projects ?? []),
+    // null while the projects list is unknown (its read failed).
+    () => projectScope(activeProjectId, projects),
     [activeProjectId, projects],
   );
   const [state, dispatch] = useReducer(reducer, dashboard, (initial) =>

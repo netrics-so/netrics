@@ -1,19 +1,31 @@
 import type { ProjectFilterQuery } from "@netrics/contracts";
 
 /**
+ * A workspace's projects where the list can be unknown (#1458): null when
+ * its read failed or has not run, never `[]`, which says the workspace
+ * has none.
+ */
+export type ProjectList<T = { id: string; archivedAt: string | null }> =
+  readonly T[] | null;
+
+/**
  * Which items a page lists and a picker offers (#573): the user's stored
  * active project (`memberships.active_project_id`, null = "All projects"),
- * and the archived projects, whose items are hidden from both.
+ * and the archived projects, whose items are hidden from both; null while
+ * the projects list is unknown.
  */
 export interface ProjectScope {
   active: string | null;
-  archived: ReadonlySet<string>;
+  archived: ReadonlySet<string> | null;
 }
 
 export function projectScope(
   activeProjectId: string | null,
-  projects: ReadonlyArray<{ id: string; archivedAt: string | null }>,
+  projects: ProjectList,
 ): ProjectScope {
+  // Unknown: the active project as the server gave it (it reads an
+  // archived one back as null), and no project hidden on a guess.
+  if (projects === null) return { active: activeProjectId, archived: null };
   const archived = new Set(
     projects.flatMap((project) =>
       project.archivedAt === null ? [] : [project.id],
@@ -42,7 +54,10 @@ export function pickerQuery(scope: ProjectScope): ProjectFilterQuery {
 
 /**
  * Client-side twin of pickerQuery for lists that carry projectId; `keep`
- * stays visible (the current value).
+ * stays visible (the current value). While the projects list is unknown,
+ * no item is hidden as archived: hiding every project's items instead
+ * would empty the picker for a failed read, and the server's own
+ * queries (pickerQuery) still leave archived projects out.
  */
 export function inPickerScope(
   projectId: string | null,
@@ -50,7 +65,7 @@ export function inPickerScope(
   keep = false,
 ): boolean {
   if (keep || projectId === null) return true;
-  if (scope.archived.has(projectId)) return false;
+  if (scope.archived?.has(projectId)) return false;
   return scope.active === null || projectId === scope.active;
 }
 

@@ -13,7 +13,7 @@ import GlobalError from "./global-error";
  * The global error page (spec "Not found and errors outside the shell"):
  * it replaces the root layout, so it renders its own document with the
  * theme attribute, the fonts' classes, the logo and one error state; its
- * words come from both catalogs by the document's language as it was.
+ * words come from both catalogs, English then German (#1393).
  * `global-error` cannot be reached by a journey without breaking the root
  * layout (spec "Risks"), so this test is its proof.
  */
@@ -67,10 +67,10 @@ describe("global-error", () => {
     ).toEqual(["netrics", "netrics"]);
     expect(doc.querySelectorAll('[role="alert"]')).toHaveLength(1);
     expect(doc.querySelectorAll("h1")).toHaveLength(1);
-    expect(doc.querySelector("h1")?.textContent).toBe(
+    expect(doc.querySelector("h1")?.textContent).toContain(
       shellEn.shell.globalError.title,
     );
-    expect(doc.querySelector("button")?.textContent).toBe(
+    expect(doc.querySelector("button")?.textContent).toContain(
       shellEn.shell.globalError.reload,
     );
     // The digest is the only thing said about the error.
@@ -82,30 +82,59 @@ describe("global-error", () => {
     expect(doc.querySelector('[data-testid="bottom-notice"]')).toBe(null);
   });
 
-  it('with lang="de" on the document the German strings, with nothing English', async () => {
-    await mount("de");
-    const text = document.body.textContent ?? "";
-    const de = shellDe.shell.globalError;
-    const en = shellEn.shell.globalError;
-    for (const key of ["title", "description", "reload", "reference"] as const)
-      expect(text).toContain(de[key]);
-    for (const key of ["title", "description", "reload", "reference"] as const)
-      expect(text).not.toContain(en[key]);
-    expect(document.documentElement.lang).toBe("de");
-  });
-
-  it("English when the document's language is unknown", async () => {
-    await mount("");
-    expect(document.body.textContent).toContain(
-      shellEn.shell.globalError.title,
-    );
-  });
+  /*
+   * Both languages whatever the document said (#1393): on the first load
+   * there is no earlier document to read a language from, so the page
+   * says everything twice, English first, each block marked with its
+   * own language; the reference, a value of no language, once.
+   */
+  it.each(["en", "de", ""])(
+    'shows both languages, English first, each with its lang, the reference once (document lang "%s")',
+    async (lang) => {
+      await mount(lang);
+      const en = shellEn.shell.globalError;
+      const de = shellDe.shell.globalError;
+      for (const key of [
+        "title",
+        "description",
+        "reload",
+        "reference",
+      ] as const) {
+        const english = [
+          ...document.querySelectorAll<HTMLElement>('[lang="en"]'),
+        ].find((element) => element.textContent === en[key]);
+        const german = [
+          ...document.querySelectorAll<HTMLElement>('[lang="de"]'),
+        ].find((element) => element.textContent === de[key]);
+        expect(english, `${key} in English`).toBeDefined();
+        expect(german, `${key} in German`).toBeDefined();
+        // English first, in reading order.
+        expect(
+          english!.compareDocumentPosition(german!) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+          key,
+        ).toBeTruthy();
+      }
+      // One heading holds both titles; one button says both words.
+      const headings = document.querySelectorAll("h1");
+      expect(headings).toHaveLength(1);
+      expect(headings[0]!.textContent).toContain(en.title);
+      expect(headings[0]!.textContent).toContain(de.title);
+      const buttons = document.querySelectorAll("button");
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0]!.textContent).toContain(en.reload);
+      expect(buttons[0]!.textContent).toContain(de.reload);
+      // The reference once.
+      const text = document.body.textContent ?? "";
+      expect(text.split("4092618373")).toHaveLength(2);
+    },
+  );
 
   it('"Reload" calls retry (which resets), and sends nothing', async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const { retry, reset } = await mount("en");
-    const reload = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === shellEn.shell.globalError.reload,
+    const reload = [...document.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes(shellEn.shell.globalError.reload),
     );
     await act(async () => reload!.click());
     expect(retry).toHaveBeenCalledTimes(1);
