@@ -437,6 +437,110 @@ const cnPackageImport = {
 };
 
 /**
+ * The `paths` of `no-restricted-imports` that hold in all of apps/web
+ * outside its exceptions. Flat config replaces a rule's options rather
+ * than merging them, so every block that sets the rule for files under
+ * apps/web spreads this one list (eslint.layering.test.ts has a case per
+ * entry).
+ */
+export const WEB_RESTRICTED_IMPORT_PATHS = [
+  cnPackageImport,
+  {
+    name: "@netrics/ui/components/flyout",
+    importNames: ["Flyout"],
+    message:
+      "Use GuardedFlyout from @/components/guarded-flyout: it registers the leave guard of a dirty flyout.",
+  },
+];
+
+/** The Studio's folders under apps/web/src/components/studio-editor. */
+const STUDIO_EDITOR = "apps/web/src/components/studio-editor";
+const STUDIO_REGIONS = ["bar", "rail", "stage", "inspector", "play", "phone"];
+
+/** An import of one of `folders` of the Studio, relative or by alias. */
+function studioFolderImport(folders) {
+  const names = folders.join("|");
+  return `^(?:(?:\\.\\./)+|@/components/studio-editor/)(?:${names})(?:/|$)`;
+}
+
+/** An import of the Studio's root, which composes everything. */
+const STUDIO_ROOT_IMPORT =
+  "^(?:(?:\\.\\./)+|@/components/)studio-editor(?:/studio-editor)?$";
+
+/**
+ * One `no-restricted-imports` block per folder of the Studio (see the
+ * comment where they are spread). Test files and the test helpers render
+ * the whole Studio and are left out, as the flyout block leaves out tests.
+ */
+function studioBoundaryBlocks() {
+  const ignores = [
+    "**/*.test.{ts,tsx}",
+    `${STUDIO_EDITOR}/test-hook.tsx`,
+    `${STUDIO_EDITOR}/inspector/test-studio.tsx`,
+  ];
+  const block = (folder, patterns) => ({
+    files: [`${STUDIO_EDITOR}/${folder}/**/*.{ts,tsx}`],
+    ignores,
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { paths: [...WEB_RESTRICTED_IMPORT_PATHS], patterns },
+      ],
+    },
+  });
+  const root = (message) => ({ regex: STUDIO_ROOT_IMPORT, message });
+  const shared = block("shared", [
+    {
+      // Up into studio-editor/ and anywhere but shared/.
+      regex:
+        "^(?:\\.\\./(?!\\.\\./|shared(?:/|$))|@/components/studio-editor/(?!shared/))",
+      message:
+        "Studio boundary: shared/ imports nothing else of the Studio (only @/lib, @netrics/ui and other components).",
+    },
+  ]);
+  const context = block("context", [
+    {
+      regex: studioFolderImport(STUDIO_REGIONS),
+      message:
+        "Studio boundary: context/ imports shared/, never a region; a region reads the context.",
+    },
+    {
+      regex: studioFolderImport(["session"]),
+      allowTypeImports: true,
+      message:
+        "Studio boundary: context/ imports shared/ and only the types of session/ (the session's hooks read the context).",
+    },
+    root(
+      "Studio boundary: nothing imports studio-editor.tsx, which composes the Studio.",
+    ),
+  ]);
+  const session = block("session", [
+    {
+      regex: studioFolderImport(STUDIO_REGIONS),
+      message:
+        "Studio boundary: session/ imports context/ and shared/, never a region; studio-editor.tsx hands a region's part down as a slot.",
+    },
+    root(
+      "Studio boundary: nothing imports studio-editor.tsx, which composes the Studio.",
+    ),
+  ]);
+  const regions = STUDIO_REGIONS.map((region) =>
+    block(region, [
+      {
+        regex: studioFolderImport(
+          STUDIO_REGIONS.filter((other) => other !== region),
+        ),
+        message: `Studio boundary: ${region}/ imports shared/, context/ and session/, never another region; studio-editor.tsx hands another region's part down as a slot.`,
+      },
+      root(
+        "Studio boundary: nothing imports studio-editor.tsx, which composes the Studio.",
+      ),
+    ]),
+  );
+  return [shared, context, session, ...regions];
+}
+
+/**
  * @netrics/ui holds no app: no Next.js (it works in any React app) and no
  * message catalogs (components take their text as props).
  */
@@ -534,20 +638,18 @@ const layering = [
     rules: {
       "no-restricted-imports": [
         "error",
-        {
-          paths: [
-            cnPackageImport,
-            {
-              name: "@netrics/ui/components/flyout",
-              importNames: ["Flyout"],
-              message:
-                "Use GuardedFlyout from @/components/guarded-flyout: it registers the leave guard of a dirty flyout.",
-            },
-          ],
-        },
+        { paths: [...WEB_RESTRICTED_IMPORT_PATHS] },
       ],
     },
   },
+  // The Studio's boundary (studio-editor/): shared/ imports nothing else
+  // of the Studio; context/ imports shared/ (and session/'s types: the
+  // context's value holds the session); session/ imports context/ and
+  // shared/; a region (bar/, rail/, stage/, inspector/, play/, phone/)
+  // imports shared/, context/ and session/, never another region; only
+  // studio-editor.tsx, which composes them, imports the regions, and
+  // nothing imports it. Each block spreads the web app's own paths.
+  ...studioBoundaryBlocks(),
 
   // Route files stay thin: queries live in @netrics/database, use cases in
   // apps/server/src/connections etc. (#38).

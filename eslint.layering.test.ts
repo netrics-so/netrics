@@ -5,6 +5,7 @@ import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
 import { SHADOW_TOKENS } from "./eslint.config.mjs";
+import { WEB_RESTRICTED_IMPORT_PATHS } from "./eslint.config.mjs";
 
 // The package layering rule in eslint.config.mjs (#39), exercised on source
 // text placed in each package.
@@ -573,4 +574,93 @@ describe("cn", () => {
       expect(errors[0]!.message).toContain("PACKAGE_LAYERS");
     },
   );
+});
+
+describe("the Studio's regions (studio-editor/)", () => {
+  const se = "apps/web/src/components/studio-editor";
+  const importing = (from: string) =>
+    `import * as dep from "${from}";\nexport { dep };\n`;
+
+  it.each([
+    [`${se}/rail/x.tsx`, "../stage/stage", "another region"],
+    [`${se}/context/x.ts`, "../inspector/inspector", "a region"],
+    [`${se}/shared/x.ts`, "../context/studio-context", "shared/"],
+    [`${se}/session/x.ts`, "../bar/studio-bar", "a region"],
+  ])("refuses %s importing %s", async (filePath, from, about) => {
+    const errors = await layeringErrors(filePath, importing(from));
+    expect(errors).toEqual([
+      expect.objectContaining({ message: expect.stringContaining(about) }),
+    ]);
+  });
+
+  it.each([
+    [`${se}/rail/x.tsx`, "../shared/use-target-name"],
+    [`${se}/rail/x.tsx`, "../context/studio-context"],
+    [`${se}/rail/x.tsx`, "../session/use-removal-notice"],
+    [`${se}/session/x.ts`, "../context/studio-context"],
+    [`${se}/context/x.ts`, "../shared/studio-types"],
+    [`${se}/shared/x.ts`, "./studio-types"],
+    [`${se}/shared/x.ts`, "@/components/confirm-dialog"],
+    [`${se}/studio-editor.tsx`, "./stage/stage"],
+    [`${se}/rail/x.test.tsx`, "../stage/stage"],
+  ])("allows %s importing %s", async (filePath, from) => {
+    expect(await layeringErrors(filePath, importing(from))).toEqual([]);
+  });
+
+  it("lets context/ read session/'s types, not its code", async () => {
+    const file = `${se}/context/x.ts`;
+    expect(
+      await layeringErrors(
+        file,
+        'import type { StudioSession } from "../session/use-studio-save";\nexport type { StudioSession };\n',
+      ),
+    ).toEqual([]);
+    expect(
+      await layeringErrors(file, importing("../session/use-studio-save")),
+    ).toHaveLength(1);
+  });
+
+  it("refuses an import of studio-editor.tsx, which composes the Studio", async () => {
+    const errors = await layeringErrors(
+      `${se}/inspector/fields/x.tsx`,
+      importing("../../studio-editor"),
+    );
+    expect(errors).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining("composes the Studio"),
+      }),
+    ]);
+  });
+
+  it("refuses an import of another region by its full path", async () => {
+    const errors = await layeringErrors(
+      `${se}/rail/x.tsx`,
+      importing("@/components/studio-editor/stage/stage"),
+    );
+    expect(errors).toHaveLength(1);
+  });
+
+  // Flat config replaces a rule's options: the region blocks keep the
+  // web app's own bans (WEB_RESTRICTED_IMPORT_PATHS).
+  it.each(WEB_RESTRICTED_IMPORT_PATHS.map((entry) => [entry.name, entry]))(
+    "still refuses %s under rail/",
+    async (_name, entry) => {
+      const names = "importNames" in entry ? entry.importNames : undefined;
+      const source = names
+        ? `import { ${names[0]} } from "${entry.name}";\nexport { ${names[0]} };\n`
+        : importing(entry.name);
+      const errors = await layeringErrors(`${se}/rail/x.tsx`, source);
+      expect(errors).toEqual([
+        expect.objectContaining({
+          message: expect.stringContaining(entry.message),
+        }),
+      ]);
+    },
+  );
+
+  it("lists the bare Flyout and cn among the web app's bans", () => {
+    expect(WEB_RESTRICTED_IMPORT_PATHS.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining(["cn", "@netrics/ui/components/flyout"]),
+    );
+  });
 });
