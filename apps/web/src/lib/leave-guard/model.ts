@@ -323,6 +323,12 @@ export const memory: {
   passingJump: string | null;
   /** The token of an extra entry armed where a refused jump landed. */
   jumpArmed: string | null;
+  /**
+   * A step back the module takes while nobody hears popstate: what runs
+   * when it lands (unheardStep). Handed to the listener as one of the
+   * module's own steps if a guard registers before it lands.
+   */
+  unheard: (() => void) | null;
 } = {
   armed: 0,
   ids: 0,
@@ -342,6 +348,7 @@ export const memory: {
   finished: null,
   passingJump: null,
   jumpArmed: null,
+  unheard: null,
 };
 
 /** The own pops that only tell a release it is done (resetHistoryGuard). */
@@ -367,7 +374,13 @@ export const text = (value: unknown) =>
  * (back-pop.ts, traverse.ts): set once by index.ts, so the modules that
  * add the listeners need not import the modules that hold what they run.
  */
+/** What runs before index.ts wired the listeners: an import mistake. */
+const unwired = () => {
+  throw new Error(
+    "lib/leave-guard: import from @/lib/leave-guard (index.ts wires its listeners)",
+  );
+};
 export const listeners: {
   pop: () => void;
   navigate: (event: Event) => void;
-} = { pop: () => {}, navigate: () => {} };
+} = { pop: unwired, navigate: unwired };

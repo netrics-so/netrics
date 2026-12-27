@@ -131,4 +131,19 @@ describe.each(SETUPS)("a step back while nobody listens: $name", (setup) => {
     expect(question(), describeHistory()).toContain(Q);
     expect(url()).toBe("/ed");
   });
+
+  it("a guard that mounts before the step has landed: the step stays the module's own, the page stands on the floor", async () => {
+    await onUnheardExtraEntry(setup, true);
+    const floor = model.index - 1;
+    await does(() => {
+      void kit!.guard.releaseHistoryGuard();
+      kit!.page.show(true);
+    });
+    expect(url(), describeHistory()).toBe("/ed");
+    expect(model.index, describeHistory()).toBe(floor);
+    await does(() => kit!.page.type("again"));
+    user.back();
+    await settle();
+    expect(question(), describeHistory()).toContain(Q);
+  });
 });

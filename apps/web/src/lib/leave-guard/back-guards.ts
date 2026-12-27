@@ -14,7 +14,14 @@ import {
   write,
 } from "./entries";
 import { releaseHistoryGuard, resetHistoryGuard } from "./extra-entry";
-import { type HistoryGuard, HOME, listeners, memory, stateOf } from "./model";
+import {
+  type HistoryGuard,
+  HOME,
+  listeners,
+  memory,
+  SENTINEL,
+  stateOf,
+} from "./model";
 import { historyGuards, needsSentinel } from "./registry";
 
 /*
@@ -43,7 +50,15 @@ export function syncHistoryListener() {
   if (wanted === memory.listening) return;
   memory.listening = wanted;
   if (wanted) {
-    memory.lastStale = deadExtraToken();
+    const unheard = memory.unheard;
+    if (unheard) {
+      // A step of the module's own is on its way: the listener takes it
+      // over, and the entry it leaves is not one the reader came from.
+      window.removeEventListener("popstate", unheard);
+      memory.unheard = null;
+      memory.ownPops.push(unheard);
+      memory.lastStale = null;
+    } else memory.lastStale = deadExtraToken();
     window.addEventListener("popstate", onPop);
     navigationApi()?.addEventListener?.("navigate", onNavigateEvent);
   } else {
@@ -62,17 +77,20 @@ export function registerHistoryGuard(guard: HistoryGuard): () => void {
     historyGuards.delete(guard);
     // Its question went with it: the next Back may ask again.
     if (memory.askingBack === guard) memory.askingBack = null;
-    // An extra entry armed where a refused jump landed, for work that is
-    // not shown there after all (its form went as the page rendered):
-    // taken back, so no Back shows the same view twice.
+    // An extra entry armed where a refused jump landed, for work that
+    // may not be shown there after all (its form goes as the page
+    // renders): decided once the commit's mounts are in (a form of the
+    // destination registers in the same commit), see takeBackJumpEntry.
+    const token = memory.jumpArmed;
+    const href = memory.sentinel?.href;
     if (
-      memory.jumpArmed !== null &&
-      memory.sentinel?.token === memory.jumpArmed &&
-      onSentinel() &&
-      !needsSentinel()
+      token !== null &&
+      memory.sentinel?.token === token &&
+      href === window.location.href &&
+      onSentinel()
     ) {
       memory.jumpArmed = null;
-      void releaseHistoryGuard();
+      queueMicrotask(() => takeBackJumpEntry(token, href));
     }
     if (historyGuards.size === 0) {
       // The last one gone (another page): its sentinel, if any, is
@@ -82,6 +100,24 @@ export function registerHistoryGuard(guard: HistoryGuard): () => void {
     }
     syncHistoryListener();
   };
+}
+
+/**
+ * Takes back the extra entry armed where a refused jump landed (`token`,
+ * at `href`), where the page still stands on it, its URL unchanged, and
+ * no guard there holds work: no Back then shows the same view twice. A
+ * guard that holds work there keeps it as its extra entry.
+ */
+function takeBackJumpEntry(token: string, href: string) {
+  if (stateOf()?.[SENTINEL] !== token || window.location.href !== href) return;
+  if (needsSentinel()) return;
+  // Live again for the release (the last guard's going forgot it).
+  memory.sentinel = { href, token };
+  if (!onSentinel()) {
+    memory.sentinel = null;
+    return;
+  }
+  void releaseHistoryGuard();
 }
 
 /**

@@ -22,7 +22,7 @@ import {
   underHere,
   write,
 } from "./entries";
-import { armSentinel, pastTwins } from "./extra-entry";
+import { armSentinel, pastTwins, unheardStep } from "./extra-entry";
 import { FROM, HOME, ID, memory, newId, stateOf, STEP, text } from "./model";
 import { needsSentinel } from "./registry";
 
@@ -96,7 +96,7 @@ export function backPageState(): void {
     // reader's next Back for its own); past the extra entry and the
     // entry it stands for, as below, without the walk past twins.
     memory.sentinel = null;
-    window.history.go(-2);
+    unheardStep(-2);
     return;
   }
   if (below) {

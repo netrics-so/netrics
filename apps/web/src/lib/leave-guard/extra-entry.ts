@@ -137,8 +137,7 @@ export function releaseHistoryGuard(): Promise<void> {
       // Nobody hears popstate (no guard, no finished flow): a queued own
       // step would wait for a listener and take the reader's next Back
       // for its own. This Back's popstate tells that it is done.
-      window.addEventListener("popstate", done, { once: true });
-      window.history.back();
+      unheardStep(-1, done);
       return;
     }
     releaseWaiters.add(done);
@@ -189,4 +188,21 @@ export function jumpedBelowFloor(): boolean {
     index !== null &&
     index < memory.baseIndex
   );
+}
+
+/**
+ * A step through the history (`delta`) while nobody hears popstate:
+ * `done` runs when it lands. Should a guard register before then, the
+ * listener takes it over as one of the module's own steps
+ * (syncHistoryListener), so it is never taken for the reader's Back.
+ */
+export function unheardStep(delta: number, done: () => void = () => {}) {
+  const landed = () => {
+    window.removeEventListener("popstate", landed);
+    if (memory.unheard === landed) memory.unheard = null;
+    done();
+  };
+  memory.unheard = landed;
+  window.addEventListener("popstate", landed);
+  window.history.go(delta);
 }

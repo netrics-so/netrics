@@ -75,7 +75,10 @@ function leaveByJump(key: string) {
   const was = memory.sentinel;
   const path = new URL(was?.href ?? window.location.href, window.location.href)
     .pathname;
-  const left = [...historyGuards].filter((guard) => guard.dirty());
+  // The guards this jump leaves; one that was leaving already stays so.
+  const left = [...historyGuards].filter(
+    (guard) => guard.dirty() && !guard.leaving.current,
+  );
   for (const guard of left) guard.leaving.current = true;
   memory.sentinel = null;
   const arrived = () => {
