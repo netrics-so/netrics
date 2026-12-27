@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 
-import { BUILTIN_THEMES } from "@netrics/domain";
+import { BUILTIN_THEMES, THEME_FONT_SCALES } from "@netrics/domain";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { renderI18n } from "@/lib/i18n/test-render";
@@ -72,8 +72,10 @@ function renderPreview() {
  * against the widget's.
  */
 function secondMetric(root: HTMLElement, width: number, scale: number) {
-  const lineHeight = Number(root.style.lineHeight || ROOT_LINE_HEIGHT);
   const preview = declarations(".theme-preview");
+  const lineHeight = Number(
+    root.style.lineHeight || preview.get("line-height") || ROOT_LINE_HEIGHT,
+  );
   const border = /(\d+)px/.exec(preview.get("border") ?? "")?.[1];
   const edge = Number(border ?? 0);
   // The preview's padding resolves against its container (the frame,
@@ -108,8 +110,8 @@ function secondMetric(root: HTMLElement, width: number, scale: number) {
       // squashed); `flex: none` keeps it at its size.
       squashable:
         own.get("overflow") === "hidden" &&
-        !["none", "0 0 auto"].includes(style.flex) &&
-        style.flexShrink !== "0",
+        (style.flexShrink || own.get("flex-shrink") || "1") !== "0" &&
+        !["none", "0 0 auto"].includes(style.flex || own.get("flex") || ""),
     };
   });
   const gaps = (lines.length - 1) * cqw(widget.get("gap")) * unit;
@@ -144,7 +146,27 @@ describe("ThemePreview", () => {
     expect(metric.labelBox).toBeCloseTo(metric.label.need, 5);
     expect(metric.labelBox).toBeLessThan(metric.room);
     expect(metric.room).toBeLessThan(metric.height);
-    // Every line of the sample fits, the last one included.
-    expect(metric.total).toBeLessThanOrEqual(metric.room);
+  });
+
+  // Every text size a theme can have, largest first.
+  it.each([...THEME_FONT_SCALES].reverse())(
+    "the label is not clipped at text size %s×",
+    (scale) => {
+      const metric = secondMetric(renderPreview(), SMALLEST, scale);
+      expect(metric.labelBox).toBeCloseTo(metric.label.need, 5);
+      expect(metric.labelBox).toBeLessThan(metric.room);
+    },
+  );
+
+  it("every line of the sample fits at the built-in themes' text sizes", () => {
+    const root = renderPreview();
+    const scales = new Set(
+      Object.values(BUILTIN_THEMES).map((theme) => theme.tokens.fontScale),
+    );
+    expect([...scales]).toContain(1.15);
+    for (const scale of scales) {
+      const metric = secondMetric(root, SMALLEST, scale);
+      expect(metric.total, `${scale}`).toBeLessThanOrEqual(metric.room);
+    }
   });
 });

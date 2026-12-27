@@ -250,6 +250,10 @@ button.primary:hover:not(:disabled) {
   overflow: hidden;
   color: var(--t-text);
   --s: var(--t-font-scale);
+  /* The canvas's line height, not the 1.45 of the surface roots: a
+     metric's five lines fit its widget at the built-in themes' font
+     scales (#1256). */
+  line-height: 1.15;
 }
 
 .theme-preview-header {
@@ -323,6 +327,10 @@ button.primary:hover:not(:disabled) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* A widget's title keeps its whole line at every font scale: as the
+     column's one item with overflow: hidden it would otherwise give up
+     whatever does not fit (#1256). */
+  flex-shrink: 0;
 }
 
 .theme-preview .tp-muted {

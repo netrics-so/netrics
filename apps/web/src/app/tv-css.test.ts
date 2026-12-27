@@ -1,6 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
+
+import { classNameTokens } from "@/lib/class-name-tokens";
 
 // TV mode, kiosks and the Studio canvas keep their own look (tv.css): the
 // admin body's `antialiased` (admin.css) is undone for them, in every
@@ -332,6 +334,60 @@ const REMOVED_SECTIONS: Array<{ heading: string; classes: string[] }> = [
   },
 ];
 
+/** The classes the rules of a CSS text name, comments aside. */
+function classesOf(text: string): string[] {
+  return [
+    ...new Set(
+      selectorsOf(text).flatMap((selector) =>
+        [...selector.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]!),
+      ),
+    ),
+  ];
+}
+
+/**
+ * The files that render the dashboard surfaces: DASHBOARD_SURFACES_WEB
+ * (eslint.config.mjs, read as text: apps/web's project does not reach the
+ * repository root), its folders walked, and the Studio's format preview,
+ * which renders the device screens (`.device-screen` > `.device-viewport`).
+ */
+function surfaceFiles(): string[] {
+  const config = readFileSync("eslint.config.mjs", "utf8");
+  const at = config.indexOf("export const DASHBOARD_SURFACES_WEB = [");
+  const list = config.slice(at, config.indexOf("];", at));
+  const entries = [...list.matchAll(/^\s*"([^"]+)",/gm)].map((m) => m[1]!);
+  const files = [
+    "apps/web/src/components/studio-editor/stage/format-preview.tsx",
+  ];
+  for (const entry of entries) {
+    const path = entry.replaceAll("\\", "");
+    if (!path.endsWith("/**")) {
+      files.push(path);
+      continue;
+    }
+    const root = path.slice(0, -3);
+    for (const file of readdirSync(root, { recursive: true }) as string[])
+      if (/\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file))
+        files.push(`${root}/${file}`);
+  }
+  return files.filter((file) => statSync(file).isFile());
+}
+
+/** The classes of `css` that no element of the `sources` is given. */
+function unread(css: string, sources: string[]): string[] {
+  const words = new Set<string>();
+  const prefixes: string[] = [];
+  for (const source of sources) {
+    const tokens = classNameTokens(source);
+    for (const word of tokens.words) words.add(word);
+    prefixes.push(...tokens.prefixes);
+  }
+  return classesOf(css).filter(
+    (name) =>
+      !words.has(name) && !prefixes.some((prefix) => name.startsWith(prefix)),
+  );
+}
+
 describe("tv.css after globals.css", () => {
   it("globals.css does not exist", () => {
     expect(existsSync(new URL("./globals.css", import.meta.url))).toBe(false);
@@ -442,6 +498,31 @@ describe("tv.css after globals.css", () => {
       for (const name of classes)
         expect(definesClass(tv, name), name).toBe(false);
     }
+  });
+
+  // A rule whose last reader went would linger: every class the moved
+  // section names is given to an element by a file of the surfaces.
+  it("every class of the moved section has a reader in the dashboard surfaces", () => {
+    const files = surfaceFiles();
+    expect(files.length).toBeGreaterThan(20);
+    expect(
+      unread(
+        movedSection(tv),
+        files.map((file) => readFileSync(file, "utf8")),
+      ),
+    ).toEqual([]);
+  });
+
+  it("finds a class with no reader", () => {
+    const css = ".a, .b-x > .c { margin: 0; } /* .d {} */ .e { margin: 0; }";
+    expect(classesOf(css)).toEqual(["a", "b-x", "c", "e"]);
+    expect(
+      unread(css, [
+        'const a = <p className="a c" />;',
+        "const b = <p className={`b-${kind}`} />;",
+        'const t = t("e");',
+      ]),
+    ).toEqual(["e"]);
   });
 
   it("the selector reader finds a class where it is", () => {
