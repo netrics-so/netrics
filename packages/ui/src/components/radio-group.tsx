@@ -7,6 +7,7 @@ import { useId } from "react";
 import { cn } from "#lib/cn";
 import type { ChoiceValueProps } from "#lib/choice";
 import type { NativeAttributes } from "#lib/native";
+import { HELD_RADIO, ReasonLine } from "#lib/reason-line";
 
 import { FIELD_LABEL, useFieldMessages } from "./field-message";
 
@@ -23,6 +24,12 @@ import { FIELD_LABEL, useFieldMessages } from "./field-message";
  * Disabled (group or option) fades the rows; read-only keeps them fully
  * legible, the circles on the quieter read-only ground, focusable but not
  * changeable.
+ *
+ * An option `disabled` with `disabledReason` (README "Prop contracts"),
+ * as Checkbox: the reason is its last line, after a lock glyph, and
+ * describes the radio, which the arrow keys still reach (`aria-disabled`,
+ * so its reason is heard) but which is never chosen, by a press, a click
+ * or the focus. Only its circle dims and its label turns muted.
  */
 
 export type RadioOption = {
@@ -30,6 +37,8 @@ export type RadioOption = {
   label: string;
   description?: string;
   disabled?: boolean;
+  /** Why it cannot be chosen, shown under it; only with `disabled`. */
+  disabledReason?: string;
 };
 
 export type RadioGroupProps = ChoiceValueProps &
@@ -99,7 +108,22 @@ export function RadioGroup({
         {...native}
         value={value}
         defaultValue={defaultValue}
-        onValueChange={(next) => onValueChange?.(next as string)}
+        onValueChange={(next, details) => {
+          // An option held with a reason is never chosen, also not by a
+          // click on its label (which reaches its hidden input).
+          if (
+            options.some(
+              (option) =>
+                option.value === next &&
+                option.disabled &&
+                option.disabledReason,
+            )
+          ) {
+            details.cancel();
+            return;
+          }
+          onValueChange?.(next as string);
+        }}
         disabled={disabled}
         readOnly={readOnly}
         name={name}
@@ -114,18 +138,30 @@ export function RadioGroup({
           const descriptionId = option.description
             ? `${base}${index}description`
             : undefined;
+          const reason =
+            option.disabled && option.disabledReason
+              ? option.disabledReason
+              : undefined;
+          const reasonId = reason ? `${base}${index}reason` : undefined;
           return (
             <label
               key={option.value}
-              className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 py-3 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-45 has-data-readonly:cursor-default"
+              className={cn(
+                "flex min-h-11 min-w-0 cursor-pointer items-start gap-3 py-3 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-45 has-data-readonly:cursor-default",
+                reason && "cursor-not-allowed",
+              )}
             >
               <RadioPrimitive.Root
                 value={option.value}
-                disabled={option.disabled}
+                {...(reason ? HELD_RADIO : { disabled: option.disabled })}
                 aria-labelledby={labelId}
-                aria-describedby={descriptionId}
+                aria-describedby={
+                  [descriptionId, reasonId].filter(Boolean).join(" ") ||
+                  undefined
+                }
                 data-slot="radio"
                 className={cn(
+                  reason && "opacity-45",
                   "flex size-5 shrink-0 items-center justify-center rounded-full bg-surface shadow-[inset_0_0_0_1.5px_var(--ink-faint)]",
                   "transition-[background-color,box-shadow] duration-fast ease-standard",
                   "data-readonly:not-data-checked:bg-subtle",
@@ -140,7 +176,10 @@ export function RadioGroup({
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span
                   id={labelId}
-                  className="text-sm leading-5 break-words hyphens-auto text-ink"
+                  className={cn(
+                    "text-sm leading-5 break-words hyphens-auto",
+                    reason ? "text-ink-muted" : "text-ink",
+                  )}
                 >
                   {option.label}
                 </span>
@@ -151,6 +190,11 @@ export function RadioGroup({
                   >
                     {option.description}
                   </span>
+                ) : null}
+                {reason ? (
+                  <ReasonLine id={reasonId!} slot="radio-reason">
+                    {reason}
+                  </ReasonLine>
                 ) : null}
               </span>
             </label>

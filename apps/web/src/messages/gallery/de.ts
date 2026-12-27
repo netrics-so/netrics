@@ -413,6 +413,13 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       everyoneDescription: "Mitglieder und Admins.",
       admins: "Nur Admins",
       owners: "Nur Inhaber",
+      guests: "Gäste mit Link",
+      guestsReason: "Geteilte Links brauchen den Team-Plan.",
+      alertLocked: "Das ganze Team benachrichtigen",
+      alertLockedReason:
+        "Nur ein Admin kann die Benachrichtigungen des Teams ändern.",
+      everyMinute: "Jede Minute",
+      everyMinuteReason: "Synchronisierung jede Minute braucht den Team-Plan.",
       accessHelp: "Gilt nur für diese Quelle.",
       intervalError: "Wähle, wie oft synchronisiert wird.",
       pause: "Synchronisierung pausieren",

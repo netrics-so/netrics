@@ -8,6 +8,7 @@ import { oneCallerElement } from "#lib/caller-element";
 import type { ChoiceValueProps } from "#lib/choice";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
+import { HELD_RADIO, ReasonLine } from "#lib/reason-line";
 
 import { mergeChildProps } from "./button";
 import { FIELD_LABEL, useFieldMessages } from "./field-message";
@@ -211,8 +212,9 @@ export type CardLinkProps = {
   disabled?: boolean;
   /**
    * Why it is disabled, with `disabled`: shown inside the card (no
-   * tooltip: the card has room for it) and its description. Without
-   * `disabled`, ignored.
+   * tooltip: the card has room for it) and its description, read once
+   * (not part of its name). Without `disabled` it is not shown, and an
+   * error in development says so.
    */
   disabledReason?: string;
   /** Layout only (grid placement), never the look. */
@@ -237,6 +239,14 @@ export function CardLink({
   const base = useId();
   const reason = disabled ? disabledReason : undefined;
   const reasonId = reason ? `${base}reason` : undefined;
+  if (
+    disabledReason !== undefined &&
+    !disabled &&
+    process.env.NODE_ENV !== "production"
+  )
+    console.error(
+      "CardLink: `disabledReason` without `disabled` is not shown; pass both, or neither.",
+    );
   const content = (
     <>
       {icon ? <IconTile>{icon}</IconTile> : null}
@@ -278,7 +288,12 @@ export function CardLink({
           </span>
         ) : null}
         {reason ? (
-          <span className="mt-1.5 flex items-start gap-1.5 text-[13px] leading-[18px] break-words hyphens-auto text-ink">
+          // Out of the link's name (it is named by its content): the
+          // reason is its description only, so it is read once.
+          <span
+            aria-hidden="true"
+            className="mt-1.5 flex items-start gap-1.5 text-[13px] leading-[18px] break-words hyphens-auto text-ink"
+          >
             <Icon name="info" size={14} className="mt-0.5 text-ink-muted" />
             <span id={reasonId} className="min-w-0">
               {reason}
@@ -435,11 +450,16 @@ export type CardOptionProps = {
   title: string;
   description?: string;
   disabled?: boolean;
+  /** Why it cannot be chosen, shown in the card; only with `disabled`. */
+  disabledReason?: string;
 } & NativeAttributes;
 
 /**
  * One card of a CardOptionGroup: a radio named by its title, or by a
- * caller's `aria-label` when one is given.
+ * caller's `aria-label` when one is given. `disabled` with
+ * `disabledReason`, as a RadioGroup option: the reason is the card's last
+ * line (a lock glyph) and describes it; the arrow keys still reach it
+ * (`aria-disabled`), nothing chooses it.
  */
 export function CardOption({
   value,
@@ -447,6 +467,7 @@ export function CardOption({
   title,
   description,
   disabled,
+  disabledReason,
   "aria-labelledby": ownLabelledBy,
   "aria-describedby": ownDescribedBy,
   ...native
@@ -454,19 +475,22 @@ export function CardOption({
   const base = useId();
   const titleId = `${base}title`;
   const descriptionId = description ? `${base}description` : undefined;
+  const reason = disabled && disabledReason ? disabledReason : undefined;
+  const reasonId = reason ? `${base}reason` : undefined;
   return (
     <RadioPrimitive.Root
       {...native}
       value={value}
-      disabled={disabled}
+      {...(reason ? HELD_RADIO : { disabled })}
       // A caller's aria-label names it in place of the title (a name
       // that says more than the title shows: "TV, 16:9").
       aria-labelledby={
         native["aria-label"] ? ownLabelledBy : joinIds(ownLabelledBy, titleId)
       }
-      aria-describedby={joinIds(ownDescribedBy, descriptionId)}
+      aria-describedby={joinIds(ownDescribedBy, descriptionId, reasonId)}
       render={<div />}
       data-slot="card-option"
+      data-reason={reason ? "" : undefined}
       className={cn(
         SURFACE,
         "group flex cursor-pointer items-start gap-3.5 p-4 text-start select-none",
@@ -474,6 +498,9 @@ export function CardOption({
         "hover:bg-subtle hover:ring-line-strong motion-safe:active:scale-[0.99]",
         "data-checked:bg-surface data-checked:ring-[1.5px] data-checked:ring-accent data-checked:hover:bg-surface data-checked:hover:ring-accent",
         "data-disabled:cursor-not-allowed data-disabled:opacity-45 data-disabled:hover:bg-surface data-disabled:hover:ring-line data-disabled:active:scale-100",
+        // With a reason: on the quieter ground, legible (the reason is
+        // text to read), no hover, no press.
+        "data-reason:cursor-not-allowed data-reason:bg-subtle data-reason:hover:bg-subtle data-reason:hover:ring-line data-reason:active:scale-100",
         // Read-only: legible, on the quieter read-only ground, no hover.
         "data-readonly:cursor-default data-readonly:bg-subtle data-readonly:hover:bg-subtle data-readonly:hover:ring-line data-readonly:active:scale-100 data-readonly:data-checked:hover:ring-accent",
         "outline-none focus-visible:focus-ring",
@@ -483,7 +510,10 @@ export function CardOption({
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span
           id={titleId}
-          className="text-sm leading-5 font-semibold break-words hyphens-auto text-ink"
+          className={cn(
+            "text-sm leading-5 font-semibold break-words hyphens-auto",
+            reason ? "text-ink-muted" : "text-ink",
+          )}
         >
           {title}
         </span>
@@ -494,6 +524,11 @@ export function CardOption({
           >
             {description}
           </span>
+        ) : null}
+        {reason ? (
+          <ReasonLine id={reasonId!} slot="card-option-reason">
+            {reason}
+          </ReasonLine>
         ) : null}
       </span>
       {/* The radio circle, as RadioGroup draws it; the card is the radio. */}

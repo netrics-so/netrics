@@ -165,16 +165,54 @@ describe("CardLink in a DOM", () => {
     expect(link.hasAttribute("aria-describedby")).toBe(false);
   });
 
-  it("a reason without disabled is ignored, as on a Button", async () => {
+  it("a reason without disabled is not shown, and says so in development", async () => {
+    const errors: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => errors.push(args);
+    try {
+      await mount(
+        <CardLink
+          render={<a href="/x" />}
+          title="Stripe"
+          disabledReason="Ask an admin to connect sources."
+        />,
+      );
+    } finally {
+      console.error = original;
+    }
+    expect(document.querySelector("a")?.getAttribute("href")).toBe("/x");
+    expect(document.body.textContent).not.toContain("Ask an admin");
+    expect(errors.flat().join(" ")).toContain(
+      "CardLink: `disabledReason` without `disabled`",
+    );
+  });
+
+  it("the reason is read once: the card's description, not part of its name", async () => {
     await mount(
       <CardLink
         render={<a href="/x" />}
         title="Stripe"
+        description="Payments"
+        disabled
         disabledReason="Ask an admin to connect sources."
       />,
     );
-    expect(document.querySelector("a")?.getAttribute("href")).toBe("/x");
-    expect(document.body.textContent).not.toContain("Ask an admin");
+    const link = document.querySelector<HTMLElement>('[role="link"]')!;
+    const reason = document.getElementById(
+      link.getAttribute("aria-describedby")!,
+    )!;
+    expect(reason.textContent).toBe("Ask an admin to connect sources.");
+    // The name comes from the content: the reason's line is left out of
+    // it (aria-hidden), and still describes the link by its id.
+    expect(reason.closest('[aria-hidden="true"]')).not.toBeNull();
+    const named = [...link.querySelectorAll("*")].filter(
+      (node) =>
+        node.children.length === 0 &&
+        node.closest('[aria-hidden="true"]') === null,
+    );
+    expect(named.map((node) => node.textContent).join(" ")).toBe(
+      "Stripe Payments",
+    );
   });
 });
 

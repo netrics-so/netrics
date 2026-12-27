@@ -397,6 +397,12 @@ export function FormParts() {
         >
           <CardOption value="15m" title={t("every15")} />
           <CardOption value="hourly" title={t("hourly")} />
+          <CardOption
+            value="minute"
+            title={t("everyMinute")}
+            disabled
+            disabledReason={t("everyMinuteReason")}
+          />
         </CardOptionGroup>
       </GalleryState>
       <GalleryState caption={t("besideFieldsCaption")}>
@@ -594,7 +600,10 @@ export function CheckboxRows() {
   );
 }
 
-/** Checkbox, radios, switch and segments, on, off, focused, disabled. */
+/**
+ * Checkbox, radios, switch and segments, on, off, focused, disabled, and
+ * a radio and a switch disabled with a reason.
+ */
 export function ChoiceStates() {
   const t = useText();
   const s = useT("gallery.states");
@@ -635,6 +644,12 @@ export function ChoiceStates() {
           },
           { value: "admins", label: t("admins") },
           { value: "owners", label: t("owners"), disabled: true },
+          {
+            value: "guests",
+            label: t("guests"),
+            disabled: true,
+            disabledReason: t("guestsReason"),
+          },
         ]}
         value={access}
         onValueChange={setAccess}
@@ -652,6 +667,13 @@ export function ChoiceStates() {
           onCheckedChange={() => {}}
           label={`${t("alert")} (${s("disabled")})`}
           disabled
+        />
+        <Switch
+          checked={false}
+          onCheckedChange={() => {}}
+          label={t("alertLocked")}
+          disabled
+          disabledReason={t("alertLockedReason")}
         />
       </div>
       <div className="flex min-w-0 flex-col gap-4">
