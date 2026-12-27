@@ -1207,6 +1207,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
           "Das ist ein öffentlicher Schlüssel. Wähl die Datei AuthKey_<Key ID>.p8, die den privaten Schlüssel enthält.",
         notPem:
           "Das sieht nicht nach einem privaten .p8-Schlüssel aus: Er sollte mit -----BEGIN PRIVATE KEY----- beginnen.",
+        noEnd:
+          "Dem Schlüssel fehlt die letzte Zeile, {end}. Füge den gesamten Inhalt der .p8-Datei ein oder wähl die Datei.",
         appleAdsClientId:
           "Die Client-ID beginnt mit SEARCHADS. und einer ID, etwa SEARCHADS.27478e71-3bb0-4588-998c-182e2b405577. Apple Ads zeigt sie als clientId, sobald der öffentliche Schlüssel eingefügt ist.",
         appleAdsTeamId:

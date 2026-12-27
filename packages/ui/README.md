@@ -543,14 +543,20 @@ axe runs on the whole page with the menu open.
   (`data-1p-ignore`, `data-lpignore`, `data-bwignore`,
   `data-form-type="other"`) keeps them out, and spelling,
   autocorrection, capitalisation and grammar extensions are off.
-  Pasting works; copying and cutting a masked value are blocked. A
-  toggle at the field's end (beside a SecretTextarea's box, at its top)
-  shows and hides the value: `revealLabel` names it ("Show API key")
-  in both states, `aria-pressed` says which, 44 × 44 px on phones as
-  every IconButton. A shown value may be copied; it is hidden again
-  when the field is emptied or its form resets. Where a browser has no
-  mask, SecretInput is a password field (never clear text) and
+  Pasting works; copying, cutting and dragging a masked value out are
+  blocked. A toggle at the field's end (beside a SecretTextarea's box,
+  at its top) shows and hides the value: `revealLabel` names it ("Show
+  API key") in both states, `aria-pressed` says which, 44 × 44 px on
+  phones as every IconButton. A shown value may be copied; it is hidden
+  again when the focus leaves the field and its toggle, when the field
+  is emptied or its form resets. Where a browser has no mask,
+  SecretInput is a password field (never clear text) and
   SecretTextarea a plain textarea shown as typed, without a toggle.
+  WebKit draws a masked textarea's line breaks as dots too, so a pasted
+  private key shows as one line of dots there (Chromium and Firefox
+  keep its lines); the value keeps its lines and the toggle shows them.
+  A page that checks a PEM key looks for its END line as well as its
+  BEGIN line (a paste cut short), as the signed-key form does.
   The masked value is still the field's value for assistive
   technology: a screen reader echoes typed characters as in any text
   field. Write-only: the caller never fills in a stored secret; it says

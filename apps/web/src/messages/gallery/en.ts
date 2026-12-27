@@ -1076,7 +1076,7 @@ export const galleryEn = {
       apiKey: "Restricted API key",
       apiKeyDescription:
         "Read-only access is enough. The key is stored encrypted and never shown again.",
-      apiKeyValue: "rk_live_••••••••••••••••",
+      apiKeyValue: "sk_test_fake_gallery_0000",
       environment: "Environment",
       environmentValue: "Production",
       notes: "Notes",

@@ -1100,7 +1100,7 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       apiKey: "Eingeschränkter API-Schlüssel",
       apiKeyDescription:
         "Lesezugriff genügt. Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt.",
-      apiKeyValue: "rk_live_••••••••••••••••",
+      apiKeyValue: "sk_test_fake_gallery_0000",
       environment: "Umgebung",
       environmentValue: "Produktion",
       notes: "Notizen",
