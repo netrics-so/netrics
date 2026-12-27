@@ -133,6 +133,14 @@ export function releaseHistoryGuard(): Promise<void> {
       memory.releasing = null;
       resolve();
     };
+    if (!memory.listening) {
+      // Nobody hears popstate (no guard, no finished flow): a queued own
+      // step would wait for a listener and take the reader's next Back
+      // for its own. This Back's popstate tells that it is done.
+      window.addEventListener("popstate", done, { once: true });
+      window.history.back();
+      return;
+    }
     releaseWaiters.add(done);
     memory.ownPops.push(done);
     window.history.back();
@@ -170,4 +178,15 @@ export function pastTwins(via: string | null, done: () => void = () => {}) {
     memory.ownPops.push(pastTwins(deadExtraToken(), done));
     window.history.back();
   };
+}
+
+/** The page stands below the live extra entry's floor (a jump landed). */
+export function jumpedBelowFloor(): boolean {
+  const index = currentIndex();
+  return (
+    memory.sentinel !== null &&
+    memory.baseIndex !== null &&
+    index !== null &&
+    index < memory.baseIndex
+  );
 }

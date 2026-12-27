@@ -1,12 +1,13 @@
 "use client";
 
+import type { Finished, HistoryGuard } from "./types";
+
+export type { Finished, HistoryGuard } from "./types";
+
 /**
  * The model of browser Back (the header below), the marks an entry
  * carries and the module's memory, which the other parts share.
  */
-
-import type { HistoryGuard } from "./back-guards";
-import type { Finished } from "./finished";
 
 /*
  * Browser Back (opt-in, `{ history: true }`). Back cannot be cancelled,
@@ -180,7 +181,9 @@ import type { Finished } from "./finished";
  *   the work is still shown, and with the Navigation API the guard is
  *   armed again there, so the next Back asks (without it, the next
  *   untouched Back leaves without a question, and a Forward press after
- *   such a jump can do nothing).
+ *   such a jump can do nothing). Where the work is not shown where it landed
+ *   (another tab), the entry armed there is taken back as its guard
+ *   goes (registerHistoryGuard).
  * - Without the Navigation API, a Leave whose traversal takes over
  *   500 ms (a slow full load of an earlier document's page) is taken
  *   for having nothing below: `onLeaveInPlace` runs as well, and the
@@ -318,6 +321,8 @@ export const memory: {
   finished: Finished | null;
   /** The key of a jump through the history list Leave lets through. */
   passingJump: string | null;
+  /** The token of an extra entry armed where a refused jump landed. */
+  jumpArmed: string | null;
 } = {
   armed: 0,
   ids: 0,
@@ -336,6 +341,7 @@ export const memory: {
   listening: false,
   finished: null,
   passingJump: null,
+  jumpArmed: null,
 };
 
 /** The own pops that only tell a release it is done (resetHistoryGuard). */
@@ -355,3 +361,13 @@ export const stateOf = () =>
   (window.history.state as Record<string, unknown> | null) ?? null;
 export const text = (value: unknown) =>
   typeof value === "string" ? value : null;
+
+/**
+ * What the one popstate listener and the `navigate` listener run
+ * (back-pop.ts, traverse.ts): set once by index.ts, so the modules that
+ * add the listeners need not import the modules that hold what they run.
+ */
+export const listeners: {
+  pop: () => void;
+  navigate: (event: Event) => void;
+} = { pop: () => {}, navigate: () => {} };

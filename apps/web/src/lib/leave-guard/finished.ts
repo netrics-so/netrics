@@ -7,9 +7,25 @@
 
 import { useEffect } from "react";
 
-import { needsSentinel, syncHistoryListener } from "./back-guards";
-import { currentIndex, deadExtraToken, placeOfHere, underOf } from "./entries";
-import { HOME, ID, memory, NO_UNDER, stateOf, text } from "./model";
+import { syncHistoryListener } from "./back-guards";
+import {
+  currentIndex,
+  deadExtraToken,
+  idHere,
+  placeOfHere,
+  standHere,
+  underOf,
+} from "./entries";
+import {
+  type Finished,
+  HOME,
+  ID,
+  memory,
+  NO_UNDER,
+  stateOf,
+  text,
+} from "./model";
+import { needsSentinel } from "./registry";
 
 /*
  * A finished flow (finishPageStates). A wizard whose steps are states of
@@ -38,27 +54,6 @@ import { HOME, ID, memory, NO_UNDER, stateOf, text } from "./model";
  *    the walk stops at index 0; without it a step that finds nothing
  *    below (no popstate within a moment) is dropped.
  */
-export type Finished = {
-  /** The family (home) of the page's states. */
-  family: string;
-  /** The page's path. */
-  path: string;
-  /** The entry that shows the finished flow. */
-  id: string;
-  /** Where the page stood last: its index (Navigation API) and id. */
-  at: { index: number | null; id: string | null };
-  /** Its queued steps and their give-up timers. */
-  pops: Set<() => void>;
-  timers: Set<ReturnType<typeof setTimeout>>;
-};
-
-/** The current entry's id, as its own state or its extra entry tells. */
-function idHere(): string | null {
-  const state = stateOf();
-  const dead = deadExtraToken();
-  return text(state?.[ID]) ?? (dead === null ? null : underOf(state).id);
-}
-
 /** The page stands on a state of the finished flow's family. */
 function onFinishedFamily(flow: Finished): boolean {
   if (window.location.pathname !== flow.path) return false;
@@ -88,11 +83,6 @@ function landedBelow(flow: Finished): boolean {
   const here = ordinal(idHere());
   const before = ordinal(flow.at.id);
   return !!here && !!before && here.load === before.load && here.n < before.n;
-}
-
-/** Remembers where the page stands now, for the next traversal. */
-export function standHere(flow: Finished) {
-  flow.at = { index: currentIndex(), id: idHere() };
 }
 
 /** Lets go of a flow: no step of it may act any more. */

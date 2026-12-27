@@ -22,27 +22,17 @@
  * Navigation API nothing tells a jump from a Back (the known limit).
  */
 
-import { historyGuards, innermostDirty, needsSentinel } from "./back-guards";
 import { landed } from "./back-pop";
-import { currentIndex, navigationApi } from "./entries";
+import { navigationApi, onSentinel } from "./entries";
+import { armSentinel } from "./extra-entry";
 import { memory } from "./model";
+import { historyGuards, innermostDirty, needsSentinel } from "./registry";
 
 /** The Navigation API's `navigate` event, as far as the guard reads it. */
 type NavigateEvent = Event & {
   navigationType?: string;
   destination?: { index: number; key: string } | null;
 };
-
-/** The page stands below the live extra entry's floor (a jump landed). */
-export function jumpedBelowFloor(): boolean {
-  const index = currentIndex();
-  return (
-    memory.sentinel !== null &&
-    memory.baseIndex !== null &&
-    index !== null &&
-    index < memory.baseIndex
-  );
-}
 
 /** A traversal the reader started that would land below the floor. */
 function jumpsPastFloor(index: number): boolean {
@@ -79,8 +69,12 @@ export function onNavigate(event: Event) {
 /** Leave chosen for a jump: the same jump, let through. */
 function leaveByJump(key: string) {
   const navigation = navigationApi();
-  if (!navigation?.traverseTo || !memory.sentinel) return;
-  const path = new URL(memory.sentinel.href, window.location.href).pathname;
+  if (!navigation?.traverseTo) return;
+  // The extra entry the page stands on; gone if the reader moved while
+  // the question was open (the jump still goes, as chosen).
+  const was = memory.sentinel;
+  const path = new URL(was?.href ?? window.location.href, window.location.href)
+    .pathname;
   const left = [...historyGuards].filter((guard) => guard.dirty());
   for (const guard of left) guard.leaving.current = true;
   memory.sentinel = null;
@@ -90,9 +84,16 @@ function leaveByJump(key: string) {
   memory.ownPops.push(arrived);
   memory.passingJump = key;
   navigation.traverseTo(key)?.finished?.catch(() => {
-    // The jump did not happen after all (the entry is gone): nothing
-    // waits for it.
+    // The jump did not happen after all (the entry is gone, another
+    // navigation came first): nothing waits for it, and the work that
+    // is still shown is guarded as before.
     memory.passingJump = null;
     memory.ownPops = memory.ownPops.filter((pop) => pop !== arrived);
+    for (const guard of left) if (guard.alive) guard.leaving.current = false;
+    if (was && memory.sentinel === null) {
+      memory.sentinel = was;
+      if (!onSentinel()) memory.sentinel = null;
+    }
+    if (needsSentinel()) armSentinel();
   });
 }

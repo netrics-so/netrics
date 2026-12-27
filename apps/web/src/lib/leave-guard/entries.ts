@@ -5,9 +5,9 @@
  * through the router's writes, and what an entry says about itself.
  */
 
-import { standHere } from "./finished";
 import {
   BASE,
+  type Finished,
   FROM,
   HOME,
   ID,
@@ -18,8 +18,8 @@ import {
   stateOf,
   STEP,
   text,
-  type Under,
   UNDER,
+  type Under,
 } from "./model";
 
 /*
@@ -337,4 +337,16 @@ export function deadExtraToken(): string | null {
   if (stale) return stale;
   const left = text(state?.[SENTINEL]);
   return left && left !== memory.sentinel?.token ? left : null;
+}
+
+/** The current entry's id, as its own state or its extra entry tells. */
+export function idHere(): string | null {
+  const state = stateOf();
+  const dead = deadExtraToken();
+  return text(state?.[ID]) ?? (dead === null ? null : underOf(state).id);
+}
+
+/** Remembers where the page stands now, for the next traversal. */
+export function standHere(flow: Finished) {
+  flow.at = { index: currentIndex(), id: idHere() };
 }

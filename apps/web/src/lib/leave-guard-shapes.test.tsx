@@ -680,6 +680,22 @@ describe.each(SETUPS)("the Build area's shapes: $name", (setup) => {
     expect(shown("editor")).toBeNull();
   });
 
+  it("Leave for a jump whose traversal fails (the entry is gone): the work stays guarded, the next Back asks", async () => {
+    if (!setup.navigation) return;
+    await start(setup, ["/a", "/before", "/ed"]);
+    await types(() => kit!.page.typeEditor("e"));
+    await does(() => user.jump(-3));
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    model.traverseFails = true;
+    await answer("Leave");
+    expect(url()).toBe("/ed");
+    expect(shown("editor")?.textContent).toBe("e");
+    model.traverseFails = false;
+    await back();
+    expect(question(), describeHistory()).toContain(EDITOR_Q);
+    expect(url()).toBe("/ed");
+  });
+
   it("a jump the browser would not hold, onto an earlier entry of the dirty editor's page: the work is guarded again there, the next Back asks", async () => {
     await start(setup, ["/before", "/ed"]);
     await does(() => routerPush("/ed?tab=b"));
@@ -697,6 +713,20 @@ describe.each(SETUPS)("the Build area's shapes: $name", (setup) => {
     expect(shown("editor")?.textContent).toBe("e");
     await back();
     await answer("Leave");
+    expect(url(), describeHistory()).toBe("/before");
+  });
+
+  it("a jump the browser would not hold, onto the tab before where the form is not shown: no entry is left behind, the next Back leaves the page", async () => {
+    await start(setup, ["/before", "/det"]);
+    await does(() => routerPush("/det?tab=settings"));
+    await types(() => kit!.page.typeSettings("s"));
+
+    await does(() => user.jump(-2, false));
+    expect(question()).toBeNull();
+    expect(url()).toBe("/det");
+    expect(shown("settings")).toBeNull();
+    await back();
+    expect(question(), describeHistory()).toBeNull();
     expect(url(), describeHistory()).toBe("/before");
   });
 

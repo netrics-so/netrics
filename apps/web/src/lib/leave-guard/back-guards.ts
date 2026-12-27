@@ -5,17 +5,17 @@
  * listener they share.
  */
 
-import { onHistoryPop } from "./back-pop";
 import {
   deadExtraToken,
   navigationApi,
+  onSentinel,
   placeOfHere,
   underHere,
   write,
 } from "./entries";
-import { resetHistoryGuard } from "./extra-entry";
-import { HOME, memory, stateOf } from "./model";
-import { onNavigate } from "./traverse";
+import { releaseHistoryGuard, resetHistoryGuard } from "./extra-entry";
+import { type HistoryGuard, HOME, listeners, memory, stateOf } from "./model";
+import { historyGuards, needsSentinel } from "./registry";
 
 /*
  * The page's history guards (useLeaveGuard with `{ history: true }`), any
@@ -29,61 +29,9 @@ import { onNavigate } from "./traverse";
  * page's own guard goes back past the base as it always did. The next
  * Back asks about the next dirty layer.
  */
-export type HistoryGuard = {
-  depth: number;
-  /** When it last became dirty: of one layer, the later is inner. */
-  since: number;
-  /** Follows the page's entries itself (entryKey): it arms on its own. */
-  keyed: boolean;
-  /**
-   * The id of the entry where what it guards began: where it mounted,
-   * or (with entryKey) where its key last changed. Back from a page
-   * state above it loses nothing; Back from it does.
-   */
-  home: string | null;
-  dirty: () => boolean;
-  leaving: { current: boolean };
-  ask: () => Promise<boolean>;
-  leaveInPlace: () => (() => void) | undefined;
-  alive: boolean;
-  /** Ends the watch a Leave that landed on its own page set up. */
-  stopWatching: (() => void) | null;
-};
-export const historyGuards = new Set<HistoryGuard>();
-
-/**
- * Whether the last popstate was the leave guards' own step: their extra
- * entry taken back or put back at a Back they ask about, or a step past
- * a page state they hold. The page did not move for the reader then, so
- * what reacts to Back and Forward (HashFocus) lets it be.
- */
-export function lastPopWasLeaveGuards(): boolean {
-  return memory.guardsOwnPop;
-}
-
-/** Some guard (of those `which` takes) holds unsaved work to guard. */
-export function needsSentinel(
-  which: (guard: HistoryGuard) => boolean = () => true,
-) {
-  for (const guard of historyGuards)
-    if (guard.dirty() && !guard.leaving.current && which(guard)) return true;
-  return false;
-}
-
-/** The innermost dirty guard: deepest layer, then dirty last. */
-export function innermostDirty(): HistoryGuard | null {
-  let inner: HistoryGuard | null = null;
-  let innerLeaving: HistoryGuard | null = null;
-  const deeper = (a: HistoryGuard, b: HistoryGuard | null) =>
-    !b || a.depth > b.depth || (a.depth === b.depth && a.since > b.since);
-  for (const guard of historyGuards) {
-    if (!guard.dirty()) continue;
-    if (guard.leaving.current) {
-      if (deeper(guard, innerLeaving)) innerLeaving = guard;
-    } else if (deeper(guard, inner)) inner = guard;
-  }
-  return inner ?? innerLeaving;
-}
+/** The listeners as added and removed: what they run, set by index.ts. */
+const onPop = () => listeners.pop();
+const onNavigateEvent = (event: Event) => listeners.navigate(event);
 
 /**
  * The one popstate listener, while a guard is registered. Registered
@@ -96,11 +44,11 @@ export function syncHistoryListener() {
   memory.listening = wanted;
   if (wanted) {
     memory.lastStale = deadExtraToken();
-    window.addEventListener("popstate", onHistoryPop);
-    navigationApi()?.addEventListener?.("navigate", onNavigate);
+    window.addEventListener("popstate", onPop);
+    navigationApi()?.addEventListener?.("navigate", onNavigateEvent);
   } else {
-    window.removeEventListener("popstate", onHistoryPop);
-    navigationApi()?.removeEventListener?.("navigate", onNavigate);
+    window.removeEventListener("popstate", onPop);
+    navigationApi()?.removeEventListener?.("navigate", onNavigateEvent);
     memory.guardsOwnPop = false;
   }
 }
@@ -114,6 +62,18 @@ export function registerHistoryGuard(guard: HistoryGuard): () => void {
     historyGuards.delete(guard);
     // Its question went with it: the next Back may ask again.
     if (memory.askingBack === guard) memory.askingBack = null;
+    // An extra entry armed where a refused jump landed, for work that is
+    // not shown there after all (its form went as the page rendered):
+    // taken back, so no Back shows the same view twice.
+    if (
+      memory.jumpArmed !== null &&
+      memory.sentinel?.token === memory.jumpArmed &&
+      onSentinel() &&
+      !needsSentinel()
+    ) {
+      memory.jumpArmed = null;
+      void releaseHistoryGuard();
+    }
     if (historyGuards.size === 0) {
       // The last one gone (another page): its sentinel, if any, is
       // history now, and nothing may wait on it. Stale entries are known

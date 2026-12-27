@@ -8,12 +8,7 @@ import { useConfirmation } from "@/components/confirm-dialog";
 import { useT } from "@/lib/i18n/client";
 import { announceLeave, registerLeaveCheck } from "@/lib/leave-check";
 
-import {
-  type HistoryGuard,
-  homeHere,
-  needsSentinel,
-  registerHistoryGuard,
-} from "./back-guards";
+import { homeHere, registerHistoryGuard } from "./back-guards";
 import {
   GuardLayer,
   LEAVE_GUARD_SELF,
@@ -27,7 +22,8 @@ import {
   releaseHistoryGuard,
   retireSentinel,
 } from "./extra-entry";
-import { memory } from "./model";
+import { type HistoryGuard, memory } from "./model";
+import { needsSentinel } from "./registry";
 
 /**
  * Asks before unsaved changes are lost (ADR 0015: explicit Save, no

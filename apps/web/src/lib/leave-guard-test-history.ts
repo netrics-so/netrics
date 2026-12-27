@@ -26,6 +26,8 @@ export const model = {
   codeMoves: 0,
   /** popstate events since the test last reset it. */
   pops: 0,
+  /** The fake Navigation API's traverseTo fails (the entry is gone). */
+  traverseFails: false,
 };
 
 const history = window.history;
@@ -123,6 +125,11 @@ const fakeNavigation = {
   /** The code's own jump: announced as the browser would, not held. */
   traverseTo(key: string) {
     model.codeMoves += 1;
+    if (model.traverseFails) {
+      const finished = Promise.reject(new Error("aborted"));
+      finished.catch(() => {});
+      return { finished };
+    }
     traverse(Number(key) - model.index, false);
     return { finished: Promise.resolve() };
   },
@@ -219,6 +226,7 @@ export async function startHistory<T>(
   if (setup.order === "next-outside") installNextPatch();
   model.codeMoves = 0;
   model.pops = 0;
+  model.traverseFails = false;
   return loaded;
 }
 

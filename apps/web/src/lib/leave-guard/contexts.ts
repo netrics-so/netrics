@@ -16,6 +16,7 @@ import {
 } from "react";
 
 import type { Question } from "@/components/confirm-dialog";
+import { isPlainClick } from "@/lib/plain-click";
 
 /**
  * Marks a link whose click the page handles itself, asking about unsaved
@@ -110,11 +111,7 @@ export function leavesPage(
   location: { href: string; origin: string },
 ): boolean {
   if (
-    event.button !== 0 ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey ||
+    !isPlainClick(event) ||
     (anchor.target && anchor.target !== "_self") ||
     anchor.hasAttribute("download")
   ) {

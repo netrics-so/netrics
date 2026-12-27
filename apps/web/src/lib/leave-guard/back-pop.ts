@@ -6,28 +6,26 @@
  */
 
 import {
-  type HistoryGuard,
-  innermostDirty,
-  needsSentinel,
-} from "./back-guards";
-import {
   currentIndex,
   deadExtraToken,
   onBase,
   onPathOf,
   onSentinel,
+  standHere,
   underOf,
 } from "./entries";
 import {
   armSentinel,
+  jumpedBelowFloor,
   pastTwins,
   pushSentinel,
   releaseHistoryGuard,
 } from "./extra-entry";
-import { finishedFlowPop, standHere } from "./finished";
+import { finishedFlowPop } from "./finished";
 import {
   backWaits,
   BASE,
+  type HistoryGuard,
   HOME,
   ID,
   memory,
@@ -35,7 +33,7 @@ import {
   stateOf,
   text,
 } from "./model";
-import { jumpedBelowFloor } from "./traverse";
+import { innermostDirty, needsSentinel } from "./registry";
 
 export function onHistoryPop() {
   memory.guardsOwnPop = false;
@@ -75,7 +73,14 @@ export function onHistoryPop() {
     // path the page is left.
     const onPage = onPathOf(memory.sentinel.href);
     memory.sentinel = null;
-    if (onPage && needsSentinel()) armSentinel();
+    if (onPage && needsSentinel()) {
+      armSentinel();
+      // Taken back if the work turns out not to be shown here after all
+      // (its guard goes as the page renders: registerHistoryGuard).
+      // (armSentinel set the sentinel: read past the narrowing above.)
+      const armed = (memory as { sentinel: { token: string } | null }).sentinel;
+      memory.jumpArmed = armed?.token ?? null;
+    }
     return;
   }
   if (!onBase()) {

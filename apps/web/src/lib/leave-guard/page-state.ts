@@ -7,7 +7,6 @@
 
 import { useSyncExternalStore } from "react";
 
-import { needsSentinel } from "./back-guards";
 import {
   currentIndex,
   deadExtraToken,
@@ -25,6 +24,7 @@ import {
 } from "./entries";
 import { armSentinel, pastTwins } from "./extra-entry";
 import { FROM, HOME, ID, memory, newId, stateOf, STEP, text } from "./model";
+import { needsSentinel } from "./registry";
 
 /**
  * A new history entry for another state of the same page (a wizard's
@@ -91,6 +91,14 @@ export function replacePageState(href: string): void {
  */
 export function backPageState(): void {
   const below = underHere();
+  if (below && !memory.listening) {
+    // Nobody hears popstate: no own step is queued (it would take the
+    // reader's next Back for its own); past the extra entry and the
+    // entry it stands for, as below, without the walk past twins.
+    memory.sentinel = null;
+    window.history.go(-2);
+    return;
+  }
   if (below) {
     memory.sentinel = null;
     memory.ownPops.push(
