@@ -489,6 +489,9 @@ export const galleryEn = {
       groupSales: "Sales",
       groupSubscriptions: "Subscriptions",
       cardChoice: "A card choice with an error",
+      suffixCaption: "With a unit",
+      target: "Target",
+      targetDescription: "Revenue per month.",
       besideFieldsCaption: "Buttons beside fields, one label wrapped",
       besideName: "Header",
       besideValue: "Value sent with every request to the provider",
@@ -1113,6 +1116,8 @@ export const galleryEn = {
     },
     pageState: {
       heading: "Page states",
+      loading: "Loading",
+      loadingLabel: "Loading…",
       error: "Error",
       errorTitle: "This page could not be loaded",
       errorDescription:

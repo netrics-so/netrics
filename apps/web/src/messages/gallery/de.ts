@@ -504,6 +504,9 @@ export const galleryDe: Catalog<typeof galleryEn> = {
       groupSales: "Verkäufe",
       groupSubscriptions: "Abonnements",
       cardChoice: "Kartenauswahl mit Fehler",
+      suffixCaption: "Mit Einheit",
+      target: "Ziel",
+      targetDescription: "Umsatz pro Monat.",
       besideFieldsCaption: "Schaltflächen neben Feldern, ein Label umbrochen",
       besideName: "Header",
       besideValue: "Wert, der mit jeder Anfrage an den Anbieter geht",
@@ -1137,6 +1140,8 @@ export const galleryDe: Catalog<typeof galleryEn> = {
     },
     pageState: {
       heading: "Seitenzustände",
+      loading: "Laden",
+      loadingLabel: "Wird geladen…",
       error: "Fehler",
       errorTitle: "Diese Seite konnte nicht geladen werden",
       errorDescription:

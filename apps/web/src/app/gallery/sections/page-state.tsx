@@ -1,4 +1,5 @@
 import { Button } from "@netrics/ui/components/button";
+import { PageHeaderSkeleton } from "@netrics/ui/components/page-header-skeleton";
 import { PageState } from "@netrics/ui/components/page-state";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -118,6 +119,10 @@ export async function PageStateSection({ query }: { query: GalleryQuery }) {
             data-testid="gallery-page-state-success"
           />
         </StateBox>
+      </GalleryGroup>
+      {/* A loading.tsx's header while the page's words are not known. */}
+      <GalleryGroup label={t("loading")}>
+        <PageHeaderSkeleton loadingLabel={t("loadingLabel")} />
       </GalleryGroup>
     </GallerySection>
   );

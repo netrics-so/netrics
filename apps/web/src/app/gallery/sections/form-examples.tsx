@@ -195,6 +195,15 @@ export function FieldStates() {
           />
         </Field>
       </GalleryState>
+      <GalleryState caption={t("suffixCaption")}>
+        <Field
+          label={t("target")}
+          description={t("targetDescription")}
+          className="w-full"
+        >
+          <Input defaultValue="1,000" inputMode="decimal" suffix="EUR" />
+        </Field>
+      </GalleryState>
       <GalleryState caption={s("disabled")}>
         <Field label={t("provider")} className="w-full">
           <Select
