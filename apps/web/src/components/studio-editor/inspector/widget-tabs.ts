@@ -19,6 +19,9 @@ type Tabs = {
   style: GroupId[];
 };
 
+// The cast is sound: one entry per member of WIDGET_TYPES, the full list
+// of types; a typed builder would need it inside or a second per-type
+// table. "WIDGET_TABS equals today's table" (registry.test.ts) pins it.
 export const WIDGET_TABS = Object.fromEntries(
   WIDGET_TYPES.map((type) => {
     const family = FAMILIES[type];

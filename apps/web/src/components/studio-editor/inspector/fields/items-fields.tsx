@@ -28,6 +28,7 @@ import {
 import type { FamilyContext } from "../families/types";
 import { useNumberText } from "../use-number-text";
 import { FilterExclusions } from "./filter-exclusions";
+import { dimensionOptions } from "./table/dimension-options";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 export type ItemsWidget = Extract<DashboardWidget, { type: "items" }>;
@@ -42,19 +43,6 @@ export type ItemsWidget = Extract<DashboardWidget, { type: "items" }>;
 
 /** "None" as a Select value (never ""). */
 const NONE = ":none";
-
-/** A dimension's Select options, with a saved one the model lost. */
-function dimensionOptions(
-  value: string | undefined,
-  choices: ReadonlyArray<{ id: string; name: string }>,
-) {
-  return [
-    ...(value !== undefined && !choices.some((choice) => choice.id === value)
-      ? [{ value, label: value }]
-      : []),
-    ...choices.map((choice) => ({ value: choice.id, label: choice.name })),
-  ];
-}
 
 /** A published model as a `Combobox` field, with the list's load error. */
 export function ModelField({

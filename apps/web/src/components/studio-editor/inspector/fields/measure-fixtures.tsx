@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, type ReactNode } from "react";
 
 import type { PublishedModelCatalog } from "@netrics/contracts";
 import type {
@@ -16,14 +16,15 @@ import { accessibleName, allByRole } from "@/test/roles";
 import type { ModelMeasureWidget } from "./measure-view";
 import {
   TableMeasureDataFields,
-  TablePickScope,
+  TablePickContext,
   TableViewField,
 } from "./table-source";
+import { useTablePick, type TablePickInput } from "./use-table-pick";
 
 /*
- * What the measure fields' tests share (web UI redesign, stage 5, Task
- * 15): models from the cases of the old measure-fields.test.tsx, and a
- * list's choices as a person reads them once it is open.
+ * What the measure fields' tests share: models from the cases of the old
+ * measure-fields.test.tsx, and a list's choices as a person reads them
+ * once it is open.
  */
 
 export const models: PublishedModelCatalog["models"] = [
@@ -306,7 +307,7 @@ export function tableFieldsUi(
   } = {},
 ) {
   return (
-    <TablePickScope
+    <TablePickFixture
       widget={entry}
       models={tableModels}
       tables={tables}
@@ -329,6 +330,15 @@ export function tableFieldsUi(
         onFilterDraftChange={() => {}}
       />
       <TableViewField widget={entry} />
-    </TablePickScope>
+    </TablePickFixture>
   );
+}
+
+/** The table's scope as the inspector's `FamilyScope` gives it. */
+function TablePickFixture({
+  children,
+  ...input
+}: TablePickInput & { children: ReactNode }) {
+  const pick = useTablePick(input);
+  return <TablePickContext value={pick}>{children}</TablePickContext>;
 }

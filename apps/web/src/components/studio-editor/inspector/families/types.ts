@@ -82,9 +82,11 @@ export type FamilyContext<T extends WidgetType> = {
   /**
    * Merges `patch` into the widget's options: the inspector's one
    * `updateWidgetOptions`. `step` says a change comes from typing; the
-   * action does not take it yet, so it changes nothing today.
+   * action does not take it yet, so it changes nothing today. A property,
+   * not a method: its parameter is checked strictly, so no context of
+   * another type's options is taken for this one.
    */
-  updateOptions(patch: WidgetOptionsPatch<T>, step?: "typing"): void;
+  updateOptions: (patch: WidgetOptionsPatch<T>, step?: "typing") => void;
   /** Everything the Studio's context offers (`useStudio()`). */
   studio: StudioContextValue;
   /**
@@ -114,7 +116,11 @@ export type Group<T extends WidgetType> = {
  */
 export type SharedGroup<C> = {
   id: GroupId;
-  render(ctx: C): ReactNode;
+  /**
+   * A property, not a method: its parameter is checked strictly, so a
+   * shared group cannot ask more of a context than every type's has.
+   */
+  render: (ctx: C) => ReactNode;
 };
 
 /** A widget type's family: its first tab's name and its tabs' groups. */

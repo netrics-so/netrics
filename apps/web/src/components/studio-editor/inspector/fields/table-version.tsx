@@ -9,8 +9,7 @@ import type { PreparationVersion } from "@/lib/use-preparation-versions";
 import { useViewerTimeZone } from "@/lib/viewer-time-zone";
 
 /*
- * The version of a preparation output a table-bound widget reads (#947;
- * web UI redesign, stage 5, Task 15).
+ * The version of a preparation output a table-bound widget reads (#947).
  */
 
 /** "Follow latest" as a Select value (never ""). */

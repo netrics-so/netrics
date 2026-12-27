@@ -514,7 +514,7 @@ export const studioEn = {
           "Page {page} still shows widgets: move them to another page or hide them first.",
       },
     },
-    // The Studio's page states and its degraded lists (stage 5, Task 7).
+    // The Studio's page states and its degraded lists.
     states: {
       loading: "Loading the Studio",
       notFoundTitle: "This dashboard does not exist",
@@ -528,7 +528,7 @@ export const studioEn = {
         "Converted currencies could not be loaded: only the display currency and exact currencies are offered.",
       goalsFailed: "Goals could not be loaded.",
     },
-    // The Studio's top bar (stage 5, Task 8).
+    // The Studio's top bar.
     bar: {
       label: "Studio",
       hideSlides: "Hide slides",
@@ -574,7 +574,7 @@ export const studioEn = {
         moveSlide: "Move slide (in the slide list)",
       },
     },
-    // The one banner under the bar, by priority (stage 5, Task 8).
+    // The one banner under the bar, by priority.
     banner: {
       conflictText:
         "Your changes are still here. Save them as a copy, or load the saved version.",
@@ -592,7 +592,7 @@ export const studioEn = {
       reloadUnreachable:
         "Could not reach netrics. The saved version was not loaded.",
     },
-    // Saving, leaving and the results of both (stage 5, Task 8).
+    // Saving, leaving and the results of both.
     inspector: {
       widgetHidden: "Widget hidden in {ratio}.",
       primaryOnly: "Only in the primary format.",
@@ -662,7 +662,7 @@ export const studioEn = {
       noFilters: "Add a shared filter in the Filters tab to limit a slide.",
       toFilters: "Open the Filters tab",
     },
-    // The slide inspector's Filters tab (stage 5, Task 18).
+    // The slide inspector's Filters tab.
     filtersTab: {
       hint: "A shared filter limits every widget that reads one of its fields. Viewers choose its values in the filter bar.",
       none: "No shared filters yet.",
@@ -697,7 +697,7 @@ export const studioEn = {
       addFilterNeedsSource:
         "Publish a model or add a widget that reads a table first: a filter needs a field.",
     },
-    // The slide inspector's Dashboard tab (stage 5, Task 18).
+    // The slide inspector's Dashboard tab.
     dashboardTab: {
       name: "Name",
       nameMissing: "Enter a name.",
@@ -753,9 +753,15 @@ export const studioEn = {
     },
     fields: {
       /**
-       * The metric family's fields: metric, line, bar and table (web UI
-       * redesign, stage 5, Task 14).
+       * The app picker of a metric and of a latest review (its noun's
+       * plural: "apps", "sites").
        */
+      appPicker: {
+        all: "All {plural}",
+        search: "Search {plural}",
+        empty: "Nothing matches.",
+      },
+      /** The metric family's fields: metric, line, bar and table. */
       metric: {
         source: "Source",
         sourceSearch: "Search sources",
@@ -769,8 +775,6 @@ export const studioEn = {
         tableMetrics: "Tables list metrics that can be broken down.",
         aggregation: "Aggregation",
         period: "Period",
-        resourceSearch: "Search {plural}",
-        resourceEmpty: "Nothing matches.",
         resourceHelp:
           "All {count} {plural} of {connection} added up, or one of them.",
         resourcesLoading: "Loading {plural}…",
@@ -813,7 +817,7 @@ export const studioEn = {
         axisLabels: "Axis labels",
         showOthers: "“Others” row with the rest added up",
       },
-      /** A compare widget's fields (web UI redesign, stage 5, Task 14). */
+      /** A compare widget's fields. */
       compare: {
         top: "Top",
         topHelp: "The numerator: what is counted.",
@@ -835,7 +839,7 @@ export const studioEn = {
         nameFirst: "Name the measure first.",
         boundTitle: "Measure",
       },
-      /** A measure widget's fields (web UI redesign, stage 5, Task 15). */
+      /** A measure widget's fields. */
       measure: {
         source: "Source",
         modelsFailed: "Published models could not be loaded.",
@@ -871,7 +875,7 @@ export const studioEn = {
         currencyOf: "{name}: currency code",
       },
       /**
-       * A rows widget's fields (web UI redesign, stage 5, Task 16); the
+       * A rows widget's fields; the
        * rest of its words are `data.dashboard.rows`'.
        */
       rows: {
@@ -893,7 +897,7 @@ export const studioEn = {
         notLoaded: "Not loaded",
         styleHere: "Number formats are set per column, on the Data tab.",
       },
-      /** A latest-items widget's fields (Task 16); see `studio.items`. */
+      /** A latest-items widget's fields; see `studio.items`. */
       items: {
         modelSearch: "Search models",
         modelEmpty: "No model matches.",
@@ -905,7 +909,7 @@ export const studioEn = {
         increase: "Increase",
         decrease: "Decrease",
       },
-      /** A state widget's fields (Task 16); see `studio.state`. */
+      /** A state widget's fields; see `studio.state`. */
       state: {
         modelSearch: "Search models",
         modelEmpty: "No model matches.",
@@ -923,8 +927,7 @@ export const studioEn = {
       },
       /**
        * A gauge's, a latest review's, a status board's, a text's, a
-       * clock's, a countdown's and an image's fields (web UI redesign,
-       * stage 5, Task 17).
+       * clock's, a countdown's and an image's fields.
        */
       gauge: {
         goal: "Goal",
@@ -950,9 +953,8 @@ export const studioEn = {
         connection: "Connection",
         removedConnection: "Removed connection",
         app: "App",
-        allApps: "All apps",
-        appSearch: "Search apps",
-        appEmpty: "No app matches.",
+        /** The plural the app picker names them by. */
+        apps: "apps",
         appHelp: "The newest review of one app, or of all apps.",
         appsLoading: "Loading apps…",
         minRating: "Lowest rating",
@@ -1050,7 +1052,7 @@ export const studioEn = {
           "Whole image shows all of it; Fill covers the widget, cropped.",
       },
     },
-    // The phone's review mode and its slide sheet (stage 5, Task 20).
+    // The phone's review mode and its slide sheet.
     review: {
       note: "To arrange widgets, open the Studio on a larger screen. Here you can preview, rename and set up slides.",
       format: "Format",

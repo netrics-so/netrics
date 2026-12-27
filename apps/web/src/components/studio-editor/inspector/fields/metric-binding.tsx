@@ -6,18 +6,12 @@ import { Field } from "@netrics/ui/components/field";
 import { Select } from "@netrics/ui/components/select";
 import { useEffect, useState } from "react";
 
-import type {
-  MetricAggregation,
-  MetricPeriod,
-  WorkspaceMetric,
-} from "@netrics/contracts";
+import type { MetricAggregation, WorkspaceMetric } from "@netrics/contracts";
 import {
   DEFAULT_RESOURCE_NOUN,
-  PERIODS,
   RESOURCE_DIMENSION,
   aggregationName,
   allResourcesName,
-  periodLabel,
 } from "@netrics/domain";
 
 import { ConnectorMark } from "@/components/data-area/connector-mark";
@@ -33,29 +27,23 @@ import {
   scopePatch,
 } from "@/lib/studio-inspector";
 import type { DataWidget, StudioConnection } from "@/lib/studio-widgets";
-import {
-  allResourcesOption,
-  offersResourceChoice,
-  resourceFieldLabel,
-  resourceOptionLabel,
-} from "@/lib/tile-resource";
+import { offersResourceChoice, resourceFieldLabel } from "@/lib/tile-resource";
 
 import type { StudioCurrency } from "../../shared/studio-types";
 import { CurrencyField } from "./metric-currency";
+import { ALL_APPS, AppPicker } from "./table/app-picker";
+import { PeriodField } from "./table/period-field";
 import { useResources } from "./use-metric-choices";
 
 /*
  * The metric binding of the metric family and of each side of a compare
- * widget (spec "Per type", the metric row; web UI redesign, stage 5, Task
- * 14): Source and Metric as `Combobox`es, Aggregation (when there is a
- * choice) and Period as `Select`s, "App or site" as a `Combobox` with
- * "All apps", and Currency as a `Select` (the display currency, the
- * conversions, the exact currencies) for amounts. What each choice
- * writes is the old fields' (`lib/studio-inspector.ts`), unchanged.
+ * widget (spec "Per type", the metric row): Source and Metric as
+ * `Combobox`es, Aggregation (when there is a choice) and Period as
+ * `Select`s, "App or site" as the app picker with "All apps", and
+ * Currency as a `Select` (the display currency, the conversions, the
+ * exact currencies) for amounts. What each choice writes is the old
+ * fields' (`lib/studio-inspector.ts`), unchanged.
  */
-
-/** "All apps" as a Combobox value (never ""). */
-const ALL = ":all";
 
 /** A compare widget's side; its fields are named by its section. */
 export type MetricSide = "numerator" | "denominator";
@@ -113,7 +101,7 @@ export function MetricBinding(props: MetricBindingProps) {
     label: metricPickerLabel(candidate, locale),
   }));
   // Keep a metric that is no longer listed visible rather than switching
-  // it (Review Focus 5): the trigger names it as not available.
+  // it: the trigger names it as not available.
   const gone = t("notAvailable", {
     name: metric ? metricPickerLabel(metric, locale) : widget.metricKey,
   });
@@ -180,21 +168,13 @@ export function MetricBinding(props: MetricBindingProps) {
         </Field>
       ) : null}
       {side === "denominator" ? null : (
-        <Field
-          label={t("period")}
+        <PeriodField
+          value={widget.period}
+          onValueChange={(period) => update({ period })}
           {...(side === "numerator"
             ? { description: compare("sharedPeriod") }
             : {})}
-        >
-          <Select
-            options={PERIODS.map((option) => ({
-              value: option,
-              label: periodLabel(option, locale),
-            }))}
-            value={widget.period}
-            onValueChange={(value) => update({ period: value as MetricPeriod })}
-          />
-        </Field>
+        />
       )}
       <ResourceField {...props} update={update} />
       <CurrencyField {...props} update={update} />
@@ -250,17 +230,6 @@ function ResourceField({
     )
   )
     return null;
-  const options: ComboboxOption[] = [
-    { value: ALL, label: allResourcesOption(noun, locale) },
-    ...(resourceId &&
-    !resources.resources?.some((resource) => resource.id === resourceId)
-      ? [{ value: resourceId, label: widget.resourceName ?? resourceId }]
-      : []),
-    ...(resources.resources ?? []).map((resource) => ({
-      value: resource.id,
-      label: resourceOptionLabel(resource),
-    })),
-  ];
   return (
     <Field
       label={resourceFieldLabel(noun)}
@@ -287,16 +256,18 @@ function ResourceField({
               : t("resourcesLoading", { plural: noun.plural }),
           })}
     >
-      <Combobox
-        options={options}
-        value={resourceId ?? ALL}
+      <AppPicker
+        value={resourceId ?? ALL_APPS}
+        apps={resources.resources}
+        plural={noun.plural}
+        storedName={widget.resourceName ?? null}
         onValueChange={(value) => {
           // Until the list is read nothing changes: "All" would forget
           // the scope's name; "Try again" reads it again.
           if (!resources.resources) return;
           const picked =
             resources.resources.find((option) => option.id === value) ?? null;
-          if (value !== ALL && !picked) return;
+          if (value !== ALL_APPS && !picked) return;
           update(
             resourcePatch(
               widget,
@@ -305,8 +276,6 @@ function ResourceField({
             ),
           );
         }}
-        searchLabel={t("resourceSearch", { plural: noun.plural })}
-        emptyLabel={t("resourceEmpty")}
       />
     </Field>
   );

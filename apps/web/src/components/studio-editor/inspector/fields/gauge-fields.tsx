@@ -20,17 +20,16 @@ import type { FamilyContext } from "../families/types";
 
 /*
  * A gauge's fields (spec "Per type", "Layers": Goal). Data: the Goal
- * (`Combobox` of the workspace's goals,
- * each with its progress), and "New goal" (for `dashboards:create`) and
- * "Edit goal" (every Studio user has `dashboards:update`, the Goals
- * page's rule; my call 29), which open the Goals page's flyout in place,
- * without Delete. Style: Show time left.
+ * (`Combobox` of the workspace's goals, each with its progress), and "New
+ * goal" (for `dashboards:create`) and "Edit goal" (every Studio user has
+ * `dashboards:update`, the Goals page's rule), which open the Goals
+ * page's flyout in place, without Delete. Style: Show time left.
  *
  * A goal the list does not hold is shown, never blank: a deleted one
  * (null) as "Goal deleted", one gone since the list was read under its
  * stored name as unavailable, and while the list failed to load under
- * its stored name with the load error and "Try again" in the field's line
- * (Review Focus 5). None of them changes the binding on its own.
+ * its stored name with the load error and "Try again" in the field's
+ * line. None of them changes the binding on its own.
  *
  * A goal saved from the flyout joins the list; a new one binds the gauge
  * it was made from only while that widget is still a gauge (the model's

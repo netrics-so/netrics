@@ -1,10 +1,7 @@
 "use client";
 
-import { Button } from "@netrics/ui/components/button";
 import { TextLink } from "@netrics/ui/components/text-link";
-import { createContext, useContext, type ReactNode } from "react";
-
-import type { DashboardWidget } from "@netrics/contracts";
+import { createContext, useContext } from "react";
 
 import {
   measureQueryBinding,
@@ -16,7 +13,6 @@ import {
 import { ConnectorMark } from "@/components/data-area/connector-mark";
 import { useT } from "@/lib/i18n/client";
 import {
-  isTableMeasureWidget,
   optionsWithoutValue,
   tableFormulaRefs,
   tableGroupByForView,
@@ -37,63 +33,35 @@ import { FilterExclusions } from "./filter-exclusions";
 import { TableFilterMappings } from "./table-mappings";
 import { TablePeriodFields, TableValuesField } from "./table-values";
 import { TableVersionField } from "./table-version";
-import { useTablePick, type TablePickInput } from "./use-table-pick";
+import { PinStatus } from "./table/pin-status";
+import type { TablePick } from "./use-table-pick";
 import { WidgetFilterField } from "./widget-filter";
 
 /*
  * A measure widget bound directly to a table (spec "Per type", the
- * table-bound row; #947, ADR 0032; web UI redesign, stage 5, Task 15):
- * the source with its connection or kind, a preparation's version, then
- * the values, grouping, period, filter and shared filters on the table.
- * Its table, pin and proposed mappings come from `useTablePick`, read
- * once for both tabs (`TablePickScope`).
+ * table-bound row; #947, ADR 0032): the source with its connection or
+ * kind, a preparation's version, then the values, grouping, period,
+ * filter and shared filters on the table. Its table, pin and proposed
+ * mappings come from `useTablePick`, read once for both tabs
+ * (`FamilyScope`).
  */
-
-type TablePick = ReturnType<typeof useTablePick>;
-
-const TablePickContext = createContext<TablePick | null>(null);
-
-/** What the hook reads for a widget not bound to a table: nothing. */
-function noTable(widget: DashboardWidget): TableMeasureWidget {
-  return {
-    ...(widget as unknown as TableMeasureWidget),
-    binding: { table: { ref: "" }, values: [], groupBy: [], exclusions: [] },
-    options: { view: "value", limit: 20 },
-  };
-}
 
 /**
- * Reads a table-bound measure's table once for its Data and Style tabs.
- * Around every widget's tabs, whatever its type, so choosing another
- * type or source never remounts them (the focus stays where it was); for
- * a widget not bound to a table it reads nothing and provides null.
+ * A table-bound measure's table, read once for its Data and Style tabs
+ * around every widget's tabs (`FamilyScope`); null for a widget not bound
+ * to a table.
  */
-export function TablePickScope({
-  widget,
-  children,
-  ...input
-}: Omit<TablePickInput, "widget"> & {
-  widget: DashboardWidget;
-  children: ReactNode;
-}) {
-  const bound = isTableMeasureWidget(widget) ? widget : null;
-  const pick = useTablePick({ ...input, widget: bound ?? noTable(widget) });
-  return (
-    <TablePickContext.Provider value={bound ? pick : null}>
-      {children}
-    </TablePickContext.Provider>
-  );
-}
+export const TablePickContext = createContext<TablePick | null>(null);
 
-/** The widget's table as `TablePickScope` read it; null when unbound. */
+/** The widget's table as `FamilyScope` read it; null when unbound. */
 export function useTablePickOrNull(): TablePick | null {
   return useContext(TablePickContext);
 }
 
-/** The widget's table as `TablePickScope` read it. */
+/** The widget's table as `FamilyScope` read it. */
 export function useTablePickScope(): TablePick {
   const pick = useContext(TablePickContext);
-  if (!pick) throw new Error("useTablePickScope: no TablePickScope");
+  if (!pick) throw new Error("useTablePickScope: no table-bound measure");
   return pick;
 }
 
@@ -136,7 +104,7 @@ export function TableSourceSummary({
 /**
  * A table-bound widget's Data tab after its Type and Source. While a pinned
  * version's fields are not known nothing that depends on them is offered
- * (#947 review): a status while they load, an error with "Try again".
+ * (#947): a status while they load, an error with "Try again".
  */
 export function TableMeasureDataFields({
   widget,
@@ -200,7 +168,11 @@ export function TableMeasureDataFields({
         </TextLink>
       </p>
       {pick.unresolved ? (
-        <TablePinStatus />
+        <PinStatus
+          pin={pick.pin}
+          version={binding.table.version}
+          onRetry={loaded.retry}
+        />
       ) : (
         <>
           <TableValuesField
@@ -286,7 +258,7 @@ export function TableMeasureDataFields({
             onPeriod={(period) => {
               const { period: _period, ...rest } = widget.options;
               // Without a period its date is no longer read: its saved
-              // type goes with it (#947 review).
+              // type goes with it (#947).
               update({}, [], period ? { ...rest, period } : rest);
             }}
             onDateField={(dateFieldId) => {
@@ -341,38 +313,20 @@ export function TableMeasureDataFields({
   );
 }
 
-/**
- * Why nothing that depends on a pinned version's fields is offered: they
- * are loading, or could not be loaded (with Try again).
- */
-export function TablePinStatus() {
-  const t = useT("data.dashboard");
-  const { binding, pin, loaded } = useTablePickScope();
-  const version = binding.table.version!;
-  if (pin === "loading")
-    return (
-      <p role="status" className="m-0 text-[13px] leading-5 text-ink-muted">
-        {t("table.pinLoading", { version })}
-      </p>
-    );
-  return (
-    <div className="flex min-w-0 flex-col items-start gap-2">
-      <p role="alert" className="m-0 text-[13px] leading-5 text-bad">
-        {t("table.pinFailed", { version })}
-      </p>
-      <Button size="small" variant="secondary" onClick={loaded.retry}>
-        {t("retry")}
-      </Button>
-    </div>
-  );
-}
-
 /** A table-bound widget's View: a line needs a date or timestamp field. */
 export function TableViewField({ widget }: { widget: TableMeasureWidget }) {
-  const { binding, table, update, unresolved } = useTablePickScope();
+  const { binding, table, update, unresolved, pin, loaded } =
+    useTablePickScope();
   // Nothing to choose from until the pinned version's fields are known:
   // the Style tab says why, as the Data tab does.
-  if (unresolved) return <TablePinStatus />;
+  if (unresolved)
+    return (
+      <PinStatus
+        pin={pin}
+        version={binding.table.version}
+        onRetry={loaded.retry}
+      />
+    );
   return (
     <ViewField
       view={widget.options.view}

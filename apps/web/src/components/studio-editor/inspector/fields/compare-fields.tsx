@@ -4,19 +4,16 @@ import { Field } from "@netrics/ui/components/field";
 import { Input } from "@netrics/ui/components/input";
 import { InspectorSection } from "@netrics/ui/components/inspector-section";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
-import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
 import { useCallback } from "react";
 
 import type {
-  MetricPeriod,
   PublishedModelCatalog,
   WorkspaceMetric,
 } from "@netrics/contracts";
-import { PERIODS, periodLabel } from "@netrics/domain";
 
 import { compareMeasureSource } from "@/lib/compare-measure";
-import { useLocale, useT } from "@/lib/i18n/client";
+import { useT } from "@/lib/i18n/client";
 import type { StudioAction, WidgetPatch } from "@/lib/studio-document";
 import type { StudioConnection } from "@/lib/studio-widgets";
 import {
@@ -30,6 +27,7 @@ import type { StudioCurrency } from "../../shared/studio-types";
 import type { FamilyContext } from "../families/types";
 import { CompareMeasureBound, CompareMeasureSave } from "./compare-measure";
 import { MetricDataFields } from "./metric-fields";
+import { PeriodField } from "./table/period-field";
 
 /*
  * A compare widget's fields (ADR 0019 section 10; spec "Per type", the
@@ -93,8 +91,8 @@ export function CompareDataFields(
           onUnbind={() => bindMeasure(undefined)}
         />
         <PeriodField
-          period={widget.period}
-          onChange={(period) =>
+          value={widget.period}
+          onValueChange={(period) =>
             dispatch({
               type: "updateWidget",
               widgetId: widget.id,
@@ -173,30 +171,6 @@ export function CompareSaveMeasure(
 }
 
 const noop = () => undefined;
-
-/** A bound compare widget's period, as the numerator's field sets it. */
-function PeriodField({
-  period,
-  onChange,
-}: {
-  period: MetricPeriod;
-  onChange: (period: MetricPeriod) => void;
-}) {
-  const locale = useLocale();
-  const t = useT("studio.fields.metric");
-  return (
-    <Field label={t("period")}>
-      <Select
-        options={PERIODS.map((option) => ({
-          value: option,
-          label: periodLabel(option, locale),
-        }))}
-        value={period}
-        onValueChange={(value) => onChange(value as MetricPeriod)}
-      />
-    </Field>
-  );
-}
 
 /**
  * "Show as" (Percent or Ratio) and the ratio's label (the group
