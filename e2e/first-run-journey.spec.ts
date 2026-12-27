@@ -469,7 +469,7 @@ test('"Explore with demo data" on a workspace made without it opens the sample d
   );
   await explore.click();
   await expect(page.getByTestId("notice-announcer-assertive")).toHaveText(
-    t.demoFailed,
+    t.demoFailed.temporary,
   );
   await expect(page).toHaveURL(`${ORIGIN}/workspaces/${workspaceId}`);
   await page.unroute(`**/v1/workspaces/${workspaceId}/demo`);
@@ -623,7 +623,7 @@ test("axe: the failure notice, the open menu and a viewer's card, light and dark
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await explore.click();
     await expect(page.getByTestId("notice-announcer-assertive")).toHaveText(
-      t.demoFailed,
+      t.demoFailed.temporary,
     );
     await expectNoA11yViolations(page);
     await at320();

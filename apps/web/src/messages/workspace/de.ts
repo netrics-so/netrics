@@ -146,8 +146,19 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
         demo: "Demodaten hinzugefügt",
         explore: "Mit Demodaten ausprobieren",
         exploring: "Demodaten werden hinzugefügt…",
-        demoFailed:
-          "Die Demodaten konnten nicht hinzugefügt werden. Versuch es noch einmal oder verbinde stattdessen eine Quelle.",
+        demoFailed: {
+          temporary:
+            "Die Demodaten konnten nicht hinzugefügt werden. Versuch es gleich noch einmal oder verbinde stattdessen eine Quelle.",
+          unreachable:
+            "netrics ist nicht erreichbar, deshalb wurden die Demodaten nicht hinzugefügt. Prüfe deine Verbindung und versuch es noch einmal.",
+          forbidden:
+            "Deine Rolle kann keine Demodaten hinzufügen. Bitte jemanden mit der Rolle Bearbeiter, Admin oder Inhaber, sie hinzuzufügen.",
+          gone: "Dieser Workspace ist für dich nicht mehr verfügbar. Wechsle in einen anderen Workspace.",
+          signedOut:
+            "Deine Sitzung ist abgelaufen. Melde dich erneut an und füge dann die Demodaten hinzu.",
+          refused:
+            "Die Demodaten können diesem Workspace nicht hinzugefügt werden. Verbinde stattdessen eine Quelle.",
+        },
         menuLabel: "Mehr zu „Erste Schritte“",
         hide: "Ausblenden",
         hidden: "„Erste Schritte“ ist in diesem Browser ausgeblendet.",

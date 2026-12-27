@@ -14,8 +14,12 @@ export type PageStateProps = {
    * flow on its own page is done (a polite status), with what comes next.
    */
   kind: PageStateKind;
-  /** What happened, in one line: the page's heading. */
-  title: string;
+  /**
+   * What happened, in one line: the page's heading. Text; phrasing
+   * content only where the heading says it in two languages, each part
+   * with its `lang` (the global error page).
+   */
+  title: ReactNode;
   /**
    * Why, and what can be done (for no-access: who can grant it). Text;
    * a value in it that must read exactly (an address) is a `Verbatim`.
@@ -32,9 +36,10 @@ export type PageStateProps = {
   detail?: string;
   /**
    * The detail's label ("Reference"), shown before it as plain text, so
-   * it is never copied with the value or broken mid-word.
+   * it is never copied with the value or broken mid-word. Phrasing
+   * content, as `title`, for a label in two languages.
    */
-  detailLabel?: string;
+  detailLabel?: ReactNode;
   /**
    * The title's heading level: 1 (default), as the state stands for the
    * page. Lower only where the page around it already has its <h1>.

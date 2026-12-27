@@ -9,6 +9,7 @@ import type {
 import { Actions } from "@netrics/ui/components/actions";
 
 import { ConnectDefinition } from "@/components/custom-api/connect-definition";
+import { projectFact } from "@/lib/project-scope";
 
 import { DoneActions, StepDone } from "../../../connections/new/step-done";
 
@@ -44,10 +45,7 @@ export function ConnectBody({
             <StepDone
               connection={connected}
               connectorName={definition.name}
-              projectName={
-                projects.find((project) => project.id === connected.projectId)
-                  ?.name ?? null
-              }
+              project={projectFact(connected.projectId, projects)}
               count={1}
               fresh
             />

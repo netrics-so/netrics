@@ -79,7 +79,7 @@ export default async function SourcesPage({
     listConnections(
       forwarded,
       workspaceId,
-      navigationQuery(projectScope(membership.activeProjectId, [])),
+      navigationQuery(projectScope(membership.activeProjectId, null)),
     ),
     listConnectors(forwarded),
     listProjects(forwarded, workspaceId),

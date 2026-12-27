@@ -28,6 +28,8 @@ export const shellEn = {
       workspaces: "Workspaces",
       newWorkspace: "New workspace",
       projects: "Projects",
+      /** In place of the projects when they could not be read; "Try again" below. */
+      projectsFailed: "Projects could not be loaded.",
     },
     /** The shell's New workspace flyout (new-workspace-flyout.tsx). */
     newWorkspace: {

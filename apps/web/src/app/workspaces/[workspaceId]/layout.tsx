@@ -1,16 +1,34 @@
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 
+import type { Project } from "@netrics/contracts";
 import { can } from "@netrics/domain";
 
 import { AppShell } from "@/components/shell/app-shell";
 import { DeletedWorkspaceNotice } from "@/components/workspace/deleted-workspace-notice";
-import { listConnections, listProjects } from "@/lib/api";
+import { ApiError, listConnections, listProjects } from "@/lib/api";
 import { failingSources } from "@/lib/app-nav";
 import { getCurrentMe } from "@/lib/current-user";
 import { requireMembership } from "@/lib/membership";
 import { MENU_COOKIE, parseMenu } from "@/lib/preferences";
-import { projectChoices } from "@/lib/project-scope";
+import { projectChoices, type ProjectList } from "@/lib/project-scope";
+
+/**
+ * A failed projects read: the API's refusal or error (ApiError) or no
+ * answer (fetch's TypeError) leaves the list unknown, said once in the
+ * server's log with the status only. Anything else (an answer of the
+ * wrong shape, a bug) still fails the page, as before.
+ */
+function unknownProjects(error: unknown): ProjectList<Project> {
+  if (!(error instanceof ApiError) && !(error instanceof TypeError))
+    throw error;
+  console.warn(
+    `Workspace layout: the projects read failed (${
+      error instanceof ApiError ? `status ${error.status}` : "no answer"
+    }); the switcher offers to read it again.`,
+  );
+  return null;
+}
 
 interface WorkspaceLayoutProps {
   params: Promise<{ workspaceId: string }>;
@@ -36,10 +54,15 @@ export default async function WorkspaceLayout({
       cookies(),
     ]);
   // Source health stays workspace-wide on purpose (#573): a failing
-  // source in another project still needs attention (the bell).
-  const [{ connections }, { projects }] = await Promise.all([
+  // source in another project still needs attention (the bell). The
+  // projects are the switcher's alone: a failed read leaves them unknown
+  // (null), and the switcher says so and reads them again (#1458).
+  const [{ connections }, projects] = await Promise.all([
     listConnections(forwarded, workspaceId),
-    listProjects(forwarded, workspaceId),
+    listProjects(forwarded, workspaceId).then(
+      (read): ProjectList<Project> => read.projects,
+      unknownProjects,
+    ),
   ]);
 
   return (
@@ -57,10 +80,14 @@ export default async function WorkspaceLayout({
         addMembers: can(membership.role, "members:add"),
       }}
       failing={failingSources(connections)}
-      projects={projectChoices(projects, null).map(({ id, name }) => ({
-        id,
-        name,
-      }))}
+      projects={
+        projects === null
+          ? null
+          : projectChoices(projects, null).map(({ id, name }) => ({
+              id,
+              name,
+            }))
+      }
       activeProjectId={membership.activeProjectId}
       initialMenu={parseMenu(cookieStore.get(MENU_COOKIE)?.value)}
     >

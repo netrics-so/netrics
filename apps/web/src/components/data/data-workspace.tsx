@@ -80,14 +80,13 @@ import {
  */
 
 type ProjectRef = { id: string; name: string; archivedAt: string | null };
-const NO_PROJECTS: ProjectRef[] = [];
 const NO_NAMES: Record<string, string> = {};
 
 export function DataWorkspace({
   workspaceId,
   initial,
   initialPickerSources,
-  projects = NO_PROJECTS,
+  projects,
   activeProjectId = null,
   canDelete = false,
   openRecord = null,
@@ -98,8 +97,11 @@ export function DataWorkspace({
   initial: WorkspaceData;
   /** Sources the editors offer; without it, the listed datasets. */
   initialPickerSources?: DataSource[];
-  /** The workspace's projects, archived ones included (#573). */
-  projects?: ProjectRef[];
+  /**
+   * The workspace's projects, archived ones included (#573). Required:
+   * a default `[]` would say "no projects" for "not given".
+   */
+  projects: ProjectRef[];
   /** The user's active project: lists follow it; null is "All". */
   activeProjectId?: string | null;
   /** Whether the caller may delete preparations and models (#671). */
