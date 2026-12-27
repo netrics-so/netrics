@@ -67,7 +67,7 @@ export function AreaSwitcher({
             data-testid={`area-${area.key}`}
             aria-current={current ? "true" : undefined}
             className={cn(
-              "relative z-1 flex min-w-0 items-center justify-center gap-2 rounded-full px-4 py-[9px] font-medium whitespace-nowrap",
+              "relative z-1 flex min-w-0 items-center justify-center gap-2 rounded-full px-4 py-2.25 font-medium whitespace-nowrap",
               "text-ink-muted transition-colors duration-base ease-standard hover:text-ink",
               "outline-none focus-visible:focus-ring",
               "aria-[current]:text-on-ink aria-[current]:hover:text-on-ink",
