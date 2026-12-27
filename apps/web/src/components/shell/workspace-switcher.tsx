@@ -119,6 +119,25 @@ export function WorkspaceSwitcher({
   const refreshRoute = useRouteRefresh();
   const [retrying, startRetry] = useTransition();
   const failedId = useId();
+  const projectsId = useId();
+  // A retry asked for, and how many retries failed (re-keys the line so a
+  // repeated failure is announced).
+  const retried = useRef(false);
+  const [failedRetries, setFailedRetries] = useState(0);
+  useEffect(() => {
+    if (retrying || !retried.current) return;
+    retried.current = false;
+    if (projects === null) {
+      setFailedRetries((count) => count + 1);
+      return;
+    }
+    // The retry row is gone: the focus goes to the first project row
+    // ("All projects"), not to the popup or the page.
+    document
+      .getElementById(projectsId)
+      ?.querySelector<HTMLElement>("button")
+      ?.focus();
+  }, [retrying, projects, projectsId]);
   const { placement } = useMenuContext();
   const [open, setOpen] = useState(false);
   const name = workspaces.find((w) => w.id === currentId)?.name ?? "";
@@ -279,7 +298,14 @@ export function WorkspaceSwitcher({
         {projects === null ? (
           <PopoverGroup title={t("switcher.projects")}>
             <div className="px-2.5 py-1">
-              <InlineMessage tone="bad" id={failedId}>
+              {/* Quiet when the popover opens with it; an alert, mounted
+                  anew, after each retry that failed again. */}
+              <InlineMessage
+                key={failedRetries}
+                tone="bad"
+                id={failedId}
+                {...(failedRetries > 0 ? { live: "alert" as const } : {})}
+              >
                 {t("switcher.projectsFailed")}
               </InlineMessage>
             </div>
@@ -288,14 +314,16 @@ export function WorkspaceSwitcher({
               pending={retrying}
               aria-describedby={failedId}
               onClick={() => {
-                if (!retrying) startRetry(() => refreshRoute());
+                if (retrying) return;
+                retried.current = true;
+                startRetry(() => refreshRoute());
               }}
             >
               {common("retry")}
             </PopoverItem>
           </PopoverGroup>
         ) : projects.length > 0 ? (
-          <PopoverGroup title={t("switcher.projects")}>
+          <PopoverGroup id={projectsId} title={t("switcher.projects")}>
             <PopoverItem
               current={project.activeId === null}
               pending={project.pending === ""}

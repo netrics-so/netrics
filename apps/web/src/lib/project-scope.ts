@@ -89,6 +89,22 @@ export function inProject<T extends object>(
   return projectId ? { ...body, projectId } : body;
 }
 
+/**
+ * What a page says about the project an item is in: its name, none, or
+ * unknown when the projects list could not be read (or does not hold it)
+ * and the item has a project.
+ */
+export type ProjectFact = { name: string } | "none" | "unknown";
+
+export function projectFact(
+  projectId: string | null,
+  projects: ProjectList<{ id: string; name: string }>,
+): ProjectFact {
+  if (projectId === null) return "none";
+  const name = projects?.find((project) => project.id === projectId)?.name;
+  return name === undefined ? "unknown" : { name };
+}
+
 /** The active project's name for page headers; null under "All projects". */
 export function activeProjectName(
   scope: ProjectScope,

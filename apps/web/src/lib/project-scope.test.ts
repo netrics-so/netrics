@@ -92,17 +92,28 @@ describe("project scope (#573)", () => {
       "navigationQuery(projectScope(membership.activeProjectId, []))",
       "projectScope(activeProjectId, projects ?? [])",
       "projectScope(\n  activeProjectId,\n  [],\n)",
+      "projectScope(activeId(), [])",
+      "listProjects(forwarded, workspaceId).catch(() => ({ projects: [] }))",
+      "listProjects(forwarded, id).then((read) => read.projects, () => [])",
+      "fetchProjects(workspaceId).catch((error) => [])",
     ];
     for (const sample of banned)
       expect(
         UNKNOWN_AS_EMPTY.some((ban) => ban.test(sample)),
         sample,
       ).toBe(true);
-    expect(
-      UNKNOWN_AS_EMPTY.some((ban) =>
-        ban.test("projectScope(activeProjectId, projects)"),
-      ),
-    ).toBe(false);
+    for (const allowed of [
+      "projectScope(activeProjectId, projects)",
+      "projectScope(activeProjectId, null)",
+      "listProjects(forwarded, workspaceId).catch(() => null)",
+      // A list that is not needed, not a failed read.
+      "connectionParam ? listProjects(forwarded, workspaceId) : Promise.resolve({ projects: [] })",
+      "listProjects(forwarded, id).then((read) => read.projects, () => null)",
+    ])
+      expect(
+        UNKNOWN_AS_EMPTY.some((ban) => ban.test(allowed)),
+        allowed,
+      ).toBe(false);
     // It reads the app's sources, not nothing.
     expect(webSources().length).toBeGreaterThan(500);
   });
@@ -134,9 +145,26 @@ describe("project scope (#573)", () => {
 });
 
 /** A projects list passed to projectScope as `[]` or `… ?? []`. */
+/** One argument, with calls in it one level deep (`activeId()`). */
+const ARG = String.raw`(?:[^(),]|\([^()]*\))*?`;
+/** A projects read's call, its arguments one level deep. */
+const READ = String.raw`(?:listProjects|fetchProjects)\((?:[^()]|\([^()]*\))*\)`;
+/** A handler that answers an empty list: `() => []`, `() => ({ projects: [] })`. */
+const TO_EMPTY = String.raw`(?:\([^)]*\)|\w+)\s*=>\s*\(?\s*(?:\{\s*projects\s*:\s*)?\[\s*\]`;
+
+/**
+ * An unknown projects list written as an empty one: passed to
+ * projectScope as `[]` or `… ?? []`, or a failed projects read turned
+ * into `[]` (`.catch(() => ({ projects: [] }))`, or the same as the
+ * rejection handler of `.then`).
+ */
 const UNKNOWN_AS_EMPTY = [
-  /projectScope\(\s*[^()]*?,\s*\[\s*\]\s*,?\s*\)/,
-  /projectScope\(\s*[^()]*?,\s*[^()]*\?\?\s*\[\s*\]\s*,?\s*\)/,
+  new RegExp(String.raw`projectScope\(\s*${ARG},\s*\[\s*\]\s*,?\s*\)`),
+  new RegExp(
+    String.raw`projectScope\(\s*${ARG},\s*${ARG}\?\?\s*\[\s*\]\s*,?\s*\)`,
+  ),
+  new RegExp(String.raw`${READ}\s*\.catch\(\s*${TO_EMPTY}`),
+  new RegExp(String.raw`${READ}\s*\.then\([^;]{0,300}?,\s*${TO_EMPTY}`),
 ];
 
 /** Every source file of the web app but tests. */

@@ -152,8 +152,8 @@ export const workspaceDe: Catalog<typeof workspaceEn> = {
           unreachable:
             "netrics ist nicht erreichbar, deshalb wurden die Demodaten nicht hinzugefügt. Prüfe deine Verbindung und versuch es noch einmal.",
           forbidden:
-            "Deine Rolle kann keine Demodaten hinzufügen. Bitte jemanden mit der Rolle Inhaber oder Admin, sie hinzuzufügen.",
-          gone: "Diesen Workspace gibt es nicht mehr. Wechsle in einen anderen Workspace.",
+            "Deine Rolle kann keine Demodaten hinzufügen. Bitte jemanden mit der Rolle Bearbeiter, Admin oder Inhaber, sie hinzuzufügen.",
+          gone: "Dieser Workspace ist für dich nicht mehr verfügbar. Wechsle in einen anderen Workspace.",
           signedOut:
             "Deine Sitzung ist abgelaufen. Melde dich erneut an und füge dann die Demodaten hinzu.",
           refused:

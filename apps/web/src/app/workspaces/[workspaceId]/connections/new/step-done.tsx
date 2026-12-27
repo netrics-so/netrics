@@ -10,6 +10,7 @@ import { KeyValueList } from "@netrics/ui/components/key-value-list";
 import { displayHealth } from "@/lib/connection-health";
 import { useT } from "@/lib/i18n/client";
 import { startHrefs } from "@/lib/overview";
+import type { ProjectFact } from "@/lib/project-scope";
 
 /** The source syncs as planned (it is not failing). */
 function healthy(connection: ConnectionDetail): boolean {
@@ -29,14 +30,14 @@ function healthy(connection: ConnectionDetail): boolean {
 export function StepDone({
   connection,
   connectorName,
-  projectName,
+  project,
   count,
   fresh,
 }: {
   connection: ConnectionDetail;
   connectorName: string;
-  /** The project the source is in, null for none. */
-  projectName: string | null;
+  /** The project the source is in: by name, none, or unknown. */
+  project: ProjectFact;
   /** Sources created at once (Apple Ads: one per ad account). */
   count: number;
   /** Created by this page just now. */
@@ -91,7 +92,12 @@ export function StepDone({
           {
             id: "project",
             term: t("factProject"),
-            value: projectName ?? t("factProjectNone"),
+            value:
+              project === "none"
+                ? t("factProjectNone")
+                : project === "unknown"
+                  ? t("factProjectUnknown")
+                  : project.name,
           },
           {
             id: "sync",

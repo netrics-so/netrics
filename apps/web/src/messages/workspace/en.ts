@@ -156,9 +156,9 @@ export const workspaceEn = {
             "netrics cannot be reached, so the demo data was not added. Check your connection and try again.",
           /** 403: the role may not add sources or dashboards (any more). */
           forbidden:
-            "Your role cannot add demo data. Ask someone with the owner or admin role to add it.",
-          /** 404: the workspace was deleted meanwhile. */
-          gone: "This workspace no longer exists. Switch to another workspace.",
+            "Your role cannot add demo data. Ask an editor, admin or owner to add it.",
+          /** 404: the workspace was deleted, or the person is no longer a member. */
+          gone: "This workspace is no longer available to you. Switch to another workspace.",
           /** 401: the session ended. */
           signedOut:
             "Your session has ended. Sign in again, then add the demo data.",

@@ -69,15 +69,19 @@ const params = () => Promise.resolve({ workspaceId: W });
 describe("the workspace layout", () => {
   it("a failed projects read renders the shell and the switcher's load error with a retry", async () => {
     reads.listProjects.mockRejectedValue(new ApiError(500, "request_failed"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const page = await WorkspaceLayout({
       params: params(),
       children: <p>The page</p>,
     });
     expect(isValidElement(page)).toBe(true);
-    // Unknown, not an empty list.
+    // Unknown, not an empty list; said once in the log, status only.
     expect((page as ReactElement<{ projects: unknown }>).props.projects).toBe(
       null,
     );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toContain("status 500");
+    warn.mockRestore();
 
     ({ unmount } = await mountI18n(<NotifyProvider>{page}</NotifyProvider>));
     expect(document.body.textContent).toContain("The page");
@@ -101,6 +105,13 @@ describe("the workspace layout", () => {
     await act(async () => retry!.click());
     // The layout's reads run again.
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("an answer of the wrong shape is not swallowed: the page fails as before", async () => {
+    reads.listProjects.mockRejectedValue(new SyntaxError("bad answer"));
+    await expect(
+      WorkspaceLayout({ params: params(), children: null }),
+    ).rejects.toThrow("bad answer");
   });
 
   it("a projects read that works passes the projects on", async () => {

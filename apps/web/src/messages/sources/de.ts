@@ -125,6 +125,7 @@ export const sourcesDe: Catalog<typeof sourcesEn> = {
       factConnector: "Connector",
       factProject: "Projekt",
       factProjectNone: "Kein Projekt",
+      factProjectUnknown: "Projekte konnten nicht geladen werden",
       doneDescriptionExisting:
         "Die Quelle {name} liest ihre Daten aus {connector}.",
       factLastSync: "Letzte Synchronisierung",

@@ -133,6 +133,8 @@ export const sourcesEn = {
       factConnector: "Connector",
       factProject: "Project",
       factProjectNone: "No project",
+      /** The projects could not be read: the source has one, its name unknown. */
+      factProjectUnknown: "Projects could not be loaded",
       doneDescriptionExisting:
         "The source {name} reads its data from {connector}.",
       factLastSync: "Last sync",

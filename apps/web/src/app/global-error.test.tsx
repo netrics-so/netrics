@@ -118,8 +118,11 @@ describe("global-error", () => {
       // One heading holds both titles; one button says both words.
       const headings = document.querySelectorAll("h1");
       expect(headings).toHaveLength(1);
-      expect(headings[0]!.textContent).toContain(en.title);
-      expect(headings[0]!.textContent).toContain(de.title);
+      // Apart in plain text too (no stylesheet, a reader mode).
+      expect(headings[0]!.textContent).toBe(`${en.title} ${de.title}`);
+      expect(document.body.textContent).toContain(
+        `${en.description} ${de.description}`,
+      );
       const buttons = document.querySelectorAll("button");
       expect(buttons).toHaveLength(1);
       expect(buttons[0]!.textContent).toContain(en.reload);

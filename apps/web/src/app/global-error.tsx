@@ -17,7 +17,8 @@ type Words = keyof typeof EN;
 
 /**
  * One of its texts in English, then in German, each in an element of its
- * own language; `block` puts the German on a line of its own.
+ * own language; `block` puts the German on a line of its own (with a
+ * space between, for a reading without styles).
  */
 function Both({ words, block = false }: { words: Words; block?: boolean }) {
   return (
@@ -25,7 +26,9 @@ function Both({ words, block = false }: { words: Words; block?: boolean }) {
       <span lang="en" className={block ? "block" : undefined}>
         {EN[words]}
       </span>
-      {block ? null : " / "}
+      {/* A space between the blocks, so the two never run together
+          when the stylesheet is missing or the text is read plain. */}
+      {block ? " " : " / "}
       <span lang="de" className={block ? "mt-1 block" : undefined}>
         {DE[words]}
       </span>

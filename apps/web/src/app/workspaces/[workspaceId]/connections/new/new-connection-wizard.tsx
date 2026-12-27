@@ -67,7 +67,7 @@ import {
 } from "@/lib/leave-guard";
 import { oauthOutcomeMessage, parseOAuthOutcome } from "@/lib/oauth-connection";
 import { hasRealSource } from "@/lib/overview";
-import { inProject } from "@/lib/project-scope";
+import { inProject, type ProjectFact } from "@/lib/project-scope";
 import {
   APP_STORE_CONNECT_PROVIDER,
   fieldOfMessage,
@@ -82,8 +82,8 @@ import { useSourcesChanged } from "@/lib/sources-changed";
 /** What the page loaded for `?connection=` (back from the provider, done). */
 export type WizardConnection = {
   connection: ConnectionDetail;
-  /** The project it is in, by name; null for none. */
-  projectName: string | null;
+  /** The project it is in: by name, none, or unknown (the read failed). */
+  project: ProjectFact;
   /** The role may finish its setup (connections:update). */
   canUpdate: boolean;
 };
@@ -753,7 +753,7 @@ export function NewConnectionWizard({
       <StepDone
         connection={active.connection}
         connectorName={doneConnector?.name ?? active.connection.connectorName}
-        projectName={active.projectName}
+        project={active.project}
         count={count}
         fresh={fresh}
       />

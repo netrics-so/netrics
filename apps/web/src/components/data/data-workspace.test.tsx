@@ -99,6 +99,7 @@ async function mount(
     <DataWorkspace
       workspaceId="workspace"
       initial={{ sources: [], preparations: [], models: [] }}
+      projects={[]}
       {...props}
     />,
     locale,

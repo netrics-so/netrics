@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import type { Project } from "@netrics/contracts";
 import { can } from "@netrics/domain";
 
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/lib/api";
 import { workspacePath } from "@/lib/app-nav";
 import { getT } from "@/lib/i18n/server";
+import { projectFact, type ProjectList } from "@/lib/project-scope";
 import { connectorStandings } from "@/lib/sources";
 import { requireRouteAccess } from "@/lib/route-access";
 
@@ -74,9 +76,14 @@ export default async function NewConnectionPage({
       connectionParam
         ? getConnection(forwarded, workspaceId, connectionParam)
         : Promise.resolve(null),
+      // For the Done step's project name only: a failed read leaves it
+      // unknown (null), never "No project" (#1458).
       connectionParam
-        ? listProjects(forwarded, workspaceId).catch(() => ({ projects: [] }))
-        : Promise.resolve({ projects: [] }),
+        ? listProjects(forwarded, workspaceId).then(
+            (read): ProjectList<Project> => read.projects,
+            (): ProjectList<Project> => null,
+          )
+        : null,
     ]);
 
   let connection: WizardConnection | null = null;
@@ -88,10 +95,7 @@ export default async function NewConnectionPage({
       );
     connection = {
       connection: detail.connection,
-      projectName:
-        projects.projects.find(
-          (project) => project.id === detail.connection.projectId,
-        )?.name ?? null,
+      project: projectFact(detail.connection.projectId, projects),
       canUpdate: can(role, "connections:update"),
     };
   }
