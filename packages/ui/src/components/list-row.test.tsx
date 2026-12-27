@@ -24,7 +24,7 @@ describe("ListRow", () => {
     const two = document.querySelector('[data-testid="two"]')!;
     expect(one.getAttribute("aria-current")).toBe("true");
     expect(two.hasAttribute("aria-current")).toBe(false);
-    // The selected ground follows the attribute.
+    // The subtle ground (and the bar) follow the attribute.
     expect(one.className).toContain("aria-[current]:bg-subtle");
   });
 

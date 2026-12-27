@@ -161,7 +161,8 @@ const SLIDES: {
 
 /**
  * Review mode's slides: a press chooses the slide (the current row on
- * the selected ground), the pencil after each row is its own control.
+ * the subtle ground, with the bar), the pencil after each row is its own
+ * control.
  */
 export function ListRowExamples() {
   const t = useT("gallery.editorParts");

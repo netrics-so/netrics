@@ -33,17 +33,18 @@ export type ListRowProps = NativeAttributes & {
 /*
  * A row of a plain list (review mode's slides): a picture, the name and
  * a muted line, with the fill on hover; the current row has the subtle
- * ground and a bar of ink at its start. Its name is its words; an `aria-label` keeps them in
- * their order (WCAG 2.5.3). Native attributes (that label, an `id` to
- * link to) reach the button, or without `onSelect` the row's content.
+ * ground and a bar of ink at its start. Its name is its words; an
+ * `aria-label` keeps them in their order (WCAG 2.5.3). Native
+ * attributes (that label, an `id` to link to) reach the button, or
+ * without `onSelect` the row's content.
  */
 const MAIN = cn(
   "relative flex min-w-0 flex-1 items-center gap-3 rounded-small p-1.5 ps-2.5 text-start text-ink outline-none aria-[current]:bg-subtle",
   // The current row is told by a shape too, not by its faint ground
   // alone (about 1.04:1 on the surface): a bar of ink at its start, in
   // the row's wider start padding, clear of a leading picture (about
-  // 16:1, WCAG 1.4.11). Forced colours replace
-  // grounds; the bar keeps the system's selection colour.
+  // 16:1, WCAG 1.4.11). Forced colours replace grounds; the bar keeps
+  // the system's selection colour.
   "before:absolute before:inset-y-2 before:start-0.5 before:hidden before:w-0.75 before:rounded-full before:bg-ink aria-[current]:before:block",
   "forced-colors:before:[forced-color-adjust:none] forced-colors:before:bg-system-selected",
 );
