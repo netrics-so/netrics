@@ -875,12 +875,17 @@ applied by the same hourly maintenance through the owner-role
 
 Process logs go to stdout and are not stored in the database; their retention
 is set where they are collected (the hosting platform, or a self-hoster's log
-driver). A request's log line holds its path and its query's parameter names,
-every query value replaced by `[redacted]`, and the token segment of a
+driver). A request's log line holds its path (without the scheme and host of
+an absolute-form URL, and without empty segments) and its query's parameter
+names, every query value replaced by `[redacted]`, and the token segment of a
 password reset link (`/api/auth/reset-password/<token>`) and of an
-invitation (`/v1/invitations/<token>`) replaced too
-(`apps/server/src/log-serializers.ts`). The mailer's lines name the kind of
-mail and the SMTP error code, never the recipient.
+invitation (`/v1/invitations/<token>`) replaced too; a URL whose path cannot
+be read is logged as `[unparseable]` (`apps/server/src/log-serializers.ts`).
+With SMTP configured, a failed delivery's line names the kind of mail and the
+SMTP error code, command and reply code; without SMTP outside development,
+the "SMTP not configured" line names the kind of mail. Neither names the
+recipient. Only the development mailer (`NODE_ENV=development` without SMTP)
+logs each mail's recipient and link, so they can be clicked locally.
 
 ### Derived metrics
 
