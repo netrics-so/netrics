@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import {
   bootstrapRequestSchema,
@@ -10,6 +11,7 @@ import {
   deviceTileStatusSchema,
   metricPeriodSchema,
   metricQueryRequestSchema,
+  preparationPreviewResponseSchema,
   storeTemplateInstallListSchema,
   healthLiveResponseSchema,
   healthReadyResponseSchema,
@@ -357,5 +359,72 @@ describe("store-template installs with an unreadable update (#1306)", () => {
         installs: [{ ...install, unreadable: false }],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("the preparation preview's per-step rejected rows (#1182)", () => {
+  const output = {
+    fields: [],
+    rows: [{ amount: null }],
+    truncated: false,
+    rowCount: 1,
+    offset: 0,
+  };
+  it("the preview without the per-step fields still parses", () => {
+    // As a server before #1182 answers it.
+    const preview = preparationPreviewResponseSchema.parse({
+      outputs: { cast: output },
+      warnings: [],
+      rejectedRows: 1,
+    });
+    expect(preview.outputs.cast).not.toHaveProperty("rejectedRows");
+    expect(preview.outputs.cast).not.toHaveProperty("rejectedExamples");
+  });
+  it("a cast step that rejected rows reports its count and up to 5 examples", () => {
+    const step = {
+      ...output,
+      rejectedRows: 7,
+      rejectedExamples: ["n/a", "twelve", "-", "?", "1,2,3"],
+    };
+    const preview = preparationPreviewResponseSchema.parse({
+      outputs: { cast: step },
+      warnings: [],
+      rejectedRows: 7,
+    });
+    expect(preview.outputs.cast).toMatchObject({
+      rejectedRows: 7,
+      rejectedExamples: ["n/a", "twelve", "-", "?", "1,2,3"],
+    });
+    for (const wrong of [
+      { rejectedExamples: [...step.rejectedExamples, "sixth"] },
+      { rejectedExamples: ["x".repeat(121)] },
+      { rejectedRows: -1 },
+    ])
+      expect(
+        preparationPreviewResponseSchema.safeParse({
+          outputs: { cast: { ...step, ...wrong } },
+          warnings: [],
+          rejectedRows: 7,
+        }).success,
+      ).toBe(false);
+  });
+  it("a client built before #1182 reads a preview with them, ignoring them", () => {
+    // The schema an earlier web app parses with: the same entry without
+    // the per-step fields. Not strict, so it passes them over.
+    const entry = preparationPreviewResponseSchema.shape.outputs.valueType;
+    const earlier = preparationPreviewResponseSchema.extend({
+      outputs: z.record(
+        z.string(),
+        entry.omit({ rejectedRows: true, rejectedExamples: true }),
+      ),
+    });
+    const preview = earlier.parse({
+      outputs: {
+        cast: { ...output, rejectedRows: 1, rejectedExamples: ["n/a"] },
+      },
+      warnings: [],
+      rejectedRows: 1,
+    });
+    expect(preview.outputs.cast).toEqual(output);
   });
 });

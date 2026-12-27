@@ -124,7 +124,7 @@ import {
 
 import { resolveThemeTokens } from "../themes/service.js";
 import {
-  lockModelsForMappings,
+  lockMappedModels,
   lockPreparationsForTables,
 } from "../data/service.js";
 import { compareBindingProblem } from "./compare-measure.js";
@@ -1422,10 +1422,10 @@ async function validateDataBindings(
     const ids = new Set(filters.map((filter) => filter.id));
     if (ids.size !== filters.length)
       return fail(400, "dashboard_filter_ids_not_unique");
-    // Mappings name models without a foreign key: a model delete runs
-    // entirely before or after these checks (#671).
-    if (filters.some((filter) => filter.mappings.length))
-      await lockModelsForMappings(tx);
+    // Mappings name models without a foreign key: the mapped models are
+    // locked as a key would lock them, so a model delete runs entirely
+    // before or after these checks (#671, #1146).
+    await lockMappedModels(tx, workspaceId, mappedModelIds(filters));
     // Table bindings and table mappings name preparations' outputs without
     // a foreign key: a preparation delete likewise runs entirely before or
     // after this save (#947).

@@ -21,11 +21,13 @@ import {
   DatasetStoreError,
   deleteDashboard,
   findDashboard,
+  hasSqlstate,
   insertAuditEvent,
   retryOnSerializationFailure,
   schema,
   withWorkspace,
   type Database,
+  type TableLocks,
   type Transaction,
   notDraftConnection,
   rethrowWorkspaceGone,
@@ -253,6 +255,67 @@ function readableUpdate(row: { drafts: unknown; dashboards: unknown }) {
     storedDashboardsSchema.safeParse(row.dashboards).success
   );
 }
+/**
+ * Applies and app scope changes run one at a time, across workspaces
+ * (#1322). Each is one serializable transaction of hundreds of statements
+ * (a second or more on a busy database), and those of different workspaces
+ * read and write the same small relations, so SSI cancelled all but one
+ * of those that ran together, round after round, until a request's retry
+ * budget (8 s) ran out: an apply with no concurrent change of its own
+ * answered 409 version_conflict. Measured locally: four applies at once,
+ * retries off, all four cancelled; 32 in rounds of four took 383 s with
+ * only a longer retry budget, 274 s with this lock.
+ *
+ * The lock is SHARE UPDATE EXCLUSIVE on data_template_updates, taken
+ * before the snapshot (a lock taken after it leaves the waiter's snapshot
+ * older than the holder's commit). It conflicts with itself (and
+ * VACUUM/ANALYZE of that table), not with reads or writes, and not with
+ * the install lock (INSTALL_LOCK): a running install never stalls another
+ * workspace's apply (#604), and installs never queue behind applies.
+ * Taken first, before any other lock, so it adds no deadlock. A wait past
+ * its timeout answers 409 version_conflict, as an install's does.
+ *
+ * It is one lock for every workspace, so it is never held across a wait
+ * that another workspace's work could not end (applyUnderLock): an apply
+ * first waits for its own install's lock outside it, and holding it, takes
+ * the install's lock only if it is free and waits for any other lock at
+ * most APPLY_INNER_LOCK_TIMEOUT_MS, else gives the lock back and queues
+ * again. Lock order: (install lock, waited for and let go), APPLY_LOCK,
+ * the install's lock (tried), then rows. Capacity is global, a deliberate
+ * choice: applies run one at a time across workspaces, so a burst of
+ * applies longer than the 60 s timeout in total (about seven of 8.5 s
+ * each on a busy database) answers 409 for the last of them.
+ */
+const APPLY_LOCK = {
+  tables: [schema.dataTemplateUpdates],
+  mode: "share update exclusive",
+  timeoutMs: 60_000,
+} satisfies TableLocks;
+/**
+ * The retries of an apply or a scope change: an install of another
+ * workspace still runs beside it and SSI may cancel either. Longer than a
+ * request's default budget, since one attempt takes seconds under load.
+ * The budget only stops new attempts: one that starts near its end may
+ * still wait up to APPLY_LOCK's 60 s and then run, so the worst case for
+ * a request is about 30 s + 60 s + one attempt before it answers.
+ */
+const APPLY_RETRY = { attempts: 30, budgetMs: 30_000 } as const;
+/**
+ * The longest an apply holding APPLY_LOCK waits for any lock of its own
+ * workspace (a row another request holds) before it gives APPLY_LOCK back
+ * and queues again.
+ */
+const APPLY_INNER_LOCK_TIMEOUT_MS = 5_000;
+/**
+ * An apply holding APPLY_LOCK found its install's lock taken, or waited
+ * past APPLY_INNER_LOCK_TIMEOUT_MS for a lock: retried (APPLY_RETRY), and
+ * 409 version_conflict once the retries run out.
+ */
+class InstallBusy extends Error {
+  constructor() {
+    super("store_template_install_busy");
+  }
+}
 /** Told by the list of installs when an update row does not read. */
 type OnUnreadable = () => void;
 
@@ -436,6 +499,8 @@ const dashboardWidgetRef = (key: string, widgetKey: string) =>
 export interface TemplateFamily {
   id: string;
   parseInputs(value: unknown): StoreTemplateInputs;
+  /** Reads an install's stored result (throws a ZodError when it does not). */
+  parseResult(value: unknown): unknown;
   withSourceDatasets(
     tx: Transaction,
     workspaceId: string,
@@ -473,6 +538,26 @@ export function createStoreTemplateUpdateService(deps: {
       family
         ? family.parseInputs(value)
         : (storeTemplateInputsSchema.parse(value) as StoreTemplateInputs);
+  /**
+   * Whether an install's own stored inputs and result read (#1495): the
+   * jsonb columns have no check. Only the list of installs asks, as it
+   * does of update rows (readableUpdate).
+   */
+  function readableInstall(install: {
+    inputs: unknown;
+    result: unknown;
+  }): boolean {
+    try {
+      if (install.inputs !== null) parseInputs(install.inputs);
+      if (family) family.parseResult(install.result);
+      else storeTemplateResultSchema.parse(install.result);
+      return true;
+    } catch (error) {
+      rethrowWorkspaceGone(error);
+      if (error instanceof z.ZodError) return false;
+      throw error;
+    }
+  }
 
   async function installRow(
     tx: Transaction,
@@ -2195,6 +2280,73 @@ export function createStoreTemplateUpdateService(deps: {
   }
 
   /**
+   * Runs `write` in one serializable transaction under APPLY_LOCK and the
+   * install's lock, without holding APPLY_LOCK across an unbounded wait
+   * (see APPLY_LOCK): an apply's and a scope change's transaction.
+   */
+  async function applyUnderLock(
+    actor: Actor,
+    requestId: string,
+    write: (tx: Transaction) => Promise<StoreTemplateUpdate>,
+  ): Promise<StoreTemplateUpdate> {
+    const session = {
+      workspaceId: actor.workspaceId,
+      userId: actor.callerId,
+    };
+    try {
+      return await retryOnSerializationFailure(
+        async () => {
+          // Wait for the install outside APPLY_LOCK: let go at once.
+          await withWorkspace(deps.db, session, (tx) =>
+            lockInstall(tx, actor.workspaceId, requestId),
+          );
+          return withWorkspace(
+            deps.db,
+            session,
+            async (tx) => {
+              try {
+                await tx.execute(
+                  sql.raw(
+                    `set local lock_timeout = '${APPLY_INNER_LOCK_TIMEOUT_MS}ms'`,
+                  ),
+                );
+                const [row] = await tx.execute<{ locked: boolean }>(
+                  sql`select pg_try_advisory_xact_lock(hashtext('netrics.store_template'),hashtext(${actor.workspaceId + ":" + requestId})) as locked`,
+                );
+                if (!row?.locked) throw new InstallBusy();
+                return await write(tx);
+              } catch (error) {
+                rethrowWorkspaceGone(error);
+                // A lock of this workspace not granted in time.
+                if (hasSqlstate(error, "55P03")) throw new InstallBusy();
+                throw error;
+              }
+            },
+            { isolationLevel: "serializable", lockTables: APPLY_LOCK },
+          );
+        },
+        {
+          ...APPLY_RETRY,
+          retryable: (error, index) =>
+            error instanceof InstallBusy ||
+            isRetryableDataConflict(error, index),
+        },
+      );
+    } catch (error) {
+      // APPLY_LOCK's own wait past its timeout is a 55P03 too: busy.
+      if (
+        error instanceof InstallBusy ||
+        isDataConflict(error) ||
+        hasSqlstate(error, "55P03")
+      )
+        reject("version_conflict", 409);
+      if (error instanceof DatasetStoreError)
+        throw new DataServiceError(error.code, datasetStoreStatus(error.code));
+      throw error;
+    }
+  }
+
+  /**
    * The update and its dashboard entry under the install's lock, or 404
    * store_template_update_not_found (another workspace's id included).
    */
@@ -3134,6 +3286,7 @@ export function createStoreTemplateUpdateService(deps: {
      * every conflict and proposed removal; one serializable transaction
      * under the install's lock, so a second or concurrent apply of the same
      * plan finds the basis changed (store_update_stale).
+     * Applies queue behind each other (APPLY_LOCK, #1322).
      */
     async apply(
       actor: Actor,
@@ -3141,32 +3294,9 @@ export function createStoreTemplateUpdateService(deps: {
       body: StoreTemplateApplyRequest,
     ): Promise<StoreTemplateUpdate> {
       await prefetchIcons(actor, requestId);
-      try {
-        return await retryOnSerializationFailure(
-          () =>
-            withWorkspace(
-              deps.db,
-              { workspaceId: actor.workspaceId, userId: actor.callerId },
-              async (tx) => {
-                // The install's lock (lockInstall).
-                await tx.execute(
-                  sql`select pg_advisory_xact_lock(hashtext('netrics.store_template'),hashtext(${actor.workspaceId + ":" + requestId}))`,
-                );
-                return writeUpdate(tx, actor, requestId, body);
-              },
-              { isolationLevel: "serializable" },
-            ),
-          { retryable: isRetryableDataConflict },
-        );
-      } catch (error) {
-        if (isDataConflict(error)) reject("version_conflict", 409);
-        if (error instanceof DatasetStoreError)
-          throw new DataServiceError(
-            error.code,
-            datasetStoreStatus(error.code),
-          );
-        throw error;
-      }
+      return applyUnderLock(actor, requestId, (tx) =>
+        writeUpdate(tx, actor, requestId, body),
+      );
     },
     /** The connections and app scope an install is built from. */
     scope(actor: Actor, requestId: string): Promise<StoreTemplateScope> {
@@ -3248,7 +3378,8 @@ export function createStoreTemplateUpdateService(deps: {
      * Changes an install's app scope like an update (apply): drafts for the
      * data the scope derives, the new connections' sources registered,
      * removed connections' records detached, the dashboard's app filter
-     * through the updated copy; the stored inputs follow.
+     * through the updated copy; the stored inputs follow. Queues with
+     * the applies (APPLY_LOCK, #1322).
      */
     async changeScope(
       actor: Actor,
@@ -3259,35 +3390,15 @@ export function createStoreTemplateUpdateService(deps: {
         connections: body.connections,
         appScope: body.appScope,
       });
-      try {
-        return await retryOnSerializationFailure(
-          () =>
-            withWorkspace(
-              deps.db,
-              { workspaceId: actor.workspaceId, userId: actor.callerId },
-              async (tx) => {
-                await lockInstall(tx, actor.workspaceId, requestId);
-                return writeUpdate(
-                  tx,
-                  actor,
-                  requestId,
-                  { basis: body.basis, decisions: body.decisions ?? [] },
-                  { connections: body.connections, appScope: body.appScope },
-                );
-              },
-              { isolationLevel: "serializable" },
-            ),
-          { retryable: isRetryableDataConflict },
-        );
-      } catch (error) {
-        if (isDataConflict(error)) reject("version_conflict", 409);
-        if (error instanceof DatasetStoreError)
-          throw new DataServiceError(
-            error.code,
-            datasetStoreStatus(error.code),
-          );
-        throw error;
-      }
+      return applyUnderLock(actor, requestId, (tx) =>
+        writeUpdate(
+          tx,
+          actor,
+          requestId,
+          { basis: body.basis, decisions: body.decisions ?? [] },
+          { connections: body.connections, appScope: body.appScope },
+        ),
+      );
     },
     list(actor: Actor): Promise<StoreTemplateInstallList> {
       return withWorkspace(
@@ -3319,6 +3430,44 @@ export function createStoreTemplateUpdateService(deps: {
               live
                 .filter((row) => row.kind === kind)
                 .map((row) => row.recordId);
+            const dashboardName = async () => {
+              const dashboardId = idsOf("dashboard")[0];
+              const [dashboard] = dashboardId
+                ? await tx
+                    .select({ name: schema.dashboards.name })
+                    .from(schema.dashboards)
+                    .where(
+                      and(
+                        eq(schema.dashboards.workspaceId, actor.workspaceId),
+                        eq(schema.dashboards.id, dashboardId),
+                      ),
+                    )
+                : [];
+              return dashboard?.name;
+            };
+            // Its own stored inputs or result in a shape this server cannot
+            // read (#1495): one entry that says so, its baseline
+            // unavailable, nothing of the stored content; the other
+            // installs as usual.
+            if (!readableInstall(install)) {
+              result.push({
+                requestId: install.requestId,
+                name: (await dashboardName()) ?? "",
+                templateVersion: install.templateVersion,
+                latestVersion: template.version,
+                updateAvailable: false,
+                newerVersion: false,
+                summary: null,
+                error: "store_template_baseline_unavailable",
+                dashboardIds: idsOf("dashboard"),
+                modelIds: idsOf("model"),
+                preparationIds: idsOf("preparation"),
+                openUpdate: null,
+                lastUpdate: null,
+                unreadable: true,
+              });
+              continue;
+            }
             const computed = (await updateCandidate(
               tx,
               actor.workspaceId,
@@ -3341,18 +3490,7 @@ export function createStoreTemplateUpdateService(deps: {
             const updateAvailable =
               computed === null ||
               (computed !== undefined && changesAnything(computed.records));
-            const dashboardId = idsOf("dashboard")[0];
-            const [dashboard] = dashboardId
-              ? await tx
-                  .select({ name: schema.dashboards.name })
-                  .from(schema.dashboards)
-                  .where(
-                    and(
-                      eq(schema.dashboards.workspaceId, actor.workspaceId),
-                      eq(schema.dashboards.id, dashboardId),
-                    ),
-                  )
-              : [];
+            const name = await dashboardName();
             const inputs = install.inputs as StoreTemplateInputs | null;
             // One unreadable update row leaves this install without its
             // updates; the other installs are listed as usual (#1306).
@@ -3368,7 +3506,7 @@ export function createStoreTemplateUpdateService(deps: {
             );
             result.push({
               requestId: install.requestId,
-              name: dashboard?.name ?? inputs?.name ?? "",
+              name: name ?? inputs?.name ?? "",
               templateVersion: computed
                 ? builtFrom(install, rows, computed.records)
                 : install.templateVersion,

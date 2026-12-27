@@ -1796,6 +1796,41 @@ describe("measure source health through preparations (#721)", () => {
     ]);
   });
 
+  it("source connections come in a fixed order whatever the insert order (#1054)", async () => {
+    // Inserted out of order, two of them under one name: by name, then id.
+    const zulu = await connection("Zulu"),
+      alpha = await connection("Alpha"),
+      mike = await connection("Mike"),
+      twin = await connection("Alpha");
+    const id = await viewsModel("Ordered", {
+      direct: [views(zulu), views(alpha), views(mike), views(twin)],
+    });
+    const dashboardId = await dashboardWith("Ordered sources");
+    await widget(dashboardId, await slideOf(dashboardId, 0), {
+      type: "measure",
+      title: "Ordered",
+      x: 0,
+      y: 0,
+      model_id: id,
+      model_binding: {
+        modelId: id,
+        measureIds: ["views"],
+        groupBy: [],
+        exclusions: [],
+      },
+      options: { view: "value", limit: 20 },
+    });
+    const data = byLabel(
+      deviceDashboardV2ResponseSchema.parse(await v2(dashboardId)),
+      "Ordered",
+    ).data as { sourceHealth?: { connectionId: string }[] };
+    expect(data.sourceHealth?.map((entry) => entry.connectionId)).toEqual([
+      ...[alpha, twin].sort(),
+      mike,
+      zulu,
+    ]);
+  });
+
   it("follows the preparations a release depends on, as freshness does", async () => {
     const data = (await both())("Prepared only");
     expect(data.sourceHealth).toEqual([

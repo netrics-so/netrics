@@ -393,7 +393,7 @@ describe("ProductsList", () => {
 
 describe("rowWords", () => {
   const t = webTranslator("en", "developerProducts.lastChange");
-  it("an update that met version_conflict twice says so, with its way forward", () => {
+  it("an update refused with version_conflict says so, with its way forward", () => {
     expect(
       rowWords(
         {

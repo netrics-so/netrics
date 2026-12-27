@@ -30,7 +30,7 @@ import { createDataService } from "./service.js";
 // the item, naming it; otherwise gone with every version and draft. Scoped
 // to the caller's workspace and to owners and admins.
 
-let app: FastifyInstance, db: Database, admin: postgres.Sql;
+let app: FastifyInstance, db: Database, admin: postgres.Sql, adminUrl: string;
 let owner: string, otherOwner: string, editor: string;
 let workspaceId: string, otherWorkspaceId: string;
 
@@ -153,35 +153,50 @@ async function preparation(
   return id;
 }
 
-async function model(cookie: string, name: string, datasetId: string) {
-  const saved = await call("POST", "/data/models", cookie, {
-    name,
-    definition: {
-      version: 1,
-      datasets: [datasetId],
-      relationships: [],
-      dimensions: [{ id: "label", name: "Label", datasetId, fieldId: "id" }],
-      measures: [
-        {
-          id: "spend",
-          name: "Spend",
-          kind: "aggregate",
-          datasetId,
-          aggregate: {
+async function model(
+  cookie: string,
+  name: string,
+  datasetId: string,
+  workspace = workspaceId,
+) {
+  const saved = await call(
+    "POST",
+    "/data/models",
+    cookie,
+    {
+      name,
+      definition: {
+        version: 1,
+        datasets: [datasetId],
+        relationships: [],
+        dimensions: [{ id: "label", name: "Label", datasetId, fieldId: "id" }],
+        measures: [
+          {
             id: "spend",
             name: "Spend",
-            op: "sum",
-            fieldId: "amount",
+            kind: "aggregate",
+            datasetId,
+            aggregate: {
+              id: "spend",
+              name: "Spend",
+              op: "sum",
+              fieldId: "amount",
+            },
           },
-        },
-      ],
+        ],
+      },
     },
-  });
+    workspace,
+  );
   expect(saved.statusCode, saved.body).toBe(200);
   const id = modelResponseSchema.parse(saved.json()).model.id;
-  const published = await call("POST", `/data/models/${id}/publish`, cookie, {
-    version: 1,
-  });
+  const published = await call(
+    "POST",
+    `/data/models/${id}/publish`,
+    cookie,
+    { version: 1 },
+    workspace,
+  );
   expect(published.statusCode, published.body).toBe(200);
   return id;
 }
@@ -239,7 +254,8 @@ beforeAll(async () => {
     WEB_ORIGIN: "http://localhost:3000",
   });
   db = createDatabase(test.appUrl);
-  admin = postgres(test.adminUrl, { max: 1, onnotice: () => undefined });
+  adminUrl = test.adminUrl;
+  admin = postgres(adminUrl, { max: 1, onnotice: () => undefined });
   app = await buildApp(config, {
     db,
     authService: createAuthService(config, db, {
@@ -576,10 +592,11 @@ describe("a model delete racing a dashboard save (#671)", () => {
     );
     expect(saved.statusCode, saved.body).toBe(200);
     const board = saved.json().dashboard.id as string;
-    // The save holds the lock it takes before checking mappings, and
-    // writes the mapping after the delete started.
+    // The save holds the lock it takes on the model before checking its
+    // mappings (lockMappedModels), and writes the mapping after the delete
+    // started.
     const deleted = await whileHolding(
-      (sql) => sql`lock table data_models in row exclusive mode`,
+      (sql) => sql`select id from data_models where id = ${m} for key share`,
       () => call("DELETE", `/data/models/${m}`, owner),
       (sql) => sql`update dashboards
         set data_filters = replace(data_filters::text, ${other}, ${m})::jsonb
@@ -593,11 +610,9 @@ describe("a model delete racing a dashboard save (#671)", () => {
 
   it("makes a save wait for a delete in flight, then refuses the mapping", async () => {
     const m = await model(owner, "Going", await source(owner));
+    // The delete holds the model's row until it commits.
     const saved = await whileHolding(
-      async (sql) => {
-        await sql`lock table data_models in share row exclusive mode`;
-        await sql`delete from data_models where id = ${m}`;
-      },
+      (sql) => sql`delete from data_models where id = ${m}`,
       () => call("POST", "/dashboards", owner, filterBody("Too late", m)),
     );
     expect(saved.statusCode, saved.body).toBe(400);
@@ -640,8 +655,8 @@ describe("a model delete racing a dashboard save (#671)", () => {
   });
 });
 
-describe("the model delete lock (#671)", () => {
-  it("refuses to run where it could not lock before the snapshot", async () => {
+describe("the model delete lock (#671, #1146)", () => {
+  it("refuses to run in a caller's transaction or a batch", async () => {
     const m = await model(owner, "Locked out", await source(owner));
     const [me] =
       await admin`select id from users where email = 'delete-owner@example.com'`;
@@ -650,8 +665,7 @@ describe("the model delete lock (#671)", () => {
       callerId: me!.id as string,
       role: "owner" as const,
     };
-    const message =
-      "table locks before the snapshot need a transaction of their own";
+    const message = "a model delete needs a transaction of its own";
     const attempt = (run: () => Promise<void>) =>
       run().then(
         () => "deleted",
@@ -673,6 +687,61 @@ describe("the model delete lock (#671)", () => {
       ),
     ).toBe(message);
     expect(await count("data_models", "id", m)).toBe(1);
+  });
+});
+
+describe("deleting a model under load (#1146)", () => {
+  it("answers without try again while other workspaces write models and a sync runs", async () => {
+    const m = await model(owner, "Deleted under load", await source(owner));
+    const elsewhere = await model(
+      otherOwner,
+      "Elsewhere",
+      await source(otherOwner, otherWorkspaceId),
+      otherWorkspaceId,
+    );
+    // Gates, each an open transaction until the delete answered: a model
+    // save in flight in another workspace (it holds its row and the lock
+    // every write of data_models takes), and a sync of this workspace's
+    // data (its ingestion lock).
+    const raw = postgres(adminUrl, { max: 2, onnotice: () => undefined });
+    let release!: () => void;
+    const released = new Promise<void>((done) => (release = done));
+    const held: Promise<unknown>[] = [];
+    const holding = (
+      work: (sql: postgres.TransactionSql) => Promise<unknown>,
+    ) =>
+      new Promise<void>((started) => {
+        held.push(
+          raw.begin(async (sql) => {
+            await work(sql);
+            started();
+            await released;
+          }),
+        );
+      });
+    try {
+      await holding(
+        (sql) => sql`update data_models set name = name
+          where id = ${elsewhere}`,
+      );
+      await holding(
+        (sql) =>
+          sql`select pg_advisory_xact_lock(hashtextextended(${workspaceId}::uuid::text, 440))`,
+      );
+      // A delete that waited for a gate would wait until this deadline.
+      const answer = await Promise.race([
+        call("DELETE", `/data/models/${m}`, owner).then(
+          (response) => response.statusCode,
+        ),
+        pause(30_000).then(() => "still waiting"),
+      ]);
+      expect(answer).toBe(204);
+      expect(await count("data_models", "id", m)).toBe(0);
+    } finally {
+      release();
+      await Promise.all(held);
+      await raw.end({ timeout: 5 });
+    }
   });
 });
 

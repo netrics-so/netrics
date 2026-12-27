@@ -259,8 +259,7 @@ export const dashboardsEn = {
         "The update touches a draft of yours that is not published; review it there.",
       decisions: "The update needs a decision from you.",
       stopped: "The update stopped before the end.",
-      conflict:
-        "The update could not be applied twice in a row; open it to try again.",
+      conflict: "The update could not be applied; open it to try again.",
     },
     decision: {
       one: "{install}: the dashboard update needs you",

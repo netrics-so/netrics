@@ -750,6 +750,49 @@ export const CAST_FAILURE_CODES: ReadonlySet<string> = new Set([
   "data_string_required",
 ]);
 
+/** Examples a cast step keeps of the texts it rejected (#1182). */
+export const REJECTED_EXAMPLES = 5;
+/** UTF-16 units an example keeps; a longer text is cut and ends in "…". */
+export const REJECTED_EXAMPLE_LENGTH = 120;
+/**
+ * The rows one cast step rejected (stored empty, "Use an empty value"):
+ * how many, and the first different texts it could not read, shortened.
+ * The caller's own data: shown to them, never logged.
+ */
+export interface RejectedRows {
+  rows: number;
+  examples: string[];
+}
+function rejectStep(
+  steps: Record<string, RejectedRows>,
+  nodeId: string,
+  value: unknown,
+) {
+  const step = (steps[nodeId] ??= { rows: 0, examples: [] });
+  step.rows++;
+  if (step.examples.length >= REJECTED_EXAMPLES) return;
+  const text =
+    typeof value === "string"
+      ? value
+      : (JSON.stringify(value) ?? String(value));
+  if (!step.examples.includes(shortened(text)))
+    step.examples.push(shortened(text));
+}
+/**
+ * `text` within REJECTED_EXAMPLE_LENGTH UTF-16 units, the unit the
+ * contract's limit counts (string length): a longer text is cut before a
+ * whole character (never inside a surrogate pair) and ends in "…".
+ */
+function shortened(text: string): string {
+  if (text.length <= REJECTED_EXAMPLE_LENGTH) return text;
+  let cut = "";
+  for (const character of text) {
+    if (cut.length + character.length > REJECTED_EXAMPLE_LENGTH - 1) break;
+    cut += character;
+  }
+  return cut + "…";
+}
+
 export function executePreparation(
   graph: PreparationGraph,
   sources: ReadonlyMap<string, DataTable>,
@@ -773,6 +816,8 @@ export function executePreparation(
   const done = new Map<string, DataTable>(),
     visiting = new Set<string>();
   let rejectedRows = 0;
+  /** Each cast step's own rejected rows, with the first texts (#1182). */
+  const rejectedBySteps: Record<string, RejectedRows> = {};
   /**
    * Columns of a step's output whose values are group averages with their
    * one rounding deferred (#759): each value is at most half a unit in the
@@ -1125,6 +1170,7 @@ export function executePreparation(
               );
             if (!conversion) throw error;
             rejectedRows++;
+            rejectStep(rejectedBySteps, node.id, row[node.fieldId]);
             return { ...row, [node.fieldId]: null };
           }
         });
@@ -1259,5 +1305,6 @@ export function executePreparation(
     operations: budget.operations,
     warnings: [...budget.warnings],
     rejectedRows,
+    rejectedBySteps,
   };
 }
