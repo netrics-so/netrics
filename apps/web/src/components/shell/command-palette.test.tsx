@@ -121,7 +121,7 @@ async function open(
 }
 
 /** Until the palette has settled (lib/i18n/test-render: a condition). */
-const settle = () => settled();
+const settle = async () => expect(await settled()).toBe(true);
 
 const input = () =>
   document.querySelector<HTMLInputElement>('[data-slot="command-input"]')!;

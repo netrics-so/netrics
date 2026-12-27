@@ -83,10 +83,12 @@ function frame(): Promise<void> {
  * `data-ending-style`), after at least two frames. A condition, not a
  * fixed sleep: effects, focus moves (Base UI's run in a frame) and open
  * transitions are done when it returns. Bounded by `limit` frames for a
- * page that keeps changing (a clock); the test's own assertions then
- * tell what did not happen.
+ * page that keeps changing (a clock): then it returns false, having
+ * waited that long. A test that relies on the page settling asserts the
+ * result (`expect(await settled()).toBe(true)`); one whose page animates
+ * for ever waits on a condition of its own instead.
  */
-export async function settled(limit = 40): Promise<void> {
+export async function settled(limit = 40): Promise<boolean> {
   let changed = false;
   const observer = new MutationObserver(() => {
     changed = true;
@@ -107,9 +109,10 @@ export async function settled(limit = 40): Promise<void> {
         document.querySelector("[data-starting-style], [data-ending-style]") !==
         null;
       if (i > 0 && !changed && !moving && focus === document.activeElement)
-        return;
+        return true;
       changed = false;
     }
+    return false;
   } finally {
     observer.disconnect();
   }

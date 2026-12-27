@@ -86,7 +86,7 @@ const row = (name: string) =>
   )!;
 
 /** Until the switcher has settled (lib/i18n/test-render: a condition). */
-const settle = () => settled();
+const settle = async () => expect(await settled()).toBe(true);
 
 let notices: NoticeView;
 function NoticeProbe() {

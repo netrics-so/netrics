@@ -125,7 +125,7 @@ async function open() {
     </NotifyProvider>,
   ));
   await act(async () => palette.openPalette());
-  await settled();
+  expect(await settled()).toBe(true);
 }
 
 const t = shellEn.shell.palette;
@@ -149,13 +149,13 @@ describe("ShellPalette", () => {
       media.wide = false;
       for (const listener of [...media.listeners]) listener();
     });
-    await settled();
+    expect(await settled()).toBe(true);
     expect(labels()).not.toContain(t.actions.minimizeMenu);
     await act(async () => {
       media.wide = true;
       for (const listener of [...media.listeners]) listener();
     });
-    await settled();
+    expect(await settled()).toBe(true);
     expect(labels()).toContain(t.actions.minimizeMenu);
   });
 
@@ -165,7 +165,7 @@ describe("ShellPalette", () => {
     expect(before).toBeGreaterThan(0);
     await act(async () => rerender());
     await act(async () => rerender());
-    await settled();
+    expect(await settled()).toBe(true);
     expect(built.count).toBe(before);
   });
 });

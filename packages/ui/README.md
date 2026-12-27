@@ -77,7 +77,9 @@ around the canvas do.
   marked `data-announcer` (`ANNOUNCER` from `lib/inert-outside.ts`; the
   notices' two regions, `BusyLive`, the Studio's). Any other live region
   of the page behind is inert like the rest: it may hold controls, and
-  what it says belongs to that page. Each element counts the layers
+  what it says belongs to that page, so a page's own status line (the
+  Studio bar's save state, a table's count) is not heard while a layer
+  is open; do not mark such a region `data-announcer`. Each element counts the layers
   that made it inert; it is released when the last one closes, in any
   order, and on unmount; one outside the app's root too.
 - Known limit: the visible notice bar (and its actions, Undo, a link)
@@ -293,6 +295,11 @@ compact StatTileGroup, below 720 px), and the `review:` variant (with
 where an editor that needs room (the Studio) shows its review mode
 instead; `EDITING_QUERY` and `REVIEW_HEIGHT` in `src/lib/breakpoints.ts`
 are the same window for behaviour (`matchMedia`).
+
+Raw pixel sizes left in the shell, a stated limit: 13 px text (the
+Type row above) and the menu edge toggle's `left-[9.5px]` (a line
+through the middle of its 18 px circle, between the spacing scale's
+quarter steps). The rest of its spacing is on the scale.
 
 Text contrast is at least 4.5:1 in both themes; `tokens.test.ts` checks
 the pairs. A token change is a change to every screen: run the visual
@@ -1486,7 +1493,15 @@ sees:
   the work is gone; to an earlier entry of the same page the work is
   still shown, and with the Navigation API the next Back asks (without
   it, the next untouched Back leaves without a question, and a Forward
-  press after such a jump can do nothing).
+  press after such a jump can do nothing). Where the refused jump lands
+  on a state of the page that does not show the work (another tab), the
+  entry armed there is taken back as the work's guard goes, so no Back
+  shows the same view twice. Tested in Chromium only: whether Safari
+  and Firefox make such a jump cancelable is not tested (where they do
+  not, the jump takes the path above), and the journey makes the jump
+  with Chromium's DevTools protocol (`Page.navigateToHistoryEntry`), a
+  stand-in for a long press on Back whose user activation is assumed
+  to be the same.
 - Without the Navigation API, a Leave whose traversal takes over
   500 ms also runs `onLeaveInPlace`, and the reader lands one entry
   further back.
