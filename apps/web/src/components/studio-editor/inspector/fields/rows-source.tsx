@@ -66,7 +66,7 @@ import { TableVersionField } from "./table-version";
 import {
   usePersonalConfirmation,
   useRowsColumnChecks,
-} from "./use-rows-consent";
+} from "../../shared/use-rows-consent";
 import { WidgetFilterField } from "./widget-filter";
 
 type CatalogModel = PublishedModelCatalog["models"][number];

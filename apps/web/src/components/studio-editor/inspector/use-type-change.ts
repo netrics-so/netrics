@@ -1,12 +1,12 @@
 "use client";
-import { useRowsWidgetConsent } from "./fields/use-rows-consent";
+import { useRowsWidgetConsent } from "../shared/use-rows-consent";
 import { requestSequence } from "@/lib/studio-rows";
 import { addedMappings } from "@/lib/studio-tables";
 import { useEffect, useRef, useState } from "react";
 import { WIDGET_TYPES } from "@netrics/domain";
 import { useLocale } from "@/lib/i18n/client";
 import { convertWidget } from "@/lib/studio-inspector";
-import { reviewConnectionIds } from "./fields/review-fields";
+import { reviewConnectionIds } from "../shared/review-connections";
 import type { WidgetPanelProps } from "./fields/widget-fields-props";
 
 /**

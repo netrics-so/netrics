@@ -1,5 +1,5 @@
 "use client";
-import { useRowsWidgetConsent } from "../inspector/fields/use-rows-consent";
+import { useRowsWidgetConsent } from "../shared/use-rows-consent";
 import { addedMappings, type AddedMapping } from "@/lib/studio-tables";
 import { useEffect, useRef, type PointerEvent } from "react";
 import type { Goal, WorkspaceMetric } from "@netrics/contracts";

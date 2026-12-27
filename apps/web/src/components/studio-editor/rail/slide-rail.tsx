@@ -29,7 +29,7 @@ import { useStudio } from "../context/studio-context";
 import { setIncoming } from "../context/use-pointer-store";
 import { useTargetName } from "../shared/use-target-name";
 import { useRemovalNotice } from "../session/use-removal-notice";
-import { reviewConnectionIds } from "../inspector/fields/review-fields";
+import { reviewConnectionIds } from "../shared/review-connections";
 import { AddWidget } from "./add-widget";
 import { SlideRow } from "./slide-row";
 import { useSlideReorder } from "./use-slide-reorder";

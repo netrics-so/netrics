@@ -35,7 +35,7 @@ import { PlayMode } from "../play/play-mode";
 import type { UnsavedChip } from "../session/use-unsaved-work";
 import { FormatAttention } from "./format-attention";
 import { LiveIndicator, useLiveLine } from "./live-indicator";
-import { ShortcutList, useKeys } from "./shortcut-list";
+import { ShortcutList, useKeys } from "../shared/shortcut-list";
 
 /** Whether the window is at least `wide` (1,280 px): the live chip shows. */
 function wideWindow(): boolean {

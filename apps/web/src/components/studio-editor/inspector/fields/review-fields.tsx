@@ -9,11 +9,7 @@ import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
 import { useEffect, useRef, useState } from "react";
 
-import {
-  RESOURCE_DIMENSION,
-  REVIEW_MIN_RATING,
-  connectorHasReviews,
-} from "@netrics/domain";
+import { RESOURCE_DIMENSION, REVIEW_MIN_RATING } from "@netrics/domain";
 
 import {
   reloadReviews,
@@ -23,21 +19,18 @@ import { useConfirmation } from "@/components/confirm-dialog";
 import { apiErrorMessage, hideReview } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { WidgetPatch } from "@/lib/studio-document";
-import {
-  scopedSlide,
-  type ReviewWidget,
-  type StudioConnection,
-} from "@/lib/studio-widgets";
+import { scopedSlide, type ReviewWidget } from "@/lib/studio-widgets";
 import { resourceOptionLabel } from "@/lib/tile-resource";
 
+import { reviewConnectionIds } from "../../shared/review-connections";
 import { ImageField } from "../image-field";
 import { useResources } from "./use-metric-choices";
 import type { WidgetPanelProps } from "./widget-fields-props";
 
 /*
- * A latest review's fields (ADR 0019 section 12; spec "Per type"; web UI
- * redesign, stage 5, Task 17). Data: the connection (one with reviews),
- * the app (or all apps), the lowest rating, only reviews with text, and
+ * A latest review's fields (ADR 0019 section 12; spec "Per type").
+ * Data: the connection (one with reviews), the app (or all apps), the
+ * lowest rating, only reviews with text, and
  * "Hide this review" for the review the canvas shows now, which asks
  * first ("Hide this review on every screen?") and then calls the API.
  * Style: Show author and the app icon (an image of the library, or none).
@@ -45,18 +38,6 @@ import type { WidgetPanelProps } from "./widget-fields-props";
 
 /** "All apps": the Combobox's value for no app (a value is text). */
 const ALL = "__all__";
-
-/** Connections that keep review text, by name. */
-export function reviewConnectionIds(
-  connections: Readonly<Record<string, StudioConnection>> | undefined,
-): string[] {
-  return Object.entries(connections ?? {})
-    .filter(([, connection]) =>
-      connectorHasReviews(connection.connectorId ?? ""),
-    )
-    .sort(([, a], [, b]) => a.name.localeCompare(b.name))
-    .map(([id]) => id);
-}
 
 const RATINGS = Array.from(
   { length: REVIEW_MIN_RATING.max - REVIEW_MIN_RATING.min + 1 },

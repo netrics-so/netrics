@@ -38,7 +38,7 @@ import {
 } from "@/lib/studio-rows";
 import { pendingEdits } from "@/lib/studio-pending";
 import { useNotify } from "@/lib/notify/notify-provider";
-import { personalQuestion } from "../inspector/fields/use-rows-consent";
+import { personalQuestion } from "../shared/use-rows-consent";
 import { formatRatio } from "@/lib/studio-formats";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { liveUnfinished, type UnfinishedTexts } from "./unfinished-texts";
