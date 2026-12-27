@@ -10,11 +10,7 @@ import {
 import { useT } from "@/lib/i18n/client";
 import { widgetName, type StudioProblem } from "@/lib/studio-document";
 
-import { useStudio } from "../context/studio-context";
-import {
-  useOptionalStudioModel,
-  type RevealPlace,
-} from "../context/studio-model";
+import { useStudio, type RevealPlace } from "../context/studio-context";
 import { useReviewMode } from "../session/use-review-mode";
 import {
   isFormulaDraft,
@@ -45,7 +41,7 @@ function problemTab(problem: StudioProblem): InspectorTab {
  * slide and the widget, switches the inspector to the tab that holds it
  * and opens the tablet's sheet to half; the list then moves the focus.
  * Used in the banner (all problems), the widget's inspector (its own) and
- * the dashboard's (its own). In review mode (Task 20), which has no
+ * the dashboard's (its own). In review mode, which has no
  * canvas and no inspector, an item leads to its slide's row there.
  */
 export function StudioProblems({
@@ -64,8 +60,9 @@ export function StudioProblems({
   held?: readonly UnfinishedText[];
   title: string;
 }): ReactElement | null {
-  const { dispatch, setInspectorTab, sheet, setSheet, unfinished } =
-    useStudio();
+  const studio = useStudio();
+  const { dispatch, setInspectorTab, sheet, setSheet, unfinished, locale } =
+    studio;
   const entries = useSyncExternalStore(
     unfinished.subscribe,
     () => unfinished.items,
@@ -73,9 +70,9 @@ export function StudioProblems({
   );
   const review = useReviewMode();
   const words = useT("studio.review");
-  const { locale } = useStudio();
-  const model = useOptionalStudioModel();
-  const slides = model?.draft?.slides ?? [];
+  // A part that also renders on its own (the list in a test) may find
+  // only the ids and switches in the context, not the draft.
+  const slides = studio.draft?.slides ?? [];
   /** Review mode's target: the row of the slide that holds it. */
   const rowOf = (slideId: string | null, widgetId: string | null) => {
     const slide =
@@ -100,14 +97,14 @@ export function StudioProblems({
     unfinished.clear(entry.key);
     dispatch({ type: "announce", text: words("textDiscarded") });
     // The button goes with its item: the focus to the page's heading.
-    model?.heading.current?.focus();
+    studio.heading?.current?.focus();
   };
-  // Review mode (fix round 1, I2): a held text whose field review mode
+  // Review mode: a held text whose field review mode
   // does not have (a widget's data, format or layout field, a filter
   // formula, the Dashboard tab) says what and where it is, that a larger
   // screen finishes it, and offers to discard just that text, so Save is
   // never blocked without a way out on a phone: an item of the same list
-  // with the package's item action (fix round 2, I3).
+  // with the package's item action.
   const outOfReachItem = (entry: UnfinishedText): IssueListItem => {
     const about = subject(entry);
     const said =
@@ -169,8 +166,8 @@ export function StudioProblems({
   ) => {
     // The Studio's own: it also shows a collapsed region and leaves a
     // preview for the canvas, so the list can focus the target.
-    if (model) {
-      model.reveal(place, { slideId, widgetId, tab });
+    if (studio.reveal) {
+      studio.reveal(place, { slideId, widgetId, tab });
       return;
     }
     if (slideId) dispatch({ type: "selectSlide", slideId });

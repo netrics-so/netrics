@@ -7,7 +7,7 @@ import type { Notice } from "@/lib/notify/notice-queue";
 import { useNotify, type NoticeHandle } from "@/lib/notify/notify-provider";
 import type { StudioAction, StudioState } from "@/lib/studio-document";
 
-import { useStudioModelContext } from "../context/studio-model";
+import { useStudio } from "../context/studio-context";
 
 /** What the notice reads of the Studio's state. */
 type Seen = Pick<StudioState, "revision" | "version" | "frozen">;
@@ -28,7 +28,7 @@ type Removal = {
  * The notice of a removal ("Widget deleted.", "Slide deleted.", Back to
  * auto, a filter) with Undo (spec "Consistency rules", call 7, Review
  * Focus 2). Call it in the same event handler, right after the deletion's
- * dispatch. The contract, for every caller (Tasks 10, 12, 13, 18):
+ * dispatch. The contract, for every caller:
  *
  * - A removal that changed nothing (the reducer refused it: the last
  *   slide, any edit while a save runs) raises no notice at all.
@@ -143,6 +143,6 @@ export function useRemovalNoticeFor(
 
 /** `useRemovalNoticeFor` on the Studio's draft and the app's notices. */
 export function useRemovalNotice(): (input: { text: string }) => void {
-  const { state, dispatch } = useStudioModelContext();
+  const { state, dispatch } = useStudio();
   return useRemovalNoticeFor(state, dispatch, useNotify());
 }

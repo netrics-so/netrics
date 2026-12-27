@@ -16,12 +16,12 @@ import { widgetName } from "@/lib/studio-document";
 import { findMetric, labelPreview } from "@/lib/studio-inspector";
 import type { DataWidget } from "@/lib/studio-widgets";
 
-import { useStudioModelContext } from "../context/studio-model";
+import { useStudio } from "../context/studio-context";
 import { SlideTab } from "../inspector/slide-tab";
 
 /*
  * Review mode's slide sheet (spec "Phone, below 720 px: review mode"; web
- * UI redesign, stage 5, Task 20): a `GuardedFlyout` (a bottom sheet on a
+ * UI redesign, stage 5): a `GuardedFlyout` (a bottom sheet on a
  * phone) with the Slide tab's fields and a title per widget. Every change
  * goes into the draft as it is made, as in the inspector: Done closes,
  * nothing is saved until Save, and the flyout is never dirty on its own
@@ -32,7 +32,7 @@ import { SlideTab } from "../inspector/slide-tab";
 function WidgetTitle({ widget }: { widget: DashboardWidget }) {
   const locale = useLocale();
   const panel = useT("studio.widgetPanel");
-  const { dispatch, pickerMetrics, theme } = useStudioModelContext();
+  const { dispatch, pickerMetrics, theme } = useStudio();
   const metric = isDataWidgetType(widget.type)
     ? findMetric(pickerMetrics, widget as DataWidget)
     : undefined;
@@ -99,7 +99,7 @@ export function SlideSheet({
 }) {
   const t = useT("studio.review");
   const common = useT("common");
-  const { draft } = useStudioModelContext();
+  const { draft } = useStudio();
   const index = draft.slides.findIndex((slide) => slide.id === slideId);
   const slide = index >= 0 ? draft.slides[index]! : null;
   return (

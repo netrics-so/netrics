@@ -33,7 +33,7 @@ import { findMetric, labelPreview } from "@/lib/studio-inspector";
 import type { DataWidget } from "@/lib/studio-widgets";
 
 import { useStudio } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
+import { useStageHandle } from "../context/use-stage-handle";
 import {
   liveUnfinished,
   type UnfinishedText,
@@ -96,7 +96,7 @@ export function positionLine(
 
 /*
  * A widget selected: the widget inspector (spec "The widget inspector";
- * web UI redesign, stage 5, Task 13). Head: the type's icon and name, the
+ * web UI redesign, stage 5). Head: the type's icon and name, the
  * position line, a menu (Copy, Duplicate, Hide in this format, Delete).
  * Notes: "Content changes apply in every format." in a custom format, and
  * the widget's problems. Pinned: the Title with "Shown as …" and the fit
@@ -104,7 +104,7 @@ export function positionLine(
  * which refuses while the widget holds an unfinished text (it shows that
  * tab and focuses the field), and Delete, which never asks: the widget
  * goes, the focus moves to the canvas group and the notice offers Undo.
- * Each family's fields are in `widget-fields.tsx` (Tasks 14 to 17).
+ * Each family's fields are in `widget-fields.tsx`.
  */
 export function WidgetInspector({
   widget,
@@ -123,10 +123,17 @@ export function WidgetInspector({
   const session = useT("studio.session");
   const common = useT("common");
   const locale = useLocale();
-  const studio = useStudio();
-  const { unfinished } = studio;
-  const model = useStudioModelContext();
-  const { slide, draft, dispatch, problems, format, clipboard, theme } = model;
+  const model = useStudio();
+  const {
+    unfinished,
+    slide,
+    draft,
+    dispatch,
+    problems,
+    format,
+    clipboard,
+    theme,
+  } = model;
   // The region's notice: a column removed in the fields keeps its Undo
   // when the tab, the widget or the selection changes.
   const props = { ...useWidgetFieldsProps(widget), removed };
@@ -181,15 +188,14 @@ export function WidgetInspector({
     dispatch({ type: "selectWidget", widgetId: null });
   };
   const removeWidget = useRemoveWidget(dispatch, removed);
-  const focusCanvas = () =>
-    document.querySelector<HTMLElement>("[data-editor-overlay]")?.focus();
+  const stage = useStageHandle();
   const deleteWidget = (from: "footer" | "menu") => {
     removeWidget(widget.id, null);
     // The next sensible place: the canvas's group of widgets. From the
     // head's menu once the menu is gone: while open it takes the focus
     // back into itself, and it goes with this inspector (#1460).
-    if (from === "menu") setTimeout(focusCanvas, 0);
-    else focusCanvas();
+    if (from === "menu") setTimeout(stage.focusCanvas, 0);
+    else stage.focusCanvas();
   };
   const remove = () => {
     if (customFormat) {
@@ -371,7 +377,7 @@ export function WidgetInspector({
                 unreadable={props.unreadable}
                 fontScale={fontScale}
                 showHeader={draft.settings.showHeader}
-                timeZone={studio.timeZone}
+                timeZone={model.timeZone}
                 removed={removed}
               />
             ) : null}

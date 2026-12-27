@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -31,17 +32,15 @@ import { StudioBar, StudioLayers } from "./bar/studio-bar";
 import {
   StudioProvider,
   useStudio,
+  type RevealAt,
+  type RevealPlace,
+  type StageHandleSlot,
+  type StudioCatalogs,
   type StudioContextValue,
   type StudioStoreUpdate,
 } from "./context/studio-context";
-import {
-  StudioModelProvider,
-  useStudioModelContext,
-  type RevealAt,
-  type RevealPlace,
-} from "./context/studio-model";
+import { setIncoming } from "./context/use-pointer-store";
 import type { StudioDegradableInitial } from "./context/use-studio-catalogs";
-import { useStudioContextValue } from "./context/use-studio-context-value";
 import { useStudioModel } from "./context/use-studio-model";
 import { InspectorRegion, useInspectorTitle } from "./inspector/inspector";
 import { ReviewMode } from "./phone/review-mode";
@@ -65,7 +64,7 @@ import { useUnsavedWork } from "./session/use-unsaved-work";
 import { StageRegion } from "./stage/stage";
 import { useFormatView } from "./stage/use-format-view";
 import { useWidgetClipboard } from "./stage/use-widget-clipboard";
-import type { CanvasOutline, StudioThemes } from "./studio-types";
+import type { StudioThemes } from "./studio-types";
 
 /**
  * What `(editor)/page.tsx` read for the Studio (spec "States", "The page's
@@ -101,8 +100,7 @@ const noItems: readonly UnfinishedText[] = [];
  * slide rail, stage and inspector. Nothing reaches the screens until
  * Save, which sends the whole document with its version; a conflict
  * offers the saved version or a copy. This component holds the state and
- * provides it (`StudioContext` for what changes seldom, the model for the
- * draft and the session); the regions read it from there.
+ * provides it in the one `StudioContext`; the regions read it from there.
  */
 export function StudioEditor({
   dashboard,
@@ -124,7 +122,7 @@ export function StudioEditor({
   );
   const model = useStudioModel(dashboard, load, onError);
   const { state, dispatch, catalog, tableCatalog } = model;
-  const { workspaceId } = load;
+  const { workspaceId, timeZone, can, connections, themes, storeUpdate } = load;
 
   const [unfinished] = useState(unfinishedTexts);
   const items = useSyncExternalStore(
@@ -132,8 +130,12 @@ export function StudioEditor({
     () => unfinished.items,
     () => noItems,
   );
+  // Two sorted-key strings of the document: once per change of the draft
+  // or the saved version, not per render.
+  const { draft, saved } = state;
+  const draftDirty = useMemo(() => isDirty({ draft, saved }), [draft, saved]);
   const dirty =
-    isDirty(state) || liveUnfinished(items, state.draft.slides).length > 0;
+    draftDirty || liveUnfinished(items, state.draft.slides).length > 0;
   const heading = useRef<HTMLHeadingElement>(null);
   const session = useStudioSave({
     workspaceId,
@@ -141,7 +143,6 @@ export function StudioEditor({
     dispatch,
     problems: model.problems,
     unfinished,
-    setSavedSlides: model.setSavedSlides,
     catalog,
     tableCatalog,
     dirty,
@@ -150,7 +151,6 @@ export function StudioEditor({
   const format = useFormatView(model);
   const [playing, setPlaying] = useState(false);
   const [assigning, setAssigning] = useState(false);
-  const [incoming, setIncoming] = useState<CanvasOutline | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("slide");
   const [sheet, setSheet] = useState<StageSheet>("peek");
   const [railCollapsed, setRailCollapsed] = useState(false);
@@ -188,60 +188,70 @@ export function StudioEditor({
     !playing && !review && format.editing && format.customFormat === null,
   );
 
-  // What the regions work with that changes seldom (StudioContext).
-  const { pending } = session;
-  const studio = useStudioContextValue({
-    load,
+  // A drag cut off with the Studio (a resize into review mode, leaving):
+  // its outline goes with it, not on to the next Studio.
+  useEffect(() => () => setIncoming(null), []);
+  // Where the stage registers its handle (use-stage-handle.ts).
+  const [stage] = useState<StageHandleSlot>(() => ({ current: null }));
+  const { projects, devices, currency, goals } = model.degradable;
+  const catalogs = useMemo(
+    (): StudioCatalogs => ({
+      connections,
+      themes,
+      storeUpdate,
+      projects,
+      devices,
+      currency,
+      goals,
+    }),
+    [connections, themes, storeUpdate, projects, devices, currency, goals],
+  );
+  const studio: StudioContextValue = {
+    ...model,
+    workspaceId,
     dashboardId: dashboard.id,
     locale,
-    model,
-    pending,
-    view: {
-      incoming,
-      setIncoming,
-      inspectorTab,
-      setInspectorTab,
-      sheet,
-      setSheet,
-      unfinished,
-    },
-  });
+    timeZone,
+    can,
+    catalogs,
+    inspectorTab,
+    setInspectorTab,
+    sheet,
+    setSheet,
+    unfinished,
+    stage,
+    isDirty: draftDirty,
+    dirty,
+    format,
+    session,
+    clipboard,
+    playing,
+    setPlaying,
+    assigning,
+    setAssigning,
+    heading,
+    railCollapsed,
+    setRailCollapsed,
+    addWidgetAsked,
+    askAddWidget,
+    inspectorCollapsed,
+    setInspectorCollapsed,
+    reveal,
+  };
 
   return (
-    <PendingEditsContext.Provider value={pending}>
+    <PendingEditsContext.Provider value={session.pending}>
       <StudioProvider value={studio}>
-        <StudioModelProvider
-          value={{
-            ...model,
-            format,
-            session,
-            clipboard,
-            playing,
-            setPlaying,
-            assigning,
-            setAssigning,
-            heading,
-            dirty,
-            railCollapsed,
-            setRailCollapsed,
-            addWidgetAsked,
-            askAddWidget,
-            inspectorCollapsed,
-            setInspectorCollapsed,
-            reveal,
-          }}
+        <DashboardDataProvider
+          workspaceId={workspaceId}
+          slides={state.draft.slides}
+          filters={state.draft.settings.dataFilters ?? []}
+          values={model.filterValues}
         >
-          <DashboardDataProvider
-            workspaceId={workspaceId}
-            slides={state.draft.slides}
-            filters={state.draft.settings.dataFilters ?? []}
-            values={model.filterValues}
-          >
-            <ReviewModeProvider value={reviewMode}>
-              <StudioFrame onLayerDirty={setLayerDirty} />
-            </ReviewModeProvider>
-          </DashboardDataProvider>
-        </StudioModelProvider>
+          <ReviewModeProvider value={reviewMode}>
+            <StudioFrame onLayerDirty={setLayerDirty} />
+          </ReviewModeProvider>
+        </DashboardDataProvider>
       </StudioProvider>
     </PendingEditsContext.Provider>
   );
@@ -250,7 +260,7 @@ export function StudioEditor({
 /**
  * The Studio on the package's frame: the bar, the one banner, the rail,
  * the stage and the inspector (a bottom sheet from 720 to 1,019 px); below
- * 720 px wide or 540 px high review mode instead (Task 20); the session's
+ * 720 px wide or 540 px high review mode instead; the session's
  * leave guard and shortcuts, and the live region the editor's
  * announcements go to, for both.
  *
@@ -269,9 +279,9 @@ function StudioFrame({
   const t = useT("studio.editor");
   const rail = useT("studio.rail");
   const bar = useT("studio.bar");
-  const { sheet, setSheet } = useStudio();
-  const model = useStudioModelContext();
-  const { state, dispatch, session, clipboard, playing } = model;
+  const model = useStudio();
+  const { sheet, setSheet, state, dispatch, session, clipboard, playing } =
+    model;
   const unsaved = useUnsavedWork();
   useStudioShortcuts(
     {
@@ -306,7 +316,7 @@ function StudioFrame({
         ) : null}
       </div>
       {/* A guarded layer (a flyout with typed work) inside the tree shown
-          holds the switch until it is clean or closed (fix round 2). */}
+          holds the switch until it is clean or closed. */}
       <UnsavedWorkScope onChange={onLayerDirty}>
         {review === true ? null : (
           // Before hydration CSS picks (the first paint); after it, the one
@@ -358,8 +368,8 @@ function StudioFrame({
 }
 
 /**
- * The focus across the switch into review mode and back (Review Focus 1;
- * fix round 1, I1): the tree left unmounts and the focus would fall to
+ * The focus across the switch into review mode and back (Review Focus 1):
+ * the tree left unmounts and the focus would fall to
  * the body. It goes to the same field in the new tree when there is one
  * (by its id: a slide's duration, a slide's row), else to the new tree's
  * heading (the page's h1, which `heading` holds for the tree shown).
@@ -383,7 +393,7 @@ function useFocusAcrossSwitch(
       // A control that turned disabled (a Save button busy with its
       // request) loses the focus by itself, not by a press elsewhere: it
       // is remembered, so a switch that comes when that save lets the
-      // hold go gives the focus to the new tree (Task 17, fix round 3).
+      // hold go gives the focus to the new tree.
       if (
         left instanceof HTMLElement &&
         (left.matches(":disabled") || left.getAttribute("aria-busy") === "true")

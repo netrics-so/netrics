@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@netrics/ui/components/button";
 import {
@@ -31,7 +31,6 @@ import { workspacePath } from "@/lib/app-nav";
 import { useT } from "@/lib/i18n/client";
 
 import { useStudio } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
 import { PlayMode } from "../play/play-mode";
 import type { UnsavedChip } from "../session/use-unsaved-work";
 import { FormatAttention } from "./format-attention";
@@ -102,7 +101,7 @@ export const CHIP: Record<UnsavedChip, { tone: StatusTone; busy: boolean }> = {
 };
 
 /**
- * What the bar and review mode's bar both say (Task 20): the state chip's
+ * What the bar and review mode's bar both say: the state chip's
  * words, why Save, Discard changes or Play cannot act, Show on screens'
  * name with its count, and where Back leads.
  */
@@ -110,8 +109,7 @@ export function useBarState(chip: UnsavedChip) {
   const t = useT("studio.bar");
   const editor = useT("studio.editor");
   const common = useT("common");
-  const { workspaceId } = useStudio();
-  const { session, dirty, liveScreens, slide } = useStudioModelContext();
+  const { workspaceId, session, dirty, liveScreens, slide } = useStudio();
   const saving = session.saving;
   const chipText = {
     saved: t("saved"),
@@ -164,12 +162,14 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
   const t = useT("studio.bar");
   const editor = useT("studio.editor");
   const common = useT("common");
-  const { workspaceId, dashboardId, can, catalogs } = useStudio();
-  const model = useStudioModelContext();
+  const model = useStudio();
   const {
+    workspaceId,
+    dashboardId,
+    can,
+    catalogs,
     state,
     draft,
-    savedSlides,
     liveScreens,
     session,
     heading,
@@ -185,6 +185,15 @@ export function StudioBar({ chip }: { chip: UnsavedChip }) {
   const more = useRef<HTMLButtonElement>(null);
   const [shortcuts, setShortcuts] = useState(false);
   const live = useLiveLine(liveScreens ?? []);
+  // The saved version's slides as the format attention reads them.
+  const savedWarnings = state.saved.slideWarnings;
+  const savedSlides = useMemo(
+    () =>
+      [...savedWarnings.values()].map((warnings) => ({
+        formatWarnings: [...warnings],
+      })),
+    [savedWarnings],
+  );
   const storeUpdate = catalogs.storeUpdate;
   // The devices read failed: the screens are unknown, said as such (not
   // just no count and no live chip, which reads as "on no screen").
@@ -467,8 +476,9 @@ function TemplateUpdateItem({ href }: { href: string }) {
  */
 export function StudioLayers() {
   const t = useT("studio.showOnScreens");
-  const { workspaceId, can } = useStudio();
   const {
+    workspaceId,
+    can,
     state,
     draft,
     slide,
@@ -483,7 +493,7 @@ export function StudioLayers() {
     degradable,
     heading,
     dirty,
-  } = useStudioModelContext();
+  } = useStudio();
   const stopPlaying = useCallback(() => setPlaying(false), [setPlaying]);
   // The Studio's devices list failed to load: opening Show on screens
   // (which reads its own) reads it again too, so the bar's count and live

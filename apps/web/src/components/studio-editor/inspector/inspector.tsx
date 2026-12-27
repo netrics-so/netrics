@@ -6,7 +6,6 @@ import { widgetTypeName } from "@/lib/studio-document";
 import { slideTitle } from "@/lib/studio-widgets";
 
 import { useStudio } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
 import type { InspectorTab } from "../session/unfinished-texts";
 import { useRemovalNotice } from "../session/use-removal-notice";
 import { filterLabelKey } from "./filters-tab";
@@ -22,7 +21,7 @@ import { familyOf } from "./widget-tabs";
  */
 export function useInspectorTitle(): string {
   const { locale } = useStudio();
-  const { widget, slide, slideIndex } = useStudioModelContext();
+  const { widget, slide, slideIndex } = useStudio();
   if (widget) return widgetTypeName(widget.type, locale);
   return slide ? slideTitle(slide, Math.max(0, slideIndex), locale) : "";
 }
@@ -36,8 +35,8 @@ function widgetTab(tab: InspectorTab): WidgetTab | null {
 type Kept = { family: string | null; tab: WidgetTab; seen: InspectorTab };
 
 /**
- * The frame's inspector (spec "The inspector"; web UI redesign, stage 5,
- * Task 13), on the package's `InspectorPanel`: the widget inspector while
+ * The frame's inspector (spec "The inspector"; web UI redesign, stage
+ * 5), on the package's `InspectorPanel`: the widget inspector while
  * a widget is selected, else the slide inspector (tabs Slide, Filters,
  * Dashboard). Below 1,020 px the same panel is the sheet's content.
  *
@@ -48,8 +47,7 @@ type Kept = { family: string | null; tab: WidgetTab; seen: InspectorTab };
  */
 export function InspectorRegion() {
   const { inspectorTab, setInspectorTab, unfinished } = useStudio();
-  const { widget, slide, format, primaryFormat, draft } =
-    useStudioModelContext();
+  const { widget, slide, format, primaryFormat, draft } = useStudio();
   // A Layout number held in one format is not a draft value: when the
   // stage leaves that format its field is gone, and so is its text (it
   // could neither be seen nor cleared from the format shown).
@@ -65,7 +63,7 @@ export function InspectorRegion() {
   // The Dashboard tab's held texts (an emptied Name, a colour not yet a
   // colour, a duration that is no number) never change the draft: a
   // change of the value from elsewhere (Undo, Redo, Load theirs, a
-  // save's answer) is newer than the text, which goes (Task 18). Kept
+  // save's answer) is newer than the text, which goes. Kept
   // here, where it outlives the tab. A shared filter's emptied Label
   // the same way; it also goes with its filter.
   const dashboardValues: Record<string, unknown> = {

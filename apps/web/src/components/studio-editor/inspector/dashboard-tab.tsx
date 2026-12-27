@@ -29,7 +29,6 @@ import { projectChoices } from "@/lib/project-scope";
 import { builtinThemeName } from "@/lib/theme-name";
 
 import { useStudio, useUnfinishedRegistry } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
 import type { StudioProject } from "../context/use-studio-catalogs";
 import type {
   UnfinishedText,
@@ -42,7 +41,7 @@ import { useNumberText } from "./use-number-text";
 
 /*
  * The slide inspector's Dashboard tab (spec "The slide inspector",
- * "Dashboard tab"; web UI redesign, stage 5, Task 18): the dashboard's
+ * "Dashboard tab"; web UI redesign, stage 5): the dashboard's
  * problems at the top while it has any; its Name (required: an empty
  * name is an unfinished text, so Save refuses it) and Project ("No
  * project", the projects, an archived current one named so; when the
@@ -211,8 +210,7 @@ export function DashboardTab(): ReactElement {
   const inspector = useT("studio.inspector");
   const locale = useLocale();
   const { workspaceId, catalogs } = useStudio();
-  const { draft, baseTheme, projects, problems, dispatch } =
-    useStudioModelContext();
+  const { draft, baseTheme, projects, problems, dispatch } = useStudio();
   const { settings } = draft;
   const update = (patch: Partial<DashboardSettings>) =>
     dispatch({ type: "updateSettings", patch });
@@ -348,8 +346,7 @@ export function DashboardTab(): ReactElement {
                 label={t("useThemeAccent")}
                 onClick={() => {
                   update({ accentColor: null });
-                  // The button goes: the focus to the accent's own text
-                  // (final review B-I4).
+                  // The button goes: the focus to the accent's own text.
                   document.getElementById(ACCENT_ID)?.focus();
                 }}
               />

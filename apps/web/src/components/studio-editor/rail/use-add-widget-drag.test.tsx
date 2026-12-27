@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { PointerEvent } from "react";
+import type { PointerEvent, ReactNode } from "react";
 
 import type { DashboardWidget } from "@netrics/contracts";
 
@@ -11,6 +11,10 @@ import {
   type StudioAction,
 } from "@/lib/studio-document";
 
+import {
+  StudioProvider,
+  type StudioContextValue,
+} from "../context/studio-context";
 import type { CanvasOutline } from "../studio-types";
 import { renderHook } from "../test-hook";
 import {
@@ -104,33 +108,37 @@ const pointer = (clientX: number, clientY: number) =>
     currentTarget: { setPointerCapture: () => undefined },
   }) as unknown as PointerEvent<HTMLButtonElement>;
 
-let overlay: HTMLElement;
+// The canvas's overlay, as the stage's handle gives its box: 1,200 × 675
+// px at the page's corner.
+const canvas = {
+  left: 0,
+  top: 0,
+  right: 1200,
+  bottom: 675,
+  width: 1200,
+  height: 675,
+} as DOMRect;
+const stage = {
+  current: { focusCanvas: () => undefined, canvasRect: () => canvas },
+};
+const wrap = (node: ReactNode) => (
+  <StudioProvider value={{ stage } as unknown as StudioContextValue}>
+    {node}
+  </StudioProvider>
+);
+
 let hook: { unmount(): Promise<void> } | null = null;
 beforeEach(() => {
   actions.length = 0;
   outlines.length = 0;
-  // The canvas's overlay: 1,200 × 675 px at the page's corner.
-  overlay = document.createElement("div");
-  overlay.setAttribute("data-editor-overlay", "");
-  overlay.getBoundingClientRect = () =>
-    ({
-      left: 0,
-      top: 0,
-      right: 1200,
-      bottom: 675,
-      width: 1200,
-      height: 675,
-    }) as DOMRect;
-  document.body.append(overlay);
 });
 afterEach(async () => {
-  overlay.remove();
   await hook?.unmount();
   hook = null;
 });
 
 async function drag(toX: number, toY: number) {
-  const view = await renderHook(useAddWidgetDrag, props);
+  const view = await renderHook(useAddWidgetDrag, props, { wrap });
   hook = view;
   await view.run(() =>
     view.current().onPointerDown(pointer(5, 700), "text", newText),
@@ -172,7 +180,7 @@ describe("useAddWidgetDrag", () => {
   });
 
   it("a press that does not travel is a click: no outline, nothing added by the drag", async () => {
-    const view = await renderHook(useAddWidgetDrag, props);
+    const view = await renderHook(useAddWidgetDrag, props, { wrap });
     hook = view;
     await view.run(() =>
       view.current().onPointerDown(pointer(5, 700), "text", newText),

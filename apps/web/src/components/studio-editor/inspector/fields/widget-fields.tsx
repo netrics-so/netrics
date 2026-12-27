@@ -6,7 +6,7 @@ import type { WidgetType } from "@netrics/domain";
 
 import type { DashboardWidget } from "@netrics/contracts";
 
-import { useStudioModelContext } from "../../context/studio-model";
+import { useStudio } from "../../context/studio-context";
 import { findMetric, type CompareWidget } from "@/lib/studio-inspector";
 import { useT } from "@/lib/i18n/client";
 import { isTableMeasureWidget } from "@/lib/studio-tables";
@@ -61,9 +61,8 @@ import { TextDataFields, TextStyleFields } from "./text-fields";
 import type { WidgetPanelProps } from "./widget-fields-props";
 
 /*
- * The rebuilt families' fields (web UI redesign, stage 5, Tasks 14 to
- * 17): per type, what its Data and Style tabs draw on the package. Every
- * type is here since Task 17 (the old fields' `legacy-fields.tsx` went).
+ * The rebuilt families' fields (web UI redesign, stage 5): per type,
+ * what its Data and Style tabs draw on the package. Every type is here (the old fields' `legacy-fields.tsx` went).
  */
 
 /** A measure widget's fields' shared props, from the inspector's. */
@@ -90,12 +89,12 @@ function measureProps(
 }
 
 /**
- * Task 15: a measure's Data tab, bound to a model or to a table. The
+ * A measure's Data tab, bound to a model or to a table. The
  * Source stays in place when it switches between the two, so the focus
  * stays on it.
  */
 function MeasureData({ props }: { props: WidgetPanelProps }) {
-  const { slide, catalog, tableCatalog } = useStudioModelContext();
+  const { slide, catalog, tableCatalog } = useStudio();
   const words = useT("studio.fields.measure");
   const pick = useTablePickOrNull();
   const { widget } = props;
@@ -111,7 +110,7 @@ function MeasureData({ props }: { props: WidgetPanelProps }) {
         tablesFailed={shared.tablesFailed}
         onRetryTables={tableCatalog.retry}
         // The published models not read: said with Try again, as the
-        // rows, items and state widgets say it (final review B-I7).
+        // rows, items and state widgets say it.
         modelsFailed={catalog.error ? words("modelsFailed") : null}
         onRetryModels={catalog.retry}
         notLoadedLabel={words("notLoaded")}
@@ -146,7 +145,7 @@ function MeasureData({ props }: { props: WidgetPanelProps }) {
   );
 }
 
-/** Task 15: a measure's View (a table-bound one's from its table). */
+/** A measure's View (a table-bound one's from its table). */
 function MeasureView({ props }: { props: WidgetPanelProps }) {
   const { widget, dispatch } = props;
   if (isTableMeasureWidget(widget)) return <TableViewField widget={widget} />;
@@ -168,9 +167,9 @@ function MeasureView({ props }: { props: WidgetPanelProps }) {
   );
 }
 
-/** Task 15: a measure's number formats, one per measure it shows. */
+/** A measure's number formats, one per measure it shows. */
 function MeasureFormatsGroup({ props }: { props: WidgetPanelProps }) {
-  const { slide } = useStudioModelContext();
+  const { slide } = useStudio();
   const pick = useTablePickOrNull();
   const { widget } = props;
   if (widget.type !== "measure") return null;
@@ -196,7 +195,7 @@ function MeasureFormatsGroup({ props }: { props: WidgetPanelProps }) {
   );
 }
 
-/** Task 14: the metric family's binding with its filters. */
+/** The metric family's binding with its filters. */
 function MetricData({ props }: { props: WidgetPanelProps }) {
   const widget = props.widget as DataWidget;
   return (
@@ -212,9 +211,9 @@ function MetricData({ props }: { props: WidgetPanelProps }) {
   );
 }
 
-/** Task 14: a bar's or table's grouping. */
+/** A bar's or table's grouping. */
 function Grouping({ props }: { props: WidgetPanelProps }) {
-  const { slide } = useStudioModelContext();
+  const { slide } = useStudio();
   const { widget } = props;
   if (widget.type !== "bar" && widget.type !== "table") return null;
   return (
@@ -228,9 +227,9 @@ function Grouping({ props }: { props: WidgetPanelProps }) {
   );
 }
 
-/** Task 16: a rows widget's Data tab. */
+/** A rows widget's Data tab. */
 function RowsData({ props }: { props: WidgetPanelProps }) {
-  const { slide, catalog, tableCatalog } = useStudioModelContext();
+  const { slide, catalog, tableCatalog } = useStudio();
   const { widget } = props;
   if (widget.type !== "rows") return null;
   return (
@@ -257,7 +256,7 @@ function RowsData({ props }: { props: WidgetPanelProps }) {
 }
 
 /**
- * Task 16: a rows widget's Style tab, which has nothing of its own: its
+ * A rows widget's Style tab, which has nothing of its own: its
  * number formats are set per column on the Data tab, and it says so.
  */
 function RowsStyleLine() {
@@ -267,9 +266,9 @@ function RowsStyleLine() {
   );
 }
 
-/** Task 16: a latest-items or state widget's Data tab. */
+/** A latest-items or state widget's Data tab. */
 function ModelData({ props }: { props: WidgetPanelProps }) {
-  const { catalog } = useStudioModelContext();
+  const { catalog } = useStudio();
   const { widget } = props;
   const shared = {
     models: props.models ?? [],
@@ -286,9 +285,9 @@ function ModelData({ props }: { props: WidgetPanelProps }) {
   return null;
 }
 
-/** Task 16: a latest-items or state widget's Style tab. */
+/** A latest-items or state widget's Style tab. */
 function ModelStyle({ props }: { props: WidgetPanelProps }) {
-  const { slide } = useStudioModelContext();
+  const { slide } = useStudio();
   const { widget, dispatch } = props;
   const slideId = slide?.id ?? null;
   if (widget.type === "items")
@@ -354,7 +353,7 @@ const COMPARE: Family = {
   ),
 };
 
-/** Task 17: a gauge's groups. */
+/** A gauge's groups. */
 const GAUGE: Family = {
   goal: (props) => (
     <GaugeDataFields
@@ -375,7 +374,7 @@ const GAUGE: Family = {
   ),
 };
 
-/** Task 17: a latest review's groups. */
+/** A latest review's groups. */
 const REVIEW: Family = {
   review: (props) => (
     <ReviewSourceFields
@@ -410,7 +409,7 @@ const REVIEW: Family = {
   ),
 };
 
-/** Task 17: a status board's groups. */
+/** A status board's groups. */
 const STATUS: Family = {
   sources: (props) => (
     <StatusDataFields
@@ -428,7 +427,7 @@ const STATUS: Family = {
   ),
 };
 
-/** Task 17: a text's groups. */
+/** A text's groups. */
 const TEXT: Family = {
   text: (props) => (
     <TextDataFields
@@ -446,7 +445,7 @@ const TEXT: Family = {
   ),
 };
 
-/** Task 17: a clock's groups. */
+/** A clock's groups. */
 const CLOCK: Family = {
   clock: (props) => (
     <ClockDataFields
@@ -464,7 +463,7 @@ const CLOCK: Family = {
   ),
 };
 
-/** Task 17: a countdown's groups. */
+/** A countdown's groups. */
 const COUNTDOWN: Family = {
   countdown: (props) => (
     <CountdownDataFields
@@ -482,7 +481,7 @@ const COUNTDOWN: Family = {
   ),
 };
 
-/** Task 17: an image widget's groups. */
+/** An image widget's groups. */
 const IMAGE: Family = {
   image: (props) => (
     <ImageWidgetDataFields
@@ -506,13 +505,13 @@ type Family = Partial<
 >;
 
 const FAMILIES: Partial<Record<WidgetType, Family>> = {
-  // Task 14: the metric family and compare.
+  // The metric family and compare.
   metric: METRIC_FAMILY,
   line: METRIC_FAMILY,
   bar: METRIC_FAMILY,
   table: METRIC_FAMILY,
   compare: COMPARE,
-  // Task 17: gauge, review, status, text, clock, countdown and image.
+  // Gauge, review, status, text, clock, countdown and image.
   gauge: GAUGE,
   review: REVIEW,
   status: STATUS,
@@ -520,7 +519,7 @@ const FAMILIES: Partial<Record<WidgetType, Family>> = {
   clock: CLOCK,
   countdown: COUNTDOWN,
   image: IMAGE,
-  // Task 15: measures, bound to a model or to a table.
+  // Measures, bound to a model or to a table.
   measure: {
     measure: (props) => <MeasureData key={props.widget.id} props={props} />,
     view: (props) => <MeasureView key={props.widget.id} props={props} />,
@@ -528,7 +527,7 @@ const FAMILIES: Partial<Record<WidgetType, Family>> = {
       <MeasureFormatsGroup key={props.widget.id} props={props} />
     ),
   },
-  // Task 16: rows, latest items and state; each draws its exclusions
+  // Rows, latest items and state; each draws its exclusions
   // inside its own fields, where its binding can take them.
   rows: {
     rows: (props) => <RowsData key={props.widget.id} props={props} />,

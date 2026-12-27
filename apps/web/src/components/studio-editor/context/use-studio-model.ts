@@ -48,11 +48,10 @@ const reducer = createStudioReducer(randomUuid);
 const NO_GOALS: Goal[] = [];
 
 /**
- * The Studio's draft and everything derived from it (web UI redesign,
- * stage 5, Task 8: moved unchanged out of `StudioEditor`): the reducer,
+ * The Studio's draft and everything derived from it: the reducer,
  * the catalogs the pickers read, the problems, the images, the theme, the
  * canvas environment and the screens that show the dashboard. The regions
- * read it from `StudioModelContext` (studio-model.tsx).
+ * read it from the one `StudioContext` (studio-context.tsx).
  */
 export function useStudioModel(
   dashboard: Dashboard,
@@ -127,8 +126,6 @@ export function useStudioModel(
   const [filterValues, setFilterValues] = useState<
     Record<string, DashboardFilterValue>
   >({});
-  // Readability per format of the saved version (ADR 0017 §6, #280).
-  const [savedSlides, setSavedSlides] = useState(dashboard.slides);
   // The format widgets are placed in; a save can re-base it (#284).
   const primaryFormat = primaryOf(state.draft);
   const goals = degradable.goals.value ?? NO_GOALS;
@@ -201,23 +198,30 @@ export function useStudioModel(
     () => new Set(problems.flatMap((p) => (p.widgetId ? [p.widgetId] : []))),
     [problems],
   );
-  const imageState = useStudioImages({
-    workspaceId,
-    initialImages,
-    draft,
-    dispatch,
-    setError: onError,
-  });
-  const { images } = imageState;
+  const { images, onUploadImage, imagesInUse, onDeleteImage } = useStudioImages(
+    {
+      workspaceId,
+      initialImages,
+      draft,
+      dispatch,
+      setError: onError,
+    },
+  );
 
-  const customTheme = draft.settings.themeId
-    ? (themes.custom.find((theme) => theme.id === draft.settings.themeId) ??
-      null)
+  const { settings } = draft;
+  const customTheme = settings.themeId
+    ? (themes.custom.find((theme) => theme.id === settings.themeId) ?? null)
     : null;
-  const theme = resolveDashboardTheme(draft.settings, customTheme);
-  const baseTheme = resolveDashboardTheme(
-    { ...draft.settings, accentColor: null },
-    customTheme,
+  // Once per change of the settings or the theme, so what holds the theme
+  // (the Studio's context, the canvas environment) stays the same.
+  const theme = useMemo(
+    () => resolveDashboardTheme(settings, customTheme),
+    [settings, customTheme],
+  );
+  const baseTheme = useMemo(
+    () =>
+      resolveDashboardTheme({ ...settings, accentColor: null }, customTheme),
+    [settings, customTheme],
   );
 
   const studioImages = useMemo(
@@ -268,13 +272,20 @@ export function useStudioModel(
     },
   });
   const devices = degradable.devices.value;
-  const activeDevices = devices?.filter((device) => !device.revokedAt) ?? null;
+  const activeDevices = useMemo(
+    () => devices?.filter((device) => !device.revokedAt) ?? null,
+    [devices],
+  );
   // The screens that show this dashboard, from the devices the page loads
   // anyway; null when the role cannot see them.
-  const liveScreens =
-    activeDevices
-      ?.filter((device) => device.dashboardId === state.dashboardId)
-      .map((device) => device.name) ?? null;
+  const { dashboardId } = state;
+  const liveScreens = useMemo(
+    () =>
+      activeDevices
+        ?.filter((device) => device.dashboardId === dashboardId)
+        .map((device) => device.name) ?? null,
+    [activeDevices, dashboardId],
+  );
 
   return {
     load,
@@ -288,8 +299,6 @@ export function useStudioModel(
     pickerMetrics,
     filterValues,
     setFilterValues,
-    savedSlides,
-    setSavedSlides,
     primaryFormat,
     goals,
     onGoalSaved,
@@ -302,7 +311,10 @@ export function useStudioModel(
     problems,
     slidesWithProblems,
     widgetsWithProblems,
-    ...imageState,
+    images,
+    onUploadImage,
+    imagesInUse,
+    onDeleteImage,
     theme,
     baseTheme,
     pickable,

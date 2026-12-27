@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useReducer } from "react";
+import { useCallback, useEffect, useId, useMemo, useReducer } from "react";
 
 import type { ScreenFormat } from "@netrics/domain";
 
@@ -91,64 +91,93 @@ export function useFormatView(model: StudioModel) {
         : rebaseBlockers(draft.slides, primaryFormat, formatView.target),
     [draft.slides, primaryFormat, formatView.target, formatView.overview],
   );
-  const statuses = targetStatuses({
-    primaryFormat,
-    slides: draft.slides.map((entry) => ({
-      layouts: draftLayouts.get(entry.id) ?? null,
-    })),
-    warnings: [...draftWarnings.values()].flat(),
-    screens: screensByTarget(activeDevices),
-  });
+  const statuses = useMemo(
+    () =>
+      targetStatuses({
+        primaryFormat,
+        slides: draft.slides.map((entry) => ({
+          layouts: draftLayouts.get(entry.id) ?? null,
+        })),
+        warnings: [...draftWarnings.values()].flat(),
+        screens: screensByTarget(activeDevices),
+      }),
+    [primaryFormat, draft.slides, draftLayouts, draftWarnings, activeDevices],
+  );
   const currentStatus =
     statuses.find((status) => status.target === formatView.target) ??
     statuses[0]!;
 
-  function announceTarget(target: PreviewTarget, page = 0) {
-    const { name, ratio } = targetName(target);
-    if (target === "scroll") {
-      const device = deviceOf(formatView, target);
+  const announceTarget = useCallback(
+    (target: PreviewTarget, page = 0) => {
+      const { name, ratio } = targetName(target);
+      if (target === "scroll") {
+        const device = deviceOf(formatView, target);
+        dispatch({
+          type: "announce",
+          text: formatsT("announceScroll", {
+            device: formatsT(`device.${device.id}`),
+          }),
+        });
+        return;
+      }
+      const pages = slide
+        ? draftSlidePages(previewContext, slide.id, target).length
+        : 1;
       dispatch({
         type: "announce",
-        text: formatsT("announceScroll", {
-          device: formatsT(`device.${device.id}`),
-        }),
+        text: formatsT("announce", { name, ratio, page: page + 1, pages }),
       });
-      return;
-    }
-    const pages = slide
-      ? draftSlidePages(previewContext, slide.id, target).length
-      : 1;
-    dispatch({
-      type: "announce",
-      text: formatsT("announce", { name, ratio, page: page + 1, pages }),
-    });
-  }
+    },
+    [targetName, formatView, dispatch, formatsT, slide, previewContext],
+  );
 
-  function selectTarget(target: PreviewTarget) {
-    formatDispatch({ type: "select", target });
-    announceTarget(target);
-  }
+  const selectTarget = useCallback(
+    (target: PreviewTarget) => {
+      formatDispatch({ type: "select", target });
+      announceTarget(target);
+    },
+    [announceTarget],
+  );
 
-  function showWarning(slideId: string, widgetId: string | null) {
-    formatDispatch({ type: "select", target: primaryFormat });
-    dispatch({ type: "selectSlide", slideId });
-    dispatch({ type: "selectWidget", widgetId });
-  }
+  const showWarning = useCallback(
+    (slideId: string, widgetId: string | null) => {
+      formatDispatch({ type: "select", target: primaryFormat });
+      dispatch({ type: "selectSlide", slideId });
+      dispatch({ type: "selectWidget", widgetId });
+    },
+    [primaryFormat, dispatch],
+  );
 
-  return {
-    formatView,
-    formatDispatch,
-    stagePanelId,
-    editing,
-    customFormat,
-    formatPlacement,
-    blockers,
-    statuses,
-    currentStatus,
-    announceTarget,
-    selectTarget,
-    showWarning,
-  };
+  // One object while nothing in it changes (the Studio's context holds it).
+  return useMemo(
+    () => ({
+      formatView,
+      formatDispatch,
+      stagePanelId,
+      editing,
+      customFormat,
+      formatPlacement,
+      blockers,
+      statuses,
+      currentStatus,
+      announceTarget,
+      selectTarget,
+      showWarning,
+    }),
+    [
+      formatView,
+      stagePanelId,
+      editing,
+      customFormat,
+      formatPlacement,
+      blockers,
+      statuses,
+      currentStatus,
+      announceTarget,
+      selectTarget,
+      showWarning,
+    ],
+  );
 }
 
 export type FormatView = ReturnType<typeof useFormatView>;

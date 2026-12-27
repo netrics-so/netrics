@@ -34,12 +34,11 @@ import {
 } from "@/lib/use-preparation-versions";
 
 import { useStudio } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
 import { useHeldText } from "./use-held-text";
 
 /*
  * The slide inspector's Filters tab (spec "The slide inspector", "Filters
- * tab"; web UI redesign, stage 5, Task 18): the dashboard's shared
+ * tab"; web UI redesign, stage 5): the dashboard's shared
  * filters, one InspectorSection per filter titled with its label: Type,
  * Label, how values are chosen, then per source the field it maps to
  * ("Field in Sales", "Not used" allowed: each model the Studio offers,
@@ -83,7 +82,7 @@ export function FiltersTab({
   const t = useT("studio.filtersTab");
   const { workspaceId, locale } = useStudio();
   const { draft, catalog, documentTables, dispatch, setFilterValues } =
-    useStudioModelContext();
+    useStudio();
   const filters = useMemo(
     () => draft.settings.dataFilters ?? [],
     [draft.settings.dataFilters],
@@ -146,7 +145,7 @@ export function FiltersTab({
 
   // A change of the filters resets the bar's preview values (#56).
   // Adding or removing a filter is an undo step of its own, so the
-  // notice's Undo takes back exactly the removal (final review B-I1).
+  // notice's Undo takes back exactly the removal.
   const save = (dataFilters: DashboardDataFilter[], step?: "own") => {
     setFilterValues({});
     dispatch({
@@ -549,7 +548,7 @@ function FilterSection({
                     (entry) => entry !== mapping,
                   ),
                 });
-                // The pressed button goes with its row (final review B-I4).
+                // The pressed button goes with its row.
                 const next = orphans[at + 1] ?? orphans[at - 1];
                 const target = next
                   ? orphanButtons.current.get(JSON.stringify(next))

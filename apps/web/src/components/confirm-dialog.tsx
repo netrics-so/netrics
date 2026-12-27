@@ -6,7 +6,9 @@ import { Input } from "@netrics/ui/components/input";
 import { Modal } from "@netrics/ui/components/modal";
 import { isComposing } from "@netrics/ui/lib/composing";
 import {
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -80,29 +82,40 @@ export function useConfirmation() {
   // Gone with a question open (another slide, another widget): it is
   // answered "no", so whoever waits for it goes on (#1022).
   useEffect(() => () => slot.cancel(), [slot]);
-  const ask = (question: Question) =>
-    new Promise<boolean>((resolve) => {
-      const token = slot.open(resolve);
-      setShown({ question, token, open: true });
-    });
+  const ask = useCallback(
+    (question: Question) =>
+      new Promise<boolean>((resolve) => {
+        const token = slot.open(resolve);
+        setShown({ question, token, open: true });
+      }),
+    [slot],
+  );
   // A dialog answers only its own question: a click on one still shown
   // after another was asked neither answers nor closes the newer (#1022).
-  const answer = (token: number, confirmed: boolean) => {
-    if (!slot.answer(token, confirmed)) return;
-    setShown((current) =>
-      current?.token === token ? { ...current, open: false } : current,
-    );
-  };
-  const dialog = shown ? (
-    <ConfirmModal
-      key={shown.token}
-      open={shown.open}
-      question={shown.question}
-      onConfirm={() => answer(shown.token, true)}
-      onCancel={() => answer(shown.token, false)}
-    />
-  ) : null;
-  return { ask, dialog };
+  const answer = useCallback(
+    (token: number, confirmed: boolean) => {
+      if (!slot.answer(token, confirmed)) return;
+      setShown((current) =>
+        current?.token === token ? { ...current, open: false } : current,
+      );
+    },
+    [slot],
+  );
+  const dialog = useMemo(
+    () =>
+      shown ? (
+        <ConfirmModal
+          key={shown.token}
+          open={shown.open}
+          question={shown.question}
+          onConfirm={() => answer(shown.token, true)}
+          onCancel={() => answer(shown.token, false)}
+        />
+      ) : null,
+    [shown, answer],
+  );
+  // One object while nothing in it changes (a caller's memo may hold it).
+  return useMemo(() => ({ ask, dialog }), [ask, dialog]);
 }
 
 /**

@@ -7,10 +7,6 @@ import {
   StudioProvider,
   type StudioContextValue,
 } from "../context/studio-context";
-import {
-  StudioModelProvider,
-  type StudioModelValue,
-} from "../context/studio-model";
 import { StudioLayers } from "./studio-bar";
 
 // The bar's layers (stage 5, Task 19): Show on screens is the Build
@@ -69,12 +65,10 @@ async function mountLayers({
       },
       reloadDevices,
     },
-  } as unknown as StudioModelValue;
+  } as unknown as StudioContextValue;
   ({ unmount } = await mountI18n(
-    <StudioProvider value={studio}>
-      <StudioModelProvider value={model}>
-        <StudioLayers />
-      </StudioModelProvider>
+    <StudioProvider value={{ ...studio, ...model }}>
+      <StudioLayers />
     </StudioProvider>,
   ));
   return { retry, reloadDevices };

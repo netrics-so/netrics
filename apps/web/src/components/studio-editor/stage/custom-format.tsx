@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import type { DashboardSettings } from "@netrics/contracts";
 import {
@@ -44,7 +50,7 @@ const MAX_PAGES = 8;
 
 /**
  * Editing a slide in a format other than the primary (ADR 0017 section 4,
- * #284; web UI redesign, stage 5, Task 12; spec "Custom formats"): a head
+ * #284; web UI redesign, stage 5; spec "Custom formats"): a head
  * ("9:16 arranged by hand for this slide", the page tabs with Add page
  * and Remove page, Back to auto, the review line with "Looks good for
  * all"), the canvas box on the format's grid fitted to the stage, one
@@ -75,6 +81,7 @@ export function CustomFormatEditor({
   blockers = null,
   unreadable,
   incoming = null,
+  overlayRef,
 }: {
   slide: StudioSlide;
   format: ScreenFormat;
@@ -105,6 +112,8 @@ export function CustomFormatEditor({
   blockers?: ReactNode;
   unreadable?: ReadonlyMap<string, UnreadableLabel>;
   incoming?: CanvasOutline | null;
+  /** The canvas group, for the stage's handle (`EditorCanvas`). */
+  overlayRef?: RefObject<HTMLDivElement | null>;
 }) {
   const t = useT("studio.formats");
   const locale = useLocale();
@@ -322,6 +331,7 @@ export function CustomFormatEditor({
             pageLabel={pageLabel(page, pages)}
             fit={fit}
             removed={notifyRemoval}
+            overlayRef={overlayRef}
           />
         </div>
         <div className="flex min-w-0 shrink-0 flex-col gap-3">

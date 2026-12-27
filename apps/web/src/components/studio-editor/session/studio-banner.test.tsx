@@ -21,10 +21,6 @@ import {
   type StudioContextValue,
 } from "../context/studio-context";
 import {
-  StudioModelProvider,
-  type StudioModelValue,
-} from "../context/studio-model";
-import {
   BANNER_PRIORITY,
   StoreUpdateBanner,
   pickBanner,
@@ -114,7 +110,6 @@ function useEditor() {
     dispatch,
     problems: [],
     unfinished,
-    setSavedSlides: () => undefined,
     catalog: { models: [] },
     tableCatalog: { tables: [] },
     dirty: isDirty(state),
@@ -352,12 +347,10 @@ describe("the conflict banner says what its own buttons met (review A-I1)", () =
         },
         catalog: { error: null },
         tableCatalog: { error: null },
-      } as unknown as StudioModelValue;
+      } as unknown as StudioContextValue;
       const { unmount } = await mountI18n(
-        <StudioProvider value={studio}>
-          <StudioModelProvider value={model}>
-            <Probe />
-          </StudioModelProvider>
+        <StudioProvider value={{ ...studio, ...model }}>
+          <Probe />
         </StudioProvider>,
         "locale" in entry ? entry.locale : "en",
       );

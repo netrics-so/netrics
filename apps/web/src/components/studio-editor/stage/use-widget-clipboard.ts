@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { DashboardWidget } from "@netrics/contracts";
 import { widgetName, type StudioAction } from "@/lib/studio-document";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -43,5 +43,9 @@ export function useWidgetClipboard(
     return true;
   }, [enabled, selected, dispatch]);
 
-  return { clipboard, copy, paste, duplicate };
+  // One object while nothing in it changes (the Studio's context holds it).
+  return useMemo(
+    () => ({ clipboard, copy, paste, duplicate }),
+    [clipboard, copy, paste, duplicate],
+  );
 }

@@ -10,10 +10,6 @@ import {
   StudioProvider,
   type StudioContextValue,
 } from "../context/studio-context";
-import {
-  StudioModelProvider,
-  type StudioModelValue,
-} from "../context/studio-model";
 import type { UnsavedChip } from "../session/use-unsaved-work";
 import { StudioEditor, type StudioLoad } from "../studio-editor";
 import { StudioBar } from "./studio-bar";
@@ -111,9 +107,12 @@ async function mountBar({
     },
   } as unknown as StudioContextValue;
   const model = {
-    state: { past: Array(past).fill({}), future: Array(future).fill({}) },
+    state: {
+      past: Array(past).fill({}),
+      future: Array(future).fill({}),
+      saved: { slideWarnings: new Map() },
+    },
     draft: { name },
-    savedSlides: [],
     liveScreens,
     session: { saving, waiting, save: vi.fn(), discard: vi.fn() },
     heading: createRef(),
@@ -127,37 +126,35 @@ async function mountBar({
     setRailCollapsed: vi.fn(),
     inspectorCollapsed: false,
     setInspectorCollapsed: vi.fn(),
-  } as unknown as StudioModelValue;
+  } as unknown as StudioContextValue;
   const keep = () => {};
   ({ unmount } = await mountI18n(
-    <StudioProvider value={studio}>
-      <StudioModelProvider value={model}>
-        <StageFrame
-          bar={<StudioBar chip={chip} />}
-          rail={null}
-          stage={null}
-          inspector={null}
-          railLabel="Slides"
-          stageLabel="Slide"
-          inspectorLabel="Inspector"
-          railCollapsed={false}
-          onRailCollapsedChange={keep}
-          inspectorCollapsed={false}
-          onInspectorCollapsedChange={keep}
-          inspectorWidth={352}
-          onInspectorWidthChange={keep}
-          inspectorWidthLimits={[304, 480]}
-          sheet="peek"
-          onSheetChange={keep}
-          sheetTitle=""
-          labels={{
-            divider: "d",
-            sheetHandle: "h",
-            sheetExpand: "e",
-            sheetCollapse: "c",
-          }}
-        />
-      </StudioModelProvider>
+    <StudioProvider value={{ ...studio, ...model }}>
+      <StageFrame
+        bar={<StudioBar chip={chip} />}
+        rail={null}
+        stage={null}
+        inspector={null}
+        railLabel="Slides"
+        stageLabel="Slide"
+        inspectorLabel="Inspector"
+        railCollapsed={false}
+        onRailCollapsedChange={keep}
+        inspectorCollapsed={false}
+        onInspectorCollapsedChange={keep}
+        inspectorWidth={352}
+        onInspectorWidthChange={keep}
+        inspectorWidthLimits={[304, 480]}
+        sheet="peek"
+        onSheetChange={keep}
+        sheetTitle=""
+        labels={{
+          divider: "d",
+          sheetHandle: "h",
+          sheetExpand: "e",
+          sheetCollapse: "c",
+        }}
+      />
     </StudioProvider>,
   ));
   return Object.assign(model, { retryDevices });

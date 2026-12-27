@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type RefObject,
 } from "react";
 import { ZodError } from "zod";
-import type { Dashboard, PublishedModelCatalog } from "@netrics/contracts";
+import type { PublishedModelCatalog } from "@netrics/contracts";
 import type { ScreenFormat } from "@netrics/domain";
 import {
   ApiError,
@@ -41,58 +42,12 @@ import { personalQuestion } from "../inspector/fields/use-rows-consent";
 import { formatRatio } from "@/lib/studio-formats";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { liveUnfinished, type UnfinishedTexts } from "./unfinished-texts";
+import { STUDIO_BANNER, useSaveFocus } from "./use-save-focus";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 
 /** The request a refusal or a network failure answered. */
 export type FailedAction = "save" | "copy" | "reload";
-
-/** The attribute the Studio's banner carries (its focus, review B-I3). */
-export const STUDIO_BANNER = "data-studio-banner";
-
-/** Whether the focus is inside the Studio's banner (its Try again). */
-function focusInBanner(): boolean {
-  return (
-    typeof document !== "undefined" &&
-    document.activeElement?.closest(`[${STUDIO_BANNER}]`) != null
-  );
-}
-
-/**
- * The control that had the focus when a save or a load began, to give it
- * back afterwards: a field or a canvas widget loses it while the regions
- * are inert (Cmd/Ctrl+S from a text field is allowed). Null for the body
- * and for the banner, whose buttons go with it.
- */
-function focusBefore(): HTMLElement | null {
-  if (typeof document === "undefined") return null;
-  const active = document.activeElement;
-  if (!(active instanceof HTMLElement) || active === document.body) return null;
-  return active.closest(`[${STUDIO_BANNER}]`) ? null : active;
-}
-
-/** Where the focus goes once a save or a load has rendered its answer. */
-type Refocus = { fromBanner: boolean; before: HTMLElement | null };
-
-/**
- * After a save or a load, once its answer is drawn (the regions no longer
- * inert, the banner gone): the focus back where it was when that control
- * is still in the page and can take it, else on the heading. Only when
- * the focus was lost (the body) or was in the banner, which is gone or
- * keeps nothing to press; a place the person chose meanwhile stands.
- */
-function refocus(
-  { fromBanner, before }: Refocus,
-  heading: RefObject<HTMLHeadingElement | null>,
-) {
-  const active = document.activeElement;
-  if (!fromBanner && active !== document.body && !focusInBanner()) return;
-  if (before?.isConnected && !before.closest("[inert]")) {
-    before.focus({ preventScroll: true });
-    if (document.activeElement === before) return;
-  }
-  heading.current?.focus();
-}
 
 /** What `useStudioSave` reads from the editor. */
 export interface StudioSaveInput {
@@ -103,12 +58,10 @@ export interface StudioSaveInput {
   problems: readonly StudioProblem[];
   /** The unfinished texts (formula drafts among them): a save waits. */
   unfinished: UnfinishedTexts;
-  /** The saved version's slides (format attention). */
-  setSavedSlides: (slides: Dashboard["slides"]) => void;
   catalog: { models: readonly CatalogModel[] };
   tableCatalog: { tables: readonly BindableTable[] };
   dirty: boolean;
-  /** The heading the focus goes to after Discard. */
+  /** The heading the focus goes to after Discard (and a save's fallback). */
   heading: RefObject<HTMLHeadingElement | null>;
 }
 
@@ -122,7 +75,7 @@ export type SaveRefusal =
 
 /**
  * The Studio's session (ADR 0015 section 9; #1022, #948; web UI redesign,
- * stage 5, Task 8): save, save as a copy, load the saved version, discard,
+ * stage 5): save, save as a copy, load the saved version, discard,
  * the version conflict, the personal-field refusal and the freeze while a
  * save runs, with the pending edits that hold them up. What the banner
  * says comes from here (`conflict`, `refused`, `unreachable`, and
@@ -134,7 +87,6 @@ export function useStudioSave({
   dispatch,
   problems,
   unfinished,
-  setSavedSlides,
   catalog,
   tableCatalog,
   dirty,
@@ -155,7 +107,7 @@ export function useStudioSave({
   /**
    * Which request the refusal or the network failure answered: one of the
    * conflict banner's own actions ("copy", "reload") is said inside that
-   * banner, which keeps the slot (review A-I1).
+   * banner, which keeps the slot.
    */
   const [failedAction, setFailedAction] = useState<FailedAction>("save");
   // Each answer that shows a banner of priority 1 to 3: it takes the focus
@@ -177,21 +129,26 @@ export function useStudioSave({
     () => 0,
   );
   const editsPending = useCallback(() => pending.count > 0, [pending]);
-  // The focus after a save or a load, once its answer is drawn.
-  const afterAnswer = useRef<Refocus | null>(null);
-  const [answers, setAnswers] = useState(0);
-  const refocusAfter = useCallback((request: Refocus) => {
-    afterAnswer.current = request;
-    setAnswers((count) => count + 1);
-  }, []);
+  // While a save or a load runs the regions are inert: the focus comes
+  // back where it was afterwards, or to the heading.
+  const focusHeading = useCallback(() => heading.current?.focus(), [heading]);
+  useSaveFocus(saving, focusHeading);
+  // Load theirs answered: its banner is gone, also when the answer came
+  // before the editor drew itself inert. Once drawn, the focus that went
+  // with the banner (or was lost) goes to the heading.
+  const [reloads, setReloads] = useState(0);
   useEffect(() => {
-    const request = afterAnswer.current;
-    if (saving || !request) return;
-    afterAnswer.current = null;
-    // After a question (Load theirs over unsaved changes) has closed and
-    // given the focus back to its opener, which the banner took along.
-    afterFocusReturn(() => refocus(request, heading));
-  }, [answers, saving, heading]);
+    if (reloads === 0) return;
+    return afterFocusReturn(() => {
+      const active = document.activeElement;
+      if (
+        !active ||
+        active === document.body ||
+        active.closest(`[${STUDIO_BANNER}]`)
+      )
+        focusHeading();
+    });
+  }, [reloads, focusHeading]);
 
   /**
    * A failed request: the conflict, the network, or the server's word. It
@@ -288,9 +245,8 @@ export function useStudioSave({
         refused: refusal,
       });
       // Handled: what the banner said about an earlier attempt (netrics
-      // out of reach, the server's word) is no longer true (Task 8
-      // re-review N1). A conflict stays: only Load theirs or a save
-      // settles it.
+      // out of reach, the server's word) is no longer true. A conflict
+      // stays: only Load theirs or a save settles it.
       setRefused(null);
       setUnreachable(false);
       notify({
@@ -319,7 +275,7 @@ export function useStudioSave({
     async (rebaseTo?: ScreenFormat) => {
       if (saving) return;
       // As Save's own reasons say (its key too): nothing to save, or no
-      // network to save it over (review A-M3). Make primary saves a
+      // network to save it over. Make primary saves a
       // clean draft.
       if (!dirty && !rebaseTo) return;
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
@@ -336,11 +292,9 @@ export function useStudioSave({
         setAttempt((count) => count + 1);
         return;
       }
+      // The banner's Try again keeps its banner until the answer; on
+      // success the focus goes to the heading, not the body.
       setSaving(true);
-      // The banner's Try again keeps its banner until the answer (review
-      // B-I3); on success the focus goes to the heading, not the body.
-      const fromBanner = focusInBanner();
-      const before = focusBefore();
       const sent = state.draft;
       // The draft waits for the answer: the server's copy (its ids, the
       // field types it recorded, a re-based primary) replaces it, and no
@@ -353,9 +307,7 @@ export function useStudioSave({
           toReplaceRequest(state, rebaseTo ? { primaryFormat: rebaseTo } : {}),
         );
         dispatch({ type: "saved", dashboard: saved });
-        setSavedSlides(saved.slides);
         cleared();
-        refocusAfter({ fromBanner, before });
         notify({ kind: "success", title: session("saved") });
         if (rebaseTo && saved.primaryFormat === rebaseTo) {
           dispatch({
@@ -383,45 +335,53 @@ export function useStudioSave({
       workspaceId,
       state,
       dispatch,
-      setSavedSlides,
       notify,
       session,
       formatsT,
       onPersonalRefusal,
       failed,
       cleared,
-      refocusAfter,
     ],
   );
 
   /** Clears the unfinished texts (Discard, the saved version loaded). */
-  const clearUnfinished = () => {
+  const clearUnfinished = useCallback(() => {
     for (const item of unfinished.items) unfinished.clear(item.key);
-  };
+  }, [unfinished]);
 
-  async function reloadSaved() {
+  const { dashboardId } = state;
+  const reloadSaved = useCallback(async () => {
     if (editsPending()) return;
     setSaving(true);
     try {
       const { dashboard: current } = await loadDashboard(
         workspaceId,
-        state.dashboardId,
+        dashboardId,
       );
       dispatch({ type: "reload", dashboard: current });
       clearUnfinished();
-      setSavedSlides(current.slides);
       cleared();
-      // The banner and its Load theirs go: the focus to the heading.
-      refocusAfter({ fromBanner: false, before: null });
+      setReloads((count) => count + 1);
       notify({ kind: "success", title: session("reloaded") });
     } catch (cause) {
       failed(cause, conflict ? "reload" : "save");
     } finally {
       setSaving(false);
     }
-  }
+  }, [
+    editsPending,
+    workspaceId,
+    dashboardId,
+    dispatch,
+    clearUnfinished,
+    cleared,
+    notify,
+    session,
+    failed,
+    conflict,
+  ]);
 
-  async function saveAsCopy() {
+  const saveAsCopy = useCallback(async () => {
     if (saving || editsPending()) return;
     if (liveUnfinished(unfinished.items, draft.slides).length > 0) {
       setRefused({ kind: "problems" });
@@ -448,11 +408,25 @@ export function useStudioSave({
         failed(cause, "copy");
       setSaving(false);
     }
-  }
+  }, [
+    saving,
+    editsPending,
+    unfinished,
+    draft,
+    dispatch,
+    workspaceId,
+    locale,
+    router,
+    notify,
+    session,
+    onPersonalRefusal,
+    failed,
+  ]);
 
-  async function discard() {
+  const { ask } = confirmation;
+  const discard = useCallback(async () => {
     if (editsPending()) return;
-    const confirmed = await confirmation.ask({
+    const confirmed = await ask({
       title: t("discardConfirm"),
       confirm: t("discard"),
       cancel: common("cancel"),
@@ -468,12 +442,22 @@ export function useStudioSave({
       // from) has given the focus back, it goes on to the heading.
       afterFocusReturn(() => heading.current?.focus());
     }
-  }
+  }, [
+    editsPending,
+    ask,
+    t,
+    common,
+    dispatch,
+    clearUnfinished,
+    notify,
+    session,
+    heading,
+  ]);
 
-  async function loadTheirs() {
+  const loadTheirs = useCallback(async () => {
     const confirmed =
       !dirty ||
-      (await confirmation.ask({
+      (await ask({
         title: t("loadTheirsConfirm"),
         text: t("loadTheirsConfirmText"),
         confirm: t("loadTheirs"),
@@ -481,27 +465,50 @@ export function useStudioSave({
         destructive: true,
       }));
     if (confirmed) void reloadSaved();
-  }
+  }, [dirty, ask, t, common, reloadSaved]);
 
-  return {
-    saving,
-    conflict,
-    refused,
-    unreachable,
-    failedAction,
-    attempt,
-    frozen: state.frozen ?? false,
-    pending,
-    /** A check or upload whose answer changes the draft is running. */
-    waiting: pendingCount > 0,
-    editsPending,
-    confirmation,
-    save,
-    saveAsCopy,
-    reloadSaved,
-    loadTheirs,
-    discard,
-  };
+  const frozen = state.frozen ?? false;
+  /** A check or upload whose answer changes the draft is running. */
+  const waiting = pendingCount > 0;
+  // One object while nothing in it changes (the Studio's context holds it).
+  return useMemo(
+    () => ({
+      saving,
+      conflict,
+      refused,
+      unreachable,
+      failedAction,
+      attempt,
+      frozen,
+      pending,
+      waiting,
+      editsPending,
+      confirmation,
+      save,
+      saveAsCopy,
+      reloadSaved,
+      loadTheirs,
+      discard,
+    }),
+    [
+      saving,
+      conflict,
+      refused,
+      unreachable,
+      failedAction,
+      attempt,
+      frozen,
+      pending,
+      waiting,
+      editsPending,
+      confirmation,
+      save,
+      saveAsCopy,
+      reloadSaved,
+      loadTheirs,
+      discard,
+    ],
+  );
 }
 
 export type StudioSession = ReturnType<typeof useStudioSave>;

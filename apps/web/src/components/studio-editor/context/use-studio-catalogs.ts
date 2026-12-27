@@ -216,12 +216,11 @@ export function useStudioCatalogs({
     }),
     [convertible, displayCurrency],
   );
-  return {
-    projects,
-    devices,
-    currency,
-    goals,
-    reloadDevices: devices.reload,
-    setGoals: goals.setValue,
-  };
+  const reloadDevices = devices.reload;
+  const setGoals = goals.setValue;
+  // One object while nothing in it changes (the Studio's context holds it).
+  return useMemo(
+    () => ({ projects, devices, currency, goals, reloadDevices, setGoals }),
+    [projects, devices, currency, goals, reloadDevices, setGoals],
+  );
 }

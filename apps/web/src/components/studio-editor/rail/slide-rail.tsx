@@ -26,7 +26,7 @@ import {
 } from "@/lib/studio-document";
 
 import { useStudio } from "../context/studio-context";
-import { useStudioModelContext } from "../context/studio-model";
+import { setIncoming } from "../context/use-pointer-store";
 import { useTargetName } from "../stage/format-tabs";
 import { useRemovalNotice } from "../session/use-removal-notice";
 import { reviewConnectionIds } from "../inspector/fields/review-fields";
@@ -263,14 +263,15 @@ export function SlideRail({
 }
 
 /**
- * The frame's rail (web UI redesign, stage 5, Task 10): the slides rail
+ * The frame's rail (web UI redesign, stage 5): the slides rail
  * on the Studio's contexts, with adding a widget at its foot while the
  * stage edits the primary format, and in its place the note that widgets
  * are added there with a way back to it.
  */
 export function RailRegion() {
-  const { workspaceId, catalogs, setIncoming } = useStudio();
   const {
+    workspaceId,
+    catalogs,
     draft,
     slide,
     primaryFormat,
@@ -285,7 +286,7 @@ export function RailRegion() {
     images,
     goals,
     addWidgetAsked,
-  } = useStudioModelContext();
+  } = useStudio();
   const t = useT("studio.rail");
   const targetName = useTargetName();
   const { compactRail } = useStageFrameLayout();
