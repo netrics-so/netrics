@@ -114,6 +114,27 @@ describe("useSaveFocus", () => {
     expect(fallback).not.toHaveBeenCalled();
   });
 
+  for (const state of ["disabled", "still inert"] as const) {
+    it(`a field ${state} after the save falls back to the heading`, async () => {
+      const h1 = heading();
+      const fallback = vi.fn(() => h1.focus());
+      const { region, field } = fieldInRegion();
+      hook = await mountFocus(fallback);
+      field.focus();
+      await hook.rerender({ frozen: true });
+      region.setAttribute("inert", "");
+      field.blur();
+      if (state === "disabled") {
+        region.removeAttribute("inert");
+        field.disabled = true;
+      }
+      await hook.rerender({ frozen: false });
+      await hook.flush();
+      expect(fallback).toHaveBeenCalledOnce();
+      expect(document.activeElement).toBe(h1);
+    });
+  }
+
   it("a place chosen meanwhile stands", async () => {
     const h1 = heading();
     const fallback = vi.fn(() => h1.focus());

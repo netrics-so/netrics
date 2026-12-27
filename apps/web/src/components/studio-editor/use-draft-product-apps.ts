@@ -1,11 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DashboardDataFilter, ProductApps } from "@netrics/domain";
 
 import {
   draftProductKey,
   loadDraftProductApps,
 } from "@/lib/studio-product-apps";
+
+/** No linked products: one object, so what holds it stays the same. */
+const NO_APPS: ProductApps = {};
 
 /**
  * The linked products of the draft's shared filters with their member
@@ -38,5 +41,7 @@ export function useDraftProductApps(
     // `key` stands for the filters' mapped models.
   }, [workspaceId, key]);
   const known = loaded?.key === key ? loaded.apps : null;
-  return { apps: known ?? loaded?.apps ?? saved ?? {}, known };
+  const apps = known ?? loaded?.apps ?? saved ?? NO_APPS;
+  // One object while nothing in it changes (the Studio's context holds it).
+  return useMemo(() => ({ apps, known }), [apps, known]);
 }

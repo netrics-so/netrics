@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 
 import type { CanvasOutline } from "../studio-types";
 
@@ -15,7 +15,8 @@ export type IncomingDrop = CanvasOutline;
  * drop outline on every pointer move, and only what reads it (the
  * canvas's outline, the palette) renders again; the regions that read the
  * Studio's context do not. One Studio is open at a time, so the store is
- * the module's.
+ * the module's; the Studio clears it when it goes (a drag cut off before
+ * its pointer was let go leaves no outline for the next one).
  */
 
 let incoming: IncomingDrop | null = null;
@@ -76,5 +77,8 @@ export function useIncoming<T>(
     last.current = { from: incoming, by: select, value: kept };
     return kept;
   }, [select]);
-  return useSyncExternalStore(subscribe, snapshot, () => select(null));
+  // On the server no drag runs: the selection of no outline, kept.
+  const server = useMemo(() => select(null), [select]);
+  const serverSnapshot = useCallback(() => server, [server]);
+  return useSyncExternalStore(subscribe, snapshot, serverSnapshot);
 }

@@ -8,6 +8,8 @@ import { Tabs, TabsList, TabsTrigger } from "@netrics/ui/components/tabs";
 import { Tooltip } from "@netrics/ui/components/tooltip";
 import { SCREEN_FORMATS } from "@netrics/domain";
 
+import { useCallback } from "react";
+
 import { useT } from "@/lib/i18n/client";
 import {
   formatRatio,
@@ -26,10 +28,13 @@ export function useTargetName(): (target: PreviewTarget) => {
 } {
   const name = useT("formatNames");
   const t = useT("studio.formats");
-  return (target) => ({
-    name: name(target),
-    ratio: target === "scroll" ? t("scrollRatio") : formatRatio(target),
-  });
+  return useCallback(
+    (target) => ({
+      name: name(target),
+      ratio: target === "scroll" ? t("scrollRatio") : formatRatio(target),
+    }),
+    [name, t],
+  );
 }
 
 /** A target's shape: its ratio, or the scroll view's page. */

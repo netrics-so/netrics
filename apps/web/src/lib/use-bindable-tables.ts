@@ -106,5 +106,6 @@ export function useBindableTables(
   }, [load, queryKey, revision]);
   const retry = useCallback(() => setRevision((value) => value + 1), []);
   const tables = useMemo(() => loaded.tables, [loaded]);
-  return { tables, error, retry };
+  // One object while nothing in it changes (the Studio's context holds it).
+  return useMemo(() => ({ tables, error, retry }), [tables, error, retry]);
 }

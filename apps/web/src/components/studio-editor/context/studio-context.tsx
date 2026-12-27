@@ -5,7 +5,7 @@ import type { Locale } from "@netrics/domain";
 import {
   createContext,
   useContext,
-  useRef,
+  useMemo,
   type Dispatch,
   type ReactElement,
   type ReactNode,
@@ -135,21 +135,6 @@ export type StudioContextValue = StudioModel & {
 
 const StudioContext = createContext<StudioContextValue | null>(null);
 
-/** Whether two values hold the same members (each the same, `Object.is`). */
-function sameMembers(a: object, b: object): boolean {
-  if (a === b) return true;
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  return keys.every(
-    (key) =>
-      Object.hasOwn(b, key) &&
-      Object.is(
-        (a as Record<string, unknown>)[key],
-        (b as Record<string, unknown>)[key],
-      ),
-  );
-}
-
 /**
  * Gives the Studio's regions what they work with (StudioEditor provides
  * it). Memoised on what it holds: a value whose members are all the same
@@ -162,9 +147,10 @@ export function StudioProvider({
   value: StudioContextValue;
   children: ReactNode;
 }): ReactElement {
-  const held = useRef(value);
-  if (!sameMembers(held.current, value)) held.current = value;
-  return <StudioContext value={held.current}>{children}</StudioContext>;
+  // The members in their order (always the same keys, from one object
+  // literal): the value is kept while none of them changes.
+  const held = useMemo(() => value, Object.values(value));
+  return <StudioContext value={held}>{children}</StudioContext>;
 }
 
 /** The Studio's context; only inside StudioProvider. */

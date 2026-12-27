@@ -1,6 +1,11 @@
 "use client";
 
-import { useMemo, useRef, type KeyboardEvent } from "react";
+import {
+  useMemo,
+  useRef,
+  type ComponentProps,
+  type KeyboardEvent,
+} from "react";
 
 import { SCREEN_FORMATS, type ScreenFormat } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
@@ -37,6 +42,17 @@ import { useStageFit } from "./use-stage-fit";
 /** The whole drop outline, as the canvas draws it. */
 const wholeOutline = <T,>(incoming: T) => incoming;
 
+/**
+ * The primary format's canvas with the palette drag's outline: only this
+ * part renders again with each pointer move, not the whole stage.
+ */
+function PrimaryCanvas(
+  props: Omit<ComponentProps<typeof EditorCanvas>, "incoming">,
+) {
+  const incoming = useIncoming(wholeOutline);
+  return <EditorCanvas {...props} incoming={incoming} />;
+}
+
 /** Whether a key goes to a text field, which keeps its own Escape. */
 function isTyping(target: EventTarget | null): boolean {
   return (
@@ -70,8 +86,6 @@ export function StageRegion() {
   const t = useT("studio.stage");
   const model = useStudio();
   const { locale } = model;
-  // The palette drag's outline: this region alone renders with each move.
-  const incoming = useIncoming(wholeOutline);
   // The canvas group shown (the primary format's or a custom format's),
   // which the other regions reach through the stage's handle (a
   // deletion's focus, the palette's drop).
@@ -390,7 +404,7 @@ export function StageRegion() {
                     cutOff={unreadable.perSlide.get(slide.id) ?? 0}
                   />
                 </div>
-                <EditorCanvas
+                <PrimaryCanvas
                   slide={slide}
                   dashboardName={draft.name}
                   settings={draft.settings}
@@ -400,7 +414,6 @@ export function StageRegion() {
                   widgetsWithProblems={widgetsWithProblems}
                   dispatch={dispatch}
                   unreadable={unreadable.byWidget}
-                  incoming={incoming}
                   primaryFormat={primaryFormat}
                   format={primaryFormat}
                   fit={fit}

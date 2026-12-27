@@ -483,6 +483,15 @@ const DOCUMENT_KEYS = [
   "slides",
   "primaryFormat",
 ] as const satisfies ReadonlyArray<keyof StudioDocument>;
+// Every member of a document is in the list: a new one fails to compile
+// here until it is added (else an edit to it alone would read as clean).
+const allDocumentKeys: Exclude<
+  keyof StudioDocument,
+  (typeof DOCUMENT_KEYS)[number]
+> extends never
+  ? true
+  : false = true;
+void allDocumentKeys;
 
 /** Unsaved changes: the draft differs from the last loaded or saved copy. */
 export function isDirty(state: Pick<StudioState, "draft" | "saved">): boolean {

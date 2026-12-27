@@ -39,6 +39,7 @@ import {
   type StudioContextValue,
   type StudioStoreUpdate,
 } from "./context/studio-context";
+import { setIncoming } from "./context/use-pointer-store";
 import type { StudioDegradableInitial } from "./context/use-studio-catalogs";
 import { useStudioModel } from "./context/use-studio-model";
 import { InspectorRegion, useInspectorTitle } from "./inspector/inspector";
@@ -187,6 +188,9 @@ export function StudioEditor({
     !playing && !review && format.editing && format.customFormat === null,
   );
 
+  // A drag cut off with the Studio (a resize into review mode, leaving):
+  // its outline goes with it, not on to the next Studio.
+  useEffect(() => () => setIncoming(null), []);
   // Where the stage registers its handle (use-stage-handle.ts).
   const [stage] = useState<StageHandleSlot>(() => ({ current: null }));
   const { projects, devices, currency, goals } = model.degradable;

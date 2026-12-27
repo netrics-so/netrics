@@ -73,5 +73,6 @@ export function usePublishedModels(
         : loaded.all,
     [loaded, keep],
   );
-  return { models, error, retry };
+  // One object while nothing in it changes (the Studio's context holds it).
+  return useMemo(() => ({ models, error, retry }), [models, error, retry]);
 }

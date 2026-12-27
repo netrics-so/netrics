@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -344,17 +345,18 @@ export function useStudioSave({
   );
 
   /** Clears the unfinished texts (Discard, the saved version loaded). */
-  const clearUnfinished = () => {
+  const clearUnfinished = useCallback(() => {
     for (const item of unfinished.items) unfinished.clear(item.key);
-  };
+  }, [unfinished]);
 
-  async function reloadSaved() {
+  const { dashboardId } = state;
+  const reloadSaved = useCallback(async () => {
     if (editsPending()) return;
     setSaving(true);
     try {
       const { dashboard: current } = await loadDashboard(
         workspaceId,
-        state.dashboardId,
+        dashboardId,
       );
       dispatch({ type: "reload", dashboard: current });
       clearUnfinished();
@@ -366,9 +368,20 @@ export function useStudioSave({
     } finally {
       setSaving(false);
     }
-  }
+  }, [
+    editsPending,
+    workspaceId,
+    dashboardId,
+    dispatch,
+    clearUnfinished,
+    cleared,
+    notify,
+    session,
+    failed,
+    conflict,
+  ]);
 
-  async function saveAsCopy() {
+  const saveAsCopy = useCallback(async () => {
     if (saving || editsPending()) return;
     if (liveUnfinished(unfinished.items, draft.slides).length > 0) {
       setRefused({ kind: "problems" });
@@ -395,11 +408,25 @@ export function useStudioSave({
         failed(cause, "copy");
       setSaving(false);
     }
-  }
+  }, [
+    saving,
+    editsPending,
+    unfinished,
+    draft,
+    dispatch,
+    workspaceId,
+    locale,
+    router,
+    notify,
+    session,
+    onPersonalRefusal,
+    failed,
+  ]);
 
-  async function discard() {
+  const { ask } = confirmation;
+  const discard = useCallback(async () => {
     if (editsPending()) return;
-    const confirmed = await confirmation.ask({
+    const confirmed = await ask({
       title: t("discardConfirm"),
       confirm: t("discard"),
       cancel: common("cancel"),
@@ -415,12 +442,22 @@ export function useStudioSave({
       // from) has given the focus back, it goes on to the heading.
       afterFocusReturn(() => heading.current?.focus());
     }
-  }
+  }, [
+    editsPending,
+    ask,
+    t,
+    common,
+    dispatch,
+    clearUnfinished,
+    notify,
+    session,
+    heading,
+  ]);
 
-  async function loadTheirs() {
+  const loadTheirs = useCallback(async () => {
     const confirmed =
       !dirty ||
-      (await confirmation.ask({
+      (await ask({
         title: t("loadTheirsConfirm"),
         text: t("loadTheirsConfirmText"),
         confirm: t("loadTheirs"),
@@ -428,27 +465,50 @@ export function useStudioSave({
         destructive: true,
       }));
     if (confirmed) void reloadSaved();
-  }
+  }, [dirty, ask, t, common, reloadSaved]);
 
-  return {
-    saving,
-    conflict,
-    refused,
-    unreachable,
-    failedAction,
-    attempt,
-    frozen: state.frozen ?? false,
-    pending,
-    /** A check or upload whose answer changes the draft is running. */
-    waiting: pendingCount > 0,
-    editsPending,
-    confirmation,
-    save,
-    saveAsCopy,
-    reloadSaved,
-    loadTheirs,
-    discard,
-  };
+  const frozen = state.frozen ?? false;
+  /** A check or upload whose answer changes the draft is running. */
+  const waiting = pendingCount > 0;
+  // One object while nothing in it changes (the Studio's context holds it).
+  return useMemo(
+    () => ({
+      saving,
+      conflict,
+      refused,
+      unreachable,
+      failedAction,
+      attempt,
+      frozen,
+      pending,
+      waiting,
+      editsPending,
+      confirmation,
+      save,
+      saveAsCopy,
+      reloadSaved,
+      loadTheirs,
+      discard,
+    }),
+    [
+      saving,
+      conflict,
+      refused,
+      unreachable,
+      failedAction,
+      attempt,
+      frozen,
+      pending,
+      waiting,
+      editsPending,
+      confirmation,
+      save,
+      saveAsCopy,
+      reloadSaved,
+      loadTheirs,
+      discard,
+    ],
+  );
 }
 
 export type StudioSession = ReturnType<typeof useStudioSave>;
