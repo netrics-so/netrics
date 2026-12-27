@@ -1426,8 +1426,6 @@ export const galleryDe: Catalog<typeof galleryEn> = {
         reviews:
           "App-Store-Bewertungen der letzten 30 Tage mit ihren Noten nach Land",
       },
-      rowLabel:
-        "Folie {number} von {count}: {title}, {seconds} Sekunden{hidden, select, yes {, ausgeblendet} other {}}",
       seconds: "{seconds} s",
       hidden: "Ausgeblendet",
       editSlide: "Folie {number} bearbeiten",

@@ -1401,8 +1401,6 @@ export const galleryEn = {
         reviews:
           "App Store reviews of the last 30 days with their ratings by country",
       },
-      rowLabel:
-        "Slide {number} of {count}: {title}, {seconds} seconds{hidden, select, yes {, hidden} other {}}",
       seconds: "{seconds} s",
       hidden: "Hidden",
       editSlide: "Edit slide {number}",

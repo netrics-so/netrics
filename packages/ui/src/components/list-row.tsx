@@ -32,9 +32,9 @@ export type ListRowProps = NativeAttributes & {
 /*
  * A row of a plain list (review mode's slides): a picture, the name and
  * a muted line, with the fill on hover and the selected ground for the
- * current row. Native attributes (an `aria-label` that says the whole
- * row, an `id` to link to) reach the button, or without `onSelect` the
- * row's content.
+ * current row. Its name is its words; an `aria-label` keeps them in
+ * their order (WCAG 2.5.3). Native attributes (that label, an `id` to
+ * link to) reach the button, or without `onSelect` the row's content.
  */
 const MAIN =
   "flex min-w-0 flex-1 items-center gap-3 rounded-small p-1.5 text-start text-ink outline-none aria-[current]:bg-subtle";

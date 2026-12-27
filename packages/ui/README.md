@@ -1069,8 +1069,11 @@ flex-1`), on the heading or, with a description, on their column.
   outside its press area). With `onSelect` the row is a button with the
   fill on hover and the focus ring; `current` gives the one chosen row
   the selected ground and `aria-current="true"`. Without `onSelect` it
-  is static. Native attributes (an `aria-label` that says the whole row,
-  an `id` to link to) reach the button.
+  is static. Its name is its words (the name, then the description);
+  an `aria-label` must keep them in their order (WCAG 2.5.3: axe's
+  `label-content-name-mismatch` fails "Slide 1 of 3: Welcome" for
+  "1 Welcome 10 s"). Native attributes (that label, an `id` to link to)
+  reach the button.
 - `IconButton`'s `asChild` draws it on its single child, a link (Back in
   the bar): `<IconButton asChild icon="chevron-left" label="Back"><Link
 href={back} /></IconButton>`. The child brings no content; the icon,

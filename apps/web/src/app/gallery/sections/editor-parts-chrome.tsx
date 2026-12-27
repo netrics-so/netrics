@@ -175,13 +175,6 @@ export function ListRowExamples() {
             <ListRow
               current={slide.key === current}
               onSelect={() => setCurrent(slide.key)}
-              aria-label={t("rowLabel", {
-                number: index + 1,
-                count: SLIDES.length,
-                title,
-                seconds: slide.seconds,
-                hidden: slide.hidden ? "yes" : "no",
-              })}
               leading={
                 <span className="w-20">
                   <SlideThumbnail
