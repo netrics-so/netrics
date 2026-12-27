@@ -34,7 +34,7 @@ import {
 } from "@/lib/studio-state";
 
 import type { FamilyContext } from "../families/types";
-import { useNumberText } from "../use-number-text";
+import { heldNumber, useHeld } from "../../session/use-held";
 import { FilterExclusions } from "./filter-exclusions";
 import { dimensionOptions } from "./table/dimension-options";
 import { ModelField } from "./items-fields";
@@ -306,7 +306,7 @@ export function StateStyleFields({
   const t = useT("studio.state"),
     own = useT("studio.fields.state");
   const limitId = `state-limit-${widget.id}`;
-  const limit = useNumberText({
+  const limit = useHeld({
     key: `field:${widget.id}:stateLimit`,
     value: widget.options.limit,
     at: {
@@ -317,6 +317,7 @@ export function StateStyleFields({
       label: t("limit"),
       live: limitShown,
     },
+    parse: heldNumber(),
   });
   return (
     <>

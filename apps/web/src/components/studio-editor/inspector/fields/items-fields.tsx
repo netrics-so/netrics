@@ -26,7 +26,7 @@ import {
 } from "@/lib/studio-items";
 
 import type { FamilyContext } from "../families/types";
-import { useNumberText } from "../use-number-text";
+import { heldNumber, useHeld } from "../../session/use-held";
 import { FilterExclusions } from "./filter-exclusions";
 import { dimensionOptions } from "./table/dimension-options";
 
@@ -237,7 +237,7 @@ export function ItemsStyleFields({
     own = useT("studio.fields.items");
   const countId = `items-count-${widget.id}`;
   const secondsId = `items-seconds-${widget.id}`;
-  const count = useNumberText({
+  const count = useHeld({
     key: `field:${widget.id}:itemsCount`,
     value: widget.options.count,
     at: {
@@ -248,8 +248,9 @@ export function ItemsStyleFields({
       label: t("count"),
       live: isItems,
     },
+    parse: heldNumber(),
   });
-  const seconds = useNumberText({
+  const seconds = useHeld({
     key: `field:${widget.id}:itemsSeconds`,
     value: widget.options.rotateSeconds,
     at: {
@@ -262,6 +263,7 @@ export function ItemsStyleFields({
       live: (shown) =>
         isItems(shown) && (shown as ItemsWidget).options.layout === "rotate",
     },
+    parse: heldNumber(),
   });
   const labels = { increment: own("increase"), decrement: own("decrease") };
   return (

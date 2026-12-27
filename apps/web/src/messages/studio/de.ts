@@ -744,6 +744,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       advance: "Automatisch weiterschalten",
       advanceHelp: "Aus: Bildschirme zeigen nur die erste Folie.",
       duration: "Standarddauer",
+      durationMissing: "Gib eine Standarddauer ein.",
       seconds: "s",
       transition: "Übergang",
       fade: "Überblenden",

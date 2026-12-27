@@ -730,6 +730,7 @@ export const studioEn = {
       advance: "Advance automatically",
       advanceHelp: "Off: screens show the first slide only.",
       duration: "Default duration",
+      durationMissing: "Enter a default duration.",
       seconds: "s",
       transition: "Transition",
       fade: "Fade",
