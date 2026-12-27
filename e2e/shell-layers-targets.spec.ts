@@ -52,14 +52,10 @@ test.describe("layers in the gallery", () => {
     const sheet = flyout(page);
     await opened(sheet);
     await atLeast44(sheet.locator('[data-slot="flyout-close"]'));
-    // Footer buttons, footerStart's Delete included.
+    // Footer buttons, footerStart's Delete included: both sides.
     const footerButtons = sheet.locator('[data-slot="flyout-footer"] button');
     expect(await footerButtons.count()).toBe(3);
-    for (const button of await footerButtons.all())
-      expect(
-        (await size(button)).height,
-        "footer button height",
-      ).toBeGreaterThanOrEqual(44);
+    for (const button of await footerButtons.all()) await atLeast44(button);
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
 

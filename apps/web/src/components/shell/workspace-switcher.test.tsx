@@ -2,7 +2,7 @@
 import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { renderI18n, mountI18n } from "@/lib/i18n/test-render";
+import { mountI18n, renderI18n, settled } from "@/lib/i18n/test-render";
 import {
   NotifyProvider,
   useNoticeView,
@@ -85,11 +85,8 @@ const row = (name: string) =>
       element.textContent === name[0]!.toUpperCase() + name,
   )!;
 
-async function settle(ms = 20) {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
-  });
-}
+/** Until the switcher has settled (lib/i18n/test-render: a condition). */
+const settle = () => settled();
 
 let notices: NoticeView;
 function NoticeProbe() {
@@ -308,7 +305,7 @@ describe("WorkspaceSwitcher", () => {
     expect(row("Marketing").getAttribute("aria-busy")).toBe("true");
     // Closed while it runs; then it is refused.
     await act(async () => trigger().click());
-    await settle(50);
+    await settle();
     expect(popover()).toBeNull();
     await act(async () => refuse(new Error("offline")));
     await settle();
@@ -321,7 +318,7 @@ describe("WorkspaceSwitcher", () => {
     );
     expect(row("All projects").getAttribute("aria-current")).toBe("true");
     await act(async () => trigger().click());
-    await settle(50);
+    await settle();
     await act(async () => trigger().click());
     await settle();
     expect(popover()!.querySelector('[role="alert"]')).toBeNull();
@@ -336,7 +333,7 @@ describe("WorkspaceSwitcher", () => {
     await act(async () => row("Marketing").click());
     await settle();
     await act(async () => trigger().click());
-    await settle(50);
+    await settle();
     expect(notices.current).toBeNull();
     await act(async () => refuse(new Error("offline")));
     await settle();
@@ -396,5 +393,33 @@ describe("WorkspaceSwitcher, projects that could not be read (#1458)", () => {
     expect(alerts[0]!.textContent).toBe("Projects could not be loaded.");
     // "Try again" stays, for another go.
     expect(retry()).toBeDefined();
+  });
+
+  it("closed and opened again after a failed retry, the line is quiet again: the failure is not said twice", async () => {
+    await unknown(null);
+    await act(async () => retry().click());
+    await settle();
+    expect(popover()!.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    await act(async () => trigger().click());
+    await settle();
+    expect(popover()).toBeNull();
+    await act(async () => trigger().click());
+    await settle();
+    expect(popover()!.textContent).toContain("Projects could not be loaded.");
+    expect(popover()!.querySelector('[role="alert"]')).toBeNull();
+    // A retry that fails again says it again.
+    await act(async () => retry().click());
+    await settle();
+    expect(popover()!.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
+  it("a retry that works with no project to list puts the focus on Manage projects, not the page", async () => {
+    await unknown([]);
+    retry().focus();
+    await act(async () => retry().click());
+    await settle();
+    expect(row("Try again")).toBeUndefined();
+    expect(row("All projects")).toBeUndefined();
+    expect(document.activeElement).toBe(row("Manage projects"));
   });
 });

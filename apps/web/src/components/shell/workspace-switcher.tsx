@@ -120,6 +120,7 @@ export function WorkspaceSwitcher({
   const [retrying, startRetry] = useTransition();
   const failedId = useId();
   const projectsId = useId();
+  const manageId = useId();
   // A retry asked for, and how many retries failed (re-keys the line so a
   // repeated failure is announced).
   const retried = useRef(false);
@@ -132,12 +133,15 @@ export function WorkspaceSwitcher({
       return;
     }
     // The retry row is gone: the focus goes to the first project row
-    // ("All projects"), not to the popup or the page.
-    document
-      .getElementById(projectsId)
-      ?.querySelector<HTMLElement>("button")
-      ?.focus();
-  }, [retrying, projects, projectsId]);
+    // ("All projects"), or with no project to list to Manage projects,
+    // not to the popup or the page.
+    const first =
+      document
+        .getElementById(projectsId)
+        ?.querySelector<HTMLElement>("button") ??
+      document.getElementById(manageId);
+    first?.focus();
+  }, [retrying, projects, projectsId, manageId]);
   const { placement } = useMenuContext();
   const [open, setOpen] = useState(false);
   const name = workspaces.find((w) => w.id === currentId)?.name ?? "";
@@ -166,7 +170,11 @@ export function WorkspaceSwitcher({
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
-    if (!next) project.dismiss();
+    if (next) return;
+    project.dismiss();
+    // Told once: opened again, the load error is quiet until a retry
+    // fails again.
+    setFailedRetries(0);
   };
   const close = () => onOpenChange(false);
   const choose = async (projectId: string | null) => {
@@ -358,6 +366,7 @@ export function WorkspaceSwitcher({
           </p>
         ) : null}
         <PopoverItem
+          id={manageId}
           icon="folder"
           render={<Link href={workspacePath(currentId, "settings/projects")} />}
           onClick={close}

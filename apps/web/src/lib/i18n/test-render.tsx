@@ -54,15 +54,65 @@ export async function mountI18n(
     ),
   );
   // Effects, focus and Base UI's open transition.
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
+  await settled();
   return {
     async unmount() {
       await act(async () => root.unmount());
       container.remove();
     },
   };
+}
+
+/**
+ * The real timer, as the module found it: a test that fakes the timers
+ * (vi.useFakeTimers) still waits real frames here.
+ */
+const realTimeout = globalThis.setTimeout.bind(globalThis);
+
+/** About one frame of the page, then the tasks it queued. */
+function frame(): Promise<void> {
+  return new Promise((resolve) => {
+    realTimeout(() => realTimeout(resolve, 0), 16);
+  });
+}
+
+/**
+ * For tests in a DOM: waits, inside `act`, until the page has settled: a
+ * whole frame passes with no change to the DOM or the focus and no
+ * transition running (Base UI's `data-starting-style` and
+ * `data-ending-style`), after at least two frames. A condition, not a
+ * fixed sleep: effects, focus moves (Base UI's run in a frame) and open
+ * transitions are done when it returns. Bounded by `limit` frames for a
+ * page that keeps changing (a clock); the test's own assertions then
+ * tell what did not happen.
+ */
+export async function settled(limit = 40): Promise<void> {
+  let changed = false;
+  const observer = new MutationObserver(() => {
+    changed = true;
+  });
+  observer.observe(document, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+  try {
+    for (let i = 0; i < limit; i++) {
+      const focus = document.activeElement;
+      await act(async () => {
+        await frame();
+      });
+      const moving =
+        document.querySelector("[data-starting-style], [data-ending-style]") !==
+        null;
+      if (i > 0 && !changed && !moving && focus === document.activeElement)
+        return;
+      changed = false;
+    }
+  } finally {
+    observer.disconnect();
+  }
 }
 
 /**

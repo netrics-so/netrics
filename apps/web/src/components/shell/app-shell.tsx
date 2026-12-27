@@ -25,7 +25,7 @@ import { AccountMenu } from "./account-menu";
 import { AreaSwitcher } from "./area-switcher";
 import { Bell } from "./bell";
 import { BottomNotice } from "./bottom-notice";
-import { ShellPalette } from "./command-palette";
+import { ShellPalette } from "./shell-palette";
 import { MenuEdgeToggle } from "./menu-edge-toggle";
 import { MobileDrawer } from "./mobile-drawer";
 import { NewWorkspaceFlyoutProvider } from "./new-workspace-flyout";

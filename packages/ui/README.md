@@ -383,6 +383,13 @@ both languages and themes, in Chromium, WebKit and Firefox, with axe on
 each state. See "Visual checks" in the repository's `CLAUDE.md` for the
 container and how baselines are made.
 
+Known limit: the shell's open-menu images (`shell-account-open`,
+`shell-bell-open`, `shell-switcher-open`) picture the popover alone, not
+the page behind it: the content container is masked in the shell's
+images, and a mask paints over a popover that overlaps it. The chrome
+around an open menu is the chrome of `shell-full`, pictured on its own;
+axe runs on the whole page with the menu open.
+
 ## Form parts
 
 - `Field` labels one control (Input, Textarea, Select) and ties its
@@ -1879,6 +1886,19 @@ changes. The app's `GuardedFlyout` registers one for its `dirty` flyout.
 A page with several dirty forms (a settings tab) asks once for all of
 them, and after "Stay" the focus is back where it was (or, when that is
 gone, on the palette's trigger).
+
+## Content scroll
+
+Only the shell's content container scrolls, so the browser's own scroll
+restoration (the window's) does nothing for it: `useContentScroll` keeps
+the container's position per history entry. A new navigation starts at
+the top (unless its URL has an anchor); Back and Forward bring the
+position back once the page is tall enough again. Known limit: without
+the Navigation API (older Safari and Firefox) positions are kept per URL
+and a Back or Forward is only known from its popstate, which the router
+may fire after it has rendered: there restoring is best effort, two
+entries with the same URL share one position, and a page that renders
+before the popstate may show the top first.
 
 ## Pages that fill the height
 
