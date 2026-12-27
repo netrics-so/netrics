@@ -262,9 +262,9 @@ function readableUpdate(row: { drafts: unknown; dashboards: unknown }) {
  * read and write the same small relations, so SSI cancelled all but one
  * of those that ran together, round after round, until a request's retry
  * budget (8 s) ran out: an apply with no concurrent change of its own
- * answered 409 version_conflict. Measured: four applies at once, retries
- * off, all four cancelled; 32 in rounds of four, with only a longer retry
- * budget, 383 s, with this lock 51 s.
+ * answered 409 version_conflict. Measured locally: four applies at once,
+ * retries off, all four cancelled; 32 in rounds of four took 383 s with
+ * only a longer retry budget, 274 s with this lock.
  *
  * The lock is SHARE UPDATE EXCLUSIVE on data_template_updates, taken
  * before the snapshot (a lock taken after it leaves the waiter's snapshot

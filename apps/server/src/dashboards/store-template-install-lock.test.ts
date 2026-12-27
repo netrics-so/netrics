@@ -28,9 +28,9 @@ import {
 /**
  * The install lock (#604): installs run one at a time, but the lock blocks
  * nothing else, and a wait for it is bounded. Applies queue behind a lock
- * of their own (#1322), which installs never wait for. A second session holds the
- * lock in the install's own mode, as a running install in another
- * workspace does.
+ * of their own (#1322), which installs never wait for. A second session
+ * holds the lock in the install's own mode, as a running install in
+ * another workspace does (or the applies' lock, as an apply does).
  */
 /** What an apply holds while it runs, as another workspace's apply does. */
 const APPLY_LOCK_SQL =
