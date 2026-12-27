@@ -107,6 +107,33 @@ describe("Tabs", () => {
     }
   });
 
+  it("keeps the selected tab's underline in forced colours: the system's Highlight", () => {
+    const html = renderToStaticMarkup(
+      <>
+        <Tabs defaultValue="a">
+          <TabsList>
+            <TabsTrigger value="a">Edit</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <LinkTabs label="Source">
+          <LinkTab render={<a href="?tab=a" />} current>
+            Overview
+          </LinkTab>
+        </LinkTabs>
+      </>,
+    );
+    for (const tag of [
+      html.match(/<button[^>]*data-slot="tabs-trigger"[^>]*>/)![0],
+      html.match(/<a[^>]*data-slot="link-tab"[^>]*>/)![0],
+    ]) {
+      const classes = tag.match(/class="([^"]*)"/)![1]!.split(/\s+/);
+      expect(classes).toContain(
+        "forced-colors:after:[forced-color-adjust:none]",
+      );
+      expect(classes).toContain("forced-colors:after:bg-system-selected");
+    }
+  });
+
   it("fades the list's edges through a mask that follows data-fade-*", () => {
     const html = renderToStaticMarkup(
       <Tabs defaultValue="a">

@@ -916,7 +916,8 @@ attributes reach the group.
   never per pointer move. Native attributes reach the divider.
 - Below 1020 px (`narrow`) the divider goes and the panes stack behind
   two tabs (`stackedLabels`: the tab list's `label`, `startLabel`,
-  `endLabel`), 44 px high on phones. Both panes stay mounted in both forms, so the hidden one
+  `endLabel`), 44 px high wherever they show (a tablet's width too, not
+  only a phone's). Both panes stay mounted in both forms, so the hidden one
   keeps its input and scroll position. `pane` and `onPaneChange` go
   together: they control which stacked pane shows ("start" by default),
   so an editor can bring its form forward to show a problem there; side
@@ -2034,6 +2035,13 @@ its content.
   attention (an editor's tab holding an error), with `problem`'s words
   ("needs attention") in the tab's name, so it is not told by colour
   alone.
+- In forced colours (Windows high contrast) the selected tab of
+  `TabsList` and `LinkTabs` keeps its underline in the system's
+  `Highlight` (`--system-selected`), and a `SegmentedControl`'s chosen
+  segment is `Highlight` with `HighlightText`, its focus ring
+  `CanvasText`, as a pressed filter tile: without them both lost their
+  selected state there (`forced-colours.visual.spec.ts` checks the
+  computed colours in every engine).
 
 ## Inspector parts
 

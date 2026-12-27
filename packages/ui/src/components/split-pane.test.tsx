@@ -101,6 +101,16 @@ afterEach(async () => {
 });
 
 describe("SplitPane", () => {
+  it("its stacked tabs are 44 px high wherever they show (below 1020 px), not only below 720 px", async () => {
+    await mount(pane());
+    const tabs = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="tabs-trigger"]'),
+    ];
+    expect(tabs).toHaveLength(2);
+    for (const tab of tabs)
+      expect(tab.className.split(/\s+/)).toContain("min-h-11");
+  });
+
   it("renders both panes and a vertical separator at 50 %", async () => {
     const { container } = await mount(pane());
     const handle = separator(container);

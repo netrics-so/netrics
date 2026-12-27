@@ -32,6 +32,9 @@ import { Tooltip } from "./tooltip";
  * Read-only: the choice stays fully legible on a quieter track with a
  * hairline (as a read-only Input), focusable, but cannot be changed.
  *
+ * In forced colours (Windows high contrast) the chosen segment is the
+ * system's Highlight with HighlightText, as a pressed filter tile.
+ *
  * `width="full"`: below the phone breakpoint the control takes its
  * container's whole width and the segments share it equally (a page's
  * view switch on a phone, #1303); from the breakpoint up it keeps its own
@@ -178,6 +181,10 @@ export function SegmentedControl({
                 iconOnly && "min-w-[34px] px-2 phone:px-2.5",
                 "transition-[background-color,color,box-shadow] duration-fast ease-standard hover:text-ink",
                 "data-checked:bg-surface data-checked:text-ink data-checked:shadow-raised",
+                // Forced colours drop the raised surface and its shadow: the
+                // chosen segment is the system's selected item, its focus
+                // ring the system's text colour.
+                "forced-colors:data-checked:[forced-color-adjust:none] forced-colors:data-checked:bg-system-selected forced-colors:data-checked:text-system-on-selected forced-colors:data-checked:focus-visible:outline-system-outline",
                 // A single disabled option fades itself; a disabled group fades as a whole.
                 "data-disabled:cursor-not-allowed data-disabled:hover:text-ink-muted in-[[data-slot=segmented-control]:not([data-disabled])]:data-disabled:opacity-45",
                 "data-readonly:cursor-default data-readonly:hover:text-ink-muted data-readonly:data-checked:hover:text-ink",

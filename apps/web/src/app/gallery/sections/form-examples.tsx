@@ -679,6 +679,7 @@ export function ChoiceStates() {
       <div className="flex min-w-0 flex-col gap-4">
         <SegmentedControl
           label={t("interval")}
+          data-testid="gallery-segments-interval"
           options={[
             { value: "15m", label: t("every15") },
             { value: "hourly", label: t("hourly") },

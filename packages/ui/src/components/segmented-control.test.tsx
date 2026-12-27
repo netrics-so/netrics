@@ -156,6 +156,26 @@ describe("SegmentedControl", () => {
     expect(html).toContain("Pick an interval.");
   });
 
+  it("the chosen segment is the system's selected item in forced colours", () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl
+        label="Sync interval"
+        options={OPTIONS}
+        value="daily"
+        onValueChange={noop}
+      />,
+    );
+    const segment = html.match(/<[a-z]+[^>]*data-slot="segment"[^>]*>/)![0];
+    const classes = segment.match(/class="([^"]*)"/)![1]!.split(/\s+/);
+    for (const name of [
+      "forced-colors:data-checked:[forced-color-adjust:none]",
+      "forced-colors:data-checked:bg-system-selected",
+      "forced-colors:data-checked:text-system-on-selected",
+      "forced-colors:data-checked:focus-visible:outline-system-outline",
+    ])
+      expect(classes).toContain(name);
+  });
+
   it("segments are 44 px touch targets on phones, 34 px from the phone breakpoint up (#1178)", () => {
     const html = renderToStaticMarkup(
       <SegmentedControl
