@@ -12,18 +12,15 @@ import type {
 } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
-import type { WidgetPatch } from "@/lib/studio-document";
-
-import type { WidgetPanelProps } from "./widget-fields-props";
 
 /*
  * Which dashboard filters apply to a widget (spec "Per type": "Dashboard
- * filters"; web UI redesign, stage 5, Task 14): one component for every
+ * filters"): one component for every
  * family that keeps exclusions, so they cannot drift. The metric family,
- * compare, gauge and review keep them as `filterExclusions`; measures,
- * rows, items and state in their binding's `exclusions`. Task 15 built it
- * for measures (as `MeasureExclusions`); Task 14 moved it here and
- * deleted the old markup.
+ * compare, gauge and review keep them as `filterExclusions` (their
+ * family's group, `families/filter-exclusions.tsx`); measures, rows,
+ * items and state in their binding's `exclusions`. Built first
+ * for measures (as `MeasureExclusions`), then shared here.
  */
 
 /**
@@ -42,7 +39,7 @@ export function FilterExclusions({
   onChange: (value: DashboardFilterExclusion[]) => void;
 }) {
   const t = useT("data.dashboard");
-  // The reason's words were written for measures (Task 15) and read the
+  // The reason's words were written for measures and read the
   // same for every family.
   const fields = useT("studio.fields.measure");
   if (!filters.length) return null;
@@ -98,44 +95,5 @@ export function FilterExclusions({
         );
       })}
     </FieldGroup>
-  );
-}
-
-/**
- * A widget's exclusions, wherever it keeps them: the metric family,
- * compare, gauge and review as `filterExclusions`; measures, rows, items
- * and state in their binding (the inspector's group "exclusions").
- */
-export function WidgetExclusions({ props }: { props: WidgetPanelProps }) {
-  const { widget, dispatch } = props;
-  const filters = props.dataFilters ?? [];
-  if ("binding" in widget && "exclusions" in widget.binding) {
-    const binding = widget.binding;
-    return (
-      <FilterExclusions
-        filters={filters}
-        exclusions={binding.exclusions}
-        onChange={(exclusions) =>
-          dispatch({
-            type: "updateWidget",
-            widgetId: widget.id,
-            patch: { binding: { ...binding, exclusions } } as WidgetPatch,
-          })
-        }
-      />
-    );
-  }
-  return (
-    <FilterExclusions
-      filters={filters}
-      exclusions={widget.filterExclusions ?? []}
-      onChange={(filterExclusions) =>
-        dispatch({
-          type: "updateWidget",
-          widgetId: widget.id,
-          patch: { filterExclusions },
-        })
-      }
-    />
   );
 }

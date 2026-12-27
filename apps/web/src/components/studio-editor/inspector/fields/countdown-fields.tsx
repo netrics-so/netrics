@@ -5,19 +5,18 @@ import { FieldGroup } from "@netrics/ui/components/field-group";
 import { Input } from "@netrics/ui/components/input";
 import { Switch } from "@netrics/ui/components/switch";
 
-import type { DashboardWidget } from "@netrics/contracts";
 import { countdownDoneText, parseCountdownTarget } from "@netrics/domain";
 
 import { useLocale, useT } from "@/lib/i18n/client";
 
 import { useStudio } from "../../context/studio-context";
 import { useHeldText } from "../use-held-text";
-import type { WidgetPanelProps } from "./widget-fields-props";
+import type { FamilyContext } from "../families/types";
 import { ZoneField } from "./zone-field";
 
 /*
- * A countdown's fields (ADR 0019 section 8; spec "Per type"; web UI
- * redesign, stage 5). Content: Date and Time (a local date and
+ * A countdown's fields (ADR 0019 section 8; spec "Per type"). Content: Date
+ * and Time (a local date and
  * time in the years 2000 to 2100; a past one still saves, the widget then
  * shows its text) and the Time zone (the workspace's first). While the
  * two do not make a moment (a date cleared, a year past 2100) what was
@@ -25,8 +24,6 @@ import { ZoneField } from "./zone-field";
  * issue leads to the part that is wrong; the draft keeps the last target.
  * Style: Show target and the text when reached.
  */
-
-type CountdownWidget = Extract<DashboardWidget, { type: "countdown" }>;
 
 /** The Date and Time fields' ids: a held target's issue leads to them. */
 export function countdownFieldIds(widgetId: string) {
@@ -50,8 +47,11 @@ function dateTakes(date: string): boolean {
 export function CountdownDataFields({
   widget,
   timeZone,
-  dispatch,
-}: WidgetPanelProps & { widget: CountdownWidget }) {
+  updateOptions: options,
+}: Pick<FamilyContext<"countdown">, "widget" | "updateOptions"> & {
+  /** The workspace's time zone (the target's default zone). */
+  timeZone?: string | undefined;
+}) {
   const t = useT("studio.fields.countdown");
   const { slide } = useStudio();
   const ids = countdownFieldIds(widget.id);
@@ -71,8 +71,6 @@ export function CountdownDataFields({
   const { date, time } = parts(target.text);
   const badDate = target.held && !dateTakes(date);
   const badTime = target.held && !badDate;
-  const options = (patch: object) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   const change = (next: { date: string; time: string }) => {
     const text = `${next.date}T${next.time}`;
     if (parseCountdownTarget(text)) {
@@ -133,12 +131,10 @@ export function CountdownDataFields({
 /** A countdown's Style: Show target and the text when reached. */
 export function CountdownStyleFields({
   widget,
-  dispatch,
-}: Pick<WidgetPanelProps, "dispatch"> & { widget: CountdownWidget }) {
+  updateOptions: options,
+}: Pick<FamilyContext<"countdown">, "widget" | "updateOptions">) {
   const t = useT("studio.fields.countdown");
   const locale = useLocale();
-  const options = (patch: object) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   return (
     <>
       <Switch

@@ -6,20 +6,21 @@ import { Field } from "@netrics/ui/components/field";
 import { Switch } from "@netrics/ui/components/switch";
 import { useLayoutEffect, useRef, useState } from "react";
 
-import type { Goal } from "@netrics/contracts";
+import type { Goal, WorkspaceMetric } from "@netrics/contracts";
 import { goalPercent } from "@netrics/domain";
 
 import { GoalFlyout } from "@/app/workspaces/[workspaceId]/goals/goal-flyout";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { formatPercent, type GaugeWidget } from "@/lib/studio-gauge";
+import { formatPercent } from "@/lib/studio-gauge";
 import { useTrackEdit } from "@/lib/studio-pending";
 
 import { useCatalogFailure, useStudio } from "../../context/studio-context";
-import type { WidgetPanelProps } from "./widget-fields-props";
+import type { StudioCurrency } from "../../shared/studio-types";
+import type { FamilyContext } from "../families/types";
 
 /*
- * A gauge's fields (spec "Per type", "Layers": Goal; web UI redesign,
- * stage 5). Data: the Goal (`Combobox` of the workspace's goals,
+ * A gauge's fields (spec "Per type", "Layers": Goal). Data: the Goal
+ * (`Combobox` of the workspace's goals,
  * each with its progress), and "New goal" (for `dashboards:create`) and
  * "Edit goal" (every Studio user has `dashboards:update`, the Goals
  * page's rule; my call 29), which open the Goals page's flyout in place,
@@ -41,7 +42,11 @@ export function GaugeDataFields({
   widget,
   metrics,
   currency,
-}: WidgetPanelProps & { widget: GaugeWidget }) {
+}: Pick<FamilyContext<"gauge">, "widget"> & {
+  /** The metrics a new goal may count. */
+  metrics: readonly WorkspaceMetric[];
+  currency?: StudioCurrency | undefined;
+}) {
   const t = useT("studio.fields.gauge");
   const states = useT("workspace.routeStates");
   const locale = useLocale();
@@ -197,21 +202,15 @@ export function GaugeDataFields({
 /** A gauge's Style: Show time left. */
 export function GaugeStyleFields({
   widget,
-  dispatch,
-}: Pick<WidgetPanelProps, "dispatch"> & { widget: GaugeWidget }) {
+  updateOptions,
+}: Pick<FamilyContext<"gauge">, "widget" | "updateOptions">) {
   const t = useT("studio.fields.gauge");
   return (
     <Switch
       label={t("showTimeLeft")}
       description={t("showTimeLeftHelp")}
       checked={widget.options.showTimeLeft}
-      onCheckedChange={(showTimeLeft) =>
-        dispatch({
-          type: "updateWidgetOptions",
-          widgetId: widget.id,
-          patch: { showTimeLeft },
-        })
-      }
+      onCheckedChange={(showTimeLeft) => updateOptions({ showTimeLeft })}
     />
   );
 }

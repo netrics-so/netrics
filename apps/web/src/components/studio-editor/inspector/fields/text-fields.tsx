@@ -6,7 +6,6 @@ import { Textarea } from "@netrics/ui/components/textarea";
 
 import { useState } from "react";
 
-import type { DashboardWidget } from "@netrics/contracts";
 import { STUDIO_LIMITS, parseTextWidget } from "@netrics/domain";
 
 import { Spans } from "@/components/studio/text-widget";
@@ -14,19 +13,17 @@ import { useT } from "@/lib/i18n/client";
 
 import { useStudio } from "../../context/studio-context";
 import { useHeldText } from "../use-held-text";
-import type { WidgetPanelProps } from "./widget-fields-props";
+import type { FamilyContext } from "../families/types";
 
 /*
- * A text widget's fields (spec "Per type"; web UI redesign, stage 5, Task
- * 17). Content: the Text (`Textarea`, at most 500 characters, the count
+ * A text widget's fields (spec "Per type"). Content: the Text (`Textarea`, at
+ * most 500 characters, the count
  * as its description) and under it the preview as markdown-lite renders
  * it. A text past the limit is not cut: it is held as unfinished (the
  * field says so, Save refuses and its issue leads here) until it is short
  * enough, and the draft keeps the last text that fitted. Style: Size and
  * Align (`SegmentedControl`s, the alignment as icons).
  */
-
-type TextWidget = Extract<DashboardWidget, { type: "text" }>;
 
 /** The Text field's id: a held text's issue leads to it. */
 export function textFieldId(widgetId: string): string {
@@ -36,7 +33,7 @@ export function textFieldId(widgetId: string): string {
 export function TextDataFields({
   widget,
   dispatch,
-}: Pick<WidgetPanelProps, "dispatch"> & { widget: TextWidget }) {
+}: Pick<FamilyContext<"text">, "widget" | "dispatch">) {
   const t = useT("studio.fields.text");
   const { slide } = useStudio();
   const id = textFieldId(widget.id);
@@ -192,11 +189,9 @@ const SIZES = ["body", "heading", "display"] as const;
 /** A text's Style: Size and Align. */
 export function TextStyleFields({
   widget,
-  dispatch,
-}: Pick<WidgetPanelProps, "dispatch"> & { widget: TextWidget }) {
+  updateOptions: options,
+}: Pick<FamilyContext<"text">, "widget" | "updateOptions">) {
   const t = useT("studio.fields.text");
-  const options = (patch: object) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   return (
     <>
       <SegmentedControl

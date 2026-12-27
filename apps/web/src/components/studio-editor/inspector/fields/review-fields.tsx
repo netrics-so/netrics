@@ -9,7 +9,13 @@ import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
 import { useEffect, useRef, useState } from "react";
 
-import { RESOURCE_DIMENSION, REVIEW_MIN_RATING } from "@netrics/domain";
+import type { WorkspaceMetric } from "@netrics/contracts";
+import {
+  RESOURCE_DIMENSION,
+  REVIEW_MIN_RATING,
+  type ProductApps,
+  type SlideFilterScope,
+} from "@netrics/domain";
 
 import {
   reloadReviews,
@@ -19,13 +25,17 @@ import { useConfirmation } from "@/components/confirm-dialog";
 import { apiErrorMessage, hideReview } from "@/lib/api";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { WidgetPatch } from "@/lib/studio-document";
-import { scopedSlide, type ReviewWidget } from "@/lib/studio-widgets";
+import {
+  scopedSlide,
+  type ReviewWidget,
+  type StudioConnection,
+} from "@/lib/studio-widgets";
 import { resourceOptionLabel } from "@/lib/tile-resource";
 
 import { reviewConnectionIds } from "../../shared/review-connections";
 import { ImageField } from "../image-field";
+import type { FamilyContext } from "../families/types";
 import { useResources } from "./use-metric-choices";
-import type { WidgetPanelProps } from "./widget-fields-props";
 
 /*
  * A latest review's fields (ADR 0019 section 12; spec "Per type").
@@ -51,7 +61,12 @@ export function ReviewSourceFields({
   metrics,
   connections,
   dispatch,
-}: WidgetPanelProps & { widget: ReviewWidget }) {
+}: Pick<FamilyContext<"review">, "widget" | "dispatch"> & {
+  workspaceId: string;
+  metrics: readonly WorkspaceMetric[];
+  /** The workspace's connections; those with reviews can be bound. */
+  connections?: Readonly<Record<string, StudioConnection>> | undefined;
+}) {
   const t = useT("studio.fields.review");
   const states = useT("workspace.routeStates");
   const update = (patch: WidgetPatch) =>
@@ -142,11 +157,9 @@ export function ReviewSourceFields({
 /** Which reviews count: the lowest rating, only those with text. */
 export function ReviewFilterFields({
   widget,
-  dispatch,
-}: Pick<WidgetPanelProps, "dispatch"> & { widget: ReviewWidget }) {
+  updateOptions: options,
+}: Pick<FamilyContext<"review">, "widget" | "updateOptions">) {
   const t = useT("studio.fields.review");
-  const options = (patch: object) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   return (
     <>
       <SegmentedControl
@@ -180,8 +193,15 @@ export function HideReview({
   workspaceId,
   slideScope,
   productApps,
-}: Pick<WidgetPanelProps, "workspaceId" | "slideScope" | "productApps"> & {
-  widget: ReviewWidget;
+}: Pick<FamilyContext<"review">, "widget"> & {
+  workspaceId: string;
+  /**
+   * The scope of the widget's slide (#707): "Hide this review" acts on
+   * the review the canvas shows, that of the slide's app.
+   */
+  slideScope?: SlideFilterScope | undefined;
+  /** The dashboard's linked products with their member apps (#777). */
+  productApps?: ProductApps | undefined;
 }) {
   const t = useT("studio.fields.review");
   const common = useT("common");
@@ -303,7 +323,8 @@ export function HideReview({
 export function ReviewStyleFields({
   widget,
   dispatch,
-}: Pick<WidgetPanelProps, "dispatch"> & { widget: ReviewWidget }) {
+  updateOptions,
+}: Pick<FamilyContext<"review">, "widget" | "dispatch" | "updateOptions">) {
   const t = useT("studio.fields.review");
   return (
     <>
@@ -311,13 +332,7 @@ export function ReviewStyleFields({
         label={t("showAuthor")}
         description={t("showAuthorHelp")}
         checked={widget.options.showAuthor}
-        onCheckedChange={(showAuthor) =>
-          dispatch({
-            type: "updateWidgetOptions",
-            widgetId: widget.id,
-            patch: { showAuthor },
-          })
-        }
+        onCheckedChange={(showAuthor) => updateOptions({ showAuthor })}
       />
       <ImageField
         label={t("appIcon")}

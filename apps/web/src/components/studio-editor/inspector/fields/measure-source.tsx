@@ -46,10 +46,10 @@ type CatalogModel = PublishedModelCatalog["models"][number];
 
 /*
  * Where a measure widget reads from and the model-bound widget's Data tab
- * (spec "Per type", the measure rows; web UI redesign, stage 5, Task 15).
+ * (spec "Per type", the measure rows).
  */
 
-/** What a measure widget's fields read (from `WidgetPanelProps`). */
+/** What a measure widget's fields read (its family gives them). */
 export type MeasureFieldsProps = {
   models: readonly CatalogModel[];
   /** Tables the widget may bind instead (#947). */
@@ -182,14 +182,14 @@ export function MeasureSourceField({
   tablesFailed: boolean;
   onRetryTables?: () => void;
   /**
-   * Whether listing the published models failed (Task 16, a rows
+   * Whether listing the published models failed (a rows
    * widget's source): said in the field's line, with Try again.
    */
   modelsFailed?: string | null;
   onRetryModels?: () => void;
   /**
    * Whether a source has what the widget needs (a rows widget: a field a
-   * column can show, #948 review); others are listed, disabled, as
+   * column can show, #948); others are listed, disabled, as
    * `unusableLabel` says, and `unusableHelp` says why. Absent: every one.
    */
   usable?: (

@@ -28,7 +28,11 @@ import { STUDIO_LIMITS, isDataWidgetType } from "@netrics/domain";
 import type { WebTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatRatio } from "@/lib/studio-formats";
-import { widgetTypeName, type WidgetPatch } from "@/lib/studio-document";
+import {
+  widgetTypeName,
+  type StudioSlide,
+  type WidgetPatch,
+} from "@/lib/studio-document";
 import { findMetric, labelPreview } from "@/lib/studio-inspector";
 import type { DataWidget } from "@/lib/studio-widgets";
 
@@ -40,12 +44,9 @@ import {
 } from "../session/unfinished-texts";
 import { useRemoveWidget } from "../shared/remove-widget";
 import type { FormatPlacement } from "../shared/studio-types";
-import {
-  hasWidgetFields,
-  WidgetFields,
-  WidgetFieldsScope,
-} from "./fields/widget-fields";
-import { useWidgetFieldsProps } from "./fields/widget-fields-props";
+import { familyFor } from "./families";
+import { familyContext } from "./families/context";
+import { FamilyScope, Groups } from "./families/groups";
 import { LayoutTab } from "./layout-tab";
 import { StudioProblems } from "./studio-problems";
 import { TypeField } from "./type-field";
@@ -95,8 +96,8 @@ export function positionLine(
 }
 
 /*
- * A widget selected: the widget inspector (spec "The widget inspector";
- * web UI redesign, stage 5). Head: the type's icon and name, the
+ * A widget selected: the widget inspector (spec "The widget inspector").
+ * Head: the type's icon and name, the
  * position line, a menu (Copy, Duplicate, Hide in this format, Delete).
  * Notes: "Content changes apply in every format." in a custom format, and
  * the widget's problems. Pinned: the Title with "Shown as …" and the fit
@@ -104,15 +105,18 @@ export function positionLine(
  * which refuses while the widget holds an unfinished text (it shows that
  * tab and focuses the field), and Delete, which never asks: the widget
  * goes, the focus moves to the canvas group and the notice offers Undo.
- * Each family's fields are in `widget-fields.tsx`.
+ * Each type's groups are its family's (`families/<type>.tsx`).
  */
 export function WidgetInspector({
   widget,
+  slide,
   tab,
   onTab,
   removed,
 }: {
   widget: DashboardWidget;
+  /** The slide the widget is on. */
+  slide: StudioSlide;
   tab: WidgetTab;
   onTab(tab: WidgetTab): void;
   /** The removal notice (`useRemovalNotice`, held by the region). */
@@ -124,19 +128,12 @@ export function WidgetInspector({
   const common = useT("common");
   const locale = useLocale();
   const model = useStudio();
-  const {
-    unfinished,
-    slide,
-    draft,
-    dispatch,
-    problems,
-    format,
-    clipboard,
-    theme,
-  } = model;
+  const { unfinished, draft, dispatch, problems, format, clipboard, theme } =
+    model;
   // The region's notice: a column removed in the fields keeps its Undo
   // when the tab, the widget or the selection changes.
-  const props = { ...useWidgetFieldsProps(widget), removed };
+  const ctx = familyContext(widget, slide.id, model, removed);
+  const family = familyFor(widget.type);
   const entries = useSyncExternalStore(
     unfinished.subscribe,
     () => unfinished.items,
@@ -148,11 +145,10 @@ export function WidgetInspector({
   const own = problems.filter((problem) => problem.widgetId === widget.id);
   const customFormat = format.customFormat;
   const ratio = customFormat ? formatRatio(customFormat) : "";
-  const tabs = WIDGET_TABS[widget.type];
   const update = (patch: WidgetPatch) =>
     dispatch({ type: "updateWidget", widgetId: widget.id, patch });
   const metric = isDataWidgetType(widget.type)
-    ? findMetric(props.metrics, widget as DataWidget)
+    ? findMetric(model.pickerMetrics, widget as DataWidget)
     : undefined;
   const fontScale = theme.tokens.fontScale;
   const preview = labelPreview(widget, metric, locale, fontScale);
@@ -316,7 +312,7 @@ export function WidgetInspector({
                   value={at}
                   {...(marked(at) ? { problem: t("tabProblem") } : {})}
                 >
-                  {at === "data" ? t(tabs.first) : t(at)}
+                  {at === "data" ? t(WIDGET_TABS[widget.type].first) : t(at)}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -340,17 +336,29 @@ export function WidgetInspector({
           </>
         }
       >
-        <WidgetFieldsScope props={props}>
+        <FamilyScope studio={model} widget={widget}>
           <TabsContent value="data" keepMounted ref={dataPanel}>
             <div className="flex flex-col gap-4">
-              <TypeField {...props} id="inspector-widget-type" />
-              <WidgetFields tab="data" props={props} />
+              <TypeField
+                id="inspector-widget-type"
+                widget={widget}
+                workspaceId={model.workspaceId}
+                metrics={model.pickerMetrics}
+                images={model.pickable}
+                goals={model.goals}
+                dispatch={dispatch}
+                connections={model.catalogs.connections}
+                models={model.catalog.models}
+                tables={model.tableCatalog.tables}
+                dataFilters={draft.settings.dataFilters ?? []}
+              />
+              <Groups groups={family.data} ctx={ctx} />
             </div>
           </TabsContent>
           <TabsContent value="style" keepMounted>
             <div className="flex flex-col gap-4">
-              {hasWidgetFields(widget.type, "style") ? (
-                <WidgetFields tab="style" props={props} />
+              {family.style.length > 0 ? (
+                <Groups groups={family.style} ctx={ctx} />
               ) : (
                 <p className="m-0 text-[13px] leading-5 text-ink-muted">
                   {t("noStyle")}
@@ -358,29 +366,27 @@ export function WidgetInspector({
               )}
             </div>
           </TabsContent>
-        </WidgetFieldsScope>
+        </FamilyScope>
         <TabsContent value="layout" keepMounted>
           <div className="flex flex-col gap-4">
-            {slide ? (
-              <LayoutTab
-                key={widget.id}
-                widget={widget}
-                slide={slide}
-                primaryFormat={model.primaryFormat}
-                customFormat={customFormat}
-                dispatch={dispatch}
-                onPage={(page) => {
-                  format.formatDispatch({ type: "page", page });
-                  format.announceTarget(format.formatView.target, page);
-                }}
-                label={preview?.label ?? ""}
-                unreadable={props.unreadable}
-                fontScale={fontScale}
-                showHeader={draft.settings.showHeader}
-                timeZone={model.timeZone}
-                removed={removed}
-              />
-            ) : null}
+            <LayoutTab
+              key={widget.id}
+              widget={widget}
+              slide={slide}
+              primaryFormat={model.primaryFormat}
+              customFormat={customFormat}
+              dispatch={dispatch}
+              onPage={(page) => {
+                format.formatDispatch({ type: "page", page });
+                format.announceTarget(format.formatView.target, page);
+              }}
+              label={preview?.label ?? ""}
+              unreadable={model.unreadable.byWidget.get(widget.id)}
+              fontScale={fontScale}
+              showHeader={draft.settings.showHeader}
+              timeZone={model.timeZone}
+              removed={removed}
+            />
           </div>
         </TabsContent>
       </InspectorPanel>

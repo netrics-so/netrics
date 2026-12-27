@@ -15,21 +15,20 @@ import {
   groupByOptions,
   groupByPatch,
 } from "@/lib/studio-inspector";
-import type { DataWidget } from "@/lib/studio-widgets";
 import { resourceFieldLabel } from "@/lib/tile-resource";
 
 import { useNumberText } from "../use-number-text";
 import { MetricBinding, type MetricBindingProps } from "./metric-binding";
 import { MetricFilters } from "./metric-filters";
 import { useResources } from "./use-metric-choices";
-import type { WidgetPanelProps } from "./widget-fields-props";
+import type { FamilyContext } from "../families/types";
 
 /*
  * The metric family's fields: metric, line, bar and table (spec "Per
- * type"; web UI redesign, stage 5, Task 14), on the package. Data: the
+ * type"), on the package. Data: the
  * binding (`metric-binding.tsx`) and its filters (`metric-filters.tsx`),
  * for a bar and a table the grouping; Style: the switches. Which group
- * sits in which tab is `widget-tabs.ts`.
+ * sits in which tab is the family's (`families/metric.tsx`, …).
  */
 
 /** The binding and its filters (the group "binding"). */
@@ -78,10 +77,12 @@ export function MetricGrouping({
   workspaceId,
   slideId,
   dispatch,
-}: Pick<WidgetPanelProps, "workspaceId" | "dispatch"> & {
-  widget: Grouped;
+  updateOptions,
+}: Pick<FamilyContext<Grouped["type"]>, "widget" | "slideId" | "dispatch"> & {
+  /** A bar's or a table's `updateOptions`. */
+  updateOptions: (patch: { limit: number }) => void;
   metric: WorkspaceMetric | undefined;
-  slideId: string | null;
+  workspaceId: string;
 }) {
   const t = useT("studio.fields.metric");
   const resources = useResources(workspaceId, metric);
@@ -118,7 +119,7 @@ export function MetricGrouping({
             dispatch({
               type: "updateWidget",
               widgetId: widget.id,
-              patch: groupByPatch(widget as DataWidget & Grouped, value),
+              patch: groupByPatch(widget, value),
             })
           }
         />
@@ -136,12 +137,7 @@ export function MetricGrouping({
           text={number.text}
           onTextChange={number.onTextChange}
           onValueChange={(next) => {
-            if (next !== null)
-              dispatch({
-                type: "updateWidgetOptions",
-                widgetId: widget.id,
-                patch: { limit: next },
-              });
+            if (next !== null) updateOptions({ limit: next });
           }}
           labels={{ increment: t("increase"), decrement: t("decrease") }}
         />
@@ -150,66 +146,78 @@ export function MetricGrouping({
   );
 }
 
-/** The metric family's Style (a bar chart has none: the tab says so). */
+/*
+ * The metric family's Style, one component per type with its own options
+ * (a bar chart has none: the tab says so).
+ */
+
+type StyleProps<T extends "metric" | "line" | "table"> = Pick<
+  FamilyContext<T>,
+  "widget" | "updateOptions"
+>;
+
+/** A metric's Style: Show change and the sparkline. */
 export function MetricStyleFields({
   widget,
-  dispatch,
-}: Pick<WidgetPanelProps, "dispatch"> & {
-  widget: Extract<
-    DashboardWidget,
-    { type: "metric" | "line" | "bar" | "table" }
-  >;
-}) {
+  updateOptions: options,
+}: StyleProps<"metric">) {
   const t = useT("studio.fields.metric");
-  const options = (patch: object) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
-  switch (widget.type) {
-    case "metric":
-      return (
-        <>
-          <Switch
-            label={t("showChange")}
-            checked={widget.options.showChange}
-            onCheckedChange={(showChange) => options({ showChange })}
-          />
-          <Switch
-            label={t("sparkline")}
-            checked={widget.options.showSparkline}
-            onCheckedChange={(showSparkline) => options({ showSparkline })}
-          />
-        </>
-      );
-    case "line":
-      return (
-        <>
-          <Switch
-            label={t("showPrevious")}
-            checked={widget.options.showPrevious}
-            onCheckedChange={(showPrevious) => options({ showPrevious })}
-          />
-          <Switch
-            label={t("axisLabels")}
-            checked={widget.options.showAxis}
-            onCheckedChange={(showAxis) => options({ showAxis })}
-          />
-        </>
-      );
-    case "bar":
-      return null;
-    case "table":
-      return (
-        <>
-          <Switch
-            label={t("showChange")}
-            checked={widget.options.showChange}
-            onCheckedChange={(showChange) => options({ showChange })}
-          />
-          <Switch
-            label={t("showOthers")}
-            checked={widget.options.showOthers}
-            onCheckedChange={(showOthers) => options({ showOthers })}
-          />
-        </>
-      );
-  }
+  return (
+    <>
+      <Switch
+        label={t("showChange")}
+        checked={widget.options.showChange}
+        onCheckedChange={(showChange) => options({ showChange })}
+      />
+      <Switch
+        label={t("sparkline")}
+        checked={widget.options.showSparkline}
+        onCheckedChange={(showSparkline) => options({ showSparkline })}
+      />
+    </>
+  );
+}
+
+/** A line chart's Style: the previous period and the axis labels. */
+export function LineStyleFields({
+  widget,
+  updateOptions: options,
+}: StyleProps<"line">) {
+  const t = useT("studio.fields.metric");
+  return (
+    <>
+      <Switch
+        label={t("showPrevious")}
+        checked={widget.options.showPrevious}
+        onCheckedChange={(showPrevious) => options({ showPrevious })}
+      />
+      <Switch
+        label={t("axisLabels")}
+        checked={widget.options.showAxis}
+        onCheckedChange={(showAxis) => options({ showAxis })}
+      />
+    </>
+  );
+}
+
+/** A table's Style: Show change and the others' row. */
+export function TableStyleFields({
+  widget,
+  updateOptions: options,
+}: StyleProps<"table">) {
+  const t = useT("studio.fields.metric");
+  return (
+    <>
+      <Switch
+        label={t("showChange")}
+        checked={widget.options.showChange}
+        onCheckedChange={(showChange) => options({ showChange })}
+      />
+      <Switch
+        label={t("showOthers")}
+        checked={widget.options.showOthers}
+        onCheckedChange={(showOthers) => options({ showOthers })}
+      />
+    </>
+  );
 }

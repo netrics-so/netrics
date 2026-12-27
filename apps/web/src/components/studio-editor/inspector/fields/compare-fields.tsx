@@ -8,12 +8,17 @@ import { Select } from "@netrics/ui/components/select";
 import { Switch } from "@netrics/ui/components/switch";
 import { useCallback } from "react";
 
-import type { MetricPeriod } from "@netrics/contracts";
+import type {
+  MetricPeriod,
+  PublishedModelCatalog,
+  WorkspaceMetric,
+} from "@netrics/contracts";
 import { PERIODS, periodLabel } from "@netrics/domain";
 
 import { compareMeasureSource } from "@/lib/compare-measure";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { StudioAction, WidgetPatch } from "@/lib/studio-document";
+import type { StudioConnection } from "@/lib/studio-widgets";
 import {
   denominatorPatch,
   denominatorView,
@@ -21,13 +26,14 @@ import {
   type CompareWidget,
 } from "@/lib/studio-inspector";
 
+import type { StudioCurrency } from "../../shared/studio-types";
+import type { FamilyContext } from "../families/types";
 import { CompareMeasureBound, CompareMeasureSave } from "./compare-measure";
 import { MetricDataFields } from "./metric-fields";
-import type { WidgetPanelProps } from "./widget-fields-props";
 
 /*
  * A compare widget's fields (ADR 0019 section 10; spec "Per type", the
- * compare row; web UI redesign, stage 5, Task 14), on the package. Data:
+ * compare row), on the package. Data:
  * the two sides as `InspectorSection`s "Top" and "Bottom" (the numerator
  * with the shared period, the denominator edited through
  * `denominatorView` so the same fields serve both), or, while bound to a
@@ -35,10 +41,19 @@ import type { WidgetPanelProps } from "./widget-fields-props";
  * label; "Save as measure" (#508). Style: the change.
  */
 
-type Props = WidgetPanelProps & { widget: CompareWidget };
+type Props = Pick<FamilyContext<"compare">, "widget" | "dispatch"> & {
+  metrics: readonly WorkspaceMetric[];
+  workspaceId: string;
+  models?: PublishedModelCatalog["models"] | undefined;
+};
 
 /** The sides, or the measure binding (the group "compare"). */
-export function CompareDataFields(props: Props) {
+export function CompareDataFields(
+  props: Props & {
+    currency?: StudioCurrency | undefined;
+    connections?: Readonly<Record<string, StudioConnection>> | undefined;
+  },
+) {
   const { widget, metrics, dispatch } = props;
   const t = useT("studio.fields.compare");
   const denominator = denominatorView(widget);
@@ -121,7 +136,14 @@ export function CompareDataFields(props: Props) {
 }
 
 /** "Save as measure" of an unbound compare widget (the group "saveMeasure"). */
-export function CompareSaveMeasure(props: Props) {
+export function CompareSaveMeasure(
+  props: Props & {
+    /** Whether the author may create and publish models (data:publish). */
+    canPublishData?: boolean;
+    /** Loads the published models again (after publishing elsewhere). */
+    onRefreshModels?: () => void;
+  },
+) {
   const { widget, metrics, dispatch } = props;
   if (widget.measure) return null;
   return (
@@ -130,7 +152,7 @@ export function CompareSaveMeasure(props: Props) {
       // the server on save, and the typed name and preview stay. Two
       // widgets with the same sides (a Duplicate) share the flow on
       // purpose: the same sides make the same measure, and "Use the
-      // measure" binds the selected one (review M8). Do not key by id.
+      // measure" binds the selected one. Do not key by id.
       key={compareMeasureSource(widget)}
       widget={widget}
       numerator={findMetric(metrics, widget)}
@@ -181,10 +203,11 @@ function PeriodField({
  * "compareFormat"). The label is drawn beside the ratio in both formats,
  * so it is offered in both.
  */
-export function CompareFormatFields({ widget, dispatch }: Props) {
+export function CompareFormatFields({
+  widget,
+  updateOptions: options,
+}: Pick<FamilyContext<"compare">, "widget" | "updateOptions">) {
   const t = useT("studio.fields.compare");
-  const options = (patch: object) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   return (
     <>
       <SegmentedControl
@@ -217,19 +240,16 @@ export function CompareFormatFields({ widget, dispatch }: Props) {
 }
 
 /** A compare widget's Style (the group "compareChange"). */
-export function CompareStyleFields({ widget, dispatch }: Props) {
+export function CompareStyleFields({
+  widget,
+  updateOptions,
+}: Pick<FamilyContext<"compare">, "widget" | "updateOptions">) {
   const t = useT("studio.fields.compare");
   return (
     <Switch
       label={t("change")}
       checked={widget.options.showChange}
-      onCheckedChange={(showChange) =>
-        dispatch({
-          type: "updateWidgetOptions",
-          widgetId: widget.id,
-          patch: { showChange },
-        })
-      }
+      onCheckedChange={(showChange) => updateOptions({ showChange })}
     />
   );
 }

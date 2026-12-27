@@ -25,6 +25,7 @@ import {
   timeDimensions,
 } from "@/lib/studio-items";
 
+import type { FamilyContext } from "../families/types";
 import { useNumberText } from "../use-number-text";
 import { FilterExclusions } from "./filter-exclusions";
 
@@ -32,8 +33,8 @@ type CatalogModel = PublishedModelCatalog["models"][number];
 export type ItemsWidget = Extract<DashboardWidget, { type: "items" }>;
 
 /*
- * A latest-items widget's fields (#810; spec "Per type", the items row;
- * web UI redesign, stage 5, Task 16). Data: its model (only those with an
+ * A latest-items widget's fields (#810; spec "Per type", the items row).
+ * Data: its model (only those with an
  * image and a time), which dimensions give each item's image, title,
  * subtitle and time, and which shared filters apply. Style: how the items
  * show.
@@ -240,16 +241,12 @@ function isItems(widget: unknown): boolean {
 export function ItemsStyleFields({
   widget,
   slideId,
-  dispatch,
-}: {
-  widget: ItemsWidget;
+  updateOptions: options,
+}: Pick<FamilyContext<"items">, "widget" | "updateOptions"> & {
   slideId: string | null;
-  dispatch: (action: StudioAction) => void;
 }) {
   const t = useT("studio.items"),
     own = useT("studio.fields.items");
-  const options = (patch: Partial<ItemsWidget["options"]>) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   const countId = `items-count-${widget.id}`;
   const secondsId = `items-seconds-${widget.id}`;
   const count = useNumberText({

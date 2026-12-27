@@ -35,8 +35,8 @@ function widgetTab(tab: InspectorTab): WidgetTab | null {
 type Kept = { family: string | null; tab: WidgetTab; seen: InspectorTab };
 
 /**
- * The frame's inspector (spec "The inspector"; web UI redesign, stage
- * 5), on the package's `InspectorPanel`: the widget inspector while
+ * The frame's inspector (spec "The inspector"), on the package's
+ * `InspectorPanel`: the widget inspector while
  * a widget is selected, else the slide inspector (tabs Slide, Filters,
  * Dashboard). Below 1,020 px the same panel is the sheet's content.
  *
@@ -123,9 +123,11 @@ export function InspectorRegion() {
       data-testid="studio-inspector"
       className="flex h-full min-h-0 flex-col"
     >
-      {widget ? (
+      {widget && slide ? (
+        // A selected widget is always on the selected slide.
         <WidgetInspector
           widget={widget}
+          slide={slide}
           tab={current.tab}
           removed={removed}
           onTab={(tab) => {
