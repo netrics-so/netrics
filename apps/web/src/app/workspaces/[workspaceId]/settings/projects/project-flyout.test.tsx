@@ -254,7 +254,7 @@ describe("ProjectFlyout", () => {
     expect(
       flyout().querySelector('[data-testid="form-failure"]')?.textContent,
     ).toContain(
-      "This was already created with the values you sent first. Close the form to see it.",
+      "This was already created with the values you sent first. Reload the page to see it.",
     );
     expect(refresh).toHaveBeenCalledTimes(2);
   });

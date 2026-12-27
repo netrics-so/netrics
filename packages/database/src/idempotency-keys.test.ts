@@ -272,7 +272,7 @@ describe("row-level security under netrics_app", () => {
     ).rejects.toMatchObject({ cause: { code: "42501" } });
   });
 
-  it("rows cannot be changed or deleted by netrics_app", async () => {
+  it("rows cannot be changed by netrics_app, and a delete reaches only the caller's own", async () => {
     await expect(
       as({ userId: alice }, (tx) =>
         tx.execute(
@@ -280,11 +280,61 @@ describe("row-level security under netrics_app", () => {
         ),
       ),
     ).rejects.toMatchObject({ cause: { code: "42501" } });
-    await expect(
-      as({ userId: alice }, (tx) =>
-        tx.execute(sql`delete from idempotency_keys`),
-      ),
-    ).rejects.toMatchObject({ cause: { code: "42501" } });
+    const alices = workspaceKey(alice);
+    await as({ userId: alice }, (tx) =>
+      recordIdempotencyKey(tx, { ...alices, resourceId: randomUUID() }),
+    );
+    // Bob deletes everything he can: nothing of Alice's.
+    await as({ userId: bob, workspaceId: workspaceA }, (tx) =>
+      tx.execute(sql`delete from idempotency_keys`),
+    );
+    const [{ n }] = (await owner`
+      select count(*)::int as n from idempotency_keys
+      where key = ${alices.key}`) as unknown as [{ n: number }];
+    expect(n).toBe(1);
+  });
+});
+
+describe("a key's 24 hours", () => {
+  it("a 25-hour-old key is treated as new, and its row is replaced", async () => {
+    for (const input of [workspaceKey(alice), projectKey(alice, workspaceA)]) {
+      const context = {
+        userId: alice,
+        ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+      };
+      const before = randomUUID();
+      await as(context, (tx) =>
+        recordIdempotencyKey(tx, { ...input, resourceId: before }),
+      );
+      await owner`
+        update idempotency_keys set created_at = now() - interval '25 hours'
+        where key = ${input.key}`;
+      const after = randomUUID();
+      await as(context, async (tx) => {
+        expect(await claimIdempotencyKey(tx, input)).toEqual({ kind: "new" });
+        await recordIdempotencyKey(tx, { ...input, resourceId: after });
+      });
+      await as(context, async (tx) => {
+        expect(await claimIdempotencyKey(tx, input)).toEqual({
+          kind: "repeat",
+          resourceId: after,
+        });
+      });
+    }
+  });
+
+  it("a 23-hour-old key still answers", async () => {
+    const input = workspaceKey(alice);
+    const resourceId = randomUUID();
+    await as({ userId: alice }, (tx) =>
+      recordIdempotencyKey(tx, { ...input, resourceId }),
+    );
+    await owner`
+      update idempotency_keys set created_at = now() - interval '23 hours'
+      where key = ${input.key}`;
+    expect(
+      await as({ userId: alice }, (tx) => claimIdempotencyKey(tx, input)),
+    ).toEqual({ kind: "repeat", resourceId });
   });
 });
 

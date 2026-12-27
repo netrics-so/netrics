@@ -401,7 +401,7 @@ describe("useNewWorkspace", () => {
       await type("Acme");
       expect(await submit()).toBeNull();
       expect(form.error).toBe(
-        "This was already created with the values you sent first. Close the form to see it.",
+        "This was already created with the values you sent first. Reload the page to see it.",
       );
       expect(createWorkspace).toHaveBeenCalledTimes(1);
     });

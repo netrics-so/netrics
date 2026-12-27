@@ -218,6 +218,23 @@ describe("POST /v1/workspaces with an Idempotency-Key (#1363)", () => {
     expect(await workspaceIdsOf("bob@example.com")).toContain(theirId);
   });
 
+  it("a key older than 24 hours is new again: another workspace is made", async () => {
+    const key = randomUUID();
+    const first = await createWorkspace(alice, { name: "Day old" }, key);
+    const made = createWorkspaceResponseSchema.parse(first.json()).workspace.id;
+    await admin`
+      update idempotency_keys set created_at = now() - interval '25 hours'
+      where resource_id = ${made}`;
+    const later = await createWorkspace(alice, { name: "Day old" }, key);
+    expect(later.statusCode).toBe(200);
+    const again = createWorkspaceResponseSchema.parse(later.json()).workspace
+      .id;
+    expect(again).not.toBe(made);
+    expect(await workspaceIdsOf("alice@example.com")).toEqual(
+      expect.arrayContaining([made, again]),
+    );
+  });
+
   it("refuses a key that is not a UUID with 400 and makes nothing", async () => {
     const before = await workspaceIdsOf("alice@example.com");
     const response = await createWorkspace(

@@ -14,9 +14,11 @@
 -- workspace (there is none yet when the request starts) and is visible
 -- only under app.user_id, so another user, or the user from a workspace,
 -- never reads it. The queries name the same columns again. The app role
--- may insert and read; rows never change and are deleted only by the
--- scheduler (prune_idempotency_keys below, rows older than 24 hours) or
--- with their user or workspace (foreign keys).
+-- may insert, read and delete (its own rows, under the same policies);
+-- rows never change. A key answers for 24 hours: the API deletes an older
+-- row of a key when the key comes again, and the scheduler deletes the
+-- rest (prune_idempotency_keys below); rows also go with their user or
+-- workspace (foreign keys).
 --
 -- prune_idempotency_keys is a new function rather than another result
 -- column of prune_security_records: no drop and re-create of that function
@@ -44,11 +46,10 @@ ALTER TABLE "idempotency_keys" ADD CONSTRAINT "idempotency_keys_workspace_id_wor
 CREATE INDEX "idempotency_keys_workspace_idx" ON "idempotency_keys" USING btree ("workspace_id");--> statement-breakpoint
 CREATE INDEX "idempotency_keys_created_idx" ON "idempotency_keys" USING btree ("created_at");
 --> statement-breakpoint
-GRANT SELECT, INSERT ON "idempotency_keys" TO netrics_app;
+GRANT SELECT, INSERT, DELETE ON "idempotency_keys" TO netrics_app;
 --> statement-breakpoint
--- The schema's default privileges also grant UPDATE and DELETE; key rows
--- never change, and only the scheduler's function deletes them.
-REVOKE UPDATE, DELETE ON "idempotency_keys" FROM netrics_app;
+-- The schema's default privileges also grant UPDATE; key rows never change.
+REVOKE UPDATE ON "idempotency_keys" FROM netrics_app;
 --> statement-breakpoint
 ALTER TABLE "idempotency_keys" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint

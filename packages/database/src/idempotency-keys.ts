@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Db, Transaction } from "./context.js";
@@ -70,6 +70,8 @@ function keyRow(input: IdempotencyKeyInput) {
  * transaction ends, then reads the row it wrote (read committed: the read
  * after the wait sees the commit), so two requests with one key make one
  * resource. The primary key is the last guard (recordIdempotencyKey).
+ * A key answers for IDEMPOTENCY_KEY_RETENTION_HOURS: an older row of this
+ * key (not pruned yet) is deleted under the lock and the key is new again.
  */
 export async function claimIdempotencyKey(
   tx: Transaction,
@@ -80,13 +82,17 @@ export async function claimIdempotencyKey(
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${lockName}, 0))`,
   );
+  const expiry = sql`now() - make_interval(hours => ${IDEMPOTENCY_KEY_RETENTION_HOURS})`;
+  await tx
+    .delete(schema.idempotencyKeys)
+    .where(and(keyRow(claim), lte(schema.idempotencyKeys.createdAt, expiry)));
   const [row] = await tx
     .select({
       resourceId: schema.idempotencyKeys.resourceId,
       fingerprint: schema.idempotencyKeys.fingerprint,
     })
     .from(schema.idempotencyKeys)
-    .where(keyRow(claim))
+    .where(and(keyRow(claim), gt(schema.idempotencyKeys.createdAt, expiry)))
     .limit(1);
   if (!row) return { kind: "new" };
   return row.fingerprint === claim.fingerprint

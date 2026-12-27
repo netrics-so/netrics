@@ -140,7 +140,7 @@ export const apiErrorsEn = {
     project_archived: "This project is archived. Unarchive it first.",
     record_not_found: "That record no longer exists.",
     idempotency_key_reused:
-      "This was already created with the values you sent first. Close the form to see it.",
+      "This was already created with the values you sent first. Reload the page to see it.",
     invalid_request: "The request was invalid — check your input.",
     payload_too_large: "The request was too large to send.",
     version_conflict:

@@ -14,10 +14,12 @@ import {
 // The idempotency keys migration (#1363, #1370) on data in the previous
 // shape: workspaces, memberships and projects are untouched (the keys
 // live in a table of their own, not in columns of theirs); afterwards the
-// table is empty, under forced RLS, insert-and-read only for netrics_app,
+// table is empty, under forced RLS, never updated by netrics_app,
 // and its prune function is SECURITY DEFINER for the scheduler alone;
-// prune_security_records is not changed. The migrator applied once more
-// changes nothing. Found by name, not number.
+// prune_security_records is not changed. Its SQL is plain CREATE TABLE,
+// POLICY and FUNCTION, not re-runnable by design: applied again it stops
+// at the first statement and changes nothing; the migrator applied once
+// more skips it. Found by name, not number.
 
 const TAG_SUFFIX = "_idempotency_keys";
 
@@ -28,9 +30,15 @@ function journalTags(): string[] {
   return journal.entries.map((entry) => entry.tag);
 }
 
+function migrationTag(): string {
+  const tag = journalTags().find((t) => t.endsWith(TAG_SUFFIX));
+  expect(tag).toBeDefined();
+  return tag!;
+}
+
 function lastBefore(): string {
   const tags = journalTags();
-  const at = tags.findIndex((tag) => tag.endsWith(TAG_SUFFIX));
+  const at = tags.indexOf(migrationTag());
   expect(at).toBeGreaterThan(0);
   return tags[at - 1]!;
 }
@@ -92,7 +100,7 @@ describe("migration, idempotency keys", () => {
     expect(n).toBe(0);
   });
 
-  it("forces RLS and lets netrics_app insert and read only", async () => {
+  it("forces RLS and lets netrics_app insert, read and delete, never update", async () => {
     const [table] = await owner`
       select relrowsecurity, relforcerowsecurity from pg_class
       where relname = 'idempotency_keys'`;
@@ -103,7 +111,7 @@ describe("migration, idempotency keys", () => {
         has_table_privilege('netrics_app', 'idempotency_keys', 'INSERT') as i,
         has_table_privilege('netrics_app', 'idempotency_keys', 'UPDATE') as u,
         has_table_privilege('netrics_app', 'idempotency_keys', 'DELETE') as d`;
-    expect(grants).toEqual({ s: true, i: true, u: false, d: false });
+    expect(grants).toEqual({ s: true, i: true, u: false, d: true });
     const policies = await owner`
       select policyname from pg_policies where tablename = 'idempotency_keys'
       order by policyname`;
@@ -131,7 +139,33 @@ describe("migration, idempotency keys", () => {
     expect(await securityPruneResult()).toBe(securityBefore);
   });
 
-  it("applied once more changes nothing", async () => {
+  it("its SQL is not re-runnable by design: applied again it stops at the table that exists and changes nothing", async () => {
+    const file = readFileSync(
+      path.join(migrationsFolder, `${migrationTag()}.sql`),
+      "utf8",
+    );
+    const statements = file
+      .split("--> statement-breakpoint")
+      .map((statement) => statement.trim())
+      .filter((statement) => statement.length > 0);
+    expect(statements.length).toBeGreaterThan(10);
+    const before = await owner`
+      select p.prosrc, p.proacl::text[] as acl from pg_proc p
+      where p.proname = 'prune_idempotency_keys'`;
+    await expect(
+      owner.begin(async (tx) => {
+        for (const statement of statements) await tx.unsafe(statement);
+      }),
+    ).rejects.toMatchObject({ code: "42P07" });
+    expect(
+      await owner`
+        select p.prosrc, p.proacl::text[] as acl from pg_proc p
+        where p.proname = 'prune_idempotency_keys'`,
+    ).toEqual(before);
+    expect(await coreRows()).toEqual(rowsBefore);
+  });
+
+  it("applied once more by the migrator changes nothing", async () => {
     await testDb.migrate();
     expect(await coreRows()).toEqual(rowsBefore);
     const [{ n }] = (await owner`

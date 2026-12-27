@@ -30,7 +30,8 @@ import type { OAuthProviders } from "./oauth/config.js";
  * looks for a demo connection; with one there, its dashboard is the
  * answer and nothing is added. Two requests at once (two tabs, two
  * members, a repeated workspace create) leave one copy: the second waits
- * for the first's commit, then finds it.
+ * for the first's commit, then finds it. Calling it again is safe: it is
+ * how a repeated workspace create gets its demo.
  */
 
 function demoTiles(connectionId: string): DashboardTileInput[] {
@@ -76,11 +77,6 @@ export interface DemoContent {
    * demo has no dashboard left).
    */
   add(actor: Actor): Promise<string | null>;
-  /**
-   * The existing demo dashboard's id, or null; adds nothing. Waits for a
-   * demo being added meanwhile (the lock).
-   */
-  find(actor: Actor): Promise<string | null>;
 }
 
 export function createOnboarding(deps: OnboardingDeps): DemoContent {
@@ -99,13 +95,6 @@ export function createOnboarding(deps: OnboardingDeps): DemoContent {
     );
 
   return {
-    find: (actor) =>
-      underLock(
-        actor,
-        async (tx) =>
-          (await findDemoContent(tx, actor.workspaceId))?.dashboardId ?? null,
-      ),
-
     add: async (actor) => {
       if (!deps.registry.get(DEMO_CONNECTOR_ID)) {
         return null;

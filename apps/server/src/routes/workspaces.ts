@@ -219,10 +219,13 @@ export function registerWorkspaceRoutes(
    * A repeat of a keyed workspace create (#1363): the first result read
    * again, with the same status. A workspace deleted since answers like
    * an unknown one (the fence in withWorkspace), as does one the caller
-   * has left. The demo dashboard is the workspace's demo, waited for when
-   * the first request is still adding it (the demo lock).
+   * has left. With the demo asked for, the demo is added as the first
+   * request does it: one demo per workspace, so this answers the demo the
+   * first request added or is adding (the demo lock), and adds it when
+   * the first request ended between its workspace and its demo.
    */
   async function repeatWorkspaceCreate(
+    request: FastifyRequest,
     reply: FastifyReply,
     workspaceId: string,
     callerId: string,
@@ -239,14 +242,31 @@ export function registerWorkspaceRoutes(
     if (!workspace) {
       return sendError(reply, 404, "workspace_not_found");
     }
-    const demoDashboardId =
-      withDemo && deps.demoContent
-        ? await deps.demoContent.find({ workspaceId, callerId })
-        : null;
     return createWorkspaceResponseSchema.parse({
       workspace: toWorkspace(workspace),
-      demoDashboardId,
+      demoDashboardId: withDemo
+        ? await addDemo(request, workspaceId, callerId)
+        : null,
     });
+  }
+
+  /**
+   * The demo of a new workspace (#51): its dashboard's id, or null. A
+   * bonus that must not fail the creation, so a failure is logged only.
+   */
+  async function addDemo(
+    request: FastifyRequest,
+    workspaceId: string,
+    callerId: string,
+  ): Promise<string | null> {
+    if (!deps.demoContent) return null;
+    try {
+      return await deps.demoContent.add({ workspaceId, callerId });
+    } catch (error) {
+      rethrowWorkspaceGone(error);
+      request.log.error({ err: error, workspaceId }, "demo content failed");
+      return null;
+    }
   }
 
   void app.register(
@@ -354,6 +374,7 @@ export function registerWorkspaceRoutes(
             }
             if (outcome.kind === "repeat") {
               return repeatWorkspaceCreate(
+                request,
                 reply,
                 outcome.resourceId,
                 callerId,
@@ -364,24 +385,11 @@ export function registerWorkspaceRoutes(
           }
           // The workspace exists either way; demo content is a bonus that
           // must not fail its creation.
-          let demoDashboardId: string | null = null;
-          if (body.withDemo && deps.demoContent) {
-            try {
-              demoDashboardId = await deps.demoContent.add({
-                workspaceId: workspace.id,
-                callerId,
-              });
-            } catch (error) {
-              rethrowWorkspaceGone(error);
-              request.log.error(
-                { err: error, workspaceId: workspace.id },
-                "demo content failed",
-              );
-            }
-          }
           return createWorkspaceResponseSchema.parse({
             workspace: toWorkspace(workspace),
-            demoDashboardId,
+            demoDashboardId: body.withDemo
+              ? await addDemo(request, workspace.id, callerId)
+              : null,
           });
         },
       );

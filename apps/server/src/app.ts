@@ -32,7 +32,7 @@ import {
   createDefaultRegistry,
   logRegisteredConnectors,
 } from "./connectors.js";
-import { createOnboarding } from "./onboarding.js";
+import { createOnboarding, type DemoContent } from "./onboarding.js";
 import { createCredentialKeyring } from "./credentials.js";
 import type { Config } from "./env.js";
 import {
@@ -113,6 +113,11 @@ export interface AppDeps {
   storeTemplate?: StoreTemplateDefinition;
   /** Tests only: options for connector calls of the API (e.g. local egress). */
   executeOptions?: ExecuteOptions;
+  /**
+   * Tests only: wraps the demo content (#1397) to hold a request between
+   * its workspace and its demo. Default: the demo content as built.
+   */
+  wrapDemoContent?: (built: DemoContent) => DemoContent;
 }
 
 export async function buildApp(
@@ -225,15 +230,17 @@ export async function buildApp(
     ...(deps.workspaceDeletionGate
       ? { deletionGate: deps.workspaceDeletionGate }
       : {}),
-    demoContent: createOnboarding({
-      db,
-      registry,
-      credentialKeyring,
-      oauthProviders,
-      logger: app.log,
-      policy: config.dataPolicy,
-      ...(deps.now ? { now: deps.now } : {}),
-    }),
+    demoContent: (deps.wrapDemoContent ?? ((built) => built))(
+      createOnboarding({
+        db,
+        registry,
+        credentialKeyring,
+        oauthProviders,
+        logger: app.log,
+        policy: config.dataPolicy,
+        ...(deps.now ? { now: deps.now } : {}),
+      }),
+    ),
   });
   registerAdminRoutes(app, { authService, db });
   registerDataPolicyRoutes(app, { authService, db, policy: config.dataPolicy });
