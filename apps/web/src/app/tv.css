@@ -242,7 +242,6 @@ button.primary:hover:not(:disabled) {
   container-type: inline-size;
   aspect-ratio: 16 / 9;
   background: var(--t-background);
-  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 3cqw;
   display: flex;
