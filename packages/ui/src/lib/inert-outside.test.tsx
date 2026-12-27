@@ -11,21 +11,27 @@ import { inertOutside } from "./inert-outside";
  * While a modal layer is open, everything behind it is inert (#1399):
  * the page's controls (the shell's skip link) cannot take the focus,
  * whatever the timing of Base UI's focus guards. The layer's own portal,
- * a layer opened over it, and the live regions stay usable; everything
+ * a layer opened over it, and the announcers stay usable; everything
  * is given back on close, on unmount, and when two layers close in
  * either order.
  */
 
 afterEach(cleanup);
 
-/** The page behind: a skip link, a live region beside it, a button. */
+/**
+ * The page behind: a skip link, an announcer beside it, a button, and a
+ * live region of the page that holds a control.
+ */
 function Page() {
   return (
     <div data-testid="shell">
       <a href="#content">Skip to content</a>
-      <div data-testid="announcer" aria-live="polite" />
+      <div data-testid="announcer" aria-live="polite" data-announcer="" />
       <main id="content">
         <button type="button">Behind</button>
+        <div data-testid="page-live" aria-live="polite">
+          <button type="button">Inside a live region</button>
+        </div>
       </main>
     </div>
   );
@@ -34,6 +40,8 @@ function Page() {
 const skip = () => document.querySelector<HTMLElement>('a[href="#content"]')!;
 const announcer = () =>
   document.querySelector<HTMLElement>('[data-testid="announcer"]')!;
+const pageLive = () =>
+  document.querySelector<HTMLElement>('[data-testid="page-live"]')!;
 const behind = () =>
   [...document.querySelectorAll("button")].find(
     (button) => button.textContent === "Behind",
@@ -76,7 +84,7 @@ function Layers({
 }
 
 describe("a modal layer makes the page behind it inert", () => {
-  it("while a flyout is open: the page's controls, not the flyout or the live region", async () => {
+  it("while a flyout is open: the page's controls, not the flyout or the announcer", async () => {
     const { rerender } = await mount(
       <Layers flyoutOpen={false} modalOpen={false} />,
     );
@@ -88,6 +96,7 @@ describe("a modal layer makes the page behind it inert", () => {
     expect(isInert(behind())).toBe(true);
     expect(isInert(flyout())).toBe(false);
     expect(isInert(announcer())).toBe(false);
+    expect(isInert(pageLive().querySelector("button"))).toBe(true);
     // The skip link cannot take the focus in a browser (inert); here the
     // mark that makes it so.
     expect(skip().closest("[inert]")).not.toBeNull();
@@ -154,5 +163,45 @@ describe("inertOutside", () => {
     expect(document.getElementById("own-inert")!.hasAttribute("inert")).toBe(
       true,
     );
+  });
+});
+
+describe("what stays usable behind a layer", () => {
+  it("the announcers only: a button in a live region of the page is inert, an announcer beside it and outside the app's root is not", () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <div id="page-live" aria-live="polite"><button>Retry</button></div>
+        <div id="app-announcer" aria-live="polite" data-announcer></div>
+      </div>
+      <div id="outside-announcer" aria-live="assertive" data-announcer></div>
+      <div data-base-ui-portal><div id="layer"></div></div>`;
+    const release = inertOutside(document.getElementById("layer")!);
+    const at = (id: string) => document.getElementById(id)!;
+    expect(isInert(at("page-live").querySelector("button"))).toBe(true);
+    expect(isInert(at("app-announcer"))).toBe(false);
+    expect(isInert(at("outside-announcer"))).toBe(false);
+    release();
+    expect(document.querySelector("[inert]")).toBeNull();
+  });
+
+  it("an element outside the app's root made inert is given back on close and on unmount (#1404)", async () => {
+    const outsideRoot = document.createElement("div");
+    outsideRoot.id = "outside-root";
+    document.body.append(outsideRoot);
+    const { rerender, unmount } = await mount(
+      <Layers flyoutOpen modalOpen={false} />,
+    );
+    await settle(50);
+    expect(outsideRoot.hasAttribute("inert")).toBe(true);
+    await rerender(<Layers flyoutOpen={false} modalOpen={false} />);
+    await settle(50);
+    expect(outsideRoot.hasAttribute("inert")).toBe(false);
+
+    await rerender(<Layers flyoutOpen modalOpen={false} />);
+    await settle(50);
+    expect(outsideRoot.hasAttribute("inert")).toBe(true);
+    await unmount();
+    expect(outsideRoot.hasAttribute("inert")).toBe(false);
+    outsideRoot.remove();
   });
 });

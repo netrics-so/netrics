@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { act, useSyncExternalStore } from "react";
+import { act, Suspense, use, useState, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mountI18n } from "@/lib/i18n/test-render";
@@ -46,6 +46,15 @@ const ROUTER = { push: () => {}, replace: () => {}, refresh: () => refresh() };
 
 vi.mock("@/lib/notify/notify-provider", () => ({ useNotify: () => vi.fn() }));
 
+/** Makes the next render of Slow wait for `promise` (a slow refresh). */
+let slowWith: ((promise: Promise<void>) => void) | null = null;
+function Slow() {
+  const [promise, setPromise] = useState<Promise<void> | null>(null);
+  slowWith = setPromise;
+  if (promise) use(promise);
+  return null;
+}
+
 let routeRefresh: RouteRefresh | null = null;
 let flyout: FlyoutParam | null = null;
 function Probe() {
@@ -63,7 +72,14 @@ let unmount: (() => Promise<void>) | null = null;
 beforeEach(async () => {
   await new Promise((resolve) => setTimeout(resolve, 100));
   refresh.mockClear();
-  ({ unmount } = await mountI18n(<Probe />));
+  ({ unmount } = await mountI18n(
+    <>
+      <Probe />
+      <Suspense fallback={null}>
+        <Slow />
+      </Suspense>
+    </>,
+  ));
 });
 afterEach(async () => {
   await unmount?.();
@@ -100,6 +116,45 @@ describe("useRouteRefresh", () => {
     second();
     expect(refresh).not.toHaveBeenCalled();
     first();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("a refresh still on its way when a flyout opens: one more runs after the flyout closed, on the list's entry (#1404)", async () => {
+    window.history.replaceState(null, "", "/team");
+    await settle();
+    let finish: () => void = () => {};
+    const slow = new Promise<void>((resolve) => (finish = resolve));
+    // The router's refresh reads the server: its transition waits.
+    refresh.mockImplementationOnce(() => slowWith!(slow));
+    await act(async () => routeRefresh!());
+    expect(refresh).toHaveBeenCalledOnce();
+
+    await act(async () => flyout!.open("m1"));
+    await settle();
+    expect(routeRefreshHeld()).toBe(true);
+    await act(async () => finish());
+    await settle();
+    expect(refresh).toHaveBeenCalledOnce();
+
+    await act(async () => flyout!.close());
+    for (let i = 0; i < 20 && window.location.search !== ""; i++)
+      await settle();
+    await settle();
+    expect(window.location.search).toBe("");
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("a refresh done before a flyout opens owes nothing", async () => {
+    window.history.replaceState(null, "", "/team");
+    await settle();
+    await act(async () => routeRefresh!());
+    await settle();
+    await act(async () => flyout!.open("m1"));
+    await settle();
+    await act(async () => flyout!.close());
+    for (let i = 0; i < 20 && window.location.search !== ""; i++)
+      await settle();
+    await settle();
     expect(refresh).toHaveBeenCalledOnce();
   });
 

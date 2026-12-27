@@ -73,10 +73,18 @@ around the canvas do.
   focus, whatever the timing of the layer's focus guards (#1399). What
   stays usable: the layer's own portal with the portals nested in it (a
   Select, menu or Combobox opened from inside, a question over it), a
-  portal opened later, and every `[aria-live]` region (give a notice
-  region `aria-live`, not only a role). Each element counts the layers
+  portal opened later, and the announcers: live regions that only speak,
+  marked `data-announcer` (`ANNOUNCER` from `lib/inert-outside.ts`; the
+  notices' two regions, `BusyLive`, the Studio's). Any other live region
+  of the page behind is inert like the rest: it may hold controls, and
+  what it says belongs to that page. Each element counts the layers
   that made it inert; it is released when the last one closes, in any
-  order, and on unmount.
+  order, and on unmount; one outside the app's root too.
+- Known limit: the visible notice bar (and its actions, Undo, a link)
+  cannot be used while a layer is open, although it is drawn above the
+  scrim; its notice is still said by the announcers. Close the layer to
+  use it. A notice that matters inside a layer belongs in the layer
+  (its error line or Banner).
 - After the layers close: `afterFocusReturn(then)` (`lib/final-focus.ts`)
   calls `then` once every Modal, Flyout and Drawer open or closing at
   the call has closed and given the focus back (at once when none is),
