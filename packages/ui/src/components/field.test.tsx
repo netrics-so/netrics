@@ -349,6 +349,35 @@ describe("Field", () => {
     expect(plain).not.toContain("field-label-row");
   });
 
+  it("labelHidden with actions: the actions keep the row's end, as with a shown label", () => {
+    const html = render(
+      <Field
+        label="Formula"
+        labelHidden
+        actions={<button type="button">Visual</button>}
+      >
+        <Input />
+      </Field>,
+    );
+    const row =
+      html.match(/<div[^>]*data-slot="field-label-row"[^>]*>/)?.[0] ?? "";
+    // The hidden label takes no room: the row ends at its end, not where
+    // the label would have stood.
+    expect(row).toMatch(/class="[^"]*\bjustify-end\b/);
+    expect(row).not.toMatch(/\bjustify-between\b/);
+    expect(html).toMatch(
+      /<label[^>]*class="[^"]*\bsr-only\b[^"]*"[^>]*>Formula/,
+    );
+    const shown = render(
+      <Field label="Formula" actions={<button type="button">Visual</button>}>
+        <Input />
+      </Field>,
+    );
+    expect(shown).toMatch(
+      /data-slot="field-label-row" class="[^"]*\bjustify-between\b/,
+    );
+  });
+
   it("FieldLabel alone names a group by its id, in Field's look, with its actions", () => {
     const html = render(
       <FieldLabel

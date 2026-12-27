@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 
 import { cn } from "#lib/cn";
+import { LabelSpace } from "#lib/label-space";
 import type { NativeAttributes } from "#lib/native";
-
-import { FIELD_LABEL } from "./field-message";
 
 export type ActionsProps = {
   /** Buttons (and button-styled links), in reading order. */
@@ -12,7 +11,8 @@ export type ActionsProps = {
   align?: "start" | "end";
   /**
    * Beside Fields in one row (a list entry's Remove after its inputs):
-   * from 720 px the buttons start a Field's label line lower, so they
+   * from 720 px the buttons start as far down as the tallest label row
+   * of the Fields beside them (a label that wraps included), so they
    * line up with the Fields' controls, whatever an error under one of
    * them does. Below 720 px, where such rows stack, nothing is added.
    */
@@ -50,14 +50,8 @@ export function Actions({
       data-slot="actions"
       className={cn("flex min-w-0 flex-col gap-1.5", className)}
     >
-      {/* An empty line of a Field's label (its look, Field's gap). */}
-      <span
-        aria-hidden="true"
-        data-slot="actions-label-space"
-        className={cn(FIELD_LABEL, "invisible max-phone:hidden")}
-      >
-        {"\u00a0"}
-      </span>
+      {/* The Fields' label rows' height (their look, Field's gap). */}
+      <LabelSpace />
       <div className={row}>{children}</div>
     </div>
   );

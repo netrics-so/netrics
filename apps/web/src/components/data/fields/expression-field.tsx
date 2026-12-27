@@ -8,6 +8,9 @@ import {
   type VisualCalculation,
   type VisualTarget,
 } from "@netrics/domain";
+// One label row for two views (the formula input it labels, or the rows
+// it names as a group), which no single Field holds.
+// eslint-disable-next-line no-restricted-imports -- see above
 import { FieldLabel } from "@netrics/ui/components/field";
 import { Icon } from "@netrics/ui/components/icon";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";

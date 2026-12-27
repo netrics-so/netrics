@@ -338,8 +338,9 @@ export function SecretStates() {
 /**
  * The parts of a connection form: setup steps behind a Disclosure, closed
  * and open (with a link), a row of Actions under the fields, a labelled
- * FieldGroup of checkboxes, with a description and with an error, and a
- * card choice with an error at the group.
+ * FieldGroup of checkboxes, with a description and with an error, a
+ * card choice with an error at the group, Actions beside Fields whose
+ * label wraps, and a Field with a hidden label and actions.
  */
 export function FormParts() {
   const t = useText();
@@ -397,6 +398,45 @@ export function FormParts() {
           <CardOption value="15m" title={t("every15")} />
           <CardOption value="hourly" title={t("hourly")} />
         </CardOptionGroup>
+      </GalleryState>
+      <GalleryState caption={t("besideFieldsCaption")}>
+        {/* Remove starts as low as the tallest label beside it: the
+            value's label wraps from 720 px, its input with it. */}
+        <div className="grid w-full min-w-0 items-start gap-x-3 gap-y-2 phone:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]">
+          <Field label={t("besideName")}>
+            <Input defaultValue="X-Team" />
+          </Field>
+          <Field label={t("besideValue")}>
+            <Input defaultValue="growth" />
+          </Field>
+          <Actions besideFields>
+            <Button variant="ghost" icon="trash">
+              {t("besideRemove")}
+            </Button>
+          </Actions>
+        </div>
+      </GalleryState>
+      <GalleryState caption={t("hiddenLabelCaption")}>
+        {/* A label a heading above already says: its actions keep the
+            row's end. */}
+        <Field
+          label={t("hiddenLabel")}
+          labelHidden
+          className="w-full"
+          actions={
+            <SegmentedControl
+              label={t("hiddenLabelView")}
+              labelHidden
+              defaultValue="formula"
+              options={[
+                { value: "visual", label: t("hiddenLabelVisual") },
+                { value: "formula", label: t("hiddenLabelFormula") },
+              ]}
+            />
+          }
+        >
+          <Input defaultValue="amount > 100" />
+        </Field>
       </GalleryState>
     </div>
   );

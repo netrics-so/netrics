@@ -226,7 +226,6 @@ fails on the names these rows replaced (`header`, `stacked`, `sortBy`,
 | A picture at the top of a card                            | `media`                                                                                                 | `ReactNode` (a SlideThumbnail, a theme preview)                                                                                                                                                                                                                                                                                                  | MediaCard                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | A list read from elsewhere (searched, paged)              | `search` + `loading`/`loadingLabel`, `statusLabel`, `more`, `loadError`, `createOption` + `createLabel` | `{ value, onValueChange }`; `boolean` (a new search is read) + `string` (required with `loading`); `string`; `{ label, onLoad, loading? }` (`loading`: a page is read); `{ label, retryLabel?, onRetry? }` (no retry without `onRetry`); `(search) => option \| null` + `(label) => string` (the row as an action, required with `createOption`) | Combobox (the caller searches; options shown as given)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | A chosen value the options do not hold                    | `labelOf`                                                                                               | `(value) => string \| null` (null: it no longer exists)                                                                                                                                                                                                                                                                                          | Combobox (single: the trigger; null reads `unavailableLabel`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| A quiet text on a chosen value (single)                   | `valueDescription`                                                                                      | `(value) => string \| null`                                                                                                                                                                                                                                                                                                                      | Combobox (after the value on the trigger: "not in the data yet")                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | A list still loading, and with nothing in it              | `loading` + `loading<Items>`, `empty`                                                                   | `boolean` + `number` (how many placeholders), `ReactNode` (an EmptyState)                                                                                                                                                                                                                                                                        | DataTable (`loadingRows`), CardGrid (`loadingCards`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Colours that are data, not tokens                         | `colors`                                                                                                | object of CSS colour strings, set as CSS variables on the root                                                                                                                                                                                                                                                                                   | SlideThumbnail (a dashboard theme's `background`, `surface`, `border`, `accent`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Lines that stay in sight between a head and its body      | `notes`                                                                                                 | `ReactNode`                                                                                                                                                                                                                                                                                                                                      | InspectorPanel                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -407,12 +406,15 @@ axe runs on the whole page with the menu open.
   Select in a table row whose column header says what it is); the
   description and error lines stay. `actions` puts controls at the end
   of the label row (a SegmentedControl "Visual | Formula"), wrapping
-  under the label when the row is narrow. An error replaces the
+  under the label when the row is narrow; with `labelHidden` they keep
+  the row's end. An error replaces the
   description; with `keepDescription` the description stays (a
   count, a format the error refers to), the error follows it and both
   describe the control. `FieldLabel` is that row on its
-  own, for an editor that is not one control (a formula beside visual
-  rows); Field renders it, so both stay in step. The parts every
+  own, for the package's controls that are not one element (ColorField,
+  MediaField); Field renders it, so both stay in step. Pages do not
+  import it (lint, `WEB_RESTRICTED_IMPORT_PATHS`): a field's label comes
+  with its wiring from Field, FieldGroup or MediaField. The parts every
   labelled control shares (the label's look, the description and error
   lines, `field-message.tsx`) are not exported: a page that needs
   another form of field gets it from these props.
@@ -521,12 +523,9 @@ axe runs on the whole page with the menu open.
   names a chosen value the options do not hold (a saved value off the
   loaded page), or returns null when it no longer exists: a single value
   then reads `unavailableLabel` with `data-unavailable`; with `multiple`
-  the Combobox does not call it, the caller's `summary` does.
-  `valueDescription` (single) puts a quiet text after the chosen value
-  on the trigger (`combobox-value-description`, heard after a comma),
-  such as "not in the data yet" for a typed value the data does not
-  hold: a field that takes typed values never reads such a value as
-  unavailable.
+  the Combobox does not call it, the caller's `summary` does. A field
+  that takes typed values never reads such a value as unavailable: its
+  `labelOf` returns the value's own text.
 - `Textarea` with `code` is an editor for JSON, a query or other code:
   monospace, never wrapped (`wrap="off"`), no spelling marks; a long
   line scrolls sideways inside the box and many lines scroll in it from
@@ -685,7 +684,9 @@ axe runs on the whole page with the menu open.
   and `align="end"` puts the buttons at the end (below 720 px they are
   44 px high, as every Button is there). `besideFields` is for buttons in one row with
   Fields (a list entry's Remove after its inputs): from 720 px they
-  start a label's line lower, so they line up with the Fields' controls.
+  start as low as the tallest label row of the Fields beside them (a
+  label that wraps included, measured as the row resizes), so they line
+  up with the Fields' controls.
 
 ## Inline message
 

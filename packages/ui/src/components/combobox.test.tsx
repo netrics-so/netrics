@@ -903,16 +903,13 @@ describe("Combobox", () => {
       expect(trigger().hasAttribute("data-unavailable")).toBe(true);
     });
 
-    it("a typed value not in the data reads its own text with the caller's quiet description, not unavailable", async () => {
+    it("a typed value not in the data reads its own text, not unavailable", async () => {
       await mount(
         <Combobox
           options={ALL.slice(0, 3)}
           value={'"Neu"'}
           onValueChange={() => {}}
           labelOf={() => "Neu"}
-          valueDescription={(value) =>
-            value === '"Neu"' ? "not in the data yet" : null
-          }
           unavailableLabel="Not available any more"
           searchLabel="Search values"
           emptyLabel="None."
@@ -923,29 +920,18 @@ describe("Combobox", () => {
         />,
       );
       expect(trigger().hasAttribute("data-unavailable")).toBe(false);
-      const value = trigger().querySelector('[data-slot="combobox-value"]')!;
-      expect(value.firstChild?.textContent).toBe("Neu");
-      const note = trigger().querySelector(
-        '[data-slot="combobox-value-description"]',
-      )!;
-      // Heard after the value: "Neu, not in the data yet".
-      expect(note.textContent).toBe(", not in the data yet");
-      expect(note.className).toMatch(/text-ink-muted/);
+      expect(trigger().textContent).toBe("Neu");
     });
 
-    it("without a description nothing is added to the value", async () => {
-      await mount(
-        <Combobox
-          options={ALL.slice(0, 3)}
-          value="v1"
-          onValueChange={() => {}}
-          valueDescription={() => null}
-          searchLabel="Search values"
-          emptyLabel="None."
-          aria-label="Value"
-        />,
-      );
-      expect(trigger().textContent).toBe("Value 1");
+    it("takes no valueDescription: no page passed one, a value's state is said by its caller", () => {
+      const props: ComboboxProps = {
+        options: [],
+        searchLabel: "Search values",
+        emptyLabel: "None.",
+        // @ts-expect-error valueDescription is not a Combobox prop.
+        valueDescription: () => null,
+      };
+      expect(props.options).toEqual([]);
     });
 
     it("multiple: the summary reads chosen values through the caller's labelOf", async () => {

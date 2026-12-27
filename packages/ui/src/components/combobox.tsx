@@ -109,9 +109,7 @@ import { SpinnerMark } from "./spinner";
  * saved value not on the loaded page), or null when it no longer exists,
  * which reads `unavailableLabel` (single: the trigger; with `multiple` the
  * Combobox does not call it: the caller's `summary` does). It works with
- * or without `search`. `valueDescription` (single): a quiet text after
- * the chosen value on the trigger, such as "not in the data yet" for a
- * typed value the data does not hold; heard after a comma.
+ * or without `search`.
  */
 
 export type ComboboxOption = {
@@ -227,11 +225,6 @@ export type ComboboxProps = ValueProps &
      * it no longer exists (single: `unavailableLabel`).
      */
     labelOf?: (value: string) => string | null;
-    /**
-     * Single: a quiet text after the chosen value on the trigger ("not in
-     * the data yet"), or null for none.
-     */
-    valueDescription?: (value: string) => string | null;
     options: ComboboxOption[];
     /** The search field's name and placeholder ("Search datasets"). */
     searchLabel: string;
@@ -335,7 +328,6 @@ export function Combobox(props: ComboboxProps) {
     createOption,
     createLabel,
     labelOf,
-    valueDescription,
     ...native
   } = props;
   const options = useStableOptions(given);
@@ -612,15 +604,6 @@ export function Combobox(props: ComboboxProps) {
           className="min-w-0 flex-1 truncate data-placeholder:text-ink-muted"
         >
           {label ?? placeholder}
-          {single !== null && valueDescription?.(single) ? (
-            <span
-              data-slot="combobox-value-description"
-              className="ml-2 text-[13px] text-ink-muted"
-            >
-              <span className="sr-only">, </span>
-              {valueDescription(single)}
-            </span>
-          ) : null}
         </span>
         {loadError ? (
           <span
