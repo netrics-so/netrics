@@ -270,7 +270,7 @@ describe("the conflict banner says what its own buttons met", () => {
     {
       name: "a copy that could not reach netrics",
       session: { failedAction: "copy", unreachable: true, refused: null },
-      text: "Could not reach netrics. The copy was not saved.",
+      text: "netrics cannot be reached. The copy was not saved.",
     },
     {
       name: "a copy the server refused",

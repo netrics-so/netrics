@@ -384,7 +384,7 @@ export const workspaceEn = {
       nameTooLong: "Use at most {count} characters.",
       tooMany: "Too many attempts. Wait a few minutes and try again.",
       unreachable:
-        "netrics could not be reached. Check your connection and try again.",
+        "netrics cannot be reached. Check your connection and try again.",
       failed: "The workspace could not be created. Try again.",
       /**
        * A retry with other values found the workspace an earlier request

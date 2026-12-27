@@ -580,17 +580,17 @@ export const studioEn = {
         "Your changes are still here. Save them as a copy, or load the saved version.",
       refusedTitle: "Not saved",
       refusedText: "Fix these first:",
-      unreachableTitle: "Could not reach netrics",
+      unreachableTitle: "netrics cannot be reached",
       unreachableText: "Nothing was saved. Your changes are still here.",
       tryAgain: "Try again",
       listsTitle: "Some data could not be listed",
       listsText: "Fields that choose a model or table may be empty.",
       copyRefused: "The copy was not saved: {message}",
-      copyUnreachable: "Could not reach netrics. The copy was not saved.",
+      copyUnreachable: "netrics cannot be reached. The copy was not saved.",
       copyFixFirst: "Fix these first, then save the copy:",
       reloadRefused: "The saved version could not be loaded: {message}",
       reloadUnreachable:
-        "Could not reach netrics. The saved version was not loaded.",
+        "netrics cannot be reached. The saved version was not loaded.",
     },
     // Saving, leaving and the results of both.
     inspector: {

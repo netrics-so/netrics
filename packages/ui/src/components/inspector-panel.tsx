@@ -5,8 +5,8 @@ import { useId, useState, type ReactNode } from "react";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
+import { BarTitle } from "./bar-title";
 import { Icon, type IconName } from "./icon";
-import { Truncate } from "./truncate";
 
 export type InspectorPanelProps = NativeAttributes & {
   /** The panel's heading (an h2): what is being edited ("Bar chart"). */
@@ -98,12 +98,9 @@ export function InspectorPanel({
           </span>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2
-            id={titleId}
-            className="m-0 flex min-w-0 text-[15px] leading-6 font-semibold tracking-[-0.005em] text-ink"
-          >
-            <Truncate>{title}</Truncate>
-          </h2>
+          <BarTitle id={titleId} headingLevel={2}>
+            {title}
+          </BarTitle>
           {described ? (
             <p
               id={descriptionId}
