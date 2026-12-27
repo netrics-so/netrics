@@ -36,6 +36,18 @@
   --breakpoint-narrow: 1020px;
   --breakpoint-wide: 1280px;
   --breakpoint-xwide: 1440px;
+
+  /*
+   * Two type sizes beside Tailwind's scale (which stays): `text-title`,
+   * a bar's or a panel's title (15 px on a 24 px line, a touch tighter),
+   * and `text-2xs`, the smallest words of a dense place (11 px on a
+   * 14 px line: a compact rail's tile).
+   */
+  --text-title: 0.9375rem;
+  --text-title--line-height: 1.5rem;
+  --text-title--letter-spacing: -0.005em;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 0.875rem;
 }
 
 /*

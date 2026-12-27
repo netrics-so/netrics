@@ -15,6 +15,9 @@ export const cn = createCn({
     },
     classGroups: {
       duration: [{ duration: ["fast", "base", "slow"] }],
+      // The type sizes of styles.css beside Tailwind's scale: sizes, not
+      // colours, so `text-title text-ink` keeps both.
+      "font-size": [{ text: ["title", "2xs"] }],
     },
   },
 });

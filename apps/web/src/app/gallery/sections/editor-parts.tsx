@@ -7,6 +7,11 @@ import {
 import { getT } from "@/lib/i18n/server";
 
 import { GalleryGroup, GallerySection } from "../section";
+import {
+  AddTileExamples,
+  BarTitleExamples,
+  ListRowExamples,
+} from "./editor-parts-chrome";
 import { FileDropStates } from "./editor-parts-examples";
 
 type DeviceKey =
@@ -108,8 +113,9 @@ function screenRadius(kind: DeviceKind, short: number): number {
 
 /**
  * The Studio's parts in the package: FileDrop (idle, dragging over,
- * refused, disabled) and DeviceFrame, each kind standing and turned,
- * with a placeholder screen in place of the Studio's real one.
+ * refused, disabled), DeviceFrame, each kind standing and turned, with
+ * a placeholder screen in place of the Studio's real one, and its chrome:
+ * the bar title, the add tiles and review mode's list rows.
  */
 export async function EditorPartsSection() {
   const t = await getT("gallery.editorParts");
@@ -145,6 +151,15 @@ export async function EditorPartsSection() {
             </li>
           ))}
         </ul>
+      </GalleryGroup>
+      <GalleryGroup label={t("barTitle")}>
+        <BarTitleExamples />
+      </GalleryGroup>
+      <GalleryGroup label={t("addTile")}>
+        <AddTileExamples />
+      </GalleryGroup>
+      <GalleryGroup label={t("listRow")}>
+        <ListRowExamples />
       </GalleryGroup>
     </GallerySection>
   );

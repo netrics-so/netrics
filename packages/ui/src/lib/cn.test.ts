@@ -26,4 +26,11 @@ describe("cn", () => {
   it("keeps a text colour and a text size together", () => {
     expect(cn("text-sm", "text-ink-muted")).toBe("text-sm text-ink-muted");
   });
+
+  it("knows the theme's own type sizes as sizes, not colours", () => {
+    expect(cn("text-title", "text-ink")).toBe("text-title text-ink");
+    expect(cn("text-2xs", "text-ink-muted")).toBe("text-2xs text-ink-muted");
+    expect(cn("text-xs", "text-2xs")).toBe("text-2xs");
+    expect(cn("text-title", "text-sm")).toBe("text-sm");
+  });
 });

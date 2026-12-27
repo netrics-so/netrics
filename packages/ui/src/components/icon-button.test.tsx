@@ -141,4 +141,134 @@ describe("IconButton", () => {
     expect(document.activeElement).toBe(first);
     expect(first.hasAttribute("aria-disabled")).toBe(false);
   });
+
+  it("asChild renders the link with the button's name, tooltip and look", async () => {
+    await mount(
+      <IconButton
+        asChild
+        icon="chevron-left"
+        label="Back"
+        variant="ghost"
+        data-testid="back"
+      >
+        <a href="#dashboards" className="narrow:hidden" />
+      </IconButton>,
+    );
+    const link = document.querySelector<HTMLElement>('[data-testid="back"]')!;
+    // The child itself, not a button around it.
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("href")).toBe("#dashboards");
+    expect(link.hasAttribute("type")).toBe(false);
+    expect(document.querySelector("button")).toBeNull();
+    expect(link.getAttribute("aria-label")).toBe("Back");
+    expect(link.getAttribute("data-slot")).toBe("icon-button");
+    expect(link.getAttribute("data-variant")).toBe("ghost");
+    const classes = link.className.split(" ");
+    expect(classes).toContain("size-10");
+    expect(classes).toContain("rounded-full");
+    expect(classes).toContain("max-phone:size-11");
+    // The child's own layout class stays.
+    expect(classes).toContain("narrow:hidden");
+    expect(link.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+    await keyboardFocus(link);
+    await waitFor(
+      () =>
+        document.querySelector('[data-slot="tooltip-content"]')?.textContent ===
+        "Back",
+    );
+  });
+
+  it("asChild and disabled: no link at all, an inert span that says why", async () => {
+    await mount(
+      <IconButton
+        asChild
+        icon="external-link"
+        label="Open the page"
+        disabled
+        disabledReason="Only owners can open it"
+        data-testid="open"
+      >
+        <a href="#page" />
+      </IconButton>,
+    );
+    expect(document.querySelector("a")).toBeNull();
+    const inert = document.querySelector<HTMLElement>('[data-testid="open"]')!;
+    expect(inert.tagName).toBe("SPAN");
+    expect(inert.getAttribute("role")).toBe("link");
+    expect(inert.getAttribute("aria-label")).toBe("Open the page");
+    expect(inert.tabIndex).toBe(0);
+    await expectDisabledWithReason(inert, "Only owners can open it");
+  });
+
+  it("description is the tooltip's second line and describes the control", async () => {
+    await mount(
+      <IconButton
+        icon="plus"
+        label="Add slide"
+        description="3 slides · 1 min"
+        aria-describedby="own"
+        data-testid="add"
+      />,
+    );
+    const button = document.querySelector<HTMLElement>('[data-testid="add"]')!;
+    expect(button.getAttribute("aria-label")).toBe("Add slide");
+    const ids = (button.getAttribute("aria-describedby") ?? "").split(" ");
+    // The caller's own description first, then the words.
+    expect(ids[0]).toBe("own");
+    expect(ids.map((id) => document.getElementById(id)?.textContent)).toContain(
+      "3 slides · 1 min",
+    );
+    // Inside the control, not a sibling: the caller's row keeps one
+    // element per button.
+    const words = document.getElementById(ids[1]!)!;
+    expect(button.contains(words)).toBe(true);
+    expect(words.hidden).toBe(true);
+    expect(button.parentElement!.children).toHaveLength(1);
+    await keyboardFocus(button);
+    await waitFor(
+      () => document.querySelector('[data-slot="tooltip-content"]') !== null,
+    );
+    const lines = document.querySelector(
+      '[data-slot="tooltip-content"] .flex-col',
+    )!.children;
+    expect([...lines].map((line) => line.textContent)).toEqual([
+      "Add slide",
+      "3 slides · 1 min",
+    ]);
+  });
+
+  it("disabled with a reason, the reason takes the description's line", async () => {
+    await mount(
+      <IconButton
+        icon="plus"
+        label="Add slide"
+        description="3 slides · 1 min"
+        disabled
+        disabledReason="A dashboard holds 50 slides at most"
+        data-testid="add"
+      />,
+    );
+    const button = document.querySelector<HTMLElement>('[data-testid="add"]')!;
+    await expectDisabledWithReason(
+      button,
+      "A dashboard holds 50 slides at most",
+    );
+    const ids = (button.getAttribute("aria-describedby") ?? "").split(" ");
+    expect(
+      ids.map((id) => document.getElementById(id)?.textContent),
+    ).not.toContain("3 slides · 1 min");
+    expect(
+      document.querySelector('[data-slot="tooltip-content"]')?.textContent,
+    ).toBe("Add slideA dashboard holds 50 slides at most");
+  });
+
+  it("takes children only with asChild (a type error otherwise)", () => {
+    const html = renderToStaticMarkup(
+      // @ts-expect-error children belong to asChild only
+      <IconButton icon="pencil" label="Edit">
+        <a href="#x" />
+      </IconButton>,
+    );
+    expect(html).toMatch(/^<button/);
+  });
 });

@@ -57,6 +57,10 @@ import { InspectorPanel } from "./inspector-panel";
 import { InspectorSection } from "./inspector-section";
 import { NumberField } from "./number-field";
 import { Slider } from "./slider";
+import { AddTile } from "./add-tile";
+import { BarTitle } from "./bar-title";
+import { IconButton } from "./icon-button";
+import { ListRow } from "./list-row";
 
 /*
  * README "Rules": every component passes `data-*`, `aria-*` and `id` to
@@ -776,5 +780,61 @@ describe("the inspector parts pass native attributes on", () => {
     expect(dim.getAttribute("type")).toBe("range");
     expect(dim.getAttribute("data-row")).toBe("2");
     expect(dim.getAttribute("aria-describedby")).toBe("why");
+  });
+});
+
+describe("the Studio's chrome passes native attributes on", () => {
+  it("BarTitle: to its heading; AddTile and ListRow: to their button; IconButton asChild: to the link", async () => {
+    await mount(
+      <>
+        <BarTitle
+          description="3 slides"
+          data-testid="title"
+          id="t"
+          aria-describedby="why"
+        >
+          Slides
+        </BarTitle>
+        <AddTile
+          icon="widget-text"
+          label="Text"
+          onSelect={noop}
+          data-testid="tile"
+          data-row="1"
+          aria-describedby="why"
+        />
+        <ListRow
+          onSelect={noop}
+          data-testid="row"
+          id="r"
+          aria-describedby="why"
+        >
+          Welcome
+        </ListRow>
+        <IconButton
+          asChild
+          icon="chevron-left"
+          label="Back"
+          data-testid="back"
+          data-row="2"
+        >
+          <a href="#top" />
+        </IconButton>
+      </>,
+    );
+    const title = byTestId("title", "bar-title");
+    expect(title.tagName).toBe("H1");
+    expect(title.id).toBe("t");
+    expect(title.getAttribute("aria-describedby")).toBe("why");
+    const tile = byTestId("tile", "add-tile");
+    expect(tile.getAttribute("data-row")).toBe("1");
+    expect(tile.getAttribute("aria-describedby")).toBe("why");
+    const row = byTestId("row", "list-row-main");
+    expect(row.tagName).toBe("BUTTON");
+    expect(row.id).toBe("r");
+    expect(row.getAttribute("aria-describedby")).toBe("why");
+    const back = byTestId("back", "icon-button");
+    expect(back.tagName).toBe("A");
+    expect(back.getAttribute("data-row")).toBe("2");
   });
 });

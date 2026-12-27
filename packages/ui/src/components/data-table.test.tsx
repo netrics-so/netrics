@@ -465,28 +465,59 @@ describe("DataTable", () => {
     ).toEqual(["Billing", "Core"]);
   });
 
-  it("DataTableName's verbatim second line is never hyphenated", async () => {
+  it("DataTableName's verbatim covers both lines", async () => {
     await mount(
       <Table
         columns={[
           {
             ...COLUMNS[0]!,
-            cell: () => (
-              <DataTableName
-                title="Dana"
-                description="dana-m.mueller@example.org"
-                verbatim
-              />
-            ),
+            cell: (row) =>
+              row.name === "Billing" ? (
+                <DataTableName
+                  data-testid="cut"
+                  title="dana-m.mueller@example.org"
+                  description="dana-m.mueller@example.org"
+                  verbatim
+                />
+              ) : row.name === "Analytics" ? (
+                <DataTableName
+                  data-testid="wrapped"
+                  title="dana-m.mueller@example.org"
+                  badges={<span>You</span>}
+                  description="dana-m.mueller@example.org"
+                  wrapDescription
+                  verbatim
+                />
+              ) : (
+                <DataTableName
+                  data-testid="prose"
+                  title="Dana"
+                  description="Billing"
+                />
+              ),
           },
         ]}
       />,
     );
-    const name = bodyRows()[0]!.querySelector('[data-slot="data-table-name"]')!;
-    const lines = name.querySelectorAll('[data-slot="truncate"]');
-    const value = lines[lines.length - 1]!;
-    expect(value.textContent).toBe("dana-m.mueller@example.org");
-    expect(value.className).toContain("hyphens-none");
+    const lines = (id: string) => {
+      const name = document.querySelector(`[data-testid="${id}"]`)!;
+      const found = [
+        ...name.querySelectorAll(
+          '[data-slot="truncate"], [data-slot="data-table-name-description"]',
+        ),
+      ];
+      expect(found).toHaveLength(2);
+      return found;
+    };
+    // The name, and the second line cut or wrapped, with or without badges.
+    for (const id of ["cut", "wrapped"])
+      for (const line of lines(id)) {
+        expect(line.textContent).toBe("dana-m.mueller@example.org");
+        expect(line.className).toContain("hyphens-none");
+      }
+    // Without verbatim both lines hyphenate as prose.
+    for (const line of lines("prose"))
+      expect(line.className).not.toContain("hyphens-none");
   });
 
   it("DataTableName shows badges right after the name, on its line, before the second line", async () => {

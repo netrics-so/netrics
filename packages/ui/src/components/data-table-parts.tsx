@@ -709,9 +709,10 @@ export type DataTableNameProps = NativeAttributes & {
    */
   wrapDescription?: boolean;
   /**
-   * The second line is a value read exactly (an email address): never
-   * hyphenated where a stacked row wraps it (`hyphens: none`; it breaks
-   * at its own characters only). Not a `Verbatim`: the line is one line
+   * The name and the second line are values read exactly (a person known
+   * only by an email address, the address under a name): neither is
+   * hyphenated where a stacked row wraps it (`hyphens: none`; each breaks
+   * at its own characters only). Not a `Verbatim`: each line is one line
    * in columns, and a `<wbr>` there would only change WebKit's kerning.
    */
   verbatim?: boolean;
@@ -765,7 +766,12 @@ export function DataTableName({
             data-slot="data-table-name-title"
             className="min-w-0 items-center [contain:var(--truncate-contain,none)] [display:var(--dt-name-line,flex)]"
           >
-            <Truncate className="leading-5 font-medium text-ink [display:var(--dt-name-text,block)]!">
+            <Truncate
+              className={cn(
+                "leading-5 font-medium text-ink [display:var(--dt-name-text,block)]!",
+                verbatim && "hyphens-none",
+              )}
+            >
               {title}
             </Truncate>
             {/* Stacked, a space (dropped where the line wraps) parts
@@ -782,7 +788,12 @@ export function DataTableName({
             </span>
           </span>
         ) : (
-          <Truncate className="leading-5 font-medium text-ink">
+          <Truncate
+            className={cn(
+              "leading-5 font-medium text-ink",
+              verbatim && "hyphens-none",
+            )}
+          >
             {title}
           </Truncate>
         )}
@@ -805,7 +816,10 @@ export function DataTableName({
           wrapDescription ? (
             <span
               data-slot="data-table-name-description"
-              className="text-[13px] leading-4 [contain:var(--truncate-contain,none)] [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto whitespace-normal text-ink-muted"
+              className={cn(
+                "text-[13px] leading-4 [contain:var(--truncate-contain,none)] [overflow-wrap:break-word] [hyphenate-limit-chars:8_4_4] hyphens-auto whitespace-normal text-ink-muted",
+                verbatim && "hyphens-none",
+              )}
             >
               {description}
             </span>
