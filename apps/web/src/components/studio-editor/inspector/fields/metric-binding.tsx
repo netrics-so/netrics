@@ -1,10 +1,9 @@
 "use client";
 
-import { Button } from "@netrics/ui/components/button";
 import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { Select } from "@netrics/ui/components/select";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import type { MetricAggregation, WorkspaceMetric } from "@netrics/contracts";
 import {
@@ -30,6 +29,7 @@ import type { DataWidget, StudioConnection } from "@/lib/studio-widgets";
 import { offersResourceChoice, resourceFieldLabel } from "@/lib/tile-resource";
 
 import type { StudioCurrency } from "../../shared/studio-types";
+import { useListLoadError } from "../../shared/use-option-list";
 import { CurrencyField } from "./metric-currency";
 import { ALL_APPS, AppPicker } from "./table/app-picker";
 import { PeriodField } from "./table/period-field";
@@ -197,10 +197,13 @@ function ResourceField({
 }: MetricBindingProps & { update: (patch: WidgetPatch) => void }) {
   const t = useT("studio.fields.metric");
   const locale = useLocale();
-  const states = useT("workspace.routeStates");
-  const [revision, setRevision] = useState(0);
-  const resources = useResources(workspaceId, metric, revision);
+  const resources = useResources(workspaceId, metric);
   const noun = resources.noun ?? DEFAULT_RESOURCE_NOUN;
+  const failed = resources.list.status === "failed";
+  const loadError = useListLoadError(
+    { resources: resources.list },
+    noun.plural,
+  );
   const scope = scopePatch(
     widget,
     resources.resources?.length ?? null,
@@ -223,29 +226,14 @@ function ResourceField({
     widget.options.groupBy === RESOURCE_DIMENSION;
   if (
     groupedByResource ||
-    !(
-      offersResourceChoice(resources.resources) ||
-      resources.error ||
-      resourceId
-    )
+    !(offersResourceChoice(resources.resources) || failed || resourceId)
   )
     return null;
   return (
     <Field
       label={resourceFieldLabel(noun)}
-      {...(resources.error
-        ? {
-            error: resources.error,
-            actions: (
-              <Button
-                size="small"
-                variant="ghost"
-                onClick={() => setRevision((value) => value + 1)}
-              >
-                {states("retry")}
-              </Button>
-            ),
-          }
+      {...(failed
+        ? {}
         : {
             description: resources.resources
               ? t("resourceHelp", {
@@ -261,6 +249,7 @@ function ResourceField({
         apps={resources.resources}
         plural={noun.plural}
         storedName={widget.resourceName ?? null}
+        loadError={loadError}
         onValueChange={(value) => {
           // Until the list is read nothing changes: "All" would forget
           // the scope's name; "Try again" reads it again.

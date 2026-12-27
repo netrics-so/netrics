@@ -436,15 +436,25 @@ describe("save as measure: states", () => {
       code: "compare_currency_unpinned",
       currency: null,
     };
+    let reloads = 0;
     const root = await save(flow, {
       currencies: null,
       currencyError: "Network down.",
+      onReloadCurrencies: () => (reloads += 1),
     });
-    expect(text(root)).toContain("Network down.");
+    // The picker says it, with its named retry (#1470).
+    const picker = byRole("combobox", "Currency to count");
+    expect(accessibleDescription(picker)).toContain(
+      "The widget’s currencies could not be loaded.",
+    );
     expect(text(root)).not.toContain("Loading currencies…");
-    expect(byRole("button", "Load the currencies again")).toBeDefined();
+    await click(picker);
+    await click(byRole("button", "Try again: currencies"));
+    expect(reloads).toBe(1);
     await save(flow, { currencies: null, currencyError: "Netz weg." }, "de");
-    expect(byRole("button", "Währungen erneut laden")).toBeDefined();
+    expect(
+      accessibleDescription(byRole("combobox", "Gezählte Währung")),
+    ).toContain("Die Währungen des Widgets konnten nicht geladen werden.");
   });
 
   it("other failures: the API's message", async () => {

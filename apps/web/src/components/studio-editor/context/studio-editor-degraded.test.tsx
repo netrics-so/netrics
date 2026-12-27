@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({}),
 }));
 
-const t = studioEn.studio.states;
+const lists = studioEn.studio.lists;
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -120,7 +120,7 @@ describe("the Studio with its degradable lists failed", () => {
       ...(inspector?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
     ].find((tab) => tab.textContent === studioEn.studio.inspector.dashboard);
     await act(async () => dashboardTab?.click());
-    expect(inspector?.textContent).toContain(t.projectsFailed);
+    expect(inspector?.textContent).toContain(lists.projects.failed);
     const show = [...(bar?.querySelectorAll("button") ?? [])].find(
       (button) => button.textContent === studioEn.studio.editor.showOnTvs,
     );

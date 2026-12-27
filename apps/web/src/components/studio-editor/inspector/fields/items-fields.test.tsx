@@ -7,6 +7,7 @@ import type {
 } from "@netrics/contracts";
 
 import { mountI18n } from "@/lib/i18n/test-render";
+import { click } from "@/test/interact";
 import { newWidget } from "@/lib/studio-new-widget";
 import {
   accessibleDescription,
@@ -172,14 +173,13 @@ describe("latest items fields (#810)", () => {
     });
   });
 
-  it("a model list that failed says so in its line, with Try again, and keeps no dead list", async () => {
+  it("a model list that failed is said by the picker, with its named retry", async () => {
     let retried = 0;
     view = await mountI18n(
       <ItemsDataFields
         widget={widget()}
         models={[]}
-        modelsFailed
-        onRetryModels={() => (retried += 1)}
+        modelList={{ status: "failed", retry: () => (retried += 1) }}
         filters={[]}
         dispatch={() => {}}
         workspaceId="workspace"
@@ -189,9 +189,11 @@ describe("latest items fields (#810)", () => {
     expect(accessibleDescription(model)).toContain(
       "Published models could not be loaded.",
     );
-    // Legible, but no empty list opens.
-    expect(model.getAttribute("aria-readonly")).toBe("true");
-    await act(async () => byRole("button", "Try again").click());
+    // The bound model is not called missing, and the picker opens on the
+    // failure and its retry (no empty list that looks loaded).
+    expect(model.textContent).toContain("Not loaded");
+    await click(model);
+    await click(byRole("button", "Try again: published models"));
     expect(retried).toBe(1);
   });
 

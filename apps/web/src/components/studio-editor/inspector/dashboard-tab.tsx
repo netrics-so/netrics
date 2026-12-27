@@ -29,9 +29,13 @@ import { projectChoices } from "@/lib/project-scope";
 import { builtinThemeName } from "@/lib/theme-name";
 
 import { useStudio } from "../context/studio-context";
-import type { StudioProject } from "../context/use-studio-catalogs";
+import {
+  catalogList,
+  type StudioProject,
+} from "../context/use-studio-catalogs";
 import { heldNumber, useHeld } from "../session/use-held";
 import type { StudioThemes } from "../shared/studio-types";
+import { useListLoadError } from "../shared/use-option-list";
 import { ImageField } from "./image-field";
 import { StudioProblems } from "./studio-problems";
 
@@ -201,13 +205,14 @@ export function DashboardTab(): ReactElement {
 
   // When the projects could not be read: the current one only, and the
   // load error with Try again on the field.
-  const projectsError = catalogs.projects.loadError;
   const projectList: StudioProject[] =
     projects ??
     (draft.projectId
       ? [{ id: draft.projectId, name: t("currentProject"), archivedAt: null }]
       : []);
-  const retry = useT("workspace.routeStates");
+  const projectsLoadError = useListLoadError({
+    projects: catalogList(catalogs.projects),
+  });
 
   const theme = themeChoice(settings);
   const themeGone = !themeOptionsHave(catalogs.themes, theme);
@@ -260,15 +265,7 @@ export function DashboardTab(): ReactElement {
           onValueChange={(value) =>
             dispatch({ type: "setProject", projectId: value || null })
           }
-          {...(projectsError
-            ? {
-                loadError: {
-                  label: projectsError,
-                  retryLabel: retry("retry"),
-                  onRetry: catalogs.projects.retry,
-                },
-              }
-            : {})}
+          {...(projectsLoadError ? { loadError: projectsLoadError } : {})}
         />
       </Field>
       <InspectorSection title={t("look")}>

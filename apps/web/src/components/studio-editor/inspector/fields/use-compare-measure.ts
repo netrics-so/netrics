@@ -104,13 +104,11 @@ export function useCompareMeasureSave({
   }, [workspaceId, source]);
   const [pin, setPin] = useState("");
   const unpinned = unpinnedSides(widget, numerator, denominator)[0];
-  const [currencyRevision, setCurrencyRevision] = useState(0);
   const currencies = useCurrencies(
     workspaceId,
     flow.step === "refused" && offersPin(flow) ? unpinned?.metric : undefined,
     widget.period,
     unpinned?.resourceId ?? null,
-    currencyRevision,
   );
   const options = currencies.totals?.map((total) => total.currency) ?? null;
   useEffect(() => {
@@ -169,7 +167,7 @@ export function useCompareMeasureSave({
     published: publishedModel ? { modelName: publishedModel.modelName } : null,
     currencies: options,
     currencyError: currencies.error,
-    onReloadCurrencies: () => setCurrencyRevision((value) => value + 1),
+    onReloadCurrencies: currencies.list.retry,
     pin,
     onName: setName,
     onPreview: preview,

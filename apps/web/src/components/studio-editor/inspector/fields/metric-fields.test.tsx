@@ -388,16 +388,31 @@ describe("held texts", () => {
     const before = reads();
     expect(before).toBeGreaterThan(0);
     expect(accessibleDescription(field)).not.toBe("");
-    // Choosing "All" while the list is not there changes nothing.
+    // The picker says the failure with its named retry (#1470), which
+    // reads the list again.
+    expect(accessibleDescription(field)).toContain(
+      "The resources could not be loaded.",
+    );
     await click(field);
+    await click(byRole("button", "Try again: resources"));
+    await settle(20);
+    expect(reads()).toBeGreaterThan(before);
+  });
+
+  it("App or site whose list failed: choosing All changes nothing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 503 })),
+    );
+    await open(metric);
+    await click(byRole("combobox", "Resource", panel()));
     const all = allByRole("option").find((option) =>
       option.textContent?.startsWith("All"),
     );
-    if (all) await click(all);
-    expect(document.body.textContent).not.toContain("Unsaved changes");
-    await click(byRole("button", "Try again", panel()));
+    expect(all).toBeDefined();
+    await click(all!);
     await settle(20);
-    expect(reads()).toBeGreaterThan(before);
+    expect(document.body.textContent).not.toContain("Unsaved changes");
   });
 });
 
@@ -421,11 +436,38 @@ describe("currencies that failed", () => {
     expect(before).toBeGreaterThan(0);
     const currency = byRole("combobox", "Currency", panel());
     expect(currency.getAttribute("aria-invalid")).toBe("true");
-    const retries = allByRole("button", "Try again", panel());
-    // App or site's and the Currency's.
-    await click(retries[retries.length - 1]!);
+    // Named, told apart from App or site's (#1470).
+    await click(byRole("button", "Try again: currencies", panel()));
     await settle(20);
     expect(reads()).toBeGreaterThan(before);
+  });
+});
+
+describe("retries in sight (#1470)", () => {
+  it("two failed lists show retry buttons with distinct names", async () => {
+    // Every read fails: the published models and tables (the banner), the
+    // widget's apps and its currencies.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 503 })),
+    );
+    await open({
+      ...metric,
+      metricKey: "proceeds",
+      options: { showSparkline: true, showChange: true },
+    } as DashboardWidget);
+    await settle(20);
+    // The App or site picker open, beside the Currency field and the
+    // banner: each retry in sight says what it reads again.
+    await click(byRole("combobox", "Resource", panel()));
+    const names = allByRole("button")
+      .map((button) => button.textContent?.trim() ?? "")
+      .filter((name) => name.startsWith("Try again"));
+    expect(names.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toEqual(
+      expect.arrayContaining(["Try again: resources", "Try again: currencies"]),
+    );
   });
 });
 

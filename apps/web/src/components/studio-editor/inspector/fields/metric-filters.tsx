@@ -19,6 +19,7 @@ import {
 } from "@/lib/studio-inspector";
 import type { DataWidget } from "@/lib/studio-widgets";
 
+import { useListLoadError } from "../../shared/use-option-list";
 import { useDimensionValues } from "./use-metric-choices";
 import { useFilterRows, type FilterRow as Row } from "./use-filter-rows";
 
@@ -141,15 +142,13 @@ function FilterRow({
   onRemove: () => void;
 }) {
   const t = useT("studio.fields.metric");
-  const states = useT("workspace.routeStates");
   const [search, setSearch] = useState("");
-  const [revision, setRevision] = useState(0);
-  const { values, error } = useDimensionValues(
+  const { values, list } = useDimensionValues(
     workspaceId,
     widget,
     row.dimension,
-    revision,
   );
+  const loadError = useListLoadError({ values: list });
   const needle = search.trim().toLocaleLowerCase();
   const options: ComboboxOption[] = (values ?? [])
     .filter(
@@ -183,18 +182,10 @@ function FilterRow({
               onChange({ dimension: row.dimension, value })
             }
             search={{ value: search, onValueChange: setSearch }}
-            loading={values === null && error === null}
+            loading={list.status === "loading"}
             loadingLabel={t("valuesLoading")}
             statusLabel={t("valuesStatus", { count: values?.length ?? 0 })}
-            {...(error
-              ? {
-                  loadError: {
-                    label: error,
-                    retryLabel: states("retry"),
-                    onRetry: () => setRevision((value) => value + 1),
-                  },
-                }
-              : {})}
+            {...(loadError ? { loadError } : {})}
             // A saved value not among the largest reads as itself.
             labelOf={(key) =>
               values?.find((value) => value.key === key)?.label ?? key

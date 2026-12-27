@@ -10,10 +10,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountI18n, renderI18n } from "@/lib/i18n/test-render";
 import type { DataWidget } from "@/lib/studio-widgets";
 import { click, optionsOf } from "@/test/interact";
-import { accessibleDescription, allByRole, byRole } from "@/test/roles";
+import { accessibleDescription, byRole } from "@/test/roles";
 import { initialStudioState } from "@/lib/studio-document";
 import { studioEn } from "@/messages/studio/en";
-import { workspaceEn } from "@/messages/workspace/en";
 
 import { MetricDataFields } from "../inspector/fields/metric-fields";
 import { AddWidget } from "../rail/add-widget";
@@ -31,8 +30,7 @@ import {
  * that looks loaded, and the stored value stays visible.
  */
 
-const t = studioEn.studio.states;
-const retryText = workspaceEn.workspace.routeStates.retry;
+const lists = studioEn.studio.lists;
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const noop = () => undefined;
@@ -60,10 +58,10 @@ function degraded(): StudioContextValue {
       tables: { tables: [], error: false, retry: noop },
       productApps: { apps: {}, known: null },
       storeUpdate: null,
-      projects: failed(t.projectsFailed),
-      devices: failed(t.devicesFailed),
-      currency: failed(t.currencyFailed),
-      goals: failed(t.goalsFailed),
+      projects: failed(lists.projects.failed),
+      devices: failed(lists.screens.failed),
+      currency: failed(lists.conversions.failed),
+      goals: failed(lists.goals.failed),
     },
   } as unknown as StudioContextValue;
 }
@@ -154,12 +152,12 @@ describe("the editor renders and the control shows its load error", () => {
       ),
     ));
     const currency = byRole("combobox", "Currency");
-    expect(accessibleDescription(currency)).toContain(t.currencyFailed);
+    expect(accessibleDescription(currency)).toContain(lists.conversions.failed);
     expect(
       (await optionsOf(currency)).some((name) => name.includes("Converted to")),
     ).toBe(false);
-    // App or site's list failed here too: the Currency's is the last.
-    await click(allByRole("button", retryText).at(-1)!);
+    // Named, so it is told apart from App or site's (#1470).
+    await click(byRole("button", "Try again: currencies"));
     expect(value.catalogs.currency.retry).toHaveBeenCalled();
   });
 
@@ -227,7 +225,9 @@ describe("the editor renders and the control shows its load error", () => {
       expect.stringContaining("USD"),
       expect.stringContaining("JPY"),
     ]);
-    expect(accessibleDescription(currency())).toContain(t.currencyFailed);
+    expect(accessibleDescription(currency())).toContain(
+      lists.conversions.failed,
+    );
     // Opening it writes nothing about the currency.
     for (const [action] of dispatch.mock.calls)
       expect(JSON.stringify(action)).not.toMatch(/displayCurrency|currency/);
@@ -252,7 +252,9 @@ describe("the editor renders and the control shows its load error", () => {
       expect.stringContaining("USD"),
       expect.stringContaining("JPY"),
     ]);
-    expect(accessibleDescription(currency())).not.toContain(t.currencyFailed);
+    expect(accessibleDescription(currency())).not.toContain(
+      lists.conversions.failed,
+    );
     vi.unstubAllGlobals();
   });
 
@@ -277,7 +279,7 @@ describe("the editor renders and the control shows its load error", () => {
     const parsed = new DOMParser().parseFromString(menu, "text/html");
     const goal = parsed.querySelector('button[aria-label="Add goal"]')!;
     const reason = goal.getAttribute("aria-describedby")!;
-    expect(parsed.getElementById(reason)?.textContent).toBe(t.goalsFailed);
+    expect(parsed.getElementById(reason)?.textContent).toBe(lists.goals.failed);
     expect(menu).not.toContain(words.newWidget.noGoals);
   });
 });

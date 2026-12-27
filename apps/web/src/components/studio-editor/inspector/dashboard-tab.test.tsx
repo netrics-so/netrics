@@ -6,7 +6,6 @@ import { BUILTIN_THEMES } from "@netrics/domain";
 import { accessibleDescription } from "@/test/roles";
 import { commonEn } from "@/messages/common/en";
 import { studioEn } from "@/messages/studio/en";
-import { workspaceEn } from "@/messages/workspace/en";
 
 import { accentHint, themeChoice } from "./dashboard-tab";
 import {
@@ -208,17 +207,13 @@ describe("the Dashboard tab", () => {
     const project = byRole("combobox", t.project, panel());
     expect(project.textContent).toBe(t.currentProject);
     expect(accessibleDescription(project)).toContain(
-      studioEn.studio.states.projectsFailed,
+      studioEn.studio.lists.projects.failed,
     );
     // Opening it says what failed and offers Try again, which reads the
     // list again.
     await click(project);
-    const popup = byRole("dialog", studioEn.studio.states.projectsFailed);
-    const retry = byRole(
-      "button",
-      workspaceEn.workspace.routeStates.retry,
-      popup,
-    );
+    const popup = byRole("dialog", studioEn.studio.lists.projects.failed);
+    const retry = byRole("button", "Try again: projects", popup);
     await click(retry);
     expect(
       reads.some((url) => url.endsWith(`/workspaces/${ID(3)}/projects`)),

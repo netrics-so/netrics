@@ -13,6 +13,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { modelHref, type BoundMeasure } from "@/lib/compare-measure";
 import { useLocale, useT } from "@/lib/i18n/client";
 
+import { useListWords } from "../../shared/use-option-list";
 import {
   offersPin,
   useCompareMeasureBound,
@@ -311,6 +312,7 @@ function Refusal(
 ) {
   const t = useT("studio.compareMeasure");
   const fields = useT("studio.fields.compare");
+  const words = useListWords();
   const { code } = props.flow;
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -322,18 +324,20 @@ function Refusal(
       </div>
       {offersPin(props.flow) ? (
         props.currencyError ? (
-          <>
-            <Note>{props.currencyError}</Note>
-            <div>
-              <Button
-                size="small"
-                variant="secondary"
-                onClick={props.onReloadCurrencies}
-              >
-                {t("pinReload")}
-              </Button>
-            </div>
-          </>
+          // The currencies could not be read: the picker says so, with
+          // its retry.
+          <Field label={t("pinLabel")}>
+            <Select
+              options={[]}
+              value={null}
+              onValueChange={props.onPin}
+              loadError={{
+                label: words("currencies").failed,
+                retryLabel: words("currencies").retry,
+                onRetry: () => props.onReloadCurrencies?.(),
+              }}
+            />
+          </Field>
         ) : props.currencies === null ? (
           <Note role="status">{t("pinLoading")}</Note>
         ) : props.currencies.length === 0 ? (

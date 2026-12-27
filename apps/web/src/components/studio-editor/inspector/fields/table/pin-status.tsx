@@ -6,9 +6,12 @@ import type { ReactElement } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { PinStatus as PinState } from "@/lib/use-preparation-versions";
 
+import { useListWords } from "../../../shared/use-option-list";
+
 /**
  * Why nothing that depends on a pinned version's fields is offered (#947):
- * they are loading, or could not be loaded (with Try again). Nothing while
+ * they are loading, or could not be loaded (with "Try again: versions",
+ * named so it is told apart from another retry in sight). Nothing while
  * the pin is resolved or there is none.
  */
 export function PinStatus({
@@ -23,6 +26,7 @@ export function PinStatus({
   onRetry: () => void;
 }): ReactElement | null {
   const t = useT("data.dashboard");
+  const words = useListWords();
   if (pin === "loading")
     return (
       <p role="status" className="m-0 text-[13px] leading-5 text-ink-muted">
@@ -36,7 +40,7 @@ export function PinStatus({
         {t("table.pinFailed", { version: version! })}
       </p>
       <Button size="small" variant="secondary" onClick={onRetry}>
-        {t("retry")}
+        {words("versions").retry}
       </Button>
     </div>
   );

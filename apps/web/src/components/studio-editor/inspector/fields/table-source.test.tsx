@@ -40,7 +40,6 @@ async function picker(
       models={models}
       tables={tables}
       connections={connections}
-      tablesFailed={false}
       onModel={(model) => chosen.push(`model:${model.modelId}`)}
       onTable={(table) => chosen.push(`table:${table.id}`)}
     />,
@@ -238,7 +237,7 @@ describe("review 2 of #1014", () => {
       "The fields of version 5 could not be loaded. Try again, or choose another version.",
       "The fields of version 5 could not be loaded. Try again, or choose another version.",
     ]);
-    expect(allByRole("button", "Try again")).toHaveLength(2);
+    expect(allByRole("button", "Try again: versions")).toHaveLength(2);
     expect(queryByRole("combobox", "Field")).toBeNull();
     expect(hasText("Group by")).toBe(false);
     // No View either: the line's rule reads the fields.

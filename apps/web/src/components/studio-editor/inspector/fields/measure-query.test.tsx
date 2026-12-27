@@ -48,7 +48,6 @@ async function fields(
       widget={measure}
       models={catalog}
       tables={[]}
-      tablesFailed={false}
       filters={[]}
       dispatch={dispatch}
       workspaceId="workspace"

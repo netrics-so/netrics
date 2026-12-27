@@ -47,6 +47,7 @@ export function TableVersionField({
   onChange: (version: number | undefined) => void;
 }) {
   const t = useT("data.dashboard"),
+    lists = useT("studio.lists"),
     locale = useLocale(),
     zone = useViewerTimeZone();
   const date = new Intl.DateTimeFormat(locale, {
@@ -78,7 +79,9 @@ export function TableVersionField({
   return (
     <Field
       label={t("table.version")}
-      description={failed ? t("table.versionsFailed") : t("table.versionHelp")}
+      // Said in the field's line, not by the Select's `loadError`, which
+      // would take away "Follow latest" and the pinned version meanwhile.
+      description={failed ? lists("versions.failed") : t("table.versionHelp")}
       {...(hasMore && onLoadMore
         ? {
             actions: (

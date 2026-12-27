@@ -18,7 +18,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { addWidgetBlocker, widgetTypeName } from "@/lib/studio-document";
 import { newWidget } from "@/lib/studio-new-widget";
 
-import { useCatalogLoadError } from "../context/studio-context";
+import { useDegradableCatalog } from "../context/studio-context";
 import {
   useAddWidgetDrag,
   type AddWidgetMenuProps,
@@ -160,7 +160,7 @@ export function AddWidget(
     }
   }, [asked, compact, paletteOpen]);
   // Goals that could not be loaded are not "no goals yet" (spec "States").
-  const goalsError = useCatalogLoadError("goals");
+  const goalsError = useDegradableCatalog("goals")?.loadError ?? null;
   const drag = useAddWidgetDrag(props);
   const { dialog, prepare, sameSlide, proposedMappings } = drag;
 

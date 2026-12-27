@@ -27,10 +27,7 @@ import type { FormatView } from "./use-format-view";
 import type { useWidgetClipboard } from "./use-widget-clipboard";
 import type { StudioThemes } from "../shared/studio-types";
 import type { StageHandle } from "./use-stage-handle";
-import type {
-  StudioCatalog,
-  StudioDegradableCatalogs,
-} from "./use-studio-catalogs";
+import type { StudioDegradableCatalogs } from "./use-studio-catalogs";
 import type { StudioModel } from "./use-studio-model";
 
 export type { StudioCatalog } from "./use-studio-catalogs";
@@ -175,27 +172,13 @@ export function useUnfinishedRegistry(): UnfinishedTexts | null {
 }
 
 /**
- * A degradable list's load error inside the Studio, null while it is
- * there (and outside the Studio), for a control that words itself by it.
+ * A degradable list inside the Studio, with its load error and retry
+ * (null outside the Studio): for the control that offers it, which says a
+ * failure with its `loadError` (`useListLoadError`), or for a reason that
+ * names it (the add menu's goal tile).
  */
-export function useCatalogLoadError(
-  catalog: keyof StudioDegradableCatalogs,
-): string | null {
-  return useContext(StudioContext)?.catalogs[catalog].loadError ?? null;
-}
-
-/**
- * A degradable list's load error with its retry inside the Studio, null
- * while the list is there (and outside the Studio): for a rebuilt control
- * that shows the error itself, as a package field's line with "Try
- * again" (the Currency field).
- */
-export function useCatalogFailure(
-  catalog: keyof StudioDegradableCatalogs,
-): { loadError: string; retry: () => void } | null {
-  const entry: StudioCatalog<unknown> | undefined =
-    useContext(StudioContext)?.catalogs[catalog];
-  return entry?.loadError
-    ? { loadError: entry.loadError, retry: entry.retry }
-    : null;
+export function useDegradableCatalog<K extends keyof StudioDegradableCatalogs>(
+  catalog: K,
+): StudioDegradableCatalogs[K] | null {
+  return useContext(StudioContext)?.catalogs[catalog] ?? null;
 }

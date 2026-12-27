@@ -1,6 +1,5 @@
 "use client";
 
-import { useT } from "@/lib/i18n/client";
 import { formulaDraftKey } from "@/lib/studio-document";
 import { isTableMeasureWidget } from "@/lib/studio-tables";
 
@@ -39,8 +38,6 @@ function useMeasureProps({
   return {
     models: studio.catalog.models,
     tables: studio.tableCatalog.tables,
-    tablesFailed: studio.tableCatalog.error,
-    onRetryTables: studio.tableCatalog.retry,
     connections: studio.catalogs.connections,
     filters: studio.draft.settings.dataFilters ?? [],
     dispatch,
@@ -57,7 +54,6 @@ function useMeasureProps({
 function MeasureData({ ctx }: { ctx: Ctx }) {
   const { widget, studio, dispatch } = ctx;
   const { catalog, tableCatalog } = studio;
-  const words = useT("studio.fields.measure");
   const editTable = useTableEdit(ctx);
   const shared = useMeasureProps(ctx);
   return (
@@ -67,13 +63,10 @@ function MeasureData({ ctx }: { ctx: Ctx }) {
         models={shared.models}
         tables={shared.tables}
         {...(shared.connections ? { connections: shared.connections } : {})}
-        tablesFailed={shared.tablesFailed}
-        onRetryTables={tableCatalog.retry}
-        // The published models not read: said with Try again, as the
-        // rows, items and state widgets say it.
-        modelsFailed={catalog.error ? words("modelsFailed") : null}
-        onRetryModels={catalog.retry}
-        notLoadedLabel={words("notLoaded")}
+        // Either list not read: the picker says so with its retry, as the
+        // rows, items and state widgets' pickers say it.
+        tableList={tableCatalog}
+        modelList={catalog}
         onModel={(next) => {
           if (
             "modelId" in widget.binding &&

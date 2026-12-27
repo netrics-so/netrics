@@ -31,6 +31,7 @@ import {
 } from "@/lib/studio-widgets";
 
 import { reviewConnectionIds } from "../../shared/review-connections";
+import { useListLoadError } from "../../shared/use-option-list";
 import { ImageField } from "../image-field";
 import type { FamilyContext } from "../families/types";
 import { ALL_APPS, AppPicker } from "./table/app-picker";
@@ -64,7 +65,6 @@ export function ReviewSourceFields({
   connections?: Readonly<Record<string, StudioConnection>> | undefined;
 }) {
   const t = useT("studio.fields.review");
-  const states = useT("workspace.routeStates");
   const update = (patch: WidgetPatch) =>
     dispatch({ type: "updateWidget", widgetId: widget.id, patch });
   const ids = reviewConnectionIds(connections);
@@ -75,8 +75,8 @@ export function ReviewSourceFields({
       metric.connectionId === widget.connectionId &&
       metric.dimensions.includes(RESOURCE_DIMENSION),
   );
-  const [revision, setRevision] = useState(0);
-  const { resources, error } = useResources(workspaceId, appMetric, revision);
+  const { resources, list } = useResources(workspaceId, appMetric);
+  const loadError = useListLoadError({ resources: list }, t("apps"));
   const resourceId = widget.dimensions[RESOURCE_DIMENSION] ?? null;
 
   return (
@@ -100,19 +100,8 @@ export function ReviewSourceFields({
       </Field>
       <Field
         label={t("app")}
-        {...(error
-          ? {
-              error,
-              actions: (
-                <Button
-                  size="small"
-                  variant="ghost"
-                  onClick={() => setRevision((value) => value + 1)}
-                >
-                  {states("retry")}
-                </Button>
-              ),
-            }
+        {...(loadError
+          ? {}
           : {
               description:
                 appMetric && resources === null
@@ -125,6 +114,7 @@ export function ReviewSourceFields({
           apps={resources}
           plural={t("apps")}
           storedName={widget.resourceName ?? null}
+          loadError={loadError}
           onValueChange={(id) => {
             if (id === (resourceId ?? ALL_APPS)) return;
             const chosen = resources?.find((entry) => entry.id === id);

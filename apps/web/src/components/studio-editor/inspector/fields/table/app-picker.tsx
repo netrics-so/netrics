@@ -22,7 +22,8 @@ type FieldWiring = Pick<
  * The app (or site, or the connector's other noun) a metric or a latest
  * review reads (#194; ADR 0019 section 12): all of them added up, or one.
  * A stored one the list lost stays listed under its stored name, so it is
- * never shown blank. Its field (label, line, load error) is the caller's.
+ * never shown blank. Its field (label, line) is the caller's; a list that
+ * could not be read is said by the picker (`loadError`, with its retry).
  */
 export function AppPicker({
   value,
@@ -30,6 +31,7 @@ export function AppPicker({
   apps,
   plural,
   storedName = null,
+  loadError,
   ...field
 }: FieldWiring & {
   /** The chosen app's id, or `ALL_APPS`. */
@@ -41,6 +43,8 @@ export function AppPicker({
   plural: string;
   /** The name stored with the chosen app, for one the list lost. */
   storedName?: string | null;
+  /** The apps could not be read (`useListLoadError`). */
+  loadError?: ComponentProps<typeof Combobox>["loadError"] | undefined;
 }): ReactElement {
   const t = useT("studio.fields.appPicker");
   // "All apps" in the widget panel's words, the one place that says it.
@@ -63,6 +67,7 @@ export function AppPicker({
       onValueChange={onValueChange}
       searchLabel={t("search", { plural })}
       emptyLabel={t("empty")}
+      {...(loadError ? { loadError } : {})}
     />
   );
 }

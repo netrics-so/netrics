@@ -273,7 +273,7 @@ describe("a gauge's Goal", () => {
     expect(body.slides[0]!.widgets[0]!.goalId).toBe(gone.id);
   });
 
-  it("goals that failed to load: the bound goal's name, the error and Try again in the field's line", async () => {
+  it("goals that failed to load: the bound goal's name, and the picker says the error with its named retry", async () => {
     const reads: string[] = [];
     vi.stubGlobal(
       "fetch",
@@ -288,7 +288,8 @@ describe("a gauge's Goal", () => {
     expect(accessibleDescription(goal)).toContain("could not be loaded");
     expect(allByRole("button", "Edit goal", panel())).toHaveLength(0);
     const before = reads.filter((url) => url.includes("/goals")).length;
-    await click(byRole("button", "Try again", panel()));
+    await click(goal);
+    await click(byRole("button", "Try again: goals"));
     await settle(20);
     expect(reads.filter((url) => url.includes("/goals")).length).toBe(
       before + 1,

@@ -7,8 +7,8 @@ import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import type { Notice } from "@/lib/notify/notice-queue";
 import { autoAsCustom, toSlideLayout } from "@/lib/studio-layouts";
-import { dataEn } from "@/messages/data/en";
 import { studioEn } from "@/messages/studio/en";
+import { accessibleDescription } from "@/test/roles";
 
 import { widgetTargetId } from "../shared/studio-targets";
 import {
@@ -264,16 +264,22 @@ describe("the widget inspector", () => {
     expect(document.getElementById(widgetTargetId(ID(11)))).not.toBeNull();
   });
 
-  it("a measure widget says the published models could not be loaded, with Try again", async () => {
-    // The Studio's reads all fail here (stubStudioBrowser): the models too.
+  it("a measure widget's Source says the published models could not be loaded, with its named retry", async () => {
+    // The Studio's reads all fail here (stubStudioBrowser): the models and
+    // the tables, said together by the Source picker (#1470).
     await select([measureWidget("value", ["revenue"])]);
-    const words = studioEn.studio.fields.measure;
-    expect(inspector().textContent).toContain(words.modelsFailed);
-    const source = byRole("combobox", words.source, inspector());
-    expect(source.textContent).toContain(words.notLoaded);
+    const lists = studioEn.studio.lists;
+    const source = byRole(
+      "combobox",
+      studioEn.studio.fields.measure.source,
+      inspector(),
+    );
+    expect(accessibleDescription(source)).toContain(lists.sources.failed);
+    expect(source.textContent).toContain(lists.notLoaded);
+    await click(source);
     expect(
-      allByRole("button", dataEn.data.dashboard.retry, inspector()).length,
-    ).toBeGreaterThan(0);
+      byRole("button", "Try again: published models and tables"),
+    ).toBeDefined();
   });
 
   it("Delete widget from the head's menu: the notice with Undo, the focus on the canvas group (#1460)", async () => {

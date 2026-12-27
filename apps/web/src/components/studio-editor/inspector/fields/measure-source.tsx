@@ -1,6 +1,5 @@
 "use client";
 
-import { Button } from "@netrics/ui/components/button";
 import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { TextLink } from "@netrics/ui/components/text-link";
@@ -34,6 +33,7 @@ import {
   InteractionField,
   type ModelMeasureWidget,
 } from "./measure-view";
+import { useListLoadError, type ListState } from "../../shared/use-option-list";
 import { FilterExclusions } from "./filter-exclusions";
 import { dimensionFields, WidgetFilterField } from "./widget-filter";
 
@@ -49,9 +49,6 @@ export type MeasureFieldsProps = {
   models: readonly CatalogModel[];
   /** Tables the widget may bind instead (#947). */
   tables: readonly BindableTable[];
-  tablesFailed: boolean;
-  /** Reads the tables again after a failure. */
-  onRetryTables?: () => void;
   connections?: Readonly<Record<string, StudioConnection>>;
   filters: DashboardDataFilter[];
   dispatch: (action: StudioAction) => void;
@@ -131,14 +128,11 @@ export function MeasureSourceField({
   models,
   tables,
   connections = {},
-  tablesFailed,
-  onRetryTables,
-  modelsFailed,
-  onRetryModels,
+  tableList,
+  modelList,
   usable,
   unusableLabel,
   unusableHelp,
-  notLoadedLabel,
   onModel,
   onTable,
 }: {
@@ -146,14 +140,12 @@ export function MeasureSourceField({
   models: readonly CatalogModel[];
   tables: readonly BindableTable[];
   connections?: Readonly<Record<string, StudioConnection>>;
-  tablesFailed: boolean;
-  onRetryTables?: () => void;
   /**
-   * Whether listing the published models failed (a rows
-   * widget's source): said in the field's line, with Try again.
+   * How the tables' and the published models' reads stand, with their
+   * retries: one that failed is said by the picker (`loadError`).
    */
-  modelsFailed?: string | null;
-  onRetryModels?: () => void;
+  tableList?: ListState | undefined;
+  modelList?: ListState | undefined;
   /**
    * Whether a source has what the widget needs (a rows widget: a field a
    * column can show, #948); others are listed, disabled, as
@@ -164,17 +156,19 @@ export function MeasureSourceField({
   ) => boolean;
   unusableLabel?: (name: string) => string;
   unusableHelp?: string;
-  /**
-   * The trigger's words for a source that is not listed because its list
-   * failed ("Not loaded"): it is not called missing then.
-   */
-  notLoadedLabel?: string;
   onModel: (model: CatalogModel) => void;
   onTable: (table: BindableTable) => void;
 }) {
   const t = useT("studio.fields.measure");
   const data = useT("data.dashboard");
+  const lists = useT("studio.lists");
   const value = sourceValue(current);
+  const loadError = useListLoadError({
+    ...(modelList ? { models: modelList } : {}),
+    ...(tableList ? { tables: tableList } : {}),
+  });
+  const modelsFailed = modelList?.status === "failed";
+  const tablesFailed = tableList?.status === "failed";
   const unfit = (source: { modelId: string } | { table: { ref: string } }) =>
     usable !== undefined && !usable(source);
   const tableOption = (table: BindableTable): ComboboxOption => {
@@ -231,8 +225,6 @@ export function MeasureSourceField({
     ),
   ];
   const help = [
-    modelsFailed ?? null,
-    tablesFailed ? data("table.tablesFailed") : null,
     tables.some((table) => table.rowLimitExceeded)
       ? data("table.tooManyRowsHelp")
       : null,
@@ -244,39 +236,18 @@ export function MeasureSourceField({
   ]
     .filter(Boolean)
     .join(" ");
-  const retry = [
-    ...(tablesFailed && onRetryTables ? [onRetryTables] : []),
-    ...(modelsFailed && onRetryModels ? [onRetryModels] : []),
-  ];
   return (
-    <Field
-      label={t("source")}
-      {...(help ? { description: help } : {})}
-      {...(retry.length
-        ? {
-            actions: (
-              <Button
-                size="small"
-                variant="ghost"
-                onClick={() => {
-                  for (const again of retry) again();
-                }}
-              >
-                {data("retry")}
-              </Button>
-            ),
-          }
-        : {})}
-    >
+    <Field label={t("source")} {...(help ? { description: help } : {})}>
       <Combobox
         value={value}
         options={options}
         searchLabel={t("sourceSearch")}
         emptyLabel={t("sourceEmpty")}
+        {...(loadError ? { loadError } : {})}
+        // A source whose list was not read is not called missing.
         unavailableLabel={
-          notLoadedLabel &&
-          ("modelId" in current ? Boolean(modelsFailed) : tablesFailed)
-            ? notLoadedLabel
+          ("modelId" in current ? modelsFailed : tablesFailed)
+            ? lists("notLoaded")
             : "modelId" in current
               ? data("missingModel")
               : data("table.missing")

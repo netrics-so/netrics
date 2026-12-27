@@ -225,7 +225,6 @@ export const studioEn = {
       },
       pinLabel: "Currency to count",
       pinLoading: "Loading currencies…",
-      pinReload: "Load the currencies again",
       pinNone: "No amounts in this period to pick a currency from.",
       retry: "Try again with {currency}",
       draftTitle: "Draft model “{name}” created",
@@ -522,11 +521,44 @@ export const studioEn = {
       backToDashboards: "Back to dashboards",
       errorTitle: "The Studio could not be opened",
       backToDashboard: "Back to the dashboard",
-      projectsFailed: "Projects could not be loaded.",
-      devicesFailed: "Screens could not be loaded.",
-      currencyFailed:
-        "Converted currencies could not be loaded: only the display currency and exact currencies are offered.",
-      goalsFailed: "Goals could not be loaded.",
+    },
+    // A list the Studio offers that could not be loaded, and its retry:
+    // one place for these words (#1470). Each list's retry names it, so
+    // two retries in sight at once are told apart.
+    lists: {
+      retry: "Try again: {list}",
+      notLoaded: "Not loaded",
+      models: {
+        name: "published models",
+        failed: "Published models could not be loaded.",
+      },
+      tables: { name: "tables", failed: "Tables could not be loaded." },
+      sources: {
+        name: "published models and tables",
+        failed: "Published models and tables could not be loaded.",
+      },
+      goals: { name: "goals", failed: "Goals could not be loaded." },
+      projects: { name: "projects", failed: "Projects could not be loaded." },
+      screens: { name: "screens", failed: "Screens could not be loaded." },
+      conversions: {
+        name: "currencies",
+        failed:
+          "Converted currencies could not be loaded: only the display currency and exact currencies are offered.",
+      },
+      currencies: {
+        name: "currencies",
+        failed: "The widget’s currencies could not be loaded.",
+      },
+      resources: {
+        name: "{plural}",
+        failed: "The {plural} could not be loaded.",
+      },
+      values: { name: "values", failed: "Values could not be loaded." },
+      versions: {
+        name: "versions",
+        failed:
+          "Published versions could not be loaded. The widget follows the latest unless a version is pinned.",
+      },
     },
     // The Studio's top bar.
     bar: {
@@ -842,8 +874,6 @@ export const studioEn = {
       /** A measure widget's fields. */
       measure: {
         source: "Source",
-        modelsFailed: "Published models could not be loaded.",
-        notLoaded: "Not loaded",
         sourceSearch: "Search models and tables",
         sourceEmpty: "No model or table matches.",
         models: "Models",
@@ -889,23 +919,19 @@ export const studioEn = {
         lastColumn: "It is the last column.",
         onlyColumn: "A rows widget shows at least one column.",
         columnRemoved: "Column “{name}” removed.",
-        modelsFailed: "Published models could not be loaded.",
         increase: "Increase",
         decrease: "Decrease",
         currencyOf: "{name}: currency code",
         formatOf: "{name}: number format",
-        notLoaded: "Not loaded",
         styleHere: "Number formats are set per column, on the Data tab.",
       },
       /** A latest-items widget's fields; see `studio.items`. */
       items: {
         modelSearch: "Search models",
         modelEmpty: "No model matches.",
-        modelsFailed: "Published models could not be loaded.",
         seconds: "s",
         countRange: "1 to {max}.",
         secondsRange: "3 to 60 seconds.",
-        notLoaded: "Not loaded",
         increase: "Increase",
         decrease: "Decrease",
       },
@@ -913,12 +939,10 @@ export const studioEn = {
       state: {
         modelSearch: "Search models",
         modelEmpty: "No model matches.",
-        modelsFailed: "Published models could not be loaded.",
         itemSearch: "Search or type an item",
         itemEmpty: "No item in the preview matches.",
         useItem: "Use “{label}”",
         limitRange: "At most {max}.",
-        notLoaded: "Not loaded",
         itemOnData: "Choose the item on the Data tab.",
         changedOnData:
           "To show when it changed, choose its “Changed” field on the Data tab.",
