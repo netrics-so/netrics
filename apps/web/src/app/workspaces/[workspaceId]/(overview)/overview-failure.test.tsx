@@ -47,8 +47,14 @@ const retry = () =>
   )!;
 
 describe.each([
-  ["OverviewFailure", <OverviewFailure key="f" title="Screens could not load" />],
-  ["OverviewNotLoaded", <OverviewNotLoaded key="n" text="Could not load" retry />],
+  [
+    "OverviewFailure",
+    <OverviewFailure key="f" title="Screens could not load" />,
+  ],
+  [
+    "OverviewNotLoaded",
+    <OverviewNotLoaded key="n" text="Could not load" retry />,
+  ],
 ] as const)("%s's Try again", (_, view) => {
   it("stays busy until the refresh has arrived, then is ready again", async () => {
     ({ unmount } = await mountI18n(
