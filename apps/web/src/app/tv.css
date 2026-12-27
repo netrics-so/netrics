@@ -154,69 +154,22 @@
 :root {
   color-scheme: light;
 
-  --paper: #f6f4f0;
   --surface: #ffffff;
   --raised: #faf9f6;
-  --chip: #f0ece4;
   --border: #e4e0d8;
-  --border-strong: #dcd6ca;
-  --text: #1c1b19;
-  --text-2: #4b4740;
   --muted: #6f6a62;
-  --faint: #9a948a;
-  --accent: #0b8a85;
-  --accent-text: #0b6f6b;
   /* Fill behind white text: the accent darkened to a 4.5 contrast. */
   --accent-fill: #0b807b;
-  --accent-tint: #e6f4f3;
-  --accent-wash: #f0faf9;
-  --success: #22a06b;
-  --warning: #d9a400;
-  --warning-text: #7a5a00;
-  --warning-tint: #fdf1c7;
-  --warning-wash: #fffbea;
-  --warning-border: #f1dc8a;
   --danger: #b3261e;
   /* Derived from danger for error surfaces (the design names no tint). */
   --danger-wash: color-mix(in srgb, var(--danger) 6%, var(--surface));
   --danger-border: color-mix(in srgb, var(--danger) 35%, var(--surface));
 
-  /* Radii: small chips, nav rows, buttons and inputs, cards, pills. */
-  --radius-chip: 6px;
-  --radius-nav: 8px;
+  /* Radii: buttons and inputs. */
   --radius-control: 10px;
-  --radius-card: 14px;
-  --radius-pill: 999px;
-
-  /* Selection: a 1.5 px accent border plus a 3 px accent ring at 15 %. */
-  --selection-border: 1.5px solid var(--accent);
-  --selection-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
 
   /* Type sizes (px). */
-  --size-11: 11px;
-  --size-12: 12px;
   --size-13: 13px;
-  --size-13-5: 13.5px;
-  --size-14: 14px;
-  --size-15: 15px;
-  --size-20: 20px;
-  --size-22: 22px;
-  --size-24: 24px;
-  --size-26: 26px;
-
-  /* Fonts (ADR 0018 section 3): the --font-* family names come from
-     next/font/local (src/fonts/fonts.ts), one per subset. */
-  --font-system: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-admin:
-    var(--font-manrope, system-ui), var(--font-manrope-ext, system-ui),
-    var(--font-system);
-  --font-tv:
-    var(--font-plex, system-ui), var(--font-plex-ext, system-ui),
-    var(--font-system);
-  --font-mono:
-    var(--font-jetbrains-mono, ui-monospace),
-    var(--font-jetbrains-mono-ext, ui-monospace), ui-monospace, SFMono-Regular,
-    Menlo, Consolas, monospace;
 }
 
 .visually-hidden {
