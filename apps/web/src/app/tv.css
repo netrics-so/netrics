@@ -165,6 +165,15 @@
 
   /* Type sizes (px). */
   --size-13: 13px;
+
+  /* Fonts (ADR 0018 section 3): the --font-* family names come from
+     next/font/local (src/fonts/fonts.ts), one per subset. Tailwind's
+     font-mono, which the admin uses, reads --font-mono: this unlayered
+     rule wins over Tailwind's theme layer, as it did in globals.css. */
+  --font-mono:
+    var(--font-jetbrains-mono, ui-monospace),
+    var(--font-jetbrains-mono-ext, ui-monospace), ui-monospace, SFMono-Regular,
+    Menlo, Consolas, monospace;
 }
 
 .visually-hidden {

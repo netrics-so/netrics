@@ -405,6 +405,27 @@ describe("tv.css after globals.css", () => {
     ]);
   });
 
+  // The old tokens outside a surface root: what a moved rule reads (TV
+  // mode's loading state: --muted, --raised, --border, --size-13; the
+  // kiosk's button: --accent-fill) and --font-mono, which Tailwind's
+  // font-mono in the admin reads (this unlayered rule beats its theme
+  // layer). Inside a surface every old token is declared on its root.
+  it("the moved :root block declares exactly the tokens still read outside a root", () => {
+    const root = /:root\s*\{([^}]*)\}/.exec(
+      movedSection(tv).replace(/\/\*[\s\S]*?\*\//g, ""),
+    )?.[1];
+    expect(
+      [...(root ?? "").matchAll(/^\s*(--[\w-]+):/gm)].map((match) => match[1]),
+    ).toEqual([
+      "--raised",
+      "--border",
+      "--muted",
+      "--accent-fill",
+      "--size-13",
+      "--font-mono",
+    ]);
+  });
+
   it("defines no class of the old removed list and no heading of the old REMOVED_SECTIONS", () => {
     const found = REMOVED_ADMIN_CLASSES.filter(
       (name) => !ROOT_LIMITED_COPIES.includes(name),
