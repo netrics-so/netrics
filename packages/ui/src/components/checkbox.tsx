@@ -6,7 +6,7 @@ import { useId, useState, type MouseEvent, type ReactNode } from "react";
 import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
-import { FIELD_ERROR, FieldErrorText } from "./field-message";
+import { InlineMessage } from "./inline-message";
 import { Icon } from "./icon";
 import type { CheckedProps } from "./switch";
 
@@ -199,9 +199,9 @@ export function Checkbox({
             id={errorId}
             data-slot="checkbox-error"
             onClick={notTheBox}
-            className={cn(FIELD_ERROR, "mt-1 cursor-default")}
+            className="mt-1 cursor-default"
           >
-            <FieldErrorText error={error} />
+            <InlineMessage tone="bad">{error}</InlineMessage>
           </span>
         ) : null}
       </span>

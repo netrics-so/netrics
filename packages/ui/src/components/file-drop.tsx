@@ -14,7 +14,7 @@ import { cn } from "#lib/cn";
 import type { NativeAttributes } from "#lib/native";
 
 import { buttonClassName } from "./button";
-import { FIELD_ERROR, FieldErrorText } from "./field-message";
+import { InlineMessage } from "./inline-message";
 import { Icon } from "./icon";
 
 export type FileDropProps = NativeAttributes & {
@@ -248,9 +248,9 @@ export function FileDrop({
         id={errorId}
         data-slot="file-drop-error"
         aria-live="polite"
-        className={`${FIELD_ERROR} empty:absolute`}
+        className="m-0 empty:absolute"
       >
-        {shown ? <FieldErrorText error={shown} /> : null}
+        {shown ? <InlineMessage tone="bad">{shown}</InlineMessage> : null}
       </p>
       <input
         ref={input}

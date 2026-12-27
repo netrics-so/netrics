@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 
-import { Icon } from "./icon";
+import { InlineMessage } from "./inline-message";
 
 /*
  * The parts every labelled control shares: the label's look and its
@@ -21,7 +21,12 @@ import { Icon } from "./icon";
  *   readers announce. Empty, it is taken out of the layout (absolute, no
  *   size), not hidden. An error present on load is read with the control
  *   through aria-describedby.
- * - The error starts with an icon, so it does not rely on colour.
+ * - The error and the warning are InlineMessages ("bad", "warn"): one
+ *   look for a message under a field and one anywhere else, each with
+ *   its icon, so it does not rely on colour.
+ * - A warning (Field, ColorField) is drawn like the error, in the warning
+ *   tone and the same live line, without aria-invalid: the value is
+ *   usable, but worth a look. An error wins when both are set.
  */
 
 /**
@@ -41,34 +46,6 @@ export function OptionalMarker({ label }: { label?: string | undefined }) {
   ) : null;
 }
 
-/**
- * The error line's look (Field's, a Checkbox's): 12 px, the bad colour,
- * an error icon first so it does not rely on colour (FieldErrorText).
- * No automatic hyphenation: a line a person must act on breaks between
- * words ("erstellen", not "erstel-len"); only a word longer than the
- * line breaks inside.
- */
-export const FIELD_ERROR =
-  "m-0 flex items-start gap-1.5 text-xs leading-4 font-[540] break-words text-bad";
-
-/** The error line's content: the icon, then the text (in `lang` when given). */
-export function FieldErrorText({
-  error,
-  errorLang,
-}: {
-  error: string;
-  errorLang?: string | undefined;
-}) {
-  return (
-    <>
-      <Icon name="error" size={14} className="mt-px shrink-0" />
-      <span className="min-w-0" {...(errorLang ? { lang: errorLang } : {})}>
-        {error}
-      </span>
-    </>
-  );
-}
-
 export type FieldMessageProps = {
   /** One line saying what the value is for. */
   description?: string;
@@ -77,6 +54,12 @@ export type FieldMessageProps = {
    * (with `keepDescription`, follows it).
    */
   error?: string;
+  /**
+   * What is worth a look though the value is usable ("3.4:1: hard to read
+   * on a TV"): in the error's place and the warning tone, without
+   * aria-invalid. An error wins.
+   */
+  warning?: string;
   /**
    * The description stays beside an error, which comes after it: a
    * count ("523/500 characters") or a format the error refers to.
@@ -93,26 +76,34 @@ export type FieldMessageProps = {
 export type FieldMessages = {
   /** The control's aria-describedby: its own ids, then description or error. */
   describedBy: string | undefined;
-  /** True while there is an error (aria-invalid). */
+  /** True while there is an error (aria-invalid); a warning is not one. */
   invalid: boolean;
   /** The description and error lines, to render under the control. */
   messages: ReactNode;
 };
 
 export function useFieldMessages(
-  { description, error, errorLang, keepDescription = false }: FieldMessageProps,
+  {
+    description,
+    error,
+    warning,
+    errorLang,
+    keepDescription = false,
+  }: FieldMessageProps,
   ownDescribedBy?: string,
 ): FieldMessages {
   const base = useId();
   const descriptionId = `${base}description`;
   const errorId = `${base}error`;
   const invalid = Boolean(error);
-  const showDescription = Boolean(description) && (!invalid || keepDescription);
+  // The error, else the warning: one message in the live line.
+  const message = error || warning || undefined;
+  const showDescription = Boolean(description) && (!message || keepDescription);
   const describedBy =
     [
       ownDescribedBy,
       showDescription ? descriptionId : null,
-      invalid ? errorId : null,
+      message ? errorId : null,
     ]
       .filter(Boolean)
       .join(" ") || undefined;
@@ -127,14 +118,21 @@ export function useFieldMessages(
           {description}
         </p>
       ) : null}
+      {/* Always in the tree, also while empty (out of the layout): a
+          message that comes later is a change inside an existing live
+          region, which screen readers announce. */}
       <p
         id={errorId}
-        data-slot="field-error"
+        data-slot={invalid || !message ? "field-error" : "field-warning"}
         aria-live="polite"
-        className={`${FIELD_ERROR} empty:absolute`}
+        className="m-0 empty:absolute"
       >
         {invalid && error ? (
-          <FieldErrorText error={error} errorLang={errorLang} />
+          <InlineMessage tone="bad" {...(errorLang ? { lang: errorLang } : {})}>
+            {error}
+          </InlineMessage>
+        ) : warning ? (
+          <InlineMessage tone="warn">{warning}</InlineMessage>
         ) : null}
       </p>
     </>

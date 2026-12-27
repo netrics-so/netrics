@@ -72,6 +72,63 @@ describe("Field", () => {
     expect(html).not.toContain("Find it under Developers.");
   });
 
+  it("a warning is described by the control and sets no aria-invalid", () => {
+    const html = render(
+      <Field
+        label="Accent"
+        description="Charts and highlighted figures."
+        warning="3.4:1 on the background: hard to read on a TV."
+      >
+        <Input defaultValue="#d9a400" />
+      </Field>,
+    );
+    expect(attr(html, "input", "aria-invalid")).toBeUndefined();
+    expect(html).not.toContain("data-invalid");
+    const described = (attr(html, "input", "aria-describedby") ?? "").split(
+      " ",
+    );
+    expect(described).toHaveLength(1);
+    expect(byId(html, described[0]!)).toBe(
+      "3.4:1 on the background: hard to read on a TV.",
+    );
+    // In the warning tone, with its icon, in the live line (announced
+    // when it appears), and in the description's place.
+    expect(html).toMatch(
+      /aria-live="polite"[^>]*><span[^>]*data-tone="warn"[^>]*><svg/,
+    );
+    expect(html).not.toContain("Charts and highlighted figures.");
+  });
+
+  it("an error wins over a warning", () => {
+    const html = render(
+      <Field
+        label="Accent"
+        warning="3.4:1: hard to read."
+        error="1.8:1: too low. Pick a darker colour."
+      >
+        <Input />
+      </Field>,
+    );
+    expect(attr(html, "input", "aria-invalid")).toBe("true");
+    const described = attr(html, "input", "aria-describedby") ?? "";
+    expect(described.split(" ")).toHaveLength(1);
+    expect(byId(html, described)).toBe("1.8:1: too low. Pick a darker colour.");
+    expect(html).not.toContain("hard to read");
+    expect(html).toContain('data-tone="bad"');
+  });
+
+  it("keepDescription keeps the description beside a warning too", () => {
+    const html = render(
+      <Field label="Name" description="12/40" warning="Long." keepDescription>
+        <Input />
+      </Field>,
+    );
+    const described = (attr(html, "input", "aria-describedby") ?? "").split(
+      " ",
+    );
+    expect(described.map((id) => byId(html, id))).toEqual(["12/40", "Long."]);
+  });
+
   it("keepDescription: the description stays, the error follows it, both describe the control", () => {
     const html = render(
       <Field

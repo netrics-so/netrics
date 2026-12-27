@@ -92,7 +92,11 @@ describe("Sync now", () => {
     await act(async () => {
       void registered[0]!.run();
     });
-    for (const button of buttons()) expect(button.disabled).toBe(true);
+    // Busy keeps the focus: aria-disabled and aria-busy, not disabled (#1457).
+    for (const button of buttons()) {
+      expect(button.getAttribute("aria-busy")).toBe("true");
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+    }
     expect(labels()).toEqual([]);
     await act(async () => finish());
     expect(labels()).toEqual(["Sync Railway apps now"]);
@@ -123,10 +127,13 @@ describe("Sync now", () => {
     await act(async () => again.click());
     expect(sync).toHaveBeenCalledWith("w", "c");
     // Busy together with the header's copies.
-    for (const button of [again, ...buttons()])
-      expect(button.disabled).toBe(true);
+    for (const button of [again, ...buttons()]) {
+      expect(button.getAttribute("aria-busy")).toBe("true");
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+    }
     await act(async () => finish());
     expect(again.disabled).toBe(false);
+    expect(again.hasAttribute("aria-busy")).toBe(false);
   });
 
   it("Try again keeps the reason where it cannot sync", async () => {

@@ -38,6 +38,19 @@ describe("@netrics/ui package map", () => {
     expect(manifest.exports["./components/field-message"]).toBeNull();
   });
 
+  it("exports InlineMessage and MediaField to pages, the field's own lines staying internal", async () => {
+    for (const name of ["inline-message", "media-field"]) {
+      expect(manifest.exports[`./components/${name}`]).toBeUndefined();
+      const loaded = (await load(`#components/${name}`)) as Record<
+        string,
+        unknown
+      >;
+      expect(Object.keys(loaded)).toEqual(
+        name === "inline-message" ? ["InlineMessage"] : ["MediaField"],
+      );
+    }
+  });
+
   it("keeps Input's client part internal (pages use Input variant=code)", () => {
     expect(manifest.exports["./components/input-code"]).toBeNull();
   });

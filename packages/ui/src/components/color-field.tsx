@@ -47,6 +47,13 @@ export type ColorFieldProps = {
    * low"); replaces the description, and `invalidLabel`, while set.
    */
   error?: string;
+  /**
+   * What is worth a look though the colour is usable ("3.4:1 on the
+   * background: hard to read on a TV"): Field's warning line, in the
+   * warning tone, describing both controls, without aria-invalid. An
+   * error, and the text's own `invalidLabel`, win.
+   */
+  warning?: string;
   /** The colour, `#rrggbb` in lower case. */
   value: string;
   /** Hears each whole valid colour taken, `#rrggbb` in lower case. */
@@ -109,6 +116,7 @@ export function ColorField({
   label,
   description,
   error,
+  warning,
   value,
   onValueChange,
   pickerLabel,
@@ -184,6 +192,7 @@ export function ColorField({
     {
       ...(description ? { description } : {}),
       ...(message ? { error: message } : {}),
+      ...(warning ? { warning } : {}),
     },
     ownDescribedBy,
   );
