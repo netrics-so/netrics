@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@netrics/ui/components/button";
-import { Combobox, type ComboboxOption } from "@netrics/ui/components/combobox";
 import { Field } from "@netrics/ui/components/field";
 import { Icon } from "@netrics/ui/components/icon";
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
@@ -30,11 +29,11 @@ import {
   type ReviewWidget,
   type StudioConnection,
 } from "@/lib/studio-widgets";
-import { resourceOptionLabel } from "@/lib/tile-resource";
 
 import { reviewConnectionIds } from "../../shared/review-connections";
 import { ImageField } from "../image-field";
 import type { FamilyContext } from "../families/types";
+import { ALL_APPS, AppPicker } from "./table/app-picker";
 import { useResources } from "./use-metric-choices";
 
 /*
@@ -45,9 +44,6 @@ import { useResources } from "./use-metric-choices";
  * first ("Hide this review on every screen?") and then calls the API.
  * Style: Show author and the app icon (an image of the library, or none).
  */
-
-/** "All apps": the Combobox's value for no app (a value is text). */
-const ALL = "__all__";
 
 const RATINGS = Array.from(
   { length: REVIEW_MIN_RATING.max - REVIEW_MIN_RATING.min + 1 },
@@ -82,16 +78,6 @@ export function ReviewSourceFields({
   const [revision, setRevision] = useState(0);
   const { resources, error } = useResources(workspaceId, appMetric, revision);
   const resourceId = widget.dimensions[RESOURCE_DIMENSION] ?? null;
-  const appOptions: ComboboxOption[] = [
-    { value: ALL, label: t("allApps") },
-    ...(resourceId && !resources?.some((entry) => entry.id === resourceId)
-      ? [{ value: resourceId, label: widget.resourceName ?? resourceId }]
-      : []),
-    ...(resources ?? []).map((resource) => ({
-      value: resource.id,
-      label: resourceOptionLabel(resource),
-    })),
-  ];
 
   return (
     <>
@@ -134,20 +120,20 @@ export function ReviewSourceFields({
                   : t("appHelp"),
             })}
       >
-        <Combobox
-          options={appOptions}
-          value={resourceId ?? ALL}
+        <AppPicker
+          value={resourceId ?? ALL_APPS}
+          apps={resources}
+          plural={t("apps")}
+          storedName={widget.resourceName ?? null}
           onValueChange={(id) => {
-            if (id === (resourceId ?? ALL)) return;
+            if (id === (resourceId ?? ALL_APPS)) return;
             const chosen = resources?.find((entry) => entry.id === id);
-            if (id !== ALL && !chosen) return;
+            if (id !== ALL_APPS && !chosen) return;
             update({
               dimensions: chosen ? { [RESOURCE_DIMENSION]: chosen.id } : {},
               resourceName: chosen ? (chosen.name ?? chosen.id) : null,
             } as WidgetPatch);
           }}
-          searchLabel={t("appSearch")}
-          emptyLabel={t("appEmpty")}
         />
       </Field>
     </>

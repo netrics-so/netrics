@@ -8,7 +8,6 @@ import {
   MeasureSourceField,
   ModelMeasureDataFields,
   modelPatch,
-  tableEdit,
   type MeasureFieldsProps,
 } from "../fields/measure-source";
 import {
@@ -21,6 +20,7 @@ import {
   TableViewField,
   useTablePickOrNull,
 } from "../fields/table-source";
+import { useTableEdit } from "../fields/table/use-table-edit";
 import { useFilterDraft } from "./use-filter-draft";
 import type { Family, FamilyContext } from "./types";
 
@@ -63,7 +63,7 @@ function MeasureData({ ctx }: { ctx: Ctx }) {
   const { widget, studio, dispatch } = ctx;
   const { catalog, tableCatalog } = studio;
   const words = useT("studio.fields.measure");
-  const pick = useTablePickOrNull();
+  const editTable = useTableEdit(ctx);
   const shared = useMeasureProps(ctx);
   return (
     <>
@@ -94,8 +94,7 @@ function MeasureData({ ctx }: { ctx: Ctx }) {
         }}
         onTable={(next) => {
           shared.onFilterDraftChange(undefined);
-          if (pick) pick.pickTable(next);
-          else dispatch(tableEdit(widget, next, shared.filters, shared.models));
+          editTable(next);
         }}
       />
       {isModelMeasureWidget(widget) ? (

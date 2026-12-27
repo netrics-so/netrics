@@ -11,9 +11,9 @@ import type { BindableTable } from "@/lib/studio-tables";
 
 /*
  * How the dashboard's shared filters meet a measure widget (spec "Per
- * type", the measure rows; web UI redesign, stage 5, Task 15): the field
- * each filter narrows on a bound table (#947, ADR 0032 §4). Which
- * filters apply to the widget is `FilterExclusions` (Task 14).
+ * type", the measure rows): the field each filter narrows on a bound
+ * table (#947, ADR 0032 §4). Which filters apply to the widget is
+ * `FilterExclusions`.
  */
 
 /** "Not mapped" as a Select value (never ""). */

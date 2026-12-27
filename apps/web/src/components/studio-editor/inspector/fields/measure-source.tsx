@@ -19,12 +19,7 @@ import {
 import { ConnectorMark } from "@/components/data-area/connector-mark";
 import { useT } from "@/lib/i18n/client";
 import type { StudioAction } from "@/lib/studio-document";
-import {
-  findTable,
-  optionsForTable,
-  tableBindingFor,
-  type BindableTable,
-} from "@/lib/studio-tables";
+import { findTable, type BindableTable } from "@/lib/studio-tables";
 import type { StudioConnection } from "@/lib/studio-widgets";
 
 import {
@@ -122,32 +117,6 @@ export function modelPatch(
       next,
     ),
     options: optionsForModel(options, next),
-  };
-}
-
-/**
- * The edit that binds a measure widget to the table `next` (#947), with
- * the shared filter mappings an exact dataset and field match proposes
- * (ADR 0032 §4): one edit, so one undo step (#1016).
- */
-export function tableEdit(
-  widget: Extract<DashboardWidget, { type: "measure" }>,
-  next: BindableTable,
-  filters: DashboardDataFilter[],
-  models: readonly CatalogModel[],
-): StudioAction {
-  const made = tableBindingFor(next, filters, models);
-  return {
-    type: "updateWidget",
-    widgetId: widget.id,
-    patch: {
-      binding: made.binding,
-      // No own period, nor its window or zone (#947 review).
-      options: optionsForTable(widget.options),
-    },
-    ...(made.filters.some((filter, index) => filter !== filters[index])
-      ? { dataFilters: made.filters }
-      : {}),
   };
 }
 

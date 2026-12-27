@@ -676,7 +676,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         "Füge im Tab Filter einen gemeinsamen Filter hinzu, um eine Folie einzugrenzen.",
       toFilters: "Tab Filter öffnen",
     },
-    // The slide inspector's Filters tab (stage 5, Task 18).
+    // The slide inspector's Filters tab.
     filtersTab: {
       hint: "Ein gemeinsamer Filter grenzt jedes Widget ein, das eines seiner Felder liest. Betrachter wählen seine Werte in der Filterleiste.",
       none: "Noch keine gemeinsamen Filter.",
@@ -711,7 +711,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       addFilterNeedsSource:
         "Veröffentliche zuerst ein Modell oder füge ein Widget hinzu, das eine Tabelle liest: Ein Filter braucht ein Feld.",
     },
-    // The slide inspector's Dashboard tab (stage 5, Task 18).
+    // The slide inspector's Dashboard tab.
     dashboardTab: {
       name: "Name",
       nameMissing: "Gib einen Namen ein.",
@@ -769,9 +769,15 @@ export const studioDe: Catalog<typeof studioEn> = {
     },
     fields: {
       /**
-       * The metric family's fields: metric, line, bar and table (web UI
-       * redesign, stage 5, Task 14).
+       * The app picker of a metric and of a latest review (its noun's
+       * plural: "apps", "sites").
        */
+      appPicker: {
+        all: "Alle {plural}",
+        search: "{plural} durchsuchen",
+        empty: "Nichts passt.",
+      },
+      /** The metric family's fields: metric, line, bar and table. */
       metric: {
         source: "Quelle",
         sourceSearch: "Quellen durchsuchen",
@@ -787,8 +793,6 @@ export const studioDe: Catalog<typeof studioEn> = {
           "Tabellen bieten Metriken an, die sich aufschlüsseln lassen.",
         aggregation: "Aggregation",
         period: "Zeitraum",
-        resourceSearch: "{plural} durchsuchen",
-        resourceEmpty: "Nichts passt.",
         resourceHelp:
           "Alle {count} {plural} von {connection} zusammengezählt oder eine(s) davon.",
         resourcesLoading: "{plural} werden geladen…",
@@ -832,7 +836,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         axisLabels: "Achsenbeschriftungen",
         showOthers: "Zeile „Andere“ mit dem Rest zusammengefasst",
       },
-      /** A compare widget's fields (web UI redesign, stage 5, Task 14). */
+      /** A compare widget's fields. */
       compare: {
         top: "Oben",
         topHelp: "Der Zähler: was gezählt wird.",
@@ -854,7 +858,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         nameFirst: "Gib der Kennzahl zuerst einen Namen.",
         boundTitle: "Kennzahl",
       },
-      /** A measure widget's fields (web UI redesign, stage 5, Task 15). */
+      /** A measure widget's fields. */
       measure: {
         source: "Quelle",
         modelsFailed: "Veröffentlichte Modelle konnten nicht geladen werden.",
@@ -890,7 +894,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         currencyOf: "{name}: Währungscode",
       },
       /**
-       * A rows widget's fields (web UI redesign, stage 5, Task 16); the
+       * A rows widget's fields; the
        * rest of its words are `data.dashboard.rows`'.
        */
       rows: {
@@ -913,7 +917,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         notLoaded: "Nicht geladen",
         styleHere: "Zahlenformate legst du je Spalte im Tab Daten fest.",
       },
-      /** A latest-items widget's fields (Task 16); see `studio.items`. */
+      /** A latest-items widget's fields; see `studio.items`. */
       items: {
         modelSearch: "Modelle suchen",
         modelEmpty: "Kein Modell passt.",
@@ -925,7 +929,7 @@ export const studioDe: Catalog<typeof studioEn> = {
         increase: "Erhöhen",
         decrease: "Verringern",
       },
-      /** A state widget's fields (Task 16); see `studio.state`. */
+      /** A state widget's fields; see `studio.state`. */
       state: {
         modelSearch: "Modelle suchen",
         modelEmpty: "Kein Modell passt.",
@@ -943,8 +947,7 @@ export const studioDe: Catalog<typeof studioEn> = {
       },
       /**
        * A gauge's, a latest review's, a status board's, a text's, a
-       * clock's, a countdown's and an image's fields (web UI redesign,
-       * stage 5, Task 17).
+       * clock's, a countdown's and an image's fields.
        */
       gauge: {
         goal: "Ziel",
@@ -970,9 +973,8 @@ export const studioDe: Catalog<typeof studioEn> = {
         connection: "Verbindung",
         removedConnection: "Entfernte Verbindung",
         app: "App",
-        allApps: "Alle Apps",
-        appSearch: "Apps durchsuchen",
-        appEmpty: "Keine App passt.",
+        /** The plural the app picker names them by. */
+        apps: "Apps",
         appHelp: "Die neueste Bewertung einer App oder aller Apps.",
         appsLoading: "Apps werden geladen…",
         minRating: "Mindestbewertung",
@@ -1074,7 +1076,7 @@ export const studioDe: Catalog<typeof studioEn> = {
           "Ganz zeigt das ganze Bild; Füllen deckt das Widget ab, beschnitten.",
       },
     },
-    // The phone's review mode and its slide sheet (stage 5, Task 20).
+    // The phone's review mode and its slide sheet.
     review: {
       note: "Um Widgets anzuordnen, öffne das Studio auf einem größeren Bildschirm. Hier kannst du die Vorschau ansehen, umbenennen und Folien einrichten.",
       format: "Format",

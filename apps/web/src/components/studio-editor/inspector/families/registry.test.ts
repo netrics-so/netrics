@@ -11,7 +11,7 @@ import { MetricStyleFields } from "../fields/metric-fields";
 import { WIDGET_TABS, familyOf } from "../widget-tabs";
 import { exclusionsGroup } from "./filter-exclusions";
 import { FAMILIES } from "./index";
-import type { Family, FamilyContext, Group } from "./types";
+import type { Family, FamilyContext, Group, SharedGroup } from "./types";
 
 /*
  * The widget families' registry: one family per widget type, and the tab
@@ -201,3 +201,21 @@ function onlyItsOwnOptions(
   style.updateOptions({ showAxis: true });
 }
 void onlyItsOwnOptions;
+// A shared group's context is checked strictly (`render` and
+// `updateOptions` are properties, not methods, which TypeScript would
+// check both ways): a group whose options change takes a line chart's
+// options too is no metric's group, and a metric's context is not one
+// whose change may set a line chart's options.
+const widened: SharedGroup<
+  Pick<FamilyContext<"metric" | "line">, "updateOptions">
+> = { id: "style", render: () => null };
+// @ts-expect-error a group that may set a line chart's options
+const asMetric: Group<"metric"> = widened;
+void asMetric;
+function strictOptions(metric: FamilyContext<"metric">): void {
+  type Wider = Pick<FamilyContext<"metric" | "line">, "updateOptions">;
+  // @ts-expect-error a metric's change cannot take a line chart's options
+  const wider: Wider = metric;
+  void wider;
+}
+void strictOptions;

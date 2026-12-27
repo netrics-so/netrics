@@ -42,18 +42,9 @@ import {
   type RowsServerNamed,
   type RowsWidget,
 } from "@/lib/studio-rows";
-import {
-  findTable,
-  tableAtVersion,
-  tablePreparationId,
-  type BindableTable,
-} from "@/lib/studio-tables";
+import type { BindableTable } from "@/lib/studio-tables";
 import type { StudioConnection, StudioEnv } from "@/lib/studio-widgets";
-import {
-  pinStatus,
-  usePreparationVersions,
-  type PreparationVersion,
-} from "@/lib/use-preparation-versions";
+import type { PreparationVersion } from "@/lib/use-preparation-versions";
 
 import { useUnfinishedRegistry } from "../../context/studio-context";
 import { useNumberText } from "../use-number-text";
@@ -63,6 +54,8 @@ import { columnName, followEditedColumn, RowsColumns } from "./rows-columns";
 import { TableFilterMappings } from "./table-mappings";
 import { TableSourceSummary } from "./table-source";
 import { TableVersionField } from "./table-version";
+import { PinStatus } from "./table/pin-status";
+import { useBoundTable } from "./table/use-bound-table";
 import {
   usePersonalConfirmation,
   useRowsColumnChecks,
@@ -73,13 +66,12 @@ type CatalogModel = PublishedModelCatalog["models"][number];
 
 /*
  * A rows widget's Data tab (spec "Per type", the rows row; #948, ADR 0032
- * §7; web UI redesign, stage 5): its source (a table, with a
- * preparation's version, or a published model, each with its mark), the
- * columns in order (`rows-columns.tsx`), the sort, the number of rows, a
- * row filter, the confirmation before a personal field is shown on
- * screens, and how the shared filters meet it. Every edit goes through
- * `rowsBindingAfterEdit`; the column, source and version checks are
- * `useRowsColumnChecks`, unchanged.
+ * §7): its source (a table, with a preparation's version, or a published
+ * model, each with its mark), the columns in order (`rows-columns.tsx`),
+ * the sort, the number of rows, a row filter, the confirmation before a
+ * personal field is shown on screens, and how the shared filters meet it.
+ * Every edit goes through `rowsBindingAfterEdit`; the column, source and
+ * version checks are `useRowsColumnChecks`, unchanged.
  */
 
 /** "Maximum rows" while the widget is a rows widget. */
@@ -97,6 +89,7 @@ export function RowsFields({
   onRetryModels,
   connections,
   filters,
+  env,
   dispatch,
   workspaceId,
   slideId = null,
@@ -117,6 +110,11 @@ export function RowsFields({
   onRetryModels?: () => void;
   connections?: Readonly<Record<string, StudioConnection>>;
   filters: DashboardDataFilter[];
+  /**
+   * The canvas environment (`useStudio().env`): the preview the fields
+   * read is the one the canvas shows.
+   */
+  env: StudioEnv;
   dispatch: (action: StudioAction) => void;
   workspaceId: string;
   /** Where the widget's held texts sit. */
@@ -139,41 +137,21 @@ export function RowsFields({
   const binding = widget.binding;
   const source = binding.source;
   const tableRef = "table" in source ? source.table : null;
-  const listed = tableRef ? findTable(tables, tableRef.ref) : undefined;
-  const preparationId = tableRef ? tablePreparationId(tableRef.ref) : undefined;
-  const output = tableRef?.ref.split(":").slice(2).join(":") ?? "";
-  const loaded = usePreparationVersions(
+  // The table at its pinned version, as the table-bound measure reads it.
+  const {
+    listed,
+    preparationId,
+    output,
+    loaded,
+    versions,
+    pin,
+    table,
+    unresolved,
+  } = useBoundTable(tableRef, {
+    tables,
     workspaceId,
-    givenVersions ? undefined : preparationId,
-    tableRef?.version,
-  );
-  const versions = givenVersions ?? loaded.versions;
-  const pin = givenVersions
-    ? pinStatus({
-        pinned: tableRef?.version,
-        versions: givenVersions,
-        next: null,
-        failed: false,
-      })
-    : loaded.pin;
-  const pinned =
-    tableRef?.version === undefined
-      ? undefined
-      : versions?.find((entry) => entry.version === tableRef.version);
-  // A pinned version's own fields (#947 review): nothing falls back to the
-  // latest output's fields until they are known.
-  const table =
-    !tableRef || pin === "none"
-      ? listed
-      : pin === "ready" && listed
-        ? tableAtVersion(listed, pinned)
-        : pin === "ready" && preparationId !== undefined && pinned
-          ? tableAtVersion(
-              { id: tableRef.ref, fields: [] as BindableTable["fields"] },
-              pinned,
-            )
-          : undefined;
-  const unresolved = pin === "loading" || pin === "failed";
+    ...(givenVersions ? { versions: givenVersions } : {}),
+  });
   const fields = useMemo(
     () => rowsSourceFields(source, tables, models, table),
     [source, tables, models, table],
@@ -195,15 +173,11 @@ export function RowsFields({
   const registry = useUnfinishedRegistry();
   // A field classified personal after the widget was chosen (a
   // preparation's input, say): the read refuses it and names the columns
-  // (#948 review), which the confirmation then names too.
-  const read = useRowsData(widget, {
-    workspaceId,
-    dataFilters: filters,
-    filterValues: {},
-  } as unknown as StudioEnv);
+  // (#948), which the confirmation then names too.
+  const read = useRowsData(widget, env);
   const data = preview === undefined ? read.data : preview;
   // The union of what the catalogue and the server's last refusal say
-  // (#948 review); confirming adds exactly the fields named.
+  // (#948); confirming adds exactly the fields named.
   const refusal: RowsServerNamed =
     data?.error === "rows_personal_field_unconfirmed"
       ? {
@@ -374,7 +348,7 @@ export function RowsFields({
       </div>
       {table && tableRef ? (
         <TableSourceSummary
-          table={listed ?? (table as BindableTable)}
+          table={listed ?? table}
           {...(connections ? { connections } : {})}
         />
       ) : null}
@@ -405,20 +379,11 @@ export function RowsFields({
         </p>
       ) : null}
       {unresolved ? (
-        pin === "loading" ? (
-          <p role="status" className="m-0 text-[13px] leading-5 text-ink-muted">
-            {dashboardT("table.pinLoading", { version: tableRef!.version! })}
-          </p>
-        ) : (
-          <div className="flex min-w-0 flex-col items-start gap-2">
-            <p role="alert" className="m-0 text-[13px] leading-5 text-bad">
-              {dashboardT("table.pinFailed", { version: tableRef!.version! })}
-            </p>
-            <Button size="small" variant="secondary" onClick={loaded.retry}>
-              {dashboardT("retry")}
-            </Button>
-          </div>
-        )
+        <PinStatus
+          pin={pin}
+          version={tableRef?.version}
+          onRetry={loaded.retry}
+        />
       ) : (
         <>
           <RowsColumns

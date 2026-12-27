@@ -26,6 +26,7 @@ function RowsData({ ctx }: { ctx: FamilyContext<"rows"> }) {
       onRetryModels={catalog.retry}
       connections={studio.catalogs.connections}
       filters={studio.draft.settings.dataFilters ?? []}
+      env={studio.env}
       dispatch={dispatch}
       workspaceId={studio.workspaceId}
       slideId={slideId}

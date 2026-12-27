@@ -4,8 +4,11 @@ import { Fragment, type ReactNode } from "react";
 
 import type { DashboardWidget } from "@netrics/contracts";
 
+import { isTableMeasureWidget } from "@/lib/studio-tables";
+
 import type { StudioContextValue } from "../../context/studio-context";
-import { TablePickScope } from "../fields/table-source";
+import { TablePickContext } from "../fields/table-source";
+import { useTablePick } from "../fields/use-table-pick";
 import type { FamilyContext, Group } from "./types";
 
 /**
@@ -38,8 +41,9 @@ export function Groups<T extends DashboardWidget["type"]>({
 
 /**
  * What the families' tabs share, read once around them (a table-bound
- * measure's table). The same tree for every widget, so a type change
- * never remounts the tabs.
+ * measure's table, for its Data and Style tabs). The same tree for every
+ * widget, so a type or source change never remounts the tabs (the focus
+ * stays where it was); for a widget not bound to a table it reads nothing.
  */
 export function FamilyScope({
   studio,
@@ -50,16 +54,13 @@ export function FamilyScope({
   widget: DashboardWidget;
   children: ReactNode;
 }) {
-  return (
-    <TablePickScope
-      widget={widget}
-      models={studio.catalog.models}
-      tables={studio.tableCatalog.tables}
-      filters={studio.draft.settings.dataFilters ?? []}
-      dispatch={studio.dispatch}
-      workspaceId={studio.workspaceId}
-    >
-      {children}
-    </TablePickScope>
-  );
+  const pick = useTablePick({
+    widget: isTableMeasureWidget(widget) ? widget : null,
+    models: studio.catalog.models,
+    tables: studio.tableCatalog.tables,
+    filters: studio.draft.settings.dataFilters ?? [],
+    dispatch: studio.dispatch,
+    workspaceId: studio.workspaceId,
+  });
+  return <TablePickContext value={pick}>{children}</TablePickContext>;
 }

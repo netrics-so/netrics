@@ -12,6 +12,7 @@ import type { Notice } from "@/lib/notify/notice-queue";
 import type { StudioAction } from "@/lib/studio-document";
 import type { RowsServerNamed, RowsWidget } from "@/lib/studio-rows";
 import type { BindableTable } from "@/lib/studio-tables";
+import type { StudioEnv } from "@/lib/studio-widgets";
 import { studioEn } from "@/messages/studio/en";
 import {
   accessibleDescription,
@@ -41,10 +42,10 @@ import {
 import { RowsFields } from "./rows-source";
 
 /*
- * A rows widget's Data tab (#948, R2; web UI redesign, stage 5):
- * the source, the columns, the sort, the rows, the row filter, the shared
- * filters and the personal-field confirmation, ported from the old
- * rows-fields.test.tsx to the rebuilt fields, by role.
+ * A rows widget's Data tab (#948): the source, the columns, the sort, the
+ * rows, the row filter, the shared filters and the personal-field
+ * confirmation, ported from the old rows-fields.test.tsx to the rebuilt
+ * fields, by role.
  */
 
 vi.mock("next/navigation", () => ({
@@ -137,6 +138,18 @@ const widget = (patch: Partial<RowsWidgetBinding> = {}): RowsWidget => ({
 });
 
 type Props = Parameters<typeof RowsFields>[0];
+/** The canvas environment the fields read the widget's preview with. */
+const env: StudioEnv = {
+  workspaceId: "00000000-0000-4000-8000-0000000000ff",
+  dataFilters: [],
+  filterValues: {},
+  timeZone: "UTC",
+  fontScale: 1,
+  showHeader: true,
+  metrics: new Map(),
+  connections: {},
+  images: new Map(),
+};
 let view: { unmount(): Promise<void> } | null = null;
 let unmount: (() => Promise<void>) | null = null;
 beforeEach(() => {
@@ -163,6 +176,7 @@ async function mount(
     models,
     tables,
     filters: [],
+    env,
     dispatch: () => {},
     workspaceId: "00000000-0000-4000-8000-0000000000ff",
     versions: [],
@@ -303,6 +317,41 @@ describe("the rows widget's fields (#948)", () => {
     ).toBe(true);
   });
 
+  it("keeps a pinned output a later version removed, named as the measure names it", async () => {
+    // Version 2 removed the output: the list has it nowhere; version 1,
+    // which the widget pins, still has it with its own field.
+    const gone = "prepared:00000000-0000-4000-8000-0000000000dd:gone";
+    await mount(
+      widget({
+        source: { table: { ref: gone, version: 1 } },
+        columns: [{ id: "city" }],
+        sort: { columnId: "city", direction: "asc" },
+      }),
+      "en",
+      {
+        versions: [
+          { version: 2, createdAt: "2026-12-02T10:00:00.000Z", active: true },
+          {
+            version: 1,
+            createdAt: "2026-11-20T10:00:00.000Z",
+            active: false,
+            outputs: {
+              gone: [
+                { id: "city", name: "City", type: "string", nullable: true },
+              ],
+            },
+          },
+        ],
+      },
+    );
+    // Its column reads the pinned version's field, and the source is named
+    // a preparation output, as the table-bound measure names it.
+    expect(byRole("combobox", "Field", column("City")).textContent).toContain(
+      "City",
+    );
+    expect(hasText("Preparation output. Reads the table directly")).toBe(true);
+  });
+
   it("keeps a column whose field is gone, to be changed", async () => {
     await mount(
       widget({
@@ -420,7 +469,7 @@ describe("review of #1021", () => {
   });
 });
 
-describe("late answers of the column checks (#948 review)", () => {
+describe("late answers of the column checks (#948)", () => {
   // A table whose fields are none of them personal: no question is asked,
   // so an answer is applied as soon as the server's check gives it.
   const PLAIN = "00000000-0000-4000-8000-0000000000bb";
@@ -462,6 +511,7 @@ describe("late answers of the column checks (#948 review)", () => {
       models: [],
       tables: plain,
       filters: [],
+      env,
       dispatch: (action) => actions.push(action),
       workspaceId: "00000000-0000-4000-8000-0000000000ff",
       versions: [],
@@ -544,7 +594,7 @@ describe("late answers of the column checks (#948 review)", () => {
   });
 });
 
-describe("a rows widget in the Studio (Review Focus 3)", () => {
+describe("a rows widget in the Studio", () => {
   const SOURCE = ID(30);
   const rows = {
     type: "rows",

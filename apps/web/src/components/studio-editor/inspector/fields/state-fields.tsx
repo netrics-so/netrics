@@ -36,6 +36,7 @@ import {
 import type { FamilyContext } from "../families/types";
 import { useNumberText } from "../use-number-text";
 import { FilterExclusions } from "./filter-exclusions";
+import { dimensionOptions } from "./table/dimension-options";
 import { ModelField } from "./items-fields";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
@@ -86,19 +87,6 @@ const NONE = ":none";
 const SUMMARY = ":summary";
 /** An item's value: its name after a prefix, so no name meets the above. */
 const ITEM = "item:";
-
-/** A dimension's Select options, with a saved one the model lost. */
-function dimensionOptions(
-  value: string | undefined,
-  choices: ReadonlyArray<{ id: string; name: string }>,
-) {
-  return [
-    ...(value !== undefined && !choices.some((choice) => choice.id === value)
-      ? [{ value, label: value }]
-      : []),
-    ...choices.map((choice) => ({ value: choice.id, label: choice.name })),
-  ];
-}
 
 /** The state widget's Data tab after its Type. */
 export function StateDataFields({
