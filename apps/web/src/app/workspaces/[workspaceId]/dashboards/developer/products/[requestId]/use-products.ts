@@ -489,18 +489,10 @@ export function useProducts(input: {
       }
     }
     for (const target of touched) {
-      const prepare = () =>
-        prepareTemplateUpdate(updateApi(target.template, target.requestId), {
-          removeSlides: new Set(target.slides),
-        }).catch(reviewOf);
-      let run = await prepare();
-      // A bounded workaround for #1322: the server sometimes answers the
-      // apply 409 version_conflict with no concurrent change. The apply is
-      // one transaction, so nothing was applied: plan and apply once more,
-      // exactly once. Not for store_update_stale (another person's change
-      // moved the update): that stays the update page's. Goes with #1322.
-      if (run.kind === "review" && run.reason === "version_conflict")
-        run = await prepare();
+      const run = await prepareTemplateUpdate(
+        updateApi(target.template, target.requestId),
+        { removeSlides: new Set(target.slides) },
+      ).catch(reviewOf);
       patchRow(target.key, { update: run });
     }
   }

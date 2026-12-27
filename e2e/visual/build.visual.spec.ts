@@ -1906,8 +1906,8 @@ test.describe("installed-app-portfolio", () => {
 // `product-flyout`: Change Focus (`?product=<id>`), each source's picker
 // closed on what it has, laptop in all three engines and dark, tablet
 // dark, phone light (6). `developer-products-decision`: in German, after
-// Unlink Blog when the update's apply is refused twice (409
-// version_conflict, given here by the route, #1322): the one Banner with
+// Unlink Blog when the update's apply is refused (409 version_conflict,
+// given here by the route): the one Banner with
 // its "Open the update" and Last change with the stopped update and its
 // way forward; laptop light, Chromium (1, in place of the wide image).
 // The empty list has no baseline (the journey and the gallery cover it).
@@ -2058,7 +2058,7 @@ test.describe("developer-products", () => {
         const { dashboardsDe } =
           await import("../../apps/web/src/messages/dashboards/de.ts");
         const d = dashboardsDe.developerProducts;
-        // The update's apply refused twice: the row stops (#1322's 409).
+        // The update's apply refused (409 version_conflict): the row stops.
         await page.route(
           /\/dashboard-templates\/developer\/installs\/[^/]+\/update$/,
           (route) =>

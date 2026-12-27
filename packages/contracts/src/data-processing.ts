@@ -646,9 +646,19 @@ export const preparationPreviewResponseSchema = z.object({
       rowCount: z.number().int().nonnegative().nullable().optional(),
       /** The first returned row's position in the full result (#950). */
       offset: z.number().int().nonnegative().optional(),
+      /**
+       * Only when the output is a cast step (#1182): the rows this step
+       * itself rejected (a text it could not read, stored empty with "Use
+       * an empty value"), with up to 5 of those texts, each at most 120
+       * characters. Optional: an older server leaves them out. The top-level
+       * `rejectedRows` counts every step that dropped or emptied rows.
+       */
+      rejectedRows: z.number().int().nonnegative().optional(),
+      rejectedExamples: z.array(z.string().max(120)).max(5).optional(),
     }),
   ),
   warnings: dataWarningsSchema,
+  /** Rows every step of the graph rejected (cast) or dropped (deduplicate). */
   rejectedRows: z.number().int().nonnegative(),
 });
 export const preparationPreviewRequestSchema = z.strictObject({

@@ -120,40 +120,54 @@ function assertManualKeys(...args: Parameters<typeof manualKeyProblem>) {
   if (problem) throw new ManualKeyError(problem);
 }
 /**
- * Deleting a model (#671) waits for every transaction writing data_models,
- * and holds off new ones, before its snapshot. A dashboard save takes ROW
- * EXCLUSIVE on data_models before it checks shared-filter mappings
- * (lockModelsForMappings), which have no foreign key: so the delete's
- * check sees every mapping saved before it, and a save after it finds the
- * model gone. A row lock alone would not do: a serializable delete whose
- * snapshot predates the save's commit would still read the dashboards
- * without the new mapping. While the delete waits for its lock, Postgres
- * queues every later ROW EXCLUSIVE request on data_models behind it (model
- * saves, installs, dashboard saves with mappings, in every workspace), so
- * the wait is kept short: past 1 s the delete answers 409 version_conflict
- * and the customer tries again.
+ * A model delete (#671, #1146) locks only the model's own row, first, and
+ * runs read committed: it waits for the transactions that hold that row
+ * (a save or publish of the model, a template update drafting it, a save
+ * that maps a shared filter to it, lockMappedModels, or binds a widget to
+ * it, through the widget's foreign key) and then reads what uses the model
+ * with statements that see what they committed. A transaction that comes
+ * to the row after the delete took it waits for the delete and finds the
+ * model gone (a read committed one), or fails with a serialization failure
+ * and is retried (a serializable one). Nothing else is locked: other
+ * models, other workspaces, syncs and readers never wait for a delete, and
+ * a delete never waits for them.
  */
-export const MODEL_DELETE_LOCK = {
-  tables: [schema.dataModels],
-  mode: "share row exclusive",
-  timeoutMs: 1_000,
-} satisfies TableLocks;
+export const MODEL_DELETE_ISOLATION = "read committed";
 /**
- * Takes ROW EXCLUSIVE on data_models, the lock every model write takes, so
- * a concurrent model delete (MODEL_DELETE_LOCK) runs entirely before or
- * after the caller's mapping checks. A read committed caller's next
- * statements see a delete that committed while it waited. A serializable
- * caller (createUpdatedDashboardCopy) may already hold an older snapshot;
- * then SSI fails it with 40001 instead of writing a mapping to a deleted
- * model, and its retry reads the model as gone.
+ * Locks the models a save maps shared filters to (#671, #1146), as a
+ * foreign key would: FOR KEY SHARE on each model row, in id order, before
+ * the mappings are checked. A model delete in flight holds the row, so the
+ * save waits for it and then finds the model gone (a read committed
+ * caller's next statements see the delete; a serializable caller, such as
+ * createUpdatedDashboardCopy, fails with 40001 and its retry reads the
+ * model as gone). A delete that comes later waits for the save and then
+ * sees its mapping. Model saves and publishes (FOR NO KEY UPDATE) do not
+ * wait for these locks.
  */
-export async function lockModelsForMappings(tx: Transaction) {
-  await tx.execute(sql`lock table ${schema.dataModels} in row exclusive mode`);
+export async function lockMappedModels(
+  tx: Transaction,
+  workspaceId: string,
+  modelIds: readonly string[],
+) {
+  // An id that is no UUID names no model (and would fail the query).
+  const ids = modelIds.filter((id) => z.uuid().safeParse(id).success);
+  if (!ids.length) return;
+  await tx
+    .select({ id: schema.dataModels.id })
+    .from(schema.dataModels)
+    .where(
+      and(
+        eq(schema.dataModels.workspaceId, workspaceId),
+        inArray(schema.dataModels.id, ids),
+      ),
+    )
+    .orderBy(asc(schema.dataModels.id))
+    .for("key share");
 }
 /**
  * Deleting a preparation waits for every transaction writing
- * data_preparations, and holds off new ones, before its snapshot, as a
- * model delete does (MODEL_DELETE_LOCK): a dashboard save that binds a
+ * data_preparations, and holds off new ones, before its snapshot: a
+ * dashboard save that binds a
  * widget or maps a shared filter to a table (#947), which has no foreign
  * key, takes ROW EXCLUSIVE on data_preparations first
  * (lockPreparationsForTables). The delete then sees every such binding
@@ -2384,8 +2398,15 @@ export function createDataService(
     actor: DataActor & { role: WorkspaceRole },
     kind: "preparation" | "model",
     id: string,
-  ) =>
-    run(
+  ) => {
+    // A model delete reads what uses the model after waiting for its row
+    // (MODEL_DELETE_ISOLATION): in a caller's transaction or a batch, an
+    // older snapshot would read past a mapping saved meanwhile.
+    if (kind === "model" && (options.batch || isTransactionHandle(db)))
+      return Promise.reject(
+        new Error("a model delete needs a transaction of its own"),
+      );
+    return run(
       actor,
       async (tx) => {
         const row =
@@ -2471,9 +2492,10 @@ export function createDataService(
         });
       },
       db,
-      "serializable",
-      kind === "model" ? MODEL_DELETE_LOCK : PREPARATION_DELETE_LOCK,
+      kind === "model" ? MODEL_DELETE_ISOLATION : "serializable",
+      kind === "model" ? undefined : PREPARATION_DELETE_LOCK,
     );
+  };
   return {
     listSources,
     setProject,
@@ -3151,11 +3173,12 @@ export function createDataService(
               row.restoredFromVersion,
             )
           : null;
+        const parsed = preparationGraphSchema.parse(graph);
         const { loader, output } = await executeGraph(
           tx,
           actor.workspaceId,
           now,
-          preparationGraphSchema.parse(graph),
+          parsed,
           loadFor(tx, actor.workspaceId, now, {
             allowPendingSchemas: true,
             ...(restored
@@ -3169,6 +3192,11 @@ export function createDataService(
         // slices of a result already in memory (#950).
         const offset = page.offset ?? 0,
           end = offset + Math.min(page.limit ?? 100, 100);
+        const casts = new Set(
+          parsed.nodes
+            .filter((node) => node.type === "cast")
+            .map((node) => node.id),
+        );
         return {
           outputs: Object.fromEntries(
             Object.entries(output.outputs).map(([id, table]) => [
@@ -3179,6 +3207,15 @@ export function createDataService(
                 truncated: !pending && table.rows.length > end,
                 rowCount: pending ? null : table.rows.length,
                 offset,
+                // A cast step's own rejected rows and their first texts
+                // (#1182): the caller's data, answered to them only.
+                ...(casts.has(id)
+                  ? {
+                      rejectedRows: output.rejectedBySteps[id]?.rows ?? 0,
+                      rejectedExamples:
+                        output.rejectedBySteps[id]?.examples ?? [],
+                    }
+                  : {}),
               },
             ]),
           ),

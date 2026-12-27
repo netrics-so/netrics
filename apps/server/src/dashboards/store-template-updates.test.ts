@@ -733,6 +733,58 @@ describe("store-template updates", { timeout: TIMEOUT_MS }, () => {
       ),
     ).toMatchObject({ unreadable: true, openUpdate: null, lastUpdate: null });
   });
+  it("an install whose own stored inputs do not read leaves the other installs readable (#1495)", async () => {
+    const { workspaceId, requestId, connections } = await installIn([
+      "google-play",
+    ]);
+    const other = randomUUID();
+    await createStoreTemplateService({
+      db,
+      registry,
+      now: () => new Date(now),
+      template: storeTemplateV1,
+    }).install(actor(workspaceId), {
+      requestId: other,
+      name: "Second portfolio",
+      connections: [connections[0]!.id],
+      groups: [],
+    });
+    // Inputs in a shape no version of the server wrote: the jsonb column
+    // has no check. Its content must not reach the answer.
+    await owner`update data_template_installs
+      set inputs = ${owner.json({ stored: "unreadable-marker" })}
+      where request_id = ${requestId}`;
+    // A newer version, so the list plans each install's update.
+    const list = storeTemplateInstallListSchema.parse(
+      await updates(v2).list(actor(workspaceId)),
+    );
+    expect(list.installs.map((install) => install.requestId).sort()).toEqual(
+      [requestId, other].sort(),
+    );
+    expect(list.installs.find((i) => i.requestId === requestId)).toEqual({
+      requestId,
+      name: "App portfolio",
+      templateVersion: 1,
+      latestVersion: 2,
+      updateAvailable: false,
+      newerVersion: false,
+      summary: null,
+      error: "store_template_baseline_unavailable",
+      dashboardIds: expect.any(Array),
+      modelIds: expect.any(Array),
+      preparationIds: expect.any(Array),
+      openUpdate: null,
+      lastUpdate: null,
+      unreadable: true,
+    });
+    const readable = list.installs.find((i) => i.requestId === other)!;
+    expect(readable).not.toHaveProperty("unreadable");
+    expect(readable).toMatchObject({
+      name: "Second portfolio",
+      updateAvailable: true,
+    });
+    expect(JSON.stringify(list)).not.toContain("unreadable-marker");
+  });
 });
 
 type Decisions = {

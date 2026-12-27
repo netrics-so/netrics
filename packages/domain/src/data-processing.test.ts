@@ -871,6 +871,54 @@ describe("reusable preparation graphs", () => {
       ),
     ).toThrow("preparation_join_cardinality_violation");
   });
+  it("reports each cast step's own rejected rows with up to 5 examples (#1182)", () => {
+    const long = "y".repeat(200);
+    const table: DataTable = {
+      fields: [
+        { id: "count", name: "Count", type: "string", nullable: true },
+        { id: "day", name: "Day", type: "string", nullable: true },
+      ],
+      rows: ["1", "n/a", "x", "n/a", long, "2", "a", "b", "c"].map(
+        (count, index) => ({
+          count,
+          day: index < 2 ? "soon" : "2026-11-01",
+        }),
+      ),
+    };
+    const graph: PreparationGraph = {
+      version: 1,
+      nodes: [
+        { id: "source", type: "source", datasetId: "counts" },
+        {
+          id: "count",
+          type: "cast",
+          input: "source",
+          fieldId: "count",
+          to: "integer",
+          onError: "null",
+        },
+        {
+          id: "day",
+          type: "cast",
+          input: "count",
+          fieldId: "day",
+          to: "date",
+          onError: "null",
+        },
+      ],
+      outputs: ["day"],
+    };
+    const result = executePreparation(graph, new Map([["counts", table]]));
+    expect(result.rejectedBySteps).toEqual({
+      // Seven rows, five different texts kept, the long one cut.
+      count: {
+        rows: 7,
+        examples: ["n/a", "x", "y".repeat(119) + "…", "a", "b"],
+      },
+      day: { rows: 2, examples: ["soon"] },
+    });
+    expect(result.rejectedRows).toBe(9);
+  });
   it("does not let ignore-cast-errors bypass the execution budget", () => {
     const graph: PreparationGraph = {
       version: 1,

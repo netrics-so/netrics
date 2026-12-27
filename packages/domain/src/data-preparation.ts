@@ -750,6 +750,36 @@ export const CAST_FAILURE_CODES: ReadonlySet<string> = new Set([
   "data_string_required",
 ]);
 
+/** Examples a cast step keeps of the texts it rejected (#1182). */
+export const REJECTED_EXAMPLES = 5;
+/** Characters an example keeps; a longer text is cut and ends in "…". */
+export const REJECTED_EXAMPLE_LENGTH = 120;
+/**
+ * The rows one cast step rejected (stored empty, "Use an empty value"):
+ * how many, and the first different texts it could not read, shortened.
+ * The caller's own data: shown to them, never logged.
+ */
+export interface RejectedRows {
+  rows: number;
+  examples: string[];
+}
+function rejectStep(
+  steps: Record<string, RejectedRows>,
+  nodeId: string,
+  value: unknown,
+) {
+  const step = (steps[nodeId] ??= { rows: 0, examples: [] });
+  step.rows++;
+  if (step.examples.length >= REJECTED_EXAMPLES) return;
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  const characters = [...text];
+  const example =
+    characters.length > REJECTED_EXAMPLE_LENGTH
+      ? characters.slice(0, REJECTED_EXAMPLE_LENGTH - 1).join("") + "…"
+      : text;
+  if (!step.examples.includes(example)) step.examples.push(example);
+}
+
 export function executePreparation(
   graph: PreparationGraph,
   sources: ReadonlyMap<string, DataTable>,
@@ -773,6 +803,8 @@ export function executePreparation(
   const done = new Map<string, DataTable>(),
     visiting = new Set<string>();
   let rejectedRows = 0;
+  /** Each cast step's own rejected rows, with the first texts (#1182). */
+  const rejectedBySteps: Record<string, RejectedRows> = {};
   /**
    * Columns of a step's output whose values are group averages with their
    * one rounding deferred (#759): each value is at most half a unit in the
@@ -1125,6 +1157,7 @@ export function executePreparation(
               );
             if (!conversion) throw error;
             rejectedRows++;
+            rejectStep(rejectedBySteps, node.id, row[node.fieldId]);
             return { ...row, [node.fieldId]: null };
           }
         });
@@ -1259,5 +1292,6 @@ export function executePreparation(
     operations: budget.operations,
     warnings: [...budget.warnings],
     rejectedRows,
+    rejectedBySteps,
   };
 }

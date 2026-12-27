@@ -354,19 +354,17 @@ describe("useProducts", () => {
     expect(hook.asking).toBe(false);
   });
 
-  it("an apply that met a record saved in between is planned and applied once more", async () => {
+  it("an apply refused with version_conflict is not tried again", async () => {
     runs.prepare
       .mockResolvedValueOnce({ kind: "review", reason: "version_conflict" })
-      .mockResolvedValueOnce(ready("Developer portfolio", "Office TV"))
-      .mockResolvedValueOnce({ kind: "review", reason: "version_conflict" })
-      .mockResolvedValueOnce({ kind: "review", reason: "version_conflict" });
+      .mockResolvedValueOnce(ready("App portfolio", "Office TV"));
     await mount();
     await renameShop();
-    expect(runs.prepare).toHaveBeenCalledTimes(4);
-    // Once more only: a second conflict is the update page's.
+    // One plan and apply per install: the refusal stays on its row.
+    expect(runs.prepare).toHaveBeenCalledTimes(2);
     expect(hook.rows.map((row) => row.update)).toEqual([
-      expect.objectContaining({ kind: "ready" }),
       { kind: "review", reason: "version_conflict" },
+      expect.objectContaining({ kind: "ready" }),
     ]);
   });
 

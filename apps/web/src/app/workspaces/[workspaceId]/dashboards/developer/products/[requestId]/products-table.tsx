@@ -227,7 +227,7 @@ export function rowWords(
       ? t("decisions")
       : code === "drafts"
         ? t("drafts")
-        : // Twice in a row (#1322): the update page tries again.
+        : // Refused while other updates ran: the update page tries again.
           code === "version_conflict"
           ? t("conflict")
           : t("stopped");
