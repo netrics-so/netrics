@@ -165,7 +165,9 @@ export default async function OverviewPage({
   };
   const viewer = role === "viewer";
   // The server reads an archived active project back as null ("All").
-  const listed = navigationQuery(projectScope(membership.activeProjectId, []));
+  const listed = navigationQuery(
+    projectScope(membership.activeProjectId, null),
+  );
 
   const [
     locale,

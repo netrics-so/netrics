@@ -21,6 +21,7 @@ export const shellDe: Catalog<typeof shellEn> = {
       workspaces: "Workspaces",
       newWorkspace: "Neuer Workspace",
       projects: "Projekte",
+      projectsFailed: "Die Projekte konnten nicht geladen werden.",
     },
     newWorkspace: {
       title: "Neuer Workspace",

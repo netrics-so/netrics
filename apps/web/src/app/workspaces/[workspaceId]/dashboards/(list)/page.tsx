@@ -51,7 +51,7 @@ export default async function DashboardsPage({ params }: DashboardsPageProps) {
   const [{ dashboards: listed }, { projects }, installs, viewerHint] =
     await Promise.all([
       listDashboards(forwarded, workspaceId, {
-        ...navigationQuery(projectScope(membership.activeProjectId, [])),
+        ...navigationQuery(projectScope(membership.activeProjectId, null)),
         archived: "include",
       }),
       listProjects(forwarded, workspaceId),
@@ -63,13 +63,17 @@ export default async function DashboardsPage({ params }: DashboardsPageProps) {
   const items = dashboardItems(listed, installs.installs, workspaceId);
   // Under "All projects", an empty page says what archived projects hide
   // (#640) instead of suggesting there is nothing.
+  const archived = scope.archived;
   const hiddenInArchived =
-    items.length === 0 && scope.active === null && scope.archived.size > 0
+    items.length === 0 &&
+    scope.active === null &&
+    archived !== null &&
+    archived.size > 0
       ? (await listDashboards(forwarded, workspaceId)).dashboards.filter(
           (d) =>
             d.archivedAt === null &&
             d.projectId !== null &&
-            scope.archived.has(d.projectId),
+            archived.has(d.projectId),
         ).length
       : 0;
   const active = projects.filter((p) => p.archivedAt === null).length;

@@ -355,3 +355,46 @@ describe("WorkspaceSwitcher", () => {
     expect(notices.current).toBeNull();
   });
 });
+
+describe("WorkspaceSwitcher, projects that could not be read (#1458)", () => {
+  /** The switcher whose next refresh brings `next` (null: fails again). */
+  async function unknown(next: WorkspaceSwitcherProps["projects"]) {
+    let setProjects: (
+      list: WorkspaceSwitcherProps["projects"],
+    ) => void = () => {};
+    function Refreshed() {
+      const [projects, set] =
+        useState<WorkspaceSwitcherProps["projects"]>(null);
+      setProjects = set;
+      return <WorkspaceSwitcher {...props} projects={projects} />;
+    }
+    refresh.mockImplementation(() => setProjects(next));
+    ({ unmount } = await mountI18n(<Refreshed />));
+    await act(async () => trigger().click());
+    await settle();
+  }
+  const retry = () => row("Try again");
+
+  it("a retry that works lists the projects and puts the focus on All projects", async () => {
+    await unknown([{ id: "p1", name: "Marketing" }]);
+    retry().focus();
+    await act(async () => retry().click());
+    await settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(row("Try again")).toBeUndefined();
+    expect(document.activeElement).toBe(row("All projects"));
+  });
+
+  it("a retry that fails again says so once, as an alert", async () => {
+    await unknown(null);
+    // Opened, the line is there and quiet: nothing was asked yet.
+    expect(popover()!.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => retry().click());
+    await settle();
+    const alerts = popover()!.querySelectorAll('[role="alert"]');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.textContent).toBe("Projects could not be loaded.");
+    // "Try again" stays, for another go.
+    expect(retry()).toBeDefined();
+  });
+});

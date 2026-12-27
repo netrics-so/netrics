@@ -41,6 +41,7 @@ import { useNamedThings } from "@/lib/commands/use-named-things";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { confirmLeave } from "@/lib/leave-check";
 import { useNotify } from "@/lib/notify/notify-provider";
+import type { ProjectList } from "@/lib/project-scope";
 import { useSignOut } from "@/lib/use-sign-out";
 
 import { useNewWorkspaceFlyout } from "./new-workspace-flyout";
@@ -271,7 +272,8 @@ type Named = { id: string; name: string };
 export interface ShellPaletteProps {
   workspaceId: string;
   workspaces: readonly Named[];
-  projects: readonly Named[];
+  /** null: not read (the palette offers no project then). */
+  projects: ProjectList<Named>;
   activeProjectId: string | null;
   /** The active project's switch: AppShell's one instance. */
   projectSwitch: ProjectSwitch;

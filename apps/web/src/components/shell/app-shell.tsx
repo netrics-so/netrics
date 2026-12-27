@@ -18,6 +18,7 @@ import { CommandRegistryProvider } from "@/lib/commands/registry";
 import { useT } from "@/lib/i18n/client";
 import { useShellNotices } from "@/lib/notify/notify-provider";
 import type { MenuPreference } from "@/lib/preferences";
+import type { ProjectList } from "@/lib/project-scope";
 
 import { AccountMenu } from "./account-menu";
 
@@ -44,8 +45,11 @@ export interface AppShellProps {
   workspaceId: string;
   /** The user's workspaces, the current one among them. */
   workspaces: { id: string; name: string }[];
-  /** The workspace's projects that are not archived. */
-  projects: { id: string; name: string }[];
+  /**
+   * The workspace's projects that are not archived; null when they could
+   * not be read (the switcher says so and offers to read them again).
+   */
+  projects: ProjectList<{ id: string; name: string }>;
   /** The user's active project; null is "All projects" (#573). */
   activeProjectId: string | null;
   userName: string;

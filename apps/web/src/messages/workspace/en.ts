@@ -143,8 +143,29 @@ export const workspaceEn = {
         /** The card's quiet action (`POST …/demo`), then the sample dashboard. */
         explore: "Explore with demo data",
         exploring: "Adding demo data…",
-        demoFailed:
-          "The demo data could not be added. Try again, or connect a source instead.",
+        /**
+         * The demo could not be added, by the server's answer: whether
+         * trying again can help, or what to do instead.
+         */
+        demoFailed: {
+          /** A server error, too many requests, or nothing added this time. */
+          temporary:
+            "The demo data could not be added. Try again in a moment, or connect a source instead.",
+          /** No answer at all. */
+          unreachable:
+            "netrics cannot be reached, so the demo data was not added. Check your connection and try again.",
+          /** 403: the role may not add sources or dashboards (any more). */
+          forbidden:
+            "Your role cannot add demo data. Ask an editor, admin or owner to add it.",
+          /** 404: the workspace was deleted, or the person is no longer a member. */
+          gone: "This workspace is no longer available to you. Switch to another workspace.",
+          /** 401: the session ended. */
+          signedOut:
+            "Your session has ended. Sign in again, then add the demo data.",
+          /** Any other refusal. */
+          refused:
+            "The demo data cannot be added to this workspace. Connect a source instead.",
+        },
         /** The card's menu, once the project has a dashboard. */
         menuLabel: "More for Get started",
         hide: "Hide",

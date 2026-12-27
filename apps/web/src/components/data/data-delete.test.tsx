@@ -104,7 +104,12 @@ describe("the delete action", () => {
     const fetch = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetch);
     await mount(
-      <DataWorkspace workspaceId="workspace" initial={initial} canDelete />,
+      <DataWorkspace
+        workspaceId="workspace"
+        initial={initial}
+        projects={[]}
+        canDelete
+      />,
       "?section=preparations",
     );
     const item = await deleteItemOf("Orders cleaned");
@@ -122,7 +127,7 @@ describe("the delete action", () => {
 
   it("is disabled with the reason for those who may not", async () => {
     await mount(
-      <DataWorkspace workspaceId="workspace" initial={initial} />,
+      <DataWorkspace workspaceId="workspace" initial={initial} projects={[]} />,
       "?section=preparations",
     );
     const item = await deleteItemOf("Orders cleaned");
@@ -138,6 +143,7 @@ describe("the delete action", () => {
       <DataWorkspace
         workspaceId="workspace"
         initial={{ sources: [], preparations: [], models: [] }}
+        projects={[]}
         openRecord={{ kind: "model", record: model }}
         canDelete
       />,
@@ -168,7 +174,12 @@ describe("the delete action", () => {
       ),
     );
     await mount(
-      <DataWorkspace workspaceId="workspace" initial={initial} canDelete />,
+      <DataWorkspace
+        workspaceId="workspace"
+        initial={initial}
+        projects={[]}
+        canDelete
+      />,
       "?section=preparations",
     );
     await click(await deleteItemOf("Orders cleaned"));
