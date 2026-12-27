@@ -149,6 +149,8 @@ export const apiErrorsDe: Catalog<typeof apiErrorsEn> = {
     project_archived:
       "Dieses Projekt ist archiviert. Hol es zuerst aus dem Archiv.",
     record_not_found: "Dieser Eintrag existiert nicht mehr.",
+    idempotency_key_reused:
+      "Das wurde schon mit den Angaben erstellt, die du zuerst gesendet hast. Schließ das Formular, um es zu sehen.",
     invalid_request: "Die Anfrage war ungültig – prüf deine Eingaben.",
     payload_too_large: "Die Anfrage war zu groß zum Senden.",
     version_conflict:

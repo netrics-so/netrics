@@ -225,7 +225,7 @@ export async function buildApp(
     ...(deps.workspaceDeletionGate
       ? { deletionGate: deps.workspaceDeletionGate }
       : {}),
-    addDemoContent: createOnboarding({
+    demoContent: createOnboarding({
       db,
       registry,
       credentialKeyring,

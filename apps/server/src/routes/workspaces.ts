@@ -9,6 +9,8 @@ import {
   createWorkspaceRequestSchema,
   createWorkspaceResponseSchema,
   deleteWorkspaceRequestSchema,
+  IDEMPOTENCY_KEY_REUSED,
+  idempotencyKeyHeadersSchema,
   memberListResponseSchema,
   memberResponseSchema,
   projectListResponseSchema,
@@ -22,7 +24,9 @@ import {
   workspaceRoleSchema,
 } from "@netrics/contracts";
 import {
+  claimIdempotencyKey,
   createProject,
+  createWorkspaceWithKey,
   createWorkspaceWithOwner,
   deleteMembership,
   deleteProject,
@@ -34,11 +38,14 @@ import {
   isLastOwnerError,
   isDeletionOutOfTime,
   isLastWorkspaceError,
+  isIdempotencyKeyReused,
   listAuditEvents,
   listMembers,
   listMembershipsForUser,
   listProjects,
+  recordIdempotencyKey,
   renameProject,
+  requestFingerprint,
   updateWorkspace,
   setActiveProject,
   setProjectArchived,
@@ -60,7 +67,7 @@ import {
 
 import type { AuthService } from "../auth/index.js";
 import { conversionOptions } from "../metrics/query.js";
-import type { AddDemoContent } from "../onboarding.js";
+import type { DemoContent } from "../onboarding.js";
 import {
   createWorkspaceDeletionGate,
   DELETION_GATE_BUSY,
@@ -78,7 +85,7 @@ export interface WorkspaceRouteDeps {
   authService: AuthService;
   db: Database;
   /** Demo connection and dashboard for new workspaces (#51). */
-  addDemoContent?: AddDemoContent;
+  demoContent?: DemoContent;
   /** NETRICS_EXCHANGE_RATES: whether a display currency can be set (#191). */
   exchangeRates?: boolean;
   /** One deletion at a time in this process (#855); tests pass their own. */
@@ -87,6 +94,21 @@ export interface WorkspaceRouteDeps {
 
 const memberParamsSchema = z.object({ userId: z.uuid() });
 const projectParamsSchema = z.object({ projectId: z.uuid() });
+
+const KEY_REUSED_DESCRIPTION =
+  "Unprocessable: idempotency_key_reused (the Idempotency-Key was used for a request with another body)";
+const WORKSPACE_REPEAT_GONE =
+  "Not found: workspace_not_found (a repeat under an Idempotency-Key whose workspace was deleted since, or which the caller left)";
+
+/**
+ * The Idempotency-Key of a create (#1363, #1370), validated by the route
+ * schema (idempotencyKeyHeadersSchema): a UUID, or undefined without one.
+ * Never logged.
+ */
+function idempotencyKeyOf(request: FastifyRequest): string | undefined {
+  const value = request.headers["idempotency-key"];
+  return typeof value === "string" ? value : undefined;
+}
 
 /**
  * Deletes a workspace within one deadline (#855). The request waits, in
@@ -193,6 +215,40 @@ export function registerWorkspaceRoutes(
   const requireSession = createRequireSession(deps.authService);
   const deletionGate = deps.deletionGate ?? createWorkspaceDeletionGate();
 
+  /**
+   * A repeat of a keyed workspace create (#1363): the first result read
+   * again, with the same status. A workspace deleted since answers like
+   * an unknown one (the fence in withWorkspace), as does one the caller
+   * has left. The demo dashboard is the workspace's demo, waited for when
+   * the first request is still adding it (the demo lock).
+   */
+  async function repeatWorkspaceCreate(
+    reply: FastifyReply,
+    workspaceId: string,
+    callerId: string,
+    withDemo: boolean,
+  ) {
+    const workspace = await withWorkspace(
+      deps.db,
+      { workspaceId, userId: callerId },
+      async (tx) =>
+        (await findMembership(tx, workspaceId, callerId))
+          ? findWorkspace(tx, workspaceId)
+          : null,
+    );
+    if (!workspace) {
+      return sendError(reply, 404, "workspace_not_found");
+    }
+    const demoDashboardId =
+      withDemo && deps.demoContent
+        ? await deps.demoContent.find({ workspaceId, callerId })
+        : null;
+    return createWorkspaceResponseSchema.parse({
+      workspace: toWorkspace(workspace),
+      demoDashboardId,
+    });
+  }
+
   void app.register(
     (scope, _opts, done) => {
       // onRequest: authentication precedes body validation.
@@ -255,9 +311,14 @@ export function registerWorkspaceRoutes(
             summary: "Create a workspace",
             tags: ["workspaces"],
             body: createWorkspaceRequestSchema,
+            headers: idempotencyKeyHeadersSchema,
             response: createWorkspaceResponseSchema,
-            errors: [403],
-            errorDescriptions: { 403: EMAIL_NOT_CONFIRMED_DESCRIPTION },
+            errors: [403, 404, 422],
+            errorDescriptions: {
+              403: EMAIL_NOT_CONFIRMED_DESCRIPTION,
+              404: WORKSPACE_REPEAT_GONE,
+              422: KEY_REUSED_DESCRIPTION,
+            },
           }),
           // Before the body is parsed: the refusal does not depend on it.
           onRequest: confirmedEmailHook(deps.authService),
@@ -268,7 +329,7 @@ export function registerWorkspaceRoutes(
             return;
           }
           const callerId = request.sessionIdentity!.domainUserId;
-          const workspace = await createWorkspaceWithOwner(deps.db, {
+          const input = {
             name: body.name,
             ownerUserId: callerId,
             // The creator's zone when it is a valid IANA name, else the
@@ -276,13 +337,37 @@ export function registerWorkspaceRoutes(
             ...(body.timeZone && isValidTimeZone(body.timeZone)
               ? { timeZone: body.timeZone }
               : {}),
-          });
+          };
+          // Without a key, as before; with one (#1363), a repeat of the
+          // same request answers the first result.
+          const key = idempotencyKeyOf(request);
+          let workspace: Workspace;
+          if (key === undefined) {
+            workspace = await createWorkspaceWithOwner(deps.db, input);
+          } else {
+            const outcome = await createWorkspaceWithKey(deps.db, input, {
+              key,
+              fingerprint: requestFingerprint(request.body),
+            });
+            if (outcome.kind === "reused") {
+              return sendError(reply, 422, IDEMPOTENCY_KEY_REUSED);
+            }
+            if (outcome.kind === "repeat") {
+              return repeatWorkspaceCreate(
+                reply,
+                outcome.resourceId,
+                callerId,
+                body.withDemo === true,
+              );
+            }
+            workspace = outcome.value;
+          }
           // The workspace exists either way; demo content is a bonus that
           // must not fail its creation.
           let demoDashboardId: string | null = null;
-          if (body.withDemo && deps.addDemoContent) {
+          if (body.withDemo && deps.demoContent) {
             try {
-              demoDashboardId = await deps.addDemoContent({
+              demoDashboardId = await deps.demoContent.add({
                 workspaceId: workspace.id,
                 callerId,
               });
@@ -325,10 +410,11 @@ export function registerWorkspaceRoutes(
           ) {
             return sendError(reply, 403, "forbidden");
           }
+          // One demo per workspace (#1397): with one there, its dashboard.
           let demoDashboardId: string | null = null;
-          if (deps.addDemoContent) {
+          if (deps.demoContent) {
             try {
-              demoDashboardId = await deps.addDemoContent({
+              demoDashboardId = await deps.demoContent.add({
                 workspaceId: access.workspaceId,
                 callerId: access.callerId,
               });
@@ -860,8 +946,10 @@ export function registerWorkspaceRoutes(
             summary: "Create a project",
             tags: ["projects"],
             body: createProjectRequestSchema,
+            headers: idempotencyKeyHeadersSchema,
             response: projectResponseSchema,
-            errors: [403, 404],
+            errors: [403, 404, 422],
+            errorDescriptions: { 422: KEY_REUSED_DESCRIPTION },
           }),
         },
         async (request, reply) => {
@@ -876,25 +964,77 @@ export function registerWorkspaceRoutes(
           if (!body) {
             return;
           }
-          const project = await withWorkspace(
-            deps.db,
-            { workspaceId: access.workspaceId, userId: access.callerId },
-            async (tx) => {
-              const created = await createProject(tx, {
-                workspaceId: access.workspaceId,
-                name: body.name,
-              });
-              await insertAuditEvent(tx, {
-                workspaceId: access.workspaceId,
-                actorUserId: access.callerId,
-                action: "project.created",
-                target: created.id,
-                metadata: { name: created.name },
-              });
-              return created;
-            },
-          );
-          return projectResponseSchema.parse({ project: toProject(project) });
+          // With an Idempotency-Key (#1370): claimed, the project made and
+          // the key recorded in one transaction; a repeat answers the
+          // first result (a project deleted since: 404).
+          const key = idempotencyKeyOf(request);
+          const keyInput =
+            key === undefined
+              ? null
+              : {
+                  key,
+                  route: "projects.create" as const,
+                  fingerprint: requestFingerprint(request.body),
+                  userId: access.callerId,
+                  workspaceId: access.workspaceId,
+                };
+          let outcome:
+            { kind: "project"; project: Project | null } | { kind: "reused" };
+          try {
+            outcome = await withWorkspace(
+              deps.db,
+              { workspaceId: access.workspaceId, userId: access.callerId },
+              async (tx) => {
+                if (keyInput) {
+                  const claim = await claimIdempotencyKey(tx, keyInput);
+                  if (claim.kind === "reused") return claim;
+                  if (claim.kind === "repeat") {
+                    return {
+                      kind: "project" as const,
+                      project: await findProject(
+                        tx,
+                        access.workspaceId,
+                        claim.resourceId,
+                      ),
+                    };
+                  }
+                }
+                const created = await createProject(tx, {
+                  workspaceId: access.workspaceId,
+                  name: body.name,
+                });
+                await insertAuditEvent(tx, {
+                  workspaceId: access.workspaceId,
+                  actorUserId: access.callerId,
+                  action: "project.created",
+                  target: created.id,
+                  metadata: { name: created.name },
+                });
+                if (keyInput) {
+                  await recordIdempotencyKey(tx, {
+                    ...keyInput,
+                    resourceId: created.id,
+                  });
+                }
+                return { kind: "project" as const, project: created };
+              },
+            );
+          } catch (error) {
+            rethrowWorkspaceGone(error);
+            // The key was used for a project create in another workspace:
+            // nothing of this one is committed.
+            if (!isIdempotencyKeyReused(error)) throw error;
+            outcome = { kind: "reused" };
+          }
+          if (outcome.kind === "reused") {
+            return sendError(reply, 422, IDEMPOTENCY_KEY_REUSED);
+          }
+          if (!outcome.project) {
+            return sendError(reply, 404, "project_not_found");
+          }
+          return projectResponseSchema.parse({
+            project: toProject(outcome.project),
+          });
         },
       );
 

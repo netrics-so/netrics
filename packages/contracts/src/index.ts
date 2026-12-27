@@ -297,6 +297,27 @@ export type CreateWorkspaceRequest = z.infer<
   typeof createWorkspaceRequestSchema
 >;
 
+/**
+ * Optional header of POST /v1/workspaces and of a project create (#1363,
+ * #1370): a UUID the client makes once per form. For 24 hours a repeat
+ * with the same key and body answers the first result (the same status,
+ * the resource read again) instead of making a second one; another body
+ * under the key answers 422 `idempotency_key_reused`. Without it a create
+ * behaves as it always has.
+ */
+export const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+export const idempotencyKeySchema = z.uuid();
+/** The header as a route reads it (Node lower-cases header names). */
+export const idempotencyKeyHeadersSchema = z.looseObject({
+  "idempotency-key": idempotencyKeySchema
+    .optional()
+    .describe(
+      "A UUID the client makes once per form; a repeat with the same key and body answers the first result for 24 hours.",
+    ),
+});
+/** 422: the idempotency key was used for a request with another body. */
+export const IDEMPOTENCY_KEY_REUSED = "idempotency_key_reused";
+
 export const renameWorkspaceRequestSchema = z
   .object({
     name: nameSchema.optional(),

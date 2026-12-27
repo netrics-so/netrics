@@ -171,6 +171,7 @@ import {
   type ActiveProjectResponse,
   type ProjectFilterQuery,
   createWorkspaceRequestSchema,
+  IDEMPOTENCY_KEY_HEADER,
   deleteConnectionResponseSchema,
   enqueueSyncResponseSchema,
   historyReloadResponseSchema,
@@ -819,12 +820,17 @@ export async function browserSend<T>(
   method: string,
   path: string,
   body?: unknown,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; idempotencyKey?: string },
 ): Promise<T> {
   const response = await fetch(path, {
     ...(options?.signal ? { signal: options.signal } : {}),
     method,
-    headers: body === undefined ? {} : { "content-type": "application/json" },
+    headers: {
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      ...(options?.idempotencyKey
+        ? { [IDEMPOTENCY_KEY_HEADER]: options.idempotencyKey }
+        : {}),
+    },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return parseResponse(schema, response);
@@ -839,10 +845,14 @@ function browserTimeZone(): string | undefined {
 /**
  * New workspaces count "today" in the creator's time zone. With `withDemo`,
  * the API also adds the demo connection and a sample dashboard (#51).
+ * `idempotencyKey` (one per form, #1363): a repeat of the same request
+ * answers the workspace the first one made; other values under the key
+ * answer 422 `idempotency_key_reused`.
  */
 export function createWorkspace(
   name: string,
   withDemo = false,
+  idempotencyKey?: string,
 ): Promise<CreateWorkspaceResponse> {
   const timeZone = browserTimeZone();
   return browserSend(
@@ -854,16 +864,8 @@ export function createWorkspace(
       withDemo,
       ...(timeZone ? { timeZone } : {}),
     }),
+    idempotencyKey ? { idempotencyKey } : undefined,
   );
-}
-
-/**
- * The signed-in person's workspaces, from the browser: the new workspace's
- * form reads them to tell whether a creation whose answer was lost went
- * through (components/workspace/use-new-workspace.ts).
- */
-export function listWorkspacesInBrowser(): Promise<WorkspaceListResponse> {
-  return browserSend(workspaceListResponseSchema, "GET", "/v1/workspaces");
 }
 
 /**
@@ -1049,15 +1051,21 @@ export async function removeMember(
   }
 }
 
+/**
+ * `idempotencyKey` (one per form, #1370): a repeat of the same request
+ * answers the project the first one made.
+ */
 export function createProject(
   workspaceId: string,
   name: string,
+  idempotencyKey?: string,
 ): Promise<ProjectResponse> {
   return browserSend(
     projectResponseSchema,
     "POST",
     `/v1/workspaces/${workspaceId}/projects`,
     createProjectRequestSchema.parse({ name }),
+    idempotencyKey ? { idempotencyKey } : undefined,
   );
 }
 

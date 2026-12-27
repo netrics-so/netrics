@@ -1711,9 +1711,18 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
     }
     return ok(true);
   }
-  const inWorkspace = <T>(actor: Actor, run: (tx: Transaction) => Promise<T>) =>
+  /**
+   * `within`: a transaction of the caller's that the work joins (as a
+   * savepoint) instead of a transaction of its own (the demo content,
+   * #1397, which adds under a lock held until its transaction ends).
+   */
+  const inWorkspace = <T>(
+    actor: Actor,
+    run: (tx: Transaction) => Promise<T>,
+    within?: Transaction,
+  ) =>
     withWorkspace(
-      db,
+      within ?? db,
       { workspaceId: actor.workspaceId, userId: actor.callerId },
       run,
     );
@@ -1957,6 +1966,7 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
     actor: Actor,
     body: CreateConnectionsRequest & { retention?: ConnectionRetentionChoice },
     lent?: LentKey,
+    within?: Transaction,
   ): Promise<Result<ConnectionDetail[]>> {
     // A custom API connection needs a definition, environment and pin.
     if (body.connectorId === CUSTOM_API_CONNECTOR_ID) {
@@ -2059,7 +2069,9 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
       stored.push(resolved.value.credentials ? check.value : null);
     }
 
-    return inWorkspace(actor, async (tx) => {
+    const write = <T>(run: (tx: Transaction) => Promise<T>) =>
+      inWorkspace(actor, run, within);
+    return write(async (tx) => {
       // A generated key moves into these connections: its pending row goes
       // in this commit, before anything is written.
       const consumed = await consumePending(tx, actor, pending);
@@ -2395,11 +2407,13 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
       });
     },
 
+    /** `within`: a transaction of the caller's to join (see inWorkspace). */
     async create(
       actor: Actor,
       body: CreateConnectionRequest,
+      within?: Transaction,
     ): Promise<Result<ConnectionDetail>> {
-      const created = await createConnections(actor, {
+      const request = {
         connectorId: body.connectorId,
         ...(body.credentials !== undefined
           ? { credentials: body.credentials }
@@ -2418,7 +2432,13 @@ export function createConnectionService(deps: ConnectionServiceDeps) {
               : {}),
           },
         ],
-      });
+      };
+      const created = await createConnections(
+        actor,
+        request,
+        undefined,
+        within,
+      );
       return created.ok ? ok(created.value[0]!) : created;
     },
 

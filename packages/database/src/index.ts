@@ -84,6 +84,25 @@ export type {
   SecurityRetentionPolicy,
 } from "./security-retention.js";
 export {
+  claimIdempotencyKey,
+  IDEMPOTENCY_KEY_RETENTION_HOURS,
+  IdempotencyKeyReusedError,
+  isIdempotencyKeyReused,
+  pruneIdempotencyKeys,
+  recordIdempotencyKey,
+  requestFingerprint,
+} from "./idempotency-keys.js";
+export type {
+  IdempotencyClaim,
+  IdempotencyKeyInput,
+  IdempotentRoute,
+} from "./idempotency-keys.js";
+export {
+  DEMO_CONNECTOR_ID,
+  findDemoContent,
+  lockDemoContent,
+} from "./demo-content.js";
+export {
   APP_REVIEW_LIMITS,
   APP_REVIEW_RETENTION,
   AppReviewStoreError,
@@ -461,7 +480,9 @@ export {
   enqueueWorkspacePurges,
   WORKSPACE_PURGE_JOB,
   type DeleteWorkspaceOutcome,
+  createWorkspaceWithKey,
   createWorkspaceWithOwner,
+  type KeyedCreate,
   deleteMembership,
   deleteProject,
   findMembership,

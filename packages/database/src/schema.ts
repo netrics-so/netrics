@@ -2197,6 +2197,54 @@ export const signedKeyPendingKeys = pgTable(
   ],
 );
 
+// Idempotency keys of create requests (#1363, #1370): a client sends
+// `Idempotency-Key` (a UUID it made) with POST /v1/workspaces or a project
+// create; the key, the route, a fingerprint of the request body (sha256 of
+// its canonical JSON) and the created resource's id are written in the
+// transaction that creates the resource. A repeat with the same key and
+// body answers the first result; another body is refused. One key per user
+// and route. A project create's row belongs to its workspace and its user
+// (RLS checks both); a workspace create's row has no workspace and belongs
+// to the user (RLS checks app.user_id). Rows are inserted and read, never
+// changed; the scheduler deletes them after 24 hours
+// (prune_idempotency_keys, migration 0116).
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    key: uuid("key").notNull(),
+    route: text("route").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    resourceId: uuid("resource_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id").references(() => workspaces.id, {
+      onDelete: "cascade",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.route, table.key] }),
+    check(
+      "idempotency_keys_route",
+      sql`${table.route} in ('workspaces.create', 'projects.create')`,
+    ),
+    // A workspace create has no workspace yet; a project create has one.
+    check(
+      "idempotency_keys_scope",
+      sql`(${table.route} = 'workspaces.create') = (${table.workspaceId} is null)`,
+    ),
+    check(
+      "idempotency_keys_fingerprint",
+      sql`${table.fingerprint} ~ '^[0-9a-f]{64}$'`,
+    ),
+    index("idempotency_keys_workspace_idx").on(table.workspaceId),
+    index("idempotency_keys_created_idx").on(table.createdAt),
+  ],
+);
+
 // Goals (ADR 0019 section 4, #335): a named target for one metric in a
 // period to date, shared by gauge widgets and later alert rules. The metric
 // binding is a widget's; a goal goes with its connection (cascade), like a

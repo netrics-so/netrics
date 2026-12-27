@@ -1,6 +1,6 @@
 "use client";
 
-import type { Project } from "@netrics/contracts";
+import { IDEMPOTENCY_KEY_REUSED, type Project } from "@netrics/contracts";
 import { Button } from "@netrics/ui/components/button";
 import { Field } from "@netrics/ui/components/field";
 import { Icon } from "@netrics/ui/components/icon";
@@ -24,6 +24,7 @@ import {
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 import { PROJECT_NAME_MAX, projectName } from "@/lib/projects";
+import { randomUuid } from "@/lib/uuid";
 
 /*
  * The project flyout of the Projects page (spec "Projects",
@@ -36,6 +37,9 @@ import { PROJECT_NAME_MAX, projectName } from "@/lib/projects";
  * is a notice and the list read again; a project gone meanwhile (404) or
  * a role that may no longer (403) is told by a notice and closes the
  * flyout; any other failure is the form's Banner, with the name kept.
+ * A create sends this opening's Idempotency-Key (#1370), made when the
+ * form mounts: Create pressed again after an answer that never came makes
+ * no second project; the server answers with the first one.
  */
 
 /** What the flyout shows: a new project, or the one renamed. */
@@ -81,6 +85,8 @@ function ProjectPanel({
     attempt: number;
   } | null>(null);
   const [pending, setPending] = useState(false);
+  // This opening's key: every create of it sends the same one.
+  const [key] = useState(randomUuid);
   // Saved, or found changed elsewhere: nothing is unsaved.
   const [settled, setSettled] = useState(false);
   const sending = useRef(false);
@@ -118,7 +124,7 @@ function ProjectPanel({
     setFailure(null);
     try {
       if (project === null) {
-        await createProject(workspaceId, checked.name);
+        await createProject(workspaceId, checked.name, key);
         notify({
           kind: "success",
           title: t("done.created", { name: checked.name }),
@@ -147,10 +153,15 @@ function ProjectPanel({
       } else {
         const message = apiErrorMessage(cause, locale);
         setFailure((last) => ({ message, attempt: (last?.attempt ?? 0) + 1 }));
-        // No answer (the connection dropped): the change may have landed,
-        // so the list behind the flyout is read again once it has closed
+        // No answer (the connection dropped), or a create under this key
+        // made with the name sent first: the change may have landed, so
+        // the list behind the flyout is read again once it has closed
         // (useRouteRefresh, #1378).
-        if (!(cause instanceof ApiError)) refreshRoute();
+        if (
+          !(cause instanceof ApiError) ||
+          cause.code === IDEMPOTENCY_KEY_REUSED
+        )
+          refreshRoute();
       }
     } finally {
       sending.current = false;
