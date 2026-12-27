@@ -10,8 +10,7 @@ import {
 import { studioEn } from "@/messages/studio/en";
 
 import { keyboardFocus, press, settle } from "../rail/test-dom";
-import { renderHook } from "../test-hook";
-import { FormatTabs, useTargetName } from "./format-tabs";
+import { FormatTabs } from "./format-tabs";
 
 // The stage head's format tabs (web UI redesign, stage 5, Task 11; spec
 // "Stage head"; ADR 0017 section 10, #283; from format-switcher.test.tsx
@@ -104,29 +103,6 @@ async function mount(
     locale,
   );
 }
-
-describe("format names", () => {
-  it('3:4 is named "Tablet"', async () => {
-    const en = await renderHook(useTargetName, undefined);
-    view = en;
-    expect(plain.map((status) => en.current()(status.target))).toEqual([
-      { name: "TV", ratio: "16:9" },
-      { name: "Portrait", ratio: "9:16" },
-      { name: "Ultra-wide", ratio: "21:9" },
-      { name: "Classic", ratio: "4:3" },
-      { name: "Tablet", ratio: "3:4" },
-      { name: "Phone", ratio: "Scroll view" },
-    ]);
-    await en.unmount();
-    const de = await renderHook(useTargetName, undefined, { locale: "de" });
-    view = de;
-    expect(de.current()("3x4")).toEqual({ name: "Tablet", ratio: "3:4" });
-    expect(de.current()("scroll")).toEqual({
-      name: "Smartphone",
-      ratio: "Scroll-Ansicht",
-    });
-  });
-});
 
 describe("the format tabs", () => {
   it("the primary is first and Phone last", async () => {

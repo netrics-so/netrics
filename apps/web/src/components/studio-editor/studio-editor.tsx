@@ -62,8 +62,8 @@ import { useStudioSave } from "./session/use-studio-save";
 import { useStudioShortcuts } from "./session/use-studio-shortcuts";
 import { useUnsavedWork } from "./session/use-unsaved-work";
 import { StageRegion } from "./stage/stage";
-import { useFormatView } from "./stage/use-format-view";
-import { useWidgetClipboard } from "./stage/use-widget-clipboard";
+import { useFormatView } from "./context/use-format-view";
+import { useWidgetClipboard } from "./context/use-widget-clipboard";
 import type { StudioThemes } from "./shared/studio-types";
 
 /**

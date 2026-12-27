@@ -18,8 +18,8 @@ import {
 import { useT } from "@/lib/i18n/client";
 import { draftSlidePages } from "@/lib/studio-preview";
 
-import type { StudioModel } from "../context/use-studio-model";
-import { useTargetName } from "./format-tabs";
+import type { StudioModel } from "./use-studio-model";
+import { useTargetName } from "../shared/use-target-name";
 import type { FormatPlacement } from "../shared/studio-types";
 
 /**

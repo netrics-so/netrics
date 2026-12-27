@@ -39,7 +39,7 @@ import { useRowLabel } from "../rail/slide-row";
 import type { UnsavedChip } from "../session/use-unsaved-work";
 import { useReviewMode } from "../session/use-review-mode";
 import { DeviceScreen, PreviewScreen } from "../shared/device-screen";
-import { useTargetName } from "../stage/format-tabs";
+import { useTargetName } from "../shared/use-target-name";
 import { StudioFilterBar } from "../stage/studio-filter-bar";
 import { slideTargetId } from "../shared/studio-targets";
 import { SlideSheet } from "./slide-sheet";

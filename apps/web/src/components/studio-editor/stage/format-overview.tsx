@@ -15,7 +15,7 @@ import {
 import type { PreviewContext } from "@/lib/studio-preview";
 
 import { PreviewScreen } from "../shared/device-screen";
-import { useTargetName } from "./format-tabs";
+import { useTargetName } from "../shared/use-target-name";
 import { PreviewFrame } from "./format-preview";
 
 /**

@@ -8,34 +8,13 @@ import { Tabs, TabsList, TabsTrigger } from "@netrics/ui/components/tabs";
 import { Tooltip } from "@netrics/ui/components/tooltip";
 import { SCREEN_FORMATS } from "@netrics/domain";
 
-import { useCallback } from "react";
-
 import { useT } from "@/lib/i18n/client";
 import {
-  formatRatio,
   type PreviewTarget,
   type TargetStatus,
 } from "@/lib/studio-formats";
 
-/**
- * "TV" and "16:9", or "Phone" and "Scroll view". The names come from the
- * one catalog New dashboard's format cards read too (`formatNames`,
- * #1220), so a format has one name everywhere.
- */
-export function useTargetName(): (target: PreviewTarget) => {
-  name: string;
-  ratio: string;
-} {
-  const name = useT("formatNames");
-  const t = useT("studio.formats");
-  return useCallback(
-    (target) => ({
-      name: name(target),
-      ratio: target === "scroll" ? t("scrollRatio") : formatRatio(target),
-    }),
-    [name, t],
-  );
-}
+import { useTargetName } from "../shared/use-target-name";
 
 /** A target's shape: its ratio, or the scroll view's page. */
 function Glyph({ target }: { target: PreviewTarget }) {

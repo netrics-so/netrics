@@ -23,8 +23,8 @@ import type {
   UnfinishedTexts,
 } from "../session/unfinished-texts";
 import type { StudioSession } from "../session/use-studio-save";
-import type { FormatView } from "../stage/use-format-view";
-import type { useWidgetClipboard } from "../stage/use-widget-clipboard";
+import type { FormatView } from "./use-format-view";
+import type { useWidgetClipboard } from "./use-widget-clipboard";
 import type { StudioThemes } from "../shared/studio-types";
 import type { StageHandle } from "./use-stage-handle";
 import type {
