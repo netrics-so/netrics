@@ -14,8 +14,7 @@ import type { RowsServerNamed } from "@/lib/studio-rows";
 import type { BindableTable } from "@/lib/studio-tables";
 
 import { renderHook } from "../test-hook";
-import type { WidgetPanelProps } from "./fields/widget-fields-props";
-import { useTypeChange } from "./use-type-change";
+import { useTypeChange, type TypeChangeInput } from "./use-type-change";
 
 // A widget's type change (web UI redesign, stage 5, Task 3): a rows type
 // waits for the server's check and the personal-field question; a newer
@@ -116,7 +115,7 @@ const actions: StudioAction[] = [];
 const props = (
   widget: DashboardWidget,
   dataFilters: DashboardDataFilter[] = [],
-): WidgetPanelProps => ({
+): TypeChangeInput => ({
   widget,
   workspaceId: ID(99),
   metrics: [],
@@ -128,7 +127,7 @@ const props = (
 });
 
 let hook: Awaited<ReturnType<typeof renderHook>> | null = null;
-async function mount(initial: WidgetPanelProps) {
+async function mount(initial: TypeChangeInput) {
   const view = await renderHook(useTypeChange, initial);
   hook = view as never;
   return view;

@@ -25,7 +25,6 @@ import {
 
 import { useDashboardData } from "@/components/studio/dashboard-data-provider";
 import { useT } from "@/lib/i18n/client";
-import type { StudioAction } from "@/lib/studio-document";
 import {
   stateBindingFor,
   stateFieldChoices,
@@ -34,6 +33,7 @@ import {
   withStateField,
 } from "@/lib/studio-state";
 
+import type { FamilyContext } from "../families/types";
 import { useNumberText } from "../use-number-text";
 import { FilterExclusions } from "./filter-exclusions";
 import { ModelField } from "./items-fields";
@@ -108,14 +108,13 @@ export function StateDataFields({
   onRetryModels,
   filters,
   dispatch,
+  updateOptions: options,
   workspaceId,
-}: {
-  widget: StateWidget;
+}: Pick<FamilyContext<"state">, "widget" | "dispatch" | "updateOptions"> & {
   models: readonly CatalogModel[];
   modelsFailed?: boolean;
   onRetryModels?: () => void;
   filters: DashboardDataFilter[];
-  dispatch: (action: StudioAction) => void;
   workspaceId: string;
 }) {
   const t = useT("studio.state"),
@@ -128,8 +127,6 @@ export function StateDataFields({
   );
   const setBinding = (binding: StateWidget["binding"]) =>
     dispatch({ type: "updateWidget", widgetId: widget.id, patch: { binding } });
-  const options = (patch: Partial<StateWidget["options"]>) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   /** Sets or clears an optional dimension. */
   const optional = (
     key: "changedAtDimensionId" | "rolledBackDimensionId",
@@ -314,16 +311,12 @@ function limitShown(widget: unknown): boolean {
 export function StateStyleFields({
   widget,
   slideId,
-  dispatch,
-}: {
-  widget: StateWidget;
+  updateOptions: options,
+}: Pick<FamilyContext<"state">, "widget" | "updateOptions"> & {
   slideId: string | null;
-  dispatch: (action: StudioAction) => void;
 }) {
   const t = useT("studio.state"),
     own = useT("studio.fields.state");
-  const options = (patch: Partial<StateWidget["options"]>) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   const limitId = `state-limit-${widget.id}`;
   const limit = useNumberText({
     key: `field:${widget.id}:stateLimit`,

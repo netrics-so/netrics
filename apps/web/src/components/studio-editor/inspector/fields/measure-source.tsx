@@ -49,7 +49,7 @@ type CatalogModel = PublishedModelCatalog["models"][number];
  * (spec "Per type", the measure rows; web UI redesign, stage 5, Task 15).
  */
 
-/** What a measure widget's fields read (from `WidgetPanelProps`). */
+/** What a measure widget's fields read (its family gives them). */
 export type MeasureFieldsProps = {
   models: readonly CatalogModel[];
   /** Tables the widget may bind instead (#947). */

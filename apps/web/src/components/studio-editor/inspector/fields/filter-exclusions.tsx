@@ -12,16 +12,14 @@ import type {
 } from "@netrics/domain";
 
 import { useT } from "@/lib/i18n/client";
-import type { WidgetPatch } from "@/lib/studio-document";
-
-import type { WidgetPanelProps } from "./widget-fields-props";
 
 /*
  * Which dashboard filters apply to a widget (spec "Per type": "Dashboard
  * filters"; web UI redesign, stage 5, Task 14): one component for every
  * family that keeps exclusions, so they cannot drift. The metric family,
- * compare, gauge and review keep them as `filterExclusions`; measures,
- * rows, items and state in their binding's `exclusions`. Task 15 built it
+ * compare, gauge and review keep them as `filterExclusions` (their
+ * family's group, `families/filter-exclusions.tsx`); measures, rows,
+ * items and state in their binding's `exclusions`. Task 15 built it
  * for measures (as `MeasureExclusions`); Task 14 moved it here and
  * deleted the old markup.
  */
@@ -98,44 +96,5 @@ export function FilterExclusions({
         );
       })}
     </FieldGroup>
-  );
-}
-
-/**
- * A widget's exclusions, wherever it keeps them: the metric family,
- * compare, gauge and review as `filterExclusions`; measures, rows, items
- * and state in their binding (the inspector's group "exclusions").
- */
-export function WidgetExclusions({ props }: { props: WidgetPanelProps }) {
-  const { widget, dispatch } = props;
-  const filters = props.dataFilters ?? [];
-  if ("binding" in widget && "exclusions" in widget.binding) {
-    const binding = widget.binding;
-    return (
-      <FilterExclusions
-        filters={filters}
-        exclusions={binding.exclusions}
-        onChange={(exclusions) =>
-          dispatch({
-            type: "updateWidget",
-            widgetId: widget.id,
-            patch: { binding: { ...binding, exclusions } } as WidgetPatch,
-          })
-        }
-      />
-    );
-  }
-  return (
-    <FilterExclusions
-      filters={filters}
-      exclusions={widget.filterExclusions ?? []}
-      onChange={(filterExclusions) =>
-        dispatch({
-          type: "updateWidget",
-          widgetId: widget.id,
-          patch: { filterExclusions },
-        })
-      }
-    />
   );
 }

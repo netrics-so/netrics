@@ -7,7 +7,34 @@ import { WIDGET_TYPES } from "@netrics/domain";
 import { useLocale } from "@/lib/i18n/client";
 import { convertWidget } from "@/lib/studio-inspector";
 import { reviewConnectionIds } from "../shared/review-connections";
-import type { WidgetPanelProps } from "./fields/widget-fields-props";
+import type {
+  DashboardWidget,
+  Goal,
+  PublishedModelCatalog,
+  WorkspaceMetric,
+} from "@netrics/contracts";
+import type { DashboardDataFilter } from "@netrics/domain";
+import type { StudioAction } from "@/lib/studio-document";
+import type { BindableTable } from "@/lib/studio-tables";
+import type { StudioConnection } from "@/lib/studio-widgets";
+import type { PickableImage } from "../shared/studio-types";
+
+/** What a type change reads: the widget and the Studio's lists. */
+export type TypeChangeInput = {
+  widget: DashboardWidget;
+  workspaceId: string;
+  metrics: readonly WorkspaceMetric[];
+  images: PickableImage[];
+  /** The workspace's goals (a type change to a gauge binds the first). */
+  goals?: readonly Goal[];
+  dispatch: (action: StudioAction) => void;
+  /** The workspace's connections (a latest review needs one with reviews). */
+  connections?: Readonly<Record<string, StudioConnection>>;
+  models?: PublishedModelCatalog["models"];
+  /** Tables a measure or rows widget may bind directly (#947). */
+  tables?: readonly BindableTable[];
+  dataFilters?: DashboardDataFilter[];
+};
 
 /**
  * A widget's type change (#948 review, #1022): the types offered and why
@@ -27,7 +54,7 @@ export function useTypeChange({
   tables,
   dataFilters,
   workspaceId,
-}: WidgetPanelProps) {
+}: TypeChangeInput) {
   const locale = useLocale();
   const context = {
     models,

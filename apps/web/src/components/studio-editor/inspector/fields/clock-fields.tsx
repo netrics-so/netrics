@@ -5,11 +5,9 @@ import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 import { Field } from "@netrics/ui/components/field";
 import { Switch } from "@netrics/ui/components/switch";
 
-import type { DashboardWidget } from "@netrics/contracts";
-
 import { useT } from "@/lib/i18n/client";
 
-import type { WidgetPanelProps } from "./widget-fields-props";
+import type { FamilyContext } from "../families/types";
 import { ZoneField } from "./zone-field";
 
 /*
@@ -19,13 +17,14 @@ import { ZoneField } from "./zone-field";
  * format, and Show time zone.
  */
 
-type ClockWidget = Extract<DashboardWidget, { type: "clock" }>;
-
 export function ClockDataFields({
   widget,
   timeZone,
-  dispatch,
-}: WidgetPanelProps & { widget: ClockWidget }) {
+  updateOptions,
+}: Pick<FamilyContext<"clock">, "widget" | "updateOptions"> & {
+  /** The workspace's time zone (clocks default to it). */
+  timeZone?: string | undefined;
+}) {
   const t = useT("studio.fields.clock");
   return (
     <ZoneField
@@ -34,13 +33,7 @@ export function ClockDataFields({
       noneLabel={t("viewerZone")}
       withWorkspace
       description={t("timeZoneHelp")}
-      onChange={(zone) =>
-        dispatch({
-          type: "updateWidgetOptions",
-          widgetId: widget.id,
-          patch: { timeZone: zone },
-        })
-      }
+      onChange={(zone) => updateOptions({ timeZone: zone })}
     />
   );
 }
@@ -48,11 +41,9 @@ export function ClockDataFields({
 /** A clock's Style: hours, the date and its format, the zone line. */
 export function ClockStyleFields({
   widget,
-  dispatch,
-}: Pick<WidgetPanelProps, "dispatch"> & { widget: ClockWidget }) {
+  updateOptions: options,
+}: Pick<FamilyContext<"clock">, "widget" | "updateOptions">) {
   const t = useT("studio.fields.clock");
-  const options = (patch: object) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   return (
     <>
       <SegmentedControl

@@ -123,9 +123,11 @@ export function InspectorRegion() {
       data-testid="studio-inspector"
       className="flex h-full min-h-0 flex-col"
     >
-      {widget ? (
+      {widget && slide ? (
+        // A selected widget is always on the selected slide.
         <WidgetInspector
           widget={widget}
+          slide={slide}
           tab={current.tab}
           removed={removed}
           onTab={(tab) => {

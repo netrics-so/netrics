@@ -19,6 +19,7 @@ import {
   queryByRole,
 } from "@/test/roles";
 
+import { optionsUpdater } from "../families/context";
 import { click, settle } from "../test-studio";
 import { StateDataFields, StateStyleFields } from "./state-fields";
 
@@ -78,12 +79,19 @@ const ui = (entry: StateWidget) => (
       models={models}
       filters={[]}
       dispatch={(action) => actions.push(action)}
+      updateOptions={optionsUpdater<"state">(
+        (action) => actions.push(action),
+        entry.id,
+      )}
       workspaceId="workspace"
     />
     <StateStyleFields
       widget={entry}
       slideId={null}
-      dispatch={(action) => actions.push(action)}
+      updateOptions={optionsUpdater<"state">(
+        (action) => actions.push(action),
+        entry.id,
+      )}
     />
   </>
 );

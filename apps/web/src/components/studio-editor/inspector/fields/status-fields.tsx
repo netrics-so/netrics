@@ -5,14 +5,14 @@ import { FieldGroup } from "@netrics/ui/components/field-group";
 import { RadioGroup } from "@netrics/ui/components/radio-group";
 import { Switch } from "@netrics/ui/components/switch";
 
-import type { DashboardWidget } from "@netrics/contracts";
 import { STATUS_MAX_CONNECTIONS } from "@netrics/domain";
 
 import { useEffect, useRef, useState } from "react";
 
 import { useLocale, useT } from "@/lib/i18n/client";
+import type { StudioConnection } from "@/lib/studio-widgets";
 
-import type { WidgetPanelProps } from "./widget-fields-props";
+import type { FamilyContext } from "../families/types";
 
 /*
  * A status board's fields (ADR 0019 section 7; spec "Per type"; web UI
@@ -23,17 +23,16 @@ import type { WidgetPanelProps } from "./widget-fields-props";
  * every source again (a board needs at least one). Style: Show age.
  */
 
-type StatusWidget = Extract<DashboardWidget, { type: "status" }>;
-
 export function StatusDataFields({
   widget,
   connections,
-  dispatch,
-}: WidgetPanelProps & { widget: StatusWidget }) {
+  updateOptions: options,
+}: Pick<FamilyContext<"status">, "widget" | "updateOptions"> & {
+  /** The workspace's connections, by id: the board's sources. */
+  connections?: Readonly<Record<string, StudioConnection>> | undefined;
+}) {
   const t = useT("studio.fields.status");
   const locale = useLocale();
-  const options = (patch: object) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   const all = Object.entries(connections ?? {}).sort(([, a], [, b]) =>
     a.name.localeCompare(b.name, locale),
   );
@@ -122,21 +121,15 @@ export function StatusDataFields({
 /** A status board's Style: Show age. */
 export function StatusStyleFields({
   widget,
-  dispatch,
-}: Pick<WidgetPanelProps, "dispatch"> & { widget: StatusWidget }) {
+  updateOptions,
+}: Pick<FamilyContext<"status">, "widget" | "updateOptions">) {
   const t = useT("studio.fields.status");
   return (
     <Switch
       label={t("showAge")}
       description={t("showAgeHelp")}
       checked={widget.options.showAge}
-      onCheckedChange={(showAge) =>
-        dispatch({
-          type: "updateWidgetOptions",
-          widgetId: widget.id,
-          patch: { showAge },
-        })
-      }
+      onCheckedChange={(showAge) => updateOptions({ showAge })}
     />
   );
 }

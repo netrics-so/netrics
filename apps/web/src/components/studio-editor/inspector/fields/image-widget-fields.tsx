@@ -2,13 +2,11 @@
 
 import { SegmentedControl } from "@netrics/ui/components/segmented-control";
 
-import type { DashboardWidget } from "@netrics/contracts";
-
 import { useT } from "@/lib/i18n/client";
 
 import { ImageField } from "../image-field";
 import { AlignControl } from "./text-fields";
-import type { WidgetPanelProps } from "./widget-fields-props";
+import type { FamilyContext } from "../families/types";
 
 /*
  * An image widget's fields (spec "Per type"; web UI redesign, stage 5,
@@ -18,12 +16,10 @@ import type { WidgetPanelProps } from "./widget-fields-props";
  * the library is replaced through Change. Style: Fit and Align.
  */
 
-type ImageWidget = Extract<DashboardWidget, { type: "image" }>;
-
 export function ImageWidgetDataFields({
   widget,
   dispatch,
-}: Pick<WidgetPanelProps, "dispatch"> & { widget: ImageWidget }) {
+}: Pick<FamilyContext<"image">, "widget" | "dispatch">) {
   const t = useT("studio.fields.image");
   return (
     <ImageField
@@ -45,11 +41,9 @@ export function ImageWidgetDataFields({
 /** An image's Style: Fit and Align. */
 export function ImageWidgetStyleFields({
   widget,
-  dispatch,
-}: Pick<WidgetPanelProps, "dispatch"> & { widget: ImageWidget }) {
+  updateOptions: options,
+}: Pick<FamilyContext<"image">, "widget" | "updateOptions">) {
   const t = useT("studio.fields.image");
-  const options = (patch: object) =>
-    dispatch({ type: "updateWidgetOptions", widgetId: widget.id, patch });
   return (
     <>
       <SegmentedControl

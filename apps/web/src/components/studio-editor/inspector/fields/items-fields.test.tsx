@@ -94,7 +94,11 @@ async function mount(
         dispatch={() => {}}
         workspaceId="workspace"
       />
-      <ItemsStyleFields widget={entry} slideId={null} dispatch={() => {}} />
+      <ItemsStyleFields
+        widget={entry}
+        slideId={null}
+        updateOptions={() => {}}
+      />
     </>,
     locale,
   );
