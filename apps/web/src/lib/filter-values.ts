@@ -5,10 +5,10 @@ import {
 } from "@netrics/domain";
 
 /*
- * Small helpers for a shared filter's values, for the Build area's scope
- * fields (components/build/use-filter-values.ts). The Studio's filter
- * input (components/studio/shared-filters.tsx) keeps its own copies of
- * these two until stage 5 rebuilds it; then it imports them from here.
+ * Small helpers for a shared filter's values: the one copy, for the Build
+ * area's scope fields (components/build/use-filter-values.ts), the filter
+ * bar and the Filters tab (components/filters/), and the dashboard
+ * surfaces (components/studio/shared-filters.tsx hands them on).
  */
 
 /**
