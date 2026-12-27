@@ -226,6 +226,35 @@ describe("ColorField", () => {
     );
   });
 
+  it("warning reaches its Field", async () => {
+    await mount(
+      <Controlled
+        description="The page behind every slide."
+        warning="3.4:1 on the background: hard to read on a TV."
+      />,
+    );
+    // Not invalid: the colour is usable.
+    expect(text().hasAttribute("aria-invalid")).toBe(false);
+    expect(picker()!.hasAttribute("aria-invalid")).toBe(false);
+    const describedBy = text().getAttribute("aria-describedby")!;
+    expect(picker()!.getAttribute("aria-describedby")).toBe(describedBy);
+    const line = document.getElementById(describedBy)!;
+    expect(line.textContent).toBe(
+      "3.4:1 on the background: hard to read on a TV.",
+    );
+    expect(
+      line
+        .querySelector('[data-slot="inline-message"]')!
+        .getAttribute("data-tone"),
+    ).toBe("warn");
+    // An unfinished text's message wins over the warning.
+    await setValue(text(), "#12");
+    expect(
+      document.getElementById(text().getAttribute("aria-describedby")!)!
+        .textContent,
+    ).toBe("Enter a colour as #rrggbb.");
+  });
+
   it("readOnly renders no colour input", async () => {
     await mount(<Controlled readOnly />);
     expect(picker()).toBeNull();

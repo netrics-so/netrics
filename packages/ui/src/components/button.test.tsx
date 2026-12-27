@@ -116,10 +116,9 @@ describe("Button", () => {
     expect(list).toContain("max-phone:after:min-h-11");
   });
 
-  it("is busy and disabled while loading, with a decorative spinner", () => {
+  it("is busy while loading, with a decorative spinner", () => {
     const html = render(<Button loading>Save</Button>);
     expect(html).toContain('aria-busy="true"');
-    expect(html).toMatch(/<button[^>]* disabled=""/);
     expect(html).toMatch(
       /<span[^>]*aria-hidden="true"[^>]*data-slot="spinner-mark"/,
     );
@@ -464,5 +463,112 @@ describe("mergeChildProps", () => {
     expect(document.querySelector('[data-testid="b"]')).toBe(first);
     expect(document.activeElement).toBe(first);
     expect(first.hasAttribute("aria-disabled")).toBe(false);
+  });
+});
+
+describe("A busy Button (loading)", () => {
+  const live = () =>
+    document.querySelector<HTMLElement>('[data-slot="button-busy-live"]');
+
+  it("a busy button keeps the focus while it saves", async () => {
+    const view = (loading: boolean) => (
+      <Button data-testid="save" loading={loading}>
+        Save
+      </Button>
+    );
+    const { rerender } = await mount(view(false));
+    const button = document.querySelector<HTMLElement>('[data-testid="save"]')!;
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    await rerender(view(true));
+    // The same element, still focused, while it is busy.
+    expect(document.querySelector('[data-testid="save"]')).toBe(button);
+    expect(document.activeElement).toBe(button);
+    // Not a disabled control, which a browser takes the focus from (jsdom
+    // does not), and it can take the focus again.
+    expect(button.matches(":disabled")).toBe(false);
+    button.blur();
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    await rerender(view(false));
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("a busy button ignores clicks, Enter and Space and does not submit its form", async () => {
+    const onClick = vi.fn();
+    const onSubmit = vi.fn((event: Event) => event.preventDefault());
+    await mount(
+      <form onSubmit={(event) => onSubmit(event.nativeEvent)}>
+        <input aria-label="Name" data-testid="name" />
+        <Button type="submit" loading onClick={onClick} data-testid="save">
+          Save
+        </Button>
+      </form>,
+    );
+    const save = document.querySelector<HTMLElement>('[data-testid="save"]')!;
+    await click(save);
+    save.focus();
+    const enter = await press("Enter", {}, save);
+    const space = await press(" ", {}, save);
+    // A browser activates a button by Enter's or Space's default action:
+    // both are cancelled.
+    expect(enter.defaultPrevented).toBe(true);
+    expect(space.defaultPrevented).toBe(true);
+    // Enter in a text field submits through the form's default button
+    // (implicit submission): jsdom does not, so the test clicks as the
+    // browser would after the key.
+    await press("Enter", {}, document.querySelector("[data-testid=name]"));
+    await click(save);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("a busy button is aria-disabled and aria-busy, without the disabled attribute", async () => {
+    await mount(
+      <Button loading disabled data-testid="save">
+        Save
+      </Button>,
+    );
+    const button = document.querySelector<HTMLElement>('[data-testid="save"]')!;
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(button.hasAttribute("disabled")).toBe(false);
+    // In the tab order: a keyboard user can stay on it.
+    expect(button.tabIndex).toBe(0);
+    // Its name stays its text: the spinner is decorative.
+    expect(button.textContent).toBe("Save");
+  });
+
+  it("the spinner's label is announced once per busy period", async () => {
+    const view = (loading: boolean, rest: Record<string, unknown> = {}) => (
+      <Button loading={loading} loadingLabel="Saving…" {...rest}>
+        Save
+      </Button>
+    );
+    const { rerender } = await mount(view(false));
+    // The live region is there before the first busy period, empty, and
+    // outside the button (its name stays "Save").
+    expect(live()).not.toBeNull();
+    expect(live()!.getAttribute("aria-live")).toBe("polite");
+    expect(live()!.textContent).toBe("");
+    expect(document.querySelector("button")!.textContent).toBe("Save");
+    await rerender(view(true));
+    expect(live()!.textContent).toBe("Saving…");
+    const first = live()!.firstElementChild;
+    // Re-rendered while still busy: the same node, so nothing is said again.
+    await rerender(view(true, { "data-x": "1" }));
+    expect(live()!.textContent).toBe("Saving…");
+    expect(live()!.firstElementChild).toBe(first);
+    await rerender(view(false));
+    expect(live()!.textContent).toBe("");
+    // A new busy period: a new node, announced again.
+    await rerender(view(true));
+    expect(live()!.textContent).toBe("Saving…");
+    expect(live()!.firstElementChild).not.toBe(first);
+  });
+
+  it("without loadingLabel there is no live region", async () => {
+    await mount(<Button loading>Save</Button>);
+    expect(live()).toBeNull();
   });
 });

@@ -7,6 +7,7 @@ import {
 } from "react";
 
 import { oneCallerElement } from "#lib/caller-element";
+import { BusyLive } from "#lib/busy-live";
 import { cn } from "#lib/cn";
 import { describedBy, withoutHandlers } from "#lib/disabled-reason";
 import { DisabledReason } from "#lib/disabled-reason-tooltip";
@@ -82,13 +83,15 @@ export type ButtonTone = "default" | "danger";
  * token value; the press scale is motion and stays off under reduced
  * motion. Disabled (the attribute) it takes no pointer events; disabled
  * with a reason (aria-disabled) it keeps them, for the reason's tooltip,
- * but neither hovers nor presses.
+ * but neither hovers nor presses. Busy (aria-disabled with aria-busy) it
+ * keeps its colours (no fade: it is working, not unavailable), takes no
+ * press and shows the progress cursor.
  */
 const BASE =
   "inline-flex max-w-full min-w-0 cursor-pointer items-center justify-center gap-2 rounded-full font-[560] whitespace-nowrap select-none " +
   "transition-[background-color,color,box-shadow,scale] duration-fast ease-standard " +
   "outline-none focus-visible:focus-ring motion-safe:not-aria-disabled:active:scale-[0.97] " +
-  "disabled:pointer-events-none not-aria-busy:disabled:opacity-45 aria-disabled:cursor-not-allowed not-aria-busy:aria-disabled:opacity-45";
+  "disabled:pointer-events-none not-aria-busy:disabled:opacity-45 not-aria-busy:aria-disabled:cursor-not-allowed aria-busy:cursor-progress not-aria-busy:aria-disabled:opacity-45";
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
@@ -128,8 +131,19 @@ export type ButtonProps = ComponentProps<"button"> & {
   size?: ButtonSize;
   /** An icon before the text. */
   icon?: IconName;
-  /** Busy: disabled, with a spinner in place of the icon. */
+  /**
+   * Busy (a save in flight): a spinner in place of the icon; it keeps the
+   * focus and stays in the tab order (aria-disabled and aria-busy, never
+   * the disabled attribute), and a click, Enter or Space runs nothing and
+   * submits nothing until it is done.
+   */
   loading?: boolean;
+  /**
+   * What it is busy with ("Saving…"), said once each time it becomes busy
+   * (a polite live region outside the button; its name stays its text).
+   * Without it the busy state is only aria-busy.
+   */
+  loadingLabel?: string;
   /**
    * Render the single child element (a link, say) with the button's look
    * instead of a <button>. It keeps its own semantics. Disabled or
@@ -195,6 +209,7 @@ export function Button({
   phoneTarget = "size",
   icon,
   loading = false,
+  loadingLabel,
   asChild = false,
   disabled,
   disabledReason,
@@ -214,6 +229,16 @@ export function Button({
   ) : icon ? (
     <Icon name={icon} size={size === "small" ? 14 : 16} />
   ) : null;
+  // The busy period's announcement, beside the control (portalled).
+  const withLive = (node: ReactNode) =>
+    loadingLabel ? (
+      <>
+        {node}
+        <BusyLive busy={loading} label={loadingLabel} />
+      </>
+    ) : (
+      node
+    );
   const shared = {
     "data-slot": "button",
     "data-variant": variant,
@@ -264,22 +289,37 @@ export function Button({
           {label(element.props.children)}
         </span>
       );
-      return reason ? (
-        <DisabledReason reason={reason} reasonId={reasonId}>
-          {span}
-        </DisabledReason>
-      ) : (
-        span
+      return withLive(
+        reason ? (
+          <DisabledReason reason={reason} reasonId={reasonId}>
+            {span}
+          </DisabledReason>
+        ) : (
+          span
+        ),
       );
     }
     const merged = mergeChildProps({ ...props, ...shared }, element.props);
     merged.className = classes;
-    return cloneElement(element, merged, glyph, label(element.props.children));
+    return withLive(
+      cloneElement(element, merged, glyph, label(element.props.children)),
+    );
   }
 
-  // One element whether or not it is disabled with a reason, so a button
-  // that becomes disabled (Save while saving) keeps the focus. The
-  // description's hidden text follows it (read, never shown).
+  // One element whether it is enabled, busy or disabled with a reason, so
+  // a button that becomes busy (Save while saving) or disabled with a
+  // reason keeps the focus. Busy, Base UI keeps it focusable
+  // (focusableWhenDisabled: aria-disabled, no disabled attribute) and
+  // refuses the press, its keys and the submit. Disabled with a reason,
+  // DisabledReason refuses them and shows the reason. The description's
+  // hidden text follows it (read, never shown).
+  const classes = buttonClassName({
+    variant,
+    tone,
+    size,
+    phoneTarget,
+    className,
+  });
   const control = (
     <DisabledReason
       reason={reason}
@@ -298,57 +338,43 @@ export function Button({
         ) : undefined
       }
     >
-      {reason ? (
-        <ButtonPrimitive
-          type="button"
-          {...withoutHandlers(props)}
-          {...shared}
-          // Not Base UI's disabled: it would swallow the press that shows
-          // the reason. aria-disabled, and DisabledReason neutralises it.
-          aria-disabled="true"
-          aria-describedby={describedBy(props["aria-describedby"], reasonId)}
-          className={buttonClassName({
-            variant,
-            tone,
-            size,
-            phoneTarget,
-            className,
-          })}
-        >
-          {glyph}
-          {label(children)}
-        </ButtonPrimitive>
-      ) : (
-        <ButtonPrimitive
-          type="button"
-          {...props}
-          {...shared}
-          aria-describedby={describedBy(
-            props["aria-describedby"],
-            description ? descriptionId : undefined,
-          )}
-          disabled={disabled || loading}
-          className={buttonClassName({
-            variant,
-            tone,
-            size,
-            phoneTarget,
-            className,
-          })}
-        >
-          {glyph}
-          {label(children)}
-        </ButtonPrimitive>
-      )}
+      <ButtonPrimitive
+        type="button"
+        {...(reason ? withoutHandlers(props) : props)}
+        {...shared}
+        {...(reason
+          ? {
+              // Not Base UI's disabled: it would swallow the press that
+              // shows the reason. aria-disabled, and DisabledReason
+              // neutralises it.
+              "aria-disabled": "true" as const,
+              "aria-describedby": describedBy(
+                props["aria-describedby"],
+                reasonId,
+              ),
+            }
+          : {
+              "aria-describedby": describedBy(
+                props["aria-describedby"],
+                description ? descriptionId : undefined,
+              ),
+              disabled: disabled || loading,
+              focusableWhenDisabled: loading,
+            })}
+        className={classes}
+      >
+        {glyph}
+        {label(children)}
+      </ButtonPrimitive>
     </DisabledReason>
   );
-  if (!description) return control;
-  return (
+  if (!description) return withLive(control);
+  return withLive(
     <>
       {control}
       <span id={descriptionId} hidden>
         {description}
       </span>
-    </>
+    </>,
   );
 }

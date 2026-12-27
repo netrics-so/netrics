@@ -58,6 +58,7 @@ const SECTIONS = [
   "editor-parts",
   "inspector",
   "inspector-controls",
+  "inline-message",
 ] as const;
 
 /**
@@ -73,6 +74,7 @@ const WITHOUT_WIDE: ReadonlySet<(typeof SECTIONS)[number]> = new Set([
   "editor-parts",
   "inspector",
   "inspector-controls",
+  "inline-message",
 ]);
 const SECTION_VARIANTS = (() => {
   const ids = new Set<string>();

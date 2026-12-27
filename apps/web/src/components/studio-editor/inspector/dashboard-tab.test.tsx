@@ -246,6 +246,16 @@ describe("the Dashboard tab", () => {
     expect(warn.level).toBe("warn");
     expect(accessibleDescription(accent())).toContain(warn.text);
     expect(accent().getAttribute("aria-invalid")).toBeNull();
+    // Drawn as a warning (#1443), not in the description's muted look.
+    const hintLine = document.getElementById(
+      accent().getAttribute("aria-describedby")!.split(" ").at(-1)!,
+    )!;
+    expect(hintLine.textContent).toBe(warn.text);
+    expect(
+      hintLine
+        .querySelector('[data-slot="inline-message"]')
+        ?.getAttribute("data-tone"),
+    ).toBe("warn");
     // "Use the theme's accent": no accent of its own, the theme's shown.
     await click(byRole("button", t.useThemeAccent, panel()));
     expect(accessibleDescription(accent())).toContain(t.accentTheme);

@@ -319,7 +319,9 @@ export function DashboardTab(): ReactElement {
                 ? { description: t("accentTheme") }
                 : hint.level === "fail"
                   ? { error: hint.text }
-                  : { description: hint.text })}
+                  : hint.level === "warn"
+                    ? { warning: hint.text }
+                    : { description: hint.text })}
               onValueChange={(accentColor) => update({ accentColor })}
               onTextChange={(text, colour) =>
                 hold(

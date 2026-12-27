@@ -126,7 +126,14 @@ export type FieldProps = {
    * or follows it with `keepDescription`.
    */
   error?: string;
-  /** The description stays beside an error (a count, a format). */
+  /**
+   * What is worth a look though the value is usable ("3.4:1 on the
+   * background: hard to read on a TV"): an InlineMessage in the warning
+   * tone, in the error's place and live line, describing the control,
+   * without aria-invalid. An error wins when both are set.
+   */
+  warning?: string;
+  /** The description stays beside an error or a warning (a count, a format). */
   keepDescription?: boolean;
   /** The error's language when it is not the page's (`lang` on its text). */
   errorLang?: string;
@@ -146,7 +153,8 @@ export type FieldProps = {
  *   the error while there is one. With both description and error, only the error
  *   is shown and linked (the mockup puts the error in the description); the
  *   error text should say how to fix the value.
- * - `aria-invalid="true"` while there is an error, else the child's own.
+ * - `aria-invalid="true"` while there is an error, else the child's own;
+ *   a `warning` describes the control in the error's place without it.
  *
  * The description and error lines come from useFieldMessages (field-message.tsx,
  * shared with RadioGroup and SegmentedControl): the error line is a polite
@@ -167,6 +175,7 @@ export function Field({
   actionsAfterControl = false,
   description,
   error,
+  warning,
   errorLang,
   keepDescription = false,
   children,
@@ -184,6 +193,7 @@ export function Field({
     {
       description,
       error,
+      warning,
       keepDescription,
       ...(errorLang ? { errorLang } : {}),
     },
@@ -210,7 +220,7 @@ export function Field({
         // error line is out of the flow, as in the column below).
         className={cn(
           "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1.5",
-          "*:data-[slot=field-description]:col-span-2 *:data-[slot=field-error]:col-span-2",
+          "*:data-[slot=field-description]:col-span-2 *:data-[slot=field-error]:col-span-2 *:data-[slot=field-warning]:col-span-2",
           className,
         )}
       >
