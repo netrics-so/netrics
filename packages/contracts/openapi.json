@@ -9380,6 +9380,19 @@
             }
           }
         },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "description": "A UUID the client makes once per form; a repeat with the same key and body answers the first result for 24 hours."
+          }
+        ],
         "security": [
           {
             "session": []
@@ -9533,6 +9546,48 @@
                   ],
                   "additionalProperties": false,
                   "description": "Forbidden: email_not_confirmed (the installation sends mail and the account's address is not confirmed yet)"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: workspace_not_found (a repeat under an Idempotency-Key whose workspace was deleted since, or which the caller left)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Not found: workspace_not_found (a repeat under an Idempotency-Key whose workspace was deleted since, or which the caller left)"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable: idempotency_key_reused (the Idempotency-Key was used for a request with another body)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Unprocessable: idempotency_key_reused (the Idempotency-Key was used for a request with another body)"
                 }
               }
             }
@@ -10938,12 +10993,18 @@
             }
           }
         },
-        "security": [
-          {
-            "session": []
-          }
-        ],
         "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "description": "A UUID the client makes once per form; a repeat with the same key and body answers the first result for 24 hours."
+          },
           {
             "schema": {
               "type": "string"
@@ -10951,6 +11012,11 @@
             "in": "path",
             "name": "workspaceId",
             "required": true
+          }
+        ],
+        "security": [
+          {
+            "session": []
           }
         ],
         "responses": {
@@ -11088,6 +11154,27 @@
                   ],
                   "additionalProperties": false,
                   "description": "Not found (also for workspaces the caller is not a member of)"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable: idempotency_key_reused (the Idempotency-Key was used for a request with another body)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Unprocessable: idempotency_key_reused (the Idempotency-Key was used for a request with another body)"
                 }
               }
             }

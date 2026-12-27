@@ -208,6 +208,43 @@ test("a refused creation on / is the block's Banner, with the focus and the name
   await expect(page).toHaveURL(`${ORIGIN}/`);
 });
 
+test("an answer lost after the server made the workspace: Create again goes on to it, never a second one (#1363)", async ({
+  page,
+}, testInfo) => {
+  const locale = testInfo.project.name as Locale;
+  await signUpThroughPage(page, locale, newAccount(locale));
+  const p = namePage(page, locale);
+  await hydrated(p.create);
+  const keys: (string | undefined)[] = [];
+  let lose = true;
+  await page.route("**/v1/workspaces", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    keys.push(route.request().headers()["idempotency-key"]);
+    if (!lose) return route.fallback();
+    // The request reaches the server, which makes the workspace; its
+    // answer never reaches the page.
+    lose = false;
+    await route.fetch();
+    await route.abort();
+  });
+  await p.name.fill("Lost answer");
+  await p.create.click();
+  await expect(p.banner).toHaveText(p.form.unreachable);
+  await p.create.click();
+  await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}$/);
+  // One form, one key, sent with both requests.
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(keys[1]).toBe(keys[0]);
+  const workspaceId = /\/workspaces\/([0-9a-f-]{36})$/.exec(page.url())![1]!;
+  const { workspaces } = (await (
+    await page.request.get("/v1/workspaces")
+  ).json()) as { workspaces: { id: string; name: string }[] };
+  expect(workspaces).toEqual([
+    expect.objectContaining({ id: workspaceId, name: "Lost answer" }),
+  ]);
+});
+
 test("an OAuth outcome without a workspace is the Banner; with one it is carried on", async ({
   page,
 }, testInfo) => {

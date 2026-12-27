@@ -12,7 +12,8 @@ import { errorResponseSchema } from "@netrics/contracts";
 
 // Error codes each route documents. Every session route can also answer 401
 // (added automatically), and workspace-scoped routes 404 for non-members.
-type ErrorStatus = 400 | 403 | 404 | 409 | 410 | 413 | 415 | 429 | 502 | 503;
+type ErrorStatus =
+  400 | 403 | 404 | 409 | 410 | 413 | 415 | 422 | 429 | 502 | 503;
 
 const ERROR_DESCRIPTIONS: Record<ErrorStatus | 401, string> = {
   400: "Invalid request",
@@ -23,6 +24,7 @@ const ERROR_DESCRIPTIONS: Record<ErrorStatus | 401, string> = {
   410: "No longer valid",
   413: "Request body too large",
   415: "Unsupported media type",
+  422: "Unprocessable request",
   429: "Too many requests; try again later",
   502: "Upstream failure",
   503: "Took too long; try again later",
@@ -36,6 +38,11 @@ export interface RouteDoc {
   tags: string[];
   body?: z.ZodType;
   querystring?: z.ZodType;
+  /**
+   * Request headers the route reads (names lower-case). Validated like the
+   * body; headers it does not name pass through untouched.
+   */
+  headers?: z.ZodType;
   /** Success response; omit for 204 No Content. */
   response?: z.ZodType;
   /** The success status of `response`: 200 (default) or 201 Created. */
@@ -77,7 +84,7 @@ export function routeSchema(doc: RouteDoc) {
   if (doc.device) {
     errors.add(429);
   }
-  if (doc.body || doc.querystring) {
+  if (doc.body || doc.querystring || doc.headers) {
     errors.add(400);
   }
   const response: Record<number, z.ZodType> = doc.response
@@ -108,6 +115,7 @@ export function routeSchema(doc: RouteDoc) {
     tags: doc.tags,
     ...(doc.body ? { body: doc.body } : {}),
     ...(doc.querystring ? { querystring: doc.querystring } : {}),
+    ...(doc.headers ? { headers: doc.headers } : {}),
     response,
     ...(doc.public ? {} : { security: securityFor(doc) }),
   };

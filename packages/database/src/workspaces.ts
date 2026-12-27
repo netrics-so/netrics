@@ -1,7 +1,12 @@
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import type { Db, Transaction } from "./context.js";
 import { createWorkspaceInTransaction, hasSqlstate } from "./context.js";
+import {
+  claimIdempotencyKey,
+  recordIdempotencyKey,
+} from "./idempotency-keys.js";
 import * as schema from "./schema.js";
 
 export type Membership = typeof schema.memberships.$inferSelect;
@@ -61,20 +66,64 @@ export async function createWorkspaceWithOwner(
   db: Db,
   input: { name: string; ownerUserId: string; timeZone?: string },
 ): Promise<Workspace> {
+  return db.transaction((tx) => createWorkspaceWithOwnerIn(tx, input));
+}
+
+async function createWorkspaceWithOwnerIn(
+  tx: Transaction,
+  input: { name: string; ownerUserId: string; timeZone?: string },
+): Promise<Workspace> {
+  const workspaceId = await createWorkspaceInTransaction(tx, input);
+  await insertAuditEvent(tx, {
+    workspaceId,
+    actorUserId: input.ownerUserId,
+    action: "workspace.created",
+    target: workspaceId,
+    metadata: { name: input.name },
+  });
+  const workspace = await findWorkspace(tx, workspaceId);
+  if (!workspace) {
+    throw new Error("create_workspace left no readable workspace row");
+  }
+  return workspace;
+}
+
+/** A create under an idempotency key: made now, made before, or refused. */
+export type KeyedCreate<T> =
+  | { kind: "created"; value: T }
+  | { kind: "repeat"; resourceId: string }
+  | { kind: "reused" };
+
+/**
+ * createWorkspaceWithOwner under an idempotency key (#1363): the key is
+ * claimed, the workspace made and the key recorded in one transaction.
+ * The transaction has no tenant context of its own (create_workspace()
+ * adopts the new workspace as app.workspace_id only after it inserts the
+ * row), so the creator is set as app.user_id first: the key row has no
+ * workspace and is read and written under the user-scoped policy.
+ */
+export async function createWorkspaceWithKey(
+  db: Db,
+  input: { name: string; ownerUserId: string; timeZone?: string },
+  idempotency: { key: string; fingerprint: string },
+): Promise<KeyedCreate<Workspace>> {
+  const ownerUserId = z.uuid().parse(input.ownerUserId);
+  const keyInput = {
+    key: idempotency.key,
+    fingerprint: idempotency.fingerprint,
+    route: "workspaces.create" as const,
+    userId: ownerUserId,
+    workspaceId: null,
+  };
   return db.transaction(async (tx) => {
-    const workspaceId = await createWorkspaceInTransaction(tx, input);
-    await insertAuditEvent(tx, {
-      workspaceId,
-      actorUserId: input.ownerUserId,
-      action: "workspace.created",
-      target: workspaceId,
-      metadata: { name: input.name },
-    });
-    const workspace = await findWorkspace(tx, workspaceId);
-    if (!workspace) {
-      throw new Error("create_workspace left no readable workspace row");
-    }
-    return workspace;
+    await tx.execute(
+      sql`select set_config('app.user_id', ${ownerUserId}, true)`,
+    );
+    const claim = await claimIdempotencyKey(tx, keyInput);
+    if (claim.kind !== "new") return claim;
+    const workspace = await createWorkspaceWithOwnerIn(tx, input);
+    await recordIdempotencyKey(tx, { ...keyInput, resourceId: workspace.id });
+    return { kind: "created", value: workspace };
   });
 }
 

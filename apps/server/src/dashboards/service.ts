@@ -2121,9 +2121,18 @@ export function createDashboardService(deps: {
   // What product scopes resolve with (#777), as the Studio's route and
   // the device payload resolve them.
   const inputs: ProductScopeInputs = { policy: deps.policy, now: deps.now };
-  const inWorkspace = <T>(actor: Actor, run: (tx: Transaction) => Promise<T>) =>
+  /**
+   * `within`: a transaction of the caller's that the work joins (as a
+   * savepoint) instead of a transaction of its own (the demo content,
+   * #1397).
+   */
+  const inWorkspace = <T>(
+    actor: Actor,
+    run: (tx: Transaction) => Promise<T>,
+    within?: Transaction,
+  ) =>
     withWorkspace(
-      deps.db,
+      within ?? deps.db,
       { workspaceId: actor.workspaceId, userId: actor.callerId },
       run,
     );
@@ -2136,9 +2145,10 @@ export function createDashboardService(deps: {
   const writeInWorkspace = async (
     actor: Actor,
     run: (tx: Transaction) => Promise<Result<DashboardView>>,
+    within?: Transaction,
   ): Promise<Result<DashboardView>> => {
     try {
-      return await inWorkspace(actor, run);
+      return await inWorkspace(actor, run, within);
     } catch (error) {
       if (isImageReferenceError(error)) {
         return fail<DashboardView>(400, "image_not_found");
@@ -2184,8 +2194,12 @@ export function createDashboardService(deps: {
       });
     },
 
-    create(actor: Actor, body: CreateDashboardRequest) {
-      return writeInWorkspace(actor, async (tx) => {
+    /** `within`: a transaction of the caller's to join (see inWorkspace). */
+    create(actor: Actor, body: CreateDashboardRequest, within?: Transaction) {
+      const write = (
+        run: (tx: Transaction) => Promise<Result<DashboardView>>,
+      ) => writeInWorkspace(actor, run, within);
+      return write(async (tx) => {
         if (!(await checkProject(tx, actor.workspaceId, body.projectId))) {
           return fail<DashboardView>(404, "project_not_found");
         }

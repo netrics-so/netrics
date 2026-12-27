@@ -33,11 +33,9 @@ vi.mock("@/lib/notify/notify-provider", async (original) => ({
 }));
 
 const createWorkspace = vi.fn();
-const listWorkspacesInBrowser = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   createWorkspace: (...args: unknown[]) => createWorkspace(...args) as unknown,
-  listWorkspacesInBrowser: () => listWorkspacesInBrowser() as unknown,
 }));
 
 const { ApiError } = await import("@/lib/api");
@@ -101,8 +99,6 @@ beforeEach(() => {
   assign.mockReset();
   push.mockReset();
   notify.mockReset();
-  listWorkspacesInBrowser.mockReset();
-  listWorkspacesInBrowser.mockResolvedValue({ workspaces: [] });
   Object.defineProperty(window, "location", {
     configurable: true,
     value: { ...realLocation, assign, pathname: "/workspaces/w1", search: "" },
@@ -203,19 +199,26 @@ describe("NewWorkspaceFlyout", () => {
     await open();
     await typeInto(nameInput(), "Acme");
     await submit();
-    expect(createWorkspace).toHaveBeenCalledWith("Acme", true);
+    expect(createWorkspace).toHaveBeenCalledWith(
+      "Acme",
+      true,
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    );
     expect(assign).toHaveBeenCalledExactlyOnceWith(`/workspaces/${ID}`);
     // Clean by then: nothing asks on the way out.
     expect(question()).toBeNull();
   });
 
   it("a retry with another name adopts the workspace a lost request made: a notice names it", async () => {
-    const MADE = { id: ID, name: "Acme", role: "owner", activeProjectId: null };
-    createWorkspace.mockRejectedValueOnce(new ApiError(502, "api_unreachable"));
-    listWorkspacesInBrowser
-      .mockResolvedValueOnce({ workspaces: [] })
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce({ workspaces: [MADE] });
+    createWorkspace
+      .mockRejectedValueOnce(new ApiError(502, "api_unreachable"))
+      // The key was recorded with the first name (#1363) …
+      .mockRejectedValueOnce(new ApiError(422, "idempotency_key_reused"))
+      // … which the server answers with the workspace it made.
+      .mockResolvedValueOnce({
+        workspace: { id: ID, name: "Acme" },
+        demoDashboardId: null,
+      });
     await mount();
     await open();
     await typeInto(nameInput(), "Acme");
@@ -223,7 +226,11 @@ describe("NewWorkspaceFlyout", () => {
     expect(assign).not.toHaveBeenCalled();
     await typeInto(nameInput(), "Beta");
     await submit();
-    expect(createWorkspace).toHaveBeenCalledTimes(1);
+    expect(createWorkspace.mock.calls.map((call) => call[0])).toEqual([
+      "Acme",
+      "Beta",
+      "Acme",
+    ]);
     // Inside the app, so the notice is seen on the Overview.
     expect(push).toHaveBeenCalledExactlyOnceWith(`/workspaces/${ID}`);
     expect(assign).not.toHaveBeenCalled();
@@ -232,6 +239,27 @@ describe("NewWorkspaceFlyout", () => {
       title: form.adopted.replace("{name}", "Acme"),
     });
     expect(question()).toBeNull();
+  });
+
+  it("sends one key per opening: the same on a retry, a new one after reopening", async () => {
+    createWorkspace
+      .mockRejectedValueOnce(new ApiError(500, "internal_error"))
+      .mockRejectedValueOnce(new ApiError(500, "internal_error"))
+      .mockRejectedValueOnce(new ApiError(500, "internal_error"));
+    await mount();
+    await open();
+    await typeInto(nameInput(), "Acme");
+    await submit();
+    await submit();
+    await press(button(common.cancel, flyout()!));
+    await press(button(common.discard, question()!));
+    await open();
+    await typeInto(nameInput(), "Acme");
+    await submit();
+    const keys = createWorkspace.mock.calls.map((call) => call[2] as string);
+    expect(keys).toHaveLength(3);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
   });
 
   it("403 email_not_confirmed goes to /?new=1 with a full load", async () => {

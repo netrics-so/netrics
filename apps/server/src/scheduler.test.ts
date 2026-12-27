@@ -572,6 +572,56 @@ describe("createScheduler loop", () => {
     }
   });
 
+  it("prunes idempotency keys older than 24 hours and logs only their count", async () => {
+    const now = new Date("2031-03-15T12:00:00.000Z");
+    const admin = createRawSqlClient(testDb.adminUrl, { max: 1 });
+    const lines: string[] = [];
+    const logger = pino(
+      { level: "info" },
+      { write: (line: string) => void lines.push(line) },
+    );
+    const oldKey = "6a1f3a52-3c55-4bd1-9a3c-0b7f6f0e2a11";
+    const recentKey = "8d0e6a3b-55a1-4c6e-8f3e-2b9c1d4e5f60";
+    const fingerprint = "a".repeat(64);
+    try {
+      const [user] = await admin`
+        select id from users where email = 'scheduler@example.com'`;
+      await admin`
+        insert into idempotency_keys
+          (key, route, fingerprint, resource_id, user_id, workspace_id, created_at)
+        values
+          (${oldKey}, 'workspaces.create', ${fingerprint}, gen_random_uuid(),
+           ${user!.id as string}, null, '2031-03-14T11:00:00Z'),
+          (${recentKey}, 'projects.create', ${fingerprint}, gen_random_uuid(),
+           ${user!.id as string}, ${workspaceId}, '2031-03-14T13:00:00Z')`;
+      const scheduler = createScheduler({
+        schedulerDb,
+        pollMs: 50,
+        schedulerId: "scheduler-idempotency-prune-test",
+        now: () => now,
+        logger,
+      });
+      scheduler.start();
+      try {
+        await waitFor(async () =>
+          lines.some((line) => line.includes('"pruned idempotency keys"')),
+        );
+      } finally {
+        await scheduler.stop();
+      }
+      const line = lines.find((l) => l.includes('"pruned idempotency keys"'));
+      expect(JSON.parse(line!)).toMatchObject({ idempotencyKeysDeleted: 1 });
+      expect(line).not.toContain(oldKey);
+      const rows = await admin`
+        select key from idempotency_keys
+        where key in (${oldKey}, ${recentKey})`;
+      expect(rows.map((row) => row.key)).toEqual([recentKey]);
+    } finally {
+      await admin`delete from idempotency_keys`;
+      await admin.end({ timeout: 5 }).catch(() => undefined);
+    }
+  });
+
   it("prunes review text older than 90 days by its clock (ADR 0019 §11)", async () => {
     const now = new Date("2031-03-15T12:00:00.000Z");
     const admin = createRawSqlClient(testDb.adminUrl, { max: 1 });

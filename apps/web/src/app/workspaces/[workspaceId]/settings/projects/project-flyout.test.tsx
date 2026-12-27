@@ -34,6 +34,7 @@ vi.mock("@/lib/notify/notify-provider", async (original) => ({
 }));
 
 const t = settingsEn.projectsPage;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const WORKSPACE = "00000000-0000-4000-8000-000000000001";
 const apps: Project = {
   id: "00000000-0000-4000-8000-0000000000aa",
@@ -105,7 +106,11 @@ describe("ProjectFlyout", () => {
     expect(button(t.flyout.create)).toBeDefined();
     await typeInto(field(), "  Mobile apps  ");
     await submit();
-    expect(createProject).toHaveBeenCalledWith(WORKSPACE, "Mobile apps");
+    expect(createProject).toHaveBeenCalledWith(
+      WORKSPACE,
+      "Mobile apps",
+      expect.stringMatching(UUID),
+    );
     expect(notify).toHaveBeenCalledWith({
       kind: "success",
       title: "Created Mobile apps.",
@@ -204,5 +209,53 @@ describe("ProjectFlyout", () => {
     ).not.toBeNull();
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(field().value).toBe("Mobile apps");
+  });
+
+  it("the form sends one key per instance and the same key on a retry (#1370)", async () => {
+    createProject
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ project: apps });
+    await open("new");
+    await typeInto(field(), "Mobile apps");
+    await submit();
+    await submit();
+    const [first, retry] = createProject.mock.calls.map(
+      (call) => call[2] as string,
+    );
+    expect(first).toMatch(UUID);
+    expect(retry).toBe(first);
+  });
+
+  it("a new form instance sends a new key", async () => {
+    createProject.mockResolvedValue({ project: apps });
+    await open("new");
+    await typeInto(field(), "Mobile apps");
+    await submit();
+    await unmount?.();
+    await open("new");
+    await typeInto(field(), "Mobile apps");
+    await submit();
+    const [first, second] = createProject.mock.calls.map(
+      (call) => call[2] as string,
+    );
+    expect(second).toMatch(UUID);
+    expect(second).not.toBe(first);
+  });
+
+  it("the key refused (another name after a lost answer): the catalog's words, and the list is read again", async () => {
+    createProject
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce(new ApiError(422, "idempotency_key_reused"));
+    await open("new");
+    await typeInto(field(), "Mobile apps");
+    await submit();
+    await typeInto(field(), "Web apps");
+    await submit();
+    expect(
+      flyout().querySelector('[data-testid="form-failure"]')?.textContent,
+    ).toContain(
+      "This was already created with the values you sent first. Reload the page to see it.",
+    );
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 });

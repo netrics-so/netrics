@@ -25,6 +25,8 @@ import {
   pruneCustomApiItemImages,
   CUSTOM_API_IMAGE_GRACE_DAYS,
   pruneSecurityRecords,
+  pruneIdempotencyKeys,
+  IDEMPOTENCY_KEY_RETENTION_HOURS,
   SECURITY_RETENTION,
   type AppReviewRetentionPolicy,
   type Database,
@@ -294,6 +296,19 @@ export function createScheduler(deps: SchedulerDeps): SchedulerHandle {
       );
       if (Object.values(security).some((count) => count > 0)) {
         logger.info(security, "pruned security records");
+      }
+    });
+    // Idempotency keys of creates (#1363, #1370) after 24 hours
+    // (IDEMPOTENCY_KEY_RETENTION_HOURS). Counts only in the log.
+    await runTask("idempotency_keys", async () => {
+      const idempotencyKeysDeleted = await pruneIdempotencyKeys(
+        schedulerDb,
+        now(),
+        IDEMPOTENCY_KEY_RETENTION_HOURS,
+        (deps.retention ?? DEFAULT_RETENTION).batch,
+      );
+      if (idempotencyKeysDeleted > 0) {
+        logger.info({ idempotencyKeysDeleted }, "pruned idempotency keys");
       }
     });
     // Removed screens 90 days after they were revoked, with their pairings

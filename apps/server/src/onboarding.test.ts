@@ -278,6 +278,137 @@ describe("workspace onboarding", () => {
       });
     });
 
+    it("two concurrent demo requests make one demo; the second answers with it", async () => {
+      const created = await createWorkspace(app, cookie, {});
+      const { workspace } = createWorkspaceResponseSchema.parse(created.json());
+      const [one, two] = await Promise.all([
+        addDemo(app, cookie, workspace.id),
+        addDemo(app, cookie, workspace.id),
+      ]);
+      expect([one.statusCode, two.statusCode]).toEqual([200, 200]);
+      const first = addDemoContentResponseSchema.parse(one.json());
+      expect(first.demoDashboardId).not.toBeNull();
+      expect(addDemoContentResponseSchema.parse(two.json())).toEqual(first);
+      expect(await counts(workspace.id)).toEqual({
+        connections: 1,
+        dashboards: 1,
+      });
+      // Later, once more: the same demo, nothing added.
+      const later = await addDemo(app, cookie, workspace.id);
+      expect(addDemoContentResponseSchema.parse(later.json())).toEqual(first);
+      expect(await counts(workspace.id)).toEqual({
+        connections: 1,
+        dashboards: 1,
+      });
+    });
+
+    it("a workspace created with the demo answers its demo, not a second one", async () => {
+      const created = await createWorkspace(app, cookie, { withDemo: true });
+      const { workspace, demoDashboardId } =
+        createWorkspaceResponseSchema.parse(created.json());
+      expect(demoDashboardId).not.toBeNull();
+      const again = await addDemo(app, cookie, workspace.id);
+      expect(addDemoContentResponseSchema.parse(again.json())).toEqual({
+        demoDashboardId,
+      });
+      expect(await counts(workspace.id)).toEqual({
+        connections: 1,
+        dashboards: 1,
+      });
+    });
+
+    /** An app whose first demo add waits for `release` (or fails). */
+    async function heldApp(first: "hold" | "fail") {
+      let reached!: () => void;
+      const atDemo = new Promise<void>((resolve) => (reached = resolve));
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let calls = 0;
+      const authService = createAuthService(config, db, {
+        logger: pino({ level: "silent" }),
+      });
+      const target = await buildApp(config, {
+        db,
+        authService,
+        checkDb: async () => true,
+        wrapDemoContent: (built) => ({
+          add: async (actor) => {
+            calls += 1;
+            if (calls === 1) {
+              // Its workspace and key are committed by now.
+              reached();
+              if (first === "fail") throw new Error("request ended");
+              await released;
+            }
+            return built.add(actor);
+          },
+        }),
+      });
+      return { target, atDemo, release };
+    }
+
+    function keyedCreate(target: FastifyInstance, key: string, name: string) {
+      return target.inject({
+        method: "POST",
+        url: "/v1/workspaces",
+        headers: { cookie, "idempotency-key": key },
+        payload: { name, withDemo: true },
+      });
+    }
+
+    it("a repeat while the first request is between its workspace and its demo answers the same demo (#1363)", async () => {
+      const { target, atDemo, release } = await heldApp("hold");
+      try {
+        const key = "0b8e0f4e-7a51-4d0c-9a6b-3f2e1d0c9b8a";
+        const firstResponse = keyedCreate(target, key, "Held demo");
+        await atDemo;
+        const repeat = await keyedCreate(target, key, "Held demo");
+        expect(repeat.statusCode).toBe(200);
+        const again = createWorkspaceResponseSchema.parse(repeat.json());
+        expect(again.demoDashboardId).not.toBeNull();
+        release();
+        const first = await firstResponse;
+        expect(first.statusCode).toBe(200);
+        expect(createWorkspaceResponseSchema.parse(first.json())).toEqual(
+          again,
+        );
+        expect(await counts(again.workspace.id)).toEqual({
+          connections: 1,
+          dashboards: 1,
+        });
+      } finally {
+        release();
+        await target.close();
+      }
+    });
+
+    it("a repeat after the first request ended before its demo adds the demo and answers it (#1363)", async () => {
+      const { target } = await heldApp("fail");
+      try {
+        const key = "5d7c2a10-9b3e-4f6a-8c1d-2e4f6a8b0c13";
+        const first = await keyedCreate(target, key, "Ended demo");
+        expect(first.statusCode).toBe(200);
+        const made = createWorkspaceResponseSchema.parse(first.json());
+        // The workspace exists with its key; its demo was never added.
+        expect(made.demoDashboardId).toBeNull();
+        expect(await counts(made.workspace.id)).toEqual({
+          connections: 0,
+          dashboards: 0,
+        });
+        const repeat = await keyedCreate(target, key, "Ended demo");
+        expect(repeat.statusCode).toBe(200);
+        const again = createWorkspaceResponseSchema.parse(repeat.json());
+        expect(again.workspace).toEqual(made.workspace);
+        expect(again.demoDashboardId).not.toBeNull();
+        expect(await counts(made.workspace.id)).toEqual({
+          connections: 1,
+          dashboards: 1,
+        });
+      } finally {
+        await target.close();
+      }
+    });
+
     it("refuses another workspace's members and viewers", async () => {
       const created = await createWorkspace(app, cookie, {});
       const { workspace } = createWorkspaceResponseSchema.parse(created.json());

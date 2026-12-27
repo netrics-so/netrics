@@ -11,7 +11,9 @@ import { useNewWorkspace, type NewWorkspace } from "./use-new-workspace";
  * The new workspace's form state and its one request (spec "Name your
  * workspace", "New workspace"): the demo box, the name's limits, one
  * request at a time, and what each refusal of POST /v1/workspaces does
- * (Review Focus 2: a stale form that meets 403 email_not_confirmed).
+ * (Review Focus 2: a stale form that meets 403 email_not_confirmed). A
+ * lost answer is the server's to settle (#1363): every request of a form
+ * sends the form's one Idempotency-Key.
  */
 
 const refresh = vi.fn();
@@ -20,24 +22,16 @@ vi.mock("next/navigation", () => ({
 }));
 
 const createWorkspace = vi.fn();
-const listWorkspacesInBrowser = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   createWorkspace: (...args: unknown[]) => createWorkspace(...args) as unknown,
-  listWorkspacesInBrowser: (...args: unknown[]) =>
-    listWorkspacesInBrowser(...args) as unknown,
 }));
 
 const { ApiError } = await import("@/lib/api");
 
 const t = workspaceEn.workspace.newWorkspace;
-/** A workspace the person had before, named as the new one will be. */
-const OLD = {
-  id: "00000000-0000-4000-8000-0000000000b1",
-  name: "Acme",
-  role: "owner",
-  activeProjectId: null,
-};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const REUSED = () => new ApiError(422, "idempotency_key_reused");
 const CREATED = {
   workspace: { id: "00000000-0000-4000-8000-0000000000a1", name: "Acme" },
   demoDashboardId: null,
@@ -68,8 +62,6 @@ beforeEach(() => {
   refresh.mockReset();
   createWorkspace.mockReset();
   createWorkspace.mockResolvedValue(CREATED);
-  listWorkspacesInBrowser.mockReset();
-  listWorkspacesInBrowser.mockResolvedValue({ workspaces: [OLD] });
 });
 afterEach(async () => {
   await unmount?.();
@@ -85,7 +77,11 @@ describe("useNewWorkspace", () => {
     expect(form.dirty).toBe(true);
     expect(await submit()).toEqual({ workspaceId: CREATED.workspace.id });
     // Trimmed, with the box as it is.
-    expect(createWorkspace).toHaveBeenCalledWith("Acme", true);
+    expect(createWorkspace).toHaveBeenCalledWith(
+      "Acme",
+      true,
+      expect.stringMatching(UUID),
+    );
     // Pending stays on: the caller leaves for the new workspace.
     expect(form.pending).toBe(true);
   });
@@ -96,7 +92,11 @@ describe("useNewWorkspace", () => {
     expect(form.dirty).toBe(true);
     await type("Acme");
     await submit();
-    expect(createWorkspace).toHaveBeenCalledWith("Acme", false);
+    expect(createWorkspace).toHaveBeenCalledWith(
+      "Acme",
+      false,
+      expect.stringMatching(UUID),
+    );
   });
 
   it("a name of spaces is the field's error and sends nothing", async () => {
@@ -122,7 +122,11 @@ describe("useNewWorkspace", () => {
     // 100 after trimming is fine (the server trims too).
     await type(` ${"x".repeat(100)} `);
     await submit();
-    expect(createWorkspace).toHaveBeenCalledWith("x".repeat(100), true);
+    expect(createWorkspace).toHaveBeenCalledWith(
+      "x".repeat(100),
+      true,
+      expect.stringMatching(UUID),
+    );
   });
 
   it("a double submit sends one request", async () => {
@@ -238,196 +242,168 @@ describe("useNewWorkspace", () => {
     expect(form.error).toBe(t.failed);
   });
 
-  it("an unreadable answer after the server made it goes on to that workspace, without a second request", async () => {
-    // The answer fails to parse, but the workspace exists.
-    createWorkspace.mockRejectedValueOnce(new SyntaxError("bad json"));
-    listWorkspacesInBrowser
-      .mockResolvedValueOnce({ workspaces: [OLD] })
-      .mockResolvedValueOnce({
-        workspaces: [OLD, { ...OLD, id: CREATED.workspace.id }],
-      });
+  /** The key of each request sent so far. */
+  const keysSent = () =>
+    createWorkspace.mock.calls.map((call) => call[2] as string);
+
+  it("the form sends one key per instance and the same key on a retry", async () => {
+    createWorkspace
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce(new ApiError(502, "api_unreachable"))
+      .mockRejectedValueOnce(new SyntaxError("bad json"));
     await mount();
     await type("Acme");
-    // An older workspace with the same name is not taken for the new one.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect(await submit()).toBeNull();
+    }
+    // The server answers the retry with the workspace made first.
     expect(await submit()).toEqual({ workspaceId: CREATED.workspace.id });
-    expect(createWorkspace).toHaveBeenCalledTimes(1);
-    expect(form.error).toBeNull();
+    const keys = keysSent();
+    expect(keys).toHaveLength(4);
+    expect(keys[0]).toMatch(UUID);
+    expect(new Set(keys).size).toBe(1);
   });
 
-  it("an unreadable answer and nothing made: the general failure, and a retry sends again", async () => {
+  it("a new form instance sends a new key", async () => {
+    await mount();
+    await type("Acme");
+    await submit();
+    await unmount?.();
+    await mount();
+    await type("Acme");
+    await submit();
+    const [first, second] = keysSent();
+    expect(first).toMatch(UUID);
+    expect(second).toMatch(UUID);
+    expect(second).not.toBe(first);
+  });
+
+  it("an unreadable answer: the general failure, and the retry sends the same request again", async () => {
     createWorkspace.mockRejectedValueOnce(new SyntaxError("bad json"));
     await mount();
     await type("Acme");
     expect(await submit()).toBeNull();
     expect(form.error).toBe(t.failed);
     expect(await submit()).toEqual({ workspaceId: CREATED.workspace.id });
-    expect(createWorkspace).toHaveBeenCalledTimes(2);
+    expect(createWorkspace.mock.calls.map((call) => call.slice(0, 2))).toEqual([
+      ["Acme", true],
+      ["Acme", true],
+    ]);
   });
 
-  it("a lost answer that cannot be checked: a retry checks first and never makes a second one", async () => {
-    // The request is lost on its way back, and so is the check after it.
-    createWorkspace.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    listWorkspacesInBrowser
-      .mockResolvedValueOnce({ workspaces: [OLD] })
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      // Back online: the server had made it.
-      .mockResolvedValueOnce({
-        workspaces: [OLD, { ...OLD, id: CREATED.workspace.id }],
-      });
-    await mount();
-    await type("Acme");
-    expect(await submit()).toBeNull();
-    expect(form.error).toBe(t.unreachable);
-    expect(form.pending).toBe(false);
-    expect(await submit()).toEqual({ workspaceId: CREATED.workspace.id });
-    expect(createWorkspace).toHaveBeenCalledTimes(1);
-  });
+  describe("a retry with other values after an answer that never came", () => {
+    const MADE = {
+      workspace: {
+        ...CREATED.workspace,
+        id: "00000000-0000-4000-8000-0000000000c1",
+      },
+      demoDashboardId: null,
+    };
 
-  it("the network down before anything is sent: unreachable, and nothing is sent", async () => {
-    listWorkspacesInBrowser.mockRejectedValueOnce(
-      new TypeError("Failed to fetch"),
-    );
-    await mount();
-    await type("Acme");
-    expect(await submit()).toBeNull();
-    expect(form.error).toBe(t.unreachable);
-    expect(createWorkspace).not.toHaveBeenCalled();
-  });
-
-  describe("a server error after the request was sent (fix round 2)", () => {
-    const MADE = { ...OLD, id: CREATED.workspace.id };
-
-    it("502 api_unreachable from the proxy: the outcome is checked and the workspace made is adopted", async () => {
-      createWorkspace.mockRejectedValueOnce(
-        new ApiError(502, "api_unreachable"),
-      );
-      listWorkspacesInBrowser
-        .mockResolvedValueOnce({ workspaces: [OLD] })
-        .mockResolvedValueOnce({ workspaces: [OLD, MADE] });
-      await mount();
-      await type("Acme");
-      expect(await submit()).toEqual({ workspaceId: MADE.id });
-      expect(createWorkspace).toHaveBeenCalledTimes(1);
-    });
-
-    it("a 5xx whose check fails: the retry checks first and adopts, never a second POST", async () => {
-      createWorkspace.mockRejectedValueOnce(
-        new ApiError(504, "request_failed"),
-      );
-      listWorkspacesInBrowser
-        .mockResolvedValueOnce({ workspaces: [OLD] })
+    it("another name, the first one made: the server refuses the key, the first values get it, adopted and named", async () => {
+      createWorkspace
         .mockRejectedValueOnce(new ApiError(502, "api_unreachable"))
-        .mockResolvedValueOnce({ workspaces: [OLD, MADE] });
-      await mount();
-      await type("Acme");
-      expect(await submit()).toBeNull();
-      expect(form.error).toBe(t.failed);
-      expect(await submit()).toEqual({ workspaceId: MADE.id });
-      expect(createWorkspace).toHaveBeenCalledTimes(1);
-    });
-
-    it("a 5xx and nothing made: the general failure, and a retry sends once more", async () => {
-      createWorkspace.mockRejectedValueOnce(
-        new ApiError(500, "internal_error"),
-      );
-      await mount();
-      await type("Acme");
-      expect(await submit()).toBeNull();
-      expect(form.error).toBe(t.failed);
-      expect(await submit()).toEqual({ workspaceId: CREATED.workspace.id });
-      expect(createWorkspace).toHaveBeenCalledTimes(2);
-    });
-
-    it("502 api_unreachable reads as could not be reached", async () => {
-      createWorkspace.mockRejectedValueOnce(
-        new ApiError(502, "api_unreachable"),
-      );
-      await mount();
-      await type("Acme");
-      await submit();
-      expect(form.error).toBe(t.unreachable);
-    });
-
-    it("a new workspace the person does not own (an invitation accepted elsewhere) is never adopted", async () => {
-      createWorkspace.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-      listWorkspacesInBrowser
-        .mockResolvedValueOnce({ workspaces: [OLD] })
-        .mockResolvedValue({
-          workspaces: [OLD, { ...MADE, role: "editor" }],
-        });
+        .mockRejectedValueOnce(REUSED())
+        .mockResolvedValueOnce(MADE);
       await mount();
       await type("Acme");
       expect(await submit()).toBeNull();
       expect(form.error).toBe(t.unreachable);
-      // Nothing of theirs was made: the retry sends.
-      expect(await submit()).toEqual({ workspaceId: CREATED.workspace.id });
-      expect(createWorkspace).toHaveBeenCalledTimes(2);
-    });
-
-    it("a retry with another name while unknown: the first one, found, is adopted and named", async () => {
-      createWorkspace.mockRejectedValueOnce(
-        new ApiError(502, "api_unreachable"),
-      );
-      listWorkspacesInBrowser
-        .mockResolvedValueOnce({ workspaces: [OLD] })
-        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-        .mockResolvedValueOnce({ workspaces: [OLD, MADE] });
-      await mount();
-      await type("Acme");
-      await submit();
       await type("Beta");
       expect(await submit()).toEqual({
-        workspaceId: MADE.id,
+        workspaceId: MADE.workspace.id,
         adopted: "Acme",
       });
-      expect(createWorkspace).toHaveBeenCalledTimes(1);
+      expect(
+        createWorkspace.mock.calls.map((call) => call.slice(0, 2)),
+      ).toEqual([
+        ["Acme", true],
+        ["Beta", true],
+        ["Acme", true],
+      ]);
+      expect(new Set(keysSent()).size).toBe(1);
     });
 
-    it("a retry with the box changed while unknown: adopted and named too", async () => {
-      createWorkspace.mockRejectedValueOnce(
-        new ApiError(503, "request_failed"),
-      );
-      listWorkspacesInBrowser
-        .mockResolvedValueOnce({ workspaces: [OLD] })
-        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-        .mockResolvedValueOnce({ workspaces: [OLD, MADE] });
+    it("the box changed, the first one made: adopted and named too", async () => {
+      createWorkspace
+        .mockRejectedValueOnce(new ApiError(503, "request_failed"))
+        .mockRejectedValueOnce(REUSED())
+        .mockResolvedValueOnce(MADE);
       await mount();
       await type("Acme");
       await submit();
       await act(async () => form.setDemo(false));
       expect(await submit()).toEqual({
-        workspaceId: MADE.id,
+        workspaceId: MADE.workspace.id,
         adopted: "Acme",
       });
+      expect(createWorkspace).toHaveBeenLastCalledWith(
+        "Acme",
+        true,
+        keysSent()[0],
+      );
     });
 
-    it("a retry with another name while unknown, none made: the new values are sent", async () => {
+    it("two unanswered tries: the one the server recorded answers", async () => {
+      createWorkspace
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockRejectedValueOnce(REUSED())
+        // "Acme" was not the one recorded; "Beta" was.
+        .mockRejectedValueOnce(REUSED())
+        .mockResolvedValueOnce(MADE);
+      await mount();
+      await type("Acme");
+      await submit();
+      await type("Beta");
+      await submit();
+      await type("Gamma");
+      expect(await submit()).toEqual({
+        workspaceId: MADE.workspace.id,
+        adopted: "Beta",
+      });
+      expect(createWorkspace).toHaveBeenCalledTimes(5);
+    });
+
+    it("none made: the new values are made", async () => {
       createWorkspace.mockRejectedValueOnce(
         new ApiError(502, "api_unreachable"),
       );
-      listWorkspacesInBrowser
-        .mockResolvedValueOnce({ workspaces: [OLD] })
-        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-        .mockResolvedValueOnce({ workspaces: [OLD] });
       await mount();
       await type("Acme");
       await submit();
       await type("Beta");
       await act(async () => form.setDemo(false));
       expect(await submit()).toEqual({ workspaceId: CREATED.workspace.id });
-      expect(createWorkspace).toHaveBeenLastCalledWith("Beta", false);
+      expect(createWorkspace).toHaveBeenLastCalledWith(
+        "Beta",
+        false,
+        keysSent()[0],
+      );
       expect(createWorkspace).toHaveBeenCalledTimes(2);
     });
 
-    it("a 401 on the read before the first request: the session wording, nothing sent", async () => {
-      listWorkspacesInBrowser.mockRejectedValueOnce(
-        new ApiError(401, "unauthorized"),
-      );
+    it("502 api_unreachable reads as could not be reached, a 5xx as the general failure", async () => {
+      createWorkspace
+        .mockRejectedValueOnce(new ApiError(502, "api_unreachable"))
+        .mockRejectedValueOnce(new ApiError(504, "request_failed"));
+      await mount();
+      await type("Acme");
+      await submit();
+      expect(form.error).toBe(t.unreachable);
+      await submit();
+      expect(form.error).toBe(t.failed);
+    });
+
+    it("the key refused with nothing unanswered: the catalog's words", async () => {
+      createWorkspace.mockRejectedValueOnce(REUSED());
       await mount();
       await type("Acme");
       expect(await submit()).toBeNull();
-      expect(form.error).toBe("Your session has expired — sign in again.");
-      expect(createWorkspace).not.toHaveBeenCalled();
+      expect(form.error).toBe(
+        "This was already created with the values you sent first. Reload the page to see it.",
+      );
+      expect(createWorkspace).toHaveBeenCalledTimes(1);
     });
   });
 });
