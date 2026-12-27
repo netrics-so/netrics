@@ -248,8 +248,8 @@ export function DashboardTab(): ReactElement {
           required
           onChange={(event) => {
             const text = event.target.value;
-            name.onTextChange(text);
-            if (text.trim() !== "") dispatch({ type: "rename", name: text });
+            const read = name.onTextChange(text);
+            if (read.ok) dispatch({ type: "rename", name: read.value });
           }}
         />
       </Field>
@@ -357,9 +357,11 @@ export function DashboardTab(): ReactElement {
             unit={t("seconds")}
             text={duration.text}
             onTextChange={(text, parsed) => {
-              duration.onTextChange(text, parsed);
-              if (parsed === null && /^\d+$/.test(text.trim()))
-                update({ defaultSlideSeconds: Number(text.trim()) });
+              // A number the field takes reaches the draft through
+              // onValueChange; a whole number it does not take, here.
+              const read = duration.onTextChange(text, parsed);
+              if (read.ok && read.value !== null && parsed === null)
+                update({ defaultSlideSeconds: read.value });
             }}
             onValueChange={(seconds) => {
               // Emptied: held as unfinished above; the draft keeps its own.

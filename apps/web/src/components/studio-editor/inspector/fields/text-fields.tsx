@@ -84,12 +84,12 @@ export function TextDataFields({
           aria-describedby={`${id}-help`}
           onChange={(event) => {
             const next = event.target.value;
-            text.onTextChange(next);
-            if (next.length <= max && next !== widget.text)
+            const read = text.onTextChange(next);
+            if (read.ok && read.value !== widget.text)
               dispatch({
                 type: "updateWidget",
                 widgetId: widget.id,
-                patch: { text: next },
+                patch: { text: read.value },
               });
           }}
         />

@@ -32,19 +32,22 @@ export type HeldAt = Omit<UnfinishedText, "key" | "text">;
 export type HeldParse<T, A extends unknown[] = []> = (
   text: string,
   ...args: A
-) =>
+) => HeldRead<T>;
+
+/** What `parse` read: the value, or why the text is held. */
+export type HeldRead<T> =
   | { ok: true; value: T }
   | { ok: false; issue: string | null; fieldId?: string };
 
 const noItems: readonly UnfinishedText[] = [];
-const subscribeNone = () => () => undefined;
+const noSubscription = () => () => undefined;
 
 /** A registry's entries, followed (none without a registry). */
 export function useRegistryItems(
   registry: UnfinishedTexts | null,
 ): readonly UnfinishedText[] {
   return useSyncExternalStore(
-    registry?.subscribe ?? subscribeNone,
+    registry?.subscribe ?? noSubscription,
     () => registry?.items ?? noItems,
     () => noItems,
   );
@@ -55,17 +58,27 @@ export function useUnfinishedItems(): readonly UnfinishedText[] {
   return useRegistryItems(useUnfinishedRegistry());
 }
 
-/** The held text under `key`, dormant or not; null when none is held. */
+/**
+ * The held text under `key`, dormant or not; null when none is held.
+ * Selected in the snapshot: the registry keeps an unchanged entry's
+ * object, so only the field whose entry changed renders again.
+ */
 export function useRegistryEntry(key: string): UnfinishedText | null {
-  return useUnfinishedItems().find((item) => item.key === key) ?? null;
+  const registry = useUnfinishedRegistry();
+  return useSyncExternalStore(
+    registry?.subscribe ?? noSubscription,
+    () => registry?.items.find((item) => item.key === key) ?? null,
+    () => null,
+  );
 }
 
 type Own = { text: string; issue: string | null };
 
 /**
  * A field's text held while `parse` refuses it: `onTextChange` holds the
- * text (`parse` says no) or releases it (`parse` takes it; the caller
- * applies the value, as it did). `text` is the held text while there is
+ * text (`parse` says no) or releases it (`parse` takes it), and returns
+ * what `parse` read, so the caller applies the value on `ok` from the
+ * same reading. `text` is the held text while there is
  * one, else `value` as text ("" for none); `issue` is the held text's own
  * words, or null.
  */
@@ -81,7 +94,7 @@ export function useHeld<T, A extends unknown[] = []>({
   parse: HeldParse<T, A>;
 }): {
   text: string;
-  onTextChange(text: string, ...args: A): void;
+  onTextChange(text: string, ...args: A): HeldRead<T>;
   held: boolean;
   issue: string | null;
 } {
@@ -102,19 +115,17 @@ export function useHeld<T, A extends unknown[] = []>({
       if (read.ok) {
         if (registry) registry.clear(key);
         else setOwn(null);
-        return;
-      }
-      if (!registry) {
+      } else if (!registry)
         setOwn({ text, issue: read.issue ?? at.issue ?? null });
-        return;
-      }
-      registry.set({
-        ...at,
-        ...(read.issue !== null ? { issue: read.issue } : {}),
-        ...(read.fieldId ? { fieldId: read.fieldId } : {}),
-        key,
-        text,
-      });
+      else
+        registry.set({
+          ...at,
+          ...(read.issue !== null ? { issue: read.issue } : {}),
+          ...(read.fieldId ? { fieldId: read.fieldId } : {}),
+          key,
+          text,
+        });
+      return read;
     },
   };
 }

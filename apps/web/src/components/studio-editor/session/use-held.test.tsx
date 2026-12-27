@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardWidget } from "@netrics/contracts";
 
 import { mountI18n } from "@/lib/i18n/test-render";
+import { commonDe } from "@/messages/common/de";
 import { commonEn } from "@/messages/common/en";
+import { studioDe } from "@/messages/studio/de";
 import { studioEn } from "@/messages/studio/en";
 
 import {
@@ -20,6 +22,7 @@ import {
 import {
   ID,
   byRole,
+  testLoad,
   click,
   inspector,
   mountStudio,
@@ -178,6 +181,21 @@ describe("useHeld", () => {
     );
   });
 
+  it("in German, an emptied Name and Default duration say what to enter", async () => {
+    ({ unmount } = await mountStudio(
+      testDashboard([{ id: ID(2) }]),
+      testLoad(),
+      "de",
+    ));
+    await openDashboardTab(studioDe.studio.inspector.dashboard);
+    await type(byRole("textbox", studioDe.studio.dashboardTab.name), "");
+    await type(byRole("spinbutton", studioDe.studio.dashboardTab.duration), "");
+    await click(byRole("button", commonDe.common.save, studioBar()));
+    await settle();
+    expect(byRole("link", "Gib einen Namen ein.")).toBeTruthy();
+    expect(byRole("link", "Gib eine Standarddauer ein.")).toBeTruthy();
+  });
+
   it("an emptied Default duration says Enter a default duration.", async () => {
     ({ unmount } = await mountStudio(testDashboard([{ id: ID(2) }])));
     await openDashboardTab();
@@ -198,13 +216,9 @@ describe("useHeld", () => {
   });
 });
 
-async function openDashboardTab() {
-  await click(
-    byRole(
-      "tab",
-      new RegExp(`^${studioEn.studio.inspector.dashboard}`),
-      inspector(),
-    ),
-  );
+async function openDashboardTab(
+  name: string = studioEn.studio.inspector.dashboard,
+) {
+  await click(byRole("tab", new RegExp(`^${name}`), inspector()));
   await settle(30);
 }

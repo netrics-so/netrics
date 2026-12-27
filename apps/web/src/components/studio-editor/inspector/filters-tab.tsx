@@ -394,8 +394,8 @@ function FilterSection({
           required
           onChange={(event) => {
             const text = event.target.value;
-            label.onTextChange(text);
-            if (text.trim() !== "") onChange({ name: text });
+            const read = label.onTextChange(text);
+            if (read.ok) onChange({ name: read.value });
           }}
         />
       </Field>

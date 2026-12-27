@@ -120,9 +120,12 @@ export function SlideTab({
           placeholder={String(defaultSeconds)}
           text={duration.text}
           onTextChange={(text, parsed) => {
-            duration.onTextChange(text, parsed);
-            if (parsed === null && /^\d+$/.test(text.trim()))
-              update({ durationSeconds: Number(text.trim()) });
+            // A number the field takes (or none, the default) reaches the
+            // draft through onValueChange; a whole number it does not
+            // take, here.
+            const read = duration.onTextChange(text, parsed);
+            if (read.ok && read.value !== null && parsed === null)
+              update({ durationSeconds: read.value });
           }}
           onValueChange={(durationSeconds) => update({ durationSeconds })}
           labels={{

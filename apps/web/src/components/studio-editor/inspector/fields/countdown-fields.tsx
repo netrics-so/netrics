@@ -83,9 +83,9 @@ export function CountdownDataFields({
   const badTime = target.held && !badDate;
   const change = (next: { date: string; time: string }) => {
     const text = `${next.date}T${next.time}`;
-    target.onTextChange(text);
-    if (parseCountdownTarget(text) && text !== widget.options.target)
-      options({ target: text });
+    const read = target.onTextChange(text);
+    if (read.ok && read.value !== widget.options.target)
+      options({ target: read.value });
   };
   const workspaceZone = timeZone ?? "UTC";
   return (
