@@ -92,6 +92,28 @@ describe("useSaveFocus", () => {
     expect(document.activeElement).toBe(h1);
   });
 
+  it("a refused save: the banner that took the focus keeps it", async () => {
+    const h1 = heading();
+    const fallback = vi.fn(() => h1.focus());
+    const { region, field } = fieldInRegion();
+    hook = await mountFocus(fallback);
+    field.focus();
+    await hook.rerender({ frozen: true });
+    region.setAttribute("inert", "");
+    field.blur();
+    // The answer is a conflict: the banner shows and takes the focus.
+    const banner = document.createElement("div");
+    banner.setAttribute(STUDIO_BANNER, "");
+    banner.tabIndex = -1;
+    document.body.append(banner);
+    banner.focus();
+    region.removeAttribute("inert");
+    await hook.rerender({ frozen: false });
+    await hook.flush();
+    expect(document.activeElement).toBe(banner);
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
   it("a place chosen meanwhile stands", async () => {
     const h1 = heading();
     const fallback = vi.fn(() => h1.focus());

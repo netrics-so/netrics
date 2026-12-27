@@ -30,9 +30,10 @@ function canFocus(element: HTMLElement): boolean {
  * text field included. The element that had it when `frozen` turned true
  * is remembered; when `frozen` turns false it gets the focus back if it is
  * still in the page and can take it, else `fallback` runs (the heading).
- * Only when the focus was lost (the body) or is in the Studio's banner,
- * which goes with the answer or keeps nothing to press: a place chosen
- * meanwhile stands. It waits for a question closing now (Load theirs over
+ * Only when the focus was lost (the body): a place it went to meanwhile
+ * stands, the banner of a refused save among them (it takes the focus to
+ * say why). A banner's Try again that goes with a good answer leaves the
+ * focus on the body: the heading then. It waits for a question closing now (Load theirs over
  * unsaved changes) to give the focus back first.
  */
 export function useSaveFocus(frozen: boolean, fallback: () => void): void {
@@ -54,8 +55,7 @@ export function useSaveFocus(frozen: boolean, fallback: () => void): void {
     before.current = null;
     return afterFocusReturn(() => {
       const active = focused();
-      if (active && active !== element && !active.closest(`[${STUDIO_BANNER}]`))
-        return;
+      if (active && active !== element) return;
       if (element && canFocus(element)) {
         element.focus({ preventScroll: true });
         if (document.activeElement === element) return;
