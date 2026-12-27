@@ -3,18 +3,12 @@
 import { useT } from "@/lib/i18n/client";
 
 import { RowsFields } from "../fields/rows-source";
-import { useFilterDraft } from "./use-filter-draft";
 import type { Family, FamilyContext } from "./types";
 
 /** A rows widget's Data tab: its source, columns, filter and order. */
 function RowsData({ ctx }: { ctx: FamilyContext<"rows"> }) {
   const { widget, studio, slideId, dispatch, removed } = ctx;
   const { catalog, tableCatalog } = studio;
-  const { filterDraft, onFilterDraftChange } = useFilterDraft(
-    widget,
-    slideId,
-    studio,
-  );
   return (
     <RowsFields
       widget={widget}
@@ -30,8 +24,6 @@ function RowsData({ ctx }: { ctx: FamilyContext<"rows"> }) {
       dispatch={dispatch}
       workspaceId={studio.workspaceId}
       slideId={slideId}
-      {...(filterDraft !== undefined ? { filterDraft } : {})}
-      onFilterDraftChange={onFilterDraftChange}
       removed={removed}
     />
   );

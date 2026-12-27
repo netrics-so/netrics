@@ -4,7 +4,10 @@ import { Button } from "@netrics/ui/components/button";
 import { Icon } from "@netrics/ui/components/icon";
 import { useState } from "react";
 
-import type { PublishedModelCatalog } from "@netrics/contracts";
+import type {
+  DashboardWidget,
+  PublishedModelCatalog,
+} from "@netrics/contracts";
 import {
   DataProcessingError,
   emptyVisualModel,
@@ -22,15 +25,18 @@ import {
   type ExpressionDraft,
 } from "@/lib/expression-draft";
 import { dataErrorKey } from "@/lib/data-editing";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { formulaDraftKey, widgetName } from "@/lib/studio-document";
+
+import { useHeld } from "../../session/use-held";
 
 type CatalogModel = PublishedModelCatalog["models"][number];
 
 /*
  * A data widget's filter on its rows (spec "Shared parts adopted":
- * `ExpressionField` for every filter expression; web UI redesign, stage
- * 5, Task 15): its unapplied draft is the widget's formula draft in the
- * Studio's unfinished-text registry (`formulaDraftKey`).
+ * `ExpressionField` for every filter expression; web UI redesign, stage 5): its
+ * unapplied draft is the widget's formula draft in the Studio's unfinished-text
+ * registry (`formulaDraftKey`).
  */
 
 /** The formula text of a draft as the Studio keeps it (`formulaDraftKey`). */
@@ -70,29 +76,46 @@ function emptyDraft(draft: ExpressionDraft): boolean {
  * and it outlives a reselection): Apply takes it, Discard drops it.
  */
 export function WidgetFilterField({
-  widgetId,
+  widget,
+  slideId,
   label,
   fields,
   published,
-  held,
-  onHeld,
   onApply,
 }: {
   /** Its widget: an issue about the unapplied filter leads here. */
-  widgetId: string;
+  widget: DashboardWidget;
+  /** The slide the widget is on (the held draft is listed there). */
+  slideId: string | null;
   /** Its label; "Filter" unless the widget words it ("Row filter"). */
   label?: string;
   /** What the filter may name: the source's fields, by name. */
   fields: readonly DataField[];
   published: DataExpression | undefined;
-  /** The unapplied text the Studio holds, if any. */
-  held: string | undefined;
-  onHeld: (text: string | undefined) => void;
   /** Takes the filter (undefined: none). */
   onApply: (filter: DataExpression | undefined) => void;
 }) {
   const t = useT("studio.fields.measure");
   const data = useT("data.dashboard");
+  const locale = useLocale();
+  // The unapplied text, held per widget and type (another type's editor
+  // never reads it) until Apply or Discard; `keep` says whether to hold.
+  const formula = useHeld({
+    key: formulaDraftKey(widget),
+    value: "",
+    at: {
+      widgetId: widget.id,
+      slideId,
+      tab: "data",
+      fieldId: widgetFilterId(widget.id),
+      label: widgetName(widget, locale),
+    },
+    parse: (text, keep: boolean) =>
+      keep ? { ok: false, issue: null } : { ok: true, value: text },
+  });
+  const held = formula.held ? formula.text : undefined;
+  const onHeld = (text: string | undefined) =>
+    formula.onTextChange(text ?? "", text !== undefined);
   const [draft, setDraft] = useState<ExpressionDraft | undefined>(() =>
     held === undefined ? undefined : draftOf(held, fields),
   );
@@ -151,7 +174,7 @@ export function WidgetFilterField({
     onHeld(undefined);
   };
   return (
-    <div id={widgetFilterId(widgetId)} className="flex min-w-0 flex-col gap-2">
+    <div id={widgetFilterId(widget.id)} className="flex min-w-0 flex-col gap-2">
       <ExpressionField
         label={label ?? t("filter")}
         target="condition"
