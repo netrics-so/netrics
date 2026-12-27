@@ -1181,7 +1181,7 @@ href={back} /></IconButton>`. The child brings no content; the icon,
 - A wizard that makes something (an install) shows its done step for
   what it made from then on, on every `?step=`, so it never offers to
   make it again; and the app marks that flow finished
-  (`useFinishedPageStates(done)`, `apps/web/src/lib/leave-guard.ts`):
+  (`useFinishedPageStates(done)`, `apps/web/src/lib/leave-guard/finished.ts`):
   one Back from done leaves the wizard, past every step it pushed, to
   where the person came from, instead of showing done once per step.
 - One exception: a wizard whose step is state on the server, not the
@@ -1392,7 +1392,7 @@ them in the patterns below; the next stage reuses them as they are.
 
   1. Every URL change a page makes itself goes through the guard module:
      `useUrlState().shallow`, `ShallowLink`, `useFlyoutParam`, or
-     `pushPageState` / `replacePageState` (`lib/leave-guard.ts`); never a
+     `pushPageState` / `replacePageState` (`lib/leave-guard`); never a
      raw `history.pushState` or `replaceState` (lint reports the usual
      forms). Next links, `RouteTabs` and `router.push` / `replace` to the
      same path (`useUrlState().set`) are fine too: the module marks
@@ -1429,7 +1429,7 @@ them in the patterns below; the next stage reuses them as they are.
 ### Known limits
 
 Of the leave guard at browser Back (rule 2 above), accepted; the model
-is in the header of `lib/leave-guard.ts`. Each with what the reader
+is in the header of `lib/leave-guard/model.ts`. Each with what the reader
 sees:
 
 - Stay drops Forward entries above the guard's extra entry: after the
@@ -1861,7 +1861,7 @@ inside `[data-slot="page-header"]` or inside `getByTestId("page-bar")`.
 ## Leave guards
 
 Every dirty editor, a Flyout with unsaved changes included, registers a
-leave guard (`useLeaveGuard`, `apps/web/src/lib/leave-guard.ts`), so a
+leave guard (`useLeaveGuard`, `apps/web/src/lib/leave-guard`), so a
 navigation from the palette, the menu or a link asks before it drops the
 changes. The app's `GuardedFlyout` registers one for its `dirty` flyout.
 A page with several dirty forms (a settings tab) asks once for all of
