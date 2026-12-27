@@ -56,8 +56,11 @@ function Tones() {
       <GalleryState caption={t("warn")}>
         <InlineMessage tone="warn">{t("warning")}</InlineMessage>
       </GalleryState>
-      <GalleryState caption={t("warnPlain")}>
-        <InlineMessage tone="warn" icon={false}>
+      <GalleryState caption={t("warnAction")}>
+        <InlineMessage
+          tone="warn"
+          action={{ label: t("chooseAnother"), onAction: inert }}
+        >
           {t("warning")}
         </InlineMessage>
       </GalleryState>
@@ -102,7 +105,7 @@ function Media() {
           <MediaField
             label={t("logo")}
             preview={<Icon name="image" size={20} />}
-            summary={<Truncate>{t("none")}</Truncate>}
+            summary={<InlineMessage tone="muted">{t("none")}</InlineMessage>}
             actions={
               <Button variant="secondary" size="small">
                 {t("choose")}
@@ -141,13 +144,11 @@ function Media() {
           <MediaField
             label={t("background")}
             error={t("uploadError")}
-            preview={<Icon name="warning" size={20} />}
+            preview={<img src={sample.src} alt="" />}
             summary={
               <>
-                <Truncate>{t("unavailable")}</Truncate>
-                <InlineMessage tone="warn" icon={false}>
-                  {t("unavailableHelp")}
-                </InlineMessage>
+                <Truncate>{t("imageName")}</Truncate>
+                <span>{t("imageSize")}</span>
               </>
             }
             actions={

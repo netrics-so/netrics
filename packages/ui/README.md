@@ -654,17 +654,39 @@ same in `--warn-ink`; `muted` is the field description's look (normal
 weight, muted ink, hyphenated as prose; `warn` and `bad` break between
 words).
 
-- `icon`: the tone's icon (info, warning, error) before the text, so
-  the tone does not rely on colour. On by default for `warn` and `bad`,
-  off for `muted`.
+- `icon`: the tone's icon before the text, so the tone does not rely
+  on colour. `warn` and `bad` always keep theirs (warning, error):
+  without it a 12 px warning reads as body text, so `icon={false}` is a
+  type error on them. `muted` shows its info icon only with `icon`.
 - `live`: `"status"` (`role="status"`: "Uploading…", a result) or
   `"alert"` (`role="alert"`: a failure the person did not ask about);
   absent, no role (a line there from the start, or one a control's
-  `aria-describedby` reads). Mount an announced line when it has
-  something to say; a line that changes in place keeps its region.
+  `aria-describedby` reads). A status line is on the page before its
+  text changes: render it always and change its children. Empty (null,
+  false, `""`), it keeps its root and role and shows nothing, out of the
+  layout, so the region exists when the text arrives (a polite region
+  mounted together with its text is not reliably announced by NVDA and
+  JAWS). Only `alert` may be mounted with its message:
+
+  ```tsx
+  <InlineMessage tone="muted" live="status">
+    {uploading ? t("uploading") : null}
+  </InlineMessage>;
+  {
+    failed ? (
+      <InlineMessage tone="bad" live="alert">
+        {t("failed")}
+      </InlineMessage>
+    ) : null;
+  }
+  ```
+
 - `action` (`{ label, onAction }`): a small text button after the text
   ("Try again", "Load more"), in the text link's look, in the line's
-  reading order, with a 44 px tap area below 720 px.
+  reading order, with a 44 px tap area below 720 px. In an announced
+  line its label is read after the message ("… could not be loaded.
+  Try again, button"). It has no busy state: while the retry runs, the
+  caller takes the line away or ignores a second press.
 - `lang`: the text's language when it is not the page's (a provider's
   words), on the text only.
 - The root is a `<span>` laid out as a block, so the line may stand in a
@@ -681,7 +703,9 @@ image settings): Field's label, a summary row (`preview`, a 48 px square
 the picture fills, contained, or an `Icon` on its fill; `summary`, the
 chosen thing's name first, a `Truncate` in 14 px ink, then quieter
 lines in 13 px muted tabular figures, its size; an `InlineMessage`
-there keeps its tone), its `actions` under it ("Change", "Remove";
+there keeps its tone; nothing chosen is a muted `InlineMessage` alone,
+"No logo chosen", which never takes the name's look), its `actions`
+under it ("Change", "Remove";
 they wrap), and Field's `description` or `error` line. It is not one
 control, so it is a group named by its label: entering it, a screen
 reader says the field's name, and the actions need no name of their

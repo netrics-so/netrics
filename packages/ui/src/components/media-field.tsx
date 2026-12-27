@@ -24,7 +24,9 @@ export type MediaFieldProps = NativeAttributes & {
   /**
    * What is chosen: its name first (a `Truncate`: one line, 14 px, ink),
    * then quieter lines (13 px, muted, tabular figures: its size; an
-   * InlineMessage keeps its own tone).
+   * InlineMessage keeps its own tone). Nothing chosen: a muted
+   * InlineMessage alone ("No logo chosen"), never a name-like "None": an
+   * InlineMessage first never takes the name's look.
    */
   summary: ReactNode;
   /** Its buttons under the summary ("Change", "Remove"); they wrap. */
@@ -85,7 +87,7 @@ export function MediaField({
         </span>
         <div
           data-slot="media-field-text"
-          className="flex min-w-0 flex-1 flex-col text-[13px] leading-5 text-ink-muted tabular-nums [&>:first-child]:text-sm [&>:first-child]:font-[560] [&>:first-child]:text-ink"
+          className="flex min-w-0 flex-1 flex-col text-[13px] leading-5 text-ink-muted tabular-nums [&>:first-child:not([data-slot=inline-message])]:text-sm [&>:first-child:not([data-slot=inline-message])]:font-[560] [&>:first-child:not([data-slot=inline-message])]:text-ink"
         >
           {summary}
         </div>

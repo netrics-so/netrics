@@ -352,6 +352,11 @@ describe("tokens.css", () => {
       ...["--background", "--surface", "--subtle"].map(
         (surface): [string, string, number] => ["--bad", surface, 4.5],
       ),
+      // Warning lines (InlineMessage "warn", Field's warning) on the
+      // surfaces they sit on.
+      ...["--background", "--surface", "--subtle", "--fill"].map(
+        (surface): [string, string, number] => ["--warn-ink", surface, 4.5],
+      ),
       // Focus border and ring, checked switch, checkbox and radio fills:
       // non-text, 3:1 against the surfaces they sit on.
       ...["--background", "--surface"].map(

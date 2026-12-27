@@ -49,7 +49,7 @@ describe("InlineMessage", () => {
     }
   });
 
-  it("icon overrides the tone's default either way", () => {
+  it("muted takes its icon on request; warn and bad always keep theirs", () => {
     expect(
       render(
         <InlineMessage tone="muted" icon>
@@ -59,11 +59,46 @@ describe("InlineMessage", () => {
     ).toContain(glyph("info"));
     expect(
       render(
-        <InlineMessage tone="bad" icon={false}>
+        <InlineMessage tone="muted" icon={false}>
           Text
         </InlineMessage>,
       ),
     ).not.toContain("<svg");
+    // Without its icon a warning reads as body text: the type refuses it.
+    const refused = (
+      // @ts-expect-error warn and bad keep their icon
+      <InlineMessage tone="warn" icon={false}>
+        Text
+      </InlineMessage>
+    );
+    expect(render(refused)).toContain(glyph("warning"));
+    const bad = (
+      // @ts-expect-error warn and bad keep their icon
+      <InlineMessage tone="bad" icon={false}>
+        Text
+      </InlineMessage>
+    );
+    expect(render(bad)).toContain(glyph("error"));
+  });
+
+  it("an empty status line keeps its role and shows nothing; its text arrives inside the same element", async () => {
+    const view = (text: string | null) => (
+      <InlineMessage tone="muted" live="status" data-testid="upload">
+        {text}
+      </InlineMessage>
+    );
+    const { rerender } = await mount(view(null));
+    const line = document.querySelector<HTMLElement>('[data-testid="upload"]')!;
+    expect(line.getAttribute("role")).toBe("status");
+    // No visible content: no icon, no text, and out of the layout.
+    expect(line.childNodes).toHaveLength(0);
+    expect(line.className.split(" ")).toContain("empty:absolute");
+    await rerender(view("Uploading…"));
+    expect(document.querySelector('[data-testid="upload"]')).toBe(line);
+    expect(line.textContent).toBe("Uploading…");
+    await rerender(view(""));
+    expect(document.querySelector('[data-testid="upload"]')).toBe(line);
+    expect(line.childNodes).toHaveLength(0);
   });
 
   it('live: role="status", role="alert", or none', () => {

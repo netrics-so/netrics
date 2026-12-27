@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, mount } from "../test/dom";
 
 import { Button } from "./button";
+import { InlineMessage } from "./inline-message";
 import { MediaField } from "./media-field";
 import { Truncate } from "./truncate";
 
@@ -91,6 +92,28 @@ describe("MediaField", () => {
     expect(html).toMatch(
       /data-slot="media-field-text"[^>]*class="[^"]*\bmin-w-0\b[^"]*\bflex-1\b/,
     );
+  });
+
+  it("an empty state as a muted InlineMessage does not take the file name's look", () => {
+    const html = renderToStaticMarkup(
+      <MediaField
+        label="Logo"
+        preview={null}
+        summary={<InlineMessage tone="muted">No logo chosen</InlineMessage>}
+        actions={null}
+      />,
+    );
+    const text = html.match(
+      /data-slot="media-field-text"[^>]*class="([^"]*)"/,
+    )![1]!;
+    // The name's look goes to a first child that is not an InlineMessage.
+    const nameRules = text
+      .split(" ")
+      .filter((name) => name.includes("first-child"));
+    expect(nameRules.length).toBeGreaterThan(0);
+    for (const rule of nameRules)
+      expect(rule).toContain(":not([data-slot=inline-message])");
+    expect(html).toMatch(/data-tone="muted"[^>]*>.*No logo chosen/);
   });
 
   it("passes native attributes to its root", () => {
