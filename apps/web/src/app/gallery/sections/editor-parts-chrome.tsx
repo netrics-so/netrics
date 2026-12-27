@@ -35,7 +35,7 @@ export function BarTitleExamples() {
         {/* As the Studio's bar: the title as wide as its words, cut
             when the bar is not; a grid track, so its whole line never
             sizes the page. */}
-        <div className="grid min-h-14 w-full min-w-0 grid-cols-[auto_minmax(4rem,max-content)_max-content] items-center gap-2">
+        <div className="grid min-h-14 w-full min-w-0 grid-cols-[auto_minmax(4rem,max-content)_max-content] items-center justify-start gap-2">
           <IconButton
             asChild
             variant="ghost"
