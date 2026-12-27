@@ -28,7 +28,7 @@ import type { SlideDrawing } from "@/lib/screens";
 import type { StudioSlide } from "@/lib/studio-document";
 import { slideTitle } from "@/lib/studio-widgets";
 
-import { slideTargetId } from "../studio-targets";
+import { slideTargetId } from "../shared/studio-targets";
 
 /** Pointer handlers that move a slide (the hook's, on the handle). */
 export type RowDrag = {

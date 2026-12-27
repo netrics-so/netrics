@@ -11,7 +11,7 @@ import { formatRatio } from "@/lib/studio-formats";
 import type { RebaseBlocker } from "@/lib/studio-layouts";
 import { slideTitle } from "@/lib/studio-widgets";
 
-import { slideTargetId } from "../studio-targets";
+import { slideTargetId } from "../shared/studio-targets";
 
 type Blockers = ReadonlyArray<{ slideId: string; reason: RebaseBlocker }>;
 

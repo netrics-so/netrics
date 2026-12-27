@@ -14,7 +14,7 @@ import { gridMetrics } from "@/lib/studio-grid";
 import type { UnreadableLabel } from "@/lib/studio-readability";
 import type { StudioEnv } from "@/lib/studio-widgets";
 
-import type { CanvasDrag } from "../studio-types";
+import type { CanvasDrag } from "../shared/studio-types";
 import { EditorCanvas } from "./editor-canvas";
 
 // The canvas box and its editing overlay (web UI redesign, stage 5,

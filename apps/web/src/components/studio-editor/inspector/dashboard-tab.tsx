@@ -34,7 +34,7 @@ import type {
   UnfinishedText,
   UnfinishedTexts,
 } from "../session/unfinished-texts";
-import type { StudioThemes } from "../studio-types";
+import type { StudioThemes } from "../shared/studio-types";
 import { ImageField } from "./image-field";
 import { StudioProblems } from "./studio-problems";
 import { useNumberText } from "./use-number-text";

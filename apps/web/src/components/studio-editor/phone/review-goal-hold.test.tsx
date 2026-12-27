@@ -8,7 +8,7 @@ import type {
   WorkspaceMetric,
 } from "@netrics/contracts";
 
-import { widgetTargetId } from "../studio-targets";
+import { widgetTargetId } from "../shared/studio-targets";
 import { typeInto } from "@/test/interact";
 import { allByRole, byRole } from "@/test/roles";
 import { studioEn } from "@/messages/studio/en";

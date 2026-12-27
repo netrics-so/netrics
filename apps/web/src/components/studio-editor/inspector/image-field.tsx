@@ -24,7 +24,7 @@ import { useT } from "@/lib/i18n/client";
 import { useNotify } from "@/lib/notify/notify-provider";
 
 import { useStudio } from "../context/studio-context";
-import type { PickableImage } from "../studio-types";
+import type { PickableImage } from "../shared/studio-types";
 import {
   sourceKey,
   useAppIcon,

@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 
-import type { CanvasOutline } from "../studio-types";
+import type { CanvasOutline } from "../shared/studio-types";
 
 /**
  * A new widget dragged from the add palette over the canvas (#241): where

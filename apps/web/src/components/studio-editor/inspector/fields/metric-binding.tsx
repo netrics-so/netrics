@@ -40,7 +40,7 @@ import {
   resourceOptionLabel,
 } from "@/lib/tile-resource";
 
-import type { StudioCurrency } from "../../studio-types";
+import type { StudioCurrency } from "../../shared/studio-types";
 import { CurrencyField } from "./metric-currency";
 import { useResources } from "./use-metric-choices";
 

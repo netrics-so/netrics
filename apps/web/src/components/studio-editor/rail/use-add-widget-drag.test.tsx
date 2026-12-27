@@ -15,7 +15,7 @@ import {
   StudioProvider,
   type StudioContextValue,
 } from "../context/studio-context";
-import type { CanvasOutline } from "../studio-types";
+import type { CanvasOutline } from "../shared/studio-types";
 import { renderHook } from "../test-hook";
 import {
   incomingLabel,

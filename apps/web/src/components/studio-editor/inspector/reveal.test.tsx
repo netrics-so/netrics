@@ -6,7 +6,7 @@ import type { DashboardWidget } from "@netrics/contracts";
 
 import { studioEn } from "@/messages/studio/en";
 
-import { slideTargetId, widgetTargetId } from "../studio-targets";
+import { slideTargetId, widgetTargetId } from "../shared/studio-targets";
 import {
   ID,
   allByRole,

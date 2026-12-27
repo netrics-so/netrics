@@ -38,8 +38,8 @@ import {
   liveUnfinished,
   type UnfinishedText,
 } from "../session/unfinished-texts";
-import { useRemoveWidget } from "../remove-widget";
-import type { FormatPlacement } from "../studio-types";
+import { useRemoveWidget } from "../shared/remove-widget";
+import type { FormatPlacement } from "../shared/studio-types";
 import {
   hasWidgetFields,
   WidgetFields,

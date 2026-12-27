@@ -41,7 +41,7 @@ import { useReviewMode } from "../session/use-review-mode";
 import { DeviceScreen, PreviewScreen } from "../shared/device-screen";
 import { useTargetName } from "../stage/format-tabs";
 import { StudioFilterBar } from "../stage/studio-filter-bar";
-import { slideTargetId } from "../studio-targets";
+import { slideTargetId } from "../shared/studio-targets";
 import { SlideSheet } from "./slide-sheet";
 
 /*

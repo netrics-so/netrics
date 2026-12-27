@@ -21,7 +21,7 @@ import {
 import type { StudioEnv } from "@/lib/studio-widgets";
 
 import { click, settle, stubLayout } from "../rail/test-dom";
-import { widgetTargetId } from "../studio-targets";
+import { widgetTargetId } from "../shared/studio-targets";
 import { orientationOf, type PreviewContext } from "@/lib/studio-preview";
 
 import { DeviceScreen } from "../shared/device-screen";

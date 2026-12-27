@@ -9,7 +9,7 @@ import { commonEn } from "@/messages/common/en";
 import { studioEn } from "@/messages/studio/en";
 
 import { deferred } from "../test-hook";
-import { widgetTargetId } from "../studio-targets";
+import { widgetTargetId } from "../shared/studio-targets";
 import {
   ID,
   allByRole,

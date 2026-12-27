@@ -20,7 +20,7 @@ import { draftSlidePages } from "@/lib/studio-preview";
 
 import type { StudioModel } from "../context/use-studio-model";
 import { useTargetName } from "./format-tabs";
-import type { FormatPlacement } from "../studio-types";
+import type { FormatPlacement } from "../shared/studio-types";
 
 /**
  * The stage's format view (ADR 0017 section 10, #283; web UI redesign,

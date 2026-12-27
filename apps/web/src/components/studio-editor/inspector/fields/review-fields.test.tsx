@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 
 import type { StudioLoad } from "../../studio-editor";
-import { widgetTargetId } from "../../studio-targets";
+import { widgetTargetId } from "../../shared/studio-targets";
 import { accessibleDescription, allByRole, byRole } from "@/test/roles";
 
 import {

@@ -37,13 +37,13 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { themeStyle } from "@/lib/studio-theme";
 import { scopedSlide, type StudioEnv } from "@/lib/studio-widgets";
 
-import { useRemoveWidget, type RemovalNotice } from "../remove-widget";
-import { widgetTargetId } from "../studio-targets";
+import { useRemoveWidget, type RemovalNotice } from "../shared/remove-widget";
+import { widgetTargetId } from "../shared/studio-targets";
 import type {
   CanvasDrag,
   CanvasLayoutPage,
   CanvasOutline,
-} from "../studio-types";
+} from "../shared/studio-types";
 import { dragOutline, freeCells } from "./canvas-geometry";
 import {
   DropOutline,

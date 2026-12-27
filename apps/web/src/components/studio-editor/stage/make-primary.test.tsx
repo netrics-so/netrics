@@ -14,7 +14,7 @@ import {
   stubLayout,
   waitFor,
 } from "../rail/test-dom";
-import { slideTargetId } from "../studio-targets";
+import { slideTargetId } from "../shared/studio-targets";
 import { MakePrimaryBlockers, MakePrimaryButton } from "./make-primary";
 
 // Make primary in the stage head (ADR 0017 section 4; web UI redesign,

@@ -22,7 +22,7 @@ import { DRAG_THRESHOLD } from "@/lib/studio-limits";
 import { webTranslator } from "@/lib/i18n/catalogs";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useStageHandle } from "../context/use-stage-handle";
-import type { CanvasOutline } from "../studio-types";
+import type { CanvasOutline } from "../shared/studio-types";
 
 interface MenuDrag {
   type: WidgetType;

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardWidget, WorkspaceMetric } from "@netrics/contracts";
 
-import { widgetTargetId } from "../../studio-targets";
+import { widgetTargetId } from "../../shared/studio-targets";
 import { allByRole, byRole, queryByRole } from "@/test/roles";
 
 import {

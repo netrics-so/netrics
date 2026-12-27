@@ -17,7 +17,7 @@ import {
   type InspectorTab,
   type UnfinishedText,
 } from "../session/unfinished-texts";
-import { slideTargetId, widgetTargetId } from "../studio-targets";
+import { slideTargetId, widgetTargetId } from "../shared/studio-targets";
 
 const noItems: readonly UnfinishedText[] = [];
 

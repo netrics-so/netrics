@@ -25,7 +25,7 @@ import type {
 import type { StudioSession } from "../session/use-studio-save";
 import type { FormatView } from "../stage/use-format-view";
 import type { useWidgetClipboard } from "../stage/use-widget-clipboard";
-import type { StudioThemes } from "../studio-types";
+import type { StudioThemes } from "../shared/studio-types";
 import type { StageHandle } from "./use-stage-handle";
 import type {
   StudioCatalog,

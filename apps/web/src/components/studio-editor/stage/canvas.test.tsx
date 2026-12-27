@@ -11,7 +11,7 @@ import type { StudioEnv } from "@/lib/studio-widgets";
 import { EditorCanvas } from "./editor-canvas";
 import { dragOutline } from "../stage/canvas-geometry";
 import { canvasKeyAction, clipboardKey } from "@/lib/studio-keys";
-import type { CanvasDrag } from "../studio-types";
+import type { CanvasDrag } from "../shared/studio-types";
 import { renderI18n } from "@/lib/i18n/test-render";
 import type { UnreadableLabel } from "@/lib/studio-readability";
 import { incomingLabel } from "../rail/use-add-widget-drag";

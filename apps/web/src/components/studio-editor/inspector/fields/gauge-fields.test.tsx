@@ -9,7 +9,7 @@ import type {
 } from "@netrics/contracts";
 
 import type { StudioLoad } from "../../studio-editor";
-import { widgetTargetId } from "../../studio-targets";
+import { widgetTargetId } from "../../shared/studio-targets";
 import { typeInto } from "@/test/interact";
 import { accessibleDescription, allByRole, byRole } from "@/test/roles";
 import { isAnyLayerOpen } from "@netrics/ui/lib/layer-stack";

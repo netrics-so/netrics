@@ -64,7 +64,7 @@ import { useUnsavedWork } from "./session/use-unsaved-work";
 import { StageRegion } from "./stage/stage";
 import { useFormatView } from "./stage/use-format-view";
 import { useWidgetClipboard } from "./stage/use-widget-clipboard";
-import type { StudioThemes } from "./studio-types";
+import type { StudioThemes } from "./shared/studio-types";
 
 /**
  * What `(editor)/page.tsx` read for the Studio (spec "States", "The page's

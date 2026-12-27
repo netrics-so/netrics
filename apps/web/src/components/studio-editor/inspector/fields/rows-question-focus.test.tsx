@@ -12,7 +12,7 @@ import {
   byRole,
 } from "@/test/roles";
 
-import { widgetTargetId } from "../../studio-targets";
+import { widgetTargetId } from "../../shared/studio-targets";
 import {
   ID,
   click,

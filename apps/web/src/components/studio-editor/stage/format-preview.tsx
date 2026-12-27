@@ -33,7 +33,7 @@ import { slideTitle } from "@/lib/studio-widgets";
 import { useElementSize, useViewportSize } from "@/lib/use-screen";
 
 import { DeviceScreen, PreviewScreen } from "../shared/device-screen";
-import { slideTargetId, widgetTargetId } from "../studio-targets";
+import { slideTargetId, widgetTargetId } from "../shared/studio-targets";
 
 // Device previews of the Studio (ADR 0017 section 10, #283; web UI
 // redesign, stage 5, Task 12): the draft in a format, through the real

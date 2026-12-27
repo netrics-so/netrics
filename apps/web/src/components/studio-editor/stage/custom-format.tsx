@@ -41,7 +41,7 @@ import {
 import type { UnreadableLabel } from "@/lib/studio-readability";
 import type { StudioEnv } from "@/lib/studio-widgets";
 
-import type { CanvasOutline } from "../studio-types";
+import type { CanvasOutline } from "../shared/studio-types";
 import { EditorCanvas } from "./editor-canvas";
 import { FormatWarnings } from "./format-preview";
 import { useStageFit } from "./use-stage-fit";

@@ -15,7 +15,7 @@ import { tableCatalogModel, tableValueType } from "@/lib/studio-tables";
 import { studioEn } from "@/messages/studio/en";
 import { queryByRole } from "@/test/roles";
 
-import { widgetTargetId } from "../../studio-targets";
+import { widgetTargetId } from "../../shared/studio-targets";
 import {
   ID,
   allByRole,

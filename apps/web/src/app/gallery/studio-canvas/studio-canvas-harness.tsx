@@ -19,7 +19,7 @@ import {
   DeviceScreen,
   PreviewScreen,
 } from "@/components/studio-editor/shared/device-screen";
-import { useDraftProductApps } from "@/components/studio-editor/use-draft-product-apps";
+import { useDraftProductApps } from "@/components/studio-editor/context/use-draft-product-apps";
 import { useLocale } from "@/lib/i18n/client";
 import {
   documentProblems,

@@ -19,7 +19,7 @@ import {
 } from "@/lib/api";
 import { useT } from "@/lib/i18n/client";
 
-import type { StudioCurrency } from "../studio-types";
+import type { StudioCurrency } from "../shared/studio-types";
 
 /**
  * A list the Studio can work without (spec "States", "The page's reads"):

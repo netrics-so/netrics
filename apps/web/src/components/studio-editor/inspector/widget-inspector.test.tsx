@@ -10,7 +10,7 @@ import { autoAsCustom, toSlideLayout } from "@/lib/studio-layouts";
 import { dataEn } from "@/messages/data/en";
 import { studioEn } from "@/messages/studio/en";
 
-import { widgetTargetId } from "../studio-targets";
+import { widgetTargetId } from "../shared/studio-targets";
 import {
   ID,
   allByRole,
