@@ -17,6 +17,7 @@ import {
 } from "@netrics/domain";
 import { Button } from "@netrics/ui/components/button";
 import { IconButton } from "@netrics/ui/components/icon-button";
+import { InlineMessage } from "@netrics/ui/components/inline-message";
 import { RatioGlyph } from "@netrics/ui/components/ratio-glyph";
 import { Tabs, TabsList, TabsTrigger } from "@netrics/ui/components/tabs";
 import { cn } from "@netrics/ui/lib/cn";
@@ -270,28 +271,24 @@ export function CustomFormatEditor({
           ) : null}
         </div>
         {review.length > 0 ? (
-          <div
-            role="status"
-            className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink"
-          >
-            <span className="min-w-0">
-              {t("reviewNote", { count: review.length })}
-            </span>
-            <Button
-              variant="ghost"
-              size="small"
-              onClick={() =>
+          // The placements to check, with the action that confirms them all.
+          <InlineMessage
+            tone="muted"
+            icon
+            live="status"
+            action={{
+              label: t("looksGoodAll"),
+              onAction: () =>
                 dispatch({
                   type: "confirmPlacement",
                   slideId: slide.id,
                   format,
                   widgetId: null,
-                })
-              }
-            >
-              {t("looksGoodAll")}
-            </Button>
-          </div>
+                }),
+            }}
+          >
+            {t("reviewNote", { count: review.length })}
+          </InlineMessage>
         ) : null}
       </div>
       <div
